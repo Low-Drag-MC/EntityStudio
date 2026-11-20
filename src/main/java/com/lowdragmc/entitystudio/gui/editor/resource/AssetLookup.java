@@ -32,6 +32,17 @@ public final class AssetLookup {
     public static <T> T findByRef(Resource<T> resource, @Nullable String ref) {
         if (ref == null || ref.isEmpty()) return null;
         refresh(resource);
+        return findKnown(resource, ref);
+    }
+
+    /**
+     * {@link #findByRef} from what the library knows already, its folders not rescanned: for a caller asking again and
+     * again only to notice a re-save. A save through the library ({@code addResource}, the editor's) is known at once;
+     * a file changed behind its back only once something rescans.
+     */
+    @Nullable
+    public static <T> T findKnown(Resource<T> resource, @Nullable String ref) {
+        if (ref == null || ref.isEmpty()) return null;
         IResourcePath path = IResourcePath.parse(ref);
         if (path != null) {
             T value = resource.getResourceInstance().getResource(path);

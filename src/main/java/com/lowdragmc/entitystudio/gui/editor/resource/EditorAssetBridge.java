@@ -97,6 +97,16 @@ public final class EditorAssetBridge {
             return AssetPickers.find(kind, ref);
         }
 
+        @Nullable
+        @Override
+        public <T> T findKnown(ESAssetKind<T> kind, String ref) {
+            if (AssetPickers.resourceOf(kind) == null) {
+                return null;
+            }
+            SourceCache.init();
+            return AssetPickers.findKnown(kind, ref);
+        }
+
         @Override
         public void release(ESAssetKind<?> kind, String ref) {
             AssetPickers.hold(kind, ref, false);

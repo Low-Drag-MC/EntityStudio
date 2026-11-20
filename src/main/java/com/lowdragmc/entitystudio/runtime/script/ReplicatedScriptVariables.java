@@ -7,7 +7,9 @@ import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.animation.EsVarTypes;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponentRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
@@ -21,15 +23,20 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import net.minecraft.nbt.CompoundTag;
+import java.util.UUID;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
+import org.joml.Vector2f;
+import org.joml.Vector3f;
+import org.joml.Vector4f;
 
 /**
  * A prefab script's replicated variables on the wire (doc 68 §14): the part of {@link ScriptComponent}'s state that
@@ -60,9 +67,16 @@ final class ReplicatedScriptVariables {
     static final int OWNER = 1;
 
     private static final byte[] NOTHING = new byte[0];
-    private static final String ENTITY_KEY = "entity";
-    private static final String MOUNT_KEY = "mount";
     private static final int OWN_TREE = -1;
+
+    // what a value that is neither a number nor a text is written as (stored)
+    private static final int OBJECT_FORM = 1;
+    private static final int COMPONENT_FORM = 2;
+    private static final int VECTOR2_FORM = 3;
+    private static final int VECTOR3_FORM = 4;
+    private static final int VECTOR4_FORM = 5;
+    private static final int QUATERNION_FORM = 6;
+    private static final int NBT_FORM = 7;
 
     /** What {@link #decode} answers for a value this side cannot read: the variable is left as it was. */
     private static final Object UNREADABLE = new Object();
@@ -72,6 +86,8 @@ final class ReplicatedScriptVariables {
 
     private final short[] digest = new short[2];
     private Map<String, VariableDeclarationModelBase> byName = Map.of();
+    /** Once per layout: {@link ScriptVariableKinds#forDeclaration} is a locked scan, and a dirty tick encodes them all. */
+    private Map<VariableDeclarationModelBase, ScriptVariableKinds.Kind> kinds = Map.of();
     /** The replicated variables that hold an object or a component. */
     private List<String> references = List.of();
 
@@ -123,6 +139,7 @@ final class ReplicatedScriptVariables {
         List<VariableDeclarationModelBase> watchers = new ArrayList<>();
         List<VariableDeclarationModelBase> owner = new ArrayList<>();
         Map<String, VariableDeclarationModelBase> names = new HashMap<>();
+        Map<VariableDeclarationModelBase, ScriptVariableKinds.Kind> kindsOf = new IdentityHashMap<>();
         List<String> objects = new ArrayList<>();
         if (graph != null) {
             // sparse: a deleted variable leaves a null so the indices nodes hold stay put
@@ -138,7 +155,9 @@ final class ReplicatedScriptVariables {
                     }
                 }
                 names.put(declaration.getName(), declaration);
-                if (ScriptVariableKinds.forDeclaration(declaration).isReference()) {
+                ScriptVariableKinds.Kind kind = ScriptVariableKinds.forDeclaration(declaration);
+                kindsOf.put(declaration, kind);
+                if (kind.isReference()) {
                     objects.add(declaration.getName());
                 }
             }
@@ -153,6 +172,7 @@ final class ReplicatedScriptVariables {
         digest[WATCHERS] = digestOf(WATCHERS, watchers);
         digest[OWNER] = digestOf(OWNER, owner);
         byName = names;
+        kinds = kindsOf;
         references = objects.isEmpty() ? List.of() : objects;
         written.clear(); // a cache; the component declares a change on every re-index anyway
     }
@@ -286,9 +306,7 @@ final class ReplicatedScriptVariables {
         while (it.hasNext()) {
             var entry = it.next();
             VariableDeclarationModelBase declaration = byName.get(entry.getKey());
-            Object resolved = declaration == null
-                    ? null
-                    : resolve(ScriptVariableKinds.forDeclaration(declaration), entry.getValue(), root);
+            Object resolved = declaration == null ? null : resolve(kindOf(declaration), entry.getValue(), root);
             if (resolved != null && !gone(resolved)) {
                 runner.setVariable(entry.getKey(), resolved);
                 found.put(entry.getKey(), resolved);
@@ -357,8 +375,9 @@ final class ReplicatedScriptVariables {
         // turns up
         unresolved.remove(name);
         Object held = current(runner, declaration);
+        boolean reference = kindOf(declaration).isReference();
         if (Arrays.equals(bytes, encode(declaration, held, root))) {
-            if (held != null && ScriptVariableKinds.forDeclaration(declaration).isReference()) {
+            if (held != null && reference) {
                 found.put(name, held);
             }
             return;
@@ -374,8 +393,7 @@ final class ReplicatedScriptVariables {
                 return; // null already: nothing changed until the object turns up
             }
             value = null;
-        } else if (value != null
-                && ScriptVariableKinds.forDeclaration(declaration).isReference()) {
+        } else if (value != null && reference) {
             found.put(name, value);
         }
         runner.setVariable(name, value);
@@ -427,10 +445,10 @@ final class ReplicatedScriptVariables {
 
     /**
      * A value by its declared type, so both ends agree on the form without a tag: a number in its own width, a text as
-     * itself, anything else as the NBT its kind saves. Empty for null, and for a value that is not of the declared type
-     * or cannot be saved.
+     * itself, anything else in the form {@link #stored} writes. Empty for null, and for a value that is not of the
+     * declared type or cannot be saved.
      */
-    static byte[] encode(VariableDeclarationModelBase declaration, @Nullable Object value, @Nullable ESObject root) {
+    private byte[] encode(VariableDeclarationModelBase declaration, @Nullable Object value, @Nullable ESObject root) {
         if (value == null) {
             return NOTHING;
         }
@@ -468,34 +486,47 @@ final class ReplicatedScriptVariables {
             }
             case TEXT -> out.utf(value.toString());
             case NONE -> {
-                return saved(declaration, value, root);
+                return stored(declaration, value, root, out);
             }
         }
         return out.toByteArray();
     }
 
-    private static byte[] saved(VariableDeclarationModelBase declaration, Object value, @Nullable ESObject root) {
+    /**
+     * What goes neither as a number nor as a text (an asset or a tag is a text): a form byte, then the value bare where
+     * the form is one of ours — an object or a component as uuids, a vector or a rotation as floats — and the kind's
+     * NBT otherwise. A reference then says whose tree it is in. Bare because these are sent each time they change and
+     * the NBT spelled out the kind and its keys (seventy bytes for three floats); both ends know the type from the
+     * layout.
+     */
+    private byte[] stored(
+            VariableDeclarationModelBase declaration, Object value, @Nullable ESObject root, ESStateBytes out) {
         try {
-            ScriptVariableKinds.Kind kind = ScriptVariableKinds.forDeclaration(declaration);
+            ScriptVariableKinds.Kind kind = kindOf(declaration);
             Object stored = kind.stored(value, root, declaration);
             if (stored == null) {
                 return NOTHING;
             }
-            CompoundTag tag = ScriptVariableKinds.wrap(kind, stored, declaration);
-            ESObject home = kind.isReference() ? treeOf(value) : null;
-            if (home != null && home != root) {
-                PrefabInstance tree = home.tree();
-                Entity host = tree == null ? null : tree.host();
-                if (host == null) {
-                    // its entity is gone, or it never had one: null, as a destroyed actor's reference arrives in Unreal
-                    return NOTHING;
-                }
-                tag.putInt(ENTITY_KEY, host.getId());
-                tag.putString(MOUNT_KEY, home.mountId());
+            if (kind == ScriptVariableKinds.OBJECT) {
+                out.varInt(OBJECT_FORM);
+                uuid(out, ((ESObjectRef) stored).target());
+            } else if (kind == ScriptVariableKinds.COMPONENT) {
+                ESComponentRef ref = (ESComponentRef) stored;
+                out.varInt(COMPONENT_FORM);
+                uuid(out, ref.object());
+                uuid(out, ref.component());
+            } else if (kind != ScriptVariableKinds.DEFAULT || !floats(stored, out)) {
+                out.varInt(NBT_FORM);
+                ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+                NbtIo.write(ScriptVariableKinds.wrap(kind, stored, declaration), new DataOutputStream(bytes));
+                byte[] nbt = bytes.toByteArray();
+                out.bytes(nbt, 0, nbt.length);
             }
-            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-            NbtIo.write(tag, new DataOutputStream(bytes));
-            return bytes.toByteArray();
+            if (kind.isReference() && !home(value, root, out)) {
+                // its entity is gone, or it never had one: null, as a destroyed actor's reference arrives in Unreal
+                return NOTHING;
+            }
+            return out.toByteArray();
         } catch (Exception e) {
             WarnOnce.warn(
                     "script-variable-encode:" + declaration.getName() + ":"
@@ -517,11 +548,74 @@ final class ReplicatedScriptVariables {
     }
 
     /**
+     * Whose tree a reference is in: 0 for the copy's own, else the network id of the entity that tree is on, plus one,
+     * and the mount. False for a tree on no entity.
+     */
+    private static boolean home(Object value, @Nullable ESObject root, ESStateBytes out) {
+        ESObject home = treeOf(value);
+        if (home == null || home == root) {
+            out.varInt(0);
+            return true;
+        }
+        PrefabInstance tree = home.tree();
+        Entity host = tree == null ? null : tree.host();
+        if (host == null) {
+            return false;
+        }
+        out.varInt(host.getId() + 1);
+        out.utf(home.mountId());
+        return true;
+    }
+
+    private static boolean floats(Object value, ESStateBytes out) {
+        if (value instanceof Vector3f vector) {
+            out.varInt(VECTOR3_FORM);
+            out.f32(vector.x);
+            out.f32(vector.y);
+            out.f32(vector.z);
+        } else if (value instanceof Vector2f vector) {
+            out.varInt(VECTOR2_FORM);
+            out.f32(vector.x);
+            out.f32(vector.y);
+        } else if (value instanceof Vector4f vector) {
+            out.varInt(VECTOR4_FORM);
+            out.f32(vector.x);
+            out.f32(vector.y);
+            out.f32(vector.z);
+            out.f32(vector.w);
+        } else if (value instanceof Quaternionf rotation) {
+            out.varInt(QUATERNION_FORM);
+            out.f32(rotation.x);
+            out.f32(rotation.y);
+            out.f32(rotation.z);
+            out.f32(rotation.w);
+        } else {
+            return false;
+        }
+        return true;
+    }
+
+    private static void uuid(ESStateBytes out, @Nullable UUID id) {
+        long most = id == null ? 0L : id.getMostSignificantBits();
+        long least = id == null ? 0L : id.getLeastSignificantBits();
+        out.i32((int) (most >>> 32));
+        out.i32((int) most);
+        out.i32((int) (least >>> 32));
+        out.i32((int) least);
+    }
+
+    private static UUID uuid(ESStateBytes in) {
+        long most = ((long) in.i32() << 32) | (in.i32() & 0xFFFFFFFFL);
+        long least = ((long) in.i32() << 32) | (in.i32() & 0xFFFFFFFFL);
+        return new UUID(most, least);
+    }
+
+    /**
      * What {@link #encode} wrote, as the script reads it: null for nothing, a {@link Pending} for a reference whose
      * object is not here, {@link #UNREADABLE} for a form this side cannot read.
      */
     @Nullable
-    private static Object decode(VariableDeclarationModelBase declaration, byte[] bytes, @Nullable ESObject root) {
+    private Object decode(VariableDeclarationModelBase declaration, byte[] bytes, @Nullable ESObject root) {
         if (bytes.length == 0) {
             return null;
         }
@@ -534,7 +628,7 @@ final class ReplicatedScriptVariables {
                 case DOUBLE -> in.f64();
                 case LONG -> in.varLong();
                 case TEXT -> in.utf();
-                case NONE -> loaded(declaration, bytes, root);
+                case NONE -> loaded(declaration, in, root);
             };
         } catch (IOException | RuntimeException e) {
             return unreadable(declaration, e);
@@ -542,42 +636,78 @@ final class ReplicatedScriptVariables {
     }
 
     @Nullable
-    private static Object loaded(VariableDeclarationModelBase declaration, byte[] bytes, @Nullable ESObject root)
+    private Object loaded(VariableDeclarationModelBase declaration, ESStateBytes in, @Nullable ESObject root)
             throws IOException {
-        CompoundTag tag = NbtIo.read(new DataInputStream(new ByteArrayInputStream(bytes)));
-        Object stored = ScriptVariableKinds.unwrap(tag, declaration);
-        if (stored == null) {
+        ScriptVariableKinds.Kind kind = kindOf(declaration);
+        Object stored = storedForm(declaration, kind, in);
+        Pending reference = stored != null && kind.isReference() ? pendingOf(stored, in) : null;
+        // bytes left over: written in a form this side does not read the way it was written
+        if (stored == null || in.remaining() != 0) {
             return unreadable(declaration, null);
         }
-        ScriptVariableKinds.Kind kind = ScriptVariableKinds.forDeclaration(declaration);
-        if (!kind.isReference()) {
+        if (reference == null) {
             return kind.resolve(stored, root);
         }
-        Pending reference = pendingOf(tag, stored);
         Object resolved = resolve(kind, reference, root);
         return resolved == null ? reference : resolved;
     }
 
+    /** The stored form {@link #stored} wrote; null for a form that is not this variable's kind's. */
+    @Nullable
+    private static Object storedForm(
+            VariableDeclarationModelBase declaration, ScriptVariableKinds.Kind kind, ESStateBytes in)
+            throws IOException {
+        int form = in.varInt();
+        return switch (form) {
+            case OBJECT_FORM -> kind == ScriptVariableKinds.OBJECT ? ESObjectRef.of(uuid(in)) : null;
+            case COMPONENT_FORM -> kind == ScriptVariableKinds.COMPONENT ? ESComponentRef.of(uuid(in), uuid(in)) : null;
+            case VECTOR2_FORM -> declared(declaration, kind, new Vector2f(in.f32(), in.f32()));
+            case VECTOR3_FORM -> declared(declaration, kind, new Vector3f(in.f32(), in.f32(), in.f32()));
+            case VECTOR4_FORM -> declared(declaration, kind, new Vector4f(in.f32(), in.f32(), in.f32(), in.f32()));
+            case QUATERNION_FORM ->
+                declared(declaration, kind, new Quaternionf(in.f32(), in.f32(), in.f32(), in.f32()));
+            case NBT_FORM ->
+                ScriptVariableKinds.unwrap(
+                        NbtIo.read(new DataInputStream(new ByteArrayInputStream(in.bytes()))), declaration);
+            default -> null;
+        };
+    }
+
+    @Nullable
+    private static Object declared(
+            VariableDeclarationModelBase declaration, ScriptVariableKinds.Kind kind, Object value) {
+        return kind == ScriptVariableKinds.DEFAULT
+                        && declaration.getDataType() instanceof Class<?> type
+                        && type.isInstance(value)
+                ? value
+                : null;
+    }
+
     /** The reference {@code bytes} hold, not looked for; null for no reference. */
     @Nullable
-    private static Pending reference(VariableDeclarationModelBase declaration, byte[] bytes) {
-        if (bytes.length == 0
-                || !ScriptVariableKinds.forDeclaration(declaration).isReference()) {
+    private Pending reference(VariableDeclarationModelBase declaration, byte[] bytes) {
+        ScriptVariableKinds.Kind kind = kindOf(declaration);
+        if (bytes.length == 0 || !kind.isReference()) {
             return null;
         }
         try {
-            CompoundTag tag = NbtIo.read(new DataInputStream(new ByteArrayInputStream(bytes)));
-            Object stored = ScriptVariableKinds.unwrap(tag, declaration);
-            return stored == null ? null : pendingOf(tag, stored);
+            ESStateBytes in = ESStateBytes.reading(bytes);
+            Object stored = storedForm(declaration, kind, in);
+            return stored == null ? null : pendingOf(stored, in);
         } catch (IOException | RuntimeException e) {
             return null;
         }
     }
 
-    private static Pending pendingOf(CompoundTag tag, Object stored) {
-        return tag.contains(ENTITY_KEY)
-                ? new Pending(stored, tag.getInt(ENTITY_KEY), tag.getString(MOUNT_KEY))
-                : new Pending(stored, OWN_TREE, "");
+    /** The rest of a reference: whose tree it is in ({@link #home}). */
+    private static Pending pendingOf(Object stored, ESStateBytes in) {
+        int entity = in.varInt() - 1;
+        return entity < 0 ? new Pending(stored, OWN_TREE, "") : new Pending(stored, entity, in.utf());
+    }
+
+    private ScriptVariableKinds.Kind kindOf(VariableDeclarationModelBase declaration) {
+        ScriptVariableKinds.Kind kind = kinds.get(declaration);
+        return kind != null ? kind : ScriptVariableKinds.forDeclaration(declaration);
     }
 
     private static Object unreadable(VariableDeclarationModelBase declaration, @Nullable Exception e) {

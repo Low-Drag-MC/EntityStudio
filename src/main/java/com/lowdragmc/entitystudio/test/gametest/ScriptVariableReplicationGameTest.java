@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
@@ -39,12 +40,13 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.SubgraphNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope;
 import java.lang.reflect.Type;
-import java.nio.charset.StandardCharsets;
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -53,7 +55,10 @@ import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
 import org.joml.Vector2f;
+import org.joml.Vector3f;
+import org.joml.Vector4f;
 
 /**
  * A prefab script's replicated variables (doc 68 §14), between two copies of one prefab on the server a GameTest has:
@@ -73,6 +78,7 @@ public final class ScriptVariableReplicationGameTest {
     private static final String INT_SCRIPT = "estest:repvar_script_int";
 
     private static final String OVERFLOW_SCRIPT = "estest:repvar_overflow";
+    private static final String FORMS_SCRIPT = "estest:repvar_forms";
     private static final String MOUNT = "body";
     private static final float EPS = 1e-4f;
 
@@ -88,6 +94,7 @@ public final class ScriptVariableReplicationGameTest {
             scripts.put(OTHER_SCRIPT, script(Variant.ARMOR));
             scripts.put(INT_SCRIPT, script(Variant.INT_HEALTH));
             scripts.put(OVERFLOW_SCRIPT, overflowScript());
+            scripts.put(FORMS_SCRIPT, formsScript());
             template = new ESObject("Root");
             template.addChild(new ESObject("Elbow"));
             ScriptComponent component = new ScriptComponent();
@@ -677,13 +684,51 @@ public final class ScriptVariableReplicationGameTest {
         server.writeVariable("Target", server.owner().root());
         long mask = changed(server, server.stateSchema().allMask());
         byte[] message = message(server, mask);
-        byte[] kind = "object".getBytes(StandardCharsets.UTF_8);
-        int at = indexOf(message, kind);
-        assertTrue(helper, "the message names the variable's kind", at >= 0);
-        message[at + kind.length - 1] = 'z'; // a kind nobody registered
+        UUID id = server.owner().root().uuid();
+        byte[] uuid = ByteBuffer.allocate(16)
+                .putLong(id.getMostSignificantBits())
+                .putLong(id.getLeastSignificantBits())
+                .array();
+        int at = indexOf(message, uuid);
+        assertTrue(helper, "the message carries the object's uuid", at > 0);
+        message[at - 1] = 0x7F; // the form byte ahead of it: one nobody writes
         deliver(copy, mask, message);
         assertTrue(helper, "the copy kept its own", copy.runner().variable("Target") == copyElbow);
         assertEq(helper, "and was not told", 1f, number(copy, "TargetNotified"), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * <b>Vectors, a rotation, a component and a type only its NBT can carry reach the copy as they were</b>; a vector
+     * as its bare floats, not a saved variable's NBT, which spent seventy bytes on three floats every time it moved.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void everyFormOfValueReachesTheCopy(GameTestHelper helper) {
+        Pair pair = pair(helper, FORMS_SCRIPT);
+        ScriptComponent server = pair.server();
+        ScriptComponent copy = pair.copy();
+        EsScriptRunner runner = server.runner();
+        Quaternionf turn = new Quaternionf().rotateY(1f);
+        runner.setVariable("Aim", new Vector3f(1.5f, -2f, 3.25f));
+        runner.setVariable("Part", server);
+        runner.setVariable("Size", new Vector2f(4f, 5f));
+        runner.setVariable("Spot", new BlockPos(7, 8, 9));
+        runner.setVariable("Tint", new Vector4f(0.1f, 0.2f, 0.3f, 0.4f));
+        runner.setVariable("Turn", turn);
+        long moved = changed(server, server.stateSchema().allMask());
+        assertEq(helper, "each moved its own slot", 0b111111L, moved);
+        // a count, the layout's digest, the value's length, its form and twelve bytes of floats
+        assertEq(helper, "a Vector3 travels as its three floats", 17, message(server, watcherSlot(0)).length);
+
+        send(server, copy, moved);
+        EsScriptRunner got = copy.runner();
+        assertEq(helper, "Aim", new Vector3f(1.5f, -2f, 3.25f), got.variable("Aim"));
+        assertTrue(helper, "Part is the copy's own component", got.variable("Part") == copy);
+        assertEq(helper, "Size", new Vector2f(4f, 5f), got.variable("Size"));
+        assertEq(helper, "Spot, through its NBT", new BlockPos(7, 8, 9), got.variable("Spot"));
+        assertEq(helper, "Tint", new Vector4f(0.1f, 0.2f, 0.3f, 0.4f), got.variable("Tint"));
+        assertEq(helper, "Turn", turn, got.variable("Turn"));
         helper.succeed();
     }
 
@@ -805,6 +850,19 @@ public final class ScriptVariableReplicationGameTest {
         setter(model, "bump", "V9", 5f, 0);
         setter(model, "bumpAgain", "V9", 6f, 1);
         setter(model, "mine", "V8", 3f, 2);
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /** One watched variable of each form that is neither a number nor a text, by name: Aim, Part, Size, Spot, Tint, Turn. */
+    private static CompoundTag formsScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        variable(model, "Aim", Vector3f.class, null, VariableReplication.WATCHERS);
+        variable(model, "Part", ESComponent.class, null, VariableReplication.WATCHERS);
+        variable(model, "Size", Vector2f.class, null, VariableReplication.WATCHERS);
+        variable(model, "Spot", BlockPos.class, null, VariableReplication.WATCHERS);
+        variable(model, "Tint", Vector4f.class, null, VariableReplication.WATCHERS);
+        variable(model, "Turn", Quaternionf.class, null, VariableReplication.WATCHERS);
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 

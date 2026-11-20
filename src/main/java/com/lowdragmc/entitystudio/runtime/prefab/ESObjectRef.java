@@ -35,6 +35,12 @@ public final class ESObjectRef {
         this.target = target == null ? null : target.uuid();
     }
 
+    public static ESObjectRef of(UUID target) {
+        ESObjectRef ref = new ESObjectRef();
+        ref.target = target;
+        return ref;
+    }
+
     public boolean isSet() {
         return target != null;
     }

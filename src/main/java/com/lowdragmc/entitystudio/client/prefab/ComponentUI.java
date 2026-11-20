@@ -168,15 +168,24 @@ final class ComponentUI {
         return 0;
     }
 
-    /** Code first, library second ({@code BuiltInPrefabs}' rule): a file cannot take over an id the code relies on. */
+    /**
+     * Code first, library second ({@code BuiltInPrefabs}' rule): a file cannot take over an id the code relies on. The
+     * re-check after that asks what the library knows without rescanning its folders: the editor's save is known at
+     * once, and a rescan lists the folders on the render thread, about once a second for as long as a HUD is worn.
+     */
     @Nullable
     private Object source() {
         String ref = reference.get().ref();
-        if (!ref.equals(resolvedRef) || --sourceCheckCountdown <= 0) {
+        boolean repointed = !ref.equals(resolvedRef);
+        if (repointed || --sourceCheckCountdown <= 0) {
             sourceCheckCountdown = SOURCE_CHECK_FRAMES;
             resolvedRef = ref;
             UIProviders.Factory factory = UIProviders.find(ref);
-            resolvedSource = factory != null ? factory : ESAssets.client().get(ESAssetKinds.UI, ref);
+            resolvedSource = factory != null
+                    ? factory
+                    : repointed
+                            ? ESAssets.client().get(ESAssetKinds.UI, ref)
+                            : ESAssets.client().getKnown(ESAssetKinds.UI, ref);
         }
         return resolvedSource;
     }

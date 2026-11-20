@@ -25,6 +25,13 @@ public final class ESComponentRef {
         set(component);
     }
 
+    public static ESComponentRef of(UUID object, UUID component) {
+        ESComponentRef ref = new ESComponentRef();
+        ref.object = object;
+        ref.component = component;
+        return ref;
+    }
+
     public boolean isSet() {
         return object != null && component != null;
     }

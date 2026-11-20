@@ -42,8 +42,8 @@ public final class AssetPickers {
         }
 
         @Nullable
-        T find(String ref) {
-            R stored = AssetLookup.findByRef(resource, ref);
+        T find(String ref, boolean rescan) {
+            R stored = rescan ? AssetLookup.findByRef(resource, ref) : AssetLookup.findKnown(resource, ref);
             if (stored == null) {
                 return null;
             }
@@ -123,7 +123,14 @@ public final class AssetPickers {
     @Nullable
     public static <T> T find(ESAssetKind<T> kind, String ref) {
         Picker<?, ?> picker = PICKERS.get(kind);
-        return picker == null ? null : kind.cast(picker.find(ref));
+        return picker == null ? null : kind.cast(picker.find(ref, true));
+    }
+
+    /** {@link #find} without rescanning the library's folders ({@link AssetLookup#findKnown}). */
+    @Nullable
+    public static <T> T findKnown(ESAssetKind<T> kind, String ref) {
+        Picker<?, ?> picker = PICKERS.get(kind);
+        return picker == null ? null : kind.cast(picker.find(ref, false));
     }
 
     /**

@@ -28,7 +28,7 @@ import org.jetbrains.annotations.Nullable;
 /**
  * A user interface over the game on the screen of whoever looks through the body it is on — the camera entity, as
  * vanilla's own HUD ({@code Gui.getCameraPlayer}) — with its root stretched over the whole screen. A HUD on another
- * player is not drawn on your machine, nor built unless a script asks for its interface.
+ * player is neither drawn nor built on your machine, even for a script asking for its interface.
  *
  * <p>The live interface is client state in {@code client/prefab/HUDs}, reached through {@link HUDWidgets}:
  * {@link WorldUIComponent}'s arrangement. Two-sided rather than client-only, since a server knows who wears which HUD,
@@ -224,7 +224,8 @@ public class HUDComponent extends ESComponent {
      * the reference is repointed or the asset re-saved.
      *
      * @return nothing on a server, where nothing draws; on a component that is not running; on one in an editor's
-     *     document; and when the reference names nothing this side can build
+     *     document; on another player's HUD, which this machine does not show; and when the reference names nothing
+     *     this side can build
      * @implNote Named for Unreal's {@code GetUserWidgetObject}, the World UI's call.
      */
     @Nullable
@@ -246,7 +247,7 @@ public class HUDComponent extends ESComponent {
      * tree.
      *
      * @param widget the interface to show — Load UI Xml, Parse UI Xml, Make UI; unwired, the component's own again
-     * @return false on a server, and on a component that is not running
+     * @return false on a server, on a component that is not running, and on another player's HUD
      * @implNote The World UI's Set Widget, Unreal's {@code SetWidget}.
      */
     @ScriptCallable

@@ -21,6 +21,7 @@ import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.UITemplate;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.rendering.GUIContext;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -405,6 +406,18 @@ public class HUDScenario implements UIScenario {
                     // half-transparent black: about half; a quarter off is far from either the frame missing or not
                     return bare > 20 && framed < bare * 0.75;
                 })
+                // what the editor's save does; the HUD's re-check reads the library without rescanning its folders
+                .step("save the frame's template over the crosshair's, through the library", ctx -> {
+                    var library = ResourceFolders.library(UIResource.INSTANCE);
+                    ctx.require("the UI library", library != null);
+                    UITemplate frame = library.getResource(library.createSubPath(EXAMPLE_NAME + "Frame"));
+                    ctx.require("the frame's template", frame != null);
+                    library.addResource(library.createSubPath(EXAMPLE_NAME + "Crosshair"), frame);
+                })
+                .timeoutMs(10_000)
+                .waitUntil(
+                        "the HUD takes the re-saved template: no crosshair in the middle",
+                        ctx -> !isAt(ctx, guiWidth(ctx) / 2.0, guiHeight(ctx) / 2.0, WHITE_RGB))
                 .server("take the example off", sc -> run(sc, "es unmount @s " + MOUNT))
                 .timeoutMs(5_000)
                 .waitUntil("its interfaces are let go of", ctx -> HUDs.liveCount() == 0);
@@ -453,6 +466,13 @@ public class HUDScenario implements UIScenario {
                         "they are not on this screen: the camera is not on the villager",
                         ctx -> !is(ctx, MAGENTA_ONLY, MAGENTA_RGB) && !is(ctx, bottomLeft(ctx), YELLOW_RGB))
                 .check("and not even built on this machine", ctx -> HUDs.liveCount() == 0)
+                .check("nor for a script asking for its interface, or handing it one", ctx -> {
+                    HUDComponent hud = villagerHud(ctx);
+                    return hud != null
+                            && hud.userWidget() == null
+                            && !hud.setWidget(panel(0, 0, 10, 10, 0xFF000000 | YELLOW_RGB))
+                            && HUDs.liveCount() == 0;
+                })
                 .server("spectate the villager", sc -> run(sc, "spectate @e[type=minecraft:villager,limit=1]"))
                 .timeoutMs(10_000)
                 .waitUntil(
@@ -460,6 +480,10 @@ public class HUDScenario implements UIScenario {
                         ctx -> ctx.mc().getCameraEntity() instanceof Villager
                                 && is(ctx, MAGENTA_ONLY, MAGENTA_RGB)
                                 && is(ctx, bottomLeft(ctx), YELLOW_RGB))
+                .check("and a script asking for one's interface is given it", ctx -> {
+                    HUDComponent hud = villagerHud(ctx);
+                    return hud != null && hud.userWidget() != null;
+                })
                 .server("stop spectating", sc -> run(sc, "spectate"))
                 .timeoutMs(10_000)
                 .waitUntil(
@@ -675,6 +699,21 @@ public class HUDScenario implements UIScenario {
             }
         }
         return 0;
+    }
+
+    @Nullable
+    private static HUDComponent villagerHud(TestContext ctx) {
+        var level = ctx.mc().level;
+        if (level == null) {
+            return null;
+        }
+        for (Entity entity : level.entitiesForRendering()) {
+            if (entity instanceof Villager) {
+                PrefabInstance tree = ESEntityRuntime.instance(entity, MOUNT);
+                return tree == null ? null : tree.root().getComponentInChildren(HUDComponent.class);
+            }
+        }
+        return null;
     }
 
     static int[] bottomLeft(TestContext ctx) {

@@ -94,7 +94,11 @@ public class MpHUDScenario implements MPScenario {
                     ctx.log("panel pixels on the watcher's screen: " + pixels);
                     return pixels == 0;
                 })
-                .check("and no interface was built for it here", ctx -> EsMpClient.hudInterfaces() == 0));
+                .check("and no interface was built for it here", ctx -> EsMpClient.hudInterfaces() == 0)
+                .check("nor is one for a script asking for it", ctx -> {
+                    HUDComponent hud = EsMpClient.hudOf(ctx, EsMpStage.DRIVER_NAME, MOUNT);
+                    return hud != null && hud.userWidget() == null && EsMpClient.hudInterfaces() == 0;
+                }));
 
         s.server("the watcher spectates the driver", sc -> {
             ServerPlayer watcher = sc.player(EsMpStage.WATCHER);

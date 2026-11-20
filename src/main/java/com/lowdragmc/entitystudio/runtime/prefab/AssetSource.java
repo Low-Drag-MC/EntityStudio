@@ -17,6 +17,16 @@ public interface AssetSource {
     <T> T find(ESAssetKind<T> kind, String ref);
 
     /**
+     * {@link #find}, from what this source holds already: nothing looked at on disk to notice a change made behind its
+     * back. For a caller asking again and again only to notice a re-save, which a save through the source shows at
+     * once. The same as {@link #find} for a source that does not look.
+     */
+    @Nullable
+    default <T> T findKnown(ESAssetKind<T> kind, String ref) {
+        return find(kind, ref);
+    }
+
+    /**
      * Every reference this source answers for {@code kind} — for what is found by something other than its reference,
      * as a cue notify is found by its tag. None for a source that cannot list what it holds.
      */

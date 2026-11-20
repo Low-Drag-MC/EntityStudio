@@ -126,7 +126,7 @@ public final class HUDs {
         @Nullable
         @Override
         public ModularUI userWidget(HUDComponent component) {
-            if (!drawsHere(component) || !component.isActive()) {
+            if (!drawsHere(component) || !component.isActive() || !mayShowHere(component)) {
                 return null;
             }
             return LIVE.computeIfAbsent(component, Live::new).userWidget();
@@ -134,7 +134,7 @@ public final class HUDs {
 
         @Override
         public boolean setWidget(HUDComponent component, @Nullable UI widget) {
-            if (!drawsHere(component) || !component.isActive()) {
+            if (!drawsHere(component) || !component.isActive() || !mayShowHere(component)) {
                 return false;
             }
             LIVE.computeIfAbsent(component, Live::new).ui.assign(widget);
@@ -162,6 +162,20 @@ public final class HUDs {
         }
         PrefabInstance tree = component.owner().tree();
         return tree != null && tree.level() != null && tree.level().isClientSide();
+    }
+
+    /**
+     * Whether this machine shows it, or may: worn by its player or by the body the camera is on, or built here already
+     * (looked through once, it keeps its state). Every other player's HUD reaches this client with their body and runs
+     * their scripts here too; built for each that asked, a crowded server would build and lay out one per player.
+     */
+    private static boolean mayShowHere(HUDComponent component) {
+        if (LIVE.containsKey(component)) {
+            return true;
+        }
+        Entity host = component.owner().tree().host();
+        Minecraft minecraft = Minecraft.getInstance();
+        return host != null && (host == minecraft.player || host == minecraft.getCameraEntity());
     }
 
     private static LayeredDraw.Layer layer(HUDLayer layer) {

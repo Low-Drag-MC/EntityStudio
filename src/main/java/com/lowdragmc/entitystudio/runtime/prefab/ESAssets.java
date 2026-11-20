@@ -262,6 +262,25 @@ public final class ESAssets {
     }
 
     /**
+     * {@link #get} from what the sources hold already ({@link AssetSource#findKnown}): for a caller asking again and
+     * again only to notice a re-save. A derived or composed kind is asked as {@link #get} asks.
+     */
+    @Nullable
+    public <T> T getKnown(ESAssetKind<T> kind, @Nullable String ref) {
+        if (ref == null || ref.isEmpty() || (stripsClientOnly && kind.isClientOnly())) {
+            return null;
+        }
+        if (kind.isDerived() || kind.partRef(ref) != null) {
+            return get(kind, ref);
+        }
+        T found = find(registered, kind, ref);
+        for (int i = 0; found == null && i < sources.length; i++) {
+            found = sources[i].findKnown(kind, ref);
+        }
+        return found;
+    }
+
+    /**
      * This library stops holding the asset, and what is derived from it: whatever still holds one keeps getting the
      * same object, and what nothing holds is collected and read again when next asked for (doc 66 §7.1). What the
      * registered sources build in code stays.
