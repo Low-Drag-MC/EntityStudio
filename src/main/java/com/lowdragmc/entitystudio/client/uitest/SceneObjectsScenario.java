@@ -58,6 +58,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
+import net.minecraft.core.SectionPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NumericTag;
@@ -106,6 +107,9 @@ public class SceneObjectsScenario implements UIScenario {
     private static final String ANCHOR = "es.scene_objects.anchor";
     private static final String ANCHOR_AT = "es.scene_objects.anchor_at";
     private static final String PIGS = "es.scene_objects.pigs";
+    private static final String PIG_AT = "es.scene_objects.pig_at";
+    private static final String PIG_CHUNK_TICK = "es.scene_objects.pig_chunk_tick";
+    private static final String PIG_TICK = "es.scene_objects.pig_tick";
     private static final String LAMPS = "es.scene_objects.lamps";
     private static final String SHADE = "Shade";
 
@@ -953,6 +957,7 @@ public class SceneObjectsScenario implements UIScenario {
                             ctx.put(PITCH, FreeCamera.pitch());
                             ctx.put(PERSPECTIVE, FreeCamera.perspectiveAfter());
                         })
+                        .step("the pig's place noted", ctx -> ctx.put(PIG_AT, pig().position()))
                         .step("Play", ctx -> EsUiTest.editor(ctx).simulation.playOrStop())
                         .timeoutMs(15_000)
                         .waitUntil(
@@ -960,6 +965,27 @@ public class SceneObjectsScenario implements UIScenario {
                                 ctx -> SimulationState.active()
                                         && SimulationState.last().stage() == SimulationStage.SCENE
                                         && Sandboxes.is(level(), SandboxPurpose.SIMULATION))
+                        // what stands in a chunk is sent with it, not once the client next says where the player is
+                        // (doc 65 §10.21): standing still that was a second later, now and then
+                        .waitUntil("the pig's chunk here, then the pig drawn", ctx -> {
+                            var level = Minecraft.getInstance().level;
+                            Vec3 at = ctx.get(PIG_AT);
+                            if (ctx.get(PIG_CHUNK_TICK) == null
+                                    && level.hasChunk(
+                                            SectionPos.blockToSectionCoord(at.x),
+                                            SectionPos.blockToSectionCoord(at.z))) {
+                                ctx.put(PIG_CHUNK_TICK, level.getGameTime());
+                            }
+                            if (ctx.get(PIG_TICK) == null && samePig(ctx)) {
+                                ctx.put(PIG_TICK, level.getGameTime());
+                            }
+                            return samePig(ctx)
+                                    && Minecraft.getInstance().levelRenderer.isSectionCompiled(pig().blockPosition());
+                        })
+                        .check(
+                                "the pig came within 3 ticks of its chunk",
+                                ctx -> ctx.<Long>get(PIG_CHUNK_TICK) != null
+                                        && ctx.<Long>get(PIG_TICK) - ctx.<Long>get(PIG_CHUNK_TICK) <= 3)
                         .waitUntil("the body and the pig in the copy too", ctx -> sameBody(ctx) && samePig(ctx))
                         .check(
                                 "the player put at the spawn anchor",

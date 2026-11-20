@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.simulation;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import java.util.HashSet;
+import java.util.Set;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.portal.DimensionTransition;
@@ -10,6 +12,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.EntityTravelToDimensionEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerRespawnPositionEvent;
+import net.neoforged.neoforge.event.level.ChunkWatchEvent;
 import net.neoforged.neoforge.event.server.ServerAboutToStartEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
@@ -71,6 +74,34 @@ public final class SimulationEvents {
     @SubscribeEvent
     public static void onServerTick(ServerTickEvent.Post event) {
         Sandboxes.tick(event.getServer());
+        pairWithSentChunks();
+    }
+
+    /** Players sent chunks of a sandbox this tick: what stands in them goes to them by its end. */
+    private static final Set<ServerPlayer> SENT_CHUNKS = new HashSet<>();
+
+    /**
+     * A chunk of a sandbox sent to a player (doc 65 §10.21). 1.21.1 sends a player an entity as it is added, as it crosses
+     * a section, or as the player's client says where it is — never as its chunk reaches the client — and a client
+     * standing still says so once a second. So, come into a sandbox and standing there, the editor's camera doing the
+     * looking, what is around turned up as much as a second after the ground under it. Paired at the end of the tick its
+     * chunk went, as each move the client sends pairs it ({@code ChunkMap.move}). A world of the game's own left as
+     * vanilla has it, where a player is moving most of the time.
+     */
+    @SubscribeEvent
+    public static void onChunkSent(ChunkWatchEvent.Sent event) {
+        if (event.getLevel() instanceof SandboxLevel) {
+            SENT_CHUNKS.add(event.getPlayer());
+        }
+    }
+
+    private static void pairWithSentChunks() {
+        for (ServerPlayer player : SENT_CHUNKS) {
+            if (player.serverLevel() instanceof SandboxLevel level) {
+                level.getChunkSource().move(player);
+            }
+        }
+        SENT_CHUNKS.clear();
     }
 
     /** What a crash left: nothing loads those folders again, they only take room. */
@@ -82,6 +113,7 @@ public final class SimulationEvents {
     /** The server closed the sandboxes with its other levels. */
     @SubscribeEvent
     public static void onStopped(ServerStoppedEvent event) {
+        SENT_CHUNKS.clear();
         Sandboxes.deleteFolders(event.getServer());
     }
 }
