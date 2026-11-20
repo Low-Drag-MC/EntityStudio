@@ -5,11 +5,14 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
+import com.lowdragmc.entitystudio.core.ability.AbilitySystemSettings;
 import com.lowdragmc.entitystudio.core.ability.AbilityTrigger;
 import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.core.ability.VanillaRule;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
+import com.lowdragmc.entitystudio.core.effects.DamageExecution;
+import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectContext;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
@@ -80,7 +83,10 @@ public class BodyDeathGameTest {
         return new Fixture(pig, system, component.owner().getComponent(AIControllerComponent.class));
     }
 
-    /** A death ability: started by {@code event.death}, holding {@code state.dying} until something ends it. */
+    /**
+     * A death ability: started by {@code event.death}, holding {@code state.dying} until something ends it — and
+     * {@code ability.death}, the one kind a dead body starts.
+     */
     private static AbilityDef dying(String name) {
         return dying(name, run -> {});
     }
@@ -90,7 +96,7 @@ public class BodyDeathGameTest {
         return GameplayAbilities.define(
                 "estest:death_" + name,
                 new AbilitySettings(
-                        null,
+                        GameplayTagContainer.of(EsGameplayTags.ABILITY_DEATH),
                         null,
                         GameplayTagContainer.of(EsGameplayTags.STATE_DYING),
                         null,
@@ -336,6 +342,166 @@ public class BodyDeathGameTest {
         assertTrue(helper, "the body lives", !f.pig.isDeadOrDying());
         assertTrue(helper, "⭐ not marked dead", !f.system.hasTag(EsGameplayTags.STATE_DEAD));
         assertTrue(helper, "⭐ nor told", heard.isEmpty());
+        helper.succeed();
+    }
+
+    /**
+     * A body holding {@code state.invulnerable} takes no hit — a blow, an effect's damage — but the void's, which goes
+     * through invulnerability as it does through creative mode (Lyra's {@code Gameplay.DamageImmunity}).
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void anInvulnerableBodyTakesNoHitButTheVoids(GameTestHelper helper) {
+        buildFloor(helper);
+        Fixture f = body(helper, 1, 1, false);
+        Fixture attacker = body(helper, 5, 5, false);
+        f.system.addLooseTag(EsGameplayTags.STATE_INVULNERABLE);
+        float before = f.pig.getHealth();
+
+        f.pig.hurt(f.pig.damageSources().mobAttack(attacker.pig), 5f);
+        assertEq(helper, "⭐ a blow takes nothing", before, f.pig.getHealth(), EPS);
+        EffectSpec spec = attacker.system.makeOutgoingSpec(
+                EffectDef.builder("estest:death_struck")
+                        .execution(DamageExecution.ID)
+                        .build(),
+                1,
+                EffectContext.from(attacker.pig, attacker.pig));
+        spec.setByCaller(DamageExecution.DAMAGE_CALLER, 5f);
+        f.system.applyEffect(spec, attacker.pig.getId());
+        assertEq(helper, "⭐ nor does an effect's damage", before, f.pig.getHealth(), EPS);
+
+        f.pig.invulnerableTime = 0;
+        f.pig.hurt(f.pig.damageSources().fellOutOfWorld(), 5f);
+        assertTrue(helper, "⭐ the void goes through: " + f.pig.getHealth(), f.pig.getHealth() < before);
+
+        f.system.removeLooseTag(EsGameplayTags.STATE_INVULNERABLE);
+        f.pig.invulnerableTime = 0;
+        float now = f.pig.getHealth();
+        f.pig.hurt(f.pig.damageSources().mobAttack(attacker.pig), 5f);
+        assertTrue(helper, "the tag gone, a blow lands again", f.pig.getHealth() < now);
+        helper.succeed();
+    }
+
+    /**
+     * A dead body starts nothing but its death (doc 71): an ability that is no death ability is refused, the refusal
+     * naming {@code ability.activate_fail.is_dead}; one tagged {@code ability.death} still may.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aDeadBodyStartsNothingButItsDeath(GameTestHelper helper) {
+        buildFloor(helper);
+        Fixture f = body(helper, 1, 1, false);
+        Pig killer = pig(helper, new BlockPos(5, 2, 5));
+        int plain = f.system.grantAbility(
+                GameplayAbilities.define(
+                        "estest:death_plain", AbilitySettings.NONE, () -> run -> run.end(false, false)),
+                1);
+        int death = f.system.grantAbility(
+                GameplayAbilities.define(
+                        "estest:death_kind",
+                        new AbilitySettings(
+                                GameplayTagContainer.of(EsGameplayTags.ABILITY_DEATH),
+                                null,
+                                null,
+                                null,
+                                null,
+                                "",
+                                "",
+                                null,
+                                null),
+                        () -> run -> run.end(false, false)),
+                1);
+        assertTrue(helper, "alive, it may start", f.system.whyNotActivate(plain) == null);
+
+        kill(f, killer);
+
+        GameplayTagContainer why = new GameplayTagContainer();
+        assertTrue(helper, "⭐ dead, it is refused", !f.system.canActivateAbility(plain, null, null, why));
+        assertTrue(
+                helper, "the refusal says why: " + why, why.hasTagExact(AbilitySystemSettings.ACTIVATE_FAIL_IS_DEAD));
+        assertTrue(helper, "⭐ a death ability still may", f.system.whyNotActivate(death) == null);
+        helper.succeed();
+    }
+
+    /**
+     * With {@code es:clear_on_death} up, an ability tagged {@code ability.behavior.survives_death} is left running
+     * through the teardown — Lyra's {@code Ability.Behavior.SurvivesDeath} — and one without is cancelled.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void anAbilityThatSurvivesDeathRunsOn(GameTestHelper helper) {
+        buildFloor(helper);
+        Fixture f = body(helper, 1, 1, false);
+        Pig killer = pig(helper, new BlockPos(5, 2, 5));
+        f.system.attributes().setBase(VanillaRule.CLEAR_ON_DEATH.attribute(), 1f);
+        int ordinary = f.system.grantAbility(
+                GameplayAbilities.define("estest:death_ordinary", AbilitySettings.NONE, () -> run -> {}), 1);
+        int surviving = f.system.grantAbility(
+                GameplayAbilities.define(
+                        "estest:death_surviving",
+                        new AbilitySettings(
+                                GameplayTagContainer.of(EsGameplayTags.ABILITY_BEHAVIOR_SURVIVES_DEATH),
+                                null,
+                                null,
+                                null,
+                                null,
+                                "",
+                                "",
+                                null,
+                                null),
+                        () -> run -> {}),
+                1);
+        f.system.tryActivateAbility(ordinary);
+        f.system.tryActivateAbility(surviving);
+        assertTrue(
+                helper,
+                "both running",
+                f.system.ability(ordinary).isActive()
+                        && f.system.ability(surviving).isActive());
+
+        kill(f, killer);
+
+        assertTrue(
+                helper,
+                "the ordinary one was cancelled",
+                !f.system.ability(ordinary).isActive());
+        assertTrue(
+                helper,
+                "⭐ the one that survives death runs on",
+                f.system.ability(surviving).isActive());
+        helper.succeed();
+    }
+
+    /**
+     * With {@code es:clear_on_death} down, the effects stay as the body dies — but one tagged
+     * {@code effect.remove_on_death} comes off (GASDocumentation's {@code Effect.RemoveOnDeath}).
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void anEffectThatEndsWithItsBodyGoesWhenItDies(GameTestHelper helper) {
+        buildFloor(helper);
+        Fixture f = body(helper, 1, 1, false);
+        Pig killer = pig(helper, new BlockPos(5, 2, 5));
+        f.system.attributes().setBase(VanillaRule.CLEAR_ON_DEATH.attribute(), 0f);
+        GameplayTag kept = GameplayTag.of("estest.death.kept");
+        f.system.applyEffectToSelf(EffectDef.builder("estest:death_kept")
+                .lasting(60f)
+                .component(new EffectComponents.AssetTags(GameplayTagContainer.of(kept)))
+                .build());
+        f.system.applyEffectToSelf(EffectDef.builder("estest:death_goes")
+                .lasting(60f)
+                .component(
+                        new EffectComponents.AssetTags(GameplayTagContainer.of(EsGameplayTags.EFFECT_REMOVE_ON_DEATH)))
+                .build());
+        assertEq(helper, "two effects on it", 2, f.system.active().size());
+
+        kill(f, killer);
+
+        assertEq(helper, "⭐ one left", 1, f.system.active().size());
+        assertTrue(
+                helper,
+                "the one that does not end with its body",
+                f.system.active().getFirst().def().assetTags().hasTagExact(kept));
         helper.succeed();
     }
 

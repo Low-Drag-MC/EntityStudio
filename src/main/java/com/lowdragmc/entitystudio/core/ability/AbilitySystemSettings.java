@@ -37,6 +37,7 @@ public final class AbilitySystemSettings {
     public static final GameplayTag ACTIVATE_FAIL_TAGS_MISSING = GameplayTag.of("ability.activate_fail.tags_missing");
     public static final GameplayTag ACTIVATE_FAIL_INTERRUPT_WINDOW =
             GameplayTag.of("ability.activate_fail.interrupt_window");
+    public static final GameplayTag ACTIVATE_FAIL_IS_DEAD = GameplayTag.of("ability.activate_fail.is_dead");
 
     /**
      * Added when the ability's own Can Activate Ability said no — a graph's entry or a Java override — and, by the
@@ -74,6 +75,14 @@ public final class AbilitySystemSettings {
      */
     @Nullable
     public static GameplayTag activateFailInterruptWindowTag = ACTIVATE_FAIL_INTERRUPT_WINDOW;
+
+    /**
+     * Ours: added when the body is dead ({@code state.dead}) and the ability is not a death ability
+     * ({@code ability.death}) — a dead body starts nothing but its death (doc 71). Unreal declares an
+     * {@code ActivateFailIsDeadTag} and has used it for nothing since 5.5 (deprecated, "not used in the codebase").
+     */
+    @Nullable
+    public static GameplayTag activateFailIsDeadTag = ACTIVATE_FAIL_IS_DEAD;
 
     /**
      * Ours: how far outside an interruptible window the server still counts a client's start as inside it, seconds — the

@@ -301,6 +301,10 @@ public final class AresWitherQueenBoss {
     public static final String POISE = "ares:poise";
 
     public static final float MAX_POISE = 80f;
+    /**
+     * Hers, not the standard {@code data.poise_damage}: her script passes the change to her poise, a negative number
+     * (the effect adds it), where the standard name means how much a blow wears away — a positive one.
+     */
     public static final String POISE_COST = "data.ares.boss.poise_cost";
     /** Her poise's effects and the script that keeps it, by asset suffix. */
     public static final String UNFLINCHING = "Unflinching";
@@ -318,7 +322,7 @@ public final class AresWitherQueenBoss {
     static final String BREAK_CLIP = "break";
     public static final String BREAK_ABILITY = "ability.ares.boss.break";
     /** What her poise at nothing sends her: her break's trigger. */
-    public static final String BREAK_EVENT = "event.ares.boss.break";
+    public static final String BREAK_EVENT = EsGameplayTags.EVENT_POISE_BROKEN.name();
     /** Held while she is down — the standard {@code state.poise_broken}. */
     public static final String BROKEN = EsGameplayTags.STATE_POISE_BROKEN.name();
     /** How long past her death clip her body stays — a beat on the ground. */
@@ -635,8 +639,6 @@ public final class AresWitherQueenBoss {
                         new GameplayTagTable.Entry(
                                 POISE_COST,
                                 "What a blow costs the boss's poise: the damage that got " + "through, taken off"),
-                        new GameplayTagTable.Entry(
-                                BREAK_EVENT, "The boss's poise is at nothing: what starts her break"),
                         new GameplayTagTable.Entry(
                                 BREAK_ABILITY,
                                 "The boss's poise broken: her moves cut, down five seconds, "
@@ -1004,13 +1006,14 @@ public final class AresWitherQueenBoss {
 
     /**
      * Started by her death ({@code event.death}), holding {@code state.dying} — which keeps the body — and cutting every
-     * move of hers, her entrance, her turn and her break.
+     * move of hers, her entrance, her turn and her break. A death ability ({@code ability.death}), the one kind a dead
+     * body starts; hers too ({@link #DEATH_ABILITY}), so it is among the boss's own that may cut anything.
      */
     public static AbilitySettings deathSettings() {
         List<String> cut = new ArrayList<>(hers());
         cut.addAll(List.of(INTRO_ABILITY, TURN_ABILITY, BREAK_ABILITY));
         return new AbilitySettings(
-                GameplayTagContainer.ofNames(List.of(DEATH_ABILITY)),
+                GameplayTagContainer.ofNames(List.of(DEATH_ABILITY, EsGameplayTags.ABILITY_DEATH.name())),
                 null,
                 GameplayTagContainer.ofNames(List.of(EsGameplayTags.STATE_DYING.name())),
                 GameplayTagContainer.ofNames(cut),

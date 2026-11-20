@@ -87,8 +87,13 @@ public final class EsGameplayTags {
     public static final GameplayTag EVENT_KILL =
             tag("event.kill", "This body killed — target the one that died, magnitude the killing blow");
 
+    /**
+     * Takes no damage while held — Lyra's {@code Gameplay.DamageImmunity}, read where Lyra reads it, before a hit
+     * lands: a hit on a body holding it is refused ({@code VanillaDamageBridge}), unless the hit is one that goes
+     * through invulnerability ({@code /kill}, the void). Read by the framework.
+     */
     public static final GameplayTag STATE_INVULNERABLE =
-            tag("state.invulnerable", "Takes no damage — what an invulnerability effect grants beside its immunity");
+            tag("state.invulnerable", "Takes no damage while held — every hit refused but the void and /kill");
 
     // ---- doing something ----
 
@@ -126,10 +131,28 @@ public final class EsGameplayTags {
             tag("state.super_armor", "Super armour — takes damage, but is neither interrupted nor staggered");
     public static final GameplayTag STATE_POISE_BROKEN = tag("state.poise_broken", "Poise broken — open to a finisher");
 
+    // ---- what the framework holds back ----
+
+    /**
+     * Lyra's {@code Gameplay.MovementStopped}: while held, the body's own movement input is held back — every lockable
+     * field of every move block (walking, jumping, crouching…), as an Input Lock Window holds them; a push, a launch and
+     * gravity still move it. Read by the framework ({@code AbilitySystemComponent}, on its mover).
+     */
+    public static final GameplayTag STATE_MOVEMENT_STOPPED = tag(
+            "state.movement_stopped",
+            "Cannot move itself — its move input held back; pushes and gravity still move it");
+    /**
+     * Lyra's {@code Gameplay.AbilityInputBlocked}: while held, a press of an ability's input starts and tells nothing — a
+     * cutscene, a dialogue. Abilities started otherwise (an event, a script) are not stopped. Read by the framework.
+     */
+    public static final GameplayTag STATE_ABILITY_INPUT_BLOCKED =
+            tag("state.ability_input_blocked", "Takes no ability input — a cutscene, a dialogue");
+
     // ---- conditions ----
 
     public static final GameplayTag STATE_BURNING = tag("state.burning", "Burning");
     public static final GameplayTag STATE_POISONED = tag("state.poisoned", "Poisoned");
+    public static final GameplayTag STATE_FROZEN = tag("state.frozen", "Frozen");
 
     // ---- what an ability is ----
 
@@ -147,6 +170,12 @@ public final class EsGameplayTags {
     public static final GameplayTag ABILITY_REACTION_BLOCKED =
             tag("ability.reaction.blocked", "Reacting to a blow blocked");
     public static final GameplayTag ABILITY_REACTION_PARRY = tag("ability.reaction.parry", "The move after a parry");
+    /**
+     * A death ability — what plays a body's death out: the one kind a dead body still starts
+     * ({@link #ABILITY_ACTIVATE_FAIL_IS_DEAD}), and what a rule blocking everything else leaves alone.
+     */
+    public static final GameplayTag ABILITY_DEATH =
+            tag("ability.death", "A death ability — the only kind a dead body still starts");
 
     // ---- how rules treat an ability, beside what it is ----
 
@@ -159,6 +188,12 @@ public final class EsGameplayTags {
     public static final GameplayTag ABILITY_BEHAVIOR_USABLE_WHILE_CC = tag(
             "ability.behavior.usable_while_cc",
             "Usable while crowd-controlled — a crowd-control effect's block lets it through");
+    /**
+     * Lyra's {@code Ability.Behavior.SurvivesDeath}: not cancelled by the teardown a death runs ({@code es:clear_on_death}
+     * up). Read by the framework.
+     */
+    public static final GameplayTag ABILITY_BEHAVIOR_SURVIVES_DEATH =
+            tag("ability.behavior.survives_death", "Not cancelled when its body dies and the death clears the rest");
 
     // ---- why an activation failed: AbilitySystemSettings' defaults ----
 
@@ -179,6 +214,8 @@ public final class EsGameplayTags {
     public static final GameplayTag ABILITY_ACTIVATE_FAIL_INTERRUPT_WINDOW = tag(
             AbilitySystemSettings.ACTIVATE_FAIL_INTERRUPT_WINDOW,
             "What it would cancel is not in a window that lets it");
+    public static final GameplayTag ABILITY_ACTIVATE_FAIL_IS_DEAD =
+            tag(AbilitySystemSettings.ACTIVATE_FAIL_IS_DEAD, "The body is dead, and this is no death ability");
 
     // ---- what happened ----
 
@@ -191,6 +228,23 @@ public final class EsGameplayTags {
             tag("event.attack.blocked", "This body's blow was blocked — told to the attacker");
     public static final GameplayTag EVENT_ATTACK_PARRIED =
             tag("event.attack.parried", "This body's blow was parried — told to the attacker");
+    public static final GameplayTag EVENT_POISE_BROKEN = tag("event.poise.broken", "This body's poise ran out");
+    public static final GameplayTag EVENT_AI = tag("event.ai", "What an AI's senses found — a parent");
+    public static final GameplayTag EVENT_AI_SEEN = tag("event.ai.seen", "The AI saw something it looks for");
+    public static final GameplayTag EVENT_AI_HEARD = tag("event.ai.heard", "The AI heard something it listens for");
+    public static final GameplayTag EVENT_AI_LOST = tag("event.ai.lost", "The AI lost what it was following");
+
+    // ---- what was pressed (how a press starts an ability is the input category's, doc 71) ----
+
+    public static final GameplayTag INPUT_ATTACK = tag("input.attack", "The attack key");
+    public static final GameplayTag INPUT_ATTACK_HEAVY = tag("input.attack.heavy", "The heavy attack key");
+    public static final GameplayTag INPUT_SKILL =
+            tag("input.skill", "The skill key — a game with several names its own under it");
+    public static final GameplayTag INPUT_DODGE = tag("input.dodge", "The dodge key");
+    public static final GameplayTag INPUT_BLOCK = tag("input.block", "The block key");
+    public static final GameplayTag INPUT_INTERACT = tag("input.interact", "The interact key");
+    public static final GameplayTag INPUT_CONFIRM = tag("input.confirm", "Confirm — a target, a choice");
+    public static final GameplayTag INPUT_CANCEL = tag("input.cancel", "Cancel — a target, a choice");
 
     // ---- Set By Caller names ----
 
@@ -202,6 +256,9 @@ public final class EsGameplayTags {
             tag(IncomingHealingExecution.HEALING_CALLER, "Healing — what the built-in healing reads");
 
     public static final GameplayTag DATA_KNOCKUP = tag("data.knockup", "How high a blow knocks its victim, blocks");
+    public static final GameplayTag DATA_COST = tag("data.cost", "How much a cost takes");
+    public static final GameplayTag DATA_DURATION = tag("data.duration", "How long, seconds — a cooldown, a stun");
+    public static final GameplayTag DATA_POISE_DAMAGE = tag("data.poise_damage", "How much poise a blow wears away");
 
     // ---- what an effect is ----
 
@@ -212,6 +269,13 @@ public final class EsGameplayTags {
 
     public static final GameplayTag EFFECT_DAMAGE_UNBLOCKABLE =
             tag("effect.damage.unblockable", "Damage a guard does not stop");
+    // what the damage is made of — on the effect, or on the blow as its attack tags; names only
+    public static final GameplayTag EFFECT_DAMAGE_PHYSICAL = tag("effect.damage.physical", "Physical damage");
+    public static final GameplayTag EFFECT_DAMAGE_FIRE = tag("effect.damage.fire", "Fire damage");
+    public static final GameplayTag EFFECT_DAMAGE_FROST = tag("effect.damage.frost", "Frost damage");
+    public static final GameplayTag EFFECT_DAMAGE_LIGHTNING = tag("effect.damage.lightning", "Lightning damage");
+    public static final GameplayTag EFFECT_DAMAGE_POISON = tag("effect.damage.poison", "Poison damage");
+    public static final GameplayTag EFFECT_DAMAGE_MAGIC = tag("effect.damage.magic", "Magic damage");
     public static final GameplayTag EFFECT_HEALING = tag("effect.healing", "Heals");
     /** Minecraft's own healing, as the effect it arrives through. Written by the framework. */
     public static final GameplayTag EFFECT_HEALING_VANILLA =
@@ -220,6 +284,24 @@ public final class EsGameplayTags {
     public static final GameplayTag EFFECT_BUFF = tag("effect.buff", "Good for whoever has it — what a dispel removes");
     public static final GameplayTag EFFECT_DEBUFF =
             tag("effect.debuff", "Bad for whoever has it — what a cleanse removes");
+    public static final GameplayTag EFFECT_COST = tag("effect.cost", "An ability's cost");
+    public static final GameplayTag EFFECT_COOLDOWN = tag("effect.cooldown", "An ability's cooldown");
+    /**
+     * GASDocumentation's {@code Effect.RemoveOnDeath}: an effect with this among its asset tags comes off when its body
+     * dies, whether or not the death clears every effect ({@code es:clear_on_death}). Read by the framework.
+     */
+    public static final GameplayTag EFFECT_REMOVE_ON_DEATH =
+            tag("effect.remove_on_death", "Taken off when its body dies, whatever else the death keeps");
+
+    // ---- sides ----
+
+    /**
+     * Declared names only: nothing puts a player or a monster on these yet — doing so would change who vanilla mobs and
+     * players count as allies, and is the user's call (doc 71).
+     */
+    public static final GameplayTag TEAM_PLAYERS = tag("team.players", "The players' side");
+
+    public static final GameplayTag TEAM_MONSTERS = tag("team.monsters", "The monsters' side");
 
     // ---- looks ----
 

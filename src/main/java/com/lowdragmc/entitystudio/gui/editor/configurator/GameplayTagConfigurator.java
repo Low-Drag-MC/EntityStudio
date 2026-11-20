@@ -134,7 +134,9 @@ public class GameplayTagConfigurator extends ValueConfigurator<String> {
         if (tag == null || !tag.isRegistered()) {
             return Component.translatable("es.tag_picker.undeclared", name);
         }
-        return Component.literal(tag.comment().isEmpty() ? name : name + "  — " + tag.comment());
+        String named = GameplayTagLabels.withShortName(name, name);
+        String description = GameplayTagLabels.description(tag);
+        return Component.literal(description.isEmpty() ? named : named + "  — " + description);
     }
 
     /**

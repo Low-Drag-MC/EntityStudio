@@ -31,6 +31,9 @@ import com.lowdragmc.entitystudio.core.montage.DynamicMontage;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
+import com.lowdragmc.entitystudio.core.movement.MoveInputField;
+import com.lowdragmc.entitystudio.core.movement.MoveIntentBlockType;
+import com.lowdragmc.entitystudio.core.movement.MoveIntentBlocks;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
 import com.lowdragmc.entitystudio.core.rpc.ESRpcSchema;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgTypes;
@@ -519,6 +522,52 @@ public class AbilitySystemComponent extends ESComponent
     /** The mover {@link #moverTags} mirrors — the one describing this body — or null for none. */
     @Nullable
     private MovementComponent mirroredMover;
+
+    /**
+     * The mover {@code state.movement_stopped} holds input back on, and the fields it locked there — Lyra's
+     * {@code Gameplay.MovementStopped}, which its movement component reads as a max speed of nothing. Here the body's own
+     * movement input is held back instead, every lockable field of every move block, as an Input Lock Window holds them
+     * ({@code MoveInputLocks}): pushes, launches and gravity still move it, as Lyra's leave them.
+     */
+    @Nullable
+    private MovementComponent stoppedMover;
+
+    private List<MoveInputField> stoppedFields = List.of();
+
+    {
+        // one listener a layer, on the one tag: the rest of the tags cost nothing
+        for (GameplayTagCountContainer layer : tagLayers.values()) {
+            layer.addListener(
+                    EsGameplayTags.STATE_MOVEMENT_STOPPED, EventType.NEW_OR_REMOVED, (tag, now, was) -> stopMovement());
+        }
+    }
+
+    /** Takes the locks or gives them back as the body holds the tag and has a mover — see {@link #stoppedMover}. */
+    private void stopMovement() {
+        MovementComponent want = isActive() && hasTag(EsGameplayTags.STATE_MOVEMENT_STOPPED) ? mirroredMover : null;
+        if (want == stoppedMover) {
+            return;
+        }
+        if (stoppedMover != null) {
+            for (MoveInputField field : stoppedFields) {
+                stoppedMover.inputLocks().lock(field, false);
+            }
+        }
+        stoppedMover = want;
+        stoppedFields = List.of();
+        if (want != null) {
+            List<MoveInputField> locked = new ArrayList<>();
+            for (MoveIntentBlockType<?> type : MoveIntentBlocks.authorable()) {
+                for (MoveInputField field : type.fields()) {
+                    if (field.lockable()) {
+                        want.inputLocks().lock(field, true);
+                        locked.add(field);
+                    }
+                }
+            }
+            stoppedFields = List.copyOf(locked);
+        }
+    }
 
     private final MovementComponent.GameplayTagListener moverTagListener = new MovementComponent.GameplayTagListener() {
         @Override
@@ -1544,6 +1593,8 @@ public class AbilitySystemComponent extends ESComponent
                 moverTags.setCount(tag, 1);
             }
         });
+        // a body stopped goes on being stopped on the mover that describes it now
+        stopMovement();
     }
 
     /**
@@ -4412,6 +4463,11 @@ public class AbilitySystemComponent extends ESComponent
         // Unreal's "Input is inhibited (UI is pulled up, ...)" — no tag of its own
         if (userAbilityActivationInhibited) {
             return "the user's ability activation is inhibited";
+        }
+        // ours (doc 71): a dead body starts nothing but its death
+        if (hasTag(EsGameplayTags.STATE_DEAD) && !settings.assetTags().hasTag(EsGameplayTags.ABILITY_DEATH)) {
+            addFailTag(relevant, AbilitySystemSettings.activateFailIsDeadTag);
+            return "the body is dead";
         }
         // neither asked while the cheats say so, as in Unreal
         if (!AbilitySystemCheats.ignoreCooldowns) {
@@ -7427,6 +7483,9 @@ public class AbilitySystemComponent extends ESComponent
         GameplayTagContainer wasTags = ownedTags();
         if (vanillaApplies(VanillaRule.CLEAR_ON_DEATH)) {
             clearOnDeath();
+        } else {
+            // GASDocumentation's Effect.RemoveOnDeath: what says it ends with its body does, whatever else is kept
+            removeActiveEffectsWithTags(GameplayTagContainer.of(EsGameplayTags.EFFECT_REMOVE_ON_DEATH));
         }
         addReplicatedTag(EsGameplayTags.STATE_DEAD);
         markStateDirty();
@@ -7476,8 +7535,9 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * The teardown {@code es:clear_on_death} asks for when this body dies — every running ability cancelled, every effect
-     * gone.
+     * The teardown {@code es:clear_on_death} asks for when this body dies — every running ability cancelled but one that
+     * says it survives death ({@code ability.behavior.survives_death}), every effect gone. With it off, only effects
+     * that say they end with their body ({@code effect.remove_on_death}) go ({@link #onBodyDied}).
      *
      * <p>Cancelled, and only those that may be: Unreal has no death handling of its own, and every cancel it offers —
      * {@code CancelAbilities}, {@code CancelAllAbilities} — leaves an uncancellable run running. Abilities before
@@ -7485,7 +7545,9 @@ public class AbilitySystemComponent extends ESComponent
      */
     public void clearOnDeath() {
         for (AbilitySpec spec : List.copyOf(abilities)) {
-            if (spec.isActive()) {
+            // Lyra's Ability.Behavior.SurvivesDeath: what says it outlives its body is left running
+            if (spec.isActive()
+                    && !spec.def().settings().assetTags().hasTag(EsGameplayTags.ABILITY_BEHAVIOR_SURVIVES_DEATH)) {
                 cancelAbilitySpec(spec, null);
             }
         }
@@ -9483,6 +9545,11 @@ public class AbilitySystemComponent extends ESComponent
      * the first throw goes to the caller once all are through ({@link Thrown#first}).
      */
     public void abilityLocalInputPressed(int inputId) {
+        // Lyra's Gameplay.AbilityInputBlocked, asked where Lyra asks it (ProcessAbilityInput): no press reaches
+        // anything — a cutscene, a dialogue. A release still does, so what was held as it began is let go of
+        if (hasTag(EsGameplayTags.STATE_ABILITY_INPUT_BLOCKED)) {
+            return;
+        }
         if (isGenericConfirmInputBound(inputId)) {
             localInputConfirm();
             return;

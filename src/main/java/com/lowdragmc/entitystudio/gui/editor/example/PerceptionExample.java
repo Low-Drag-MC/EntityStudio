@@ -46,6 +46,7 @@ import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeMoveToTask;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.kilagraph.blueprint.nodes.convert.ToStringNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BreakNode;
@@ -68,12 +69,12 @@ import org.joml.Vector2f;
  *
  * <pre>
  * Script   On Target Perception Updated(actor, stimulus) ─► players only
- *            heard                      ─► event watcher.heard (the stimulus)
- *            no longer sensed           ─► event watcher.lost (the stimulus: where it was last)
- *            seen / hit / told by team  ─► event watcher.seen (the player) ─► seen with its own eyes: tells its team
- *          On Move Completed ─► a little later, standing idle: a player still in sight ─► event watcher.seen (the player)
+ *            heard                      ─► event event.ai.heard (the stimulus)
+ *            no longer sensed           ─► event event.ai.lost (the stimulus: where it was last)
+ *            seen / hit / told by team  ─► event event.ai.seen (the player) ─► seen with its own eyes: tells its team
+ *          On Move Completed ─► a little later, standing idle: a player still in sight ─► event event.ai.seen (the player)
  * Tree     Root ▸ Watch    waits; seen → Hunt, heard or lost → Look
- *               ▸ Hunt     [needs watcher.seen]   Move To the player → Watch; seen → Hunt (another player), lost → Look
+ *               ▸ Hunt     [needs event.ai.seen]   Move To the player → Watch; seen → Hunt (another player), lost → Look
  *               ▸ Look     [needs a stimulus]     Move To where it was → Watch; seen → Hunt, heard or lost → Look
  * Prefab   the sword example's body and locomotion blueprint, a character mover, an AI controller on team 1, path
  *          following, a nav mover, the perception, the script and the state tree
@@ -95,12 +96,15 @@ public final class PerceptionExample {
     public static final float SIGHT_RADIUS = 200f;
     /** How far a player it has seen stays seen, blocks: as far as a sight goes, 256. */
     public static final float LOSE_SIGHT_RADIUS = 256f;
-    /** A player seen, felt hitting it, or told of by the team: the event's payload is the player. */
-    public static final String SEEN = "watcher.seen";
+    /**
+     * A player seen, felt hitting it, or told of by the team: the event's payload is the player. The standard
+     * {@code event.ai.*} names, as every state tree's sense events are.
+     */
+    public static final String SEEN = EsGameplayTags.EVENT_AI_SEEN.name();
     /** A player heard: the payload is the stimulus. */
-    public static final String HEARD = "watcher.heard";
+    public static final String HEARD = EsGameplayTags.EVENT_AI_HEARD.name();
     /** A player no longer sensed (out of sight): the payload is the stimulus, where they were last. */
-    public static final String LOST = "watcher.lost";
+    public static final String LOST = EsGameplayTags.EVENT_AI_LOST.name();
 
     private PerceptionExample() {}
 
@@ -239,7 +243,7 @@ public final class PerceptionExample {
      * On Move Completed(result) ─► Branch(result is "ABORTED") ─false─► Branch(result is "SUCCESS")
      *   ─true─► Delay(0.5) ┐
      *   ─false─► Delay(2) ─┴► Branch(Get Move Status is "IDLE") ─► For Each(Get Currently Perceived Actors(sight))
-     *        ─► Branch(Entity As Player(item).ok) ─► event watcher.seen (item) ─► Break
+     *        ─► Branch(Entity As Player(item).ok) ─► event event.ai.seen (item) ─► Break
      * </pre>
      */
     private static void lookAgain(CustomGraphModelImpl model) {

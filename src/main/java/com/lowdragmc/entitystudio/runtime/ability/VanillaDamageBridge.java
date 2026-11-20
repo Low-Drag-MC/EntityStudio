@@ -5,6 +5,8 @@ import com.lowdragmc.entitystudio.core.ability.VanillaRule;
 import com.lowdragmc.entitystudio.runtime.combat.DamageEvents;
 import com.lowdragmc.entitystudio.runtime.combat.EsDamageSource;
 import com.lowdragmc.entitystudio.runtime.combat.PlainBodyTarget;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
+import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.neoforged.bus.api.EventPriority;
@@ -64,6 +66,23 @@ public final class VanillaDamageBridge {
     public static float factor(@Nullable Entity body, VanillaRule rule) {
         AbilitySystemComponent system = AbilitySystems.of(body);
         return system == null ? rule.defaultValue() : Math.max(0f, system.vanillaFactor(rule));
+    }
+
+    /**
+     * A body holding {@code state.invulnerable} takes no hit — Lyra's {@code Gameplay.DamageImmunity}, which its health
+     * set reads before the damage lands. Every hit, an effect's included (an effect's damage reaches the body through
+     * {@code hurt()} too), except one that goes through invulnerability as Minecraft's own creative mode lets it: the
+     * void, {@code /kill}. {@link EventPriority#HIGH}: refused before anything is told of it or works its number out.
+     */
+    @SubscribeEvent(priority = EventPriority.HIGH)
+    public static void onIncomingDamageInvulnerable(LivingIncomingDamageEvent event) {
+        if (event.getSource().is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
+            return;
+        }
+        AbilitySystemComponent system = AbilitySystems.of(event.getEntity());
+        if (system != null && system.isAuthority() && system.hasTag(EsGameplayTags.STATE_INVULNERABLE)) {
+            event.setCanceled(true);
+        }
     }
 
     /**

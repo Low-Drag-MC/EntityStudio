@@ -770,17 +770,18 @@ public final class AresWitherQueenBossGameTest {
                 AresWitherQueenBoss.TURN_ABILITY,
                 AresWitherQueenBoss.TURNED,
                 AresWitherQueenBoss.POISE_COST,
-                AresWitherQueenBoss.BREAK_EVENT,
                 AresWitherQueenBoss.BREAK_ABILITY,
                 AresWitherQueenBoss.TEAM,
                 AresWitherQueenBoss.ROTATING);
         List<String> missing =
                 hers.stream().filter(tag -> !declared.contains(tag)).toList();
         helper.assertTrue(missing.isEmpty(), "⭐ every tag of hers declared; missing " + missing);
-        helper.assertTrue(
-                GameplayTag.of(AresWitherQueenBoss.BROKEN).isRegistered(),
-                "her poise broken is the standard one, which the framework declares");
-        helper.assertTrue(!declared.contains(AresWitherQueenBoss.BROKEN), "⭐ and her table does not repeat it");
+        for (String standard : List.of(AresWitherQueenBoss.BROKEN, AresWitherQueenBoss.BREAK_EVENT)) {
+            helper.assertTrue(
+                    GameplayTag.of(standard).isRegistered(),
+                    standard + " is a standard one, which the framework declares");
+            helper.assertTrue(!declared.contains(standard), "⭐ and her table does not repeat " + standard);
+        }
         helper.succeed();
     }
 

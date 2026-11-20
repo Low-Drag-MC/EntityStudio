@@ -133,11 +133,14 @@ final class GameplayTagPicker extends ItemLibraryPanel<GameplayTagPicker.Item> {
         Style.importantPipeline(treeContainer.getLayout(), l -> l.display(TaffyDisplay.NONE));
     }
 
-    /** The registered tags whose names hold {@code wanted}, and every tag on the way down to them. */
+    /**
+     * The registered tags whose names hold {@code wanted} — or whose short name in the language does, so a search
+     * in the reader's own language finds them — and every tag on the way down to them.
+     */
     static Set<GameplayTag> matching(String wanted) {
         Set<GameplayTag> shown = new HashSet<>();
         for (GameplayTag tag : GameplayTags.registered()) {
-            if (tag.name().contains(wanted)) {
+            if (tag.name().contains(wanted) || GameplayTagLabels.shortNameHolds(tag.name(), wanted)) {
                 for (GameplayTag each = tag; each != null; each = each.parent()) {
                     shown.add(each);
                 }
@@ -186,16 +189,18 @@ final class GameplayTagPicker extends ItemLibraryPanel<GameplayTagPicker.Item> {
                     text(Component.translatable("es.tag_picker.none.description")));
             return container;
         }
-        container.addChild(text(Component.literal(item.name).withStyle(ChatFormatting.BOLD)));
+        container.addChild(text(Component.literal(GameplayTagLabels.withShortName(item.name, item.name))
+                .withStyle(ChatFormatting.BOLD)));
         GameplayTag tag = GameplayTags.lookup(item.name);
         if (tag == null || !tag.isRegistered()) {
             container.addChild(text(Component.translatable("es.tag_picker.undeclared.description")));
             return container;
         }
+        String description = GameplayTagLabels.description(tag);
         container.addChild(text(
-                tag.comment().isEmpty()
+                description.isEmpty()
                         ? Component.translatable("es.tag_picker.no_comment").withStyle(ChatFormatting.GRAY)
-                        : Component.literal(tag.comment())));
+                        : Component.literal(description)));
         if (!tag.source().isEmpty()) {
             container.addChild(text(
                     Component.translatable("es.tag_picker.source", tag.source()).withStyle(ChatFormatting.GRAY)));
@@ -218,7 +223,7 @@ final class GameplayTagPicker extends ItemLibraryPanel<GameplayTagPicker.Item> {
     record Item(@Nullable String name, Component displayName) implements ILibraryItem {
 
         static Item of(GameplayTag tag) {
-            return new Item(tag.name(), Component.literal(tag.leaf()));
+            return new Item(tag.name(), Component.literal(GameplayTagLabels.withShortName(tag.leaf(), tag.name())));
         }
 
         static Item none() {

@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.core.ability.AbilityTrigger;
 import com.lowdragmc.entitystudio.core.ability.TagReplicationState;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
+import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.core.movement.instant.ApplyVelocityEffect;
@@ -219,6 +220,74 @@ public final class StandardTagsGameTest {
         system.setEnabled(false);
         system.setEnabled(true);
         assertTrue(helper, "the ability system back on takes them up again", system.hasTag(MoverTags.IS_ON_GROUND));
+        helper.succeed();
+    }
+
+    // ---- what the framework holds back ----
+
+    /**
+     * {@code state.movement_stopped} holds the body's own movement back on its mover — the push and the velocity a
+     * path follower asks with, locked once however many times the tag is held — and gives it back as the tag goes. A
+     * mover switched off is let go of; switched on again while the body is still stopped, it is locked again.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aStoppedBodyHoldsItsOwnMovementBack(GameTestHelper helper) {
+        AbilitySystemComponent system = moverBody(helper);
+        MovementComponent mover = mover(system);
+        assertTrue(helper, "free to move", !mover.inputLocks().isLocked(CharacterIntentBlock.MOVE));
+
+        system.addLooseTag(EsGameplayTags.STATE_MOVEMENT_STOPPED);
+        system.addLooseTag(EsGameplayTags.STATE_MOVEMENT_STOPPED);
+        assertTrue(helper, "⭐ stopped: its push held back", mover.inputLocks().isLocked(CharacterIntentBlock.MOVE));
+        assertTrue(helper, "and a path's velocity", mover.inputLocks().isLocked(CharacterIntentBlock.VELOCITY));
+        assertEq(helper, "locked once, held twice", 1, mover.inputLocks().count(CharacterIntentBlock.MOVE));
+
+        mover.setEnabled(false);
+        assertTrue(
+                helper, "a mover switched off is let go of", !mover.inputLocks().isLocked(CharacterIntentBlock.MOVE));
+        mover.setEnabled(true);
+        assertTrue(
+                helper,
+                "⭐ on again, still stopped: locked again",
+                mover.inputLocks().isLocked(CharacterIntentBlock.MOVE));
+
+        system.removeLooseTag(EsGameplayTags.STATE_MOVEMENT_STOPPED);
+        assertTrue(helper, "held once more: still locked", mover.inputLocks().isLocked(CharacterIntentBlock.MOVE));
+        system.removeLooseTag(EsGameplayTags.STATE_MOVEMENT_STOPPED);
+        assertTrue(
+                helper,
+                "⭐ the tag gone: free again",
+                !mover.inputLocks().isLocked(CharacterIntentBlock.MOVE)
+                        && !mover.inputLocks().isLocked(CharacterIntentBlock.VELOCITY));
+        helper.succeed();
+    }
+
+    /**
+     * {@code state.ability_input_blocked} — Lyra's {@code Gameplay.AbilityInputBlocked}: a press of an ability's input
+     * starts nothing while it is held; the same press starts it once the tag goes.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBodyTakingNoAbilityInputIgnoresThePress(GameTestHelper helper) {
+        AbilitySystemComponent system = AbilityCopies.loaded(new AbilitySystemComponent());
+        int handle = system.grantAbility(
+                GameplayAbilities.define("estest:std_pressed", AbilitySettings.NONE, () -> run -> {}), 1, 3);
+
+        system.addLooseTag(EsGameplayTags.STATE_ABILITY_INPUT_BLOCKED);
+        system.abilityLocalInputPressed(3);
+        assertTrue(
+                helper,
+                "⭐ blocked: the press started nothing",
+                !system.ability(handle).isActive());
+        system.abilityLocalInputReleased(3);
+
+        system.removeLooseTag(EsGameplayTags.STATE_ABILITY_INPUT_BLOCKED);
+        system.abilityLocalInputPressed(3);
+        assertTrue(
+                helper,
+                "⭐ the tag gone, the press starts it",
+                system.ability(handle).isActive());
         helper.succeed();
     }
 
