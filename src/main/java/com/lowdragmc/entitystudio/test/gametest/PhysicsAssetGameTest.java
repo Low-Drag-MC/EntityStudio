@@ -9,12 +9,14 @@ import com.lowdragmc.entitystudio.core.physics.PhysicalMaterial;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
 import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
 import com.lowdragmc.entitystudio.core.physics.PhysicsConstraint;
+import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
 import com.lowdragmc.entitystudio.core.physics.PhysicsType;
 import com.lowdragmc.entitystudio.core.physics.gen.GeneratorSettings;
 import com.lowdragmc.entitystudio.core.physics.gen.PhysicsAssetGenerator;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.util.AffineInverse;
 import com.lowdragmc.entitystudio.gui.editor.importer.GltfImporter;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportPhysics;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportResult;
@@ -25,11 +27,15 @@ import com.lowdragmc.entitystudio.runtime.physics.PhysicsAssetInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.minebox3d.mc.LevelPhysics;
 import com.lowdragmc.minebox3d.physics.Body;
+import com.lowdragmc.minebox3d.physics.BodyDef;
+import com.lowdragmc.minebox3d.physics.BodyType;
 import com.lowdragmc.minebox3d.physics.ConstraintJoint;
 import com.lowdragmc.minebox3d.physics.ConstraintJointSettings;
 import com.lowdragmc.minebox3d.physics.Geometry;
 import com.lowdragmc.minebox3d.physics.Overlaps;
+import com.lowdragmc.minebox3d.physics.PhysicsWorld;
 import com.lowdragmc.minebox3d.physics.QueryFilter;
+import com.lowdragmc.minebox3d.physics.ShapeDef;
 import com.lowdragmc.minebox3d.physics.WorldDef;
 import java.io.File;
 import java.util.ArrayList;
@@ -42,6 +48,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Matrix4d;
+import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
@@ -565,6 +572,262 @@ public final class PhysicsAssetGameTest {
         } finally {
             braid.close();
             physics.close();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Gravity Falloff in numbers, on what every simulation shares: a body where its bone is keeps none of its gravity at
+     * 1 and half of it at 0.5; turned 60° away from its bone, half of it at 1; past a right angle, all of it.
+     */
+    @GameTest(template = "empty", batch = "es_gravity_falloff")
+    @PrefixGameTestTemplate(false)
+    public static void gravityFallsOffAsABodyComesToWhereItsBoneIs(GameTestHelper helper) {
+        LevelPhysics physics = physics(helper);
+        PhysicsTestModels.Model model = PhysicsTestModels.braid();
+        GeneratorSettings settings = new GeneratorSettings();
+        settings.minBoneSize = 0.05f;
+        PhysicsAsset asset = PhysicsAssetGenerator.generate(model.skeleton(), model.meshes(), settings);
+        for (PhysicsBody body : asset.bodies) {
+            body.physicsType = body.bone.equals("head") ? PhysicsType.KINEMATIC : PhysicsType.SIMULATED;
+            body.gravityFalloff = body.bone.equals("braid_4") ? 0.5f : 1;
+        }
+        ModelPose pose = bindPose(model);
+        Vec3 at = helper.absoluteVec(new Vec3(2.5, 3, 2.5));
+        Matrix4d place = new Matrix4d().translation(at.x, at.y, at.z);
+        PhysicsAssetInstance braid = PhysicsAssetInstance.create(
+                physics.world(), asset, model.skeleton(), pose, place, new PhysicsAssetInstance.Settings());
+        try {
+            braid.fadeGravity(pose, place);
+            assertGravity(helper, braid, "braid_3", 0, "where its bone is, at 1");
+            assertGravity(helper, braid, "braid_4", 0.5f, "where its bone is, at 0.5");
+            Body body = braid.body(braid.indexOf("braid_3"));
+            Vector3d centre = body.position(new Vector3d());
+            Quaternionf bone = body.rotation(new Quaternionf());
+            body.setTransform(
+                    centre.x,
+                    centre.y,
+                    centre.z,
+                    new Quaternionf().rotationZ((float) Math.toRadians(60)).mul(bone));
+            braid.fadeGravity(pose, place);
+            assertGravity(helper, braid, "braid_3", 0.5f, "turned 60° from its bone");
+            body.setTransform(
+                    centre.x,
+                    centre.y,
+                    centre.z,
+                    new Quaternionf().rotationZ((float) Math.toRadians(120)).mul(bone));
+            braid.fadeGravity(pose, place);
+            assertGravity(helper, braid, "braid_3", 1, "turned past a right angle");
+        } finally {
+            braid.close();
+            physics.close();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A body put back on its joint after a step is drawn moving there over the tick, as the step's own result (doc 56
+     * §33.10): drawn standing where it was put until the next tick, a stretched cloth chain — put back most ticks while a
+     * ragdoll was swung — moved in jumps 20 times a second.
+     */
+    @GameTest(template = "empty", batch = "es_projection_drawn")
+    @PrefixGameTestTemplate(false)
+    public static void putBackOnItsJointABodyIsDrawnMovingThere(GameTestHelper helper) {
+        PhysicsTestModels.Model model = PhysicsTestModels.braid();
+        PhysicsAsset asset = limitedBraid(model, true);
+        PhysicsWorld world = PhysicsWorld.create(new WorldDef().gravity(0, 0, 0));
+        PhysicsAssetInstance braid = PhysicsAssetInstance.create(
+                world,
+                asset,
+                model.skeleton(),
+                bindPose(model),
+                new Matrix4d().translation(0, 100, 0),
+                new PhysicsAssetInstance.Settings());
+        try {
+            Body body = braid.body(braid.indexOf("braid_3"));
+            Vector3d onJoint = body.position(new Vector3d());
+            body.setTransform(onJoint.x + 0.5, onJoint.y, onJoint.z, body.rotation(new Quaternionf()));
+            world.beginInterpolationFrame();
+            braid.afterStep(1 / 60f);
+            Vector3d from = body.renderPosition(0, new Vector3d());
+            Vector3d to = body.renderPosition(1, new Vector3d());
+            assertTrue(helper, "put back on its joint: " + to.distance(onJoint) + " off", to.distance(onJoint) < 0.01);
+            assertTrue(
+                    helper,
+                    "drawn moving there from where the tick began, not standing there: " + from.distance(to),
+                    from.distance(to) > 0.45);
+        } finally {
+            braid.close();
+            world.close();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * The angle is put back only where the chain hangs off a body the animation moves (doc 56 §33.10): a braid link bent
+     * 60° on its 10° limit, off a head that follows the animation, is turned back onto it; off a head that simulates too —
+     * a ragdoll — it is left as the solver and what it rests on have it, where turning it back every tick made a lying
+     * ragdoll's clothes twitch.
+     */
+    @GameTest(template = "empty", batch = "es_projection_angular_animated")
+    @PrefixGameTestTemplate(false)
+    public static void theAngleIsPutBackOnlyWhereTheChainHangsOffTheAnimation(GameTestHelper helper) {
+        PhysicsTestModels.Model model = PhysicsTestModels.braid();
+        for (boolean animated : new boolean[] {true, false}) {
+            PhysicsAsset asset = limitedBraid(model, animated);
+            PhysicsWorld world = PhysicsWorld.create(new WorldDef().gravity(0, 0, 0));
+            PhysicsAssetInstance braid = PhysicsAssetInstance.create(
+                    world,
+                    asset,
+                    model.skeleton(),
+                    bindPose(model),
+                    new Matrix4d().translation(0, 100, 0),
+                    new PhysicsAssetInstance.Settings());
+            try {
+                Body parent = braid.body(braid.indexOf("braid_2"));
+                Body child = braid.body(braid.indexOf("braid_3"));
+                Quaternionf bind = relative(parent, child);
+                Vector3d at = child.position(new Vector3d());
+                // about its own origin, where its joint holds it: bent, not pulled off
+                child.setTransform(
+                        at.x,
+                        at.y,
+                        at.z,
+                        new Quaternionf().rotationZ((float) Math.toRadians(60)).mul(child.rotation(new Quaternionf())));
+                braid.afterStep(1 / 60f);
+                Quaternionf bent = bind.conjugate(new Quaternionf()).mul(relative(parent, child));
+                float angle = (float) Math.toDegrees(2 * Math.acos(Math.min(1, Math.abs(bent.w))));
+                if (animated) {
+                    assertTrue(helper, "off the animation, turned back onto its limit: " + angle + "°", angle < 20);
+                } else {
+                    assertTrue(helper, "in a ragdoll, left where it was bent: " + angle + "°", angle > 50);
+                }
+            } finally {
+                braid.close();
+                world.close();
+            }
+        }
+        helper.succeed();
+    }
+
+    /**
+     * The test braid on its head, which follows the animation or simulates too; every joint locked in place, 10° each way
+     * and 5° of twist, projected as a generated chain's are.
+     */
+    private static PhysicsAsset limitedBraid(PhysicsTestModels.Model model, boolean animatedHead) {
+        GeneratorSettings settings = new GeneratorSettings();
+        settings.minBoneSize = 0.05f;
+        PhysicsAsset asset = PhysicsAssetGenerator.generate(model.skeleton(), model.meshes(), settings);
+        for (PhysicsBody body : asset.bodies) {
+            body.physicsType = body.bone.equals("head") && animatedHead ? PhysicsType.KINEMATIC : PhysicsType.SIMULATED;
+        }
+        for (PhysicsConstraint constraint : asset.constraints) {
+            ConstraintProfile p = constraint.profile;
+            p.linearXMotion = p.linearYMotion = p.linearZMotion = JointMotion.LOCKED;
+            p.swing1Motion = p.swing2Motion = p.twistMotion = JointMotion.LIMITED;
+            p.swing1Limit = p.swing2Limit = 10;
+            p.lowerTwistLimit = -5;
+            p.upperTwistLimit = 5;
+            p.projection = true;
+            p.projectionLinearTolerance = 0.05f;
+            p.projectionLinearAlpha = 0;
+            p.projectionAngularAlpha = 1;
+        }
+        return asset;
+    }
+
+    /** {@code child}'s turn against {@code parent}'s. */
+    private static Quaternionf relative(Body parent, Body child) {
+        return parent.rotation(new Quaternionf()).conjugate().mul(child.rotation(new Quaternionf()));
+    }
+
+    private static void assertGravity(
+            GameTestHelper helper, PhysicsAssetInstance bodies, String bone, float wanted, String when) {
+        float gravity = bodies.body(bodies.indexOf(bone)).gravityScale();
+        assertTrue(
+                helper,
+                bone + " " + when + ": gravity " + gravity + ", not " + wanted,
+                Math.abs(gravity - wanted) < 1e-3f);
+    }
+
+    /**
+     * Collides With Rigid Bodies off: a body passes through another character's bodies and a box of the level's, and still
+     * meets its own character's other bodies — where before it met everything that shared its collision profile. On: it
+     * meets them all.
+     */
+    @GameTest(template = "empty", batch = "es_collides_rigid_bodies")
+    @PrefixGameTestTemplate(false)
+    public static void meetingNoRigidBodiesABodyPassesThroughOthersAndStillMeetsItsOwn(GameTestHelper helper) {
+        PhysicsTestModels.Model model = PhysicsTestModels.braid();
+        ModelPose pose = bindPose(model);
+        Vector3f below = pose.matrix(model.skeleton().indexOf("head"))
+                .getTranslation(new Vector3f())
+                .add(0, -0.2f, 0);
+        // where that is on braid_1's bone, which its ball is placed on
+        AffineInverse.of(pose.matrix(model.skeleton().indexOf("braid_1")), new Matrix4f())
+                .transformPosition(below);
+        for (boolean meets : new boolean[] {true, false}) {
+            // a world of its own: a level's would bring the test area's blocks in, and they push the box too
+            PhysicsWorld world = PhysicsWorld.create(new WorldDef().gravity(0, 0, 0));
+            // two balls of one character, overlapping: the second's a fifth of a block below the first's
+            PhysicsAsset asset = new PhysicsAsset();
+            for (String bone : new String[] {"head", "braid_1"}) {
+                PhysicsBody body = new PhysicsBody();
+                body.bone = bone;
+                body.physicsType = PhysicsType.SIMULATED;
+                body.collideRigidBodies = meets;
+                PhysicsShape ball = PhysicsShape.sphere(0.3f);
+                if (bone.equals("braid_1")) {
+                    ball.center.set(below);
+                }
+                body.shapes.add(ball);
+                asset.bodies.add(body);
+            }
+            PhysicsAssetInstance mine = PhysicsAssetInstance.create(
+                    world, asset, model.skeleton(), pose, new Matrix4d(), new PhysicsAssetInstance.Settings());
+            PhysicsAssetInstance theirs = PhysicsAssetInstance.create(
+                    world,
+                    asset,
+                    model.skeleton(),
+                    pose,
+                    new Matrix4d().translation(0.15, 0, 0),
+                    new PhysicsAssetInstance.Settings());
+            Body ball = mine.body(mine.indexOf("head"));
+            Vector3d centre = ball.worldCenter(new Vector3d());
+            // a box of the characters' own category, as a crate on their collision profile is: Box3D's default filter
+            // would put it in terrain's too, which a body meeting no rigid bodies still meets
+            Body box =
+                    world.createBody(new BodyDef().type(BodyType.DYNAMIC).position(centre.x, centre.y, centre.z + 0.3));
+            box.createShape(
+                    new ShapeDef().filter(PhysicsAssetInstance.BODY_CATEGORY, ~0L, 0),
+                    Geometry.Box.of(0.1f, 0.1f, 0.1f));
+            double apart = centre.distance(mine.body(mine.indexOf("braid_1")).worldCenter(new Vector3d()));
+            double boxZ = box.position(new Vector3d()).z;
+            try {
+                for (int i = 0; i < 20; i++) {
+                    world.step(1 / 60f, 4);
+                }
+                Vector3d now = ball.worldCenter(new Vector3d());
+                double siblings =
+                        now.distance(mine.body(mine.indexOf("braid_1")).worldCenter(new Vector3d()));
+                double pushedBox = box.position(new Vector3d()).z - boxZ;
+                assertTrue(
+                        helper,
+                        "meets " + meets + ": its own balls push each other apart, " + apart + " → " + siblings,
+                        siblings > apart + 0.05);
+                assertTrue(
+                        helper,
+                        "meets " + meets + ": the other character's push it aside along -x by " + (centre.x - now.x),
+                        meets ? centre.x - now.x > 0.05 : Math.abs(centre.x - now.x) < 0.01);
+                assertTrue(
+                        helper,
+                        "meets " + meets + ": the box is pushed along +z by " + pushedBox,
+                        meets ? pushedBox > 0.02 : Math.abs(pushedBox) < 0.005);
+            } finally {
+                theirs.close();
+                mine.close();
+                world.close();
+            }
         }
         helper.succeed();
     }

@@ -1,17 +1,20 @@
 package com.lowdragmc.entitystudio.gui.editor.physics;
 
 import com.lowdragmc.entitystudio.client.render.ESRenderTypes;
+import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import com.lowdragmc.entitystudio.core.animgraph.control.RigidBodySettings;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.RigidBodyNode;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
 import com.lowdragmc.entitystudio.core.physics.PhysicsConstraint;
 import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
-import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimPreviewPanel;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RigidBodyEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineHost;
 import com.lowdragmc.entitystudio.gui.editor.prefab.EditorVisibility;
@@ -23,11 +26,12 @@ import com.lowdragmc.entitystudio.gui.editor.view.PreviewOptionsMenu;
 import com.lowdragmc.entitystudio.gui.editor.view.TransportBar;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsAssetInstance;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsHandle;
-import com.lowdragmc.entitystudio.runtime.physics.PreviewPhysicsScene;
+import com.lowdragmc.entitystudio.runtime.physics.RigidBodySimulation;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.ISceneInteractable;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.SceneObject;
@@ -156,7 +160,26 @@ public class PhysicsPreviewPanel extends UIElement {
         this.previewGraph = (CustomGraphModelImpl) graph.graphModel;
         this.previewBlueprint = new AnimationBlueprint(graph);
         this.previewBlueprint.setPreviewSubject(state.document.previewSubject());
-        this.simulation = new PhysicsSimulation(state, this::driver, this::setPreviewRate);
+        this.simulation =
+                new PhysicsSimulation(state, this::driver, this::setPreviewRate, new PhysicsSimulation.PreviewNode() {
+                    @Override
+                    public void run(@Nullable RigidBodySettings settings) {
+                        runRigidBody(settings);
+                    }
+
+                    @Nullable
+                    @Override
+                    public RigidBodySimulation simulation() {
+                        return rigidBody();
+                    }
+
+                    @Override
+                    public RigidBodySettings settings() {
+                        IResourcePath path = assetPath.get();
+                        return PreviewRigidBody.settingsFor(
+                                state.document.previewSubject(), path == null ? null : path.getPathWithType());
+                    }
+                });
         // headless guard: the GameTest server constructs views with no client
         if (Minecraft.getInstance() == null) {
             preview = null;
@@ -169,6 +192,9 @@ public class PhysicsPreviewPanel extends UIElement {
                 animationTransport(),
                 () -> !state.document.previewAnimation().isEmpty() && driver() != null);
         preview.layout(l -> l.widthPercent(100).flex(1));
+        // the bodies are this editor's to draw, as its Show menu says: the preview's own Rigid Body node, which an RBAN
+        // asset simulates in, is no node picked in a graph, so its gizmo is drawn only when the Gizmos menu shows all
+        preview.setChainFocus(() -> "");
         preview.setOverlayRenderer(this::drawBodies);
         preview.setAfterFrame(simulation::afterFrame);
         // a rebuilt preview clears every scene object, the picker with them
@@ -482,51 +508,47 @@ public class PhysicsPreviewPanel extends UIElement {
 
     /** The bodies following the animation now, by bone: the hand looks past them. */
     private Set<String> notSimulating() {
-        AnimationBlueprintComponent driver = driver();
-        PhysicsAssetInstance running = driver == null ? null : driver.physics().instance();
-        if (running == null) {
-            return hiddenNow;
-        }
         // nor what is not drawn
         Set<String> out = new HashSet<>(hiddenNow);
-        for (int i = 0; i < running.bodyCount(); i++) {
-            if (!running.isSimulating(i)) {
-                out.add(running.bodySource(i).bone);
+        boolean running = simulation.withBodies(bodies -> {
+            for (int i = 0; i < bodies.bodyCount(); i++) {
+                if (!bodies.isSimulating(i)) {
+                    out.add(bodies.bodySource(i).bone);
+                }
             }
-        }
-        return out;
+        });
+        return running ? out : hiddenNow;
     }
 
     /** The pin whose mark the ray passes through, nearest first — let go of whatever body is in front of it. */
     @Nullable
     private String pinUnder(Vector3f origin, Vector3f direction) {
-        PreviewPhysicsScene scene = simulation.scene();
-        if (scene == null) {
-            return null;
-        }
-        String best = null;
-        float nearest = Float.MAX_VALUE;
-        for (String bone : simulation.pinned()) {
-            if (hiddenNow.contains(bone)) {
-                continue;
+        String[] best = {null};
+        float[] nearest = {Float.MAX_VALUE};
+        float partial = simulation.partialTick();
+        simulation.withBodies(bodies -> {
+            for (String bone : simulation.pinned()) {
+                if (hiddenNow.contains(bone)) {
+                    continue;
+                }
+                PhysicsHandle pin = simulation.pin(bone);
+                Vector3d held = pin == null ? null : pin.heldPoint(partial, new Vector3d());
+                if (held == null) {
+                    continue;
+                }
+                Vector3f at = new Vector3f((float) held.x, (float) held.y, (float) held.z);
+                Vector3f to = new Vector3f(at).sub(origin);
+                float along = to.dot(direction);
+                // within the diamond drawn there and a little more, as much of the screen however far away
+                if (along > 0
+                        && along < nearest[0]
+                        && to.sub(new Vector3f(direction).mul(along)).length() <= sizeHandles.size(at) * 2) {
+                    nearest[0] = along;
+                    best[0] = bone;
+                }
             }
-            PhysicsHandle pin = simulation.pin(bone);
-            Vector3d held = pin == null ? null : pin.heldPoint(scene.partialTick(), new Vector3d());
-            if (held == null) {
-                continue;
-            }
-            Vector3f at = new Vector3f((float) held.x, (float) held.y, (float) held.z);
-            Vector3f to = new Vector3f(at).sub(origin);
-            float along = to.dot(direction);
-            // within the diamond drawn there and a little more, as much of the screen however far away
-            if (along > 0
-                    && along < nearest
-                    && to.sub(new Vector3f(direction).mul(along)).length() <= sizeHandles.size(at) * 2) {
-                nearest = along;
-                best = bone;
-            }
-        }
-        return best;
+        });
+        return best[0];
     }
 
     /**
@@ -779,25 +801,85 @@ public class PhysicsPreviewPanel extends UIElement {
 
     /**
      * UE's preview animation: one sequence player into the preview blueprint's output, looping; with none, nothing but the
-     * output — the reference pose. A sequence player with no clip does not compile, so it is there only with one.
+     * output — the reference pose. A sequence player with no clip does not compile, so it is there only with one. While
+     * an RBAN asset simulates, the Rigid Body node between them ({@link #runRigidBody}).
      */
     private void play(String clipRef) {
-        if (previewPlayer != null) {
-            previewGraph.deleteNode(previewPlayer, true, false);
-            previewPlayer = null;
+        playing = clipRef;
+        rebuildPreviewGraph();
+    }
+
+    /**
+     * UE's editor preview instance's Rigid Body node, between the preview animation and the output, on {@code settings};
+     * none for null. Its asset is the pose source's — the one being edited ({@code PhysicsSimulation}).
+     */
+    private void runRigidBody(@Nullable RigidBodySettings settings) {
+        rigidBodySettings = settings;
+        rebuildPreviewGraph();
+    }
+
+    @Nullable
+    private RigidBodySettings rigidBodySettings;
+
+    @Nullable
+    private NodeModel previewRigidBody;
+
+    /** The preview graph made again from what it is to hold: wires into the output are one, so each node goes first. */
+    private void rebuildPreviewGraph() {
+        for (NodeModel node : new NodeModel[] {previewPlayer, previewRigidBody}) {
+            if (node != null) {
+                previewGraph.deleteNode(node, true, false);
+            }
         }
-        if (clipRef.isEmpty()) {
-            return;
+        previewPlayer = null;
+        previewRigidBody = null;
+        NodeModel output = GraphAuthoring.require(previewGraph, OutputPoseEditorNode.class);
+        NodeModel into = output;
+        String port = "result";
+        if (rigidBodySettings != null) {
+            previewRigidBody = GraphAuthoring.addNode(previewGraph, RigidBodyEditorNode.class);
+            PreviewRigidBody.write(rigidBodySettings, previewRigidBody);
+            GraphAuthoring.wire(previewGraph, previewRigidBody, "pose", output, "result");
+            into = previewRigidBody;
+            port = "source";
         }
-        previewPlayer = GraphAuthoring.addNode(previewGraph, SequencePlayerEditorNode.class);
-        GraphAuthoring.setOption(previewPlayer, "clip", clipRef);
-        GraphAuthoring.setOption(previewPlayer, "loop", SequencePlayerEditorNode.LOOP_FORCED);
-        GraphAuthoring.wire(
-                previewGraph,
-                previewPlayer,
-                "pose",
-                GraphAuthoring.require(previewGraph, OutputPoseEditorNode.class),
-                "result");
+        if (!playing.isEmpty()) {
+            previewPlayer = GraphAuthoring.addNode(previewGraph, SequencePlayerEditorNode.class);
+            GraphAuthoring.setOption(previewPlayer, "clip", playing);
+            GraphAuthoring.setOption(previewPlayer, "loop", SequencePlayerEditorNode.LOOP_FORCED);
+            GraphAuthoring.wire(previewGraph, previewPlayer, "pose", into, port);
+        }
+        // taken now: an edit of the graph reaches the driver only once in 20 frames, and a Rigid Body node left
+        // running that long after Stop makes its bodies again from the saved asset
+        AnimationBlueprintComponent driver = driver();
+        if (driver != null) {
+            driver.invalidate();
+        }
+    }
+
+    /** The preview's Rigid Body node's simulation, or null while none runs or before it is first evaluated. */
+    @Nullable
+    private RigidBodySimulation rigidBody() {
+        AnimationBlueprintComponent driver = driver();
+        // a node left in the graph a frame after Stop is not the simulation's
+        AnimGraphInstance instance = driver == null || previewRigidBody == null ? null : driver.instance();
+        if (instance == null) {
+            return null;
+        }
+        for (RigidBodyNode node : instance.nodesOf(RigidBodyNode.class)) {
+            if (node.solver(instance) instanceof RigidBodySimulation running) {
+                return running;
+            }
+        }
+        return null;
+    }
+
+    private Supplier<@Nullable IResourcePath> assetPath = () -> null;
+
+    /** Where the asset being edited is: what the preview prefab's blueprint names it by. */
+    public PhysicsPreviewPanel setAssetPath(Supplier<@Nullable IResourcePath> assetPath) {
+        this.assetPath = assetPath;
+        return this;
     }
 
     /** Frames the selected bodies and joints, or the whole model with nothing selected — UE's F. */
@@ -1190,11 +1272,12 @@ public class PhysicsPreviewPanel extends UIElement {
      * (UE draws a red point there), and each pinned body's a blue one.
      */
     private void drawHand(MultiBufferSource buffers) {
-        PreviewPhysicsScene scene = simulation.scene();
-        if (scene == null) {
-            return;
+        if (simulation.isRunning()) {
+            simulation.withBodies(bodies -> drawHand(buffers, simulation.partialTick()));
         }
-        float partial = scene.partialTick();
+    }
+
+    private void drawHand(MultiBufferSource buffers, float partial) {
         VertexConsumer lines = buffers.getBuffer(ESRenderTypes.gizmoLines());
         PhysicsHandle grab = simulation.grabHandle();
         if (grab != null) {
@@ -1232,12 +1315,14 @@ public class PhysicsPreviewPanel extends UIElement {
      */
     private void drawSimulation(MultiBufferSource buffers, Vector3f eye) {
         AnimationBlueprintComponent driver = driver();
-        PhysicsAssetInstance running = driver == null || simulation.reviewing() != null
-                ? null
-                : driver.physics().instance();
-        if (running == null || !simulation.isRunning()) {
+        if (driver == null || simulation.reviewing() != null || !simulation.isRunning()) {
             return;
         }
+        simulation.withBodies(running -> drawSimulation(buffers, eye, driver, running));
+    }
+
+    private void drawSimulation(
+            MultiBufferSource buffers, Vector3f eye, AnimationBlueprintComponent driver, PhysicsAssetInstance running) {
         VertexConsumer lines = buffers.getBuffer(ESRenderTypes.xrayLines());
         Vector3d center = new Vector3d();
         if (PhysicsViewOptions.contacts()) {
@@ -1277,12 +1362,10 @@ public class PhysicsPreviewPanel extends UIElement {
             }
         }
         if (PhysicsViewOptions.animationTarget()) {
-            LocalPose local = driver.animationPose();
+            ModelPose target = simulation.animationTarget();
             Skeleton skeleton = driver.poseSkeleton();
             ESObject poseRoot = driver.poseRoot();
-            if (local != null && skeleton != null && poseRoot != null && local.size() == skeleton.jointCount()) {
-                ModelPose target = new ModelPose(skeleton.jointCount());
-                target.computeFrom(skeleton, local);
+            if (target != null && skeleton != null && poseRoot != null) {
                 Matrix4f rootWorld = new Matrix4f(poseRoot.transform().localToWorld());
                 drawer.drawGhost(
                         buffers,

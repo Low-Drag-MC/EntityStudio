@@ -277,6 +277,11 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         this.materials = materials;
     }
 
+    /** What its physical material references are looked up by — its owner's, the editor's as they are edited. */
+    public Function<String, PhysicalMaterial> materials() {
+        return materials;
+    }
+
     public KinematicBonesUpdate kinematicBonesUpdate() {
         return kinematicBonesUpdate;
     }
@@ -315,6 +320,7 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         animation = null;
         forces.clear();
         placeKnown = false;
+        madeMoving = null;
     }
 
     /** Its level unloaded: the bodies went with it, and the next call that needs them asks for a scene again. */
@@ -361,6 +367,12 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         // at the pose drawn: where the frame drew it
         host.modelToWorld(modelToWorld, scene.partialTick());
         instance = PhysicsAssetInstance.create(scene.world(), asset, skeleton, pose, modelToWorld, settings);
+        madeMoving = speedOf(settings.hostEntity);
+        for (int i = 0; i < instance.bodyCount(); i++) {
+            if (instance.isSimulating(i)) {
+                carryMomentum(instance, i);
+            }
+        }
         builtOn = skeleton;
         blendWeights = new float[instance.bodyCount()];
         for (int i = 0; i < blendWeights.length; i++) {
@@ -383,6 +395,38 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
             created.run();
         }
         return instance;
+    }
+
+    /** Blocks a tick an entity may have moved and still be read as moving rather than put somewhere */
+    private static final double TELEPORTED = 2;
+
+    /**
+     * The entity's speed when the bodies were made, until their first tick; null for none, standing or teleporting. Bodies
+     * made simulating, or switched to it before they have moved, take it: in UE they are there from the start, following
+     * the animation with the speed reaching it gives them, and keep it when they start simulating. Made only now, at rest,
+     * a mob killed while running dropped where it stood — whichever call turned them on (Set Simulate Physics, Set All
+     * Bodies Simulate Physics). The whole entity's speed, not each bone's: what was carried, not how the limbs swung.
+     */
+    @Nullable
+    private Vector3f madeMoving;
+
+    @Nullable
+    private static Vector3f speedOf(@Nullable Entity entity) {
+        if (entity == null) {
+            return null;
+        }
+        double dx = entity.getX() - entity.xo, dy = entity.getY() - entity.yo, dz = entity.getZ() - entity.zo;
+        if (dx * dx + dy * dy + dz * dz > TELEPORTED * TELEPORTED) {
+            return null;
+        }
+        return new Vector3f((float) dx, (float) dy, (float) dz).mul(20);
+    }
+
+    private void carryMomentum(PhysicsAssetInstance bodies, int body) {
+        Vector3f speed = madeMoving;
+        if (speed != null) {
+            bodies.body(body).setLinearVelocity(speed.x, speed.y, speed.z);
+        }
     }
 
     /**
@@ -469,8 +513,12 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
 
     /** UE's {@code FBodyInstance::SetInstanceSimulatePhysics}: on, the pose takes it whole; off, not at all. */
     private void setBody(PhysicsAssetInstance running, int body, boolean simulate) {
+        boolean was = running.isSimulating(body);
         running.setSimulating(body, simulate);
         blendWeights[body] = simulate ? 1 : 0;
+        if (simulate && !was) {
+            carryMomentum(running, body);
+        }
     }
 
     // ---- how much of the physics the pose takes --------------------------------------------------------------------
@@ -2023,9 +2071,10 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         }
         forces.clear();
         boolean follow = kinematicBonesUpdate != KinematicBonesUpdate.SKIP_ALL_BONES;
+        boolean fades = running.fadesGravity();
         if (local == null
                 || local.size() != skeleton.jointCount()
-                || !follow && pulls.isEmpty() && !updateJointsFromAnimation) {
+                || !follow && pulls.isEmpty() && !updateJointsFromAnimation && !fades) {
             return;
         }
         if (animation == null || animation.size() != skeleton.jointCount()) {
@@ -2035,6 +2084,9 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         host.modelToWorld(modelToWorld, 1f);
         if (follow) {
             running.setKinematicTargets(animation, modelToWorld, tickSeconds);
+        }
+        if (fades) {
+            running.fadeGravity(animation, modelToWorld);
         }
         if (!pulls.isEmpty()) {
             aimPulls(running, animation, tickSeconds);
@@ -2046,6 +2098,7 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
 
     @Override
     public void afterTick() {
+        madeMoving = null;
         PhysicsAssetInstance running = instance;
         if (running == null) {
             return;

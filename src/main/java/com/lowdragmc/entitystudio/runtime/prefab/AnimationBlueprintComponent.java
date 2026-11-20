@@ -75,6 +75,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.BiConsumer;
+import java.util.function.DoubleSupplier;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import net.minecraft.core.HolderLookup;
@@ -3595,12 +3596,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             String ref = node.overrideAssetRef(instance);
             PhysicsAsset asset = !ref.isEmpty()
                     ? assets().get(ESAssetKinds.PHYSICS_ASSET, ref)
-                    : node.settings().defaultToSkeletalMeshPhysicsAsset
-                                    && !physicsAssetRef().isEmpty()
-                            ? assets().get(
-                                            ESAssetKinds.PHYSICS_ASSET,
-                                            physicsAssetRef().ref())
-                            : null;
+                    : node.settings().defaultToSkeletalMeshPhysicsAsset ? ownPhysicsAsset() : null;
             node.preUpdate(
                     instance,
                     asset,
@@ -3622,6 +3618,23 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                     FrameTime.partialTicks(),
                     rigidBodyFrameSeconds);
         }
+    }
+
+    /**
+     * Unreal's skeletal mesh component's {@code GetPhysicsAsset}: in a level, the asset its reference names; outside
+     * one, the asset its physics was handed when it was — the physics asset editor's, as it is being edited, the way
+     * Unreal's editor sets its preview component's.
+     */
+    @Nullable
+    private PhysicsAsset ownPhysicsAsset() {
+        PrefabInstance tree = tree();
+        PhysicsAsset handed = physics().physicsAsset();
+        if (handed != null && (tree == null || tree.level() == null)) {
+            return handed;
+        }
+        return physicsAssetRef().isEmpty()
+                ? null
+                : assets().get(ESAssetKinds.PHYSICS_ASSET, physicsAssetRef().ref());
     }
 
     /** This frame's radial pushes on this body, as a Rigid Body node takes them: the last tick's and this one's. */
@@ -3652,12 +3665,18 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         return forces;
     }
 
-    /** An asset's physical materials by reference, looked up once per asset object (a re-save is a new one). */
+    /**
+     * An asset's physical materials by reference, looked up once per asset object (a re-save is a new one) — but outside a
+     * level the asset its physics was handed, the editor's, which is edited in place: as its physics looks them up, every
+     * frame. In a level its physics holds the library's own object, which the cache keeps.
+     */
     private Map<String, PhysicalMaterial> materialsOf(@Nullable PhysicsAsset asset) {
         if (asset == null) {
             return Map.of();
         }
-        var known = rigidBodyMaterials.get(asset);
+        PrefabInstance tree = tree();
+        boolean handed = asset == physics().physicsAsset() && (tree == null || tree.level() == null);
+        var known = handed ? null : rigidBodyMaterials.get(asset);
         if (known != null) {
             return known;
         }
@@ -3665,11 +3684,15 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         for (var body : asset.bodies) {
             String ref = body.physicalMaterial;
             if (ref != null && !ref.isEmpty() && !found.containsKey(ref)) {
-                var material = assets().get(ESAssetKinds.PHYSICAL_MATERIAL, ref);
+                var material =
+                        handed ? physics().materials().apply(ref) : assets().get(ESAssetKinds.PHYSICAL_MATERIAL, ref);
                 if (material != null) {
                     found.put(ref, material);
                 }
             }
+        }
+        if (handed) {
+            return found;
         }
         if (rigidBodyMaterials.size() > 8) {
             rigidBodyMaterials.clear(); // re-saved assets are new objects: the old ones go
@@ -3709,9 +3732,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     /**
      * The gravity of the world this rig is in, in blocks per second squared. {@code getGravity()} is per tick per tick,
      * hence the two twenties, as in {@code MoveEnvSampler}. Unreal's default of 980 cm/s² does not transfer; 32 is
-     * Minecraft's own, and is what a document with no entity gets.
+     * Minecraft's own, and is what a document with no entity gets unless its editor says otherwise.
      */
-    private static float gravityOf(@Nullable PrefabInstance tree) {
+    private float gravityOf(@Nullable PrefabInstance tree) {
         Entity host = tree == null ? null : tree.host();
         if (host instanceof LivingEntity living) {
             float g = (float) (living.getGravity() * 20.0 * 20.0);
@@ -3719,6 +3742,18 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                 return g;
             }
         }
-        return 32f;
+        return host == null && previewGravity != null ? (float) previewGravity.getAsDouble() : 32f;
+    }
+
+    /** What a preview with no entity under it falls at, downward positive; null for Minecraft's */
+    @Nullable
+    private transient DoubleSupplier previewGravity;
+
+    /**
+     * The gravity a preview's physics nodes fall at, downward positive, read every update — the physics asset editor
+     * hands in its Simulate options, so No Gravity takes it away the next frame.
+     */
+    public void setPreviewGravity(@Nullable DoubleSupplier gravity) {
+        this.previewGravity = gravity;
     }
 }

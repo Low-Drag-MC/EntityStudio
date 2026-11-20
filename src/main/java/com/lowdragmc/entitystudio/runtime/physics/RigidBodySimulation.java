@@ -8,10 +8,10 @@ import com.lowdragmc.entitystudio.core.animgraph.control.RigidBodySimulationTimi
 import com.lowdragmc.entitystudio.core.animgraph.control.RigidBodySolver;
 import com.lowdragmc.entitystudio.core.physics.ConstraintProfile;
 import com.lowdragmc.entitystudio.core.physics.JointMotion;
-import com.lowdragmc.entitystudio.core.physics.PhysicalMaterial;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
 import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
 import com.lowdragmc.entitystudio.core.physics.PhysicsConstraint;
+import com.lowdragmc.entitystudio.core.physics.PhysicsType;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.core.util.AffineInverse;
@@ -41,10 +41,14 @@ import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 import net.minecraft.Util;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
@@ -66,10 +70,11 @@ import org.joml.Vector3f;
  *
  * <p>In the world, not in the simulation space. Unreal simulates in its simulation space — the component's, or a
  * bone's — and gives back as much of the space's own moving as the Sim Space Settings say, as forces
- * ({@code FPBDMinEvolution::Integrate}). Every space simulates in world coordinates here: before a frame's steps the
- * bodies are carried with the space, from where it was to where it is, which is the same simulation seen from the
- * world, and the same forces are added in the space's frame. What the world puts in ({@link #gather}) then stands
- * still, and a long way from spawn stays exact (Box3D is double).
+ * ({@code FPBDMinEvolution::Integrate}). Every space simulates in world coordinates here: over a frame's steps the
+ * bodies are swept along with the space by velocity, from where it was to where it is ({@link #sweep}; a jump puts them
+ * there at once), which is the same simulation seen from the world, and the same forces are added in the space's frame.
+ * What the world puts in ({@link #gather}) then stands still and is met on the way, as Unreal's world objects moving
+ * through its space are, and a long way from spawn stays exact (Box3D is double).
  *
  * <p>The space's moving, once a tick. Its speed and change of speed come from the rig's place sampled once a tick
  * ({@link Feed#sample}), not frame to frame as Unreal's: a host moves per tick and is drawn along a straight line
@@ -86,12 +91,24 @@ public final class RigidBodySimulation implements RigidBodySolver {
     private static final double STALE_RADIAL = 0.1;
 
     private static final int MAX_STEPS = 4;
-    /** Box3D's sub-steps a step, MineBox3D level physics's */
+    /**
+     * The longest Box3D sub-step, the level's (a 1/60 s step in four). Box3D softens joints, limits and contacts to what a
+     * sub-step can hold — joints at most {@code 0.25 / h} Hz — so a frame's step cut into four at 30 fps made every
+     * joint half as stiff and a hanging chain sag four times as far. Cut finer instead: the same work a second at any
+     * frame rate, the same stiffness.
+     */
+    private static final float MAX_SUB_STEP = 1 / 240f;
+    /** Box3D's sub-steps a step at the least, MineBox3D level physics's */
     private static final int SUB_STEPS = 4;
     /** {@code p.Chaos.ImmPhys.DeltaTimeCount}: the frames the step length is averaged over */
     private static final int ROLLING_STEPS = 100;
     /** {@code p.Chaos.ImmPhys.SimSpace*Alpha} */
     private static final double CORIOLIS = 0.5, CENTRIFUGAL = 1, EULER = 1;
+    /**
+     * A space moving faster than this, blocks a second, or turning further in a frame, is put there with its bodies rather
+     * than sweeping them: Box3D caps a body's speed at 400 blocks a second and its turn at 45° a step
+     */
+    private static final double MAX_SWEEP_SPEED = 200, MAX_SWEEP_TURN = Math.PI / 4;
 
     @Nullable
     private PhysicsWorld world;
@@ -106,6 +123,9 @@ public final class RigidBodySimulation implements RigidBodySolver {
     private Skeleton builtOn;
 
     private boolean builtDefaultSimulated, builtCcd, builtJoinedApart;
+    /** Box3D damps the bodies: in World Space, where nothing carries them, there is nothing of theirs to keep apart */
+    private boolean builtSolverDamped;
+
     private boolean evaluated;
     private double lastEvalTime;
     private float rollingStep = -1;
@@ -125,6 +145,8 @@ public final class RigidBodySimulation implements RigidBodySolver {
     private final Matrix4d worldToModel = new Matrix4d();
     private final Matrix4d space = new Matrix4d();
     private final Matrix4d lastSpace = new Matrix4d();
+    private final Matrix4d spaceMoved = new Matrix4d();
+
     private boolean hasLastSpace;
     private final Matrix4d base = new Matrix4d();
     /** The base bone in model space last evaluation, and its speeds — Unreal's previous simulation space, for the bone's part */
@@ -180,6 +202,14 @@ public final class RigidBodySimulation implements RigidBodySolver {
         final Vector3d angularAcceleration = new Vector3d();
         final Vector3d drag = new Vector3d();
         double dampingAlpha;
+
+        /** The space moved since the last frame, its bodies swept along over the steps ({@link #sweep}) */
+        boolean carrying;
+
+        final Vector3d carryFrom = new Vector3d();
+        final Vector3d carryTo = new Vector3d();
+        final Quaterniond carryFromTurn = new Quaterniond();
+        final Quaterniond carryToTurn = new Quaterniond();
     }
 
     @Override
@@ -306,6 +336,15 @@ public final class RigidBodySimulation implements RigidBodySolver {
             BoneTransforms out) {
         PhysicsAsset asset = feed.asset;
         modelToWorld.translation(feed.anchor).mul(m.set(feed.rigToAnchor));
+        if (keepInput) {
+            ModelPose kept = keptInput;
+            if (kept == null || kept.size() != input.size()) {
+                keptInput = kept = new ModelPose(input.size());
+            }
+            for (int i = 0; i < input.size(); i++) {
+                kept.matrix(i).set(input.matrix(i));
+            }
+        }
         boolean first = !evaluated;
         evaluated = true;
         boolean reset = first || feed.reset;
@@ -317,10 +356,25 @@ public final class RigidBodySimulation implements RigidBodySolver {
                 || builtOn != skeleton
                 || builtDefaultSimulated != s.useDefaultAsSimulated
                 || builtCcd != s.allowCCD
-                || builtJoinedApart != s.forceDisableCollisionBetweenConstraintBodies) {
+                || builtJoinedApart != s.forceDisableCollisionBetweenConstraintBodies
+                || builtSolverDamped != (s.simulationSpace == RigidBodySimulationSpace.WorldSpace)) {
             build(s, skeleton, input, feed);
             reset = true;
+        } else if (refreshAsked) {
+            // the asset edited in place: what changed is changed where the bodies are, or they are made again from
+            // the animation when a body or a joint came or went
+            refreshAsked = false;
+            int edits = bodies.edits();
+            if (!bodies.refresh()) {
+                build(s, skeleton, input, feed);
+                reset = true;
+            } else if (bodies.edits() != edits) {
+                lockedToParents(asset);
+                // a body's type may have changed: which simulate is worked out again
+                appliedOnly = null;
+            }
         }
+        steer(s, bodies);
         // Unreal's time-based reset: not evaluated for a while (off screen, a state not entered), what it holds
         // is stale
         if (s.evaluationResetTime > 0 && !first && feed.time - (lastEvalTime + dt) > s.evaluationResetTime) {
@@ -341,6 +395,9 @@ public final class RigidBodySimulation implements RigidBodySolver {
             space.set(lastSpace);
         }
         PhysicsAssetInstance b = bodies;
+        // Unreal does not step the frame it reset in (bSimulateAnimPhysicsAfterReset off)
+        boolean tick = !reset && dt > 0;
+        plan.carrying = false;
         if (reset) {
             if (s.transferBoneVelocities && velocityPose != null && dt > 0) {
                 captureTransfer(b, input, velocityPose, dt);
@@ -349,7 +406,16 @@ public final class RigidBodySimulation implements RigidBodySolver {
             forgetMotion(feed);
         } else {
             if (!worldSpace && hasLastSpace && Rotations.whole(lastSpace)) {
-                carry(b, m.set(space).mul(AffineInverse.of(lastSpace, n)), true);
+                spaceMoved.set(space).mul(AffineInverse.of(lastSpace, n));
+                if (tick && !teleport && sweeps(lastSpace, space, Math.min(dt, MAX_STEP * MAX_STEPS))) {
+                    plan.carrying = true;
+                    lastSpace.getTranslation(plan.carryFrom);
+                    Rotations.of(lastSpace, plan.carryFromTurn);
+                    space.getTranslation(plan.carryTo);
+                    Rotations.of(space, plan.carryToTurn);
+                } else {
+                    carry(b, spaceMoved, true);
+                }
             } else if (worldSpace && teleport) {
                 // Unreal's TeleportPhysics: where they are against the character, at its new place
                 carry(b, m.set(modelToWorld).mul(AffineInverse.of(lastModelToWorld, n)), false);
@@ -366,15 +432,18 @@ public final class RigidBodySimulation implements RigidBodySolver {
         Matrix4d drawnFrom = AffineInverse.of(
                 deferred && worldSpace && hasLastSpace && !reset && !teleport ? lastModelToWorld : modelToWorld,
                 worldToModel);
+        if (deferred && plan.carrying) {
+            // not swept yet: drawn where the space's move will take them, as a carry before the step drew them
+            drawnFrom.mul(spaceMoved);
+        }
         lastSpace.set(space);
         lastModelToWorld.set(modelToWorld);
         hasLastSpace = true;
 
-        // Unreal does not step the frame it reset in (bSimulateAnimPhysicsAfterReset off)
-        boolean tick = !reset && dt > 0;
         if (tick) {
             plan(s, feed, b, baseBone, input, dt);
             b.setKinematicTargets(input, modelToWorld, plan.step * plan.steps);
+            b.fadeGravity(input, modelToWorld);
             if (!deferred) {
                 runSteps(b);
             }
@@ -398,8 +467,10 @@ public final class RigidBodySimulation implements RigidBodySolver {
         settings.simulate = s.useDefaultAsSimulated;
         settings.allowCcd = s.allowCCD;
         settings.disableJoinedCollision = s.forceDisableCollisionBetweenConstraintBodies;
-        Map<String, PhysicalMaterial> materials = feed.materials;
-        settings.materials = materials::get;
+        settings.solverDamping = s.simulationSpace == RigidBodySimulationSpace.WorldSpace;
+        settings.constraintProfile = profile;
+        // the feed's as it is when asked: an asset edited in place hands new ones over to its bodies' refresh
+        settings.materials = ref -> feed.materials.get(ref);
         PhysicsAssetInstance b =
                 PhysicsAssetInstance.create(world, feed.asset, skeleton, input, modelToWorld, settings);
         bodies = b;
@@ -408,6 +479,10 @@ public final class RigidBodySimulation implements RigidBodySolver {
         builtDefaultSimulated = s.useDefaultAsSimulated;
         builtCcd = s.allowCCD;
         builtJoinedApart = s.forceDisableCollisionBetweenConstraintBodies;
+        builtSolverDamped = settings.solverDamping;
+        appliedProfile = profile;
+        appliedOnly = UNSET;
+        refreshAsked = false;
         int count = b.bodyCount();
         parentBody = new int[count];
         refPoseLength = new float[count];
@@ -416,19 +491,14 @@ public final class RigidBodySimulation implements RigidBodySolver {
         inertia = new Matrix3f[count];
         transferLinear = new Vector3f[count];
         transferAngular = new Vector3f[count];
+        sweptLinear = new Vector3f[count];
         transferPending = false;
         int[] bodyOfJoint = new int[skeleton.jointCount()];
         Arrays.fill(bodyOfJoint, -1);
         for (int i = 0; i < count; i++) {
             bodyOfJoint[b.boneOf(i)] = i;
         }
-        MassData data = new MassData();
         for (int i = 0; i < count; i++) {
-            // what the world's streamers bring in around it: what its asset says it meets, if it simulates
-            PhysicsBody source = b.bodySource(i);
-            boolean meets = b.isSimulating(i) && source.collisionEnabled;
-            LevelBodies.setNeedsTerrain(b.body(i), meets && source.collideBlocks);
-            LevelBodies.setPushedByEntities(b.body(i), meets && source.collideEntities);
             // Unreal's ParentBodyIndex: the nearest bone above with a body
             int parent = -1;
             for (int joint = skeleton.joint(b.boneOf(i)).parent();
@@ -437,17 +507,41 @@ public final class RigidBodySimulation implements RigidBodySolver {
                 parent = bodyOfJoint[joint];
             }
             parentBody[i] = parent;
-            linearLocked[i] = lockedToParent(feed.asset, b.bodySource(i));
             transferLinear[i] = new Vector3f();
             transferAngular[i] = new Vector3f();
+            sweptLinear[i] = new Vector3f();
             inertia[i] = new Matrix3f();
+        }
+        lockedToParents(feed.asset);
+        weigh(b);
+        rollingStep = -1;
+    }
+
+    /**
+     * Each body's mass and inertia, and what the world's streamers bring in around it — what its asset says it meets, if
+     * it simulates. Again whenever which bodies simulate or what they are changes.
+     */
+    private void weigh(PhysicsAssetInstance b) {
+        MassData data = new MassData();
+        for (int i = 0; i < b.bodyCount(); i++) {
+            PhysicsBody source = b.bodySource(i);
+            boolean meets = b.isSimulating(i) && source.collisionEnabled;
+            LevelBodies.setNeedsTerrain(b.body(i), meets && source.collideBlocks);
+            LevelBodies.setPushedByEntities(b.body(i), meets && source.collideEntities);
+            mass[i] = 0;
+            inertia[i].zero();
             if (b.isSimulating(i)) {
                 b.body(i).massData(data);
                 mass[i] = data.mass;
                 inertia[i].set(data.inertia);
             }
         }
-        rollingStep = -1;
+    }
+
+    private void lockedToParents(PhysicsAsset asset) {
+        for (int i = 0; i < linearLocked.length; i++) {
+            linearLocked[i] = lockedToParent(asset, bodies.bodySource(i));
+        }
     }
 
     /** Unreal's {@code BodyAnimData.LinearXMotion…}: the constraint it hangs from holds it in place on all three axes. */
@@ -513,6 +607,15 @@ public final class RigidBodySimulation implements RigidBodySolver {
     private void forgetMotion(Feed feed) {
         feed.samples = Math.min(feed.samples, 1);
         baseSamples = 0;
+    }
+
+    /** Whether a space that moved from {@code from} to {@code to} in a frame moved as a body does, not jumped. */
+    private static boolean sweeps(Matrix4d from, Matrix4d to, float seconds) {
+        Vector3d a = from.getTranslation(new Vector3d()), b = to.getTranslation(new Vector3d());
+        Quaterniond turn = Rotations.of(to, new Quaterniond())
+                .mul(Rotations.of(from, new Quaterniond()).conjugate());
+        return a.distance(b) <= MAX_SWEEP_SPEED * seconds
+                && 2 * Math.acos(Math.min(1, Math.abs(turn.w))) <= MAX_SWEEP_TURN;
     }
 
     /** Carries every body by {@code delta}: with their speeds turned, when they are speeds in the space. */
@@ -1068,18 +1171,36 @@ public final class RigidBodySimulation implements RigidBodySolver {
         }
     }
 
+    static int subSteps(float step) {
+        // less a little: in floats 1/60 over 1/240 is a hair over four, which would make five
+        return Math.max(SUB_STEPS, (int) Math.ceil(step / MAX_SUB_STEP - 1e-3f));
+    }
+
     private void runSteps(PhysicsAssetInstance b) {
         long started = System.nanoTime();
         PhysicsWorld held = b.world();
         held.setGravity(plan.gravity.x, plan.gravity.y, plan.gravity.z);
         held.beginInterpolationFrame();
+        int subSteps = subSteps(plan.step);
+        for (PhysicsScene.Participant participant : participants) {
+            participant.beforeTick(plan.step * plan.steps);
+        }
         for (int k = 0; k < plan.steps; k++) {
             if (k == 0) {
                 applyRadial(b);
             }
             applyForces(b);
-            held.step(plan.step, SUB_STEPS);
-            b.afterStep();
+            boolean swept = sweep(b, k, subSteps);
+            held.step(plan.step, subSteps);
+            // put back on their joints while every speed is still the world's: a parent following the animation turns
+            // with the space, and a child with the space's turn taken off would read it as going out
+            b.afterStep(plan.step);
+            if (swept) {
+                unsweep(b);
+            }
+        }
+        for (PhysicsScene.Participant participant : participants) {
+            participant.afterTick();
         }
         int simulated = 0;
         for (int i = 0; i < b.bodyCount(); i++) {
@@ -1095,6 +1216,84 @@ public final class RigidBodySimulation implements RigidBodySolver {
                 entities == null ? 0 : entities.proxyCount(),
                 copies.size());
     }
+
+    /**
+     * Before step {@code k}, each simulated body's own speed — its speed in the space — damped as Box3D damps it over the
+     * step's sub-steps (outside World Space the bodies are made undamped, {@link PhysicsAssetInstance.Settings#solverDamping})
+     * and, while the space moves, turned with the space and the space's moving over the step added. The bodies are swept along through
+     * the world, so a wall or a step on the way stops them, where a carry before the step put them inside it and left the
+     * contacts to push them out, frame after frame. Unreal moves its world objects through its simulation space as
+     * kinematic bodies to the same end. True when swept: {@link #unsweep} takes the space's moving off after the step,
+     * leaving what is their own — with what they met in it.
+     */
+    private boolean sweep(PhysicsAssetInstance b, int k, int subSteps) {
+        Plan plan = this.plan;
+        boolean carrying = plan.carrying;
+        if (!carrying && builtSolverDamped) {
+            return false;
+        }
+        if (carrying) {
+            spaceAt((double) k / plan.steps, sweepFrom, sweepFromTurn);
+            spaceAt((double) (k + 1) / plan.steps, sweepTo, sweepToTurn);
+            angularVelocity(sweepFromTurn, sweepToTurn, plan.step, sweepSpin);
+            sweepTurn.set(sweepToTurn).mul(new Quaterniond(sweepFromTurn).conjugate());
+        }
+        float sub = plan.step / subSteps;
+        for (int i = 0; i < b.bodyCount(); i++) {
+            if (!b.isSimulating(i)) {
+                continue;
+            }
+            PhysicsBody instance = b.bodyInstance(i);
+            float linear = (float) Math.pow(1 + sub * instance.linearDamping, -subSteps);
+            float angular = (float) Math.pow(1 + sub * instance.angularDamping, -subSteps);
+            if (!carrying && linear == 1 && angular == 1) {
+                continue;
+            }
+            Body body = b.body(i);
+            body.linearVelocity(vf).mul(linear);
+            body.angularVelocity(wf).mul(angular);
+            if (carrying) {
+                // the centre to where the step's move takes it, the speeds turned with the space
+                body.worldCenter(p);
+                q.set(p).sub(sweepFrom);
+                sweepTurn.transform(q).add(sweepTo).sub(p).div(plan.step);
+                sweptLinear[i].set((float) q.x, (float) q.y, (float) q.z);
+                qf.set(sweepTurn);
+                qf.transform(vf).add(sweptLinear[i]);
+                qf.transform(wf).add((float) sweepSpin.x, (float) sweepSpin.y, (float) sweepSpin.z);
+            }
+            body.setLinearVelocity(vf.x, vf.y, vf.z);
+            body.setAngularVelocity(wf.x, wf.y, wf.z);
+        }
+        return carrying;
+    }
+
+    /** The space's moving over the step taken off the bodies {@link #sweep} swept. */
+    private void unsweep(PhysicsAssetInstance b) {
+        for (int i = 0; i < b.bodyCount(); i++) {
+            if (b.isSimulating(i)) {
+                Body body = b.body(i);
+                body.linearVelocity(vf).sub(sweptLinear[i]);
+                body.angularVelocity(wf).sub((float) sweepSpin.x, (float) sweepSpin.y, (float) sweepSpin.z);
+                body.setLinearVelocity(vf.x, vf.y, vf.z);
+                body.setAngularVelocity(wf.x, wf.y, wf.z);
+            }
+        }
+    }
+
+    /** Where the space is {@code t} of the way through the frame's move: its origin along a line, its turn between. */
+    private void spaceAt(double t, Vector3d origin, Quaterniond turn) {
+        plan.carryFrom.lerp(plan.carryTo, t, origin);
+        plan.carryFromTurn.slerp(plan.carryToTurn, t, turn);
+    }
+
+    private final Vector3d sweepFrom = new Vector3d();
+    private final Vector3d sweepTo = new Vector3d();
+    private final Quaterniond sweepFromTurn = new Quaterniond();
+    private final Quaterniond sweepToTurn = new Quaterniond();
+    private final Quaterniond sweepTurn = new Quaterniond();
+    private final Vector3d sweepSpin = new Vector3d();
+    private Vector3f[] sweptLinear = new Vector3f[0];
 
     /**
      * The pose source's radial pushes on the simulated bodies — Unreal's {@code UpdateWorldForces}, before the first
@@ -1245,6 +1444,188 @@ public final class RigidBodySimulation implements RigidBodySolver {
         }
     }
 
+    // ---- steered from outside: the physics asset editor's Simulate
+    // ---------------------------------------------------
+
+    /** No predicate set: each body simulates as its type says */
+    private static final Predicate<String> UNSET = bone -> false;
+
+    @Nullable
+    private volatile Predicate<String> simulatingOnly;
+    /** What the bodies simulate by now — as made, {@link #UNSET}; null when it is to be worked out again */
+    @Nullable
+    private Predicate<String> appliedOnly = UNSET;
+
+    @Nullable
+    private volatile String profile;
+
+    @Nullable
+    private String appliedProfile;
+
+    private volatile boolean refreshAsked;
+    private volatile float floorHeight = Float.NaN;
+
+    @Nullable
+    private Body floor;
+
+    private final List<PhysicsScene.Participant> participants = new CopyOnWriteArrayList<>();
+    private final PhysicsScene participantScene = new PhysicsScene() {
+        @Override
+        public PhysicsWorld world() {
+            PhysicsWorld held = world;
+            if (held == null) {
+                throw new IllegalStateException("the Rigid Body node has no world now");
+            }
+            return held;
+        }
+
+        /** The node draws its bodies where its last step left them. */
+        @Override
+        public float partialTick() {
+            return 1;
+        }
+
+        @Override
+        public void add(Participant participant) {
+            if (!participants.contains(participant)) {
+                participants.add(participant);
+            }
+        }
+
+        @Override
+        public void remove(Participant participant) {
+            participants.remove(participant);
+        }
+    };
+
+    /**
+     * Only the bodies on bones {@code bones} accepts simulate, whatever their types say — UE's Simulate Selected; null
+     * for each as its type says again. Taken at the next evaluation.
+     */
+    public void setSimulatingOnly(@Nullable Predicate<String> bones) {
+        simulatingOnly = bones;
+    }
+
+    /** The joints on a named constraint profile, or each one's default for null — the profile being edited. */
+    public void setConstraintProfile(@Nullable String name) {
+        profile = name;
+    }
+
+    /** The asset was edited in place: the bodies take it where they are at the next evaluation. */
+    public void refresh() {
+        refreshAsked = true;
+    }
+
+    /** A floor whose top is at {@code height}, or none for NaN — UE's simulation floor in its editor's preview. */
+    public void setFloor(float height) {
+        floorHeight = height;
+    }
+
+    private volatile boolean keepInput;
+
+    @Nullable
+    private ModelPose keptInput;
+
+    /** Whether each evaluation's incoming pose is kept, for {@link #input}: what the editor pulls the bodies back to. */
+    public void keepInput(boolean keep) {
+        keepInput = keep;
+        if (!keep) {
+            keptInput = null;
+        }
+    }
+
+    /** The pose the last evaluation came in with, model space, into {@code dest}; false while none is kept. */
+    public boolean input(ModelPose dest) {
+        ModelPose kept = keptInput;
+        if (kept == null || kept.size() != dest.size()) {
+            return false;
+        }
+        for (int i = 0; i < kept.size(); i++) {
+            dest.matrix(i).set(kept.matrix(i));
+        }
+        return true;
+    }
+
+    /**
+     * What steps along with the node, told before each frame's steps and after them as a scene's participants are — a
+     * handle holding one of its bodies ({@link PhysicsHandle}). Used with the world held ({@link #inWorld}).
+     */
+    public PhysicsScene participants() {
+        return participantScene;
+    }
+
+    /**
+     * {@code action} on the bodies with their world held — between evaluations, on the evaluating thread, a deferred
+     * step finished first. False, and nothing done, while there are no bodies.
+     */
+    public boolean inWorld(Consumer<PhysicsAssetInstance> action) {
+        if (closed || closeRequested) {
+            return false;
+        }
+        join();
+        PhysicsWorld held = world;
+        PhysicsAssetInstance b = bodies;
+        if (held == null || b == null) {
+            return false;
+        }
+        try (PhysicsWorld.Use ignored = held.use()) {
+            action.accept(b);
+        }
+        return true;
+    }
+
+    /** What is asked from outside, onto the bodies: which simulate, on which profile, over which floor. */
+    private void steer(RigidBodySettings s, PhysicsAssetInstance b) {
+        Predicate<String> only = simulatingOnly;
+        Predicate<String> wanted = only == null ? UNSET : only;
+        if (wanted != appliedOnly) {
+            appliedOnly = wanted;
+            for (int i = 0; i < b.bodyCount(); i++) {
+                PhysicsBody source = b.bodySource(i);
+                b.setSimulating(
+                        i,
+                        only != null
+                                ? only.test(source.bone)
+                                : source.physicsType == PhysicsType.SIMULATED
+                                        || source.physicsType == PhysicsType.DEFAULT && s.useDefaultAsSimulated);
+            }
+            weigh(b);
+        }
+        String named = profile;
+        if (!Objects.equals(named, appliedProfile)) {
+            appliedProfile = named;
+            b.setProfile(named, true);
+        }
+        float height = floorHeight;
+        boolean have = floor != null && floor.isValid();
+        if (Float.isNaN(height)) {
+            if (have) {
+                floor.destroy();
+            }
+            floor = null;
+            return;
+        }
+        // under the rig, made again where it is once it has walked half the floor away
+        if (!have
+                || Math.abs(floor.position(p).y - (height - 0.5)) > 1e-6
+                || Math.max(Math.abs(p.x - modelToWorld.m30()), Math.abs(p.z - modelToWorld.m32())) > FLOOR_HALF / 2) {
+            if (have) {
+                floor.destroy();
+            }
+            floor = b.world()
+                    .createBody(new BodyDef()
+                            .type(BodyType.STATIC)
+                            .position(modelToWorld.m30(), height - 0.5, modelToWorld.m32())
+                            .name("floor"));
+            floor.createShape(
+                    new ShapeDef().filter(CollisionCategories.TERRAIN, ~0L, 0),
+                    Geometry.Box.of(FLOOR_HALF, 0.5f, FLOOR_HALF));
+        }
+    }
+
+    /** Half the floor's width: far past where a body falls */
+    private static final float FLOOR_HALF = 50;
+
     // ---- reading ----------------------------------------------------------------------------------------------------
 
     @Override
@@ -1318,6 +1699,7 @@ public final class RigidBodySimulation implements RigidBodySolver {
     /** The world gone: no longer counted, no longer swept. */
     private void forgetWorld() {
         world = null;
+        floor = null;
         LIVE.decrementAndGet();
         synchronized (HOLDING) {
             HOLDING.remove(this);

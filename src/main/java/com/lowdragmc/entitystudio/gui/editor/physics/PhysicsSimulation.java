@@ -1,16 +1,22 @@
 package com.lowdragmc.entitystudio.gui.editor.physics;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.animgraph.control.RigidBodySettings;
+import com.lowdragmc.entitystudio.core.animgraph.control.RigidBodyTeleportType;
 import com.lowdragmc.entitystudio.core.physics.PhysicalAnimationSettings;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAssetSolverType;
 import com.lowdragmc.entitystudio.core.physics.PhysicsConstraint;
 import com.lowdragmc.entitystudio.core.physics.PhysicsType;
+import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.util.Rotations;
 import com.lowdragmc.entitystudio.gui.editor.EditorPrefs;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsAssetInstance;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsHandle;
+import com.lowdragmc.entitystudio.runtime.physics.PhysicsScene;
 import com.lowdragmc.entitystudio.runtime.physics.PreviewPhysicsScene;
+import com.lowdragmc.entitystudio.runtime.physics.RigidBodySimulation;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent;
@@ -26,6 +32,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4d;
@@ -36,17 +43,19 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * Simulate — UE PhAT's (doc 56 §17.13; {@code PhysicsAssetEditorSharedData::EnableSimulation}): the preview model's
- * own physics — its pose source's, as UE uses its skeletal mesh component's — in a scene of the editor's, stepped once a
- * drawn frame after the animation and blended into the pose before it is drawn. Every body as its type says, or only the
- * selected ones and those below them (UE's Simulate Selected, without changing the asset's types as UE does for the run);
- * gravity and the floor can be switched off. Stopping takes the bodies away: the animation's pose is drawn again. An edit
- * made meanwhile is taken by the running bodies where they are (UE stops editing while it simulates); one that adds or
- * takes away a body or a joint makes them again from where they are.
+ * Simulate — UE PhAT's (doc 56 §17.13; {@code PhysicsAssetEditorSharedData::EnableSimulation}), by the asset's solver
+ * type as UE's: a World asset runs the preview model's own physics — its pose source's, as UE uses its skeletal mesh
+ * component's — in a scene of the editor's, stepped once a drawn frame after the animation and blended into the pose
+ * before it is drawn; an RBAN asset runs in a Rigid Body node put into the preview's blueprint between the animation and
+ * the output, the one the game runs it in (UE's editor preview instance, doc 56 §33), on the settings the game gives it.
+ * Every body as its type says, or only the selected ones and those below them (UE's Simulate Selected, without changing
+ * the asset's types as UE does for the run); gravity and the floor can be switched off. Stopping takes the bodies away:
+ * the animation's pose is drawn again. An edit made meanwhile is taken by the running bodies where they are (UE stops
+ * editing while it simulates); one that adds or takes away a body or a joint makes them again.
  *
  * <p>Each frame, as UE's edit mode ticks: the options onto the bodies, the profile being edited pulling them toward the
- * animation (UE's physical animation component). The hand's tools: a poke, a grab on a spring (UE's), and ours — a body
- * pinned where it is, every body pulled back to the animation while asked.
+ * animation (UE's physical animation component; a World asset's only, as UE's). The hand's tools: a poke, a grab on a
+ * spring (UE's), and ours — a body pinned where it is, every body pulled back to the animation while asked.
  */
 public final class PhysicsSimulation {
 
@@ -70,6 +79,20 @@ public final class PhysicsSimulation {
         TURN,
         /** Three blocks aside and back, at once (UE's teleport: the bodies go along, keeping their speed) */
         TELEPORT
+    }
+
+    /** The preview blueprint's Rigid Body node, which an RBAN asset simulates in */
+    interface PreviewNode {
+
+        /** Between the preview animation and the output on {@code settings}, or out for null. */
+        void run(@Nullable RigidBodySettings settings);
+
+        /** Its simulation now; null while none runs, or before it is first evaluated. */
+        @Nullable
+        RigidBodySimulation simulation();
+
+        /** What the game runs the asset being edited with. */
+        RigidBodySettings settings();
     }
 
     /** The options, the same for every tab and kept for the next session */
@@ -107,8 +130,12 @@ public final class PhysicsSimulation {
     /** The preview's animation speed, so a slowed simulation is not half of a body moving at full speed */
     private final Consumer<Float> animationRate;
 
+    private final PreviewNode node;
+
     @Nullable
     private PreviewPhysicsScene scene;
+    /** An RBAN asset: the preview's Rigid Body node runs it, not the pose source's physics in {@link #scene} */
+    private boolean inNode;
     /** The pose source the bodies are on — the preview's, which is made again when its model changes */
     @Nullable
     private PoseSourceComponent simulated;
@@ -116,6 +143,9 @@ public final class PhysicsSimulation {
     private Scope scope = Scope.ALL;
     /** For Selected: the bones picked when it started (selected bodies, and selected joints' children) */
     private final List<String> scopeRoots = new ArrayList<>();
+    /** For Selected in the node: which bones simulate — one, so the node is not told again every frame */
+    @Nullable
+    private Predicate<String> nodeScope;
     /** The constraint profile the joints run on now */
     @Nullable
     private String appliedProfile;
@@ -143,6 +173,10 @@ public final class PhysicsSimulation {
     private final Map<String, PhysicsHandle> pins = new LinkedHashMap<>();
 
     private boolean pullingBack;
+    /** In the node, by bone: each simulated body held on a spring to where the animation has it while pulling back */
+    private final Map<String, PhysicsHandle> pulls = new LinkedHashMap<>();
+    /** In the node a teleport carries the bodies at its next evaluation: the pins hold them where they are after it */
+    private boolean repinAfterFrame;
 
     // ---- the transport: paused, slowed, looked back on ----
     private boolean paused;
@@ -178,10 +212,12 @@ public final class PhysicsSimulation {
     PhysicsSimulation(
             PhysicsAssetEditorState state,
             Supplier<@Nullable PoseSourceComponent> source,
-            Consumer<Float> animationRate) {
+            Consumer<Float> animationRate,
+            PreviewNode node) {
         this.state = state;
         this.source = source;
         this.animationRate = animationRate;
+        this.node = node;
     }
 
     public float stepMillis() {
@@ -189,7 +225,15 @@ public final class PhysicsSimulation {
     }
 
     public boolean isRunning() {
-        return scene != null;
+        return scene != null || inNode;
+    }
+
+    public boolean inNode() {
+        return inNode;
+    }
+
+    private boolean runsInNode() {
+        return state.asset().solverType == PhysicsAssetSolverType.RBAN;
     }
 
     /** UE's last simulation repeated: Alt+I runs all, Alt+Shift+I the selected; again stops. */
@@ -221,9 +265,15 @@ public final class PhysicsSimulation {
                 }
             }
         }
-        scene = new PreviewPhysicsScene();
-        scene.setGravity(OPTIONS.gravity(gravity()));
-        scene.setFloor(floor(), 0);
+        nodeScope = scope == Scope.SELECTED ? this::inScope : null;
+        if (runsInNode()) {
+            inNode = true;
+            node.run(node.settings());
+        } else {
+            scene = new PreviewPhysicsScene();
+            scene.setGravity(OPTIONS.gravity(gravity()));
+            scene.setFloor(floor(), 0);
+        }
         simulated = driver;
         lastFrame = System.nanoTime();
         time = 0;
@@ -239,11 +289,12 @@ public final class PhysicsSimulation {
     public void stop() {
         // the bodies first: after a refused step, letting go is all their world may still be asked (MineBox3D's
         // faults), not carried home or woken on the way out
-        if (simulated != null) {
+        if (simulated != null && !inNode) {
             simulated.physics().term();
         }
         releaseGrab();
         releasePins();
+        releasePulls();
         pullingBack = false;
         if (paused) {
             resume();
@@ -256,8 +307,16 @@ public final class PhysicsSimulation {
             PoseSourcePhysics physics = simulated.physics();
             physics.setScene(null);
             physics.setPhysicsAsset(null);
+            if (simulated instanceof AnimationBlueprintComponent blueprint) {
+                blueprint.setPreviewGravity(null);
+            }
             simulated = null;
         }
+        if (inNode) {
+            inNode = false;
+            node.run(null);
+        }
+        repinAfterFrame = false;
         if (scene != null) {
             scene.close();
             scene = null;
@@ -267,19 +326,28 @@ public final class PhysicsSimulation {
 
     /**
      * The bodies made at the pose drawn and switched on as UE's EnableSimulation switches them, by the asset's solver type:
-     * World — Default bodies with the component, then each by its type, the blend weight the editor's; RBAN — the component's
-     * own physics off, so only the Simulated bodies move and the Default ones follow the animation as a Rigid Body node's do
-     * (UE turns the component's solver off and lets the node run). For Selected, either way, every body held but those at and
-     * below what was selected when it started — at full weight, as UE's turn Simulated for the run and its weight passes
-     * Simulated bodies by. Every joint on the profile being edited (UE's editor preview asks for the default where a joint
-     * has none), all awake.
+     * World — Default bodies with the component, then each by its type, the blend weight the editor's; RBAN — the
+     * component's own physics off and the asset handed to it for the preview's Rigid Body node, which simulates its
+     * Simulated bodies (and its Default ones when its settings say) as the game's node does. For Selected, either way,
+     * every body held but those at and below what was selected when it started — at full weight, as UE's turn Simulated
+     * for the run and its weight passes Simulated bodies by. Every joint on the profile being edited (UE's editor preview
+     * asks for the default where a joint has none), all awake.
      */
     private void begin(PoseSourceComponent driver) {
         PoseSourcePhysics physics = driver.physics();
         physics.setMaterials(PhysicsMasses::material);
+        builtVersion = state.document.version();
+        appliedProfile = state.constraintProfile();
+        if (inNode) {
+            physics.setScene(null);
+            physics.setPhysicsAsset(state.asset());
+            if (driver instanceof AnimationBlueprintComponent blueprint) {
+                blueprint.setPreviewGravity(() -> -OPTIONS.gravity(gravity()));
+            }
+            return;
+        }
         physics.setScene(scene);
         physics.setPhysicsAsset(state.asset());
-        builtVersion = state.document.version();
         boolean ragdoll = state.asset().solverType == PhysicsAssetSolverType.WORLD;
         physics.setSimulatePhysics(ragdoll);
         physics.resetAllBodiesSimulatePhysics();
@@ -292,7 +360,6 @@ public final class PhysicsSimulation {
                 physics.setAllBodiesBelowSimulatePhysics(bone, true, true);
             }
         }
-        appliedProfile = state.constraintProfile();
         physics.setConstraintProfileForAll(appliedProfile, true);
         physics.wakeAllRigidBodies();
     }
@@ -335,15 +402,20 @@ public final class PhysicsSimulation {
         return false;
     }
 
+    private boolean inScope(String bone) {
+        Skeleton skeleton = simulated == null ? null : simulated.poseSkeleton();
+        int joint = skeleton == null ? -1 : skeleton.indexOf(bone);
+        return joint >= 0 && inScope(skeleton, joint);
+    }
+
     /**
      * Once a drawn frame, after the animation: the scene steps for the time the frame took and the bodies are blended into
-     * the pose again before it is drawn — UE blends at the end of its physics tick. The preview made a new model: the bodies
-     * go onto it. The asset was edited: made again from where they are now. Paused, nothing steps; looking back, the pose
-     * kept for that moment is drawn instead.
+     * the pose again before it is drawn — UE blends at the end of its physics tick; in the node they stepped with the
+     * animation. The preview made a new model: the bodies go onto it. The asset was edited: made again from where they
+     * are now. Paused, nothing steps; looking back, the pose kept for that moment is drawn instead.
      */
     void afterFrame() {
-        PreviewPhysicsScene running = scene;
-        if (running == null) {
+        if (!isRunning()) {
             return;
         }
         long now = System.nanoTime();
@@ -354,10 +426,18 @@ public final class PhysicsSimulation {
         if (driver == null) {
             return;
         }
+        if (inNode != runsInNode()) {
+            // the solver type was changed under it: the other kind of simulation, from the animation
+            start(scope);
+            return;
+        }
         if (driver != simulated) {
             if (simulated != null) {
-                simulated.physics().term();
+                if (!inNode) {
+                    simulated.physics().term();
+                }
                 simulated.physics().setScene(null);
+                simulated.physics().setPhysicsAsset(null);
             }
             simulated = driver;
             // another model: what was kept was of the old one, its root with it
@@ -366,9 +446,15 @@ public final class PhysicsSimulation {
             reviewedRoot = null;
             moved = null;
             begin(driver);
+        } else if (inNode) {
+            // edited while running — a drag too, which writes the asset frame by frame and bumps no version until it
+            // ends: the bodies take it where they are
+            RigidBodySimulation running = node.simulation();
+            if (running != null) {
+                running.refresh();
+            }
         } else {
-            // edited while running — a drag too, which writes the asset frame by frame:
-            // the bodies take it where they are
+            // the same for the pose source's bodies
             driver.physics().refresh();
             if (driver.physics().instance() == null) {
                 // a body or a joint came or went: made again from where they had got to
@@ -377,6 +463,10 @@ public final class PhysicsSimulation {
                 builtVersion = state.document.version();
                 retype(driver.physics());
             }
+        }
+        if (repinAfterFrame) {
+            repinAfterFrame = false;
+            repin();
         }
         Kept shown = reviewing == null ? null : keptAt(reviewing);
         if (shown != null) {
@@ -388,7 +478,21 @@ public final class PhysicsSimulation {
             driver.showPose(shown.pose);
             return;
         }
-        prepareTick(driver.physics());
+        prepareTick(driver);
+        if (inNode) {
+            // the node stepped as the preview drew this frame: the motion moves the model for the next one
+            if (!paused) {
+                move(driver, seconds);
+                RigidBodySimulation running = node.simulation();
+                if (running != null) {
+                    stepMillis += (running.stats().stepMillis() - stepMillis) * 0.1f;
+                }
+                time += seconds;
+                keep(driver);
+            }
+            return;
+        }
+        PreviewPhysicsScene running = scene;
         if (!paused) {
             move(driver, seconds);
             long stepping = System.nanoTime();
@@ -432,7 +536,20 @@ public final class PhysicsSimulation {
      * What is asked of the bodies before they step: the constraint profile picked now (UE switches at once), the options,
      * the animation profile's pulls or the pull back, the hand's holds.
      */
-    private void prepareTick(PoseSourcePhysics physics) {
+    private void prepareTick(PoseSourceComponent driver) {
+        if (inNode) {
+            RigidBodySimulation running = node.simulation();
+            if (running != null) {
+                running.setSimulatingOnly(nodeScope);
+                running.setConstraintProfile(state.constraintProfile());
+                running.setFloor(floor() ? 0 : Float.NaN);
+                running.keepInput(true);
+            }
+            withBodies(this::keepHolds);
+            withBodies(this::pullBack);
+            return;
+        }
+        PoseSourcePhysics physics = driver.physics();
         if (!Objects.equals(appliedProfile, state.constraintProfile())) {
             appliedProfile = state.constraintProfile();
             physics.setConstraintProfileForAll(appliedProfile, true);
@@ -451,7 +568,57 @@ public final class PhysicsSimulation {
                                 ? PULL_BACK
                                 : profile == null ? null : physics.physicalAnimationProfile(bone, profile),
                         1));
-        keepHolds(physics);
+        PhysicsAssetInstance running = physics.instance();
+        if (running != null) {
+            keepHolds(running);
+        }
+    }
+
+    /**
+     * {@code action} on the running bodies with their world held — the editor's scene's, or the node's between its
+     * evaluations. False, with nothing done, while there are none.
+     */
+    public boolean withBodies(Consumer<PhysicsAssetInstance> action) {
+        if (inNode) {
+            RigidBodySimulation running = node.simulation();
+            return running != null && running.inWorld(action);
+        }
+        PhysicsAssetInstance running =
+                simulated == null ? null : simulated.physics().instance();
+        if (running == null) {
+            return false;
+        }
+        action.accept(running);
+        return true;
+    }
+
+    /** How far the bodies are drawn between their last two steps: the node draws where its last step left them. */
+    public float partialTick() {
+        return scene != null ? scene.partialTick() : 1;
+    }
+
+    /**
+     * Where the animation has the bones, model space — what the node was handed, or the pose source's animation; null
+     * when there is none to read.
+     */
+    @Nullable
+    public ModelPose animationTarget() {
+        PoseSourceComponent driver = simulated;
+        Skeleton skeleton = driver == null ? null : driver.poseSkeleton();
+        if (skeleton == null) {
+            return null;
+        }
+        ModelPose target = new ModelPose(skeleton.jointCount());
+        if (inNode) {
+            RigidBodySimulation running = node.simulation();
+            return running != null && running.input(target) ? target : null;
+        }
+        LocalPose local = driver.animationPose();
+        if (local == null || local.size() != skeleton.jointCount()) {
+            return null;
+        }
+        target.computeFrom(skeleton, local);
+        return target;
     }
 
     // ---- the transport (ours; UE's PhAT has none): pause, a tick at a time, slower or faster, the last 10 s ----
@@ -488,7 +655,8 @@ public final class PhysicsSimulation {
 
     /**
      * One tick on: while looking back, the next pose kept (now, past the last); paused, one tick simulated, the test
-     * motion with it — the preview's animation stays where it was paused.
+     * motion with it — the preview's animation stays where it was paused, but for the node, which steps with its
+     * animation: that goes a tick on too.
      */
     public void stepForward() {
         if (reviewing != null) {
@@ -497,17 +665,25 @@ public final class PhysicsSimulation {
         }
         pause();
         PoseSourceComponent driver = simulated;
-        if (scene == null || driver == null) {
+        if (!isRunning() || driver == null) {
             return;
         }
-        prepareTick(driver.physics());
+        prepareTick(driver);
         move(driver, PreviewPhysicsScene.TICK);
-        PreviewPhysicsScene stepping = scene;
-        if (!safely(stepping::tick)) {
-            return;
+        if (inNode) {
+            if (driver instanceof AnimationBlueprintComponent blueprint) {
+                blueprint.play();
+                blueprint.advance(PreviewPhysicsScene.TICK);
+                blueprint.pause();
+            }
+        } else {
+            PreviewPhysicsScene stepping = scene;
+            if (!safely(stepping::tick)) {
+                return;
+            }
+            driver.refreshPhysicsPose();
         }
         time += PreviewPhysicsScene.TICK;
-        driver.refreshPhysicsPose();
         keep(driver);
     }
 
@@ -695,6 +871,22 @@ public final class PhysicsSimulation {
         root.transform().localPosition(new Vector3f(home).add(offset));
         root.transform().localRotation(new Quaternionf().rotationY(yaw).mul(homeTurn));
         if (teleport) {
+            teleported(driver, before);
+        }
+    }
+
+    /**
+     * The model jumped from {@code before}: every body taken along at once, as UE's teleport takes them — the pose
+     * source's now; the node's at its next evaluation (UE's {@code ResetDynamics(TeleportPhysics)}), the pins held where
+     * the bodies are after it.
+     */
+    private void teleported(PoseSourceComponent driver, Matrix4d before) {
+        if (inNode) {
+            if (driver instanceof AnimationBlueprintComponent blueprint) {
+                blueprint.resetAnimInstanceDynamics(RigidBodyTeleportType.TeleportPhysics);
+            }
+            repinAfterFrame = true;
+        } else {
             driver.physics().teleport(before);
             repin();
         }
@@ -705,12 +897,14 @@ public final class PhysicsSimulation {
      * teleport. A grab is the hand's and stays with the cursor.
      */
     private void repin() {
-        for (var entry : pins.entrySet()) {
-            Body body = simulatingBody(entry.getKey());
-            if (body != null) {
-                entry.getValue().grab(body, body.position(new Vector3d()), body.rotation(new Quaternionf()), true);
+        withBodies(running -> {
+            for (var entry : pins.entrySet()) {
+                Body body = simulatingBody(running, entry.getKey());
+                if (body != null) {
+                    entry.getValue().grab(body, body.position(new Vector3d()), body.rotation(new Quaternionf()), true);
+                }
             }
-        }
+        });
     }
 
     /** The model back where it stood before the motion — at once, the bodies taken along as a teleport takes them. */
@@ -724,8 +918,7 @@ public final class PhysicsSimulation {
         root.transform().localPosition(new Vector3f(home));
         root.transform().localRotation(new Quaternionf(homeTurn));
         if (simulated != null) {
-            simulated.physics().teleport(before);
-            repin();
+            teleported(simulated, before);
         }
     }
 
@@ -733,19 +926,30 @@ public final class PhysicsSimulation {
 
     /** The body on {@code bone} while it simulates, else null: what the hand can move. */
     @Nullable
-    private Body simulatingBody(String bone) {
-        PhysicsAssetInstance running =
-                simulated == null ? null : simulated.physics().instance();
-        int index = running == null ? -1 : running.indexOf(bone);
+    private static Body simulatingBody(PhysicsAssetInstance running, @Nullable String bone) {
+        int index = bone == null ? -1 : running.indexOf(bone);
         return index < 0 || !running.isSimulating(index) ? null : running.body(index);
     }
 
-    /** UE's Ctrl + left click: an impulse along the view at the point clicked, {@link SimulationOptions#pokeStrength} strong. */
+    /**
+     * UE's Ctrl + left click: an impulse along the view at the point clicked, {@link SimulationOptions#pokeStrength} strong
+     * — on the pose source, or on the node's body (UE's {@code AddImpulseAtLocation} on its Rigid Body node).
+     */
     public void poke(String bone, Vector3dc at, Vector3fc direction) {
-        if (simulated != null) {
-            Vector3f impulse = new Vector3f(direction).normalize().mul(OPTIONS.pokeStrength);
-            simulated.physics().addImpulseAtLocation(impulse, at, bone);
+        if (simulated == null) {
+            return;
         }
+        Vector3f impulse = new Vector3f(direction).normalize().mul(OPTIONS.pokeStrength);
+        if (!inNode) {
+            simulated.physics().addImpulseAtLocation(impulse, at, bone);
+            return;
+        }
+        withBodies(running -> {
+            Body body = simulatingBody(running, bone);
+            if (body != null) {
+                body.applyLinearImpulse(impulse.x, impulse.y, impulse.z, at.x(), at.y(), at.z());
+            }
+        });
     }
 
     /**
@@ -754,12 +958,17 @@ public final class PhysicsSimulation {
      */
     public boolean grab(String bone, Vector3dc at, Vector3fc forward, float distance) {
         releaseGrab();
-        Body body = simulatingBody(bone);
-        if (body == null || scene == null) {
+        withBodies(running -> {
+            Body body = simulatingBody(running, bone);
+            PhysicsScene in = sceneOfHands();
+            if (body != null && in != null) {
+                grab = handle(in, true);
+                grab.grab(body, at, new Quaternionf(), true);
+            }
+        });
+        if (grab == null) {
             return false;
         }
-        grab = handle(true);
-        grab.grab(body, at, new Quaternionf(), true);
         grabbedBone = bone;
         grabAt.set(at);
         grabForward.set(forward).normalize();
@@ -795,7 +1004,8 @@ public final class PhysicsSimulation {
 
     public void releaseGrab() {
         if (grab != null) {
-            grab.release();
+            PhysicsHandle letGo = grab;
+            held(letGo::release);
             grab = null;
         }
         grabbedBone = null;
@@ -819,15 +1029,18 @@ public final class PhysicsSimulation {
     public void togglePin(String bone) {
         PhysicsHandle pinned = pins.remove(bone);
         if (pinned != null) {
-            pinned.release();
+            held(pinned::release);
             return;
         }
-        Body body = simulatingBody(bone);
-        if (body != null && scene != null) {
-            PhysicsHandle pin = handle(false);
-            pin.grab(body, body.position(new Vector3d()), body.rotation(new Quaternionf()), true);
-            pins.put(bone, pin);
-        }
+        withBodies(running -> {
+            Body body = simulatingBody(running, bone);
+            PhysicsScene in = sceneOfHands();
+            if (body != null && in != null) {
+                PhysicsHandle pin = handle(in, false);
+                pin.grab(body, body.position(new Vector3d()), body.rotation(new Quaternionf()), true);
+                pins.put(bone, pin);
+            }
+        });
     }
 
     public Set<String> pinned() {
@@ -836,7 +1049,7 @@ public final class PhysicsSimulation {
 
     public void releasePins() {
         for (PhysicsHandle pin : pins.values()) {
-            pin.release();
+            held(pin::release);
         }
         pins.clear();
     }
@@ -849,15 +1062,88 @@ public final class PhysicsSimulation {
     /** Ours: while on, every body pulled back toward where the animation has it; off, the profile being edited again. */
     public void setPullingBack(boolean pulling) {
         pullingBack = pulling && isRunning();
+        if (!pullingBack) {
+            releasePulls();
+        }
     }
 
     public boolean isPullingBack() {
         return pullingBack;
     }
 
+    /**
+     * The pull back in the node, which has no physical animation (UE's Rigid Body node takes none): each simulated body
+     * held by the same springs on where the animation has its bone, the target moved there every frame.
+     */
+    private void pullBack(PhysicsAssetInstance running) {
+        RigidBodySimulation in = node.simulation();
+        ModelPose target = pullingBack ? animationTarget() : null;
+        if (in == null || target == null) {
+            releasePulls();
+            return;
+        }
+        Matrix4d rig = in.modelToWorld(new Matrix4d());
+        Matrix4d bone = new Matrix4d();
+        Vector3d at = new Vector3d();
+        Quaternionf turn = new Quaternionf();
+        for (int i = 0; i < running.bodyCount(); i++) {
+            String name = running.bodySource(i).bone;
+            Body body = simulatingBody(running, name);
+            PhysicsHandle pull = pulls.get(name);
+            if (body == null) {
+                if (pull != null) {
+                    pull.release();
+                    pulls.remove(name);
+                }
+                continue;
+            }
+            if (pull == null || pull.grabbed() != body) {
+                // made again on the simulation stepping now: the bodies were made again, perhaps by another one
+                if (pull != null) {
+                    pull.release();
+                }
+                pull = handle(in.participants(), true);
+                pull.interpolateTarget = false;
+                pull.linearStiffness = pull.angularStiffness = PULL_BACK.position.springConstant();
+                pull.linearDamping = pull.angularDamping = PULL_BACK.position.damperConstant();
+                pull.grab(body, body.position(new Vector3d()), body.rotation(new Quaternionf()), true);
+                pulls.put(name, pull);
+            }
+            rig.mul(bone.set(target.matrix(running.boneOf(i))), bone);
+            pull.setTargetLocation(bone.getTranslation(at));
+            pull.setTargetRotation(Rotations.of(bone, turn));
+        }
+    }
+
+    private void releasePulls() {
+        for (PhysicsHandle pull : pulls.values()) {
+            held(pull::release);
+        }
+        pulls.clear();
+    }
+
+    /** What the hand's handles step in: the editor's scene, or the node's frames. */
+    @Nullable
+    private PhysicsScene sceneOfHands() {
+        if (!inNode) {
+            return scene;
+        }
+        RigidBodySimulation running = node.simulation();
+        return running == null ? null : running.participants();
+    }
+
+    /** {@code action} on a handle's bodies with their world held — in the node only between its evaluations. */
+    private void held(Runnable action) {
+        if (!withBodies(running -> action.run())) {
+            // no bodies, no world: what the handle held went with it — a node's world is closed by the time its
+            // bodies are gone, so nothing is left to race
+            action.run();
+        }
+    }
+
     /** A grab on the editor's spring, or a pin tied rigidly. */
-    private PhysicsHandle handle(boolean soft) {
-        PhysicsHandle handle = new PhysicsHandle(scene);
+    private static PhysicsHandle handle(PhysicsScene in, boolean soft) {
+        PhysicsHandle handle = new PhysicsHandle(in);
         handle.softLinearConstraint = soft;
         handle.softAngularConstraint = soft;
         handle.linearStiffness = OPTIONS.handleLinearStiffness;
@@ -872,19 +1158,25 @@ public final class PhysicsSimulation {
      * Bodies made again (an edit, a new model) are new bodies: the grab lets go, as UE's would of a body that went; a pin
      * holds the new one where it is now. One that stopped simulating is let go.
      */
-    private void keepHolds(PoseSourcePhysics physics) {
-        PhysicsAssetInstance running = physics.instance();
-        if (grab != null && (grab.grabbed() == null || simulatingBody(grabbedBone) != grab.grabbed())) {
-            releaseGrab();
+    private void keepHolds(PhysicsAssetInstance running) {
+        if (grab != null && (grab.grabbed() == null || simulatingBody(running, grabbedBone) != grab.grabbed())) {
+            grab.release();
+            grab = null;
+            grabbedBone = null;
         }
+        PhysicsScene in = sceneOfHands();
         for (var it = pins.entrySet().iterator(); it.hasNext(); ) {
             var entry = it.next();
-            Body body = running == null ? null : simulatingBody(entry.getKey());
-            if (body == null) {
+            Body body = simulatingBody(running, entry.getKey());
+            if (body == null || in == null) {
                 entry.getValue().release();
                 it.remove();
             } else if (entry.getValue().grabbed() != body) {
-                entry.getValue().grab(body, body.position(new Vector3d()), body.rotation(new Quaternionf()), true);
+                // made again on what steps now: the node's simulation may be another one since
+                entry.getValue().release();
+                PhysicsHandle pin = handle(in, false);
+                pin.grab(body, body.position(new Vector3d()), body.rotation(new Quaternionf()), true);
+                entry.setValue(pin);
             }
         }
     }
@@ -906,13 +1198,13 @@ public final class PhysicsSimulation {
         return EditorPrefs.flag(FLOOR, true);
     }
 
-    /** The bodies are woken: one asleep on a floor taken away would hang in the air. */
+    /** The bodies are woken: one asleep on a floor taken away would hang in the air. The node's takes it next frame. */
     public void setFloor(boolean on) {
         EditorPrefs.setFlag(FLOOR, on);
         if (scene != null) {
             scene.setFloor(on, 0);
         }
-        if (simulated != null) {
+        if (simulated != null && !inNode) {
             simulated.physics().wakeAllRigidBodies();
         }
     }
@@ -920,7 +1212,7 @@ public final class PhysicsSimulation {
     /**
      * The options were changed: kept, and taken on by what runs at once — gravity, the blend weight as {@link #retype} takes
      * it (UE sets it each tick, World with every body only: a weight of 0 turns the Default bodies off), the grab's spring;
-     * the rest is read each frame.
+     * the rest is read each frame — the node's gravity too.
      */
     public void optionsChanged() {
         OPTIONS.save();
@@ -935,12 +1227,13 @@ public final class PhysicsSimulation {
             retype(simulated.physics());
         }
         if (grab != null) {
-            grab.linearStiffness = OPTIONS.handleLinearStiffness;
-            grab.linearDamping = OPTIONS.handleLinearDamping;
-            grab.angularStiffness = OPTIONS.handleAngularStiffness;
-            grab.angularDamping = OPTIONS.handleAngularDamping;
-            grab.interpolationSpeed = OPTIONS.interpolationSpeed;
-            grab.updateDriveSettings();
+            PhysicsHandle grabbing = grab;
+            grabbing.linearStiffness = OPTIONS.handleLinearStiffness;
+            grabbing.linearDamping = OPTIONS.handleLinearDamping;
+            grabbing.angularStiffness = OPTIONS.handleAngularStiffness;
+            grabbing.angularDamping = OPTIONS.handleAngularDamping;
+            grabbing.interpolationSpeed = OPTIONS.interpolationSpeed;
+            held(grabbing::updateDriveSettings);
         }
     }
 

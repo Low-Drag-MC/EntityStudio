@@ -174,11 +174,11 @@ public final class SolidColliderGameTest {
         ESGameTestHelpers.tick(pig);
         ESGameTestHelpers.tick(pig);
         assertTrue(helper, "solid", collider.hasSolid() && collider.isPhysicsCollisionEnabled());
-        assertTrue(helper, "and found by no query", !collider.isInWorld() && rayAt(pig) == null);
+        assertTrue(helper, "and found by no query", !collider.isInWorld() && !found(pig, collider));
 
         collider.setCollisionEnabled(CollisionEnabled.QUERY_AND_PHYSICS);
         ESGameTestHelpers.tick(pig);
-        assertTrue(helper, "both: solid and found", collider.hasSolid() && rayAt(pig) == collider);
+        assertTrue(helper, "both: solid and found", collider.hasSolid() && found(pig, collider));
 
         collider.setCollisionEnabled(CollisionEnabled.QUERY_ONLY);
         assertTrue(helper, "query only: no solid, at once", !collider.hasSolid());
@@ -190,7 +190,7 @@ public final class SolidColliderGameTest {
                 "a lease adds queries: " + collider.collisionMode(),
                 collider.collisionMode() == CollisionEnabled.QUERY_AND_PHYSICS);
         ESGameTestHelpers.tick(pig);
-        assertTrue(helper, "found while leased, and still solid", rayAt(pig) == collider && collider.hasSolid());
+        assertTrue(helper, "found while leased, and still solid", found(pig, collider) && collider.hasSolid());
         lease.close();
         assertTrue(
                 helper,
@@ -248,13 +248,16 @@ public final class SolidColliderGameTest {
         });
     }
 
-    /** Whose volume a short ray through the pig's collider meets first, or null. */
-    private static Object rayAt(Pig pig) {
+    /**
+     * Whether a short ray through the pig's collider meets {@code collider}. Only it: tests run side by side, and another's
+     * mob walking past the ray is no answer about this one.
+     */
+    private static boolean found(Pig pig, ColliderComponent collider) {
         CollisionWorld world = CollisionWorld.existing(pig.level());
         if (world == null) {
-            return null;
+            return false;
         }
-        Object[] met = {null};
+        boolean[] met = {false};
         world.castAll(
                 null,
                 new Vec3(pig.getX() - 1.2, pig.getY() + 1, pig.getZ()),
@@ -263,8 +266,9 @@ public final class SolidColliderGameTest {
                 ~0L,
                 ~0L,
                 (owner, point, normal, fraction) -> {
-                    met[0] = owner;
-                    return true;
+                    met[0] |= owner == collider;
+                    // on past it: stopped at another's first, this one would never be told
+                    return false;
                 });
         return met[0];
     }

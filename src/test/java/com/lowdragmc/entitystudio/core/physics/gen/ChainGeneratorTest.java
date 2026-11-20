@@ -3,8 +3,10 @@ package com.lowdragmc.entitystudio.core.physics.gen;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.lowdragmc.entitystudio.core.curve.RichCurve;
+import com.lowdragmc.entitystudio.core.physics.AngularDriveMode;
 import com.lowdragmc.entitystudio.core.physics.CollisionGroup;
 import com.lowdragmc.entitystudio.core.physics.ConstraintEdits;
+import com.lowdragmc.entitystudio.core.physics.DriveSettings;
 import com.lowdragmc.entitystudio.core.physics.JointMotion;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAssetEdits;
@@ -107,9 +109,47 @@ class ChainGeneratorTest {
         assertEquals(JointMotion.LIMITED, middle.profile.swing1Motion);
         assertEquals(JointMotion.LOCKED, middle.profile.swing2Motion, "a hinge bends one way");
         assertEquals(JointMotion.LOCKED, middle.profile.twistMotion, "no twist");
-        assertTrue(middle.profile.slerpDrive.positionDrive);
-        assertEquals(6, middle.profile.slerpDrive.spring.frequency, 1e-5f);
-        assertEquals(0.7f, middle.profile.slerpDrive.spring.dampingRatio, 1e-5f);
+        // a SLERP drive drives nothing while an angle is locked: the stiffness goes to the twist and swing drives
+        assertEquals(AngularDriveMode.TWIST_AND_SWING, middle.profile.angularDriveMode);
+        assertFalse(middle.profile.slerpDrive.isOn());
+        for (DriveSettings drive : List.of(middle.profile.twistDrive, middle.profile.swingDrive)) {
+            assertTrue(drive.positionDrive && drive.velocityDrive);
+            assertEquals(6, drive.spring.frequency, 1e-5f);
+            assertEquals(0.7f, drive.spring.dampingRatio, 1e-5f);
+        }
+    }
+
+    @Test
+    void withNoAngleLockedItsStiffnessIsOneSlerpDrive() {
+        PhysicsChain chain = new PhysicsChain();
+        chain.stiffness = 3;
+        PhysicsAsset asset = headAndChain(chain);
+
+        PhysicsConstraint middle = asset.constraint("braid_3");
+        assertEquals(AngularDriveMode.SLERP, middle.profile.angularDriveMode);
+        assertTrue(middle.profile.slerpDrive.positionDrive && middle.profile.slerpDrive.velocityDrive);
+        assertEquals(3, middle.profile.slerpDrive.spring.frequency, 1e-5f);
+        assertFalse(middle.profile.twistDrive.isOn() || middle.profile.swingDrive.isOn());
+    }
+
+    @Test
+    void madeAgainItKeepsAJointsProjectionAndCollisionAndABodysGroupSetByHand() {
+        PhysicsChain chain = new PhysicsChain();
+        PhysicsAsset asset = headAndChain(chain);
+        PhysicsConstraint joint = asset.constraint("braid_2");
+        assertEquals(1, joint.profile.projectionAngularAlpha, 1e-6f, "a chain's joint is put back on its limits");
+        joint.profile.projectionAngularAlpha = 0.25f;
+        joint.profile.disableCollision = false;
+        PhysicsAssetEdits.moveToGroup(asset, List.of("braid_4"), PhysicsAssetEdits.newGroup(asset, List.of()).name);
+        asset.body("braid_4").provenance.override(Provenance.GROUP);
+        String own = asset.groupOf("braid_4").name;
+
+        chain.swing = 50;
+        ChainGenerator.make(asset, chain, fits);
+        assertEquals(0.25f, asset.constraint("braid_2").profile.projectionAngularAlpha, 1e-6f);
+        assertFalse(asset.constraint("braid_2").profile.disableCollision);
+        assertEquals(own, asset.groupOf("braid_4").name, "the group it was put in by hand");
+        assertEquals(chain.group, asset.groupOf("braid_3").name, "the rest stay in the chain's");
     }
 
     @Test

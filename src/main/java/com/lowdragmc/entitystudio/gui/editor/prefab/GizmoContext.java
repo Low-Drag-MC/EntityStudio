@@ -18,9 +18,10 @@ import org.jetbrains.annotations.Nullable;
  *                     looked up: a stateless singleton reading the editor's current selection would draw the same
  *                     answer into a second open document.
  * @param chainFocus   which chain of a graph the viewport is looking at, by its bound bone: {@code null} where the
- *                     viewport has no such notion, {@code ""} where it has one and nothing is picked. Only a
- *                     blueprint's own preview sets it, the only viewport where a node in a graph is the thing being
- *                     tuned. Passed rather than looked up, for the same reason as {@code selected}.
+ *                     viewport has no such notion, {@code ""} where it has one and nothing is picked. Set by a
+ *                     blueprint's own preview, where a node in a graph is the thing being tuned, and by the physics
+ *                     asset editor's, whose blueprint is its own and has nothing picked. Passed rather than looked up,
+ *                     for the same reason as {@code selected}.
  * @param inspectorFocus the Inspector's focus per component ({@link #focusOf}); null where the viewport has no Inspector
  */
 public record GizmoContext(

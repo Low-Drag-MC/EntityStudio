@@ -113,7 +113,8 @@ public class PhysicsAssetEditorView extends View {
         commands = new PhysicsAssetCommands(state, preview, this::edit);
         preview.setEditBracket(this::beginEdit, this::commitEdit)
                 .setOnContextMenu(at -> openMenu(at[0], at[1]))
-                .setFollowing(commands::following);
+                .setFollowing(commands::following)
+                .setAssetPath(this::assetPath);
         tree = new PhysicsTreePanel(state, preview::previewedSkeleton)
                 .setOnFocus(preview::focusSelection)
                 .setOnContextMenu(at -> openMenu(at[0], at[1]));

@@ -893,27 +893,18 @@ public class PhysicsDetailsPanel extends UIElement {
             "angularDriveMode",
             Provenance.DRIVE);
     /** Each such part as the Details name it */
-    private static final Map<String, String> PART_NAMES = Map.of(
-            Provenance.SHAPES,
-            "es.physics.part.shapes",
-            Provenance.TYPE,
-            "es.physics.part.type",
-            Provenance.MASS,
-            "es.physics.part.mass",
-            Provenance.DAMPING,
-            "es.physics.part.damping",
-            Provenance.GRAVITY,
-            "es.physics.part.gravity",
-            Provenance.FRAMES,
-            "es.physics.part.frames",
-            Provenance.TWIST,
-            "es.physics.part.twist",
-            Provenance.SWING1,
-            "es.physics.part.swing1",
-            Provenance.SWING2,
-            "es.physics.part.swing2",
-            Provenance.DRIVE,
-            "es.physics.part.drive");
+    private static final Map<String, String> PART_NAMES = Map.ofEntries(
+            Map.entry(Provenance.SHAPES, "es.physics.part.shapes"),
+            Map.entry(Provenance.TYPE, "es.physics.part.type"),
+            Map.entry(Provenance.MASS, "es.physics.part.mass"),
+            Map.entry(Provenance.DAMPING, "es.physics.part.damping"),
+            Map.entry(Provenance.GRAVITY, "es.physics.part.gravity"),
+            Map.entry(Provenance.GROUP, "es.physics.part.group"),
+            Map.entry(Provenance.FRAMES, "es.physics.part.frames"),
+            Map.entry(Provenance.TWIST, "es.physics.part.twist"),
+            Map.entry(Provenance.SWING1, "es.physics.part.swing1"),
+            Map.entry(Provenance.SWING2, "es.physics.part.swing2"),
+            Map.entry(Provenance.DRIVE, "es.physics.part.drive"));
 
     /** The row's label bold when that part of what a chain made is the author's now — Unity's prefab overrides. */
     private static Configurator marked(Configurator row, @Nullable String part, Provenance provenance) {

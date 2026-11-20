@@ -11,7 +11,11 @@ public final class LimitSettings {
     @Configurable(name = "es.physics.limit.soft", tips = "es.physics.limit.soft.tips")
     public boolean soft;
 
-    public final SpringSetting spring = new SpringSetting(4, 1);
+    /**
+     * As firm as a hard limit until made softer, as UE's default soft limit is: 60 Hz rests a chain held past its limits
+     * where a hard limit does, and a stiffer spring (UE's own default works out to some 350 Hz) shakes it (doc 56 §33)
+     */
+    public final SpringSetting spring = new SpringSetting(60, 1);
     /** How much of its speed a hard limit gives back when hit: 0 stops it, 1 bounces it back as fast. */
     @Configurable(name = "es.physics.limit.restitution", tips = "es.physics.limit.restitution.tips")
     @ConfigNumber(

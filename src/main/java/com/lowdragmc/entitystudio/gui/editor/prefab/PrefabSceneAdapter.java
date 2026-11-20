@@ -144,7 +144,8 @@ public class PrefabSceneAdapter {
 
     /**
      * Which chain of a graph this viewport is looking at, by bound bone — see
-     * {@link GizmoContext#chainFocus()}. Null in every viewport but a blueprint's own preview.
+     * {@link GizmoContext#chainFocus()}. Null in every viewport but a blueprint's own preview and the physics asset
+     * editor's.
      */
     public void setChainFocus(@Nullable Supplier<String> focus) {
         this.chainFocus = focus;

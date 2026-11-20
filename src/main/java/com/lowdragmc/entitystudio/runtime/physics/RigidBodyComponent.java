@@ -165,6 +165,8 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     private transient Body body;
     /** What the colliders under it were when its shapes were made */
     private transient long builtFrom;
+    /** The locks its body was last given, as {@link #locks} reads them */
+    private transient int lockedWith;
     /** Its mass as Unreal weighs it: what it weighs not simulating too */
     private transient float massNow;
     /** What its shapes weigh at a density of 1: their volume, centre and inertia, as they were made */
@@ -454,6 +456,13 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
             return false;
         }
         if (body != null && body.isValid() && scene == now && from == builtFrom) {
+            // the locks are rows inside rows, which no setter of this component hears change
+            int locks = locks();
+            if (locks != lockedWith) {
+                lockedWith = locks;
+                applyLocks();
+                body.setAwake(true);
+            }
             return true;
         }
         if (!anyShape(colliders)) {
@@ -505,8 +514,8 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         body.massData(shapeMass);
         body.setType(simulatePhysics && !livingRoot() ? BodyType.DYNAMIC : BodyType.KINEMATIC);
         weigh();
-        body.setMotionLocks(new MotionLocks(
-                lockPosition.x, lockPosition.y, lockPosition.z, lockRotation.x, lockRotation.y, lockRotation.z));
+        lockedWith = locks();
+        applyLocks();
         if (fresh && saved != null && isRoot()) {
             restore(saved);
             saved = null;
@@ -662,6 +671,22 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
 
     private static float size(float value) {
         return value > 1.0E-3f && value < Float.POSITIVE_INFINITY ? value : 1.0E-3f;
+    }
+
+    private int locks() {
+        return (lockPosition.x ? 1 : 0)
+                | (lockPosition.y ? 2 : 0)
+                | (lockPosition.z ? 4 : 0)
+                | (lockRotation.x ? 8 : 0)
+                | (lockRotation.y ? 16 : 0)
+                | (lockRotation.z ? 32 : 0);
+    }
+
+    private void applyLocks() {
+        if (body != null && body.isValid()) {
+            body.setMotionLocks(new MotionLocks(
+                    lockPosition.x, lockPosition.y, lockPosition.z, lockRotation.x, lockRotation.y, lockRotation.z));
+        }
     }
 
     /**
@@ -861,6 +886,18 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         if (body != null && body.isValid()) {
             weigh();
         }
+    }
+
+    /** The Inspector's Override Mass row, on a running body too. */
+    @ConfigSetter(field = "overrideMass")
+    public void setOverrideMass(boolean overrideMass) {
+        setMassOverrideInKg(massKg, overrideMass);
+    }
+
+    /** The Inspector's Mass row, on a running body too. */
+    @ConfigSetter(field = "massKg")
+    public void setMassKg(float massInKg) {
+        setMassOverrideInKg(massInKg, overrideMass);
     }
 
     /** Whether gravity pulls it. */
@@ -1065,6 +1102,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
      * @param centerOfMassOffset in its own frame, blocks
      */
     @ScriptCallable
+    @ConfigSetter(field = "centerOfMassNudge")
     public void setCenterOfMass(Vector3fc centerOfMassOffset) {
         centerOfMassNudge.set(centerOfMassOffset);
         if (body != null && body.isValid()) {
@@ -1084,6 +1122,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
      * @param inMassScale the multiplier
      */
     @ScriptCallable
+    @ConfigSetter(field = "massScale")
     public void setMassScale(float inMassScale) {
         massScale = inMassScale;
         if (body != null && body.isValid()) {
@@ -1097,6 +1136,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
      * @param inUseCCD swept
      */
     @ScriptCallable
+    @ConfigSetter(field = "useCcd")
     public void setUseCCD(boolean inUseCCD) {
         useCcd = inUseCCD;
         if (body != null && body.isValid()) {
@@ -1113,8 +1153,14 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     @ScriptCallable
     public void setPhysMaterialOverride(
             @ScriptPin(kind = "asset:" + ESAssetKinds.PHYSICAL_MATERIAL_ID) String newPhysMaterial) {
-        physicalMaterial =
-                newPhysMaterial == null || newPhysMaterial.isBlank() ? AssetRef.EMPTY : AssetRef.of(newPhysMaterial);
+        setPhysicalMaterial(
+                newPhysMaterial == null || newPhysMaterial.isBlank() ? AssetRef.EMPTY : AssetRef.of(newPhysMaterial));
+    }
+
+    /** The Inspector's Physical Material row: its shapes are made again with it. */
+    @ConfigSetter(field = "physicalMaterial")
+    public void setPhysicalMaterial(AssetRef material) {
+        physicalMaterial = material == null ? AssetRef.EMPTY : material;
         builtFrom = 0;
     }
 

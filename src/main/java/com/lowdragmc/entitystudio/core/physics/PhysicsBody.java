@@ -92,7 +92,10 @@ public final class PhysicsBody {
             range = {-10, 10},
             wheel = 0.05)
     public float gravityScale = 1;
-    /** Beyond UE (VRChat PhysBones): 0 to 1, how much gravity fades near the animated pose — a styled fringe keeps its shape */
+    /**
+     * Beyond UE (VRChat PhysBones): 0 to 1, how much gravity fades near the animated pose — a styled fringe keeps its shape
+     * ({@code PhysicsAssetInstance.fadeGravity})
+     */
     @Configurable(name = "es.physics.body.gravity_falloff", tips = "es.physics.body.gravity_falloff.tips")
     @ConfigNumber(
             range = {0, 1},

@@ -196,6 +196,19 @@ public final class PreviewRig {
         return driver;
     }
 
+    /** The first pose source in a Prefab subject's template, to be read and not changed; null for anything else. */
+    @Nullable
+    public static PoseSourceComponent poseSourceOf(PreviewSubject subject) {
+        ResourceLocation id = subject.isPrefab() ? ResourceLocation.tryParse(subject.ref()) : null;
+        ESObject template = id == null ? null : PREFABS.template(id);
+        if (template == null) {
+            return null;
+        }
+        List<PoseSourceComponent> sources =
+                template.getComponentsInChildren(PoseSourceComponent.class, new ArrayList<>());
+        return sources.isEmpty() ? null : sources.get(0);
+    }
+
     /**
      * The rig a subject brings, without building it: the Source Model's imported skeleton, or the
      * first pose source in the Prefab's template. {@code ""} for nothing, or a subject that does not

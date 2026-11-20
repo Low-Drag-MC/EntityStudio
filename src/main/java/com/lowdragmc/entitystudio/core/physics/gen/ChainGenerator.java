@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.physics.AngularDriveMode;
 import com.lowdragmc.entitystudio.core.physics.BodyPairRule;
 import com.lowdragmc.entitystudio.core.physics.CollisionGroup;
 import com.lowdragmc.entitystudio.core.physics.ConstraintProfile;
+import com.lowdragmc.entitystudio.core.physics.DriveSettings;
 import com.lowdragmc.entitystudio.core.physics.JointMotion;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAssetEdits;
@@ -306,6 +307,7 @@ public final class ChainGenerator {
                 asset.constraints.add(constraint);
             }
             Provenance provenance = constraint.provenance;
+            boolean taken = !source.equals(provenance.source);
             provenance.source = source;
             boolean moved = !constraint.parentBone.equals(above) || !constraint.childBone.equals(bone);
             constraint.childBone = bone;
@@ -317,6 +319,15 @@ public final class ChainGenerator {
                 constraint.parentRotation.set(made.parentRotation);
             }
             limit(chain, constraint, along.get(joint));
+            if (taken) {
+                // the chain's own once, when it takes the joint: no chain setting says otherwise, so a hand edit of
+                // either is kept when the chain is made again
+                constraint.profile.disableCollision = true;
+                // Box3D's joints are soft: a head yanked down on landing or up on getting up stretched a braid's limits
+                // by 50° and more, and it flipped over the head. What is past a limit is put back each step (UE's
+                // ProjectionAngularAlpha, 0 by default there) — doc 56 §23
+                constraint.profile.projectionAngularAlpha = 1;
+            }
         }
         keepInGroup(asset, chain, source);
     }
@@ -498,18 +509,21 @@ public final class ChainGenerator {
         }
         if (!provenance.isOverridden(Provenance.DRIVE)) {
             float hertz = Math.max(0, PhysicsChain.at(chain.stiffness, chain.stiffnessAlong, t));
-            profile.angularDriveMode = AngularDriveMode.SLERP;
-            profile.slerpDrive.positionDrive = hertz > 0;
-            profile.slerpDrive.velocityDrive = hertz > 0;
-            profile.slerpDrive.spring.mode = SpringSetting.Mode.FREQUENCY;
-            profile.slerpDrive.spring.frequency = hertz;
-            profile.slerpDrive.spring.dampingRatio = chain.stiffnessDamping;
+            // a SLERP drive drives nothing while any angle is locked (UE: "locking any angular limit will turn off the
+            // drive"): a hinge chain, or one with no twist, hung limp whatever its stiffness
+            boolean anyLocked = profile.twistMotion == JointMotion.LOCKED
+                    || profile.swing1Motion == JointMotion.LOCKED
+                    || profile.swing2Motion == JointMotion.LOCKED;
+            profile.angularDriveMode = anyLocked ? AngularDriveMode.TWIST_AND_SWING : AngularDriveMode.SLERP;
+            for (DriveSettings drive : List.of(profile.slerpDrive, profile.twistDrive, profile.swingDrive)) {
+                boolean used = anyLocked ? drive != profile.slerpDrive : drive == profile.slerpDrive;
+                drive.positionDrive = used && hertz > 0;
+                drive.velocityDrive = used && hertz > 0;
+                drive.spring.mode = SpringSetting.Mode.FREQUENCY;
+                drive.spring.frequency = hertz;
+                drive.spring.dampingRatio = chain.stiffnessDamping;
+            }
         }
-        profile.disableCollision = true;
-        // Box3D's joints are soft: a head yanked down on landing or up on getting up stretched a braid's limits by 50°
-        // and more (Box3D's own spherical joint just the same), and it flipped over the head. What is past a limit is
-        // put back each tick (UE's ProjectionAngularAlpha, 0 by default there) — doc 56 §23
-        profile.projectionAngularAlpha = 1;
     }
 
     private static float angle(float degrees) {
@@ -540,11 +554,14 @@ public final class ChainGenerator {
         return shape;
     }
 
-    /** Its bodies in the group it names, made when there is none — the one chains share, unless it was given another. */
+    /**
+     * Its bodies in the group it names, made when there is none — the one chains share, unless it was given another; a body
+     * moved to another group by hand stays there.
+     */
     private static void keepInGroup(PhysicsAsset asset, PhysicsChain chain, String source) {
         List<String> bones = new ArrayList<>();
         for (PhysicsBody body : asset.bodies) {
-            if (source.equals(body.provenance.source)) {
+            if (source.equals(body.provenance.source) && !body.provenance.isOverridden(Provenance.GROUP)) {
                 bones.add(body.bone);
             }
         }

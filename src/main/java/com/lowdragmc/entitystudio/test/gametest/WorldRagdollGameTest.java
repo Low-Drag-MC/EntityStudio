@@ -25,6 +25,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Consumer;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.EntityType;
@@ -212,6 +213,41 @@ public final class WorldRagdollGameTest {
         });
     }
 
+    /**
+     * Gravity Falloff in the level's physics too: lying on its side, the one arm simulating held out level where the
+     * animation has it stays there with it at 1, and falls without it.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void withGravityFalloffAnArmHeldOutStaysWhereTheAnimationHasIt(GameTestHelper helper) {
+        List<PoseSourcePhysicsGameTest.Rig> rigs = new ArrayList<>();
+        for (float falloff : new float[] {0, 1}) {
+            PoseSourcePhysicsGameTest.Rig rig = ragdoll(helper, 3.5, 6, 1.5 + 4 * falloff, 90);
+            PhysicsAsset asset = PoseSourcePhysicsGameTest.assetOf(rig.model);
+            asset.body("leftArm").gravityFalloff = falloff;
+            rig.physics.setPhysicsAsset(asset);
+            rig.physics.setBodySimulatePhysics("leftArm", true);
+            rigs.add(rig);
+        }
+        drawEachTick(helper, rigs);
+        // the most each is off over the second: let fall, the arm swings back up towards where it was
+        float[] most = new float[2];
+        helper.onEachTick(() -> {
+            for (int k = 0; k < 2; k++) {
+                most[k] = Math.max(most[k], turnOffAnimation(rigs.get(k), "leftArm"));
+            }
+        });
+        helper.runAfterDelay(20, () -> {
+            try {
+                assertTrue(helper, "without it the arm falls: " + most[0] + "° off the animation", most[0] > 30);
+                assertTrue(helper, "with it the arm stays out: " + most[1] + "°", most[1] < 2);
+            } finally {
+                end(rigs);
+            }
+            helper.succeed();
+        });
+    }
+
     /** How far a bone drawn is turned off where the animation has it, in degrees. */
     private static float turnOffAnimation(PoseSourcePhysicsGameTest.Rig rig, String bone) {
         ModelPose animated = new ModelPose(rig.skeleton.jointCount());
@@ -392,6 +428,64 @@ public final class WorldRagdollGameTest {
                 }
                 helper.succeed();
             });
+        });
+    }
+
+    /**
+     * Made a ragdoll while it runs, it carries on the way it was going: its bodies made simulating at once take the
+     * entity's speed, as UE's, there from the start and following the animation, keep theirs. Made at rest, a mob killed
+     * mid-stride dropped where it stood.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aRagdollMadeWhileItsEntityRunsCarriesOn(GameTestHelper helper) {
+        madeWhileItMoves(helper, physics -> physics.setSimulatePhysics(true), 0.5);
+    }
+
+    /** Made as its entity is put somewhere, further than a move goes in a tick, it does not fly off that way. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aRagdollMadeAsItsEntityTeleportsStaysWhereItIs(GameTestHelper helper) {
+        madeWhileItMoves(helper, physics -> physics.setSimulatePhysics(true), 3);
+    }
+
+    /**
+     * Switched on body by body instead — the bodies made following the animation, then every one simulating — before
+     * they have moved, they carry on too.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void allItsBodiesSwitchedOnWhileItsEntityRunsItCarriesOn(GameTestHelper helper) {
+        madeWhileItMoves(helper, physics -> physics.setAllBodiesSimulatePhysics(true), 0.5);
+    }
+
+    /** Ragdolled by {@code ragdollIt} with its entity {@code moved} blocks along +x this tick. */
+    private static void madeWhileItMoves(GameTestHelper helper, Consumer<PoseSourcePhysics> ragdollIt, double moved) {
+        PoseSourcePhysicsGameTest.Rig rig = ragdoll(helper, 3.5, 6, 3.5, 0);
+        List<PoseSourcePhysicsGameTest.Rig> rigs = List.of(rig);
+        ArmorStand runner = helper.spawn(EntityType.ARMOR_STAND, new Vec3(3.5, 6, 3.5));
+        runner.setNoGravity(true);
+        runner.xo = runner.getX() - moved;
+        runner.yo = runner.getY();
+        runner.zo = runner.getZ();
+        rig.entity = runner;
+        double start = rig.boneInWorld("body").x;
+        ragdollIt.accept(rig.physics);
+        drawEachTick(helper, rigs);
+        helper.runAfterDelay(4, () -> {
+            try {
+                double went = bodyAt(rig, "body").x - start;
+                if (moved > 1) {
+                    assertTrue(helper, "put there, it stays where it is: " + went, Math.abs(went) < 0.1);
+                } else {
+                    // half a block a tick is ten blocks a second
+                    assertTrue(helper, "it carried on along +x, a block or more in four ticks: " + went, went > 1);
+                }
+            } finally {
+                end(rigs);
+                runner.discard();
+            }
+            helper.succeed();
         });
     }
 

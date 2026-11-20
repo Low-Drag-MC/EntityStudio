@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.physics;
 
+import com.lowdragmc.entitystudio.core.physics.AngularDriveMode;
 import com.lowdragmc.entitystudio.core.physics.ConstraintProfile;
 import com.lowdragmc.entitystudio.core.physics.JointMotion;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
@@ -47,7 +48,9 @@ final class PhysicsWarnings {
         NO_SHAPES("es.physics.warn.no_shapes"),
         UNJOINED("es.physics.warn.unjoined"),
         /** A chain's start or what it leaves out is not a bone of the model shown: it makes nothing there */
-        CHAIN_MISSING("es.physics.warn.chain_missing");
+        CHAIN_MISSING("es.physics.warn.chain_missing"),
+        /** A SLERP drive on a joint with an angle locked: the solver drives nothing (UE the same, and greys it out) */
+        SLERP_LOCKED("es.physics.warn.slerp_locked");
 
         final String key;
 
@@ -104,6 +107,9 @@ final class PhysicsWarnings {
             if ((childMoves || parentMoves) && small(joint.profile)) {
                 add(names, select, Kind.SMALL_LIMIT, joint.name, new PhysicsSelection.Constraint(joint.name));
             }
+            if ((childMoves || parentMoves) && slerpLocked(joint.profile)) {
+                add(names, select, Kind.SLERP_LOCKED, joint.name, new PhysicsSelection.Constraint(joint.name));
+            }
             if (child.physicsType == PhysicsType.KINEMATIC && parent.physicsType == PhysicsType.KINEMATIC) {
                 add(names, select, Kind.BOTH_KINEMATIC, joint.name, new PhysicsSelection.Constraint(joint.name));
             }
@@ -154,6 +160,14 @@ final class PhysicsWarnings {
         return p.swing1Motion == JointMotion.LIMITED && p.swing1Limit < SMALL_LIMIT
                 || p.swing2Motion == JointMotion.LIMITED && p.swing2Limit < SMALL_LIMIT
                 || p.twistMotion == JointMotion.LIMITED && p.upperTwistLimit - p.lowerTwistLimit < SMALL_LIMIT;
+    }
+
+    private static boolean slerpLocked(ConstraintProfile p) {
+        return p.angularDriveMode == AngularDriveMode.SLERP
+                && p.slerpDrive.isOn()
+                && (p.twistMotion == JointMotion.LOCKED
+                        || p.swing1Motion == JointMotion.LOCKED
+                        || p.swing2Motion == JointMotion.LOCKED);
     }
 
     private static void add(

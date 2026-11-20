@@ -8,6 +8,7 @@ import com.lowdragmc.minebox3d.physics.Body;
 import com.lowdragmc.minebox3d.physics.BodyType;
 import com.lowdragmc.minebox3d.physics.ConstraintJoint;
 import com.lowdragmc.minebox3d.physics.MassData;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix3f;
 import org.joml.Quaternionf;
 import org.joml.Vector3d;
@@ -21,18 +22,24 @@ import org.joml.Vector3f;
  *     <li>Teleport: pulled further than the linear tolerance off a joint locked in place, it is put back whole.</li>
  *     <li>Then the semi-physical part: what is left of the error — along locked axes, and limited ones past their limit —
  *     taken away by the linear alpha, split between moving and turning it by its mass and inertia as the solver splits a
- *     correction; past a locked or limited angle, turned back by the angular alpha. A tenth of the move becomes velocity
- *     ({@code Chaos_Joint_VelProjectionAlpha}).</li>
+ *     correction; past a locked or limited angle, turned back by the angular alpha and stopped turning further out. A
+ *     tenth of the move becomes velocity ({@code Chaos_Joint_VelProjectionAlpha}).</li>
  * </ol>
  * Unreal's angular teleport is not run: Chaos's (default) linear joint solver does not have it either.
  *
- * <p>Ours after a tick's steps, Chaos's after each; and nothing under half a millimetre or half a degree, so that a
- * body at rest still goes to sleep.
+ * <p>Chaos's after each step; ours after each step of a Rigid Body node's world and after a tick's steps of the
+ * level's; and nothing under half a millimetre or half a degree, so that a body at rest still goes to sleep.
+ *
+ * <p>Ours: the angle is put back only where the chain hangs off a body the animation moves (doc 56 §33.10). That is
+ * what it is for — an animated anchor jerked faster than gravity (a landing's crouch) stretches a light chain's limits
+ * past what Box3D's soft joints hold, and hair flipped over the head (§23). In a ragdoll nothing jerks the chains: what
+ * holds a link past its limit there is the ground or the body lying on it, and putting it back every tick against that
+ * made the clothes of one lying still twitch.
  */
 final class JointProjection {
 
-    /** Box3D's step: the level's three a tick, a Rigid Body node's world as near */
-    private static final float STEP = 1 / 60f;
+    /** The level's step, three a tick */
+    static final float LEVEL_STEP = 1 / 60f;
     /** Chaos's {@code Chaos_Joint_VelProjectionAlpha} */
     private static final float VELOCITY_ALPHA = 0.1f;
 
@@ -41,7 +48,17 @@ final class JointProjection {
 
     private JointProjection() {}
 
-    static void project(ConstraintJoint joint, ConstraintProfile p) {
+    /**
+     * The child alone, as Chaos's: what hangs below it is left where it is. Carrying it along with the child's correction
+     * (doc 56 §32.3) made a sleeve held on its limits shake every other frame, and with the child's change of speed carried
+     * too, swing about as one stiff piece.
+     *
+     * @param step    the step just taken, seconds: what a tenth of the correction becomes velocity over. A Rigid Body node
+     *                steps at the frame rate, so a fixed step made the same correction twice as fast at 30 fps as at 60.
+     * @param angular whether its angle is put back past its limits: the chain it is in hangs off a body the animation
+     *                moves (the class's last paragraph)
+     */
+    static void project(ConstraintJoint joint, ConstraintProfile p, float step, boolean angular) {
         Body parent = joint.bodyA();
         Body child = joint.bodyB();
         // nor a client's copy of a body the server simulates: the server's place is where it is
@@ -59,10 +76,10 @@ final class JointProjection {
             return;
         }
         if (p.projectionLinearAlpha > 0) {
-            linear(joint, p);
+            linear(joint, p, step);
         }
-        if (p.projectionAngularAlpha > 0) {
-            angular(joint, p);
+        if (angular && p.projectionAngularAlpha > 0) {
+            angular(joint, p, step);
         }
     }
 
@@ -78,7 +95,10 @@ final class JointProjection {
         }
         Body child = joint.bodyB();
         Vector3d at = child.position(new Vector3d()).add(anchor(joint, true)).sub(anchor(joint, false));
-        child.setTransform(at.x, at.y, at.z, child.rotation(new Quaternionf()));
+        // part of the step's result, as Chaos's teleport is the solver's: drawn moving there over the tick. Teleported
+        // in Box3D's sense it stood where it was put for the rest of the tick — a stretched cloth chain, put back most
+        // ticks while swung, moved in jumps 20 times a second (doc 56 §33.10)
+        child.correctTransform(at.x, at.y, at.z, child.rotation(new Quaternionf()), true);
         return true;
     }
 
@@ -93,7 +113,7 @@ final class JointProjection {
         return joint.bodyA().rotation(new Quaternionf()).mul(joint.localRotationA(new Quaternionf()));
     }
 
-    private static void linear(ConstraintJoint joint, ConstraintProfile p) {
+    private static void linear(ConstraintJoint joint, ConstraintProfile p, float step) {
         Vector3d a = anchor(joint, true);
         Vector3d b = anchor(joint, false);
         Quaternionf frame = frameA(joint);
@@ -137,10 +157,10 @@ final class JointProjection {
         float lambda = p.projectionLinearAlpha * length / im;
         Vector3f move = new Vector3f(n).mul(lambda / mass.mass);
         Vector3f turn = turnPerLambda.mul(lambda);
-        shift(child, centre, move, turn);
+        shift(child, centre, move, turn, step);
     }
 
-    private static void angular(ConstraintJoint joint, ConstraintProfile p) {
+    private static void angular(ConstraintJoint joint, ConstraintProfile p, float step) {
         Quaternionf frame = frameA(joint);
         Quaternionf child = joint.bodyB().rotation(new Quaternionf()).mul(joint.localRotationB(new Quaternionf()));
         Quaternionf relative = frame.conjugate(new Quaternionf()).mul(child).normalize();
@@ -196,13 +216,41 @@ final class JointProjection {
         boolean locked = p.linearXMotion == JointMotion.LOCKED
                 && p.linearYMotion == JointMotion.LOCKED
                 && p.linearZMotion == JointMotion.LOCKED;
+        Vector3f arm = null;
         if (locked) {
             // Chaos's DP1 = -α (DR1 × arm): turned about its centre of mass, moved so its anchor stays
             Vector3d b = anchor(joint, false);
-            Vector3f arm = new Vector3f((float) (b.x - centre.x), (float) (b.y - centre.y), (float) (b.z - centre.z));
+            arm = new Vector3f((float) (b.x - centre.x), (float) (b.y - centre.y), (float) (b.z - centre.z));
             move.set(arm).sub(rotated(arm, turn));
         }
-        shift(body, centre, move, turn);
+        stopGoingOut(joint, turn, p.projectionAngularAlpha, arm);
+        shift(body, centre, move, turn, step);
+    }
+
+    /**
+     * The child stops turning further out past the limit it was put back to, as at a hard limit: Chaos's limits are hard
+     * and its velocity solve leaves nothing going out of one. Put back alone, a child kept the speed that took it out,
+     * went out again the next step and was put back again — a chain held past its limits by gravity (a sleeve hanging
+     * off a raised arm) shook.
+     *
+     * @param arm from the child's centre of mass to its anchor when the joint is locked in place: the child turns about
+     *            the anchor, so the anchor keeps its speed
+     */
+    private static void stopGoingOut(ConstraintJoint joint, Vector3f turn, float alpha, @Nullable Vector3f arm) {
+        Vector3f in = new Vector3f(turn).normalize();
+        Body child = joint.bodyB();
+        Vector3f spin = child.angularVelocity(new Vector3f());
+        Vector3f relative = new Vector3f(spin).sub(joint.bodyA().angularVelocity(new Vector3f()));
+        float out = -relative.dot(in);
+        if (!(out > 0)) {
+            return;
+        }
+        Vector3f added = in.mul(out * alpha);
+        child.setAngularVelocity(spin.x + added.x, spin.y + added.y, spin.z + added.z);
+        if (arm != null) {
+            Vector3f velocity = child.linearVelocity(new Vector3f()).sub(added.cross(arm));
+            child.setLinearVelocity(velocity.x, velocity.y, velocity.z);
+        }
     }
 
     /**
@@ -257,7 +305,7 @@ final class JointProjection {
     }
 
     /** The child moved and turned about {@code centre} — its centre of mass — now, a tenth of it as velocity (Chaos's). */
-    private static void shift(Body child, Vector3d centre, Vector3f move, Vector3f turn) {
+    private static void shift(Body child, Vector3d centre, Vector3f move, Vector3f turn, float step) {
         Vector3d origin = child.position(new Vector3d());
         Vector3f fromCentre = rotated(
                 new Vector3f(
@@ -274,7 +322,7 @@ final class JointProjection {
         }
         // a correction, not a teleport: drawn moving there over the tick
         child.correctTransform(at.x, at.y, at.z, rotation, false);
-        float scale = VELOCITY_ALPHA / STEP;
+        float scale = VELOCITY_ALPHA / step;
         Vector3f velocity = child.linearVelocity(new Vector3f()).fma(scale, move);
         child.setLinearVelocity(velocity.x, velocity.y, velocity.z);
         Vector3f spin = child.angularVelocity(new Vector3f()).fma(scale, turn);

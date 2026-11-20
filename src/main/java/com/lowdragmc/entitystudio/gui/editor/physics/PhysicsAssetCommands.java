@@ -472,7 +472,10 @@ public final class PhysicsAssetCommands {
         if (!state.writable || bones.isEmpty()) {
             return false;
         }
-        edit("es.physics.edit.collision_group", () -> PhysicsAssetEdits.newGroup(state.asset(), bones));
+        edit("es.physics.edit.collision_group", () -> {
+            PhysicsAssetEdits.newGroup(state.asset(), bones);
+            groupedByHand(bones);
+        });
         return true;
     }
 
@@ -482,8 +485,21 @@ public final class PhysicsAssetCommands {
         if (!state.writable || bones.isEmpty()) {
             return false;
         }
-        edit("es.physics.edit.collision_group", () -> PhysicsAssetEdits.moveToGroup(state.asset(), bones, name));
+        edit("es.physics.edit.collision_group", () -> {
+            PhysicsAssetEdits.moveToGroup(state.asset(), bones, name);
+            groupedByHand(bones);
+        });
         return true;
+    }
+
+    /** A chain's bodies put in a group by hand stay in it when the chain is made again. */
+    private void groupedByHand(Set<String> bones) {
+        for (String bone : bones) {
+            PhysicsBody body = state.asset().body(bone);
+            if (body != null && body.provenance.isGenerated()) {
+                body.provenance.override(Provenance.GROUP);
+            }
+        }
     }
 
     // ------------------------------------------------------------------ profiles

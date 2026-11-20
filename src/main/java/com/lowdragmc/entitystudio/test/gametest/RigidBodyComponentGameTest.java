@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.minebox3d.mc.LevelBodies;
 import com.lowdragmc.minebox3d.physics.Body;
 import com.lowdragmc.minebox3d.physics.BodyType;
+import com.lowdragmc.minebox3d.physics.MassData;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -271,6 +272,30 @@ public final class RigidBodyComponentGameTest {
                     Math.abs(body.getMass() - eighth) < 0.01f);
             assertTrue(
                     helper, "of the one new shape", body.currentBody().shapes().size() == 1);
+            helper.succeed();
+        });
+    }
+
+    /** The Inspector's mass rows on a running body: the mass given weighs it at once, and off again its box does. */
+    @GameTest(template = "empty", batch = BATCH + "_mass_rows", timeoutTicks = 60)
+    @PrefixGameTestTemplate(false)
+    public static void itsMassRowsReachItsRunningBody(GameTestHelper helper) {
+        if (!available(helper)) {
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity crate = carrying(helper, new BlockPos(3, 2, 3), RigidBodyComponentGameTest::crate);
+        helper.runAfterDelay(3, () -> {
+            RigidBodyComponent body = rigidBody(crate);
+            body.setMassKg(40);
+            body.setOverrideMass(true);
+            MassData data = body.currentBody().massData(new MassData());
+            assertTrue(
+                    helper,
+                    "weighing what it is given: " + body.getMass() + ", its body " + data.mass,
+                    Math.abs(body.getMass() - 40) < 0.01f && Math.abs(data.mass - 40) < 0.01f);
+            body.setOverrideMass(false);
+            assertTrue(helper, "and its box again: " + body.getMass(), Math.abs(body.getMass() - CRATE_KG) < 0.01f);
             helper.succeed();
         });
     }
