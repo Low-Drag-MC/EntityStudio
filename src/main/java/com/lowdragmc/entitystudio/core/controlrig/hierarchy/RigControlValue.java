@@ -13,8 +13,10 @@ import org.joml.Vector3f;
  *   <li>bool, float, integer, scale-float: the first one;
  *   <li>vector 2D: the first two;
  *   <li>position, scale: the first three; rotator: three Euler angles in degrees;
- *   <li>the transforms: position, then rotation as Euler angles in degrees, then scale ({@link #rotation} holds the
- *       quaternion for the two kinds that keep one).
+ *   <li>the transforms: position, then rotation as Euler angles in degrees, then scale. For the two kinds that keep a
+ *       quaternion ({@link RigControlType#TRANSFORM}, {@link RigControlType#TRANSFORM_NO_SCALE}) the rotation is
+ *       {@link #rotation} and nothing else: the three angles are filled in when the value is read off a transform,
+ *       for whoever wants to show them, and are not read back.
  * </ul>
  *
  * <p>The same layout is the order a limit's components are counted in ({@link RigControlType#limitCount}).
@@ -147,10 +149,8 @@ public final class RigControlValue {
             case POSITION -> setVector(transform.translation.x, transform.translation.y, transform.translation.z);
             case SCALE -> setVector(transform.scale.x, transform.scale.y, transform.scale.z);
             case ROTATOR -> {
-                order.fromQuaternion(transform.rotation, euler);
-                values[0] = nearest(values[0], euler.x);
-                values[1] = nearest(values[1], euler.y);
-                values[2] = nearest(values[2], euler.z);
+                order.fromQuaternion(transform.rotation, euler.set(values[0], values[1], values[2]), euler);
+                setVector(euler.x, euler.y, euler.z);
             }
             case TRANSFORM, TRANSFORM_NO_SCALE -> {
                 setVector(transform.translation.x, transform.translation.y, transform.translation.z);
@@ -167,10 +167,10 @@ public final class RigControlValue {
             }
             case EULER_TRANSFORM -> {
                 setVector(transform.translation.x, transform.translation.y, transform.translation.z);
-                order.fromQuaternion(transform.rotation, euler);
-                values[3] = nearest(values[3], euler.x);
-                values[4] = nearest(values[4], euler.y);
-                values[5] = nearest(values[5], euler.z);
+                order.fromQuaternion(transform.rotation, euler.set(values[3], values[4], values[5]), euler);
+                values[3] = euler.x;
+                values[4] = euler.y;
+                values[5] = euler.z;
                 values[6] = transform.scale.x;
                 values[7] = transform.scale.y;
                 values[8] = transform.scale.z;
@@ -188,7 +188,21 @@ public final class RigControlValue {
     public boolean applyLimits(RigControlSettings settings) {
         RigControlType type = settings.controlType;
         int count = Math.min(type.limitCount(), settings.limitEnabled.length);
+        boolean quaternion = type == RigControlType.TRANSFORM || type == RigControlType.TRANSFORM_NO_SCALE;
+        boolean limitsAngles = false;
+        for (int i = 3; quaternion && i < Math.min(count, 6); i++) {
+            limitsAngles |= settings.limitEnabled[i].any();
+        }
+        if (limitsAngles) {
+            // the quaternion is what these two kinds hold, so the angles to limit are read off it, whatever the
+            // three numbers were left at
+            settings.rotationOrder().fromQuaternion(rotation, euler);
+            values[3] = euler.x;
+            values[4] = euler.y;
+            values[5] = euler.z;
+        }
         boolean changed = false;
+        boolean anglesChanged = false;
         for (int i = 0; i < count; i++) {
             RigControlLimit limit = settings.limitEnabled[i];
             if (!limit.minimum && !limit.maximum) {
@@ -212,23 +226,14 @@ public final class RigControlValue {
             if (after != before) {
                 values[i] = type == RigControlType.INTEGER ? (int) after : after;
                 changed = true;
+                anglesChanged |= limitsAngles && i >= 3 && i < 6;
             }
         }
-        if (changed && (type == RigControlType.TRANSFORM || type == RigControlType.TRANSFORM_NO_SCALE) && count > 3) {
+        if (anglesChanged) {
             // the quaternion kinds are limited through their Euler angles, as Unreal limits theirs through a rotator
             settings.rotationOrder().toQuaternion(euler.set(values[3], values[4], values[5]), rotation);
         }
         return changed;
-    }
-
-    private static float nearest(float current, float target) {
-        float delta = (target - current) % 360f;
-        if (delta > 180f) {
-            delta -= 360f;
-        } else if (delta < -180f) {
-            delta += 360f;
-        }
-        return current + delta;
     }
 
     private static void setAxis(Vector3f v, RigControlAxis axis, float value) {

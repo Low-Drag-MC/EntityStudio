@@ -52,6 +52,11 @@ public final class RigHierarchy {
     private static final int CG = 3;
     /** Unreal's {@code FRigComputedTransform::Equals}: a write this close to what is stored is not a write. */
     private static final float EQUALS_TOLERANCE = 1e-4f;
+    /**
+     * How far, in degrees, the angles read off a control's rotation may be from the ones it was last given and still
+     * be those: what a quaternion loses of an angle, which is most where the middle angle nears a quarter turn.
+     */
+    private static final float EULER_TOLERANCE = 0.05f;
 
     private static final float SMALL = RigElementWeight.SMALL;
 
@@ -123,7 +128,6 @@ public final class RigHierarchy {
     private final Matrix3f solveMatrix = new Matrix3f();
     private final Matrix3f solveSum = new Matrix3f();
     private final RigControlValue valueScratch = new RigControlValue();
-    private final Vector3f eulerScratch = new Vector3f();
     private final RigElementWeight weightNone = new RigElementWeight(0f);
     private final RigElementWeight weightFull = new RigElementWeight(1f);
     /** {@code [n, first, second]} for location, rotation and scale: see {@link #countConstraints}. */
@@ -317,7 +321,7 @@ public final class RigHierarchy {
         if (type >= IG && e instanceof RigControlElement control) {
             prepareControl(control, type);
             localControlValue(control, value, type, sApi);
-            applyLimits(control, sApi);
+            applyLimits(control, sApi, type == IG);
             setTransform(control, type & 1, sApi, affectChildren);
             return;
         }
@@ -340,9 +344,14 @@ public final class RigHierarchy {
             dirty[type | 2][control.shapeSlot] = true;
             if (usePreferredEulerAngles && type < IG && control.settings.controlType.hasRotation()) {
                 Vector3f preferred = initial ? control.initialPreferredEuler : control.preferredEuler;
-                control.settings.rotationOrder().fromQuaternion(value.rotation, eulerScratch);
-                EulerRotationOrder.nearest(preferred, eulerScratch, preferred);
+                control.settings.rotationOrder().fromQuaternion(value.rotation, preferred, preferred);
             }
+        }
+        if (!affectChildren && type < IG) {
+            // What stays behind now has its global transform as the half that is kept. This element's own is
+            // worked out here rather than left stale, because a stale global transform is how a later write
+            // higher up knows that everything below has already been told to move along (propagateDirtyFlags).
+            clean(e, type | 2);
         }
     }
 
@@ -371,10 +380,12 @@ public final class RigHierarchy {
      */
     public void setControlOffsetTransform(
             RigControlElement control, RigTransformType type, Trs value, boolean affectChildren) {
-        setControlOffset(control, type.ordinal(), value, affectChildren);
+        setControlOffset(control, type.ordinal(), value, affectChildren, true);
     }
 
-    private void setControlOffset(RigControlElement control, int type, Trs value, boolean affectChildren) {
+    /** @param syncCurrent whether setting an initial offset sets the current one too */
+    private void setControlOffset(
+            RigControlElement control, int type, Trs value, boolean affectChildren, boolean syncCurrent) {
         cleanOffset(control, type);
         boolean initial = (type & 1) == 0;
         propagateDirtyFlags(control, initial, affectChildren, true, true);
@@ -385,8 +396,12 @@ public final class RigHierarchy {
         dirty[type ^ 2][control.offsetSlot] = true;
         dirty[type | 2][control.shapeSlot] = true;
         poseVersion++;
-        if (initial) {
-            setControlOffset(control, type | 1, value, affectChildren);
+        if (!affectChildren) {
+            // as in setTransform: nothing that stayed behind is left under a stale global transform
+            clean(control, type | 2);
+        }
+        if (initial && syncCurrent) {
+            setControlOffset(control, type | 1, value, affectChildren, false);
         }
     }
 
@@ -400,11 +415,12 @@ public final class RigHierarchy {
 
     /** Moves a control's shape without moving the control. As with the offset, the initial one sets the current. */
     public void setControlShapeTransform(RigControlElement control, RigTransformType type, Trs value) {
-        setControlShape(control, type.ordinal(), value);
+        setControlShape(control, type.ordinal(), value, true);
         notify(RigHierarchyListener.Change.CONTROL_SHAPE_TRANSFORM_CHANGED, control);
     }
 
-    private void setControlShape(RigControlElement control, int type, Trs value) {
+    /** @param syncCurrent whether setting an initial shape transform sets the current one too */
+    private void setControlShape(RigControlElement control, int type, Trs value, boolean syncCurrent) {
         store(type, control.shapeSlot, value);
         dirty[type][control.shapeSlot] = false;
         dirty[type ^ 2][control.shapeSlot] = true;
@@ -413,8 +429,8 @@ public final class RigHierarchy {
             // without asking which half is the true one
             cleanShape(control, type & 1);
         }
-        if ((type & 1) == 0) {
-            setControlShape(control, type | 1, value);
+        if ((type & 1) == 0 && syncCurrent) {
+            setControlShape(control, type | 1, value, false);
         }
     }
 
@@ -432,16 +448,33 @@ public final class RigHierarchy {
                 int type = initial ? IL : CL;
                 clean(control, type);
                 load(type, control.slot, sLocal);
+                RigControlType kind = settings.controlType;
+                dest.setIdentity(kind);
                 // the Euler kinds read their winding off what was last set, which the quaternion does not carry
+                boolean wound = usePreferredEulerAngles && kind.isEuler();
                 Vector3f preferred = initial ? control.initialPreferredEuler : control.preferredEuler;
-                if (settings.controlType == RigControlType.ROTATOR) {
-                    dest.setVector(preferred.x, preferred.y, preferred.z);
-                } else if (settings.controlType == RigControlType.EULER_TRANSFORM) {
-                    dest.values[3] = preferred.x;
-                    dest.values[4] = preferred.y;
-                    dest.values[5] = preferred.z;
+                int at = kind == RigControlType.ROTATOR ? 0 : 3;
+                if (wound) {
+                    dest.values[at] = preferred.x;
+                    dest.values[at + 1] = preferred.y;
+                    dest.values[at + 2] = preferred.z;
                 }
-                dest.fromTransform(sLocal, settings.controlType, settings.primaryAxis, settings.rotationOrder());
+                dest.fromTransform(sLocal, kind, settings.primaryAxis, settings.rotationOrder());
+                if (wound) {
+                    float[] v = dest.values;
+                    if (Math.abs(v[at] - preferred.x) < EULER_TOLERANCE
+                            && Math.abs(v[at + 1] - preferred.y) < EULER_TOLERANCE
+                            && Math.abs(v[at + 2] - preferred.z) < EULER_TOLERANCE) {
+                        // still what was set: handed back to the digit, not as it survives a quaternion
+                        v[at] = preferred.x;
+                        v[at + 1] = preferred.y;
+                        v[at + 2] = preferred.z;
+                    } else {
+                        // the control was moved without its angles being told (its local transform worked out
+                        // from where it was put): these are its angles now
+                        preferred.set(v[at], v[at + 1], v[at + 2]);
+                    }
+                }
             }
         }
         return dest;
@@ -482,12 +515,17 @@ public final class RigHierarchy {
                 } finally {
                     usePreferredEulerAngles = keepEuler;
                 }
-                // the angles as given, winding and all
                 Vector3f preferred = initial ? control.initialPreferredEuler : control.preferredEuler;
-                if (settings.controlType == RigControlType.ROTATOR) {
-                    preferred.set(valueScratch.values[0], valueScratch.values[1], valueScratch.values[2]);
-                } else if (settings.controlType.hasRotation()) {
-                    preferred.set(valueScratch.values[3], valueScratch.values[4], valueScratch.values[5]);
+                switch (settings.controlType) {
+                    // the angles as given, winding and all
+                    case ROTATOR ->
+                        preferred.set(valueScratch.values[0], valueScratch.values[1], valueScratch.values[2]);
+                    case EULER_TRANSFORM ->
+                        preferred.set(valueScratch.values[3], valueScratch.values[4], valueScratch.values[5]);
+                    // given as a quaternion: the angles follow it
+                    case TRANSFORM, TRANSFORM_NO_SCALE ->
+                        settings.rotationOrder().fromQuaternion(valueScratch.rotation, preferred, preferred);
+                    default -> {}
                 }
             }
         }
@@ -523,7 +561,7 @@ public final class RigHierarchy {
         usePreferredEulerAngles = use;
     }
 
-    private void applyLimits(RigControlElement control, Trs local) {
+    private void applyLimits(RigControlElement control, Trs local, boolean initial) {
         RigControlSettings settings = control.settings;
         boolean any = false;
         for (RigControlLimit limit : settings.limitEnabled) {
@@ -536,6 +574,15 @@ public final class RigHierarchy {
             return;
         }
         valueScratch.setIdentity(settings.controlType);
+        if (usePreferredEulerAngles && settings.controlType.isEuler()) {
+            // limited as the angles the control is wound to, not as the ones a quaternion gives back: a control
+            // at 200° under a limit of 0° to 270° is inside it
+            Vector3f preferred = initial ? control.initialPreferredEuler : control.preferredEuler;
+            int at = settings.controlType == RigControlType.ROTATOR ? 0 : 3;
+            valueScratch.values[at] = preferred.x;
+            valueScratch.values[at + 1] = preferred.y;
+            valueScratch.values[at + 2] = preferred.z;
+        }
         valueScratch.fromTransform(local, settings.controlType, settings.primaryAxis, settings.rotationOrder());
         if (valueScratch.applyLimits(settings)) {
             valueScratch.toTransform(settings.controlType, settings.primaryAxis, settings.rotationOrder(), local);
@@ -859,14 +906,10 @@ public final class RigHierarchy {
         }
         // Then the changes.
         for (RigTransformElement retained : resetRetainLocal) {
-            if (dirty[CG][retained.slot]) {
+            if (isElementDirty(retained, CG)) {
                 continue;
             }
-            dirty[CG][retained.slot] = true;
-            if (retained instanceof RigControlElement control) {
-                dirty[CG][control.offsetSlot] = true;
-                dirty[CG][control.shapeSlot] = true;
-            }
+            markElementDirty(retained, CG);
             propagateDirtyFlags(retained, false, true, false, true);
         }
         for (RigTransformElement element : resetWhole) {
@@ -1092,18 +1135,19 @@ public final class RigHierarchy {
                 }
             }
             if (to instanceof RigControlElement toControl && from instanceof RigControlElement fromControl) {
+                // each half by itself: an initial pose copied alone leaves the current one as it is
                 if (initial) {
                     source.getControlOffsetTransform(fromControl, RigTransformType.INITIAL_LOCAL, sApi);
-                    setControlOffset(toControl, IL, sApi, true);
+                    setControlOffset(toControl, IL, sApi, true, false);
                     source.getControlShapeTransform(fromControl, RigTransformType.INITIAL_LOCAL, sApi);
-                    setControlShape(toControl, IL, sApi);
+                    setControlShape(toControl, IL, sApi, false);
                     toControl.initialPreferredEuler.set(fromControl.initialPreferredEuler);
                 }
                 if (current) {
                     source.getControlOffsetTransform(fromControl, RigTransformType.CURRENT_LOCAL, sApi);
-                    setControlOffset(toControl, CL, sApi, true);
+                    setControlOffset(toControl, CL, sApi, true, false);
                     source.getControlShapeTransform(fromControl, RigTransformType.CURRENT_LOCAL, sApi);
-                    setControlShape(toControl, CL, sApi);
+                    setControlShape(toControl, CL, sApi, false);
                     toControl.preferredEuler.set(fromControl.preferredEuler);
                 }
             }
@@ -1437,16 +1481,30 @@ public final class RigHierarchy {
     /**
      * Tells the elements below {@code e} that it is about to change.
      *
-     * <p>Two passes over each child, as Unreal makes them: first the half the child is to keep is brought up to date
-     * (its local transform if it moves along, its global one if it stays), all the way down; then the other half is
-     * marked stale, all the way down. A child whose other half is already stale has been told, and so has everything
-     * below it.
+     * <p>Two passes over everything below: first the half each is to keep is brought up to date (its local transform
+     * if it moves along, its global one if it stays), all the way down; then the other half is marked stale, all the
+     * way down. A child whose other half is already stale has been told, and so has everything below it, which is
+     * what keeps a write at the top of a tall tree from walking it every time.
      *
-     * @implNote Unreal's {@code PropagateDirtyFlags}, with one difference. There a null always answers and marks for
-     *     its global transform, whichever was asked ({@code FRigMultiParentElement::MarkElementDirty}), so a null
-     *     under an element written with {@code affectChildren = false} moves along anyway, and what hangs under the
-     *     null is left with a global transform that no longer agrees with it. Here a null keeps its place like any
-     *     other child.
+     * <p>That shortcut is only sound while this holds: <b>under an element whose global transform is stale, every
+     * element's global transform is stale</b>. Whatever leaves an element's global transform as the kept half
+     * therefore also brings the global transforms above it up to date, or does not leave its own stale
+     * ({@link #setTransform} with {@code affectChildren = false}, {@link #afterParentChange} in place).
+     *
+     * @implNote Unreal's {@code PropagateDirtyFlags}, with three differences.
+     *     <ul>
+     *       <li>There the two passes are made child by child. A null or a control with a second parent among its
+     *           siblings then brings that sibling's global transform up to date after the sibling was marked, from
+     *           the value about to be replaced, and it stays that way.
+     *       <li>There a null always answers and marks for its global transform, whichever was asked
+     *           ({@code FRigMultiParentElement::MarkElementDirty}), so a null under an element written with
+     *           {@code affectChildren = false} moves along anyway, and what hangs under the null is left with a
+     *           global transform that no longer agrees with it. Here a null keeps its place like any other child.
+     *       <li>There a control that has been told to stay is taken to have been told for good, though its offset's
+     *           global transform may have been read since and so be clean, and stale after the next move above
+     *           ({@code FRigControlElement::IsElementDirty}). Here it has been told only while everything the
+     *           telling marks is still marked.
+     *     </ul>
      */
     private void propagateDirtyFlags(
             RigTransformElement e, boolean initial, boolean affectChildren, boolean computeOpposed, boolean markDirty) {
@@ -1454,12 +1512,12 @@ public final class RigHierarchy {
         int global = local | 2;
         int typeToCompute = affectChildren ? local : global;
         int typeToDirty = typeToCompute ^ 2;
-        for (int i = 0; i < e.dependentCount; i++) {
-            RigTransformElement child = e.dependents[i];
-            if (isElementDirty(child, typeToDirty)) {
-                continue;
-            }
-            if (computeOpposed) {
+        if (computeOpposed) {
+            for (int i = 0; i < e.dependentCount; i++) {
+                RigTransformElement child = e.dependents[i];
+                if (isElementDirty(child, typeToDirty)) {
+                    continue;
+                }
                 if (child instanceof RigControlElement control) {
                     cleanOffset(control, local);
                 }
@@ -1468,7 +1526,13 @@ public final class RigHierarchy {
                     propagateDirtyFlags(child, initial, true, true, false);
                 }
             }
-            if (markDirty) {
+        }
+        if (markDirty) {
+            for (int i = 0; i < e.dependentCount; i++) {
+                RigTransformElement child = e.dependents[i];
+                if (isElementDirty(child, typeToDirty)) {
+                    continue;
+                }
                 markElementDirty(child, typeToDirty);
                 if (affectChildren) {
                     propagateDirtyFlags(child, initial, true, false, true);
@@ -1477,15 +1541,15 @@ public final class RigHierarchy {
         }
     }
 
+    /** Whether {@link #markElementDirty} has nothing left to mark: the element has been told already. */
     private boolean isElementDirty(RigTransformElement e, int type) {
         if (e instanceof RigControlElement control) {
+            int global = type | 2;
             if (control.isAnimationChannel()) {
                 // a channel's local transform is its value and is never the stale half
-                type |= 2;
+                type = global;
             }
-            if (type >= IG) {
-                return dirty[type][control.offsetSlot] && dirty[type][control.slot] && dirty[type][control.shapeSlot];
-            }
+            return dirty[type][control.slot] && dirty[global][control.offsetSlot] && dirty[global][control.shapeSlot];
         }
         return dirty[type][e.slot];
     }
@@ -2126,12 +2190,12 @@ public final class RigHierarchy {
      */
     void beforeParentChange(RigTransformElement element, boolean maintainGlobal) {
         for (int local = IL; local <= CL; local++) {
-            int keep = maintainGlobal ? local | 2 : local;
             if (element instanceof RigControlElement control) {
-                // a control's place under its parents is its offset; its value is measured from that
-                cleanOffset(control, keep);
+                // Where a control rests under its parents, its offset's local transform, survives either way. Kept
+                // in place, it is the control's value that makes up the difference, as in Unreal.
+                cleanOffset(control, local);
             }
-            clean(element, keep);
+            clean(element, maintainGlobal ? local | 2 : local);
             if (!maintainGlobal) {
                 propagateDirtyFlags(element, local == IL, true, true, true);
             }
@@ -2142,30 +2206,40 @@ public final class RigHierarchy {
     void afterParentChange(RigTransformElement element, boolean maintainGlobal) {
         for (int local = IL; local <= CL; local++) {
             int global = local | 2;
-            if (element instanceof RigControlElement control) {
-                if (maintainGlobal) {
-                    dirty[local][control.offsetSlot] = true;
-                } else {
-                    dirty[global][control.offsetSlot] = true;
-                    dirty[global][control.slot] = true;
-                    dirty[global][control.shapeSlot] = true;
-                }
-            } else if (maintainGlobal) {
-                dirty[local][element.slot] = true;
-            } else {
+            RigControlElement control = element instanceof RigControlElement c ? c : null;
+            if (control != null) {
+                dirty[global][control.offsetSlot] = true;
+                dirty[global][control.shapeSlot] = true;
+            }
+            if (!maintainGlobal) {
                 dirty[global][element.slot] = true;
+                continue;
+            }
+            dirty[local][element.slot] = true;
+            // worked out under the new parents now rather than when next asked for: a global transform is not left
+            // as the kept half under parents whose own may be stale (propagateDirtyFlags)
+            clean(element, local);
+            if (control != null && usePreferredEulerAngles && control.settings.controlType.hasRotation()) {
+                load(local, control.slot, sLocal);
+                Vector3f preferred = local == IL ? control.initialPreferredEuler : control.preferredEuler;
+                control.settings.rotationOrder().fromQuaternion(sLocal.rotation, preferred, preferred);
             }
         }
         poseVersion++;
     }
 
-    /** For the controller: gives a new element its transform, initial and current alike. */
+    /** For the controller: gives a new element, already under its parent, its transform, initial and current alike. */
     void initialise(RigTransformElement element, Trs transform, boolean global) {
         int given = global ? IG : IL;
         for (int current = 0; current <= 1; current++) {
             store(given | current, element.slot, transform);
             dirty[given | current][element.slot] = false;
             dirty[(given | current) ^ 2][element.slot] = true;
+        }
+        if (global) {
+            // as in afterParentChange: not left with its global transform the kept half
+            clean(element, IL);
+            clean(element, CL);
         }
     }
 }

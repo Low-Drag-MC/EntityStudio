@@ -750,7 +750,7 @@ class RigHierarchyTest {
     }
 
     @Test
-    void aControlReparentedInPlaceKeepsItsValue() {
+    void aControlReparentedInPlaceKeepsWhereItRestsAndChangesItsValue() {
         Chain c = new Chain();
         RigHierarchyController ctl = c.hierarchy.controller();
         Trs offset = move(0f, 1f, 0f);
@@ -761,11 +761,32 @@ class RigHierarchyTest {
         Matrix4f before = compose(ROOT, MID, offset, value);
         assertTrue(ctl.setParent(control, c.root, true));
         assertMatrix(before, c.global(control));
-        assertMatrix(compose(value), c.local(control));
-        // the offset took up the difference
+        // it rests where it rested under its parent, which is another parent now, so its value took up the difference
         assertMatrix(
-                compose(ROOT).invert().mul(compose(ROOT, MID, offset)),
+                compose(offset),
                 c.hierarchy.getControlOffsetTransform(control, RigTransformType.CURRENT_LOCAL, new Trs()));
+        assertMatrix(compose(ROOT, offset).invert().mul(before), c.local(control));
+        assertMatrix(
+                compose(ROOT, offset),
+                c.hierarchy.getControlOffsetTransform(control, RigTransformType.CURRENT_GLOBAL, new Trs()));
+    }
+
+    @Test
+    void aControlWithTwoParentsGivenAThirdInPlaceIsStillOneFact() {
+        Chain c = new Chain();
+        RigHierarchyController ctl = c.hierarchy.controller();
+        RigControlElement control =
+                ctl.addControl("ctl", c.root, settings(RigControlType.EULER_TRANSFORM), null, move(0f, 1f, 0f), null);
+        assertTrue(ctl.addParent(control, c.tip, 1f, false));
+        c.hierarchy.setLocalTransform(control, trs(0.5f, 0.25f, 0f, 20f, 0f, 1f), true);
+        Matrix4f before = matrix(c.global(control));
+        assertTrue(ctl.addParent(control, c.mid, 0.5f, true));
+        assertMatrix(before, c.global(control));
+        // the value it has now, set again from scratch, puts it in the same place: the two halves are one fact
+        Trs value = c.local(control);
+        c.hierarchy.setLocalTransform(control, move(9f, 9f, 9f), true);
+        c.hierarchy.setLocalTransform(control, value, true);
+        assertMatrix(before, c.global(control));
     }
 
     @Test
@@ -944,6 +965,439 @@ class RigHierarchyTest {
         assertFalse(RigElementKey.bone("").isValid());
     }
 
+    // ------------------------------------------------------------- what is stale does not change what a write does
+
+    @Test
+    void aSiblingThatIsAlsoAParentStillMovesAlong() {
+        for (boolean spineMovedFirst : new boolean[] {false, true}) {
+            RigHierarchy h = new RigHierarchy();
+            RigHierarchyController ctl = h.controller();
+            RigBoneElement root = ctl.addBone("root", null, null);
+            Trs spineLocal = move(0f, 2f, 0f);
+            RigBoneElement spine = ctl.addBone("spine", root, spineLocal);
+            RigNullElement nul = ctl.addNull("n", root, null, false);
+            assertTrue(h.switchToParent(nul, spine, false));
+            // held as a global transform, so the write to the root has to work out its local one, and that asks
+            // the spine, already told to move, where it is
+            h.setGlobalTransform(nul, move(3f, 3f, 3f), true);
+            if (spineMovedFirst) {
+                spineLocal = move(0f, 5f, 0f);
+                h.setLocalTransform(spine, spineLocal, false);
+            }
+            Trs newRoot = move(10f, 0f, 0f);
+            h.setLocalTransform(root, newRoot, true);
+            assertMatrix(compose(newRoot, spineLocal), h.getGlobalTransform(spine, new Trs()));
+            assertMatrix(compose(newRoot, move(3f, 3f, 3f)), h.getGlobalTransform(nul, new Trs()));
+        }
+    }
+
+    @Test
+    void whatStayedBehindOnceStillMovesAlongLater() {
+        Chain c = new Chain();
+        Trs newMid = trs(1f, 0f, 2f, 70f, 0f, 1f);
+        // the tip stays where it is while mid moves from under it ...
+        c.hierarchy.setLocalTransform(c.mid, newMid, false);
+        // ... and then, with nothing read in between, the whole chain is carried somewhere else
+        Trs newRoot = trs(-4f, 1f, 0f, 120f, -20f, 1f);
+        c.hierarchy.setLocalTransform(c.root, newRoot, true);
+        Matrix4f tipLocal = compose(ROOT, newMid).invert().mul(compose(ROOT, MID, TIP));
+        assertMatrix(compose(newRoot, newMid).mul(tipLocal), c.global(c.tip));
+        assertMatrix(tipLocal, c.local(c.tip));
+    }
+
+    @Test
+    void whatStayedBehindWhenAControlsRestingPlaceMovedStillMovesAlongLater() {
+        Chain c = new Chain();
+        RigHierarchyController ctl = c.hierarchy.controller();
+        Trs offset = move(0f, 1f, 0f);
+        Trs value = trs(0.5f, 0f, 0f, 20f, 0f, 1f);
+        RigControlElement control =
+                ctl.addControl("ctl", c.root, settings(RigControlType.EULER_TRANSFORM), null, offset, null);
+        c.hierarchy.setLocalTransform(control, value, true);
+        Trs boneLocal = move(0f, 0f, 2f);
+        RigBoneElement bone = ctl.addBone("under", control, boneLocal);
+        Trs newOffset = trs(3f, 0f, 0f, -60f, 0f, 1f);
+        c.hierarchy.setControlOffsetTransform(control, RigTransformType.CURRENT_LOCAL, newOffset, false);
+        Trs newRoot = trs(0f, 4f, 0f, 45f, 30f, 1f);
+        c.hierarchy.setLocalTransform(c.root, newRoot, true);
+        Matrix4f keptLocal = compose(ROOT, newOffset, value).invert().mul(compose(ROOT, offset, value, boneLocal));
+        assertMatrix(compose(newRoot, newOffset, value).mul(keptLocal), c.global(bone));
+    }
+
+    @Test
+    void whatWasPutInPlaceUnderAParentStillMovesAlongWithItLater() {
+        Chain c = new Chain();
+        RigHierarchyController ctl = c.hierarchy.controller();
+        Trs apart = trs(5f, 5f, 5f, 45f, 0f, 1f);
+        RigBoneElement loose = ctl.addBone("loose", null, apart);
+        // nothing reads mid after this, so where it is has yet to be worked out when things are put under it
+        Trs firstRoot = trs(0f, 1f, 0f, 90f, 0f, 1f);
+        c.hierarchy.setLocalTransform(c.root, firstRoot, true);
+        assertTrue(ctl.setParent(loose, c.mid, true));
+        Trs placed = move(-2f, 0f, 1f);
+        RigNullElement nul = ctl.addNull("n", c.mid, placed, true);
+        Trs secondRoot = trs(3f, 0f, 0f, -30f, 15f, 1f);
+        c.hierarchy.setLocalTransform(c.root, secondRoot, true);
+        Matrix4f carried = compose(secondRoot, MID).mul(compose(firstRoot, MID).invert());
+        assertMatrix(new Matrix4f(carried).mul(matrix(apart)), c.global(loose));
+        assertMatrix(new Matrix4f(carried).mul(matrix(placed)), c.global(nul));
+    }
+
+    @Test
+    void aControlLeftBehindTwiceRestsWhereItsParentIsEachTime() {
+        RigHierarchy h = new RigHierarchy();
+        RigHierarchyController ctl = h.controller();
+        Trs parentLocal = move(1f, 0f, 0f);
+        Trs offset = move(0f, 1f, 0f);
+        Trs shape = move(0f, 0f, 0.5f);
+        RigBoneElement parent = ctl.addBone("parent", null, parentLocal);
+        RigControlElement control =
+                ctl.addControl("ctl", parent, settings(RigControlType.EULER_TRANSFORM), null, offset, shape);
+        Matrix4f place = compose(parentLocal, offset);
+        Trs first = trs(2f, 0f, 0f, 40f, 0f, 1f);
+        h.setLocalTransform(parent, first, false);
+        // read, and so fresh, when the parent moves from under the control a second time
+        assertMatrix(
+                compose(first, offset),
+                h.getControlOffsetTransform(control, RigTransformType.CURRENT_GLOBAL, new Trs()));
+        assertMatrix(
+                new Matrix4f(place).mul(matrix(shape)),
+                h.getControlShapeTransform(control, RigTransformType.CURRENT_GLOBAL, new Trs()));
+        Trs second = trs(-3f, 1f, 0f, -70f, 10f, 1f);
+        h.setLocalTransform(parent, second, false);
+        assertMatrix(
+                compose(second, offset),
+                h.getControlOffsetTransform(control, RigTransformType.CURRENT_GLOBAL, new Trs()));
+        assertMatrix(place, h.getGlobalTransform(control, new Trs()));
+        assertMatrix(
+                new Matrix4f(place).mul(matrix(shape)),
+                h.getControlShapeTransform(control, RigTransformType.CURRENT_GLOBAL, new Trs()));
+        assertMatrix(compose(second, offset).invert().mul(place), h.getLocalTransform(control, new Trs()));
+    }
+
+    @Test
+    void aControlsRestingPlaceFollowsItsBoneThroughAResetThoughItWasJustRead() {
+        RigHierarchy h = new RigHierarchy();
+        RigHierarchyController ctl = h.controller();
+        Trs parentLocal = move(1f, 0f, 0f);
+        Trs offset = move(0f, 1f, 0f);
+        Trs shape = move(0f, 0f, 0.5f);
+        RigBoneElement parent = ctl.addBone("parent", null, parentLocal);
+        RigControlElement control =
+                ctl.addControl("ctl", parent, settings(RigControlType.EULER_TRANSFORM), null, offset, shape);
+        Trs moved = trs(2f, 0f, 0f, 40f, 0f, 1f);
+        Trs value = trs(0.5f, 0f, 0f, 0f, 25f, 1f);
+        h.setLocalTransform(parent, moved, true);
+        // the control's own place is stale after this, and where it rests is read and so fresh
+        h.setLocalTransform(control, value, true);
+        assertMatrix(
+                compose(moved, offset),
+                h.getControlOffsetTransform(control, RigTransformType.CURRENT_GLOBAL, new Trs()));
+        h.resetPoseToInitial(RigElementType.BONE.mask);
+        assertMatrix(
+                compose(parentLocal, offset),
+                h.getControlOffsetTransform(control, RigTransformType.CURRENT_GLOBAL, new Trs()));
+        assertMatrix(compose(parentLocal, offset, value), h.getGlobalTransform(control, new Trs()));
+        assertMatrix(
+                compose(parentLocal, offset, value, shape),
+                h.getControlShapeTransform(control, RigTransformType.CURRENT_GLOBAL, new Trs()));
+    }
+
+    @Test
+    void aControlsRestingPlaceAndShapeFollowAPoseWrittenInAndAChangeOfParent() {
+        Chain c = new Chain();
+        RigHierarchyController ctl = c.hierarchy.controller();
+        Trs offset = move(0f, 1f, 0f);
+        Trs shape = trs(0f, 0f, 0.5f, 0f, 90f, 2f);
+        Trs value = trs(0.5f, 0f, 0f, 30f, 0f, 1f);
+        RigControlElement control =
+                ctl.addControl("ctl", c.mid, settings(RigControlType.EULER_TRANSFORM), null, offset, shape);
+        c.hierarchy.setLocalTransform(control, value, true);
+        c.hierarchy.getControlOffsetTransform(control, RigTransformType.CURRENT_GLOBAL, new Trs());
+        c.hierarchy.getControlShapeTransform(control, RigTransformType.CURRENT_GLOBAL, new Trs());
+        Trs newRoot = trs(0f, 0f, 5f, 180f, 0f, 1f);
+        Trs newMid = trs(1f, 1f, 1f, 10f, 10f, 1f);
+        c.hierarchy.beginPoseWrite();
+        write(c.hierarchy, c.root, newRoot);
+        write(c.hierarchy, c.mid, newMid);
+        c.hierarchy.endPoseWrite();
+        assertMatrix(
+                compose(newRoot, newMid, offset),
+                c.hierarchy.getControlOffsetTransform(control, RigTransformType.CURRENT_GLOBAL, new Trs()));
+        assertMatrix(
+                compose(newRoot, newMid, offset, value, shape),
+                c.hierarchy.getControlShapeTransform(control, RigTransformType.CURRENT_GLOBAL, new Trs()));
+        // carried to another parent with its local transforms kept
+        assertTrue(ctl.setParent(control, c.root, false));
+        assertMatrix(
+                compose(newRoot, offset),
+                c.hierarchy.getControlOffsetTransform(control, RigTransformType.CURRENT_GLOBAL, new Trs()));
+        assertMatrix(
+                compose(newRoot, offset, value, shape),
+                c.hierarchy.getControlShapeTransform(control, RigTransformType.CURRENT_GLOBAL, new Trs()));
+    }
+
+    // --------------------------------------------------------------------------------- more about controls
+
+    @Test
+    void aControlTurnedPastAQuarterTurnOnItsMiddleAxisDoesNotFlip() {
+        for (RigControlType type : new RigControlType[] {RigControlType.ROTATOR, RigControlType.EULER_TRANSFORM}) {
+            int at = type == RigControlType.ROTATOR ? 0 : 3;
+            RigHierarchy h = new RigHierarchy();
+            RigControlElement control = h.controller().addControl("r", null, settings(type), null, null, null);
+            RigControlValue set = new RigControlValue().setIdentity(type);
+            set.values[at] = 10f;
+            set.values[at + 1] = 100f;
+            set.values[at + 2] = -20f;
+            h.setControlValue(control, set, RigControlValueType.CURRENT);
+            RigControlValue value = h.getControlValue(control, RigControlValueType.CURRENT, new RigControlValue());
+            // what was set, to the digit
+            assertEquals(10f, value.values[at]);
+            assertEquals(100f, value.values[at + 1]);
+            assertEquals(-20f, value.values[at + 2]);
+            // dragged on round: only a rotation is given, and the angles carry on from where they were
+            Vector3f angles = new Vector3f(10f, 100f, -20f);
+            Trs dragged = new Trs();
+            for (float y = 100f; y <= 290f; y += 5f) {
+                angles.y = y;
+                EulerRotationOrder.XYZ.toQuaternion(angles, dragged.rotation);
+                h.setLocalTransform(control, dragged, true);
+                value = h.getControlValue(control, RigControlValueType.CURRENT, value);
+                Vector3f read = new Vector3f(value.values[at], value.values[at + 1], value.values[at + 2]);
+                assertTrue(read.distance(angles) < 0.1f, () -> type + " at " + angles + " read " + read);
+            }
+        }
+    }
+
+    @Test
+    void aControlWhoseValueWasWorkedOutFromItsPlaceStillDoesNotFlip() {
+        RigHierarchy h = new RigHierarchy();
+        RigHierarchyController ctl = h.controller();
+        RigBoneElement parent = ctl.addBone("parent", null, null);
+        RigControlElement control = ctl.addControl("r", parent, settings(RigControlType.ROTATOR), null, null, null);
+        h.setControlValue(control, new RigControlValue().setVector(0f, 100f, 0f), RigControlValueType.CURRENT);
+        // the parent turns from under the control, so the control's value is whatever keeps it where it is
+        Trs turned = new Trs();
+        turned.rotation.rotateY((float) Math.toRadians(-10f));
+        h.setLocalTransform(parent, turned, false);
+        RigControlValue value = h.getControlValue(control, RigControlValueType.CURRENT, new RigControlValue());
+        assertEquals(0f, value.values[0], 1e-2f);
+        assertEquals(110f, value.values[1], 1e-2f);
+        assertEquals(0f, value.values[2], 1e-2f);
+    }
+
+    @Test
+    void aQuaternionControlIsLimitedByItsQuaternionWhateverItsAnglesWereLeftAt() {
+        RigHierarchy h = new RigHierarchy();
+        RigControlSettings limited = settings(RigControlType.TRANSFORM);
+        limited.limitEnabled[4].set(false, true);
+        limited.maximumValue.values[4] = 30f;
+        RigControlElement control = h.controller().addControl("t", null, limited, null, null, null);
+        RigControlValue value = new RigControlValue().setIdentity(RigControlType.TRANSFORM);
+        // the three angles stay at nothing: the rotation of this kind is the quaternion
+        value.rotation.rotationY((float) Math.toRadians(80f));
+        h.setControlValue(control, value, RigControlValueType.CURRENT);
+        Quaternionf thirty = new Quaternionf().rotationY((float) Math.toRadians(30f));
+        assertEquals(1f, Math.abs(thirty.dot(h.getLocalTransform(control, new Trs()).rotation)), EPS);
+
+        // where only something else is clamped, the rotation is left exactly as given
+        RigControlSettings slid = settings(RigControlType.TRANSFORM);
+        slid.limitEnabled[0].set(false, true);
+        slid.maximumValue.values[0] = 1f;
+        RigControlElement other = h.controller().addControl("u", null, slid, null, null, null);
+        value.values[0] = 9f;
+        value.values[4] = 5f;
+        value.rotation.rotationY((float) Math.toRadians(80f));
+        h.setControlValue(other, value, RigControlValueType.CURRENT);
+        Trs local = h.getLocalTransform(other, new Trs());
+        assertEquals(1f, local.translation.x, EPS);
+        Quaternionf eighty = new Quaternionf().rotationY((float) Math.toRadians(80f));
+        assertEquals(1f, Math.abs(eighty.dot(local.rotation)), EPS);
+    }
+
+    @Test
+    void aWoundControlIsLimitedAsTheAnglesItIsWoundTo() {
+        RigHierarchy h = new RigHierarchy();
+        RigControlSettings settings = settings(RigControlType.ROTATOR);
+        settings.limitEnabled[1].set(true, true);
+        settings.minimumValue.values[1] = 0f;
+        settings.maximumValue.values[1] = 270f;
+        RigControlElement control = h.controller().addControl("r", null, settings, null, null, null);
+        h.setControlValue(control, new RigControlValue().setVector(0f, 200f, 0f), RigControlValueType.CURRENT);
+        // placed, not valued: 210 degrees is inside the limit though a quaternion reads it as -150
+        Trs placed = new Trs();
+        placed.rotation.rotateY((float) Math.toRadians(210f));
+        h.setGlobalTransform(control, placed, true);
+        RigControlValue value = h.getControlValue(control, RigControlValueType.CURRENT, new RigControlValue());
+        assertEquals(210f, value.values[1], 1e-2f);
+        // and past the end it stops there
+        placed.rotation.identity().rotateY((float) Math.toRadians(280f));
+        h.setGlobalTransform(control, placed, true);
+        value = h.getControlValue(control, RigControlValueType.CURRENT, value);
+        assertEquals(270f, value.values[1], 1e-2f);
+    }
+
+    @Test
+    void anInitialPoseCopiedAloneLeavesTheCurrentOneAlone() {
+        Trs initialOffset = move(1f, 0f, 0f);
+        Trs initialShape = move(0f, 1f, 0f);
+        Trs currentOffset = move(0f, 0f, 5f);
+        Trs currentShape = move(0f, 0f, 7f);
+        RigHierarchy source = new RigHierarchy();
+        RigControlElement from = source.controller()
+                .addControl("ctl", null, settings(RigControlType.EULER_TRANSFORM), null, initialOffset, initialShape);
+        RigHierarchy h = new RigHierarchy();
+        RigControlElement control =
+                h.controller().addControl("ctl", null, settings(RigControlType.EULER_TRANSFORM), null, null, null);
+        h.setControlOffsetTransform(control, RigTransformType.CURRENT_LOCAL, currentOffset, true);
+        h.setControlShapeTransform(control, RigTransformType.CURRENT_LOCAL, currentShape);
+        assertNotNull(from);
+
+        h.copyPose(source, false, true, false);
+        assertMatrix(
+                compose(initialOffset),
+                h.getControlOffsetTransform(control, RigTransformType.INITIAL_LOCAL, new Trs()));
+        assertMatrix(
+                compose(initialShape), h.getControlShapeTransform(control, RigTransformType.INITIAL_LOCAL, new Trs()));
+        assertMatrix(
+                compose(currentOffset),
+                h.getControlOffsetTransform(control, RigTransformType.CURRENT_LOCAL, new Trs()));
+        assertMatrix(
+                compose(currentShape), h.getControlShapeTransform(control, RigTransformType.CURRENT_LOCAL, new Trs()));
+        assertMatrix(compose(currentOffset), h.getGlobalTransform(control, new Trs()));
+    }
+
+    /** Two bones, a null under the first that can follow the second, and a control under the first. */
+    private static RigHierarchy spaces() {
+        RigHierarchy h = new RigHierarchy();
+        RigHierarchyController ctl = h.controller();
+        RigBoneElement a = ctl.addBone("a", null, move(1f, 0f, 0f));
+        RigBoneElement b = ctl.addBone("b", null, trs(0f, 1f, 0f, 90f, 0f, 1f));
+        RigNullElement nul = ctl.addNull("n", a, move(0f, 0f, 1f), false);
+        ctl.addParent(nul, b, 0f, true);
+        ctl.addControl("ctl", a, settings(RigControlType.EULER_TRANSFORM), null, move(0f, 2f, 0f), null);
+        return h;
+    }
+
+    @Test
+    void aPoseCopiedByKeyBringsControlsAndWeightsAlong() {
+        RigHierarchy source = spaces();
+        RigHierarchy h = spaces();
+        source.switchToParent(source.findNull("n"), source.findBone("b"), false);
+        RigControlElement from = source.findControl("ctl");
+        RigControlValue set = new RigControlValue().setIdentity(RigControlType.EULER_TRANSFORM);
+        set.values[0] = 0.5f;
+        set.values[4] = 370f;
+        source.setControlValue(from, set, RigControlValueType.CURRENT);
+        Trs offset = trs(3f, 0f, 0f, 45f, 0f, 1f);
+        Trs shape = move(0f, 0f, 0.25f);
+        source.setControlOffsetTransform(from, RigTransformType.CURRENT_LOCAL, offset, true);
+        source.setControlShapeTransform(from, RigTransformType.CURRENT_LOCAL, shape);
+        source.setLocalTransform(source.findBone("b"), move(4f, 4f, 4f), true);
+
+        h.copyPose(source, true, true, true);
+        RigNullElement nul = h.findNull("n");
+        RigControlElement control = h.findControl("ctl");
+        assertSame(h.findBone("b"), h.activeParent(nul));
+        assertMatrix(
+                matrix(source.getGlobalTransform(source.findNull("n"), new Trs())),
+                h.getGlobalTransform(nul, new Trs()));
+        assertMatrix(compose(offset), h.getControlOffsetTransform(control, RigTransformType.CURRENT_LOCAL, new Trs()));
+        assertMatrix(compose(shape), h.getControlShapeTransform(control, RigTransformType.CURRENT_LOCAL, new Trs()));
+        // where it rested to begin with was not what was moved
+        assertMatrix(
+                compose(move(0f, 2f, 0f)),
+                h.getControlOffsetTransform(control, RigTransformType.INITIAL_LOCAL, new Trs()));
+        RigControlValue value = h.getControlValue(control, RigControlValueType.CURRENT, new RigControlValue());
+        assertEquals(0.5f, value.values[0], EPS);
+        assertEquals(370f, value.values[4], "the winding comes along");
+        assertMatrix(matrix(source.getGlobalTransform(from, new Trs())), h.getGlobalTransform(control, new Trs()));
+    }
+
+    @Test
+    void nothingHangsUnderAChannelAndAChannelOnlyUnderAControl() {
+        RigHierarchy h = new RigHierarchy();
+        RigHierarchyController ctl = h.controller();
+        RigControlElement host =
+                ctl.addControl("host", null, settings(RigControlType.EULER_TRANSFORM), null, null, null);
+        RigControlElement other =
+                ctl.addControl("other", null, settings(RigControlType.EULER_TRANSFORM), null, move(3f, 0f, 0f), null);
+        RigControlElement channel = ctl.addAnimationChannel("blend", host, settings(RigControlType.FLOAT));
+        RigBoneElement bone = ctl.addBone("bone", null, null);
+        h.setControlValue(channel, new RigControlValue().setFloat(0.75f), RigControlValueType.CURRENT);
+
+        assertFalse(ctl.setParent(bone, channel, false));
+        assertFalse(ctl.setParent(channel, bone, false));
+        assertFalse(ctl.setParent(channel, null, false));
+        assertSame(host, channel.firstParent());
+        assertThrows(IllegalArgumentException.class, () -> ctl.addBone("under", channel, null));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> ctl.addAnimationChannel("deeper", channel, settings(RigControlType.FLOAT)));
+        RigControlSettings stray = settings(RigControlType.FLOAT);
+        stray.animationType = RigControlAnimationType.ANIMATION_CHANNEL;
+        assertThrows(IllegalArgumentException.class, () -> ctl.addControl("stray", bone, stray, null, null, null));
+        assertNull(h.findBone("under"), "what was refused left nothing behind");
+        assertNull(h.findControl("deeper"));
+        assertNull(h.findControl("stray"));
+
+        // moved to another control, asked to stay in place or not, it is still the number it was
+        assertTrue(ctl.setParent(channel, other, true));
+        assertSame(other, channel.firstParent());
+        assertFalse(h.isDirty(channel, RigTransformType.CURRENT_LOCAL));
+        assertEquals(
+                0.75f,
+                h.getControlValue(channel, RigControlValueType.CURRENT, new RigControlValue())
+                        .getFloat(),
+                EPS);
+        // and when its control goes
+        assertTrue(ctl.removeElement(other));
+        assertFalse(h.isDirty(channel, RigTransformType.CURRENT_LOCAL));
+        assertEquals(
+                0.75f,
+                h.getControlValue(channel, RigControlValueType.CURRENT, new RigControlValue())
+                        .getFloat(),
+                EPS);
+    }
+
+    @Test
+    void removingAnElementLeavesTheStorageOfThoseAfterItIntact() {
+        RigHierarchy h = new RigHierarchy();
+        RigHierarchyController ctl = h.controller();
+        Trs boneLocal = trs(1f, 2f, 3f, 30f, 0f, 1f);
+        Trs offset = move(0f, 1f, 0f);
+        Trs shape = trs(0f, 0f, 0.5f, 0f, 45f, 2f);
+        Trs value = trs(0.5f, 0f, 0f, -20f, 0f, 1f);
+        Trs lastLocal = move(0f, 0f, 4f);
+        RigBoneElement first = ctl.addBone("first", null, move(9f, 9f, 9f));
+        RigControlElement early = ctl.addControl(
+                "early", null, settings(RigControlType.EULER_TRANSFORM), null, move(7f, 7f, 7f), move(6f, 6f, 6f));
+        RigBoneElement bone = ctl.addBone("bone", null, boneLocal);
+        RigControlElement control =
+                ctl.addControl("ctl", bone, settings(RigControlType.EULER_TRANSFORM), null, offset, shape);
+        h.setLocalTransform(control, value, true);
+        RigNullElement last = ctl.addNull("last", control, lastLocal, false);
+        // some of it read and some not, so that both kinds of flag have to come through
+        h.getGlobalTransform(control, new Trs());
+        for (RigElement removed : new RigElement[] {early, first}) {
+            assertTrue(ctl.removeElement(removed));
+            assertMatrix(compose(boneLocal), h.getGlobalTransform(bone, new Trs()));
+            assertMatrix(
+                    compose(offset), h.getControlOffsetTransform(control, RigTransformType.CURRENT_LOCAL, new Trs()));
+            assertMatrix(
+                    compose(shape), h.getControlShapeTransform(control, RigTransformType.CURRENT_LOCAL, new Trs()));
+            assertMatrix(compose(value), h.getLocalTransform(control, new Trs()));
+            assertMatrix(compose(boneLocal, offset, value), h.getGlobalTransform(control, new Trs()));
+            assertMatrix(
+                    compose(boneLocal, offset, value, shape),
+                    h.getControlShapeTransform(control, RigTransformType.CURRENT_GLOBAL, new Trs()));
+            assertMatrix(compose(boneLocal, offset, value, lastLocal), h.getGlobalTransform(last, new Trs()));
+            assertMatrix(
+                    compose(boneLocal, offset),
+                    h.getControlOffsetTransform(control, RigTransformType.INITIAL_GLOBAL, new Trs()));
+        }
+    }
+
     // ----------------------------------------------------------------------------------------------- the math
 
     @Test
@@ -990,12 +1444,121 @@ class RigHierarchyTest {
     }
 
     @Test
-    void theNearestAngleKeepsWholeTurns() {
-        Vector3f out = EulerRotationOrder.nearest(
-                new Vector3f(350f, -350f, 720f), new Vector3f(10f, -10f, 5f), new Vector3f());
-        assertEquals(370f, out.x, EPS);
-        assertEquals(-370f, out.y, EPS);
-        assertEquals(725f, out.z, EPS);
+    void anglesReadNearOthersKeepTheirWholeTurns() {
+        Quaternionf q = EulerRotationOrder.XYZ.toQuaternion(new Vector3f(10f, -10f, 5f), new Quaternionf());
+        Vector3f out = EulerRotationOrder.XYZ.fromQuaternion(q, new Vector3f(350f, -350f, 720f), new Vector3f());
+        assertEquals(370f, out.x, 1e-3f);
+        assertEquals(-370f, out.y, 1e-3f);
+        assertEquals(725f, out.z, 1e-3f);
+    }
+
+    /** Each order against its three single-axis turns multiplied out by hand, and against JOML where JOML has it. */
+    @Test
+    void everyOrderIsItsThreeTurnsMultipliedInThatOrder() {
+        // each within a quarter turn, so that whichever is the middle angle reads back as itself
+        Vector3f angles = new Vector3f(35f, -62f, 78f);
+        float x = (float) Math.toRadians(angles.x);
+        float y = (float) Math.toRadians(angles.y);
+        float z = (float) Math.toRadians(angles.z);
+        Quaternionf rx = new Quaternionf().rotationX(x);
+        Quaternionf ry = new Quaternionf().rotationY(y);
+        Quaternionf rz = new Quaternionf().rotationZ(z);
+        Quaternionf[] expected = {
+            new Quaternionf(rx).mul(ry).mul(rz),
+            new Quaternionf(rx).mul(rz).mul(ry),
+            new Quaternionf(ry).mul(rx).mul(rz),
+            new Quaternionf(ry).mul(rz).mul(rx),
+            new Quaternionf(rz).mul(rx).mul(ry),
+            new Quaternionf(rz).mul(ry).mul(rx)
+        };
+        EulerRotationOrder[] orders = {
+            EulerRotationOrder.XYZ,
+            EulerRotationOrder.XZY,
+            EulerRotationOrder.YXZ,
+            EulerRotationOrder.YZX,
+            EulerRotationOrder.ZXY,
+            EulerRotationOrder.ZYX
+        };
+        for (int i = 0; i < orders.length; i++) {
+            EulerRotationOrder order = orders[i];
+            Quaternionf q = order.toQuaternion(angles, new Quaternionf());
+            assertEquals(1f, Math.abs(q.dot(expected[i])), 1e-5f, () -> order + " composes its axes in its order");
+            Vector3f back = order.fromQuaternion(expected[i], new Vector3f());
+            assertEquals(angles.x, back.x, 1e-2f, () -> order + " x");
+            assertEquals(angles.y, back.y, 1e-2f, () -> order + " y");
+            assertEquals(angles.z, back.z, 1e-2f, () -> order + " z");
+        }
+        assertEquals(
+                1f,
+                Math.abs(new Quaternionf()
+                        .rotationYXZ(y, x, z)
+                        .dot(EulerRotationOrder.YXZ.toQuaternion(angles, new Quaternionf()))),
+                1e-5f);
+        assertEquals(
+                1f,
+                Math.abs(new Quaternionf()
+                        .rotationZYX(z, y, x)
+                        .dot(EulerRotationOrder.ZYX.toQuaternion(angles, new Quaternionf()))),
+                1e-5f);
+    }
+
+    @Test
+    void anglesReadNearOthersFollowThemPastAQuarterTurn() {
+        Vector3f[] samples = {
+            new Vector3f(20f, 100f, -30f),
+            new Vector3f(-140f, 135f, 60f),
+            new Vector3f(10f, 260f, 400f),
+            new Vector3f(725f, -100f, -15f),
+            new Vector3f(0f, 180f, 0f)
+        };
+        for (EulerRotationOrder order : EulerRotationOrder.values()) {
+            int middle = middleAxis(order);
+            for (Vector3f sample : samples) {
+                // the sample's second number is the middle angle, whichever axis that is in this order
+                Vector3f angles = new Vector3f();
+                angles.setComponent((middle + 1) % 3, sample.x);
+                angles.setComponent((middle + 2) % 3, sample.z);
+                angles.setComponent(middle, sample.y);
+                Quaternionf q = order.toQuaternion(angles, new Quaternionf());
+                Vector3f reference = new Vector3f(angles).add(2f, -1f, 1.5f);
+                Vector3f back = order.fromQuaternion(q, reference, new Vector3f());
+                assertTrue(
+                        back.distance(angles) < 2e-2f,
+                        () -> order + " " + angles + " read near " + reference + " came back as " + back);
+            }
+            // turned steadily through three quarters of a turn about the middle axis, never jumping
+            Vector3f held = new Vector3f(15f, 15f, 15f);
+            held.setComponent(middle, 60f);
+            Vector3f turning = new Vector3f(held);
+            for (float angle = 60f; angle <= 300f; angle += 1f) {
+                turning.setComponent(middle, angle);
+                Quaternionf q = order.toQuaternion(turning, new Quaternionf());
+                Vector3f next = order.fromQuaternion(q, held, new Vector3f());
+                float at = angle;
+                assertTrue(next.distance(turning) < 0.2f, () -> order + " at " + at + " read " + next);
+                held.set(next);
+            }
+        }
+    }
+
+    @Test
+    void whereTheOuterTwoAnglesTurnAboutOneLineTheLastIsKeptAsItWas() {
+        for (EulerRotationOrder order : EulerRotationOrder.values()) {
+            int middle = middleAxis(order);
+            for (float quarter : new float[] {90f, -90f}) {
+                // the outer two differ, so that giving all of the turn to one of them would show
+                Vector3f angles = new Vector3f(25f, 25f, 25f);
+                angles.setComponent((middle + 1) % 3, 40f);
+                angles.setComponent(middle, quarter);
+                Quaternionf q = order.toQuaternion(angles, new Quaternionf());
+                Vector3f back = order.fromQuaternion(q, angles, new Vector3f());
+                assertTrue(back.distance(angles) < 0.1f, () -> order + " " + angles + " came back as " + back);
+                // and from somewhere else it still is the same rotation
+                Vector3f elsewhere = order.fromQuaternion(q, new Vector3f(-70f, 10f, 200f), new Vector3f());
+                Quaternionf again = order.toQuaternion(elsewhere, new Quaternionf());
+                assertEquals(1f, Math.abs(q.dot(again)), 1e-3f, () -> order + " at " + quarter + " as " + elsewhere);
+            }
+        }
     }
 
     @Test

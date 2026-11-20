@@ -180,6 +180,11 @@ public final class RigHierarchyController {
             @Nullable RigTransformElement parent,
             @Nullable Trs transform,
             boolean global) {
+        if (!mayHangUnder(element, parent)) {
+            throw new IllegalArgumentException(
+                    element.key + " cannot be added under " + (parent == null ? "nothing" : parent.key)
+                            + ": an animation channel hangs under a control, and nothing hangs under an animation channel");
+        }
         element.createdAtInstruction = currentInstruction;
         hierarchy.register(element);
         if (parent != null) {
@@ -301,13 +306,23 @@ public final class RigHierarchyController {
     /**
      * Gives an element one parent in place of whatever it had; null for none.
      *
-     * @param maintainGlobal whether it stays where it is (its local transform changes) or keeps its local transform
-     *                       (and moves)
+     * @param maintainGlobal whether it stays where it is (its local transform changes; for a control that is its
+     *                       value, and where it rests under its parent is kept) or keeps its local transform (and
+     *                       moves)
+     * @return false when nothing would change, when the parent hangs under the child, and when an animation channel
+     *     is involved in a way it cannot be ({@link #addParent})
      */
     public boolean setParent(RigTransformElement child, @Nullable RigTransformElement parent, boolean maintainGlobal) {
         checkEnabled();
         if (parent != null && (parent == child || hierarchy.isParentedTo(parent, child))) {
             return false;
+        }
+        if (!mayHangUnder(child, parent)) {
+            return false;
+        }
+        if (child instanceof RigControlElement control && control.isAnimationChannel()) {
+            // a number, not a place: nothing to maintain
+            maintainGlobal = false;
         }
         if (parent != null && child.parentCount() == 1 && child.parent(0) == parent) {
             return false;
@@ -331,8 +346,9 @@ public final class RigHierarchyController {
      * Adds a parent. A bone, a reference or a socket has one parent, so for those this replaces it; a null or a
      * control gains another, counted by {@code weight} (nothing: a space it could switch to, which does not move it).
      *
-     * @return false when it already has that parent, when the parent hangs under the child, and when the parent is an
-     *     animation channel, which is a number and no place to hang anything
+     * @return false when it already has that parent, when the parent hangs under the child, when the parent is an
+     *     animation channel (a number, and no place to hang anything), and when the child is one and the parent is
+     *     not a control
      */
     public boolean addParent(
             RigTransformElement child, RigTransformElement parent, float weight, boolean maintainGlobal) {
@@ -340,7 +356,7 @@ public final class RigHierarchyController {
         if (parent == child || hierarchy.isParentedTo(parent, child)) {
             return false;
         }
-        if (parent instanceof RigControlElement control && control.isAnimationChannel()) {
+        if (!mayHangUnder(child, parent)) {
             return false;
         }
         for (int i = 0, n = child.parentCount(); i < n; i++) {
@@ -351,9 +367,6 @@ public final class RigHierarchyController {
         boolean channel = child instanceof RigControlElement control && control.isAnimationChannel();
         if (channel) {
             // a channel sits under one control and nowhere else, and is not a place: nothing to maintain
-            if (!(parent instanceof RigControlElement)) {
-                return false;
-            }
             maintainGlobal = false;
             weight = 1f;
         }
@@ -386,10 +399,27 @@ public final class RigHierarchyController {
         if (!has) {
             return false;
         }
+        if (child instanceof RigControlElement control && control.isAnimationChannel()) {
+            maintainGlobal = false;
+        }
         hierarchy.beforeParentChange(child, maintainGlobal);
         detach(child, parent);
         hierarchy.afterParentChange(child, maintainGlobal);
         changedParents(child);
+        return true;
+    }
+
+    /**
+     * The one rule about what may hang under what: nothing hangs under an animation channel, which is a number and no
+     * place, and a channel hangs under a control and under nothing else.
+     */
+    private static boolean mayHangUnder(RigTransformElement child, @Nullable RigTransformElement parent) {
+        if (parent instanceof RigControlElement control && control.isAnimationChannel()) {
+            return false;
+        }
+        if (child instanceof RigControlElement control && control.isAnimationChannel()) {
+            return parent instanceof RigControlElement;
+        }
         return true;
     }
 
