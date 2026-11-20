@@ -25,13 +25,16 @@ import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceRowTypes;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceScenePanel;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceTracks;
 import com.lowdragmc.entitystudio.gui.editor.simulation.GamePicture;
+import com.lowdragmc.entitystudio.runtime.light.LightComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
+import com.lowdragmc.entitystudio.runtime.sequence.SequenceCamera;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceCodec;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceDemo;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePreviews;
+import com.lowdragmc.entitystudio.runtime.sequence.SequenceTarget;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
 import com.lowdragmc.entitystudio.runtime.sequence.track.FxTrack;
@@ -100,6 +103,7 @@ public class SequenceEditorScenario implements UIScenario {
     private static final String STAGE = "es.sequence_editor_stage";
     private static final String STOOD_AT = "es.sequence_editor_stood_at";
     private static final String DRAGGED_TO = "es.sequence_editor_dragged_to";
+    private static final String TICKS_BEFORE = "es.sequence_editor_ticks_before";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -1360,6 +1364,53 @@ public class SequenceEditorScenario implements UIScenario {
                                 view(ctx).state().document.slot(SequenceDemo.LIGHT));
                         return transform != null && keyAt(transform.children.get(2), 1.0f) == null;
                     });
+            // The light's own settings are the slot's, not a track's: a point light until it is made a spot, and what
+            // is drawn of its reach is the light as the preview plays it
+            g.timeoutMs(20_000)
+                    .waitUntil(
+                            "⭐ the picked light's reach is drawn: a point light's sphere",
+                            ctx -> scene(ctx).drawnReachForTests().startsWith("POINT "))
+                    // the undo above emptied Details: every row was made again
+                    .step("pick the light again", ctx -> view(ctx)
+                            .timeline()
+                            .selectSlot(view(ctx).state().document.slot(SequenceDemo.LIGHT)))
+                    .waitUntil(
+                            "and its own settings are in Details",
+                            ctx -> shownAt(ctx, "#es_sequence_slot_light") != null)
+                    // its cone, which no track of the demo keys: the range one does, and plays over what is set here
+                    .step("make it a spot light with a cone of forty degrees", ctx -> view(ctx)
+                            .edit("es.sequence.edit.slot", () -> {
+                                SequenceDocument document = view(ctx).state().document;
+                                SequenceDocument.Slot light = document.slot(SequenceDemo.LIGHT);
+                                LightComponent made = SequenceCamera.lightOf(light.settings);
+                                made.type = LightComponent.Type.SPOT;
+                                made.outerAngle = 40f;
+                                light.settings = made.serialize();
+                                document.touch();
+                            }))
+                    .waitUntil("⭐ the light the preview plays is that spot", ctx -> {
+                        SequencePlayer shown = shown(ctx);
+                        SequenceTarget target = shown == null ? null : shown.target(SequenceDemo.LIGHT);
+                        LightComponent played = target == null || target.local() == null
+                                ? null
+                                : target.local().root().getComponentInChildren(LightComponent.class);
+                        return played != null && played.type == LightComponent.Type.SPOT && played.outerAngle == 40f;
+                    })
+                    .waitUntil(
+                            "⭐ and its cone is what is drawn of it",
+                            ctx -> scene(ctx).drawnReachForTests().startsWith("SPOT "))
+                    .settleMs(400)
+                    .screenshot("sequence_editor_08_light_cone")
+                    .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                    .waitUntil(
+                            "an undo makes it the point light it was",
+                            ctx -> view(ctx)
+                                            .state()
+                                            .document
+                                            .slot(SequenceDemo.LIGHT)
+                                            .settings
+                                            .isEmpty()
+                                    && scene(ctx).drawnReachForTests().startsWith("POINT "));
             EsUiTest.clickPoint(
                     g, "the Move tool again", ctx -> shownAt(ctx, "#" + SequenceScenePanel.ID + "_tool_translate"));
             g.step("back to the side of the stage, the light still the slot picked", ctx -> {
@@ -1392,6 +1443,66 @@ public class SequenceEditorScenario implements UIScenario {
                     .waitUntil(
                             "⭐ the playhead is at that key",
                             ctx -> Math.abs(view(ctx).state().playhead() - SequenceDemo.KILL_TIME) < 1e-3f);
+            // A key is moved by its mark without going to it first: pressed, the playhead is on it, and dragged on, the
+            // key goes where the pointer does in the plane that faces the view. Up the picture is up in the level,
+            // seen from the side as here.
+            float[] mark = new float[2];
+            g.step("press the mark of the attacker's first key", ctx -> {
+                float[] first =
+                        scene(ctx).markForTests(view(ctx).state().document.slot(SequenceDemo.ATTACKER), 0f);
+                if (first == null) {
+                    throw new IllegalStateException("the first key is not in the picture");
+                }
+                System.arraycopy(first, 0, mark, 0, 2);
+                ctx.put(KEYS_WAS, positionKeys(ctx).size());
+                ctx.input().moveTo(mark[0], mark[1]);
+                ctx.input().mouseDown(mark[0], mark[1], Keys.MOUSE_LEFT);
+            });
+            g.step("nudge", ctx -> ctx.input().dragTo(mark[0], mark[1] - 1, Keys.MOUSE_LEFT));
+            g.step("forty pixels up the picture", ctx -> ctx.input().dragTo(mark[0], mark[1] - 40, Keys.MOUSE_LEFT));
+            g.step("let go", ctx -> ctx.input().mouseUp(mark[0], mark[1] - 40, Keys.MOUSE_LEFT));
+            g.timeoutMs(10_000)
+                    .waitUntil("⭐ the playhead went to that key, and the key is higher: moved, not added to", ctx -> {
+                        SequenceDocument.Point key = positionKeyAt(ctx, 0f);
+                        if (key != null) {
+                            ctx.log("the first key is at " + key.number("x") + ", " + key.number("y") + ", "
+                                    + key.number("z"));
+                        }
+                        return key != null
+                                && Math.abs(view(ctx).state().playhead()) < 1e-3f
+                                && positionKeys(ctx).size() == ctx.<Integer>get(KEYS_WAS)
+                                && key.number("y") > 0.1f;
+                    })
+                    .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                    .waitUntil("⭐ one step of History takes the whole drag back", ctx -> {
+                        SequenceDocument.Point key = positionKeyAt(ctx, 0f);
+                        return key != null && key.number("x") == 0f && key.number("y") == 0f && key.number("z") == 0f;
+                    });
+            g.step("press it again", ctx -> {
+                float[] first =
+                        scene(ctx).markForTests(view(ctx).state().document.slot(SequenceDemo.ATTACKER), 0f);
+                if (first == null) {
+                    throw new IllegalStateException("the first key is not in the picture");
+                }
+                System.arraycopy(first, 0, mark, 0, 2);
+                ctx.input().moveTo(mark[0], mark[1]);
+                ctx.input().mouseDown(mark[0], mark[1], Keys.MOUSE_LEFT);
+            });
+            g.step("nudge", ctx -> ctx.input().dragTo(mark[0], mark[1] - 1, Keys.MOUSE_LEFT));
+            g.step("thirty pixels up", ctx -> ctx.input().dragTo(mark[0], mark[1] - 30, Keys.MOUSE_LEFT));
+            g.timeoutMs(10_000).waitUntil("moved while it is dragged", ctx -> {
+                SequenceDocument.Point key = positionKeyAt(ctx, 0f);
+                return key != null && key.number("y") > 0.1f;
+            });
+            g.step("the right button", ctx -> {
+                ctx.input().mouseDown(mark[0], mark[1] - 30, Keys.MOUSE_RIGHT);
+                ctx.input().mouseUp(mark[0], mark[1] - 30, Keys.MOUSE_RIGHT);
+            });
+            g.step("let go", ctx -> ctx.input().mouseUp(mark[0], mark[1] - 30, Keys.MOUSE_LEFT));
+            g.timeoutMs(10_000).waitUntil("⭐ the drag is given up: the key is where it was", ctx -> {
+                SequenceDocument.Point key = positionKeyAt(ctx, 0f);
+                return key != null && key.number("y") == 0f && positionKeys(ctx).size() == ctx.<Integer>get(KEYS_WAS);
+            });
             g.step("switch the preview off", ctx -> view(ctx).preview().setOn(false));
             g.timeoutMs(20_000)
                     .waitUntil(
@@ -1435,6 +1546,86 @@ public class SequenceEditorScenario implements UIScenario {
                                     && ctx.mc().options.getCameraType() == CameraType.THIRD_PERSON_BACK);
         });
 
+        // At the blow the attacker stands 1.1 blocks on from where the sequence is laid out, so a camera that follows
+        // its place is that much further on than its own key says. The expected place is worked out from the demo's
+        // numbers, not asked of the code that follows.
+        s.group("an object that follows another is played and measured from where the other stands", g -> {
+            g.step("preview at the blow", ctx -> {
+                view(ctx).state().setPlayhead(SequenceDemo.KILL_TIME);
+                view(ctx).preview().setOn(true);
+            });
+            g.timeoutMs(20_000)
+                    .waitUntil("the camera is where its own key has it", ctx -> cameraIsAt(ctx, 1.6f, 1.5f, 1.4f));
+            g.step("have the camera follow the attacker's place for the whole of it", ctx -> view(ctx)
+                    .edit("es.sequence.edit.add_track", () -> {
+                        SequenceDocument document = view(ctx).state().document;
+                        SequenceDocument.Row attach = SequenceRowTypes.create(SequenceRowTypes.ATTACH);
+                        SequenceDocument.Point section = new SequenceDocument.Point(0f);
+                        section.duration = document.duration();
+                        section.values.put(
+                                "target",
+                                document.slot(SequenceDemo.ATTACKER).id.toString());
+                        section.values.put("object", "");
+                        section.values.put("followRotation", false);
+                        attach.add(section);
+                        document.addRow(document.slot(SequenceDemo.CAMERA), attach);
+                    }));
+            g.timeoutMs(20_000)
+                    .waitUntil(
+                            "⭐ the camera the preview plays is its key on from where the attacker stands",
+                            ctx -> cameraIsAt(ctx, 1.6f, 1.5f, 1.4f + 1.1f));
+            g.timeoutMs(20_000)
+                    .waitUntil("⭐ and the editor measures the camera's keys from the attacker too", ctx -> {
+                        SequencePlayer shown = shown(ctx);
+                        var frame = view(ctx)
+                                .preview()
+                                .frameOf(view(ctx).state().document.slot(SequenceDemo.CAMERA));
+                        return shown != null
+                                && frame != null
+                                && frame.position().distanceTo(shown.origin().toLevel(0f, 0f, 1.1f)) < 0.02
+                                && Math.abs(Mth.wrapDegrees(
+                                                frame.yaw() - shown.origin().yaw()))
+                                        < 0.01f;
+                    })
+                    .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo());
+            g.timeoutMs(20_000)
+                    .waitUntil("an undo has it where its own key says again", ctx -> cameraIsAt(ctx, 1.6f, 1.5f, 1.4f))
+                    .step("switch the preview off", ctx -> view(ctx).preview().setOn(false));
+            g.timeoutMs(20_000).waitUntil("nothing is shown", ctx -> shown(ctx) == null && !SequenceEye.isHeld());
+        });
+
+        // A tab dragged to another pane, or out to a window of its own, is taken out of its place and put in again in
+        // the same breath. That is no closing, and its preview stays as it is.
+        s.group("a tab moved to another place keeps its preview", g -> {
+            g.step("preview again, inside the shot", ctx -> {
+                view(ctx).state().setPlayhead(1.0f);
+                view(ctx).preview().setOn(true);
+            });
+            g.timeoutMs(20_000).waitUntil("held there, through the sequence's camera", ctx -> {
+                SequencePlayer shown = shown(ctx);
+                return shown != null && Math.abs(shown.time() - 1.0f) < 1e-3f && SequenceEye.isHeld();
+            });
+            g.step("take the tab out of its place and put it in again, as dropping it on a pane does", ctx -> {
+                SequenceEditorView tab = view(ctx);
+                ctx.put(SHOWN_FIRST, shown(ctx).id());
+                tab.getWindow().getViewContainer().addView(tab);
+                EsUiTest.bringToFront(tab);
+                ctx.put(TICKS_BEFORE, ctx.mc().player.tickCount);
+            });
+            g.timeoutMs(20_000)
+                    .waitUntil(
+                            "for longer than an editor put away is given",
+                            ctx -> ctx.mc().player.tickCount >= ctx.<Integer>get(TICKS_BEFORE) + 15)
+                    .check(
+                            "⭐ the preview is on as it was: the same playback, held at the same moment",
+                            ctx -> view(ctx).preview().isOn()
+                                    && shown(ctx) != null
+                                    && shown(ctx).id() == ctx.<Integer>get(SHOWN_FIRST)
+                                    && SequenceEye.isHeld());
+            g.step("switch the preview off", ctx -> view(ctx).preview().setOn(false));
+            g.timeoutMs(20_000).waitUntil("nothing is shown", ctx -> shown(ctx) == null && !SequenceEye.isHeld());
+        });
+
         // A minimised editor is neither closed nor drawn, so its tabs are not told and not ticked. Left to its tab, a
         // preview would keep holding the shot, with the player back in the game and unable to walk or look.
         s.group("an editor put away with its preview on gives the game back to its player", g -> {
@@ -1475,6 +1666,18 @@ public class SequenceEditorScenario implements UIScenario {
     /** The Scene gizmo's tool, which the editor's bare keys change. */
     private static TransformGizmo.Mode sceneGizmo(TestContext ctx) {
         return EsUiTest.editor(ctx).sceneView.sceneEditor.getTransformGizmo().getMode();
+    }
+
+    /** Whether the camera the preview plays stands at {@code x, y, z} of the sequence, from where it is laid out. */
+    private static boolean cameraIsAt(TestContext ctx, float x, float y, float z) {
+        SequencePlayer shown = shown(ctx);
+        SequenceTarget camera = shown == null ? null : shown.target(SequenceDemo.CAMERA);
+        if (camera == null || camera.local() == null) {
+            return false;
+        }
+        double off = camera.local().placedPosition().distanceTo(shown.origin().toLevel(x, y, z));
+        ctx.log("the camera is " + off + " from " + x + ", " + y + ", " + z);
+        return off < 0.02;
     }
 
     private static SequenceEditorView view(TestContext ctx) {

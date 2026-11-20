@@ -30,6 +30,8 @@ public abstract class SequenceRowType {
         SLOT,
         /** One of the sequence's objects that can be looked through, by id. */
         CAMERA_SLOT,
+        /** One of the sequence's other objects that the row's own can follow, by id. */
+        FOLLOWED_SLOT,
         /** One of {@link Field#choices}. */
         CHOICE,
         FX,
@@ -103,6 +105,14 @@ public abstract class SequenceRowType {
         /** Offers cameras first, and never a light. */
         public static Field camera(String key) {
             return of(key, FieldKind.CAMERA_SLOT, "", 0f, 0f, List.of());
+        }
+
+        /**
+         * Offers neither the row's own object nor, to one the server moves, what each client makes for itself (a
+         * camera, a light): the server has nothing there to follow.
+         */
+        public static Field followed(String key) {
+            return of(key, FieldKind.FOLLOWED_SLOT, "", 0f, 0f, List.of());
         }
 
         public static Field choice(String key, String initial, List<String> choices) {

@@ -13,11 +13,14 @@ import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.script.EventParams;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.entitystudio.runtime.sequence.track.AttachTrack;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import net.minecraft.nbt.CompoundTag;
@@ -480,22 +483,26 @@ public final class SequencePlayer {
                 runtimes.add(hold);
             }
         }
-        for (SequenceBinding binding : sequence.bindings()) {
-            TrackContext context = new TrackContext(this, binding);
-            for (SequenceTrack track : binding.tracks()) {
-                if (!track.type().isLate()) {
-                    start(track, context);
-                }
+        List<SequenceBinding> ordered = followedFirst();
+        Set<UUID> turnedLate = turnedLate(ordered);
+        for (SequenceBinding binding : ordered) {
+            if (!turnedLate.contains(binding.id())) {
+                start(binding, false);
             }
         }
         // late tracks after every binding's others: a look-at reads where another binding has just been put,
         // whichever of the two the sequence lists first
         for (SequenceBinding binding : sequence.bindings()) {
-            TrackContext context = new TrackContext(this, binding);
-            for (SequenceTrack track : binding.tracks()) {
-                if (track.type().isLate()) {
-                    start(track, context);
-                }
+            if (!turnedLate.contains(binding.id())) {
+                start(binding, true);
+            }
+        }
+        // and after those, what turns with a binding a look-at turns: that one faces where its look-at has left it,
+        // not where its keys had it a moment before
+        for (SequenceBinding binding : ordered) {
+            if (turnedLate.contains(binding.id())) {
+                start(binding, false);
+                start(binding, true);
             }
         }
         TrackContext own = new TrackContext(this, null);
@@ -509,6 +516,79 @@ public final class SequencePlayer {
         }
         // from the top it is played, so what is keyed at 0 happens; from anywhere else it is arrived at
         evaluate(startAt, startAt <= 0f && !paused);
+    }
+
+    /**
+     * The bindings, each after whatever its attach track has it follow: a follower's transform is measured from where
+     * the followed has just been put, this same tick. Two that follow each other at the same moment follow nothing
+     * ({@link AttachTrack#followedAt}), so which of them comes first is no matter.
+     */
+    private List<SequenceBinding> followedFirst() {
+        List<SequenceBinding> ordered = new ArrayList<>();
+        Set<UUID> met = new HashSet<>();
+        for (SequenceBinding binding : sequence.bindings()) {
+            followedFirst(binding, met, ordered);
+        }
+        return ordered;
+    }
+
+    /**
+     * Of {@code ordered}, the bindings that turn with one a late track turns, and whatever follows those in turn.
+     *
+     * @param ordered {@link #followedFirst}: what is followed is met before what follows it
+     */
+    private Set<UUID> turnedLate(List<SequenceBinding> ordered) {
+        Set<UUID> late = new HashSet<>();
+        for (SequenceBinding binding : ordered) {
+            AttachTrack attach = AttachTrack.of(binding);
+            if (attach == null) {
+                continue;
+            }
+            for (AttachTrack.Section section : attach.sections()) {
+                SequenceBinding followed = sequence.binding(section.target());
+                if (followed != null
+                        && !followed.id().equals(binding.id())
+                        && (late.contains(followed.id()) || section.followRotation() && hasLate(followed))) {
+                    late.add(binding.id());
+                }
+            }
+        }
+        return late;
+    }
+
+    private static boolean hasLate(SequenceBinding binding) {
+        for (SequenceTrack track : binding.tracks()) {
+            if (track.type().isLate()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Starts {@code binding}'s late tracks, or its others. */
+    private void start(SequenceBinding binding, boolean late) {
+        TrackContext context = new TrackContext(this, binding);
+        for (SequenceTrack track : binding.tracks()) {
+            if (track.type().isLate() == late) {
+                start(track, context);
+            }
+        }
+    }
+
+    private void followedFirst(SequenceBinding binding, Set<UUID> met, List<SequenceBinding> ordered) {
+        if (!met.add(binding.id())) {
+            return;
+        }
+        AttachTrack attach = AttachTrack.of(binding);
+        if (attach != null) {
+            for (AttachTrack.Section section : attach.sections()) {
+                SequenceBinding followed = sequence.binding(section.target());
+                if (followed != null) {
+                    followedFirst(followed, met, ordered);
+                }
+            }
+        }
+        ordered.add(binding);
     }
 
     private void start(SequenceTrack track, TrackContext context) {
@@ -530,8 +610,9 @@ public final class SequencePlayer {
             }
             Quaternionf rotation = new Quaternionf(origin.rotation());
             if (binding.kind().isBuiltIn()) {
-                ESObject tree =
-                        binding.kind() == SequenceBinding.Kind.LIGHT ? SequenceCamera.light() : SequenceCamera.tree();
+                ESObject tree = binding.kind() == SequenceBinding.Kind.LIGHT
+                        ? SequenceCamera.light(binding.settings())
+                        : SequenceCamera.tree();
                 PrefabInstance made = LocalPrefabs.spawn(level, tree, origin.position(), rotation, null);
                 localSpawns.add(made);
                 targets.put(binding.id(), SequenceTarget.ofLocal(made));

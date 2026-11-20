@@ -26,6 +26,7 @@ import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrackType;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.AttachTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.EventTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.FxTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.SoundTrack;
@@ -996,6 +997,184 @@ public final class SequenceGameTest {
             assertEq(helper, "at that moment of it", 1f, again.position(), 1e-3f);
             playing.stop();
             assertTrue(helper, "⭐ and let go of when the sequence is stopped", playing(blueprint) == null);
+            helper.succeed();
+        });
+    }
+
+    /**
+     * A body that follows another is where its own keys put it from the other, as the other stands this very tick,
+     * though the follower is listed first. Following the place only, it keeps the sequence's own axes; with no keys it
+     * sits on what it follows; past the section the same keys are measured from the origin again.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBodyThatFollowsAnotherIsKeyedFromWhereTheOtherStands(GameTestHelper helper) {
+        // all at the structure's corner: see aLookAtKeepsABodyTurned… for the neighbour's cleanup box
+        Pig beside = pig(helper, new BlockPos(0, 2, 0));
+        Pig placeOnly = pig(helper, new BlockPos(0, 2, 0));
+        Pig riding = pig(helper, new BlockPos(0, 2, 0));
+        Pig leader = pig(helper, new BlockPos(0, 2, 0));
+        Vec3 from = leader.position();
+        Sequence sequence = Sequence.builder()
+                .duration(2f)
+                // a block to the leader's left for the first second; listed before the leader it follows
+                .role("beside", tracks -> tracks.transform(keys -> keys.at(0f, 1f, 0f, 0f))
+                        .attach(AttachTrack.Section.of(0f, 1f, "leader")))
+                .role("placeOnly", tracks -> tracks.transform(keys -> keys.at(0f, 1f, 0f, 0f))
+                        .attach(AttachTrack.Section.of(0f, 1f, "leader").placeOnly()))
+                .role("riding", tracks -> tracks.attach(AttachTrack.Section.of(0f, 1f, "leader")))
+                // two blocks along the origin's facing in a second, turned a quarter
+                .role(
+                        "leader",
+                        tracks -> tracks.transform(keys ->
+                                keys.at(0f, 0f, 0f, 1f).at(1f, 0f, 0f, 3f).facing(0f, 90f, 0f)))
+                .build();
+        SequencePlayer playing = Sequences.play(helper.getLevel(), sequence)
+                .bind("beside", beside)
+                .bind("placeOnly", placeOnly)
+                .bind("riding", riding)
+                .bind("leader", leader)
+                .origin(from, 0f)
+                .start();
+        helper.runAfterDelay(6, () -> {
+            float time = playing.time();
+            Vec3 led = from.add(0, 0, 1 + 2 * time);
+            assertTrue(helper, "inside the section", time > 0.2f && time < 0.9f);
+            assertTrue(
+                    helper,
+                    "the leader where its own keys have it: " + leader.position(),
+                    leader.position().distanceTo(led) < NEAR);
+            // turned a quarter (yaw 90 looks down -X), the leader's left is the level's +Z
+            assertTrue(
+                    helper,
+                    "⭐ a block to the leader's left, as it is turned and where it is this tick: "
+                            + beside.position().subtract(led),
+                    beside.position().distanceTo(led.add(0, 0, 1)) < NEAR);
+            assertEq(helper, "⭐ and turned with it", 90f, Mth.wrapDegrees(beside.getYRot()), 0.01f);
+            assertTrue(
+                    helper,
+                    "⭐ following the place only, a block along the sequence's own axis: "
+                            + placeOnly.position().subtract(led),
+                    placeOnly.position().distanceTo(led.add(1, 0, 0)) < NEAR);
+            assertTrue(
+                    helper,
+                    "⭐ with no keys of its own, on what it follows: "
+                            + riding.position().subtract(led),
+                    riding.position().distanceTo(led) < NEAR);
+        });
+        helper.runAfterDelay(26, () -> {
+            assertTrue(helper, "past the section, still playing", playing.time() > 1.1f && !playing.isFinished());
+            assertTrue(
+                    helper,
+                    "⭐ its keys are measured from the origin again: "
+                            + beside.position().subtract(from),
+                    beside.position().distanceTo(from.add(1, 0, 0)) < NEAR);
+            playing.stop();
+            helper.succeed();
+        });
+    }
+
+    /**
+     * A section that can have its body follow nothing puts it nowhere it was not asked to be. Named to follow a role
+     * nobody is cast in, the body is left where it stands: its keys are an offset from that role, and measured from
+     * the origin they would be a place. Named to follow the sequence's camera, which no server has, or one of two
+     * that name each other, its keys are measured from the origin as with no section at all.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aSectionThatCanFollowNothingPutsItsBodyNowhereNew(GameTestHelper helper) {
+        Pig waiting = pig(helper, new BlockPos(0, 2, 0));
+        Pig ofTheCamera = pig(helper, new BlockPos(0, 2, 0));
+        Pig one = pig(helper, new BlockPos(0, 2, 0));
+        Pig other = pig(helper, new BlockPos(0, 2, 0));
+        Vec3 from = waiting.position();
+        Sequence sequence = Sequence.builder()
+                .duration(2f)
+                .role("waiting", tracks -> tracks.transform(keys -> keys.at(0f, 0f, 0f, 3f))
+                        .attach(AttachTrack.Section.of(0f, 2f, "nobody")))
+                .role("nobody", tracks -> {})
+                .role("ofTheCamera", tracks -> tracks.transform(keys -> keys.at(0f, 2f, 0f, 0f))
+                        .attach(AttachTrack.Section.of(0f, 2f, "lens")))
+                .camera("lens", tracks -> tracks.transform(keys -> keys.at(0f, 0f, 5f, 5f)))
+                .role("one", tracks -> tracks.transform(keys -> keys.at(0f, 0f, 0f, 1f))
+                        .attach(AttachTrack.Section.of(0f, 2f, "other")))
+                .role("other", tracks -> tracks.transform(keys -> keys.at(0f, -1f, 0f, 0f))
+                        .attach(AttachTrack.Section.of(0f, 2f, "one")))
+                .build();
+        SequencePlayer playing = Sequences.play(helper.getLevel(), sequence)
+                .bind("waiting", waiting)
+                .bind("ofTheCamera", ofTheCamera)
+                .bind("one", one)
+                .bind("other", other)
+                .origin(from, 0f)
+                .start();
+        helper.runAfterDelay(10, () -> {
+            assertTrue(helper, "still playing", playing.time() > 0.3f && !playing.isFinished());
+            assertTrue(
+                    helper,
+                    "⭐ what it follows never came, and it was not put three blocks from the origin instead: "
+                            + waiting.position().subtract(from),
+                    waiting.position().distanceTo(from) < NEAR);
+            assertTrue(
+                    helper,
+                    "⭐ a server's body cannot follow a camera each client makes: keyed from the origin, as without: "
+                            + ofTheCamera.position().subtract(from),
+                    ofTheCamera.position().distanceTo(from.add(2, 0, 0)) < NEAR);
+            assertTrue(
+                    helper,
+                    "⭐ two that follow each other follow nothing, and neither runs off: "
+                            + one.position().subtract(from) + ", "
+                            + other.position().subtract(from),
+                    one.position().distanceTo(from.add(0, 0, 1)) < NEAR
+                            && other.position().distanceTo(from.add(-1, 0, 0)) < NEAR);
+            playing.stop();
+            helper.succeed();
+        });
+    }
+
+    /**
+     * What turns with a body is measured from that body as its look-at has left it facing, the same tick: not from the
+     * facing its keys gave it a moment before the look-at turned it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void whatTurnsWithABodyFacesAsItsLookAtLeavesIt(GameTestHelper helper) {
+        Pig carried = pig(helper, new BlockPos(0, 2, 0));
+        Pig turned = pig(helper, new BlockPos(0, 2, 0));
+        Pig watched = pig(helper, new BlockPos(0, 2, 0));
+        Vec3 from = turned.position();
+        Sequence sequence = Sequence.builder()
+                .duration(2f)
+                // two blocks in front of what it follows, and listed before it
+                .role("carried", tracks -> tracks.transform(keys -> keys.at(0f, 0f, 0f, 2f))
+                        .attach(AttachTrack.Section.of(0f, 2f, "turned")))
+                // keyed to face straight on, and kept looking at what walks along four blocks to its left; both keep
+                // moving, so each tick has something to write
+                .role("turned", tracks -> tracks.lookAt("watched")
+                        .transform(keys ->
+                                keys.at(0f, 0f, 0f, 0f).at(2f, 0f, 0f, 1f).facing(0f, 0f, 0f)))
+                .role(
+                        "watched",
+                        tracks ->
+                                tracks.transform(keys -> keys.at(0f, 4f, 0f, 0f).at(2f, 4f, 0f, 1f)))
+                .build();
+        SequencePlayer playing = Sequences.play(helper.getLevel(), sequence)
+                .bind("carried", carried)
+                .bind("turned", turned)
+                .bind("watched", watched)
+                .origin(from, 0f)
+                .start();
+        helper.runAfterDelay(6, () -> {
+            assertTrue(helper, "playing", playing.time() > 0.2f && !playing.isFinished());
+            // straight to its left: yaw -90 looks down +X
+            assertEq(helper, "the look-at has it facing its left", -90f, Mth.wrapDegrees(turned.getYRot()), 0.05f);
+            assertTrue(
+                    helper,
+                    "⭐ two blocks along where the look-at has it facing, not along where its keys had it: "
+                            + carried.position().subtract(turned.position()),
+                    carried.position().distanceTo(turned.position().add(2, 0, 0)) < 0.01);
+            assertEq(helper, "⭐ and turned as it is", -90f, Mth.wrapDegrees(carried.getYRot()), 0.05f);
+            playing.stop();
             helper.succeed();
         });
     }

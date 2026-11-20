@@ -42,6 +42,9 @@ public final class SequenceCodec {
             if (binding.keep()) {
                 each.putBoolean("keep", true);
             }
+            if (!binding.settings().isEmpty()) {
+                each.put("settings", binding.settings().copy());
+            }
             each.put("tracks", writeTracks(binding.tracks()));
             bindings.add(each);
         }
@@ -65,6 +68,7 @@ public final class SequenceCodec {
                     each.getString("prefab"),
                     each.getBoolean("clientOnly"),
                     each.getBoolean("keep"),
+                    each.getCompound("settings"),
                     readTracks(each.getList("tracks", Tag.TAG_COMPOUND))));
         }
         return new Sequence(

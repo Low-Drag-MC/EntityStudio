@@ -89,9 +89,10 @@ public class SequenceEditorView extends View implements TimelineHost {
                 .splitNew(YogaEdge.LEFT);
         SplittableWindow centreColumn = columns.getFirst().setImmortal(true);
         SplittableWindow detailsWindow = columns.getSecond().setImmortal(true);
-        // picture over timeline as in the montage editor; half each, since a sequence has many rows
+        // picture over timeline as in the montage editor; the timeline the larger, since a sequence has many rows and
+        // a row opened onto its curves takes four of them
         var centreRows = centreColumn
-                .splitStyle(style -> style.percentage(50).minPercentage(15).maxPercentage(85))
+                .splitStyle(style -> style.percentage(42).minPercentage(15).maxPercentage(85))
                 .splitNew(YogaEdge.TOP);
         SplittableWindow sceneWindow = centreRows.getFirst().setImmortal(true);
         SplittableWindow timelineWindow = centreRows.getSecond().setImmortal(true);
@@ -113,9 +114,9 @@ public class SequenceEditorView extends View implements TimelineHost {
                 e.stopPropagation();
             }
         });
-        // however the tab goes (its close button, or the whole editor closing): a preview left running holds the
-        // player's view
-        addEventListener(UIEvents.REMOVED, e -> preview.detach());
+        // No REMOVED listener ends the preview: a tab dragged to another pane or out to its own window is removed and
+        // added again in the same breath. One removed for good is in no editor, which the preview's own watch
+        // (editorShownBy) takes for put away.
         // so the editor's transport shortcuts can tell this tab is the one being worked in
         DocumentFocus.claimFor(this);
         setDynamicName(this::tabName);

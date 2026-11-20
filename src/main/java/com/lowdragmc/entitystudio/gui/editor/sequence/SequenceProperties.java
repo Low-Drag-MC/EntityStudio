@@ -147,7 +147,7 @@ final class SequenceProperties {
     private static ESObject bodyOf(Slot slot) {
         return switch (slot.kind) {
             case CAMERA -> SequenceCamera.tree();
-            case LIGHT -> SequenceCamera.light();
+            case LIGHT -> SequenceCamera.light(slot.settings);
             default -> {
                 ResourceLocation prefab = slot.prefab.isEmpty() ? null : ResourceLocation.tryParse(slot.prefab);
                 yield prefab == null ? null : SpawnParameters.classTemplate(prefab, ESAssets.installed(true));

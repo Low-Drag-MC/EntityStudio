@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.sequence;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lowdragmc.entitystudio.runtime.sequence.track.AttachTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.EventTrack;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -55,6 +56,29 @@ class SequenceCodecTest {
         Sequence read = SequenceCodec.read(tag);
         assertEquals(written, read);
         assertTrue(read.bindings().get(0).tracks().get(0) instanceof EventTrack);
+    }
+
+    @Test
+    void whatASlotFollowsAndForHowLongIsSavedWithIt() {
+        Sequence written = Sequence.builder()
+                .duration(4f)
+                .role("actor", tracks -> {})
+                .camera("chase", tracks -> tracks.transform(keys -> keys.at(0f, 0f, 2f, -3f))
+                        .attach(
+                                AttachTrack.Section.of(0f, 1.5f, "actor"),
+                                AttachTrack.Section.of(2f, 2f, "actor")
+                                        .on("body/head")
+                                        .placeOnly()))
+                .build();
+        Sequence read = SequenceCodec.read(SequenceCodec.write(written));
+        assertEquals(written, read);
+        AttachTrack attach = AttachTrack.of(read.binding("chase"));
+        assertEquals(2, attach.sections().size());
+        assertTrue(attach.sectionAt(1f).followRotation());
+        assertEquals(null, attach.sectionAt(1.75f), "between its stretches it follows nothing");
+        assertEquals("body/head", attach.sectionAt(3f).object());
+        assertTrue(!attach.sectionAt(3f).followRotation());
+        assertEquals(read.binding("actor").id(), attach.sectionAt(3f).target());
     }
 
     @Test

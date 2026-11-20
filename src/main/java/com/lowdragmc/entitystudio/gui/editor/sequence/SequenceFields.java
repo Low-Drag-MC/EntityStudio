@@ -177,10 +177,16 @@ final class SequenceFields {
                     row.selector.layout(l -> l.widthPercent(100));
                     said(group, field, row);
                 }
-                case SLOT, CAMERA_SLOT -> {
+                case SLOT, CAMERA_SLOT, FOLLOWED_SLOT -> {
                     List<String> ids = new ArrayList<>();
                     ids.add("");
-                    if (field.kind() == FieldKind.CAMERA_SLOT) {
+                    if (field.kind() == FieldKind.FOLLOWED_SLOT) {
+                        for (Slot each : document.slots()) {
+                            if (each != slot && (slot == null || slot.isLocal() || !each.isLocal())) {
+                                ids.add(each.id.toString());
+                            }
+                        }
+                    } else if (field.kind() == FieldKind.CAMERA_SLOT) {
                         // the sequence's own cameras first: what a shot is most often of
                         for (Slot each : document.slots()) {
                             if (each.kind == SequenceBinding.Kind.CAMERA) {

@@ -49,4 +49,9 @@ public record SequenceOrigin(Vec3 position, Quaternionfc rotation) {
     public Quaternionf toLevel(Quaternionfc local, Quaternionf dest) {
         return rotation.mul(local, dest);
     }
+
+    /** The inverse of {@link #toLevel(Quaternionfc, Quaternionf)}. */
+    public Quaternionf fromLevel(Quaternionfc level, Quaternionf dest) {
+        return new Quaternionf(rotation).conjugate().mul(level, dest);
+    }
 }

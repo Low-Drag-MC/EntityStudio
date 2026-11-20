@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrack.WhenFinished;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.AttachTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.CameraCutTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ColorTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.EventTrack;
@@ -1090,6 +1091,69 @@ public final class SequenceRowTypes {
                 }
             };
 
+    public static final SequenceRowType ATTACH =
+            new SequenceRowType("attach", "es.sequence.row.attach", "es.sequence.row.attach.tips", Where.SLOT, TEAL) {
+                @Override
+                public boolean single() {
+                    return true;
+                }
+
+                @Override
+                public List<Field> values() {
+                    return List.of(
+                            Field.followed("target")
+                                    .named("es.sequence.field.attach_to", "es.sequence.tip.attach.target"),
+                            Field.text("object", "")
+                                    .named("es.sequence.field.target_part", "es.sequence.tip.attach.object"),
+                            Field.flag("followRotation", true)
+                                    .named("es.sequence.field.follow_rotation", "es.sequence.tip.attach.rotation"));
+                }
+
+                @Override
+                public boolean windows() {
+                    return true;
+                }
+
+                /** What it follows, by that object's name. */
+                @Override
+                public String labelOf(Row row, Point point) {
+                    SequenceDocument document = row.document;
+                    String target = point.text("target");
+                    return document == null || target.isEmpty() ? "" : SequenceFields.slotName(document, target);
+                }
+
+                @Override
+                public @Nullable Row fromTrack(SequenceTrack track) {
+                    if (!(track instanceof AttachTrack attach)) {
+                        return null;
+                    }
+                    Row row = new Row(this);
+                    for (AttachTrack.Section section : attach.sections()) {
+                        Point point = new Point(section.start());
+                        point.duration = section.duration();
+                        point.values.put("target", section.target().toString());
+                        point.values.put("object", section.object());
+                        point.values.put("followRotation", section.followRotation());
+                        row.points.add(point);
+                    }
+                    return row;
+                }
+
+                @Override
+                public @Nullable SequenceTrack toTrack(Row row, SequenceDocument document) {
+                    List<AttachTrack.Section> sections = new ArrayList<>();
+                    for (Point point : row.points) {
+                        sections.add(new AttachTrack.Section(
+                                point.time,
+                                point.duration,
+                                slotOf(point.values.get("target")),
+                                point.text("object"),
+                                point.flag("followRotation")));
+                    }
+                    return new AttachTrack(sections);
+                }
+            };
+
     public static final SequenceRowType FOCUS =
             new SequenceRowType("focus", "es.sequence.row.focus", "es.sequence.row.focus.tips", Where.SLOT, CYAN) {
                 /** Only what can be looked through has a lens to focus. */
@@ -1223,6 +1287,7 @@ public final class SequenceRowTypes {
     /** In Add Track menu order. */
     public static final List<SequenceRowType> TRACKS = List.of(
             TRANSFORM,
+            ATTACH,
             ANIMATION,
             PROPERTY,
             COLOR,

@@ -1,7 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.sequence;
 
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.runtime.light.LightComponent;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.AttachTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.CameraCutTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ColorTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.EventTrack;
@@ -161,11 +163,18 @@ public record Sequence(float duration, float frameRate, List<SequenceBinding> bi
 
         /**
          * A client-side light of the sequence's own: placed and aimed by its transform track, the rest keyed through
-         * the {@code light} component ({@code intensity}, {@code range}, {@code color}). Off until a track gives it an
-         * intensity.
+         * the {@code light} component ({@code intensity}, {@code range}, {@code color}). A point light as the component
+         * is made, until it is set up otherwise.
          */
         public Builder light(String name, Consumer<BindingBuilder> tracks) {
-            return binding(name, SequenceBinding.Kind.LIGHT, "", true, false, tracks);
+            return binding(name, SequenceBinding.Kind.LIGHT, "", true, false, new CompoundTag(), tracks);
+        }
+
+        /** The same, set up before it is first drawn: what is not keyed — a spot rather than a point, its cone. */
+        public Builder light(String name, Consumer<LightComponent> made, Consumer<BindingBuilder> tracks) {
+            LightComponent light = new LightComponent();
+            made.accept(light);
+            return binding(name, SequenceBinding.Kind.LIGHT, "", true, false, light.serialize(), tracks);
         }
 
         private Builder binding(
@@ -175,10 +184,28 @@ public record Sequence(float duration, float frameRate, List<SequenceBinding> bi
                 boolean clientOnly,
                 boolean keep,
                 Consumer<BindingBuilder> tracks) {
+            return binding(name, kind, prefab, clientOnly, keep, new CompoundTag(), tracks);
+        }
+
+        private Builder binding(
+                String name,
+                SequenceBinding.Kind kind,
+                String prefab,
+                boolean clientOnly,
+                boolean keep,
+                CompoundTag settings,
+                Consumer<BindingBuilder> tracks) {
             BindingBuilder builder = new BindingBuilder();
             tracks.accept(builder);
             bindings.add(new SequenceBinding(
-                    SequenceBinding.idOf(name), name, kind, prefab, clientOnly, keep, builder.tracks.build()));
+                    SequenceBinding.idOf(name),
+                    name,
+                    kind,
+                    prefab,
+                    clientOnly,
+                    keep,
+                    settings,
+                    builder.tracks.build()));
             return this;
         }
 
@@ -293,6 +320,15 @@ public record Sequence(float duration, float frameRate, List<SequenceBinding> bi
             PropertyTrack.Builder builder = new PropertyTrack.Builder(component, property);
             keys.accept(builder);
             tracks.add(builder.build());
+            return this;
+        }
+
+        /**
+         * Has it follow other bindings for stretches of the sequence: inside a section its transform keys are
+         * measured from what the section names ({@link AttachTrack}). Every section in this one call.
+         */
+        public BindingBuilder attach(AttachTrack.Section... sections) {
+            tracks.add(new AttachTrack(List.of(sections)));
             return this;
         }
 

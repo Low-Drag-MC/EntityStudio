@@ -23,12 +23,15 @@ import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Point;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Row;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Slot;
 import com.lowdragmc.entitystudio.runtime.camera.CameraShake;
+import com.lowdragmc.entitystudio.runtime.light.LightComponent;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
+import com.lowdragmc.entitystudio.runtime.sequence.SequenceCamera;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceCodec;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceDemo;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.AttachTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.CameraCutTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ColorTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.FxTrack;
@@ -37,6 +40,7 @@ import com.lowdragmc.entitystudio.runtime.sequence.track.PropertyTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ShakeTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.SoundTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.TransformTrack;
+import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -98,6 +102,11 @@ class SequenceDocumentTest {
                                 .key(2f, 2f, 1.6f, -4f, 20f, 5f)
                                 .smooth())
                         .lookAt("actor", "body/head", 0.25f)
+                        .attach(
+                                AttachTrack.Section.of(0.5f, 1f, "actor"),
+                                AttachTrack.Section.of(2f, 1.5f, "actor")
+                                        .on("body/head")
+                                        .placeOnly())
                         .focusOn("actor", "", -0.5f)
                         .property("camera", "fieldOfView", keys -> keys.key(0f, 70f)
                                 .key(2f, 40f)
@@ -646,6 +655,9 @@ class SequenceDocumentTest {
         assertTrue(SequenceRowTypes.CAMERA_CUT.single(), "there is one view to cut");
         assertTrue(SequenceRowTypes.TRANSFORM.single(), "and one place a thing stands");
         assertTrue(SequenceRowTypes.LOOK_AT.single() && SequenceRowTypes.FOCUS.single());
+        assertTrue(SequenceRowTypes.ATTACH.single(), "one thing is followed at a time: its stretches are one row");
+        assertTrue(SequenceRowTypes.ATTACH.fits(camera) && SequenceRowTypes.ATTACH.fits(actor));
+        assertFalse(SequenceRowTypes.ATTACH.fits(null), "the sequence itself is nowhere to follow from");
         assertFalse(SequenceRowTypes.FX.single() || SequenceRowTypes.PROPERTY.single());
     }
 
@@ -888,6 +900,56 @@ class SequenceDocumentTest {
         assertFalse(document.allRows().contains(cuts), "every row is made again by a restore");
     }
 
+    /**
+     * A light is set up in its slot — a spot rather than a point, its cone — and what is set there is what the light
+     * is made as, through a save and through the editor. Set up no further, it is the light component as it is made.
+     */
+    @Test
+    void aLightIsMadeAsItsSlotSetsItUp() {
+        // a component's fields are saved through LDLib2's accessors, which only a launched game registers
+        HeadlessAccessors.registerAll();
+        Sequence written = Sequence.builder()
+                .duration(2f)
+                .light(
+                        "spot",
+                        light -> {
+                            light.type = LightComponent.Type.SPOT;
+                            light.outerAngle = 40f;
+                            light.color = 0xFFFF8040;
+                        },
+                        tracks -> tracks.property("light", "intensity", keys -> keys.key(0f, 3f)))
+                .light("plain", tracks -> {})
+                .build();
+        assertEquals(written, SequenceCodec.read(SequenceCodec.write(written)), "saved and read back");
+
+        SequenceDocument document = SequenceDocument.of(written);
+        assertEquals(written, document.toSequence(), "through the editor");
+        LightComponent made =
+                SequenceCamera.lightOf(document.toSequence().binding("spot").settings());
+        assertEquals(LightComponent.Type.SPOT, made.type);
+        assertEquals(40f, made.outerAngle);
+        assertEquals(0xFFFF8040, made.color);
+
+        LightComponent plain =
+                SequenceCamera.lightOf(document.toSequence().binding("plain").settings());
+        LightComponent fresh = new LightComponent();
+        assertEquals(LightComponent.Type.POINT, plain.type);
+        assertEquals(fresh.intensity, plain.intensity, "lit as any light is until it is set or keyed otherwise");
+        assertTrue(plain.intensity > 0f);
+
+        // changed in the editor, it is a change to the sequence, and an undo's snapshot carries it
+        Slot spot = document.slot("spot");
+        made.type = LightComponent.Type.POINT;
+        spot.settings = made.serialize();
+        document.touch();
+        CompoundTag changed = document.snapshot();
+        assertNotEquals(written, document.toSequence());
+        document.restore(SequenceCodec.write(written));
+        assertEquals(LightComponent.Type.SPOT, SequenceCamera.lightOf(document.slot("spot").settings).type);
+        document.restore(changed);
+        assertEquals(LightComponent.Type.POINT, SequenceCamera.lightOf(document.slot("spot").settings).type);
+    }
+
     @Test
     void aSlotCannotTakeANameAnotherHas() {
         SequenceDocument document = SequenceDocument.of(everyKind());
@@ -961,27 +1023,60 @@ class SequenceDocumentTest {
     }
 
     @Test
-    void aShotOfACameraTakenOutOfTheSequenceSaysItsCameraIsMissing() {
+    void anObjectTakenOutTakesWhatWasAboutItWithItAndAnUndoBringsItAllBack() {
         SequenceDocument document = SequenceDocument.of(everyKind());
-        Row cuts = null;
-        for (Row row : document.rows()) {
-            if (row.type == SequenceRowTypes.CAMERA_CUT) {
-                cuts = row;
+        CompoundTag before = document.snapshot();
+        Row cuts = cameraCuts(document);
+        assertEquals(2, cuts.points.size(), "a shot and an additive shot, both through the wide camera");
+
+        document.removeSlot(document.slot("actor"));
+        Slot wide = document.slot("wide");
+        List<SequenceRowType> left = new ArrayList<>();
+        wide.rows.forEach(row -> left.add(row.type));
+        assertFalse(left.contains(SequenceRowTypes.LOOK_AT), "the look-at on the actor went with the actor");
+        assertFalse(left.contains(SequenceRowTypes.FOCUS), "and the focus on it");
+        for (Row row : wide.rows) {
+            if (row.type == SequenceRowTypes.ATTACH) {
+                assertTrue(row.points.isEmpty(), "and the stretches it followed the actor for");
             }
         }
-        assertNotNull(cuts);
+        assertTrue(left.contains(SequenceRowTypes.ATTACH), "the row itself is the camera's still");
+        assertTrue(left.contains(SequenceRowTypes.TRANSFORM) && left.contains(SequenceRowTypes.PROPERTY));
+        assertEquals(2, cuts.points.size(), "shots through another object are left");
+
+        document.removeSlot(wide);
+        assertTrue(cuts.points.isEmpty(), "the shots through it went with it");
+
+        document.restore(before);
+        assertEquals(everyKind(), document.toSequence(), "one step back, all of it");
+    }
+
+    /** A file made elsewhere may still name an object the sequence has not got: said, not shown as blank. */
+    @Test
+    void aShotOfACameraTheSequenceHasNotGotSaysSo() {
+        SequenceDocument document = SequenceDocument.of(everyKind());
+        Row cuts = cameraCuts(document);
         Point shot = cuts.points.get(0);
         assertEquals("wide", cuts.type.labelOf(cuts, shot));
 
-        document.removeSlot(document.slot("wide"));
+        shot.values.put("camera", java.util.UUID.randomUUID().toString());
         String missing = Component.translatable("es.sequence.slot.missing").getString();
-        assertEquals(missing, cuts.type.labelOf(cuts, shot), "not blank, as a shot nobody gave a camera is");
+        assertEquals(missing, cuts.type.labelOf(cuts, shot));
         assertEquals(missing, SequenceFields.slotName(document, shot.text("camera")));
 
         shot.values.put("camera", "");
         assertEquals("", cuts.type.labelOf(cuts, shot));
         assertEquals(
                 Component.translatable("es.sequence.slot.none").getString(), SequenceFields.slotName(document, ""));
+    }
+
+    private static Row cameraCuts(SequenceDocument document) {
+        for (Row row : document.rows()) {
+            if (row.type == SequenceRowTypes.CAMERA_CUT) {
+                return row;
+            }
+        }
+        throw new AssertionError("no camera cuts");
     }
 
     /**

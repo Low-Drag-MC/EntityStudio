@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.sequence;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
+import net.minecraft.nbt.CompoundTag;
 
 /**
  * A slot of a {@link Sequence}: somebody it moves, animates or looks through, without saying who. Who is decided at
@@ -16,12 +17,22 @@ import java.util.UUID;
  * @param clientOnly for {@link Kind#SPAWN}: spawned by each client that plays the sequence, for itself, with no
  *                   entity under it — a camera, a prop nobody collides with. Never on a server
  * @param keep       for {@link Kind#SPAWN} on a server: left standing when the sequence ends rather than taken away
+ * @param settings   for {@link Kind#LIGHT}: its light component's fields as the component saves them — what is set
+ *                   once rather than keyed (its type, its cone, its shadows). Empty for a light as it is made. Not to
+ *                   be changed: copy it
  * @implNote Unreal's object binding: {@link Kind#ROLE} is a replaceable binding resolved by the player's binding
  *     overrides ({@code ALevelSequenceActor::SetBinding}), {@link Kind#SPAWN} a spawnable, {@link Kind#CAMERA} a
- *     spawnable camera actor.
+ *     spawnable camera actor; {@code settings} is what a spawnable's template holds.
  */
 public record SequenceBinding(
-        UUID id, String name, Kind kind, String prefab, boolean clientOnly, boolean keep, List<SequenceTrack> tracks) {
+        UUID id,
+        String name,
+        Kind kind,
+        String prefab,
+        boolean clientOnly,
+        boolean keep,
+        CompoundTag settings,
+        List<SequenceTrack> tracks) {
 
     public enum Kind {
         /** Bound by whoever plays the sequence. */
@@ -54,6 +65,7 @@ public record SequenceBinding(
     public SequenceBinding {
         name = name == null ? "" : name;
         prefab = prefab == null ? "" : prefab;
+        settings = settings == null || kind != Kind.LIGHT ? new CompoundTag() : settings.copy();
         tracks = List.copyOf(tracks);
         if (kind.isBuiltIn()) {
             clientOnly = true;

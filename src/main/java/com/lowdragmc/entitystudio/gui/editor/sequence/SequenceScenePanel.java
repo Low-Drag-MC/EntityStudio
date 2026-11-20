@@ -169,12 +169,15 @@ public class SequenceScenePanel extends UIElement {
                 pointerX = e.x;
                 pointerY = e.y;
                 // click order: a handle of the picked slot (drag keys it), then a key mark on its path (moves the
-                // playhead there), then a body the sequence plays on (picks its slot, as in the timeline)
+                // playhead there, and dragged on moves the key), then a body the sequence plays on (picks its slot, as
+                // in the timeline)
                 SequenceWorldView.PickedKey key;
                 if (world.press(at[0], at[1])) {
                     frame.startDrag(HANDLE_DRAG, null);
                 } else if ((key = world.keyAt(at[0], at[1], picture[2], picture[3])) != null) {
-                    preview.state().setPlayhead(key.time());
+                    if (world.pressKey(key, at[0], at[1], picture[2], picture[3])) {
+                        frame.startDrag(HANDLE_DRAG, null);
+                    }
                 } else {
                     Entity body = GameSelection.bodyAt(at[0], at[1], each -> preview.slotOf(each) != null);
                     SequenceDocument.Slot slot = body == null ? null : preview.slotOf(body);
@@ -303,6 +306,11 @@ public class SequenceScenePanel extends UIElement {
     /** Whether a line is drawn to what a picked look-at or focus track of the drawn slot aims at. */
     public boolean drawnAimForTests() {
         return world.drawnForTests().aimed();
+    }
+
+    /** The drawn light's type and range ({@code "SPOT 10.0"}); empty when no light's reach is drawn. */
+    public String drawnReachForTests() {
+        return world.drawnForTests().reach();
     }
 
     /** The drawn camera frame's level yaw, pitch and roll (entity convention); null when not drawn. */

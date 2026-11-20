@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.runtime.camera.CameraAnchor;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.light.LightComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import net.minecraft.nbt.CompoundTag;
 
 /**
  * The camera a sequence brings with it ({@link SequenceBinding.Kind#CAMERA}): a two-object tree made in code by each
@@ -32,14 +33,24 @@ public final class SequenceCamera {
     }
 
     /**
-     * The light a sequence brings with it ({@link SequenceBinding.Kind#LIGHT}): off until a property track gives it an
-     * intensity. A spot shines the way its transform track faces it.
+     * The light a sequence brings with it ({@link SequenceBinding.Kind#LIGHT}). A spot shines the way its transform
+     * track faces it.
+     *
+     * @param settings its component's fields as the slot keeps them ({@link SequenceBinding#settings}); empty for the
+     *                 component as it is made
      */
-    public static ESObject light() {
+    public static ESObject light(CompoundTag settings) {
         ESObject root = new ESObject("Light");
-        LightComponent light = new LightComponent();
-        light.intensity = 0f;
-        root.addComponent(light);
+        root.addComponent(lightOf(settings));
         return root;
+    }
+
+    /** A light component set up as {@code settings} says, on no object: what an editor shows and changes. */
+    public static LightComponent lightOf(CompoundTag settings) {
+        LightComponent light = new LightComponent();
+        if (!settings.isEmpty()) {
+            light.deserialize(settings);
+        }
+        return light;
     }
 }

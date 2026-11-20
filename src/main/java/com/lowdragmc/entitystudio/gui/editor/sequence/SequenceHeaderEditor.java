@@ -7,10 +7,13 @@ import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrackUIState;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ButtonConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.PrefabRefRow;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Slot;
+import com.lowdragmc.entitystudio.runtime.light.LightComponent;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
+import com.lowdragmc.entitystudio.runtime.sequence.SequenceCamera;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
@@ -24,6 +27,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import java.util.List;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
@@ -321,6 +325,9 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                             // built-in kinds are always made by each client for itself
                             slot.clientOnly = to.isBuiltIn() || to == SequenceBinding.Kind.SPAWN && slot.clientOnly;
                             slot.keep = to == SequenceBinding.Kind.SPAWN && slot.keep;
+                            if (to != SequenceBinding.Kind.LIGHT) {
+                                slot.settings = new CompoundTag();
+                            }
                             document.touch();
                         }
                     }),
@@ -411,15 +418,58 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                     true);
             keep.setTips(Component.translatable("es.sequence.slot.keep.tips"));
             group.addConfigurators(clientOnly, keep);
+            ConfiguratorGroup light = lightSettings(ctx, slot, document);
+            group.addConfigurator(light);
             // cameras and lights name no prefab, and only a spawn can be made per client or left behind; checked every
             // tick, as above
             Runnable ofKind = () -> {
                 prefab.setDisplay(!slot.kind.isBuiltIn());
                 clientOnly.setDisplay(slot.kind == SequenceBinding.Kind.SPAWN);
                 keep.setDisplay(slot.kind == SequenceBinding.Kind.SPAWN);
+                light.setDisplay(slot.kind == SequenceBinding.Kind.LIGHT);
             };
             ofKind.run();
             group.addEventListener(UIEvents.TICK, e -> ofKind.run());
         });
+    }
+
+    /**
+     * A light's own settings — its type, its colour, its cone: the rows its component has in a prefab's Inspector,
+     * over a component of this pane's own. What they write to it is taken up into the slot a tick later, each change a
+     * step of History; a track that keys one of them plays over it.
+     */
+    private static ConfiguratorGroup lightSettings(ClipTimelineContext ctx, Slot slot, SequenceDocument document) {
+        ConfiguratorGroup group = new ConfiguratorGroup("es.sequence.slot.light", false);
+        group.setId("es_sequence_slot_light");
+        group.setTips(Component.translatable("es.sequence.slot.light.tips"));
+        LightComponent shown = SequenceCamera.lightOf(slot.settings);
+        shown.buildConfigurator(group);
+        CompoundTag[] kept = {shown.serialize()};
+        CompoundTag[] read = {slot.settings};
+        group.addEventListener(UIEvents.TICK, e -> {
+            if (slot.kind != SequenceBinding.Kind.LIGHT) {
+                return;
+            }
+            if (slot.settings != read[0]) {
+                // changed from elsewhere (its kind to a camera and back, which empties it): shown again as the slot
+                // has it, or the next change made here would write back all that was shown before. Whole, from a
+                // light as it is made: reading an empty tag leaves every field as it was
+                shown.deserialize(SequenceCamera.lightOf(slot.settings).serialize());
+                read[0] = slot.settings;
+                kept[0] = shown.serialize();
+                return;
+            }
+            CompoundTag now = shown.serialize();
+            if (now.equals(kept[0])) {
+                return;
+            }
+            kept[0] = now;
+            SequenceSettingsRowEditor.edit(ctx, "es.sequence.edit.slot", () -> {
+                slot.settings = now.copy();
+                read[0] = slot.settings;
+                document.touch();
+            });
+        });
+        return group;
     }
 }

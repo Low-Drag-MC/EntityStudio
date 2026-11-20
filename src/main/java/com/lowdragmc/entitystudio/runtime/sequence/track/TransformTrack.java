@@ -52,6 +52,15 @@ public record TransformTrack(
         return TYPE;
     }
 
+    /** What moves a binding that follows another and has no transform track: a transform with no keys, on its mark. */
+    @Nullable
+    static TrackRuntime unkeyed(TrackContext context) {
+        return Runtime.start(
+                new TransformTrack(
+                        new VectorCurve(), new RichCurve(), new RichCurve(), new RichCurve(), WhenFinished.KEEP),
+                context);
+    }
+
     public boolean hasPosition() {
         return !position.isEmpty();
     }
@@ -226,14 +235,20 @@ public record TransformTrack(
                 beforePosition = local.placedPosition();
                 beforeRotation = local.placedRotation();
             }
-            SequenceOrigin origin = context.origin();
+            TrackContext.Frame frame = context.frameAt(time);
+            if (frame.awaited()) {
+                return;
+            }
+            SequenceOrigin origin = frame.from();
+            // following something, what is not keyed is on it and turned as it is: no keys are no offset
+            boolean following = frame.following();
             Vec3 position = local.placedPosition();
-            if (track.hasPosition()) {
+            if (track.hasPosition() || following) {
                 Vector3f at = track.position.eval(time, new Vector3f());
                 position = origin.toLevel(at.x, at.y, at.z);
             }
             Quaternionf rotation = local.placedRotation();
-            if (track.hasRotation()) {
+            if (track.hasRotation() || frame.turned()) {
                 Quaternionf turned = Orientation.toQuaternion(
                         track.yaw.eval(time, 0f),
                         track.pitch.eval(time, 0f),
@@ -254,15 +269,20 @@ public record TransformTrack(
                     SequenceRestores.capture(entity, STOOD, () -> Stood.of(entity));
                 }
             }
-            SequenceOrigin origin = context.origin();
+            TrackContext.Frame frame = context.frameAt(time);
+            if (frame.awaited()) {
+                return;
+            }
+            SequenceOrigin origin = frame.from();
+            boolean following = frame.following();
             Vec3 position = entity.position();
-            if (track.hasPosition()) {
+            if (track.hasPosition() || following) {
                 Vector3f at = track.position.eval(time, new Vector3f());
                 position = origin.toLevel(at.x, at.y, at.z);
             }
             float yaw = entity.getYRot();
             float pitch = entity.getXRot();
-            if (track.hasRotation()) {
+            if (track.hasRotation() || frame.turned()) {
                 Quaternionf turned = Orientation.toQuaternion(
                         track.yaw.eval(time, 0f), track.pitch.eval(time, 0f), 0f, new Quaternionf());
                 Vector3f angles = Orientation.yawPitchRollOf(origin.toLevel(turned, turned), new Vector3f());
@@ -368,6 +388,11 @@ public record TransformTrack(
                 placed = true;
                 return;
             }
+            TrackContext.Frame frame = context.frameAt(time);
+            if (frame.awaited()) {
+                // what it follows has not arrived either: placed when that has
+                return;
+            }
             if (!placed) {
                 placed = true;
                 if (track.whenFinished == WhenFinished.RESTORE) {
@@ -379,15 +404,16 @@ public record TransformTrack(
                 // the server is easing it onto its mark: followed as any move is
                 return;
             }
-            SequenceOrigin origin = context.origin();
+            SequenceOrigin origin = frame.from();
+            boolean following = frame.following();
             Vec3 position = entity.position();
-            if (track.hasPosition()) {
+            if (track.hasPosition() || following) {
                 Vector3f at = track.position.eval(time, new Vector3f());
                 position = origin.toLevel(at.x, at.y, at.z);
             }
             float yaw = entity.getYRot();
             float pitch = entity.getXRot();
-            boolean turned = track.hasRotation() && !lookedElsewhere();
+            boolean turned = (track.hasRotation() || frame.turned()) && !lookedElsewhere();
             if (turned) {
                 Quaternionf keyed = Orientation.toQuaternion(
                         track.yaw.eval(time, 0f), track.pitch.eval(time, 0f), 0f, new Quaternionf());

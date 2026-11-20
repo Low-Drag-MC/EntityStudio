@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.sequence;
 
 import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
+import com.lowdragmc.entitystudio.runtime.sequence.track.AttachTrack;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.Level;
@@ -13,6 +14,10 @@ public final class TrackContext {
 
     @Nullable
     private final SequenceBinding binding;
+
+    /** The frame last followed, kept while what is followed is not here. */
+    @Nullable
+    private SequenceOrigin followed;
 
     TrackContext(SequencePlayer player, @Nullable SequenceBinding binding) {
         this.player = player;
@@ -51,6 +56,45 @@ public final class TrackContext {
 
     public SequenceOrigin origin() {
         return player.origin();
+    }
+
+    /**
+     * What a binding's transform keys are measured from at one moment.
+     *
+     * @param from      where the sequence is laid out, or what the binding follows
+     * @param following inside a section of its attach track, measured from what that names
+     * @param turned    and turning with it
+     * @param awaited   inside a section whose object has not been here yet: there is nowhere to measure from, and the
+     *                  binding is left where it is
+     */
+    public record Frame(SequenceOrigin from, boolean following, boolean turned, boolean awaited) {}
+
+    /**
+     * What the binding's transform keys are measured from at {@code time}: where the sequence is laid out, or inside a
+     * section of its attach track what it follows, as that stands this moment (placed first: a follower is played
+     * after what it follows). Following the place only, the axes stay the sequence's own.
+     *
+     * <p>With what it follows gone since, where that last was: one frame measured from the origin instead would be a
+     * jump across the level and back. One that has never been here ({@link Frame#awaited}) is not measured from the
+     * origin either: keys meant as an offset from a body would put the binding that far from the origin.
+     */
+    public Frame frameAt(float time) {
+        AttachTrack.Section section = binding == null ? null : AttachTrack.followedAt(player.sequence(), binding, time);
+        if (section == null) {
+            followed = null;
+            return new Frame(origin(), false, false, false);
+        }
+        SequenceTarget target = player.target(section.target());
+        SequenceOrigin frame = target == null ? null : target.frame(section.object(), partialTicks());
+        if (frame == null) {
+            boolean known = followed != null;
+            return new Frame(known ? followed : origin(), known, known && section.followRotation(), !known);
+        }
+        if (!section.followRotation()) {
+            frame = new SequenceOrigin(frame.position(), origin().rotation());
+        }
+        followed = frame;
+        return new Frame(frame, true, section.followRotation(), false);
     }
 
     /**

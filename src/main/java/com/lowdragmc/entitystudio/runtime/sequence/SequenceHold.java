@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.runtime.ai.BrainComponent;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.AttachTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.TransformTrack;
 import java.util.Map;
 import net.minecraft.server.level.ServerPlayer;
@@ -88,7 +89,9 @@ final class SequenceHold implements TrackRuntime {
     /** Only a slot the sequence moves or animates has its body held. */
     static boolean controls(SequenceBinding binding) {
         for (SequenceTrack track : binding.tracks()) {
-            if (track instanceof TransformTrack || track instanceof AnimationTrack) {
+            if (track instanceof TransformTrack
+                    || track instanceof AnimationTrack
+                    || track instanceof AttachTrack attach && !attach.sections().isEmpty()) {
                 return true;
             }
         }

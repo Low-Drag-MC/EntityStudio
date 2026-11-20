@@ -39,6 +39,10 @@ public final class SequenceDocument implements TimelineDocument {
         public String prefab;
         public boolean clientOnly;
         public boolean keep;
+
+        /** A light's own settings ({@code SequenceBinding.settings}); replaced whole, never changed in place. */
+        public CompoundTag settings = new CompoundTag();
+
         public final List<Row> rows = new ArrayList<>();
 
         Slot(UUID id, String name, SequenceBinding.Kind kind, String prefab, boolean clientOnly, boolean keep) {
@@ -48,6 +52,11 @@ public final class SequenceDocument implements TimelineDocument {
             this.prefab = prefab;
             this.clientOnly = clientOnly;
             this.keep = keep;
+        }
+
+        /** As {@link SequenceBinding#isLocal}: each client makes it for itself, and no server has one. */
+        public boolean isLocal() {
+            return kind.isBuiltIn() || kind == SequenceBinding.Kind.SPAWN && clientOnly;
         }
     }
 
@@ -233,6 +242,7 @@ public final class SequenceDocument implements TimelineDocument {
                     binding.prefab(),
                     binding.clientOnly(),
                     binding.keep());
+            slot.settings = binding.settings().copy();
             for (SequenceTrack track : binding.tracks()) {
                 slot.rows.add(SequenceRowTypes.rowOf(track));
             }
@@ -275,7 +285,14 @@ public final class SequenceDocument implements TimelineDocument {
         List<SequenceBinding> bindings = new ArrayList<>();
         for (Slot slot : slots) {
             bindings.add(new SequenceBinding(
-                    slot.id, slot.name, slot.kind, slot.prefab, slot.clientOnly, slot.keep, tracksOf(slot.rows)));
+                    slot.id,
+                    slot.name,
+                    slot.kind,
+                    slot.prefab,
+                    slot.clientOnly,
+                    slot.keep,
+                    slot.settings,
+                    tracksOf(slot.rows)));
         }
         return new Sequence(duration, frameRate, bindings, tracksOf(rows));
     }
@@ -388,10 +405,30 @@ public final class SequenceDocument implements TimelineDocument {
         return slot;
     }
 
+    /**
+     * Takes {@code slot} out, and with it what was about it: the shots through it, and the look-at and focus tracks
+     * aimed at it. Left in, they would name nobody. One change — an undo brings all of it back.
+     */
     public void removeSlot(Slot slot) {
-        if (slots.remove(slot)) {
-            version++;
+        if (!slots.remove(slot)) {
+            return;
         }
+        String id = slot.id.toString();
+        for (Row row : rows) {
+            if (row.type == SequenceRowTypes.CAMERA_CUT) {
+                row.points.removeIf(shot -> id.equals(shot.text("camera")));
+            }
+        }
+        for (Slot other : slots) {
+            other.rows.removeIf(row -> (row.type == SequenceRowTypes.LOOK_AT || row.type == SequenceRowTypes.FOCUS)
+                    && id.equals(row.text("target")));
+            for (Row row : other.rows) {
+                if (row.type == SequenceRowTypes.ATTACH) {
+                    row.points.removeIf(section -> id.equals(section.text("target")));
+                }
+            }
+        }
+        version++;
     }
 
     /** False, changing nothing, for an empty name or one another slot has. */

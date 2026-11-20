@@ -1,15 +1,18 @@
 package com.lowdragmc.entitystudio.gui.editor.sequence;
 
 import com.lowdragmc.entitystudio.core.curve.RichCurve;
+import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Point;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Row;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Slot;
+import com.lowdragmc.entitystudio.runtime.sequence.SequenceOrigin;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
@@ -20,6 +23,18 @@ import org.joml.Vector3f;
  * follows when the sequence is next sent.
  */
 final class SequencePoses {
+
+    /** Degrees; below this, a roll on an unkeyed roll channel is treated as none and not written. */
+    static final float NO_ROLL = 0.05f;
+
+    /**
+     * The level rotation of what is keyed {@code yaw, pitch, roll} from {@code frame}, as it is played: a body's, +Z
+     * its front. Composed whole, not by adding the yaws: what a slot follows may be tipped or rolled (a head, a hand,
+     * a camera looking down).
+     */
+    static Quaternionf turned(SequenceOrigin frame, float yaw, float pitch, float roll) {
+        return frame.toLevel(Orientation.toQuaternion(yaw, pitch, roll, new Quaternionf()), new Quaternionf());
+    }
 
     /**
      * One slot's transform, as the curves it plays.

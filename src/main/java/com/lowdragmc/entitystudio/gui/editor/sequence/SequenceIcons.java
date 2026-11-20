@@ -78,6 +78,7 @@ final class SequenceIcons {
             "property",
             "color",
             "look_at",
+            "attach",
             "focus",
             "fx",
             "sound",

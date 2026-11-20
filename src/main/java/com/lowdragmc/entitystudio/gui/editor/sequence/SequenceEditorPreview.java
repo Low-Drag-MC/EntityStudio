@@ -3,13 +3,17 @@ package com.lowdragmc.entitystudio.gui.editor.sequence;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.sequence.SequenceEye;
 import com.lowdragmc.entitystudio.client.simulation.FreeCamera;
+import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineHost;
+import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
+import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceOrigin;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePreviews;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTarget;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
+import com.lowdragmc.entitystudio.runtime.sequence.track.AttachTrack;
 import java.lang.ref.WeakReference;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -35,6 +39,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
@@ -307,7 +312,9 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         if (playback == null || player == null) {
             return false;
         }
-        SequenceOrigin origin = playback.origin();
+        // from what it follows, when it follows something at this moment
+        SequenceOrigin followed = frameOf(slot);
+        SequenceOrigin origin = followed != null ? followed : playback.origin();
         boolean eyes = slot.kind.isBuiltIn();
         Vec3 where;
         float yaw;
@@ -322,12 +329,19 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
             where = eyes ? player.getEyePosition() : player.position();
         }
         Vector3f at = origin.fromLevel(where);
+        // the view's facing as what the keys are measured from has it: that may be tipped or rolled (a head, a hand)
+        Quaternionf level = Orientation.toQuaternion(yaw, eyes ? pitch : 0f, 0f, new Quaternionf());
+        Vector3f angles = Orientation.yawPitchRollOf(origin.fromLevel(level, level), new Vector3f());
         // unwound to the short way round from the keyed facing: facing is a curve, and a value across ±180 from its
         // neighbours would turn the long way round between them
         SequencePoses.Track keyed = new SequencePoses(state.document).of(slot);
         float facing = keyed == null ? 0f : keyed.yaw(state.playhead());
-        float local = facing + Mth.wrapDegrees(yaw - origin.yaw() - facing);
-        state.document.keyTransform(slot, state.playhead(), at.x, at.y, at.z, local, eyes ? pitch : 0f);
+        float local = facing + Mth.wrapDegrees(angles.x - facing);
+        state.document.keyTransform(
+                slot, state.playhead(), at.x, at.y, at.z, local, eyes ? Mth.clamp(angles.y, -90f, 90f) : 0f);
+        if (eyes && (keyed != null && keyed.rolled() || Math.abs(angles.z) > SequencePoses.NO_ROLL)) {
+            state.document.keyRoll(slot, state.playhead(), angles.z);
+        }
         return true;
     }
 
@@ -547,6 +561,53 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
 
     public SequenceEditorState state() {
         return state;
+    }
+
+    /** The document as a sequence, built again when the document has changed: asked for several times a frame. */
+    @Nullable
+    private Sequence built;
+
+    private int builtVersion = -1;
+
+    /**
+     * The section of {@code slot}'s attach row that has it follow another at the playhead, by the rules it is played
+     * by ({@link AttachTrack#followedAt}); null when it follows nothing there.
+     */
+    @Nullable
+    AttachTrack.Section followedBy(SequenceDocument.Slot slot) {
+        if (built == null || builtVersion != state.document.version()) {
+            built = state.document.toSequence();
+            builtVersion = state.document.version();
+        }
+        SequenceBinding binding = built.binding(slot.id);
+        return binding == null ? null : AttachTrack.followedAt(built, binding, state.playhead());
+    }
+
+    /**
+     * What {@code slot}'s keys are measured from at the playhead: where the preview is laid out, or inside a section
+     * of its attach row the object it follows — as this client has that one this frame, or with nothing playing it, as
+     * its own keys have it. Null with no preview laid out.
+     */
+    @Nullable
+    public SequenceOrigin frameOf(SequenceDocument.Slot slot) {
+        SequenceOrigin origin = origin();
+        float playhead = state.playhead();
+        AttachTrack.Section section = origin == null ? null : followedBy(slot);
+        SequenceDocument.Slot followed = section == null ? null : state.document.slot(section.target());
+        if (followed == null) {
+            return origin;
+        }
+        SequenceTarget target = target(followed);
+        SequenceOrigin frame = target == null ? null : target.frame(section.object(), FrameTime.partialTicks());
+        if (frame == null) {
+            SequencePoses.Track keyed = new SequencePoses(state.document).of(followed);
+            if (keyed == null) {
+                return origin;
+            }
+            Vector3f at = keyed.position(playhead);
+            frame = SequenceOrigin.at(origin.toLevel(at.x, at.y, at.z), origin.yaw() + keyed.yaw(playhead));
+        }
+        return section.followRotation() ? frame : new SequenceOrigin(frame.position(), origin.rotation());
     }
 
     /**

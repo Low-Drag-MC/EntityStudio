@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.sequence;
 
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -9,6 +10,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
 
 /**
  * Who a binding stands for in one playback, on one side: an entity, or a prefab this client spawned for itself.
@@ -116,6 +118,47 @@ public final class SequenceTarget {
             }
         }
         return body.getEyePosition(partialTicks);
+    }
+
+    /**
+     * What something that follows it is measured from: where it is and how it is turned, as a body is turned (its
+     * front is +Z). The object of its called {@code object}, or with none named — or none found — the body itself: an
+     * entity's feet and the way its body faces, a prefab's own place. Null when it is not here.
+     */
+    @Nullable
+    public SequenceOrigin frame(String object, float partialTicks) {
+        if (local != null) {
+            if (local.isDestroyed()) {
+                return null;
+            }
+            ESObject named = object.isEmpty() ? null : local.root().findByPath(object);
+            return named != null
+                    ? frameOf(named, partialTicks)
+                    : new SequenceOrigin(local.placedPosition(), new Quaternionf(local.placedRotation()));
+        }
+        Entity body = entity();
+        if (body == null) {
+            return null;
+        }
+        ESEntityRuntime runtime = object.isEmpty() ? null : ESEntityRuntime.of(body);
+        if (runtime != null) {
+            for (PrefabInstance instance : runtime.all()) {
+                ESObject named = instance.root().findByPath(object);
+                if (named != null) {
+                    return frameOf(named, partialTicks);
+                }
+            }
+        }
+        // as its prefab is drawn on it (PrefabInstance.hostToWorld), less the model's half turn
+        return new SequenceOrigin(
+                body.getPosition(partialTicks), IESEntity.of(body).esOrientation(partialTicks, new Quaternionf()));
+    }
+
+    /** An object's front is its −Z (the model's half turn); a frame's is +Z. */
+    private static SequenceOrigin frameOf(ESObject object, float partialTicks) {
+        return new SequenceOrigin(
+                object.levelPosition(partialTicks),
+                object.levelRotation(partialTicks).rotateY((float) Math.PI));
     }
 
     /** Its first component of a class: across an entity's mounts, the driving one first. */
