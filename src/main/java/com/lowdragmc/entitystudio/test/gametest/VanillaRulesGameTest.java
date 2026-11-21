@@ -733,23 +733,34 @@ public class VanillaRulesGameTest {
     }
 
     /**
-     * Blocks per second here, blocks per tick there. The one link with a scale on it, whose absence would look like
-     * "the speed attribute is broken" rather than a unit mistake — everything twenty times too fast.
+     * Ours is a scale and so is what Minecraft is given: half of ours is half of Minecraft's movement speed, whatever its
+     * own base and its other modifiers are; back to 1, nothing of ours is left on it.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void ourSpeedIsPerSecondAndMinecraftsIsPerTick(GameTestHelper helper) {
+    public static void ourSpeedScalesMinecraftsMovementSpeed(GameTestHelper helper) {
         Fixture f = body(helper);
         double before = f.body().getAttributeValue(Attributes.MOVEMENT_SPEED);
 
-        f.system.attributes().addModifier(7, AttributeSets.MOVE_SPEED, ModOp.ADD_BASE, 2f);
-
+        f.system.attributes().addModifier(7, AttributeSets.MOVE_SPEED, ModOp.ADD_BASE, -0.5f);
         assertEq(
                 helper,
-                "two blocks a second is a tenth of a block a tick",
-                0.1f,
-                (float) (f.body().getAttributeValue(Attributes.MOVEMENT_SPEED) - before),
+                "⭐ a scale of 0.5 is half of Minecraft's speed",
+                (float) before * 0.5f,
+                (float) f.body().getAttributeValue(Attributes.MOVEMENT_SPEED),
                 1e-4f);
+
+        f.system.attributes().removeSource(7);
+        assertEq(
+                helper,
+                "back to 1: Minecraft's own again",
+                (float) before,
+                (float) f.body().getAttributeValue(Attributes.MOVEMENT_SPEED),
+                1e-4f);
+        assertTrue(
+                helper,
+                "with nothing of ours left on it",
+                !f.body().getAttribute(Attributes.MOVEMENT_SPEED).hasModifier(VanillaAttributeBridge.ID));
         helper.succeed();
     }
 }

@@ -60,13 +60,13 @@ public record VanillaRule(String id, String attribute, float defaultValue, float
      */
     public static final VanillaRule HEALING = fraction("es:vanilla.healing", "es:vanilla_healing");
     /** A flat multiplier on every hit this body takes, after Minecraft's mitigations. */
-    public static final VanillaRule DAMAGE_TAKEN = fraction("es:vanilla.damage_taken", "es:damage_taken");
+    public static final VanillaRule DAMAGE_TAKEN = fraction("es:vanilla.damage_taken", "es:vanilla_damage_taken");
     /**
      * Ticks, not a fraction: Minecraft's hurt cooldown (20), its rate limit for its own melee. A body paced by
      * ability cooldowns and effect periods has its own rate limit, and stacking the two silently drops hits.
      */
-    public static final VanillaRule HURT_COOLDOWN =
-            new VanillaRule("es:vanilla.hurt_cooldown", "es:hurt_cooldown_ticks", 20f, 0f, Float.POSITIVE_INFINITY);
+    public static final VanillaRule HURT_COOLDOWN = new VanillaRule(
+            "es:vanilla.hurt_cooldown", "es:vanilla_hurt_cooldown_ticks", 20f, 0f, Float.POSITIVE_INFINITY);
     /**
      * Ours, not Minecraft's: above zero, dying cancels every running ability and removes every active effect. Off by
      * default, as a death animation that is an ability, or a curse meant to outlive the body, are real designs.

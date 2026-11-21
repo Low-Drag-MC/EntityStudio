@@ -47,10 +47,11 @@ public final class VanillaAttributeBridge {
     /**
      * One of our attributes driving one of Minecraft's.
      *
-     * @param scale ours × scale = Minecraft's. Only {@link AttributeSets#MOVE_SPEED} needs it: ours is blocks per
-     *              second and Minecraft's blocks per tick.
+     * @param scales whether ours is a multiplier on Minecraft's ({@link AttributeSets#MOVE_SPEED}) rather than a number
+     *               in its unit: pushed as Minecraft's own "× total", and the whole of it rather than the difference
+     *               from our base — a body its sets start at 1.2 moves a fifth faster
      */
-    public record Link(String ours, Holder<Attribute> theirs, float scale) {}
+    public record Link(String ours, Holder<Attribute> theirs, boolean scales) {}
 
     /**
      * Health is not here: in Minecraft it is a value on the entity, not an attribute — {@link #reconcileVitals} keeps
@@ -58,13 +59,13 @@ public final class VanillaAttributeBridge {
      * ({@link #reconcileVitals} too): what the sets start a body at, and a permanent change of ours, has to be its base.
      */
     public static final List<Link> LINKS = List.of(
-            new Link(AttributeSets.MAX_HEALTH, Attributes.MAX_HEALTH, 1f),
-            new Link(AttributeSets.MOVE_SPEED, Attributes.MOVEMENT_SPEED, 1f / 20f),
-            new Link(AttributeSets.ATTACK_POWER, Attributes.ATTACK_DAMAGE, 1f),
-            new Link(AttributeSets.ARMOR, Attributes.ARMOR, 1f),
-            new Link(AttributeSets.ARMOR_TOUGHNESS, Attributes.ARMOR_TOUGHNESS, 1f),
-            new Link(AttributeSets.KNOCKBACK_RESISTANCE, Attributes.KNOCKBACK_RESISTANCE, 1f),
-            new Link(AttributeSets.ATTACK_SPEED, Attributes.ATTACK_SPEED, 1f));
+            new Link(AttributeSets.MAX_HEALTH, Attributes.MAX_HEALTH, false),
+            new Link(AttributeSets.MOVE_SPEED, Attributes.MOVEMENT_SPEED, true),
+            new Link(AttributeSets.ATTACK_POWER, Attributes.ATTACK_DAMAGE, false),
+            new Link(AttributeSets.ARMOR, Attributes.ARMOR, false),
+            new Link(AttributeSets.ARMOR_TOUGHNESS, Attributes.ARMOR_TOUGHNESS, false),
+            new Link(AttributeSets.KNOCKBACK_RESISTANCE, Attributes.KNOCKBACK_RESISTANCE, false),
+            new Link(AttributeSets.ATTACK_SPEED, Attributes.ATTACK_SPEED, false));
 
     private VanillaAttributeBridge() {}
 
@@ -221,15 +222,21 @@ public final class VanillaAttributeBridge {
         if (instance == null) {
             return;
         }
+        float current = system.attributes().current(link.ours());
+        // a scale: × current on top of Minecraft's total, which "× total" with current − 1 is
         float delta =
-                system.attributes().current(link.ours()) - system.attributes().base(link.ours());
+                link.scales() ? current - 1f : current - system.attributes().base(link.ours());
         if (delta == 0f) {
             // removed rather than pushed as zero: a modifier worth nothing still shows in the tooltip ("+0 Armor")
             instance.removeModifier(ID);
             return;
         }
-        instance.addOrUpdateTransientModifier(
-                new AttributeModifier(ID, delta * link.scale(), AttributeModifier.Operation.ADD_VALUE));
+        instance.addOrUpdateTransientModifier(new AttributeModifier(
+                ID,
+                delta,
+                link.scales()
+                        ? AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL
+                        : AttributeModifier.Operation.ADD_VALUE));
     }
 
     /** What has to happen on Minecraft's events rather than on a tick. */

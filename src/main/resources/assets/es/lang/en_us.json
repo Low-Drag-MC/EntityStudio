@@ -1647,6 +1647,8 @@
   "es.tag.mover.skip_vertical_anim_root_motion.desc": "Root motion that overrides everything leaves the mode's vertical alone.",
   "es.tag.mover.disable_landing": "Landing disabled",
   "es.tag.mover.disable_landing.desc": "Falling does not land while this is held.",
+  "es.tag.mover.speed_scaled": "Speed scaled",
+  "es.tag.mover.speed_scaled.desc": "Moving at a speed es:move_speed scales - held while it is not 1.",
   "es.import.list_folder": "List in resource panels",
   "es.import.list_folder.tips": "Adds the folder to the panel of each type written into it, so its tab and the pickers offer these assets. Either way they are referenced by their path, and dragging them out of the asset browser works.",
   "es.import.settings": "Settings",

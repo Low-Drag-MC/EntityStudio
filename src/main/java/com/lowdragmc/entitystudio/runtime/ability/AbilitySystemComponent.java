@@ -34,7 +34,10 @@ import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
 import com.lowdragmc.entitystudio.core.movement.MoveInputField;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBlocks;
+import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
+import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier;
+import com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier;
 import com.lowdragmc.entitystudio.core.rpc.ESRpcSchema;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgTypes;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgs;
@@ -566,6 +569,41 @@ public class AbilitySystemComponent extends ESComponent
                 }
             }
             stoppedFields = List.copyOf(locked);
+        }
+    }
+
+    /** The mover {@code es:move_speed} scales, the modifier it keeps queued there and its scale — see {@link #scaleMovement}. */
+    @Nullable
+    private MovementComponent scaledMover;
+
+    private int speedModifier = MovementModifier.NO_HANDLE;
+    private float speedScale = 1f;
+
+    /**
+     * Keeps {@code es:move_speed} on the mover that describes this body: a speed modifier at that scale
+     * ({@link ScaledSpeedModifier}), queued again whenever the scale or the mover changes, none while it is 1. Unreal
+     * Mover's own way to change the terms a mode moves under, and mover state: it replicates and rolls back with the
+     * rest, so a client's prediction runs the same speeds. The authority's to queue, as every modifier is
+     * ({@code MovementComponent.queueMovementModifier}); clients have it with the mover's state. A body Minecraft moves
+     * has the same scale on its movement speed ({@code VanillaAttributeBridge}).
+     */
+    private void scaleMovement() {
+        MovementComponent want =
+                isActive() && isAuthority() && attributes.has(AttributeSets.MOVE_SPEED) ? mirroredMover : null;
+        float scale = want == null ? 1f : Math.max(0f, attributes.current(AttributeSets.MOVE_SPEED));
+        if (want == scaledMover && scale == speedScale) {
+            return;
+        }
+        // gone at once: the new one is not taken for the same modifier as it starts (MovementModifier.matches)
+        if (scaledMover != null && speedModifier != MovementModifier.NO_HANDLE) {
+            scaledMover.cancelModifier(speedModifier);
+        }
+        scaledMover = want;
+        speedScale = scale;
+        speedModifier = MovementModifier.NO_HANDLE;
+        if (want != null && scale != 1f) {
+            speedModifier =
+                    want.queueModifier(ScaledSpeedModifier.of(scale, -1f).tagged(MoverTags.SPEED_SCALED));
         }
     }
 
@@ -1511,7 +1549,12 @@ public class AbilitySystemComponent extends ESComponent
             giveAbilities(set);
         }
         // once, here, not inside install(): install is retried until the body is in a world
-        attributes.addListener((owner, def, oldValue, newValue) -> VanillaAttributeBridge.onChanged(this, def.id()));
+        attributes.addListener((owner, def, oldValue, newValue) -> {
+            VanillaAttributeBridge.onChanged(this, def.id());
+            if (AttributeSets.MOVE_SPEED.equals(def.id())) {
+                scaleMovement();
+            }
+        });
         attributeBridgeInstalled = VanillaAttributeBridge.install(this);
     }
 
@@ -1593,8 +1636,9 @@ public class AbilitySystemComponent extends ESComponent
                 moverTags.setCount(tag, 1);
             }
         });
-        // a body stopped goes on being stopped on the mover that describes it now
+        // a body stopped goes on being stopped on the mover that describes it now, and a body slowed slowed
         stopMovement();
+        scaleMovement();
     }
 
     /**

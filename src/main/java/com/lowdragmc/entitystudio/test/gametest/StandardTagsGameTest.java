@@ -11,6 +11,8 @@ import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySystemSettings;
 import com.lowdragmc.entitystudio.core.ability.AbilityTrigger;
 import com.lowdragmc.entitystudio.core.ability.TagReplicationState;
+import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
+import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
@@ -62,8 +64,13 @@ public final class StandardTagsGameTest {
 
     /** A body with a mover and an ability system on it, settled on the floor. */
     private static AbilitySystemComponent moverBody(GameTestHelper helper) {
+        return moverBody(helper, 1);
+    }
+
+    /** At {@code x}: two bodies side by side, three apart, as {@code MovementModifierGameTest} sets its pair. */
+    private static AbilitySystemComponent moverBody(GameTestHelper helper, int x) {
         buildFloor(helper);
-        Entity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 3, 1));
+        Entity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(x, 3, 1));
         PrefabInstance tree = MoverPrefabs.giveBody(entity, ESMountFlags.CONTROL_ONLY, () -> {
             ESObject root = new ESObject("Mover");
             root.addComponent(new CharacterMovementComponent());
@@ -263,6 +270,49 @@ public final class StandardTagsGameTest {
                 !mover.inputLocks().isLocked(CharacterIntentBlock.MOVE)
                         && !mover.inputLocks().isLocked(CharacterIntentBlock.VELOCITY));
         helper.succeed();
+    }
+
+    /**
+     * {@code es:move_speed} scales the body's mover: at 0.5 it moves at about half the speed of one beside it, holding
+     * {@code mover.speed_scaled}; back at 1 the modifier is gone and it keeps up again. Measured as speed reached, as
+     * {@code MovementModifierGameTest.aSlowIsFeltByTheSolver} does: what is in question is whether the solver feels it.
+     */
+    @GameTest(template = "empty", timeoutTicks = 400)
+    @PrefixGameTestTemplate(false)
+    public static void theMoveSpeedScaleIsFeltByTheMover(GameTestHelper helper) {
+        AbilitySystemComponent free = moverBody(helper, 1);
+        AbilitySystemComponent slowed = moverBody(helper, 3);
+        slowed.attributes().addModifier(7, AttributeSets.MOVE_SPEED, ModOp.ADD_BASE, -0.5f);
+        walk(free, slowed, 10);
+        float freeSpeed = mover(free).horizontalSpeed();
+        float slowedSpeed = mover(slowed).horizontalSpeed();
+        EntityStudio.LOGGER.info("[es] move speed scale: free {} against slowed {}", freeSpeed, slowedSpeed);
+        assertTrue(
+                helper,
+                "⭐ about half the speed: free " + freeSpeed + " against slowed " + slowedSpeed,
+                slowedSpeed > freeSpeed * 0.4f && slowedSpeed < freeSpeed * 0.6f);
+        assertTrue(helper, "it holds the scale's tag", slowed.hasTag(MoverTags.SPEED_SCALED));
+        assertTrue(helper, "the other does not", !free.hasTag(MoverTags.SPEED_SCALED));
+
+        slowed.attributes().removeSource(7);
+        walk(free, slowed, 10);
+        assertTrue(helper, "⭐ back at 1: the modifier is gone", !slowed.hasTag(MoverTags.SPEED_SCALED));
+        float again = mover(slowed).horizontalSpeed();
+        assertTrue(
+                helper,
+                "and it keeps up again: free " + mover(free).horizontalSpeed() + " against " + again,
+                again > mover(free).horizontalSpeed() * 0.9f);
+        helper.succeed();
+    }
+
+    /** Both bodies pushed forward for {@code ticks}, by intent as a player's or a path's would be. */
+    private static void walk(AbilitySystemComponent first, AbilitySystemComponent second, int ticks) {
+        for (int i = 0; i < ticks; i++) {
+            mover(first).addInputVector(0f, 0f, 1f);
+            mover(second).addInputVector(0f, 0f, 1f);
+            frameThenTick(first.hostEntity());
+            frameThenTick(second.hostEntity());
+        }
     }
 
     /**

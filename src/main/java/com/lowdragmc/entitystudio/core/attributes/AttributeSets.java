@@ -30,7 +30,13 @@ public final class AttributeSets {
     public static final String MAX_HEALTH = "es:max_health";
     public static final String STAMINA = "es:stamina";
     public static final String MAX_STAMINA = "es:max_stamina";
-    /** Blocks per second. What a mover reads when a buff is meant to make something faster. */
+    /**
+     * A multiplier on how fast the body moves: 1 is its own speed, 0.7 a slow of 30 %, 1.2 a haste. One number for both
+     * kinds of body — scaling its mover's speeds (a speed modifier its ability system keeps queued, Unreal Mover's own
+     * way to change the terms a mode moves under) and, for a body Minecraft moves, Minecraft's movement speed. A scale
+     * rather than blocks per second: a body's speeds are its movement modes' own, several of them, and Minecraft's
+     * attribute has no unit that maps to blocks per second.
+     */
     public static final String MOVE_SPEED = "es:move_speed";
     /** The attacker's side of a damage execution. */
     public static final String ATTACK_POWER = "es:attack_power";
@@ -103,7 +109,7 @@ public final class AttributeSets {
                 // Bounded at one because that is what the number means — "all of it".
                 AttributeDef.of(KNOCKBACK_RESISTANCE, 0f, 0f, 1f),
                 AttributeDef.atLeast(ATTACK_SPEED, 4f, 0f),
-                AttributeDef.atLeast(MOVE_SPEED, 4.3f, 0f),
+                AttributeDef.atLeast(MOVE_SPEED, 1f, 0f),
                 AttributeDef.meta(DAMAGE),
                 AttributeDef.meta(HEALING),
                 AttributeDef.meta(KNOCKBACK),
