@@ -555,6 +555,20 @@ public class RigHierarchyPanel extends UIElement {
         host.edit(EDIT + "import_bones", null, () -> hierarchy().controller().importBones(skeleton, false));
     }
 
+    /**
+     * Makes the bones of the model in the viewport the rig's own, to be built on: what the menu's Import Bones does.
+     *
+     * @return false with no model in the viewport to take them from
+     */
+    public boolean importBonesFromPreview() {
+        Skeleton skeleton = host.previewSkeleton();
+        if (skeleton == null) {
+            return false;
+        }
+        importBones(skeleton);
+        return true;
+    }
+
     private void delete(RigElementKey key) {
         host.edit(EDIT + "delete_element", null, () -> {
             RigElement element = hierarchy().find(key);
