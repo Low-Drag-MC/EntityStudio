@@ -398,6 +398,33 @@ public final class RigHierarchy {
         }
     }
 
+    /**
+     * The frame an element's local transform is measured in, in rig space: its parent's global transform, the mix
+     * of them for a null or a control that has several, the rig's own space for an element at the top. For a control
+     * this is before where it rests is counted in.
+     *
+     * @param initial whether to give the frame as the rig starts out rather than as it is now
+     * @implNote Unreal's {@code URigHierarchy::GetParentTransform}.
+     */
+    public Trs getParentTransform(RigTransformElement element, boolean initial, Trs dest) {
+        int global = initial ? IG : CG;
+        if (element instanceof RigMultiParentElement multi) {
+            if (multi.constraintCount == 0) {
+                return dest.identity();
+            }
+            cleanParents(multi, global);
+            solve(multi, global, null, null, dest);
+            return dest;
+        }
+        RigTransformElement parent = ((RigSingleParentElement) element).parent;
+        if (parent == null) {
+            return dest.identity();
+        }
+        clean(parent, global);
+        load(global, parent.slot, dest);
+        return dest;
+    }
+
     /** Whether one of an element's transforms would have to be computed to be read. */
     public boolean isDirty(RigTransformElement element, RigTransformType type) {
         return dirty[type.ordinal()][element.slot];
