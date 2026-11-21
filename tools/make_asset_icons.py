@@ -876,6 +876,72 @@ COMPONENTS = {
 }
 
 
+# ------------------------------------------------------------------------------------------- the rig element icons
+# a row of the rig editor's hierarchy: drawn big and plain, since a row is a third of this size
+
+def r_bone():
+    img = canvas()
+    draw(img, Part(line(10, 21, 21, 10, 5) | disc(3, 19, 10) | disc(19, 3, 10), LIGHT))
+    return img
+
+
+def r_null():
+    img = canvas()
+    # a locator: three arms, crossing
+    draw(img, Part(rect(14, 3, 17, 28) | rect(3, 14, 28, 17) | line(8, 23, 23, 8, 3), CYAN))
+    return img
+
+
+def r_control():
+    img = canvas()
+    draw(img, Part(ring(3, 3, 26, 5), YELLOW), Part(disc(12, 12, 8), AMBER))
+    return img
+
+
+def r_curve():
+    img = canvas()
+    stroke, last = set(), None
+    for x in range(3, 29):
+        t = (x - 3) / 25
+        y = round(26 - 21 * t * t * (3 - 2 * t))
+        lo, hi = (y, y) if last is None else (min(y, last), max(y, last))
+        stroke |= {(x, yy) for yy in range(lo - 1, hi + 3)}
+        last = y
+    draw(img, Part(stroke, GREEN))
+    return img
+
+
+def r_socket():
+    img = canvas()
+    draw(img, Part(diamond(16, 16, 12) - diamond(16, 16, 6), PINK), Part(disc(13, 13, 6), LIGHT))
+    return img
+
+
+def r_reference():
+    img = canvas()
+    draw(img, Part(rbox(4, 4, 27, 27, 5) - rbox(9, 9, 22, 22, 2), PURPLE), Part(rect(14, 14, 17, 17), LIGHT))
+    return img
+
+
+def r_connector():
+    img = canvas()
+    # a plug and what it goes into
+    draw(img, Part(rbox(3, 10, 13, 21, 2), GRAY), Part(rect(14, 12, 17, 14) | rect(14, 17, 17, 19), LIGHT),
+         Part(rbox(20, 8, 28, 23, 2) - rect(20, 12, 22, 14) - rect(20, 17, 22, 19), BLUE))
+    return img
+
+
+RIG_ELEMENTS = {
+    "bone": r_bone,
+    "null": r_null,
+    "control": r_control,
+    "curve": r_curve,
+    "socket": r_socket,
+    "reference": r_reference,
+    "connector": r_connector,
+}
+
+
 def render(name):
     """An asset icon and its cell version, both with the corner brackets."""
     icon = ICONS[name]()
@@ -897,6 +963,9 @@ def main():
     for name, make in COMPONENTS.items():
         make().save(os.path.join(OUT, "component_" + name + ".png"))
         print("wrote component", name)
+    for name, make in RIG_ELEMENTS.items():
+        make().save(os.path.join(OUT, "rig_" + name + ".png"))
+        print("wrote rig element", name)
 
 
 if __name__ == "__main__":

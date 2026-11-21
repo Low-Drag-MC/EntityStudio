@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.gui.editor.controlrig.graph;
 
+import com.lowdragmc.entitystudio.core.controlrig.RigEvents;
 import com.lowdragmc.entitystudio.core.controlrig.RigVariables;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementKey;
 import com.lowdragmc.entitystudio.core.rigvm.RigType;
 import com.lowdragmc.entitystudio.core.rigvm.RigUnitFactory;
 import com.lowdragmc.entitystudio.core.rigvm.RigUnitInfo;
@@ -9,7 +11,10 @@ import com.lowdragmc.entitystudio.core.rigvm.graph.RigGraph;
 import com.lowdragmc.entitystudio.core.rigvm.graph.RigNodeKinds;
 import com.lowdragmc.entitystudio.core.rigvm.graph.RigNodeShape;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.ChoiceOptions;
+import com.lowdragmc.entitystudio.gui.editor.controlrig.RigElementRefConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Tooltips;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.IFieldValueConfigurable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.port.PortConnectorUI;
@@ -17,11 +22,13 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.AbstractNodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeOption;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
 import com.mojang.serialization.Codec;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
@@ -139,12 +146,19 @@ public class RigGraphNode extends Node {
                 ref.withConfigurable((value, type) -> ChoiceOptions.build(value, this::variableNames));
             case RigNodeKinds.CALL ->
                 ref.withConfigurable((value, type) -> ChoiceOptions.build(value, this::functionNames));
-            case RigNodeKinds.EVENT, RigNodeKinds.INVOKE -> {
-                // a name: the built-in events are in the menu, and an event of the author's own is named here
+            case RigNodeKinds.EVENT -> {
+                // a name: an event of the author's own is named here (see below for the rig's own)
             }
+            case RigNodeKinds.INVOKE ->
+                ref.withConfigurable((value, type) -> ChoiceOptions.build(value, this::eventNames));
             default -> ref.withoutConfigurator();
         }
-        ref.build();
+        var refOption = ref.build();
+        // One of the rig's own events is what it is, and another of them is another node from the menu: nothing
+        // to type. Said after the option is built, since what it holds cannot be asked for before.
+        if (kind.equals(RigNodeKinds.EVENT) && RigEvents.isBuiltIn(ref()) && refOption instanceof NodeOption option) {
+            option.portModel.setConfiguratorEnabled(false);
+        }
         var types = context.addOption(TYPES, TypeHandles.STRING)
                 .withDefaultValue("")
                 .withDisplayName(Component.translatable("es.rig.option.type"));
@@ -152,7 +166,8 @@ public class RigGraphNode extends Node {
         if (offered.isEmpty()) {
             types.withoutConfigurator();
         } else {
-            types.withConfigurable((value, type) -> ChoiceOptions.build(value, () -> offered, RigGraphNode::typeLabel));
+            types.withConfigurable(
+                    (value, type) -> ChoiceOptions.build(value, () -> offered, RigTypeHandles::labelKey));
         }
         types.build();
         var count = context.addOption(COUNT, TypeHandles.INT)
@@ -180,6 +195,9 @@ public class RigGraphNode extends Node {
                         option.withDefaultValue(start);
                     }
                 }
+                if (pin.type() == RigElementKey.TYPE) {
+                    option.withConfigurable((value, type) -> elementRow(value));
+                }
                 option.build();
             }
         }
@@ -200,6 +218,35 @@ public class RigGraphNode extends Node {
             names.add(current);
         }
         return names;
+    }
+
+    /** The events a node may run: those of the author's own the rig handles, and the one it names now. */
+    private List<String> eventNames() {
+        List<String> names = new ArrayList<>();
+        RigEditorGraph graph = graph();
+        if (graph != null) {
+            names.addAll(graph.host().customEvents());
+        }
+        String current = ref();
+        if (!current.isEmpty() && !names.contains(current)) {
+            names.add(current);
+        }
+        return names;
+    }
+
+    /**
+     * The row a pin that names an element of the rig is set by: picked from the rig's tree, where the graph belongs
+     * to a rig.
+     */
+    private IConfigurable elementRow(IFieldValueConfigurable value) {
+        return IConfigurable.create(group -> group.addConfigurator(new RigElementRefConfigurator(
+                "",
+                () -> value.getValue() instanceof RigElementKey key ? key : RigElementKey.NONE,
+                value::setValue,
+                () -> {
+                    RigEditorGraph graph = graph();
+                    return graph == null ? null : graph.host().hierarchy();
+                })));
     }
 
     private List<String> functionNames() {
@@ -271,17 +318,6 @@ public class RigGraphNode extends Node {
         return offered;
     }
 
-    static String typeLabel(String id) {
-        if (id.isEmpty()) {
-            return "es.rig.type.whole_number";
-        }
-        RigType<?> type = RigType.byId(id);
-        if (type != null && type.isEnum()) {
-            return type.valueClass().getSimpleName();
-        }
-        return id;
-    }
-
     // ---------------------------------------------------------------------------------------------------- ports
 
     @Override
@@ -326,6 +362,9 @@ public class RigGraphNode extends Node {
                 if (start != null) {
                     port.withDefaultValue(start);
                 }
+                if (pin.type() == RigElementKey.TYPE) {
+                    port.withConfigurable((value, type) -> elementRow(value));
+                }
             }
             port.build();
         }
@@ -358,13 +397,29 @@ public class RigGraphNode extends Node {
         return switch (kind) {
             case "" -> Component.translatable("es.rig_node");
             case RigNodeKinds.UNIT -> unitName(ref);
-            case RigNodeKinds.EVENT -> Component.literal(ref.isEmpty() ? "Event" : ref);
+            case RigNodeKinds.EVENT -> eventName(ref);
             case RigNodeKinds.GET_VARIABLE -> Component.translatable("es.rig.node.get_variable.named", ref);
             case RigNodeKinds.SET_VARIABLE -> Component.translatable("es.rig.node.set_variable.named", ref);
             case RigNodeKinds.INVOKE -> Component.translatable("es.rig.node.invoke.named", ref);
             case RigNodeKinds.CALL -> Component.literal(ref);
             default -> Component.translatable("es.rig.node." + kind);
         };
+    }
+
+    /**
+     * What an event is called: one of the rig's own in the language being read, one of the author's as the author
+     * named it.
+     */
+    public static Component eventName(String event) {
+        if (event.isEmpty()) {
+            return Component.translatable("es.rig.node.custom_event");
+        }
+        if (!RigEvents.isBuiltIn(event)) {
+            return Component.literal(event);
+        }
+        String key =
+                event.replaceAll("(?<=[a-z])(?=[A-Z])", "_").replace(' ', '_').toLowerCase(Locale.ROOT);
+        return Component.translatableWithFallback("es.control_rig.event." + key, event);
     }
 
     /** A node of the library's name: its own, or in the language being read when somebody has written it there. */

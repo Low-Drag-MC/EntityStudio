@@ -1,0 +1,720 @@
+package com.lowdragmc.entitystudio.gui.editor.controlrig;
+
+import com.lowdragmc.entitystudio.client.render.ESRenderTypes;
+import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import com.lowdragmc.entitystudio.core.animgraph.control.ControlRigBindings;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.ControlRigNode;
+import com.lowdragmc.entitystudio.core.controlrig.ControlRig;
+import com.lowdragmc.entitystudio.core.controlrig.RigContext;
+import com.lowdragmc.entitystudio.core.controlrig.RigEvents;
+import com.lowdragmc.entitystudio.core.controlrig.RigShapeLibrary;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigBoneElement;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlElement;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlValue;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlValueType;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElement;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementKey;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigHierarchy;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigNullElement;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigSocketElement;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigTransformElement;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigTransformType;
+import com.lowdragmc.entitystudio.core.ik.Trs;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimPreviewPanel;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ControlRigEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineHost;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
+import com.lowdragmc.entitystudio.gui.editor.view.GizmoDragBracket;
+import com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.lowdraglib2.client.shader.LDLibRenderTypes;
+import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
+import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.ISceneInteractable;
+import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.SceneObject;
+import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.TransformGizmo;
+import com.lowdragmc.lowdraglib2.gui.ui.Style;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.lowdraglib2.math.ITransform;
+import com.lowdragmc.lowdraglib2.math.Ray;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import dev.vfyjxf.taffy.style.FlexDirection;
+import java.util.List;
+import java.util.Locale;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector2f;
+import org.joml.Vector3f;
+
+/**
+ * The rig editor's viewport: the rig run on a model, with its elements drawn through the body and a handle on the one
+ * selected.
+ *
+ * <p>The rig is run the way a character runs it: a blueprint of one Control Rig node in a real
+ * {@link AnimPreviewPanel}, the node handed the rig as it stands in the editor, unsaved
+ * ({@link AnimationBlueprintComponent#setLiveControlRigs}). So what is seen is what the game does with the rig, and
+ * framing, the ground and the model's building are the ones every other viewport has.
+ *
+ * <p>Two ways of looking, chosen on the viewport's bar:
+ * <ul>
+ *   <li><b>Run</b>: the rig solves every frame. A control dragged is posed, for trying the rig out; nothing of it is
+ *       kept.
+ *   <li><b>Setup</b>: the rig is only put together, every frame anew, and stands as it is authored. An element
+ *       dragged is moved in the rig itself: a bone, a null or a socket to where it rests, a control to where it
+ *       rests with its value untouched. One drag is one undo.
+ * </ul>
+ *
+ * <p>A click picks the element under the cursor, a control's shape before anything else; a click on nothing lets go.
+ */
+public class RigPreviewPanel extends UIElement {
+
+    /** How the viewport runs the rig. */
+    public enum Mode {
+        RUN,
+        SETUP
+    }
+
+    public static final String MODE_ID = "es_rig_preview_mode";
+
+    /** Names the rig being edited to the preview's one node; no asset is called this. */
+    private static final String LIVE_REF = "__live_control_rig__";
+
+    private static final int NULL_COLOR = 0xFF4E9FCC;
+    private static final int SOCKET_COLOR = 0xFFE278B8;
+    private static final int SELECTED_COLOR = 0xFFFFE066;
+    private static final int HOVER_COLOR = 0xFFFFFFFF;
+
+    private final ControlRigDocument document;
+    private final ControlRigEditorView host;
+    private final AnimationBlueprint previewBlueprint;
+
+    @Nullable
+    private NodeModel rigNode;
+
+    @Nullable
+    private final AnimPreviewPanel preview;
+
+    private final Handle handle = new Handle();
+    private Mode mode = Mode.RUN;
+
+    @Nullable
+    private Selector<Mode> modeSelector;
+
+    @Nullable
+    private AnimationBlueprintComponent attachedTo;
+
+    @Nullable
+    private RigElementKey hovered;
+
+    private TransformGizmo.Mode gizmoMode = TransformGizmo.Mode.TRANSLATE;
+    private boolean dragging;
+
+    public RigPreviewPanel(ControlRigDocument document, ControlRigEditorView host) {
+        this.document = document;
+        this.host = host;
+        addClass("es-rig-preview");
+        Style.defaultPipeline(
+                getLayout(), l -> l.widthPercent(100).heightPercent(100).flexDirection(FlexDirection.COLUMN));
+        this.previewBlueprint = buildPreviewBlueprint();
+
+        // headless guard: the GameTest server constructs views with no client
+        if (Minecraft.getInstance() == null) {
+            preview = null;
+            return;
+        }
+        // its own View button id: a blueprint's preview can be open behind this one
+        preview = new AnimPreviewPanel(previewBlueprint, false, "es_rig_view_options");
+        preview.layout(l -> l.widthPercent(100).flex(1));
+        preview.setOverlayRenderer(this::draw);
+        // a rebuilt preview clears every scene object, the picker with them
+        preview.setOnDriverBuilt(driver -> {
+            attach(driver);
+            SceneEditor scene = preview.sceneEditor();
+            if (scene != null) {
+                scene.addSceneObject(new Picker());
+            }
+        });
+        SceneEditor sceneEditor = preview.sceneEditor();
+        if (sceneEditor != null) {
+            sceneEditor.topBar.addChild(modeSelector());
+            // elements are moved in place: the handle the preview turns off for a body to look at is this
+            // editor's tool
+            sceneEditor.enableTransformGizmo();
+            new GizmoDragBracket(sceneEditor).listen(new TimelineHost.GizmoDrag() {
+                @Override
+                public void began() {
+                    dragBegan();
+                }
+
+                @Override
+                public void ended() {
+                    dragEnded();
+                }
+            });
+        }
+        addChild(preview);
+        addEventListener(UIEvents.TICK, e -> tick());
+    }
+
+    // ------------------------------------------------------------------------------------- the blueprint it runs
+
+    /** One Control Rig node into the output: the smallest graph that runs the rig. */
+    private AnimationBlueprint buildPreviewBlueprint() {
+        AnimGraph graph = new AnimGraph(true);
+        CustomGraphModelImpl model = (CustomGraphModelImpl) graph.graphModel;
+        NodeModel node = GraphAuthoring.addNode(model, ControlRigEditorNode.class, new Vector2f(-240f, 0f));
+        GraphAuthoring.setOption(node, ControlRigEditorNode.OPTION_RIG, LIVE_REF);
+        NodeModel output = GraphAuthoring.find(model, OutputPoseEditorNode.class);
+        if (output != null) {
+            GraphAuthoring.wire(model, node, "pose", output, "result");
+        }
+        rigNode = node;
+        AnimationBlueprint blueprint = new AnimationBlueprint(graph);
+        blueprint.setPreviewSubject(document.previewSubject());
+        return blueprint;
+    }
+
+    private void attach(AnimationBlueprintComponent driver) {
+        attachedTo = driver;
+        // on this thread: the panes beside the viewport read the running rig, and a drag writes to it
+        driver.setParallelPoseGraph(false);
+        driver.setLiveControlRigs(ref -> LIVE_REF.equals(ref) ? document.definition() : null);
+    }
+
+    private void tick() {
+        PreviewSubject subject = document.previewSubject();
+        if (!subject.equals(previewBlueprint.previewSubject())) {
+            previewBlueprint.setPreviewSubject(subject); // the preview polls this
+        }
+        AnimationBlueprintComponent driver = preview == null ? null : preview.driver();
+        if (driver != null && attachedTo != driver) {
+            attach(driver);
+        }
+        followGizmo();
+    }
+
+    public Mode mode() {
+        return mode;
+    }
+
+    /**
+     * Runs the rig, or only puts it together. The preview's node is told through its event queue, as a blueprint's
+     * would be: the rig is not run any other way here than it is in the game.
+     */
+    public void setMode(Mode mode) {
+        if (mode == this.mode || rigNode == null) {
+            return;
+        }
+        this.mode = mode;
+        if (modeSelector != null && modeSelector.getValue() != mode) {
+            // set from somewhere other than the bar: the bar says what is so
+            modeSelector.setValue(mode, false);
+        }
+        GraphAuthoring.setOption(
+                rigNode,
+                ControlRigBindings.OPTION_EVENT_QUEUE,
+                mode == Mode.SETUP ? ControlRigBindings.writeEventQueue(List.of(RigEvents.CONSTRUCTION)) : "");
+    }
+
+    private UIElement modeSelector() {
+        Selector<Mode> selector = new Selector<>();
+        modeSelector = selector;
+        return selector.setCandidates(List.of(Mode.values()))
+                .setValue(mode, false)
+                .setOnValueChanged(this::setMode)
+                .setCandidateUIProvider(candidate -> new Label()
+                        .textStyle(style ->
+                                style.textAlignHorizontal(Horizontal.LEFT).textAlignVertical(Vertical.CENTER))
+                        .setText(
+                                candidate == null
+                                        ? "---"
+                                        : "es.control_rig.preview.mode."
+                                                + candidate.name().toLowerCase(Locale.ROOT)))
+                .setId(MODE_ID)
+                .layout(l -> l.width(48).height(14))
+                .style(style -> style.tooltips(Component.translatable("es.control_rig.preview.mode.tips")))
+                .moveInlineAsDefault();
+    }
+
+    // ------------------------------------------------------------------------------------------ the running rig
+
+    /** The rig as the viewport is running it, or null while nothing runs: no model chosen, a rig that will not make. */
+    @Nullable
+    public ControlRig liveRig() {
+        AnimationBlueprintComponent driver = preview == null ? null : preview.driver();
+        AnimGraphInstance instance = driver == null ? null : driver.instance();
+        if (instance == null) {
+            return null;
+        }
+        List<ControlRigNode> nodes = instance.nodesOf(ControlRigNode.class);
+        return nodes.isEmpty() ? null : nodes.get(0).rig(instance);
+    }
+
+    /** The skeleton of the model in the viewport, for its bones to be brought into the rig; null for none. */
+    @Nullable
+    public Skeleton previewedSkeleton() {
+        return preview == null ? null : preview.previewedSkeleton();
+    }
+
+    /** Hands the viewport's own tree back when the document closes. */
+    public void dispose() {
+        if (preview != null) {
+            preview.dispose();
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------- the handle
+
+    /** Which of the rig's two sets of elements a drag in this mode moves, and whether it may. */
+    private boolean canDrag(@Nullable RigElementKey key) {
+        if (key == null) {
+            return false;
+        }
+        if (mode == Mode.RUN) {
+            ControlRig rig = liveRig();
+            return rig != null
+                    && rig.hierarchy().find(key) instanceof RigControlElement control
+                    && !control.isAnimationChannel();
+        }
+        return document.writable()
+                && document.asset().hierarchy().find(key) instanceof RigTransformElement element
+                && !(element instanceof RigControlElement control && control.isAnimationChannel());
+    }
+
+    private void followGizmo() {
+        SceneEditor sceneEditor = preview == null ? null : preview.sceneEditor();
+        if (sceneEditor == null) {
+            return;
+        }
+        TransformGizmo gizmo = sceneEditor.getTransformGizmo();
+        boolean wanted = canDrag(host.selectedElement()) && liveRig() != null;
+        Object current = gizmo.getTargetTransform();
+        if (wanted && current != handle) {
+            sceneEditor.setTransformGizmoTarget(handle);
+            sceneEditor.setTransformGizmoMode(gizmoMode);
+        } else if (!wanted && current == handle) {
+            sceneEditor.setTransformGizmoTarget((ITransform) null);
+        } else if (wanted && gizmo.getMode() != TransformGizmo.Mode.NONE) {
+            // the mode the author last chose: it is dropped every time the handle loses its target
+            gizmoMode = gizmo.getMode();
+        }
+    }
+
+    private void dragBegan() {
+        if (!canDrag(host.selectedElement())) {
+            return;
+        }
+        dragging = true;
+        if (mode == Mode.SETUP) {
+            document.beginEdit();
+        } else {
+            ControlRig rig = liveRig();
+            if (rig != null) {
+                rig.beginInteraction();
+            }
+        }
+    }
+
+    private void dragEnded() {
+        if (!dragging) {
+            return;
+        }
+        dragging = false;
+        if (mode == Mode.SETUP) {
+            document.commitEdit(RigDetails.EDIT + "move_element_in_view");
+        } else {
+            ControlRig rig = liveRig();
+            if (rig != null) {
+                rig.endInteraction();
+            }
+        }
+    }
+
+    /**
+     * What the transform handle drags: the selected element. It is read and written in the world of the viewport,
+     * which is the rig's own space put where the running rig stands.
+     *
+     * <p>In Run the element is the running rig's control. In Setup it is the element as authored, read from the rig
+     * being edited and not from the one running, so the handle is where the last write put it and not a frame
+     * behind.
+     */
+    private final class Handle implements ITransform {
+
+        private final Trs scratch = new Trs();
+        private final Trs world = new Trs();
+
+        @Nullable
+        private RigHierarchy hierarchy() {
+            if (mode == Mode.RUN) {
+                ControlRig rig = liveRig();
+                return rig == null ? null : rig.hierarchy();
+            }
+            return document.asset().hierarchy();
+        }
+
+        @Nullable
+        private RigTransformElement element() {
+            RigHierarchy h = hierarchy();
+            RigElementKey key = host.selectedElement();
+            return h == null || key == null ? null : h.findTransform(key);
+        }
+
+        /** Where the element is in the viewport's world, or null for nothing to hold. */
+        @Nullable
+        private Trs now() {
+            RigHierarchy h = hierarchy();
+            RigTransformElement element = element();
+            ControlRig rig = liveRig();
+            if (h == null || element == null || rig == null) {
+                return null;
+            }
+            h.getGlobalTransform(element, scratch);
+            return rig.context().toWorld(scratch, world);
+        }
+
+        private void write(Trs inWorld) {
+            RigHierarchy h = hierarchy();
+            RigTransformElement element = element();
+            ControlRig rig = liveRig();
+            if (h == null || element == null || rig == null) {
+                return;
+            }
+            Trs inRig = rig.context().toRig(inWorld, new Trs());
+            if (mode == Mode.RUN) {
+                if (element instanceof RigControlElement control) {
+                    rig.setControlGlobalTransform(control, inRig, null);
+                }
+                return;
+            }
+            if (element instanceof RigControlElement control) {
+                moveControlRest(h, control, inRig);
+            } else {
+                h.setInitialGlobalTransform(element, inRig, true);
+                h.setGlobalTransform(element, inRig, true);
+            }
+            document.touch();
+        }
+
+        @Override
+        public Vector3f position() {
+            Trs at = now();
+            return at == null ? new Vector3f() : new Vector3f(at.translation);
+        }
+
+        @Override
+        public Quaternionf rotation() {
+            Trs at = now();
+            return at == null ? new Quaternionf() : new Quaternionf(at.rotation);
+        }
+
+        @Override
+        public Vector3f localPosition() {
+            return position();
+        }
+
+        @Override
+        public Quaternionf localRotation() {
+            return rotation();
+        }
+
+        @Override
+        public Vector3f localScale() {
+            Trs at = now();
+            return at == null ? new Vector3f(1f) : new Vector3f(at.scale);
+        }
+
+        @Override
+        public void position(Vector3f position) {
+            Trs at = now();
+            if (at != null) {
+                Trs moved = new Trs().set(at);
+                moved.translation.set(position);
+                write(moved);
+            }
+        }
+
+        @Override
+        public void rotation(Quaternionf rotation) {
+            Trs at = now();
+            if (at != null) {
+                Trs turned = new Trs().set(at);
+                turned.rotation.set(rotation);
+                write(turned);
+            }
+        }
+
+        @Override
+        public void localScale(Vector3f scale) {
+            Trs at = now();
+            if (at != null) {
+                Trs sized = new Trs().set(at);
+                sized.scale.set(scale);
+                write(sized);
+            }
+        }
+
+        @Override
+        public void localPosition(Vector3f localPosition) {
+            position(localPosition);
+        }
+
+        @Override
+        public void localRotation(Quaternionf localRotation) {
+            rotation(localRotation);
+        }
+    }
+
+    /**
+     * Moves where a control rests so that the control itself comes to {@code wanted}, its value untouched: where it
+     * rests is where it would be with its value taken off again.
+     */
+    private static void moveControlRest(RigHierarchy h, RigControlElement control, Trs wanted) {
+        RigControlValue value = h.getControlValue(control, RigControlValueType.INITIAL, new RigControlValue());
+        Trs local = value.toTransform(
+                control.settings().controlType,
+                control.settings().primaryAxis,
+                control.settings().rotationOrder(),
+                new Trs());
+        Matrix4f rest = wanted.toMatrix(new Matrix4f())
+                .mul(local.toMatrix(new Matrix4f()).invert());
+        h.setControlOffsetTransform(control, RigTransformType.INITIAL_GLOBAL, new Trs().set(rest), true);
+        h.setControlOffsetTransform(control, RigTransformType.CURRENT_GLOBAL, new Trs().set(rest), true);
+    }
+
+    // ------------------------------------------------------------------------------------------------- drawing
+
+    private void draw(PoseStack poseStack, MultiBufferSource buffers) {
+        // a drag moved the rig as authored: the viewport runs what it now is, this frame and not next tick
+        document.compileIfTouched();
+        ControlRig rig = liveRig();
+        SceneEditor sceneEditor = preview == null ? null : preview.sceneEditor();
+        if (rig == null || sceneEditor == null) {
+            hovered = null;
+            return;
+        }
+        RigHierarchy h = rig.hierarchy();
+        RigContext context = rig.context();
+        hovered = null;
+        if (sceneEditor.scene.isHover() && !sceneEditor.getTransformGizmo().isDragging()) {
+            Ray ray = sceneEditor.getMouseRay().orElse(null);
+            if (ray != null) {
+                hovered = pick(h, context, ray);
+            }
+        }
+        RigElementKey selected = host.selectedElement();
+        PoseStack.Pose pose = poseStack.last();
+        // two passes, the second buffer asked for only when the first is finished with: see PreviewSkeletonLines
+        VertexConsumer thin = buffers.getBuffer(LDLibRenderTypes.noDepthLines());
+        drawElements(thin, pose, h, context, selected, false);
+        VertexConsumer thick = buffers.getBuffer(ESRenderTypes.thickNoDepthLines());
+        drawElements(thick, pose, h, context, selected, true);
+    }
+
+    /** One line width's worth of the rig: the selected and hovered elements in the heavy one, the rest in the thin. */
+    private void drawElements(
+            VertexConsumer consumer,
+            PoseStack.Pose pose,
+            RigHierarchy h,
+            RigContext context,
+            @Nullable RigElementKey selected,
+            boolean emphasised) {
+        Trs scratch = new Trs();
+        Trs world = new Trs();
+        Vector3f from = new Vector3f();
+        Vector3f to = new Vector3f();
+        for (int i = 0; i < h.size(); i++) {
+            RigElement each = h.get(i);
+            if (!(each instanceof RigTransformElement element)) {
+                continue;
+            }
+            boolean isSelected = element.key().equals(selected);
+            boolean isHovered = element.key().equals(hovered);
+            if ((isSelected || isHovered) != emphasised) {
+                continue;
+            }
+            int marked = isSelected ? SELECTED_COLOR : isHovered ? HOVER_COLOR : 0;
+            if (element instanceof RigControlElement control) {
+                if (!control.settings().isVisible()) {
+                    continue;
+                }
+                h.getControlShapeTransform(control, RigTransformType.CURRENT_GLOBAL, scratch);
+                context.toWorld(scratch, world);
+                int color = marked != 0 ? marked : control.settings().shapeColor | 0xFF000000;
+                float[] lines =
+                        RigShapeLibrary.get(control.settings().shapeName).lines();
+                for (int at = 0; at + 5 < lines.length; at += 6) {
+                    world.transformPosition(from.set(lines[at], lines[at + 1], lines[at + 2]));
+                    world.transformPosition(to.set(lines[at + 3], lines[at + 4], lines[at + 5]));
+                    PreviewSkeletonLines.segment(consumer, pose, from, to, color);
+                }
+                continue;
+            }
+            h.getGlobalTransform(element, scratch);
+            context.toWorld(scratch, world);
+            to.set(world.translation);
+            if (element instanceof RigBoneElement) {
+                int color = marked != 0 ? marked : PreviewSkeletonLines.BONE_COLOR;
+                PreviewSkeletonLines.marker(consumer, pose, to, color);
+                if (element.firstParent() instanceof RigBoneElement parent) {
+                    h.getGlobalTransform(parent, scratch);
+                    context.toWorld(scratch, world);
+                    from.set(world.translation);
+                    PreviewSkeletonLines.segment(consumer, pose, from, to, color);
+                }
+            } else if (element instanceof RigNullElement) {
+                PreviewSkeletonLines.marker(consumer, pose, to, marked != 0 ? marked : NULL_COLOR);
+            } else if (element instanceof RigSocketElement) {
+                PreviewSkeletonLines.marker(consumer, pose, to, marked != 0 ? marked : SOCKET_COLOR);
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------- picking
+
+    /**
+     * The element under a ray: a control whose shape the ray passes close by before anything else, since a control
+     * is what is there to be taken hold of; else the bone, null or socket whose place it passes closest.
+     */
+    @Nullable
+    private RigElementKey pick(RigHierarchy h, RigContext context, Ray ray) {
+        Vector3f origin = ray.startPos();
+        Vector3f direction = new Vector3f(ray.endPos()).sub(origin);
+        if (direction.lengthSquared() < 1e-12f) {
+            return null;
+        }
+        direction.normalize();
+        Trs scratch = new Trs();
+        Trs world = new Trs();
+        Vector3f a = new Vector3f();
+        Vector3f b = new Vector3f();
+        RigElementKey best = null;
+        float bestScore = Float.MAX_VALUE;
+        boolean bestIsControl = false;
+        for (int i = 0; i < h.size(); i++) {
+            RigElement each = h.get(i);
+            if (!(each instanceof RigTransformElement element)) {
+                continue;
+            }
+            float score;
+            boolean isControl = false;
+            if (element instanceof RigControlElement control) {
+                if (!control.settings().isVisible()) {
+                    continue;
+                }
+                isControl = true;
+                h.getControlShapeTransform(control, RigTransformType.CURRENT_GLOBAL, scratch);
+                context.toWorld(scratch, world);
+                float[] lines =
+                        RigShapeLibrary.get(control.settings().shapeName).lines();
+                score = Float.MAX_VALUE;
+                for (int at = 0; at + 5 < lines.length; at += 6) {
+                    world.transformPosition(a.set(lines[at], lines[at + 1], lines[at + 2]));
+                    world.transformPosition(b.set(lines[at + 3], lines[at + 4], lines[at + 5]));
+                    score = Math.min(score, reach(origin, direction, a, b));
+                }
+            } else {
+                h.getGlobalTransform(element, scratch);
+                context.toWorld(scratch, world);
+                a.set(world.translation);
+                score = reach(origin, direction, a, a);
+            }
+            if (score > 1f) {
+                continue;
+            }
+            // a control before anything that is not one; among equals, the nearer miss
+            if (best == null || (isControl && !bestIsControl) || (isControl == bestIsControl && score < bestScore)) {
+                best = element.key();
+                bestScore = score;
+                bestIsControl = isControl;
+            }
+        }
+        return best;
+    }
+
+    /**
+     * How close a ray passes a segment, as a part of how close counts as on it: under one is a hit. What counts
+     * grows with the distance from the eye, so it is the same few pixels wherever the segment is.
+     */
+    private float reach(Vector3f origin, Vector3f direction, Vector3f a, Vector3f b) {
+        Vector3f ab = new Vector3f(b).sub(a);
+        Vector3f ao = new Vector3f(origin).sub(a);
+        float abab = ab.dot(ab);
+        float abd = ab.dot(direction);
+        float denominator = abab - abd * abd;
+        // where on the segment the ray comes closest
+        float s = denominator < 1e-9f ? 0f : (ab.dot(ao) - abd * direction.dot(ao)) / denominator;
+        s = Math.max(0f, Math.min(1f, s));
+        Vector3f onSegment = new Vector3f(ab).mul(s).add(a);
+        float along = new Vector3f(onSegment).sub(origin).dot(direction);
+        if (along < 0f) {
+            return Float.MAX_VALUE;
+        }
+        Vector3f onRay = new Vector3f(direction).mul(along).add(origin);
+        return onRay.distance(onSegment) / (0.012f * viewHalfHeight(onSegment));
+    }
+
+    /** The view's half height at a point, in world units: what sizes on screen go by under both projections. */
+    private float viewHalfHeight(Vector3f at) {
+        SceneEditor sceneEditor = preview == null ? null : preview.sceneEditor();
+        var renderer = sceneEditor == null ? null : sceneEditor.scene.getRenderer();
+        return renderer == null
+                ? 1f
+                : Math.max(
+                        1e-4f, renderer.getViewHalfHeight(renderer.getEyePos().distance(at)));
+    }
+
+    /**
+     * Takes the viewport's clicks. Shapeless, so the scene offers it every click nothing nearer took: the transform
+     * handle is asked first. A click on nothing lets go of the selection only when it was a click, since a press
+     * that became a drag was the camera turning.
+     */
+    private final class Picker extends SceneObject implements ISceneInteractable {
+
+        @Nullable
+        private Vector3f pressedOnNothing;
+
+        @Override
+        public boolean onMouseClick(Ray mouseRay) {
+            pressedOnNothing = null;
+            ControlRig rig = liveRig();
+            RigElementKey picked = rig == null ? null : pick(rig.hierarchy(), rig.context(), mouseRay);
+            if (picked == null) {
+                pressedOnNothing =
+                        new Vector3f(mouseRay.endPos()).sub(mouseRay.startPos()).normalize();
+                return false;
+            }
+            host.selectElement(picked, null);
+            return true;
+        }
+
+        @Override
+        public void onMouseRelease(Ray mouseRay) {
+            Vector3f pressed = pressedOnNothing;
+            pressedOnNothing = null;
+            if (pressed != null
+                    && new Vector3f(mouseRay.endPos())
+                                    .sub(mouseRay.startPos())
+                                    .normalize()
+                                    .dot(pressed)
+                            > 0.99999f) {
+                host.selectElement(null, null);
+            }
+        }
+    }
+}

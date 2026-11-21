@@ -1,0 +1,213 @@
+package com.lowdragmc.entitystudio.client.uitest;
+
+import com.lowdragmc.entitystudio.core.controlrig.ControlRig;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementKey;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementType;
+import com.lowdragmc.entitystudio.gui.editor.controlrig.ControlRigDocument;
+import com.lowdragmc.entitystudio.gui.editor.controlrig.ControlRigEditorView;
+import com.lowdragmc.entitystudio.gui.editor.controlrig.RigHierarchyPanel;
+import com.lowdragmc.entitystudio.gui.editor.controlrig.RigOutlinerPanel;
+import com.lowdragmc.entitystudio.gui.editor.controlrig.RigPreviewPanel;
+import com.lowdragmc.entitystudio.gui.editor.controlrig.graph.RigGraphNode;
+import com.lowdragmc.entitystudio.gui.editor.example.SpiderExample;
+import com.lowdragmc.entitystudio.gui.editor.example.SpiderRigExample;
+import com.lowdragmc.entitystudio.gui.editor.resource.ControlRigResource;
+import com.lowdragmc.entitystudio.test.DevAssets;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
+import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
+import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import net.minecraft.client.Minecraft;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * The Control Rig editor, as an author meets it: the spider's walking rig, which the example writes as a rig
+ * asset, opened from the library.
+ *
+ * <p>What is checked is what cannot be seen in a picture and what a picture would not show to be wrong: the graph
+ * that opened is the rig's and compiles clean, opening it is not an edit, the viewport runs the rig on the spider and
+ * the tree lists what it runs with (the model's bones among them, which the rig as saved has none of), an element
+ * added is the rig's and is taken back by Undo, and so is a variable. What it all looks like is what the screenshots
+ * are for.
+ *
+ * <p>A change to the rig reaches the viewport a frame or two later (the rig that runs is made anew from the rig as
+ * it then stands), so what is asked of the viewport is waited for and not checked on the spot.
+ */
+@LDLRegisterClient(
+        name = "es_control_rig_editor",
+        group = "entitystudio_editor",
+        registry = UIScenario.REGISTRY,
+        environment = RegistrationEnvironment.DEV_ONLY)
+public class ControlRigEditorScenario implements UIScenario {
+
+    private static final String NAME = "SpiderRigEdit";
+    private static final RigElementKey ROOT_BONE = RigElementKey.bone("Root");
+    private static final RigElementKey CONTROL = RigElementKey.control("Control");
+
+    @Override
+    public void configure(ScenarioOptions options) {
+        options.skipUnless(DevAssets.present(), DevAssets.MISSING);
+        options.tags("entitystudio", "editor", "animation", "control_rig")
+                .guiScale(2)
+                .scenarioTimeoutMs(300_000)
+                .settleAfterAssertions(false);
+    }
+
+    @Nullable
+    private static ControlRigEditorView view(TestContext ctx) {
+        for (var view : EsUiTest.editor(ctx).rootWindow.getAllViews()) {
+            if (view instanceof ControlRigEditorView rig) {
+                return rig;
+            }
+        }
+        return null;
+    }
+
+    private static int nodes(ControlRigDocument document) {
+        int count = 0;
+        for (var each : document.mainGraph().graphModel.getNodeModels()) {
+            if (each instanceof ICustomNodeModel custom && custom.getNode() instanceof RigGraphNode) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private static void undo(TestContext ctx) {
+        view(ctx).mainEditor().getCurrentView().getHistoryStack().undo();
+    }
+
+    private static void redo(TestContext ctx) {
+        view(ctx).mainEditor().getCurrentView().getHistoryStack().redo();
+    }
+
+    /** Whether the rig the viewport runs has an element. */
+    private static boolean runs(TestContext ctx, RigElementKey key) {
+        ControlRig running = view(ctx).preview().liveRig();
+        return running != null && running.hierarchy().contains(key);
+    }
+
+    /** Lets the editor draw for a while with nothing happening, and says how fast it did. Nothing is asserted. */
+    private static void frameRate(ScenarioBuilder s, String when) {
+        s.settleMs(4000).step("let it draw, " + when, ctx -> {});
+        s.step(
+                "how fast it draws, " + when,
+                ctx -> ctx.log("fps " + when + ": " + Minecraft.getInstance().getFps()));
+    }
+
+    @Override
+    public void define(ScenarioBuilder s) {
+        EsUiTest.openEditorWithProject(s);
+        EsUiTest.reimportSources(s);
+        s.timeoutMs(60_000).waitUntil("the library can see the spider's clips", ctx -> SpiderExample.clipsReady());
+        s.settleMs(1500)
+                .step(
+                        "build the spider whose rig is an asset",
+                        ctx -> ctx.log("prefab " + SpiderRigExample.installGraph(NAME)));
+        frameRate(s, "before the rig is open");
+        s.step(
+                "open the rig",
+                ctx -> EsUiTest.openByRef(ctx, ControlRigResource.INSTANCE, NAME + SpiderRigExample.RIG_ASSET_SUFFIX));
+        s.timeoutMs(20_000).waitUntil("the rig editor is open", ctx -> view(ctx) != null);
+        s.check("with the rig's graph drawn in it, compiled clean", ctx -> {
+            ControlRigDocument document = view(ctx).document();
+            ctx.log(nodes(document) + " nodes, messages " + document.messages());
+            return nodes(document) > 40 && document.messages().isEmpty() && document.definition() != null;
+        });
+        s.check(
+                "and its variables listed",
+                ctx -> view(ctx).document().variables().size() == 4);
+        s.timeoutMs(30_000)
+                .waitUntil(
+                        "the viewport runs the rig on the spider",
+                        ctx -> view(ctx).preview().liveRig() != null);
+        s.check("the tree lists what the rig runs with, the model's bones among them", ctx -> {
+            ControlRigDocument document = view(ctx).document();
+            ctx.log("authored " + document.asset().hierarchy().size() + ", running "
+                    + document.hierarchy().size());
+            return document.hierarchy().contains(ROOT_BONE)
+                    && !document.isAuthored(ROOT_BONE)
+                    && document.hierarchy().size()
+                            > document.asset().hierarchy().size();
+        });
+        frameRate(s, "with the rig running");
+        s.check(
+                "and nothing to save: opening a rig is not an edit",
+                ctx -> !view(ctx).mainEditor().isDirty());
+        s.screenshot("01_rig_open");
+
+        // close enough to read: titles, pin names, the boxes values are typed in
+        s.settleMs(800)
+                .step(
+                        "look at where the graph starts",
+                        ctx -> view(ctx).mainEditor().getCurrentView().fitGraph(-40f, -40f, 620f, 380f, 0f));
+        s.screenshot("02_graph_close");
+
+        s.settleMs(400).click("#" + RigHierarchyPanel.rowId(ROOT_BONE));
+        s.check(
+                "a row clicked in the tree is the element selected",
+                ctx -> ROOT_BONE.equals(view(ctx).selectedElement())
+                        && view(ctx).inspectorHasContent());
+        s.screenshot("03_model_bone_selected");
+
+        // ---- an element of the rig's own, and Undo
+        s.step("add a control", ctx -> {
+            RigElementKey made = view(ctx).hierarchyPanel().addElement(RigElementType.CONTROL, null);
+            ctx.log("made " + made);
+        });
+        s.check("it is the rig's, and selected, and something to save", ctx -> {
+            ControlRigEditorView view = view(ctx);
+            return view.document().isAuthored(CONTROL)
+                    && CONTROL.equals(view.selectedElement())
+                    && view.inspectorHasContent();
+        });
+        s.timeoutMs(10_000).waitUntil("the viewport runs the rig with it", ctx -> runs(ctx, CONTROL));
+        // the editor looks for something to save a few times a second, not every tick
+        s.timeoutMs(5_000).waitUntil("and there is something to save", ctx -> view(ctx)
+                .mainEditor()
+                .isDirty());
+        s.check(
+                "and it is selected still: the pane did not let go of it while the viewport caught up",
+                ctx -> CONTROL.equals(view(ctx).selectedElement()) && view(ctx).inspectorHasContent());
+        s.screenshot("04_control_added");
+
+        s.step("only put the rig together", ctx -> view(ctx).preview().setMode(RigPreviewPanel.Mode.SETUP));
+        frameRate(s, "with the rig only put together");
+        s.check("the rig still stands in the viewport, with the control", ctx -> runs(ctx, CONTROL));
+        s.screenshot("05_setup_mode");
+        s.step("run it again", ctx -> view(ctx).preview().setMode(RigPreviewPanel.Mode.RUN));
+
+        s.step("undo", ControlRigEditorScenario::undo);
+        s.check("Undo takes the control back, and the selection with it", ctx -> {
+            ControlRigEditorView view = view(ctx);
+            return !view.document().isAuthored(CONTROL)
+                    && view.selectedElement() == null
+                    && nodes(view.document()) > 40;
+        });
+        s.timeoutMs(10_000).waitUntil("and the viewport runs the rig without it", ctx -> !runs(ctx, CONTROL));
+        s.step("redo", ControlRigEditorScenario::redo);
+        s.check("and Redo puts it back", ctx -> view(ctx).document().isAuthored(CONTROL));
+
+        // ---- the other tab of the left column
+        s.settleMs(400).step("show the rig's own list", ctx -> view(ctx).showOutliner());
+        s.settleMs(600).click("#" + RigOutlinerPanel.ADD_VARIABLE_ID);
+        s.check("a variable added in the left pane is the rig's", ctx -> {
+            ControlRigDocument document = view(ctx).document();
+            return document.variables().size() == 5 && view(ctx).inspectorHasContent();
+        });
+        s.screenshot("06_variable_added");
+        s.settleMs(600).step("undo", ControlRigEditorScenario::undo);
+        s.check(
+                "and Undo takes it back, with the rows that showed it",
+                ctx -> view(ctx).document().variables().size() == 4
+                        && !view(ctx).inspectorHasContent());
+
+        s.settleMs(800).step("save", ctx -> view(ctx).mainEditor().notifySaved());
+        s.check(
+                "saved, there is nothing to save",
+                ctx -> !view(ctx).mainEditor().isDirty());
+    }
+}

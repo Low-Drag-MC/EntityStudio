@@ -16,6 +16,8 @@ import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.locale.Language;
+import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -93,6 +95,37 @@ public final class RigTypeHandles {
             TypeHandleHelpers.setCustomConfigurable(handle, editor);
         }
         return handle;
+    }
+
+    /**
+     * What a type is called where types are listed, as something to be translated: the lang key written for it
+     * ({@code es.rig.type.<id>}, an enum's under {@code es.rig.type.enum.<SimpleName>}), or for a type nobody has
+     * written one for, its id in words, which translates to itself.
+     *
+     * @param typeId a type's id; empty is "no type", which a switch calls a whole number
+     */
+    public static String labelKey(String typeId) {
+        if (typeId.isEmpty()) {
+            return "es.rig.type.whole_number";
+        }
+        RigType<?> type = RigType.byId(typeId);
+        if (type == null) {
+            return typeId;
+        }
+        String key =
+                type.isEnum() ? "es.rig.type.enum." + type.valueClass().getSimpleName() : "es.rig.type." + type.id();
+        if (Language.getInstance().has(key)) {
+            return key;
+        }
+        return type.isEnum() ? RigGraphNode.words(type.valueClass().getSimpleName()) : friendly(type);
+    }
+
+    /** {@link #labelKey} as text, and an array as an array of what its elements are called. */
+    public static Component label(RigType<?> type) {
+        if (type.isArray()) {
+            return Component.translatable("es.rig.type.array_of", label(type.elementType()));
+        }
+        return Component.translatable(labelKey(type.id()));
     }
 
     private static String friendly(RigType<?> type) {

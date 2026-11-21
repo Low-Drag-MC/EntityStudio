@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.controlrig.graph;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.controlrig.RigVariables;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementKey;
+import com.lowdragmc.entitystudio.core.controlrig.units.ControlRigUnits;
 import com.lowdragmc.entitystudio.core.rigvm.RigType;
 import com.lowdragmc.entitystudio.core.rigvm.graph.RigGraph;
 import com.lowdragmc.entitystudio.core.rigvm.graph.RigNodeShape;
@@ -37,6 +38,13 @@ public class RigEditorGraph extends Graph {
 
     /** The function whose body this is, by name; empty for the rig's main graph. */
     private String function = "";
+
+    static {
+        // The node library registers itself the first time a rig is compiled, and a graph here can be drawn before
+        // any has been: a node of a library nobody has registered yet is a node with no pins, drawn without a
+        // complaint and saved without its wires.
+        ControlRigUnits.ensureRegistered();
+    }
 
     public RigEditorGraph() {}
 

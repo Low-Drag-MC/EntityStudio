@@ -25,6 +25,14 @@ public final class ESIcons {
     public static SpriteTexture PHYSICS_ASSET_BG = Icons.icon(EntityStudio.MODID, "physics_asset_bg");
     public static SpriteTexture CONTROL_RIG = Icons.icon(EntityStudio.MODID, "control_rig");
     public static SpriteTexture CONTROL_RIG_BG = Icons.icon(EntityStudio.MODID, "control_rig_bg");
+    // a rig's elements, as its editor lists them
+    public static SpriteTexture RIG_BONE = Icons.icon(EntityStudio.MODID, "rig_bone");
+    public static SpriteTexture RIG_NULL = Icons.icon(EntityStudio.MODID, "rig_null");
+    public static SpriteTexture RIG_CONTROL = Icons.icon(EntityStudio.MODID, "rig_control");
+    public static SpriteTexture RIG_CURVE = Icons.icon(EntityStudio.MODID, "rig_curve");
+    public static SpriteTexture RIG_SOCKET = Icons.icon(EntityStudio.MODID, "rig_socket");
+    public static SpriteTexture RIG_REFERENCE = Icons.icon(EntityStudio.MODID, "rig_reference");
+    public static SpriteTexture RIG_CONNECTOR = Icons.icon(EntityStudio.MODID, "rig_connector");
     public static SpriteTexture CHAIN_PRESET = Icons.icon(EntityStudio.MODID, "chain_preset");
     public static SpriteTexture CHAIN_PRESET_BG = Icons.icon(EntityStudio.MODID, "chain_preset_bg");
     public static SpriteTexture PHYSICAL_MATERIAL = Icons.icon(EntityStudio.MODID, "physical_material");

@@ -18,7 +18,9 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ControlRigEditorNod
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.GetVariableEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.controlrig.ControlRigDocument;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ControlRigResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
@@ -98,6 +100,7 @@ public final class SpiderRigExample {
         config.footSetPhaseOffsets = new float[] {0f, 0.5f, 0f};
         config.footRadius = 0.1f;
         // a leg that ends in a point, in a rest pose whose points are not all on the ground
+        config.markerFootHeight = false;
         config.footHeight = 0f;
 
         RigLocomotor.MovementSettings movement = config.settings.movement;
@@ -148,10 +151,14 @@ public final class SpiderRigExample {
     }
 
     public static ResourceLocation installGraph(String name, SourceModel source, String sourceRef) {
-        String rigRef = CharacterExample.writeAsset(
-                ControlRigResource.INSTANCE,
-                name + RIG_ASSET_SUFFIX,
-                ControlRigCodec.write(WalkingRig.graphAsset(config())));
+        // Through the editor's own document, as a rig saved from the editor is: the file then holds the graph as
+        // it is drawn beside the graph the game runs, and the model the editor's viewport tries the rig on. The
+        // rig itself is still the one made in Java.
+        ControlRigDocument document =
+                ControlRigDocument.fromPayload(ControlRigCodec.write(WalkingRig.graphAsset(config())), true);
+        document.setPreviewSubject(PreviewSubject.source(sourceRef));
+        String rigRef =
+                CharacterExample.writeAsset(ControlRigResource.INSTANCE, name + RIG_ASSET_SUFFIX, document.toPayload());
         return install(name, source, sourceRef, rigRef);
     }
 
