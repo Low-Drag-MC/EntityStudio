@@ -42,6 +42,16 @@ public final class SpringInterp {
         public float velocity() {
             return velocity;
         }
+
+        /** Pushes the spring: a change of speed from outside it. */
+        public void addVelocity(float delta) {
+            velocity += delta;
+        }
+
+        /** Whether the spring has taken a step yet. */
+        public boolean isStarted() {
+            return prevTargetValid;
+        }
     }
 
     /** {@code FVectorSpringState}. */
@@ -60,6 +70,16 @@ public final class SpringInterp {
         public Vector3f velocity(Vector3f dest) {
             return dest.set(velocity);
         }
+
+        /** Pushes the spring: a change of speed from outside it. */
+        public void addVelocity(float x, float y, float z) {
+            velocity.add(x, y, z);
+        }
+
+        /** Whether the spring has taken a step yet. */
+        public boolean isStarted() {
+            return prevTargetValid;
+        }
     }
 
     /** {@code FQuaternionSpringState}. */
@@ -73,6 +93,21 @@ public final class SpringInterp {
             prevTarget.identity();
             prevTargetValid = false;
             angularVelocity.set(0f, 0f, 0f);
+        }
+
+        /** How fast it is turning, about its own axes, in radians a second. */
+        public Vector3f angularVelocity(Vector3f dest) {
+            return dest.set(angularVelocity);
+        }
+
+        /** Pushes the spring: a change of its turning speed from outside it. */
+        public void addAngularVelocity(float x, float y, float z) {
+            angularVelocity.add(x, y, z);
+        }
+
+        /** Whether the spring has taken a step yet. */
+        public boolean isStarted() {
+            return prevTargetValid;
         }
     }
 

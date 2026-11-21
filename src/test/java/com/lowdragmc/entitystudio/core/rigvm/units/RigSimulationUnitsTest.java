@@ -630,4 +630,168 @@ class RigSimulationUnitsTest {
         float z = RigSimulationUnits.randomFloat(217, -1f, 1f, 0f, run, clock);
         near(x, y, z, r);
     }
+
+    // ------------------------------------------------------------------------------------ spring interpolate
+
+    /** One frame of a spring that keeps its own place. */
+    private static float spring(
+            float target,
+            float strength,
+            float damping,
+            float force,
+            RigSimulationUnits.FloatSpringState state,
+            Clock clock,
+            FloatRef velocity) {
+        FloatRef result = new FloatRef();
+        RigSimulationUnits.springInterpFloat(
+                target, strength, damping, force, false, 0f, 0f, false, result, velocity, state, clock);
+        return result.value;
+    }
+
+    @Test
+    void aNumberOnASpringFollowsItsTarget() {
+        Clock clock = new Clock(0.01f);
+        FloatRef velocity = new FloatRef();
+        RigSimulationUnits.FloatSpringState state = new RigSimulationUnits.FloatSpringState();
+        // it starts out on its target, at rest
+        assertEquals(0f, spring(0f, 4f, 1f, 0f, state, clock, velocity));
+        assertEquals(0f, velocity.value);
+        // the target jumps to one. Damped just enough not to swing, it is at 1 - (1 + wt)e^-wt after a time t,
+        // with w the four swings a second as an angle: 8 pi
+        float w = (float) (8.0 * Math.PI);
+        float first = spring(1f, 4f, 1f, 0f, state, clock, velocity);
+        assertEquals(1.0 - (1.0 + w * 0.01) * Math.exp(-w * 0.01), first, 1e-3);
+        assertTrue(velocity.value > 0f);
+        float last = first;
+        for (int frame = 2; frame <= 200; frame++) {
+            float now = spring(1f, 4f, 1f, 0f, state, clock, velocity);
+            assertTrue(now >= last - 1e-5f && now <= 1f + 1e-4f, "it comes on and does not swing past: " + now);
+            last = now;
+        }
+        assertEquals(1f, last, 1e-3f);
+        assertEquals(0f, velocity.value, 1e-2f);
+        // no time passing, nothing moves
+        clock.delta = 0f;
+        assertEquals(last, spring(5f, 4f, 1f, 0f, state, clock, velocity));
+
+        // damped less, it swings past
+        clock.delta = 0.01f;
+        state = new RigSimulationUnits.FloatSpringState();
+        spring(0f, 4f, 0.2f, 0f, state, clock, velocity);
+        float most = 0f;
+        for (int frame = 0; frame < 100; frame++) {
+            most = Math.max(most, spring(1f, 4f, 0.2f, 0f, state, clock, velocity));
+        }
+        assertTrue(most > 1.2f, "swung past to " + most);
+    }
+
+    @Test
+    void aSpringIsPushedAndItsPlaceCanBeKeptOutside() {
+        Clock clock = new Clock(0.01f);
+        FloatRef velocity = new FloatRef();
+        RigSimulationUnits.FloatSpringState state = new RigSimulationUnits.FloatSpringState();
+        // a steady push holds it off its target by the push over the spring's stiffness
+        float stiffness = (float) Math.pow(8.0 * Math.PI, 2.0);
+        float value = 0f;
+        for (int frame = 0; frame < 300; frame++) {
+            value = spring(0f, 4f, 1f, 2f * stiffness, state, clock, velocity);
+        }
+        assertEquals(2f, value, 1e-2f);
+        // with no spring at all the push is all there is: it gathers speed
+        state = new RigSimulationUnits.FloatSpringState();
+        for (int frame = 0; frame < 10; frame++) {
+            value = spring(0f, 0f, 1f, 3f, state, clock, velocity);
+        }
+        assertEquals(0.3f, velocity.value, 1e-4f);
+        assertTrue(value > 0f);
+
+        // kept outside: each frame starts from what it is handed, here always five, and so never gets far
+        state = new RigSimulationUnits.FloatSpringState();
+        FloatRef result = new FloatRef();
+        RigSimulationUnits.springInterpFloat(0f, 4f, 1f, 0f, true, 5f, 0f, false, result, velocity, state, clock);
+        float once = result.value;
+        assertTrue(once < 5f && once > 4.5f, "one frame from five towards nothing: " + once);
+        RigSimulationUnits.springInterpFloat(0f, 4f, 1f, 0f, true, 5f, 0f, false, result, velocity, state, clock);
+        assertTrue(result.value < once && result.value > 4f, "from five again, with the speed it had: " + result.value);
+        // and told to start on its target, it does
+        state = new RigSimulationUnits.FloatSpringState();
+        RigSimulationUnits.springInterpFloat(0f, 4f, 1f, 0f, true, 5f, 0f, true, result, velocity, state, clock);
+        assertEquals(0f, result.value);
+    }
+
+    @Test
+    void aVectorAndARotationOnSprings() {
+        Clock clock = new Clock(0.01f);
+        // a vector is three numbers on three springs, and gives its speed
+        RigSimulationUnits.VectorSpringState vectorState = new RigSimulationUnits.VectorSpringState();
+        RigSimulationUnits.FloatSpringState[] each = {
+            new RigSimulationUnits.FloatSpringState(),
+            new RigSimulationUnits.FloatSpringState(),
+            new RigSimulationUnits.FloatSpringState()
+        };
+        Vector3f result = new Vector3f();
+        Vector3f velocity = new Vector3f();
+        FloatRef speed = new FloatRef();
+        Vector3f target = new Vector3f();
+        for (int frame = 0; frame < 20; frame++) {
+            if (frame == 1) {
+                target.set(1f, -2f, 3f);
+            }
+            RigSimulationUnits.springInterpVector(
+                    target,
+                    4f,
+                    0.5f,
+                    v(0f, 0f, 0f),
+                    false,
+                    v(0f, 0f, 0f),
+                    0f,
+                    false,
+                    result,
+                    velocity,
+                    vectorState,
+                    clock);
+            float x = spring(target.x, 4f, 0.5f, 0f, each[0], clock, speed);
+            float vx = speed.value;
+            float y = spring(target.y, 4f, 0.5f, 0f, each[1], clock, speed);
+            float z = spring(target.z, 4f, 0.5f, 0f, each[2], clock, speed);
+            near(x, y, z, result);
+            assertEquals(vx, velocity.x, 1e-4f);
+        }
+        assertTrue(velocity.length() > 0.1f, "still moving, and saying so");
+
+        // a rotation goes to its target the short way and comes to rest on it
+        RigSimulationUnits.QuatSpringState quatState = new RigSimulationUnits.QuatSpringState();
+        Quaternionf turned = new Quaternionf();
+        Vector3f turning = new Vector3f();
+        Quaternionf goal = new Quaternionf();
+        RigSimulationUnits.springInterpQuat(
+                goal, 4f, 1f, v(0f, 0f, 0f), false, new Quaternionf(), 0f, false, turned, turning, quatState, clock);
+        near(1f, 0f, 0f, turned(turned, X));
+        goal.rotationY(QUARTER);
+        float lastAngle = 0f;
+        for (int frame = 0; frame < 200; frame++) {
+            RigSimulationUnits.springInterpQuat(
+                    goal,
+                    4f,
+                    1f,
+                    v(0f, 0f, 0f),
+                    false,
+                    new Quaternionf(),
+                    0f,
+                    false,
+                    turned,
+                    turning,
+                    quatState,
+                    clock);
+            Vector3f x = turned(turned, X);
+            float angle = (float) Math.atan2(-x.z, x.x);
+            assertTrue(angle >= lastAngle - 1e-4f && angle <= QUARTER + 1e-3f, "turning steadily on: " + angle);
+            if (frame == 5) {
+                assertTrue(turning.y > 0.1f, "turning about y: " + turning);
+            }
+            lastAngle = angle;
+        }
+        assertEquals(QUARTER, lastAngle, 1e-2f);
+        assertEquals(0f, turning.length(), 1e-2f);
+    }
 }

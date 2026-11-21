@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.rigvm.units;
 
+import com.lowdragmc.entitystudio.core.ik.SpringInterp;
 import com.lowdragmc.entitystudio.core.ik.Trs;
 import com.lowdragmc.entitystudio.core.rigvm.BoolRef;
 import com.lowdragmc.entitystudio.core.rigvm.FloatRef;
@@ -20,8 +21,10 @@ import org.joml.Vector3fc;
  *
  * @implNote Unreal's {@code RigVMFunction_Accumulate}, {@code _AlphaInterp}, {@code _DeltaFromPrevious},
  *     {@code _Kalman}, {@code _TimeOffset}, {@code _Timeline}, {@code _Verlet}, {@code _Noise}, {@code _Random} and
- *     {@code _SpringMath}, node for node. What differs on purpose:
+ *     {@code _SpringMath}, node for node, and Control Rig's {@code RigUnit_SpringInterp} (the three Spring
+ *     Interpolate nodes, which ask nothing of a rig). What differs on purpose:
  *     <ul>
+ *       <li>Spring Interpolate of a vector gives its velocity; there that pin is never written.</li>
  *       <li>Critical Spring Damp changes the value and velocity wired to it there; here it takes them in and
  *           gives the new ones out, to be written back where they are kept.</li>
  *       <li>Accumulate Mul of transforms, integrating over time, starts the place of its factor from one, one,
@@ -1469,6 +1472,194 @@ public final class RigSimulationUnits {
         velocity.set(state.velocity);
     }
 
+    /** What Spring Interpolate remembers of a number: where it has got to, and the spring's own state. */
+    public static final class FloatSpringState {
+        final SpringInterp.FloatState spring = new SpringInterp.FloatState();
+        float value;
+    }
+
+    /** What Spring Interpolate remembers of a vector. */
+    public static final class VectorSpringState {
+        final SpringInterp.VectorState spring = new SpringInterp.VectorState();
+        final Vector3f value = new Vector3f();
+        final Vector3f pulled = new Vector3f();
+    }
+
+    /** What Spring Interpolate remembers of a rotation. */
+    public static final class QuatSpringState {
+        final SpringInterp.QuatState spring = new SpringInterp.QuatState();
+        final Quaternionf value = new Quaternionf();
+    }
+
+    /** How stiff a spring of mass one is that swings so many times a second when nothing damps it. */
+    private static float stiffness(float strength) {
+        float omega = strength * (float) (2.0 * Math.PI);
+        return omega * omega;
+    }
+
+    /**
+     * A number that follows its target as if on a spring: it sets off towards it, and with little damping swings
+     * past and back before it settles. Worked out exactly for the frame, however long the frame was.
+     *
+     * @param target               where it is drawn to
+     * @param strength             how many times a second it would swing with nothing to damp it
+     * @param criticalDamping      1 comes to rest as fast as can be without swinging past; less swings past, more
+     *                             creeps
+     * @param force                something else pushing it; the spring's mass is one, so this is how fast its
+     *                             speed changes
+     * @param useCurrentInput      whether where it is comes from {@code current}, to be kept in a variable of the
+     *                             graph's own, rather than being remembered here
+     * @param current              where it is, when that is not remembered here
+     * @param targetVelocityAmount how much of the target's own speed it is given: with all of it, it keeps up with
+     *                             a target that moves steadily, and jumps when the target jumps
+     * @param initializeFromTarget whether it starts out on its target, when where it is comes from {@code current}
+     * @param result               where it is now
+     * @param velocity             how fast it is going, a second
+     */
+    @RigUnit(
+            id = "sim.spring_interp_float",
+            name = "Spring Interpolate",
+            category = "Simulation|Springs",
+            keywords = "follow,smooth,overshoot,bounce",
+            pure = true,
+            varying = true)
+    public static void springInterpFloat(
+            float target,
+            @RigUnit.Pin(value = "4") float strength,
+            @RigUnit.Pin(value = "1") float criticalDamping,
+            float force,
+            @RigUnit.Pin(constant = true) boolean useCurrentInput,
+            float current,
+            float targetVelocityAmount,
+            @RigUnit.Pin(constant = true) boolean initializeFromTarget,
+            @RigUnit.Out FloatRef result,
+            @RigUnit.Out FloatRef velocity,
+            @RigUnit.State FloatSpringState state,
+            @RigUnit.Context RigClock clock) {
+        float stiffness = stiffness(strength);
+        float dt = clock.deltaTime();
+        if (stiffness > SMALL) {
+            // a steady push on a spring is the same as a target further off
+            target += force / stiffness;
+        } else {
+            state.spring.addVelocity(force * dt);
+        }
+        float from = useCurrentInput ? current : state.value;
+        if (!state.spring.isStarted() && (!useCurrentInput || initializeFromTarget)) {
+            from = target;
+        }
+        state.value = SpringInterp.interp(
+                from, target, state.spring, stiffness, criticalDamping, dt, 1f, targetVelocityAmount);
+        result.value = state.value;
+        velocity.value = state.spring.velocity();
+    }
+
+    /**
+     * A vector that follows its target as if on a spring.
+     *
+     * @param target               where it is drawn to
+     * @param strength             how many times a second it would swing with nothing to damp it
+     * @param criticalDamping      1 comes to rest as fast as can be without swinging past; less swings past, more
+     *                             creeps
+     * @param force                something else pushing it
+     * @param useCurrentInput      whether where it is comes from {@code current} rather than being remembered here
+     * @param current              where it is, when that is not remembered here
+     * @param targetVelocityAmount how much of the target's own speed it is given
+     * @param initializeFromTarget whether it starts out on its target, when where it is comes from {@code current}
+     * @param result               where it is now
+     * @param velocity             how fast it is going, a second
+     */
+    @RigUnit(
+            id = "sim.spring_interp_vector",
+            name = "Spring Interpolate (Vector)",
+            category = "Simulation|Springs",
+            keywords = "follow,smooth,overshoot,bounce",
+            pure = true,
+            varying = true)
+    public static void springInterpVector(
+            Vector3fc target,
+            @RigUnit.Pin(value = "4") float strength,
+            @RigUnit.Pin(value = "1") float criticalDamping,
+            Vector3fc force,
+            @RigUnit.Pin(constant = true) boolean useCurrentInput,
+            Vector3fc current,
+            float targetVelocityAmount,
+            @RigUnit.Pin(constant = true) boolean initializeFromTarget,
+            @RigUnit.Out Vector3f result,
+            @RigUnit.Out Vector3f velocity,
+            @RigUnit.State VectorSpringState state,
+            @RigUnit.Context RigClock clock) {
+        float stiffness = stiffness(strength);
+        float dt = clock.deltaTime();
+        Vector3f pulled = state.pulled.set(target);
+        if (stiffness > SMALL) {
+            pulled.fma(1f / stiffness, force);
+        } else {
+            state.spring.addVelocity(force.x() * dt, force.y() * dt, force.z() * dt);
+        }
+        if (useCurrentInput) {
+            state.value.set(current);
+        }
+        if (!state.spring.isStarted() && (!useCurrentInput || initializeFromTarget)) {
+            state.value.set(pulled);
+        }
+        SpringInterp.interp(
+                state.value, pulled, state.spring, stiffness, criticalDamping, dt, 1f, targetVelocityAmount);
+        result.set(state.value);
+        state.spring.velocity(velocity);
+    }
+
+    /**
+     * A rotation that follows its target as if on a spring, the short way round.
+     *
+     * @param target               the rotation it is drawn to
+     * @param strength             how many times a second it would swing with nothing to damp it
+     * @param criticalDamping      1 comes to rest as fast as can be without swinging past; less swings past, more
+     *                             creeps
+     * @param torque               something else turning it, about its own axes
+     * @param useCurrentInput      whether how it is turned comes from {@code current} rather than being remembered
+     *                             here
+     * @param current              how it is turned, when that is not remembered here
+     * @param targetVelocityAmount how much of the target's own turning it is given
+     * @param initializeFromTarget whether it starts out on its target, when how it is turned comes from
+     *                             {@code current}
+     * @param result               how it is turned now
+     * @param angularVelocity      how fast it is turning about its own axes, in radians a second
+     */
+    @RigUnit(
+            id = "sim.spring_interp_quat",
+            name = "Spring Interpolate (Quaternion)",
+            category = "Simulation|Springs",
+            keywords = "follow,smooth,overshoot,bounce,rotation",
+            pure = true,
+            varying = true)
+    public static void springInterpQuat(
+            Quaternionfc target,
+            @RigUnit.Pin(value = "4") float strength,
+            @RigUnit.Pin(value = "1") float criticalDamping,
+            Vector3fc torque,
+            @RigUnit.Pin(constant = true) boolean useCurrentInput,
+            Quaternionfc current,
+            float targetVelocityAmount,
+            @RigUnit.Pin(constant = true) boolean initializeFromTarget,
+            @RigUnit.Out Quaternionf result,
+            @RigUnit.Out Vector3f angularVelocity,
+            @RigUnit.State QuatSpringState state,
+            @RigUnit.Context RigClock clock) {
+        float dt = clock.deltaTime();
+        state.spring.addAngularVelocity(torque.x() * dt, torque.y() * dt, torque.z() * dt);
+        if (useCurrentInput) {
+            state.value.set(current);
+        }
+        if (!state.spring.isStarted() && (!useCurrentInput || initializeFromTarget)) {
+            state.value.set(target);
+        }
+        SpringInterp.interp(
+                state.value, target, state.spring, stiffness(strength), criticalDamping, dt, 1f, targetVelocityAmount);
+        result.set(state.value);
+        state.spring.angularVelocity(angularVelocity);
+    }
+
     // ----------------------------------------------------------------------------------------------------- damp
 
     /**
@@ -1781,7 +1972,7 @@ public final class RigSimulationUnits {
      *
      * @implNote Unreal's {@code FMath::PerlinNoise1D}, with its table.
      */
-    static float perlin(float x) {
+    public static float perlin(float x) {
         float floor = (float) Math.floor(x);
         int at = (int) floor & 255;
         x -= floor;
