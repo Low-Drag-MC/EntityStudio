@@ -1075,6 +1075,41 @@ public final class SequenceGameTest {
     }
 
     /**
+     * A section that runs to the sequence's end lasts its last moment. Over a moment before the sequence is, its body
+     * would be played on that last tick from the origin, and left there: a leader's distance from where it had been
+     * all along.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBodyThatFollowsAnotherToTheSequencesEndIsLeftOnIt(GameTestHelper helper) {
+        Pig follower = pig(helper, new BlockPos(0, 2, 0));
+        Pig leader = pig(helper, new BlockPos(0, 2, 0));
+        Vec3 from = leader.position();
+        Sequence sequence = Sequence.builder()
+                .duration(0.3f)
+                .role("follower", tracks -> tracks.transform(keys -> keys.at(0f, 1f, 0f, 0f))
+                        .attach(AttachTrack.Section.of(0f, 0.3f, "leader").placeOnly()))
+                .role("leader", tracks -> tracks.transform(keys -> keys.at(0f, 0f, 0f, 3f)))
+                .build();
+        SequencePlayer playing = Sequences.play(helper.getLevel(), sequence)
+                .bind("follower", follower)
+                .bind("leader", leader)
+                .origin(from, 0f)
+                .start();
+        helper.runAfterDelay(10, () -> {
+            assertTrue(helper, "played out", playing.isFinished() && playing.hasPlayedOut());
+            // over the ground only: let go of, it has been falling since
+            Vec3 off = follower.position().subtract(from.add(1, 0, 3));
+            assertTrue(
+                    helper,
+                    "⭐ left on what it followed to the end: "
+                            + follower.position().subtract(from),
+                    off.horizontalDistance() < NEAR);
+            helper.succeed();
+        });
+    }
+
+    /**
      * A section that can have its body follow nothing puts it nowhere it was not asked to be. Named to follow a role
      * nobody is cast in, the body is left where it stands: its keys are an offset from that role, and measured from
      * the origin they would be a place. Named to follow the sequence's camera, which no server has, or one of two

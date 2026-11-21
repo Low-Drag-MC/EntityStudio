@@ -61,6 +61,11 @@ public final class TrackContext {
         return player.origin();
     }
 
+    /** The moment a track looks its sections up at ({@link Sequence#within}). */
+    public float within(float time) {
+        return player.sequence().within(time);
+    }
+
     /**
      * What a binding's transform keys are measured from at one moment.
      *

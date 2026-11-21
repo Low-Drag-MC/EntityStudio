@@ -165,6 +165,7 @@ public final class Sequences {
             player.addViewer(viewer.getUUID());
         }
         player.approach(playback.approach);
+        player.heldAtEnd(playback.heldAtEnd);
         for (String name : playback.protect) {
             SequenceBinding binding = sequence.binding(name);
             if (binding != null) {

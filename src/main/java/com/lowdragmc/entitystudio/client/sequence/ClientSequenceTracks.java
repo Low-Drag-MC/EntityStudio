@@ -221,7 +221,7 @@ final class ClientSequenceTracks {
                     continue;
                 }
                 // a section with a length shows while the playhead is in it, however it got there (scrubbing too)
-                boolean inside = section.covers(time);
+                boolean inside = section.covers(context.within(time));
                 if (inside && !open.containsKey(section) && !failed.contains(section)) {
                     FxHandle handle = spawn(section);
                     if (handle != null) {

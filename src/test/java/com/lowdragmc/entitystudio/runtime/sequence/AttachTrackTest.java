@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.sequence;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AttachTrack;
@@ -31,6 +32,53 @@ class AttachTrackTest {
         assertNotNull(follows(sequence, "chase", 2.9f));
         assertNull(follows(sequence, "chase", 3f), "a section ends before its last moment");
         assertNull(follows(sequence, "actor", 2f), "what is followed follows nothing for it");
+    }
+
+    /**
+     * A section is over at its own end; one that runs to the sequence's end would then be over a moment before the
+     * sequence is, and its binding played there — and left there — off what it follows.
+     */
+    @Test
+    void aSectionThatRunsToTheSequencesEndLastsItsLastMoment() {
+        Sequence sequence = Sequence.builder()
+                .duration(3f)
+                .role("actor", tracks -> {})
+                .camera("chase", tracks -> tracks.attach(AttachTrack.Section.of(0f, 3f, "actor")))
+                .camera("early", tracks -> tracks.attach(AttachTrack.Section.of(0f, 2.9f, "actor")))
+                .build();
+        assertNotNull(follows(sequence, "chase", 3f), "⭐ at the sequence's last moment");
+        assertNull(follows(sequence, "early", 3f), "one that ends before the sequence does is over there");
+        assertNull(follows(sequence, "early", 2.9f));
+        assertNotNull(follows(sequence, "chase", 5f), "past the end is the end");
+    }
+
+    /**
+     * A section drawn to the end of the sequence from the second frame of thirty a second: its start and its length
+     * sum to a float step short of the sequence's length. It is to the end all the same.
+     */
+    @Test
+    void aSectionWhoseEndIsSummedAFloatStepShortStillRunsToTheEnd() {
+        AttachTrack.Section late = AttachTrack.Section.of(2f / 30f, 217f / 30f, "actor");
+        assertTrue(late.end() < 7.3f, "what this is about: its end is short of the sequence's, " + late.end());
+        Sequence sequence = Sequence.builder()
+                .duration(7.3f)
+                .role("actor", tracks -> {})
+                .camera("late", tracks -> tracks.attach(late))
+                .build();
+        assertNotNull(follows(sequence, "late", 7.3f), "⭐ on at the sequence's last moment");
+    }
+
+    @Test
+    void whatIsLookedUpAtTheEndIsLookedUpAHairBeforeIt() {
+        Sequence sequence = Sequence.builder().duration(3f).build();
+        assertEquals(1.5f, sequence.within(1.5f), "any other moment is itself");
+        float last = sequence.within(3f);
+        assertTrue(last < 3f && last > 2.9999f, "a hair before: " + last);
+        assertEquals(last, sequence.within(7f));
+        assertEquals(0f, Sequence.builder().duration(0f).build().within(0f), "nothing is before an empty one");
+        // an hour in, a float step is a quarter of a millisecond: still before the end
+        float hour = Sequence.within(3600f, 3600f);
+        assertTrue(hour < 3600f, "an hour long: " + hour);
     }
 
     @Test

@@ -85,6 +85,7 @@ public final class SequencePlayer {
     private float rate = 1f;
     private float evaluated = NOT_YET;
     private float approach;
+    private boolean heldAtEnd;
     private final java.util.Set<UUID> protect = new java.util.HashSet<>();
 
     private boolean evaluating;
@@ -146,6 +147,11 @@ public final class SequencePlayer {
     /** Seconds over which a body is brought from where it stood onto its transform track at the start; 0 = at once. */
     public float approach() {
         return approach;
+    }
+
+    /** {@link SequencePlayback#heldAtEnd}. */
+    void heldAtEnd(boolean held) {
+        this.heldAtEnd = held;
     }
 
     void approach(float seconds) {
@@ -655,7 +661,11 @@ public final class SequencePlayer {
             evaluate(sequence.duration(), true);
             // unless a listener of its last moment sent it elsewhere, or held it there
             if (status == Status.PLAYING && time >= sequence.duration()) {
-                end(true);
+                if (heldAtEnd) {
+                    pause();
+                } else {
+                    end(true);
+                }
             }
         } else {
             evaluate(next, true);

@@ -106,6 +106,7 @@ public class SequenceEditorScenario implements UIScenario {
     private static final String TICKS_BEFORE = "es.sequence_editor_ticks_before";
     private static final String PLACED_ON = "es.sequence_editor_placed_on";
     private static final String FLEW_TO = "es.sequence_editor_flew_to";
+    private static final String LAST_STOOD = "es.sequence_editor_last_stood";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -673,7 +674,51 @@ public class SequenceEditorScenario implements UIScenario {
                     .waitUntil(
                             "⭐ and stops at the end when the game does",
                             ctx -> !view(ctx).state().isPlaying()
-                                    && view(ctx).state().playhead() >= SequenceDemo.DURATION + 2f - 1e-3f);
+                                    && view(ctx).state().playhead() >= SequenceDemo.DURATION + 2f - 1e-3f)
+                    .waitUntil("⭐ where the game is held on the sequence's last moment, not over", ctx -> {
+                        SequencePlayer shown = shown(ctx);
+                        return shown != null
+                                && shown.isPaused()
+                                && Math.abs(shown.time() - (SequenceDemo.DURATION + 2f)) < 1e-3f;
+                    });
+            g.step("play it again", ctx -> view(ctx).preview().play());
+            g.timeoutMs(20_000)
+                    .waitUntil("⭐ from its end it plays from the top", ctx -> {
+                        SequencePlayer shown = shown(ctx);
+                        return view(ctx).state().isPlaying()
+                                && shown != null
+                                && !shown.isPaused()
+                                && shown.time() > 0.1f
+                                && shown.time() < 2.5f
+                                && view(ctx).state().playhead() < 2.5f;
+                    })
+                    .step("hold it, and drag the playhead back to the end", ctx -> {
+                        view(ctx).preview().pause();
+                        view(ctx).state().setPlayhead(SequenceDemo.DURATION + 2f);
+                    });
+            g.timeoutMs(20_000).waitUntil("the game is held there", ctx -> {
+                SequencePlayer shown = shown(ctx);
+                return shown != null
+                        && shown.isPaused()
+                        && Math.abs(shown.time() - (SequenceDemo.DURATION + 2f)) < 1e-3f;
+            });
+            // the playhead is ahead of what this client's copy of the playback has heard: the copy is still held at
+            // the end, which is also what having played out looks like
+            g.step("to the top and play in the same breath", ctx -> {
+                view(ctx).state().setPlayhead(0f);
+                view(ctx).preview().play();
+            });
+            g.timeoutMs(20_000)
+                    .waitUntil("⭐ it plays from the top, and the editor with it", ctx -> {
+                        SequencePlayer shown = shown(ctx);
+                        return view(ctx).state().isPlaying()
+                                && shown != null
+                                && !shown.isPaused()
+                                && shown.time() > 0.1f
+                                && shown.time() < 2.5f
+                                && view(ctx).state().playhead() < 2.5f;
+                    })
+                    .step("hold it", ctx -> view(ctx).preview().pause());
         });
 
         s.group("free view is flown in the tab's picture, and a camera is keyed where it has flown to", g -> {
@@ -1592,6 +1637,79 @@ public class SequenceEditorScenario implements UIScenario {
                     .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo());
             g.timeoutMs(20_000)
                     .waitUntil("an undo has it where its own key says again", ctx -> cameraIsAt(ctx, 1.6f, 1.5f, 1.4f))
+                    .step("switch the preview off", ctx -> view(ctx).preview().setOn(false));
+            g.timeoutMs(20_000).waitUntil("nothing is shown", ctx -> shown(ctx) == null && !SequenceEye.isHeld());
+        });
+
+        // A section is over at its own end, so that the next can begin there. One that runs to the sequence's end is
+        // still on at the sequence's last moment, which is where the playhead is left after playing out and as far as
+        // it can be dragged: looked up at the very end it would be over there, the picture the game's again and the
+        // follower off what it follows, on the one frame that is meant to show how the sequence ends.
+        s.group("what runs to the sequence's end is still there on its last moment", g -> {
+            g.step("preview with the playhead as far as it goes", ctx -> {
+                view(ctx).state().setPlayhead(view(ctx).state().document.duration());
+                view(ctx).preview().setOn(true);
+            });
+            g.timeoutMs(20_000).waitUntil("shown there, the camera where its own keys have it", ctx -> {
+                SequencePlayer shown = shown(ctx);
+                SequenceTarget camera = shown == null ? null : shown.target(SequenceDemo.CAMERA);
+                if (camera == null
+                        || camera.local() == null
+                        || shown.entity(SequenceDemo.VICTIM) == null
+                        || Math.abs(shown.time() - shown.sequence().duration()) > 1e-3f) {
+                    return false;
+                }
+                ctx.put(LAST_STOOD, camera.local().placedPosition());
+                return true;
+            });
+            g.step(
+                    "the shot to the end with no blend out, and the camera after the victim's place for the whole of it",
+                    ctx -> view(ctx).edit("es.sequence.edit.add_track", () -> {
+                        SequenceDocument document = view(ctx).state().document;
+                        for (SequenceDocument.Row row : document.rows()) {
+                            if (row.type == SequenceRowTypes.CAMERA_CUT) {
+                                for (SequenceDocument.Point shot : row.points) {
+                                    shot.duration = document.duration() - shot.time;
+                                    shot.values.put("blendOut", 0f);
+                                }
+                            }
+                        }
+                        SequenceDocument.Row attach = SequenceRowTypes.create(SequenceRowTypes.ATTACH);
+                        SequenceDocument.Point section = new SequenceDocument.Point(0f);
+                        section.duration = document.duration();
+                        section.values.put(
+                                "target", document.slot(SequenceDemo.VICTIM).id.toString());
+                        section.values.put("object", "");
+                        section.values.put("followRotation", false);
+                        attach.add(section);
+                        document.addRow(document.slot(SequenceDemo.CAMERA), attach);
+                    }));
+            g.timeoutMs(20_000)
+                    .waitUntil("⭐ the camera is as far from where it stood as the victim is from the origin", ctx -> {
+                        SequencePlayer shown = shown(ctx);
+                        SequenceTarget camera = shown == null ? null : shown.target(SequenceDemo.CAMERA);
+                        Entity victim = shown == null ? null : shown.entity(SequenceDemo.VICTIM);
+                        if (camera == null || camera.local() == null || victim == null) {
+                            return false;
+                        }
+                        Vec3 by = victim.position().subtract(shown.origin().position());
+                        double off = camera.local()
+                                .placedPosition()
+                                .distanceTo(ctx.<Vec3>get(LAST_STOOD).add(by));
+                        ctx.log("the camera is " + off + " from its place after the victim, who is " + by.length()
+                                + " from the origin");
+                        return by.length() > 1.0 && off < 0.02;
+                    })
+                    .waitUntil("⭐ and the picture is the shot's", ctx -> SequenceEye.isHeld())
+                    .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo());
+            g.timeoutMs(20_000)
+                    .waitUntil("an undo has the camera where its own keys have it again", ctx -> {
+                        SequencePlayer shown = shown(ctx);
+                        SequenceTarget camera = shown == null ? null : shown.target(SequenceDemo.CAMERA);
+                        return camera != null
+                                && camera.local() != null
+                                && camera.local().placedPosition().distanceTo(ctx.<Vec3>get(LAST_STOOD)) < 0.02;
+                    })
                     .step("switch the preview off", ctx -> view(ctx).preview().setOn(false));
             g.timeoutMs(20_000).waitUntil("nothing is shown", ctx -> shown(ctx) == null && !SequenceEye.isHeld());
         });

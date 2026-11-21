@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceCodec;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePreviews;
+import com.lowdragmc.entitystudio.runtime.sequence.track.AttachTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.TransformTrack;
 import java.util.HashMap;
 import java.util.Map;
@@ -430,6 +431,51 @@ public final class SequencePreviewGameTest {
         SequencePreviews.close(player);
         helper.getLevel().getServer().getPlayerList().remove(player);
         helper.succeed();
+    }
+
+    /**
+     * A preview played to its end is held on its last moment, where its editor's playhead stays: over, it would have
+     * let go of everything it shows. What runs to the sequence's end is still on there — a body that follows another
+     * to the end is on it, not where its keys would put it from the origin. Let go on from there, it stays held.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aPreviewPlayedToItsEndIsHeldOnItsLastMoment(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        Pig leader = pig(helper, 1, 1);
+        Pig follower = pig(helper, 1, 1);
+        Sequence sequence = Sequence.builder()
+                .duration(0.3f)
+                .role("leader", tracks -> tracks.transform(keys -> keys.at(0f, 0f, 0f, 3f)))
+                .role("follower", tracks -> tracks.transform(keys -> keys.at(0f, 1f, 0f, 0f))
+                        .attach(AttachTrack.Section.of(0f, 0.3f, "leader").placeOnly()))
+                .build();
+        Map<UUID, UUID> cast = Map.of(
+                sequence.binding("leader").id(), leader.getUUID(),
+                sequence.binding("follower").id(), follower.getUUID());
+
+        SequencePlayer shown = SequencePreviews.show(player, sequence, 0f, true, cast);
+        assertTrue(helper, "shown, playing", shown != null && !shown.isPaused() && !shown.isFinished());
+        helper.runAfterDelay(10, () -> {
+            assertTrue(helper, "⭐ played to its end, it is not over", !shown.isFinished());
+            assertTrue(helper, "⭐ but held", shown.isPaused());
+            assertEq(helper, "⭐ at its end", 0.3f, shown.time(), 1e-5f);
+            Vec3 on = shown.origin().toLevel(1f, 0f, 3f);
+            assertTrue(
+                    helper,
+                    "⭐ with what follows another to the end still on it: " + follower.position() + " for " + on,
+                    follower.position().distanceTo(on) < NEAR);
+            shown.resume();
+        });
+        helper.runAfterDelay(14, () -> {
+            assertTrue(helper, "⭐ let go on from its end, it is held there again", shown.isPaused());
+            assertTrue(helper, "and still not over", !shown.isFinished());
+            SequencePreviews.close(player);
+            assertTrue(helper, "closed, it is", shown.isFinished());
+            follower.discard();
+            leave(helper, player, leader);
+            helper.succeed();
+        });
     }
 
     private static final ResourceLocation STAND_IN =

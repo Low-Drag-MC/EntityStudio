@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrack;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineView;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Point;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Row;
+import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -118,7 +119,8 @@ public class SequenceTimelineView extends TimelineView {
         if (row == null || row.type != SequenceRowTypes.CAMERA_CUT) {
             return null;
         }
-        float playhead = sequenceState.playhead();
+        // as the shot is looked up when played: one that runs to the sequence's end has its last moment too
+        float playhead = Sequence.within(sequenceState.playhead(), sequenceState.document.duration());
         SequenceDocument.Slot camera = null;
         for (Point shot : row.points) {
             if (shot.time <= playhead && playhead < shot.time + shot.duration) {

@@ -39,7 +39,8 @@ import org.joml.Quaternionf;
  * <p>The editor sends the sequence and its playhead; the server plays it held there, a few blocks in front of the
  * player, with the player as its one viewer. A role is stood in for by the prefab its slot names for previewing, or
  * left empty. The editor then steers it and resends the sequence when it changes, which restarts it at the same moment
- * on the same stand-ins in the same place.
+ * on the same stand-ins in the same place. Played to its end it is held on its last moment, where the editor's
+ * playhead stays: over, it would have let go of everything, and the picture would be the game's again.
  *
  * <p>A role can be <b>cast</b> instead: filled with a body already in the level, named by the editor. The preview plays
  * on that body as a game would, and where it stood when cast is remembered: once let go of (uncast, or the preview
@@ -414,7 +415,8 @@ public final class SequencePreviews {
         SequencePlayback playback = Sequences.play(level, sequence)
                 .origin(session.origin)
                 .viewers(player)
-                .paused();
+                .paused()
+                .heldAtEnd();
         for (SequenceBinding binding : sequence.bindings()) {
             Cast real = session.cast.get(binding.id());
             Entity body = real != null ? real.body() : session.standIns.get(binding.id());

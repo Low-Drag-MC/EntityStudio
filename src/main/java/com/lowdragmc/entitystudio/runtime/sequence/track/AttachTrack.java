@@ -109,7 +109,7 @@ public record AttachTrack(List<Section> sections) implements SequenceTrack {
     @Nullable
     private static Section linkAt(Sequence sequence, SequenceBinding binding, float time) {
         AttachTrack attach = of(binding);
-        Section section = attach == null ? null : attach.sectionAt(time);
+        Section section = attach == null ? null : attach.sectionAt(sequence.within(time));
         SequenceBinding followed = section == null ? null : sequence.binding(section.target());
         return followed == null || followed.id().equals(binding.id()) || followed.isLocal() && !binding.isLocal()
                 ? null

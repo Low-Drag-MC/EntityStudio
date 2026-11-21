@@ -48,6 +48,7 @@ public final class SequencePlayback {
     SequenceOrigin origin = SequenceOrigin.LEVEL;
     float rate = 1f;
     boolean paused;
+    boolean heldAtEnd;
     float approach;
     float startAt;
     final List<String> protect = new ArrayList<>();
@@ -233,6 +234,18 @@ public final class SequencePlayback {
     /** Starts held where it begins, until {@link SequencePlayer#resume}. */
     public SequencePlayback paused() {
         this.paused = true;
+        return this;
+    }
+
+    /**
+     * Played to its end, it is held on its last moment rather than over: for an editor's preview, whose playhead
+     * stays there on what the last moment shows. Nobody is told it finished.
+     *
+     * @implNote Unreal's {@code bPauseAtEnd}, which its editor has no need of (Sequencer evaluates the sequence
+     *     itself); there the player says it finished as well.
+     */
+    SequencePlayback heldAtEnd() {
+        this.heldAtEnd = true;
         return this;
     }
 

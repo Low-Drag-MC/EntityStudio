@@ -110,8 +110,9 @@ public final class ClientSequences {
 
         @Override
         public void evaluate(float time, float previous, boolean played) {
-            this.time = time;
-            CameraCutTrack.View view = track.viewAt(time);
+            // a shot that runs to the sequence's end has the view at its last moment too
+            this.time = context.within(time);
+            CameraCutTrack.View view = track.viewAt(this.time);
             if (view.isGame()) {
                 SequenceEye.release(this);
                 return;
@@ -217,7 +218,7 @@ public final class ClientSequences {
                 return 1f;
             }
             CameraCutTrack cuts = context.player().sequence().cameraCut();
-            return cuts == null ? 0f : cuts.shareOf(camera.id(), time);
+            return cuts == null ? 0f : cuts.shareOf(camera.id(), context.within(time));
         }
 
         @Override

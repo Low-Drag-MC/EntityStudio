@@ -784,15 +784,25 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
             refused = false;
         }
         // from the top when sitting at the end
-        if (state.playhead() >= state.document.duration() - 1e-3f) {
+        boolean again = atEnd(state.playhead());
+        if (again) {
             state.setPlayhead(0f);
         }
         state.setPlaying(true);
-        if (awaiting >= 0 || playback() == null || unsent()) {
+        // Held at its end, it is shown anew rather than steered: this client's copy stays held there until it hears
+        // otherwise, which the next tick would take for having played out. The copy is asked as well as the
+        // playhead: one just moved off the end (Home, then play) is ahead of what the copy has heard
+        SequencePlayer copy = playback();
+        boolean held = again || copy != null && copy.isPaused() && atEnd(copy.time());
+        if (awaiting >= 0 || copy == null || unsent() || held) {
             show(true);
         } else {
             steer(true);
         }
+    }
+
+    private boolean atEnd(float time) {
+        return time >= state.document.duration() - 1e-3f;
     }
 
     @Override
@@ -849,8 +859,8 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         if (state.isPlaying()) {
             if (changed) {
                 show(true);
-            } else if (playback == null) {
-                // played out
+            } else if (playback == null || playback.isPaused() && atEnd(playback.time())) {
+                // played out: the server holds it on its last moment, and so does the playhead
                 state.setPlaying(false);
                 state.setPlayhead(state.document.duration());
                 sentPlayhead = state.playhead();

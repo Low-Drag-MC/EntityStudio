@@ -206,7 +206,7 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
 
         @Override
         public void evaluate(float time, float previous, boolean played) {
-            Section section = track.sectionAt(time);
+            Section section = track.sectionAt(context.within(time));
             if (section != current) {
                 stop();
                 current = section;

@@ -81,6 +81,27 @@ public record Sequence(float duration, float frameRate, List<SequenceBinding> bi
         return null;
     }
 
+    /**
+     * The moment something with a length (a section, a shot) is looked up at for {@code time}: never the sequence's
+     * very end. A section is over at its own end, so that the next can begin there; looked up at the end of the
+     * sequence, one that runs to it would be over a moment before the sequence is and let go of what it holds there —
+     * the view back with the game, a follower off what it follows. A hair before the end instead: a few float steps,
+     * so that a section whose end was summed a step short of the sequence's still counts.
+     *
+     * <p>Only for what has a length: what is keyed at the very end (an event, a sound) is played there.
+     *
+     * @implNote Unreal holds the whole play position to a "last valid time" a sub-frame before its exclusive end
+     *     ({@code UMovieSceneSequencePlayer::GetLastValidTime}), and so never plays an event keyed at the end.
+     */
+    public float within(float time) {
+        return within(time, duration);
+    }
+
+    /** {@link #within(float)} for a sequence of {@code duration} seconds that is not built (an editor's document). */
+    public static float within(float time, float duration) {
+        return Math.min(time, Math.max(0f, duration - 4f * Math.ulp(duration)));
+    }
+
     @Nullable
     public SequenceBinding binding(String name) {
         for (SequenceBinding binding : bindings) {
