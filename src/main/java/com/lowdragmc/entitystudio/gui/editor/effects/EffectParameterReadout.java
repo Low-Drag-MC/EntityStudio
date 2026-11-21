@@ -100,14 +100,17 @@ public class EffectParameterReadout extends Configurator {
     private void rebuild(EffectParameters.Reads reads, List<GameplayTag> passed) {
         lines.clearAllChildren();
         if (reads.isEmpty() && passed.isEmpty()) {
-            // beside a row naming an effect, nothing to say is nothing; in the effect's own editor it is the answer
-            setDisplay(given == null);
+            // beside a row naming an effect, nothing to say is nothing; in the effect's own editor it is the answer.
+            // The lines are hidden, not this row: a row not displayed is not ticked (UIElement.screenTick), and this
+            // one
+            // has to go on asking — hidden itself, it never showed what an effect picked afterwards reads
+            lines.setDisplay(given == null);
             if (given == null) {
                 lines.addChild(line(Component.translatable("es.parameter.readout.none"), TEXT_DIM));
             }
             return;
         }
-        setDisplay(true);
+        lines.setDisplay(true);
         lines.addChild(line(Component.translatable("es.parameter.readout.title"), TEXT_DIM));
         for (GameplayTag tag : reads.tags()) {
             lines.addChild(parameter(reads, tag, passed.contains(tag)));
