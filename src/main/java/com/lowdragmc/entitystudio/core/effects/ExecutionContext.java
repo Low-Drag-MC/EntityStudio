@@ -236,8 +236,8 @@ public final class ExecutionContext {
     }
 
     /**
-     * A number the ability that applied this effect worked out itself, or Default If Not Found. An unset one is not an
-     * error: the built-in damage formula falls back to the attacker's attack power when nothing is set under the tag
+     * A parameter: a number whoever applied this effect passed under the tag, or Default If Not Found. An unset one is
+     * not an error: the built-in damage formula falls back to the attacker's attack power when nothing is set under the tag
      * {@code data.damage}, and an incoming vanilla hit arrives under that same tag.
      *
      * @param dataTag           what the caller set it under
@@ -245,7 +245,11 @@ public final class ExecutionContext {
      * @implNote Unreal's {@code GetSetByCallerMagnitude}. No warning when the tag is unset, unlike Unreal's
      *           {@code WarnIfNotFound} default: a formula that falls back is the ordinary case here.
      */
-    @ScriptCallable(name = "getSetByCallerMagnitude", pure = true)
+    @ScriptCallable(
+            name = "getSetByCallerMagnitude",
+            displayName = "Get Parameter",
+            pure = true,
+            keywords = "set by caller")
     public float setByCaller(GameplayTag dataTag, float defaultIfNotFound) {
         Float value = spec.callerMagnitudes().get(dataTag);
         return value == null ? defaultIfNotFound : value;

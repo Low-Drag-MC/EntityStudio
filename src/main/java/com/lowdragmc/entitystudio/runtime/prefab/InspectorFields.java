@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The inspector row a component asks for when one of its fields is a reference — to a library asset,
@@ -81,6 +82,21 @@ public final class InspectorFields {
         default Configurator prefabClass(
                 String name, Predicate<ESObject> accepts, Supplier<String> getter, Consumer<String> setter) {
             return assetRef(name, ESAssetKinds.PREFAB, getter, setter);
+        }
+
+        /**
+         * What the effect a row names reads (doc 71), under the row: each parameter, what it is, what it is worth
+         * unset; a button putting a number under one into {@code given}; each of {@code given} the effect does not
+         * read, said so. Null without an editor — the library to look the effect up in is the editor's.
+         *
+         * @param effectRef the effect, as the row holds it
+         * @param given     the tags the row passes numbers under
+         * @param add       puts a number under a tag into the row
+         */
+        @Nullable
+        default Configurator effectParameters(
+                Supplier<String> effectRef, Supplier<List<GameplayTag>> given, Consumer<GameplayTag> add) {
+            return null;
         }
     }
 
@@ -207,5 +223,12 @@ public final class InspectorFields {
     public static Configurator prefabClass(
             String name, Predicate<ESObject> accepts, Supplier<String> getter, Consumer<String> setter) {
         return factory.prefabClass(name, accepts, getter, setter);
+    }
+
+    /** See {@link Factory#effectParameters}; null without an editor. */
+    @Nullable
+    public static Configurator effectParameters(
+            Supplier<String> effectRef, Supplier<List<GameplayTag>> given, Consumer<GameplayTag> add) {
+        return factory.effectParameters(effectRef, given, add);
     }
 }

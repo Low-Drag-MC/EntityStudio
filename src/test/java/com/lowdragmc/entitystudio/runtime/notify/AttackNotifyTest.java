@@ -33,6 +33,7 @@ class AttackNotifyTest {
 
     private static final GameplayTag DAMAGE = GameplayTag.of("damage");
     private static final GameplayTag HEAVY = GameplayTag.of("attack.heavy");
+    private static final GameplayTag LAUNCH = GameplayTag.of("launch");
 
     @BeforeAll
     static void accessors() {
@@ -100,6 +101,7 @@ class AttackNotifyTest {
                 .effect("estest:strike")
                 .effect("estest:ignite")
                 .setByCaller(DAMAGE, 12f)
+                .hitParameter(LAUNCH, 8f)
                 .attackTag(HEAVY)
                 .eventToInstigator(GameplayTag.of("event.hit.landed"))
                 .eventToTarget(GameplayTag.of("event.hit.taken"))
@@ -134,7 +136,11 @@ class AttackNotifyTest {
         assertEquals(
                 List.of(AssetRef.of("estest:strike"), AssetRef.of("estest:ignite")),
                 read.actions().effects.stream().map(entry -> entry.effect).toList());
-        assertEquals(12f, read.actions().setByCallerMagnitude(DAMAGE, -1f), 1e-6f);
+        assertTrue(read.actions().effects.get(0).setByCaller.isEmpty(), "the strike was given nothing");
+        assertEquals(DAMAGE, read.actions().effects.get(1).setByCaller.get(0).tag, "the ignite its own number");
+        assertEquals(12f, read.actions().effects.get(1).setByCaller.get(0).value, 1e-6f);
+        assertEquals(8f, read.actions().getHitParameter(LAUNCH, -1f), 1e-6f);
+        assertFalse(read.actions().hasHitParameter(DAMAGE), "an effect's number is not the hit's");
         assertTrue(read.actions().attackTags.hasTag(HEAVY));
         assertEquals(GameplayTag.of("event.hit.landed"), read.actions().eventToInstigator);
         assertEquals(GameplayTag.of("event.hit.taken"), read.actions().eventToTarget);
@@ -146,7 +152,7 @@ class AttackNotifyTest {
         CompoundTag tag = new AttackNotify("Light").save();
         assertFalse(tag.contains("actions", Tag.TAG_COMPOUND), "nothing authored, nothing written");
         AttackNotify read = new AttackNotify();
-        read.actions().setByCaller(DAMAGE, 1f);
+        read.actions().hitParameter(DAMAGE, 1f);
         read.load(tag);
         assertTrue(read.actions().save().isEmpty(), "a load replaces, it does not merge");
         assertEquals("Light", read.name());
@@ -212,12 +218,12 @@ class AttackNotifyTest {
     @Test
     void aCopyIsIndependent() {
         AttackNotify notify = new AttackNotify("Light");
-        notify.actions().setByCaller(DAMAGE, 3f);
+        notify.actions().hitParameter(DAMAGE, 3f);
         AttackNotify copy = (AttackNotify) notify.copy();
-        copy.actions().setByCaller(DAMAGE, 9f);
+        copy.actions().hitParameter(DAMAGE, 9f);
         copy.rules().maxHits = 2;
-        assertEquals(3f, notify.actions().setByCallerMagnitude(DAMAGE, -1f), 1e-6f);
+        assertEquals(3f, notify.actions().getHitParameter(DAMAGE, -1f), 1e-6f);
         assertEquals(0, notify.rules().maxHits);
-        assertEquals(9f, copy.actions().setByCallerMagnitude(DAMAGE, -1f), 1e-6f);
+        assertEquals(9f, copy.actions().getHitParameter(DAMAGE, -1f), 1e-6f);
     }
 }

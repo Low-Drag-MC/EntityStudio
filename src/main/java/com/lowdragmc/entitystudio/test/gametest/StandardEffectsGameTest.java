@@ -1,0 +1,413 @@
+package com.lowdragmc.entitystudio.test.gametest;
+
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.buildFloor;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipLibrary;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.giveBlueprintUnresolved;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.montageSlotBlueprint;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.withPlayerHealth;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.ability.AbilityDef;
+import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
+import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
+import com.lowdragmc.entitystudio.core.effects.CalculationDef;
+import com.lowdragmc.entitystudio.core.effects.CalculationSettings;
+import com.lowdragmc.entitystudio.core.effects.EffectDef;
+import com.lowdragmc.entitystudio.core.effects.EffectSpec;
+import com.lowdragmc.entitystudio.core.effects.ExecutionContext;
+import com.lowdragmc.entitystudio.core.effects.ExecutionDef;
+import com.lowdragmc.entitystudio.core.effects.GameplayEffects;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.EffectParameters;
+import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
+import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
+import com.lowdragmc.entitystudio.runtime.asset.CalculationCodec;
+import com.lowdragmc.entitystudio.runtime.script.EsCalculationGraph;
+import com.lowdragmc.entitystudio.runtime.script.EsCalculationNodes;
+import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
+import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
+
+/**
+ * The effects that ship (doc 71), each the standard tag it gives and the rules that make the tag mean something: how
+ * long they last when nobody says, what they hold back, what refuses them, what a cleanse takes off, a knock-up's
+ * throw, a shared cooldown carrying each ability's own seconds and tags — and the parameters an editor lists for them.
+ */
+@GameTestHolder(EntityStudio.MODID)
+public final class StandardEffectsGameTest {
+
+    private static final float EPS = 0.06f;
+
+    private static final GameplayTag COOLING = GameplayTag.of("cooldown.estest.std_effects");
+    private static final GameplayTag GRAPH_READS = GameplayTag.of("data.estest.std_graph_reads");
+
+    private StandardEffectsGameTest() {}
+
+    // ---- fixtures ----
+
+    private record Body(Entity entity, AbilitySystemComponent system) {}
+
+    private static Body body(GameTestHelper helper, BlockPos at) {
+        buildFloor(helper);
+        var pig = withPlayerHealth(pig(helper, at));
+        var component = giveBlueprintUnresolved(
+                pig,
+                montageSlotBlueprint("idle"),
+                clipLibrary(ref -> null, ref -> null),
+                root -> root.addComponent(new AbilitySystemComponent()));
+        return new Body(pig, component.owner().getComponent(AbilitySystemComponent.class));
+    }
+
+    private static Body body(GameTestHelper helper) {
+        return body(helper, new BlockPos(2, 2, 2));
+    }
+
+    private static EffectDef standard(String id) {
+        EffectDef def = GameplayEffects.def(id);
+        if (def == null) {
+            throw new IllegalStateException(id + " is not registered");
+        }
+        return def;
+    }
+
+    private static int apply(Body body, String id) {
+        return body.system.applyEffect(EffectSpec.of(standard(id)), 0);
+    }
+
+    private static int apply(Body body, String id, GameplayTag parameter, float value) {
+        return body.system.applyEffect(EffectSpec.of(standard(id)).setByCaller(parameter, value), 0);
+    }
+
+    private static int grant(Body body, String id, GameplayTag... assetTags) {
+        AbilityDef def = GameplayAbilities.define(
+                id,
+                new AbilitySettings(GameplayTagContainer.of(assetTags), null, null, null, null, "", "", null, null),
+                () -> run -> {});
+        return body.system.grantAbility(def, 1);
+    }
+
+    // ---- crowd control ----
+
+    /**
+     * A stun nobody gave a duration lasts its own second; given one, as long as it says. While on, the body is stunned
+     * and holds its own movement back, its attacks are refused, and what is marked usable while crowd-controlled, or
+     * is a hit reaction, is not.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aStunHoldsTheBodyForItsDefaultSecond(GameTestHelper helper) {
+        Body body = body(helper);
+        int attack = grant(body, "estest:std_fx_attack", EsGameplayTags.ABILITY_ATTACK);
+        int cleanse = grant(
+                body,
+                "estest:std_fx_cleanse",
+                EsGameplayTags.ABILITY_SKILL,
+                EsGameplayTags.ABILITY_BEHAVIOR_USABLE_WHILE_CC);
+        int reaction = grant(body, "estest:std_fx_reaction", EsGameplayTags.ABILITY_REACTION_HIT);
+
+        int bare = apply(body, StandardEffects.STUN);
+        assertTrue(helper, "it landed", bare > 0);
+        assertEq(
+                helper,
+                "⭐ unsaid, its own second",
+                1f,
+                body.system.getActiveGameplayEffectRemainingDuration(bare),
+                EPS);
+        assertTrue(helper, "stunned", body.system.hasTag(EsGameplayTags.STATE_CC_STUNNED));
+        assertTrue(helper, "holding its movement back", body.system.hasTag(EsGameplayTags.STATE_MOVEMENT_STOPPED));
+        assertTrue(helper, "⭐ an attack refused", body.system.whyNotActivate(attack) != null);
+        assertTrue(
+                helper,
+                "⭐ a cleanse marked usable while controlled is not",
+                body.system.whyNotActivate(cleanse) == null);
+        assertTrue(helper, "nor a hit reaction", body.system.whyNotActivate(reaction) == null);
+
+        int said = apply(body, StandardEffects.STUN, EsGameplayTags.DATA_DURATION, 3f);
+        assertEq(
+                helper,
+                "⭐ given again, as long as it says — the clock over, the time not added",
+                3f,
+                body.system.getActiveGameplayEffectRemainingDuration(said),
+                EPS);
+        helper.succeed();
+    }
+
+    /**
+     * Super armour takes the blow, not the reel: a stagger and a knockback are refused, a stun is not.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void superArmourShrugsOffAStaggerAndAShove(GameTestHelper helper) {
+        Body body = body(helper);
+        apply(body, StandardEffects.SUPER_ARMOR);
+        assertTrue(helper, "in super armour", body.system.hasTag(EsGameplayTags.STATE_SUPER_ARMOR));
+
+        assertTrue(helper, "⭐ the stagger refused", apply(body, StandardEffects.STAGGER) < 0);
+        assertTrue(helper, "not staggered", !body.system.hasTag(EsGameplayTags.STATE_CC_STAGGERED));
+        assertTrue(helper, "⭐ the shove refused", apply(body, StandardEffects.KNOCKBACK) < 0);
+        assertTrue(helper, "a stun still lands", apply(body, StandardEffects.STUN) > 0);
+        helper.succeed();
+    }
+
+    /**
+     * Immune to control: nothing that gives a {@code state.cc} tag lands — a stun, a root, a silence, a knock-up — and
+     * what is not control, a burn, still does.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void immunityToControlRefusesEveryControl(GameTestHelper helper) {
+        Body body = body(helper);
+        apply(body, StandardEffects.CC_IMMUNE);
+        assertTrue(helper, "immune", body.system.hasTag(EsGameplayTags.STATE_CC_IMMUNE));
+
+        for (String control :
+                List.of(StandardEffects.STUN, StandardEffects.ROOT, StandardEffects.SILENCE, StandardEffects.KNOCKUP)) {
+            assertTrue(helper, "⭐ " + control + " refused", apply(body, control) < 0);
+        }
+        assertTrue(helper, "no control held", !body.system.hasTag(EsGameplayTags.STATE_CC));
+        assertTrue(helper, "⭐ a burn is not control", apply(body, StandardEffects.BURNING) > 0);
+        helper.succeed();
+    }
+
+    /** A silence refuses skills alone; a root stops the body and refuses nothing. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aSilenceRefusesSkillsAndARootRefusesNothing(GameTestHelper helper) {
+        Body body = body(helper);
+        int attack = grant(body, "estest:std_fx_attack2", EsGameplayTags.ABILITY_ATTACK);
+        int skill = grant(body, "estest:std_fx_skill2", EsGameplayTags.ABILITY_SKILL);
+
+        int silence = apply(body, StandardEffects.SILENCE);
+        assertTrue(helper, "⭐ silenced: a skill refused", body.system.whyNotActivate(skill) != null);
+        assertTrue(helper, "an attack is not", body.system.whyNotActivate(attack) == null);
+        assertTrue(helper, "and it may move", !body.system.hasTag(EsGameplayTags.STATE_MOVEMENT_STOPPED));
+        body.system.removeActiveGameplayEffect(silence, -1);
+
+        apply(body, StandardEffects.ROOT);
+        assertTrue(helper, "⭐ rooted: held still", body.system.hasTag(EsGameplayTags.STATE_MOVEMENT_STOPPED));
+        assertTrue(
+                helper,
+                "and free to act",
+                body.system.whyNotActivate(attack) == null && body.system.whyNotActivate(skill) == null);
+        helper.succeed();
+    }
+
+    /**
+     * A cleanse takes the bad off and leaves the good: the stun and the burn go, the super armour stays.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aCleanseTakesTheDebuffsAndLeavesTheBuffs(GameTestHelper helper) {
+        Body body = body(helper);
+        apply(body, StandardEffects.STUN);
+        apply(body, StandardEffects.BURNING);
+        apply(body, StandardEffects.SUPER_ARMOR);
+
+        apply(body, StandardEffects.CLEANSE);
+
+        assertTrue(helper, "⭐ the stun gone", !body.system.hasTag(EsGameplayTags.STATE_CC_STUNNED));
+        assertTrue(helper, "⭐ the burn gone", !body.system.hasTag(EsGameplayTags.STATE_BURNING));
+        assertTrue(helper, "⭐ the super armour kept", body.system.hasTag(EsGameplayTags.STATE_SUPER_ARMOR));
+        helper.succeed();
+    }
+
+    /**
+     * A burn bites every second for what it is given, through the damage meta attribute — the body is hurt — and its
+     * clock starts over when it is given again.
+     */
+    @GameTest(template = "empty", timeoutTicks = 120)
+    @PrefixGameTestTemplate(false)
+    public static void aBurnBitesEverySecond(GameTestHelper helper) {
+        Body body = body(helper);
+        LivingEntity living = (LivingEntity) body.entity;
+        float before = living.getHealth();
+        EffectSpec spec = EffectSpec.of(standard(StandardEffects.BURNING))
+                .setByCaller(EsGameplayTags.DATA_DAMAGE, 2f)
+                .setByCaller(EsGameplayTags.DATA_DURATION, 3f);
+        int handle = body.system.applyEffect(spec, 0);
+        assertTrue(helper, "burning", handle > 0 && body.system.hasTag(EsGameplayTags.STATE_BURNING));
+        helper.runAfterDelay(25, () -> {
+            assertEq(helper, "⭐ one bite of two", before - 2f, living.getHealth(), 0.01f);
+            helper.succeed();
+        });
+    }
+
+    /**
+     * A knock-up throws the body up and holds it in the air for the throw — airborne, its movement held — then lets
+     * it land; the height is the one it was given.
+     */
+    @GameTest(template = "empty", timeoutTicks = 120)
+    @PrefixGameTestTemplate(false)
+    public static void aKnockupThrowsTheBodyAndHoldsItForTheFlight(GameTestHelper helper) {
+        Body body = body(helper, new BlockPos(3, 2, 3));
+        double ground = body.entity.getY();
+        int handle = apply(body, StandardEffects.KNOCKUP, EsGameplayTags.DATA_KNOCKUP, 2f);
+        assertTrue(helper, "it landed", handle > 0);
+        assertTrue(helper, "⭐ airborne", body.system.hasTag(EsGameplayTags.STATE_CC_AIRBORNE));
+        assertEq(
+                helper,
+                "for the flight a two-block throw takes",
+                (float) (2 * Math.sqrt(2 * 2f / 32f)),
+                body.system.getActiveGameplayEffectRemainingDuration(handle),
+                EPS);
+        helper.runAfterDelay(6, () -> {
+            assertTrue(helper, "⭐ thrown up: " + ground + " -> " + body.entity.getY(), body.entity.getY() > ground + 1);
+        });
+        helper.runAfterDelay(40, () -> {
+            assertTrue(helper, "⭐ landed: no longer airborne", !body.system.hasTag(EsGameplayTags.STATE_CC_AIRBORNE));
+            assertTrue(helper, "and down again: " + body.entity.getY(), body.entity.getY() < ground + 0.3);
+            helper.succeed();
+        });
+    }
+
+    // ---- the shared cooldown ----
+
+    /**
+     * One cooldown effect for every ability: an ability that says only its seconds and its tag is put on the built-in
+     * cooldown for as long as it says, cooling down by its own tag, and refused until it is off.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aSharedCooldownCarriesEachAbilitysSecondsAndTags(GameTestHelper helper) {
+        Body body = body(helper);
+        AbilitySettings settings = new AbilitySettings(null, null, null, null, null, "", "", null, null)
+                .withCooldown(GameplayTagContainer.of(COOLING), 2f);
+        assertEq(helper, "the built-in cooldown", StandardEffects.COOLDOWN, settings.cooldownEffectRef());
+        AbilityDef def = GameplayAbilities.define("estest:std_fx_cooled", settings, () -> run -> {
+            run.commitAbility();
+            run.endAbility();
+        });
+        int handle = body.system.grantAbility(def, 1);
+        assertTrue(helper, "it starts", body.system.tryActivateAbility(handle));
+
+        assertTrue(helper, "⭐ cooling down by its own tag", body.system.hasTag(COOLING));
+        assertEq(
+                helper,
+                "⭐ for its own seconds",
+                2f,
+                body.system.cooldownTimeRemaining(handle).remaining(),
+                EPS);
+        assertTrue(helper, "⭐ refused while it is", body.system.whyNotActivate(handle) != null);
+        helper.succeed();
+    }
+
+    // ---- what an editor lists ----
+
+    /** The library a test asks: the registry, and one drawn calculation. */
+    private static EffectParameters.Library library(Map<String, CompoundTag> calculations) {
+        return new EffectParameters.Library() {
+            @Nullable
+            @Override
+            public EffectDef effect(String ref) {
+                return GameplayEffects.def(ref);
+            }
+
+            @Nullable
+            @Override
+            public CompoundTag calculation(String ref) {
+                return calculations.get(ref);
+            }
+
+            @Override
+            public String nameOf(String ref) {
+                return ref;
+            }
+        };
+    }
+
+    /**
+     * What each effect reads, as the attack window lists it: a stun its duration, which has a default; the damage its
+     * damage, which falls back to attack power; a knock-up its height — through its flight time and the throw it hands
+     * its numbers to — and not a duration.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theParametersEachStandardEffectReads(GameTestHelper helper) {
+        EffectParameters.Library library = library(Map.of());
+        EffectParameters.Reads stun = EffectParameters.of(StandardEffects.STUN, library);
+        assertEq(helper, "⭐ a stun reads its duration", List.of(EsGameplayTags.DATA_DURATION), stun.tags());
+        assertTrue(helper, "which has a default", !stun.needs(EsGameplayTags.DATA_DURATION));
+
+        EffectParameters.Reads damage = EffectParameters.of(StandardEffects.DAMAGE, library);
+        assertEq(helper, "⭐ the damage reads its damage", List.of(EsGameplayTags.DATA_DAMAGE), damage.tags());
+        assertTrue(helper, "which falls back to attack power", !damage.needs(EsGameplayTags.DATA_DAMAGE));
+
+        EffectParameters.Reads knockup = EffectParameters.of(StandardEffects.KNOCKUP, library);
+        assertEq(helper, "⭐ a knock-up reads its height", List.of(EsGameplayTags.DATA_KNOCKUP), knockup.tags());
+        assertEq(
+                helper,
+                "twice: its flight and its throw",
+                2,
+                knockup.of(EsGameplayTags.DATA_KNOCKUP).size());
+
+        EffectParameters.Reads healing = EffectParameters.of(StandardEffects.HEALING, library);
+        assertTrue(
+                helper, "⭐ a heal needs its amount — there is no default", healing.needs(EsGameplayTags.DATA_HEALING));
+        assertTrue(
+                helper,
+                "nothing unlisted",
+                stun.unlisted().isEmpty() && knockup.unlisted().isEmpty());
+        helper.succeed();
+    }
+
+    /**
+     * A drawn calculation's reads are found in its graph: a Get Parameter node with its tag typed in is listed, with its
+     * default; one whose tag arrives on a wire cannot be, and says so.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aDrawnCalculationsReadsAreFoundInItsGraph(GameTestHelper helper) {
+        EsCalculationGraph graph = new EsCalculationGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        GraphAuthoring.addNode(model, EsCalculationNodes.OnCalculate.class, new Vector2f(0, 0));
+        NodeModel typed = GraphAuthoring.addFunction(
+                model, ExecutionContext.class, "getSetByCallerMagnitude", new Vector2f(0, 200));
+        GraphAuthoring.setInputConstant(typed, "dataTag", GRAPH_READS.name());
+        GraphAuthoring.setInputConstant(typed, "defaultIfNotFound", 5f);
+        CompoundTag payload = CalculationCodec.write(
+                new CalculationDef("", model.serializeNBT(Platform.getFrozenRegistry()), CalculationSettings.NONE));
+
+        EffectDef effect = EffectDef.builder("estest:std_fx_drawn")
+                .execution(ExecutionDef.of("estest:std_fx_formula"))
+                .build();
+        EffectParameters.Reads reads = EffectParameters.of(effect, library(Map.of("estest:std_fx_formula", payload)));
+
+        assertEq(helper, "⭐ the typed tag listed", List.of(GRAPH_READS), reads.tags());
+        assertTrue(helper, "⭐ with its default, so unset is fine", !reads.needs(GRAPH_READS));
+
+        EffectParameters.Reads missing = EffectParameters.of(effect, library(Map.of()));
+        assertTrue(
+                helper,
+                "⭐ a calculation not in the library is said to be",
+                missing.unlisted().size() == 1);
+        helper.succeed();
+    }
+
+    /** A meta attribute the knock-up writes exists on every fighting body. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theKnockupMetaIsOnEveryFightingBody(GameTestHelper helper) {
+        Body body = body(helper);
+        assertTrue(helper, "es:knockup is there", body.system.attributes().has(AttributeSets.KNOCKUP));
+        helper.succeed();
+    }
+}

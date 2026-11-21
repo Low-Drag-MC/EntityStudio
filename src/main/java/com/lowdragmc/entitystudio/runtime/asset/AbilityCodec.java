@@ -67,8 +67,14 @@ public final class AbilityCodec {
         if (settings.hasCost()) {
             tag.putString("cost", settings.costEffect());
         }
-        if (settings.hasCooldown()) {
+        if (!settings.cooldownEffect().isEmpty()) {
             tag.putString("cooldown", settings.cooldownEffect());
+        }
+        if (!settings.cooldownTags().isEmpty()) {
+            tag.put("cooldownTags", TagNbt.writeTags(settings.cooldownTags()));
+        }
+        if (settings.cooldownSeconds() > 0f) {
+            tag.putFloat("cooldownSeconds", settings.cooldownSeconds());
         }
         if (!settings.additionalCosts().isEmpty()) {
             ListTag extras = new ListTag();
@@ -123,7 +129,9 @@ public final class AbilityCodec {
                 TagNbt.readRequirements(tag.getCompound("source")),
                 TagNbt.readRequirements(tag.getCompound("target")),
                 tag.getFloat("bufferSeconds"),
-                tag.getString("comboGraph"));
+                tag.getString("comboGraph"),
+                TagNbt.readTags(tag, "cooldownTags"),
+                tag.getFloat("cooldownSeconds"));
     }
 
     private static AbilityNetSettings readNet(CompoundTag tag) {

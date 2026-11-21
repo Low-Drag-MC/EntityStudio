@@ -280,17 +280,17 @@ public final class ComponentMembersGameTest {
                     GraphAuthoring.addFunction(model, CombatLibrary.class, "hitHasAttackTag", new Vector2f(200, 200));
             GraphAuthoring.setInputConstant(heavy, "tagToCheck", "attack");
             NodeModel keptHeavy = keep(model, begin, "heavy", heavy, MemberNodes.RESULT, 200);
-            NodeModel launch = GraphAuthoring.addFunction(
-                    model, CombatLibrary.class, "getHitSetByCallerMagnitude", new Vector2f(400, 200));
+            NodeModel launch =
+                    GraphAuthoring.addFunction(model, CombatLibrary.class, "getHitParameter", new Vector2f(400, 200));
             GraphAuthoring.setInputConstant(launch, "dataTag", LAUNCH.name());
             GraphAuthoring.setInputConstant(launch, "defaultIfNotFound", 1f);
             NodeModel keptLaunch = keep(model, keptHeavy, "launch", launch, MemberNodes.RESULT, 400);
-            NodeModel carries = GraphAuthoring.addFunction(
-                    model, CombatLibrary.class, "hitHasSetByCallerMagnitude", new Vector2f(600, 200));
+            NodeModel carries =
+                    GraphAuthoring.addFunction(model, CombatLibrary.class, "hitHasParameter", new Vector2f(600, 200));
             GraphAuthoring.setInputConstant(carries, "dataTag", LAUNCH.name());
             keep(model, keptLaunch, "carries", carries, MemberNodes.RESULT, 600);
         });
-        AttackActions actions = new AttackActions().setByCaller(LAUNCH, 8f);
+        AttackActions actions = new AttackActions().hitParameter(LAUNCH, 8f);
         actions.attackTags.add(HEAVY);
         Hit hit = Hit.on(
                 entity,

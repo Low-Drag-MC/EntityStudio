@@ -341,6 +341,11 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
     }
 
     @Override
+    public void knockup(float height, EffectSpec spec) {
+        Knockups.launch(body, height);
+    }
+
+    @Override
     public void finishMetaPass() {
         shoveSaid = false;
     }

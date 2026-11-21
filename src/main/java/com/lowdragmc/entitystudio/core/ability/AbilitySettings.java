@@ -54,6 +54,13 @@ import org.jetbrains.annotations.Nullable;
  *                               the next — or empty for none. It answers to every input the graph's links take, as if
  *                               each were a trigger: a press starts it from the graph's entry, or tells the run that is
  *                               going
+ * @param cooldownTags           what the ability cools down by, besides what {@code cooldownEffect} grants — granted by
+ *                               the cooldown's application, so one cooldown effect serves every ability: the dynamic
+ *                               cooldown Lyra-era projects override {@code GetCooldownTags} and {@code ApplyCooldown}
+ *                               for, as two fields (doc 71)
+ * @param cooldownSeconds        how long the cooldown lasts, passed to the cooldown effect as its {@code data.duration};
+ *                               0 leaves the effect's own duration. With either set and no {@code cooldownEffect}, the
+ *                               built-in {@code es:cooldown} is used
  */
 public record AbilitySettings(
         GameplayTagContainer assetTags,
@@ -69,7 +76,47 @@ public record AbilitySettings(
         GameplayTagRequirements sourceRequirements,
         GameplayTagRequirements targetRequirements,
         float bufferSeconds,
-        String comboGraph) {
+        String comboGraph,
+        GameplayTagContainer cooldownTags,
+        float cooldownSeconds) {
+
+    /** The built-in cooldown a {@link #cooldownSeconds} or {@link #cooldownTags} with no effect of its own is put on with. */
+    public static final String BUILT_IN_COOLDOWN = "es:cooldown";
+
+    /** Everything but the cooldown's tags and seconds — none. */
+    public AbilitySettings(
+            GameplayTagContainer assetTags,
+            GameplayTagRequirements activationRequirements,
+            GameplayTagContainer activationOwnedTags,
+            GameplayTagContainer cancelAbilitiesWithTag,
+            GameplayTagContainer blockAbilitiesWithTag,
+            String costEffect,
+            String cooldownEffect,
+            List<String> additionalCosts,
+            List<AbilityTrigger> triggers,
+            AbilityNetSettings net,
+            GameplayTagRequirements sourceRequirements,
+            GameplayTagRequirements targetRequirements,
+            float bufferSeconds,
+            String comboGraph) {
+        this(
+                assetTags,
+                activationRequirements,
+                activationOwnedTags,
+                cancelAbilitiesWithTag,
+                blockAbilitiesWithTag,
+                costEffect,
+                cooldownEffect,
+                additionalCosts,
+                triggers,
+                net,
+                sourceRequirements,
+                targetRequirements,
+                bufferSeconds,
+                comboGraph,
+                null,
+                0f);
+    }
 
     /** Longer than this, a press is not waiting for a window; it is a queue nobody asked for. */
     public static final float MAX_BUFFER_SECONDS = 5f;
@@ -232,7 +279,9 @@ public record AbilitySettings(
                 sourceRequirements,
                 targetRequirements,
                 bufferSeconds,
-                comboGraph);
+                comboGraph,
+                cooldownTags,
+                cooldownSeconds);
     }
 
     /** This settings with {@code replacement} as its network half. */
@@ -251,7 +300,9 @@ public record AbilitySettings(
                 sourceRequirements,
                 targetRequirements,
                 bufferSeconds,
-                comboGraph);
+                comboGraph,
+                cooldownTags,
+                cooldownSeconds);
     }
 
     /** This settings with {@code replacement} as what a starting event's instigator must hold. */
@@ -270,7 +321,9 @@ public record AbilitySettings(
                 replacement,
                 targetRequirements,
                 bufferSeconds,
-                comboGraph);
+                comboGraph,
+                cooldownTags,
+                cooldownSeconds);
     }
 
     /** This settings with {@code replacement} as what a starting event's target must hold. */
@@ -289,7 +342,9 @@ public record AbilitySettings(
                 sourceRequirements,
                 replacement,
                 bufferSeconds,
-                comboGraph);
+                comboGraph,
+                cooldownTags,
+                cooldownSeconds);
     }
 
     /** This settings waiting {@code seconds} for a window when refused for being outside one — see {@link #bufferSeconds}. */
@@ -308,7 +363,9 @@ public record AbilitySettings(
                 sourceRequirements,
                 targetRequirements,
                 seconds,
-                comboGraph);
+                comboGraph,
+                cooldownTags,
+                cooldownSeconds);
     }
 
     /** This settings running the combo graph {@code ref} — see {@link #comboGraph}; empty for none. */
@@ -327,7 +384,41 @@ public record AbilitySettings(
                 sourceRequirements,
                 targetRequirements,
                 bufferSeconds,
-                ref);
+                ref,
+                cooldownTags,
+                cooldownSeconds);
+    }
+
+    /**
+     * This settings cooling down for {@code seconds} by {@code tags} — see {@link #cooldownSeconds} and
+     * {@link #cooldownTags}: with no {@code cooldownEffect}, the built-in one carries them.
+     */
+    public AbilitySettings withCooldown(@Nullable GameplayTagContainer tags, float seconds) {
+        return new AbilitySettings(
+                assetTags,
+                activationRequirements,
+                activationOwnedTags,
+                cancelAbilitiesWithTag,
+                blockAbilitiesWithTag,
+                costEffect,
+                cooldownEffect,
+                additionalCosts,
+                triggers,
+                net,
+                sourceRequirements,
+                targetRequirements,
+                bufferSeconds,
+                comboGraph,
+                tags,
+                seconds);
+    }
+
+    /** The cooldown effect it is put on with: its own, else the built-in one when it sets a duration or tags. */
+    public String cooldownEffectRef() {
+        if (!cooldownEffect.isEmpty()) {
+            return cooldownEffect;
+        }
+        return cooldownSeconds > 0f || !cooldownTags.isEmpty() ? BUILT_IN_COOLDOWN : "";
     }
 
     /** Whether it runs a combo graph. */
@@ -356,6 +447,9 @@ public record AbilitySettings(
         // a NaN or a negative waits for nothing
         bufferSeconds = bufferSeconds > 0f ? Math.min(bufferSeconds, MAX_BUFFER_SECONDS) : 0f;
         comboGraph = comboGraph == null ? "" : comboGraph;
+        cooldownTags = cooldownTags == null ? new GameplayTagContainer() : cooldownTags;
+        // a NaN or a negative is no duration of its own
+        cooldownSeconds = cooldownSeconds > 0f ? cooldownSeconds : 0f;
         // Unset rows (an editor list's new, unfilled row) are dropped here rather than defended against downstream.
         if (triggers == null || triggers.isEmpty()) {
             triggers = List.of();
@@ -380,7 +474,7 @@ public record AbilitySettings(
     }
 
     public boolean hasCooldown() {
-        return !cooldownEffect.isEmpty();
+        return !cooldownEffectRef().isEmpty();
     }
 
     /** Whether anything here would change what happens — what a codec skips writing. */
@@ -398,6 +492,8 @@ public record AbilitySettings(
                 && sourceRequirements.isEmpty()
                 && targetRequirements.isEmpty()
                 && bufferSeconds == 0f
-                && comboGraph.isEmpty();
+                && comboGraph.isEmpty()
+                && cooldownTags.isEmpty()
+                && cooldownSeconds == 0f;
     }
 }

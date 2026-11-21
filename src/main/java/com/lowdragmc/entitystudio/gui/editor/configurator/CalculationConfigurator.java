@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.configurator;
 
 import com.lowdragmc.entitystudio.core.effects.Executions;
+import com.lowdragmc.entitystudio.gui.editor.effects.EditorEffectLibrary;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.CalculationResource;
 import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
@@ -39,7 +40,8 @@ public class CalculationConfigurator extends SearchComponentConfigurator<String>
             return Component.translatable("es.calculation.describe.none");
         }
         if (Executions.has(id)) {
-            return Component.translatable("es.calculation.describe.built_in", id);
+            return Component.translatable(
+                    "es.calculation.describe.built_in", EditorEffectLibrary.INSTANCE.nameOf(id) + " (" + id + ")");
         }
         return Component.translatable("es.calculation.describe.asset", id);
     }
@@ -49,7 +51,8 @@ public class CalculationConfigurator extends SearchComponentConfigurator<String>
         List<String> ids = new ArrayList<>(Executions.all());
         // the ref, not the display name: an effect names a formula by reference, and a name would be unresolvable
         for (var entry : AssetLookup.listRefs(CalculationResource.INSTANCE)) {
-            if (!ids.contains(entry.getKey())) {
+            // the panel lists the registered ones too, under its own spelling: offered once, by their id
+            if (!ids.contains(entry.getKey()) && !Executions.has(entry.getKey())) {
                 ids.add(entry.getKey());
             }
         }

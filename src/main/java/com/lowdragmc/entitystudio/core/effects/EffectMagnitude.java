@@ -38,6 +38,9 @@ import org.jetbrains.annotations.Nullable;
  *                    curve and what it gives is used instead — Unreal's {@code FAttributeBasedFloat::AttributeCurve}:
  *                    armour that turns into a damage reduction with diminishing returns. Read before the pre-add and
  *                    the coefficient
+ * @param whenUnset   ours, {@link MagnitudeType#SET_BY_CALLER} only: the number read when nobody passed one, before
+ *                    the coefficient — NaN for none, which reads 0 and says so once, as Unreal does. What lets a
+ *                    built-in stun be applied with no duration and still last a second (doc 71)
  */
 public record EffectMagnitude(
         MagnitudeType type,
@@ -51,7 +54,8 @@ public record EffectMagnitude(
         GameplayTag dataTag,
         String dataName,
         String calculation,
-        @Nullable ClipCurve attributeCurve) {
+        @Nullable ClipCurve attributeCurve,
+        float whenUnset) {
 
     /** A magnitude of nothing — what an unfilled row means. */
     public static final EffectMagnitude ZERO = constant(0f);
@@ -88,8 +92,11 @@ public record EffectMagnitude(
     /** {@code value × curve(level)} — the flat number that scales with how strong the caster is. */
     public static EffectMagnitude scalable(float value, @Nullable ClipCurve curve) {
         return new EffectMagnitude(
-                MagnitudeType.SCALABLE_FLOAT, value, curve, null, 0f, null, 0f, null, null, null, null, null);
+                MagnitudeType.SCALABLE_FLOAT, value, curve, null, 0f, null, 0f, null, null, null, null, null, NO_VALUE);
     }
+
+    /** {@link #whenUnset}'s "none". */
+    public static final float NO_VALUE = Float.NaN;
 
     /** {@code coefficient × (preAdd + captured) + postAdd}. */
     public static EffectMagnitude fromAttribute(
@@ -106,7 +113,8 @@ public record EffectMagnitude(
                 null,
                 null,
                 null,
-                null);
+                null,
+                NO_VALUE);
     }
 
     /** The number the caller passes under {@code dataTag} — Unreal's Set By Caller with a {@code DataTag}. */
@@ -117,18 +125,53 @@ public record EffectMagnitude(
     /** The same, times {@code coefficient} — -1 to take the number off (ours, see {@code value}). */
     public static EffectMagnitude setByCaller(GameplayTag dataTag, float coefficient) {
         return new EffectMagnitude(
-                MagnitudeType.SET_BY_CALLER, coefficient, null, null, 0f, null, 0f, null, dataTag, null, null, null);
+                MagnitudeType.SET_BY_CALLER,
+                coefficient,
+                null,
+                null,
+                0f,
+                null,
+                0f,
+                null,
+                dataTag,
+                null,
+                null,
+                null,
+                NO_VALUE);
     }
 
     /** The same under a plain name — Unreal's {@code DataName}, which "the tag version should normally be used" over. */
     public static EffectMagnitude setByCallerName(String dataName) {
         return new EffectMagnitude(
-                MagnitudeType.SET_BY_CALLER, 1f, null, null, 0f, null, 0f, null, null, dataName, null, null);
+                MagnitudeType.SET_BY_CALLER, 1f, null, null, 0f, null, 0f, null, null, dataName, null, null, NO_VALUE);
     }
 
     public static EffectMagnitude custom(String calculationId) {
         return new EffectMagnitude(
-                MagnitudeType.CUSTOM, 0f, null, null, 0f, null, 0f, null, null, null, calculationId, null);
+                MagnitudeType.CUSTOM, 0f, null, null, 0f, null, 0f, null, null, null, calculationId, null, NO_VALUE);
+    }
+
+    /** Whether a set-by-caller magnitude has a number to read when nobody passed one — see {@link #whenUnset}. */
+    public boolean hasWhenUnset() {
+        return !Float.isNaN(whenUnset);
+    }
+
+    /** This magnitude reading {@code fallback} when nobody passed a number — NaN for none; see {@link #whenUnset}. */
+    public EffectMagnitude withWhenUnset(float fallback) {
+        return new EffectMagnitude(
+                type,
+                value,
+                curve,
+                capture,
+                preAdd,
+                preAddCurve,
+                postAdd,
+                postAddCurve,
+                dataTag,
+                dataName,
+                calculation,
+                attributeCurve,
+                fallback);
     }
 
     /** This magnitude worth {@code newValue} instead, everything else as it is. */
@@ -145,7 +188,8 @@ public record EffectMagnitude(
                 dataTag,
                 dataName,
                 calculation,
-                attributeCurve);
+                attributeCurve,
+                whenUnset);
     }
 
     /** This magnitude with its captured value looked up in {@code lookup} — see {@link #attributeCurve}. */
@@ -162,7 +206,8 @@ public record EffectMagnitude(
                 dataTag,
                 dataName,
                 calculation,
-                lookup);
+                lookup,
+                whenUnset);
     }
 
     /**
@@ -183,7 +228,8 @@ public record EffectMagnitude(
                 dataTag,
                 dataName,
                 calculation,
-                attributeCurve);
+                attributeCurve,
+                whenUnset);
     }
 
     /** {@code number × curve(level)}, or the number with no curve — a scalable float. */
@@ -232,6 +278,9 @@ public record EffectMagnitude(
                 String key = dataTag.isValid() ? dataTag.name() : dataName;
                 Float set =
                         caller == null ? null : dataTag.isValid() ? caller.get(dataTag) : caller.getByName(dataName);
+                if (set == null && hasWhenUnset()) {
+                    yield whenUnset * value;
+                }
                 // missing reads as 0 and says so once, as Unreal logs an error and uses 0
                 if (set == null) {
                     WarnOnce.warn(

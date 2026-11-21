@@ -107,7 +107,7 @@ class EffectDocumentTest {
      */
     @Test
     void theRecordsBelowAnEffectHaveTheFieldsTheEditorKeeps() {
-        assertEquals(12, EffectMagnitude.class.getRecordComponents().length, "EffectMagnitude → MagnitudeRow");
+        assertEquals(13, EffectMagnitude.class.getRecordComponents().length, "EffectMagnitude → MagnitudeRow");
         assertEquals(
                 1,
                 EffectComponents.ChanceToApply.class.getRecordComponents().length,
@@ -482,7 +482,11 @@ class EffectDocumentTest {
                                         Interpolation.CUBIC,
                                         new float[] {0f, 10f, 50f},
                                         new float[] {0f, 0f, 0f, 0f, 0.5f, 0.01f, 0f, 0.8f, 0f}))))
-                .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, EffectMagnitude.setByCaller(AMOUNT)))
+                // a coefficient and a default of its own, both away from theirs
+                .modifier(EffectModifier.of(
+                        AttributeSets.ARMOR,
+                        ModOp.ADD_BASE,
+                        EffectMagnitude.setByCaller(AMOUNT, -1f).withWhenUnset(2.5f)))
                 .modifier(EffectModifier.of(
                         AttributeSets.ARMOR, ModOp.ADD_BASE, EffectMagnitude.setByCallerName("legacy_amount")))
                 .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, EffectMagnitude.custom("estest:calc")))

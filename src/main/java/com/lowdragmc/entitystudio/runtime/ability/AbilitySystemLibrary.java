@@ -217,8 +217,8 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * The number a Set By Caller magnitude in the effect reads under a tag: the blow a guard took, the distance a
-     * charge covered. Into the spec itself, which it hands on.
+     * A parameter the effect reads under a tag: the blow a guard took, the distance a charge covered. Into the spec
+     * itself, which it hands on.
      *
      * @param specHandle the spec, as Make Outgoing Spec made it
      * @param dataTag    the tag the effect reads it under
@@ -227,7 +227,7 @@ public final class AbilitySystemLibrary {
      * @implNote Unreal's {@code AssignTagSetByCallerMagnitude}.
      */
     @Nullable
-    @ScriptCallable(category = "es_effects")
+    @ScriptCallable(category = "es_effects", displayName = "Set Effect Parameter", keywords = "set by caller")
     public static EffectSpec assignTagSetByCallerMagnitude(
             @Nullable EffectSpec specHandle, GameplayTag dataTag, float magnitude) {
         if (specHandle != null && dataTag.isValid()) {
@@ -235,7 +235,7 @@ public final class AbilitySystemLibrary {
         } else if (specHandle != null) {
             ESRpc.warnOnce(
                     "assign-set-by-caller-no-tag",
-                    "Assign Tag Set By Caller Magnitude has no tag, so the number it was given goes nowhere");
+                    "Set Effect Parameter has no tag, so the number it was given goes nowhere");
         }
         return specHandle;
     }
@@ -875,9 +875,9 @@ public final class AbilitySystemLibrary {
     }
 
     /**
-     * The number a Set By Caller magnitude in the effect reads under a plain name rather than a tag. Assign Tag Set By
-     * Caller Magnitude is the one to use normally: an effect made in the editor asks by tag, so only Java code that
-     * asks by name — a magnitude or a formula written in Java — reads this.
+     * A parameter the effect reads under a plain name rather than a tag. Set Effect Parameter is the one to use
+     * normally: an effect made in the editor asks by tag, so only Java code that asks by name — a magnitude or a
+     * formula written in Java — reads this.
      *
      * @param specHandle the spec, as Make Outgoing Spec made it
      * @param dataName   the name the effect reads it under
@@ -886,7 +886,7 @@ public final class AbilitySystemLibrary {
      * @implNote Unreal's {@code AssignSetByCallerMagnitude}, which "the tag version should normally be used" over.
      */
     @Nullable
-    @ScriptCallable(category = "es_effects")
+    @ScriptCallable(category = "es_effects", displayName = "Set Effect Parameter By Name", keywords = "set by caller")
     public static EffectSpec assignSetByCallerMagnitude(
             @Nullable EffectSpec specHandle, String dataName, float magnitude) {
         if (specHandle != null && dataName != null && !dataName.isEmpty()) {

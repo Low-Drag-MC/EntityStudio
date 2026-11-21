@@ -710,13 +710,13 @@ public final class SwordCharacterExample {
         float start = Math.max(0f, hit - HIT_LEAD);
         float length = Math.min(HIT_LENGTH, Math.max(0.05f, duration - start));
         AttackNotify attack = new AttackNotify(DAMAGE_WINDOW);
-        // the launch row is written even when it is zero, so that a window which forgot to say is
-        // indistinguishable from one that said "no launch" — the graph's fallback is 0 either way,
-        // and an author reading the notify sees the knob rather than its absence
+        // the launch is the hit's, for the graph answering it; the damage the swing's effect's. Written even when it
+        // is zero, so that a window which forgot to say is indistinguishable from one that said "no launch" — the
+        // graph's fallback is 0 either way, and an author reading the notify sees the knob rather than its absence
         attack.actions()
                 .effect(damageRef)
                 .setByCaller(CharacterExample.DAMAGE_TAG, damage)
-                .setByCaller(CharacterExample.LAUNCH_TAG, launch);
+                .hitParameter(CharacterExample.LAUNCH_TAG, launch);
         return NotifyEvent.state(0, sectionStart + start, length, 0, attack);
     }
 

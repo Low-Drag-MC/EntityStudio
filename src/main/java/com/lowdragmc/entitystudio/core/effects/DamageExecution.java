@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.core.effects;
 
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import java.util.List;
 
 /**
  * The damage formula that ships — the one execution a project gets without writing one.
@@ -32,6 +33,11 @@ public final class DamageExecution implements Executions.Execution {
     public static final GameplayTag DAMAGE_CALLER = GameplayTag.of("data.damage");
     /** The transient a part multiplier, crit or finisher sets. */
     public static final String MULTIPLIER = "multiplier";
+
+    @Override
+    public List<EffectParameter> parameters() {
+        return List.of(new EffectParameter(DAMAGE_CALLER, null, "es.parameter.missing.attack_power"));
+    }
 
     @Override
     public void run(ExecutionContext context, ExecutionOutput output) {

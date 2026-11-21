@@ -33,9 +33,23 @@ public final class CustomMagnitudes {
                 @Nullable AttributeContainer source,
                 @Nullable AttributeContainer target,
                 @Nullable SetByCallerMagnitudes caller);
+
+        /**
+         * The parameters it reads out of {@code caller} — ours (doc 71), as {@link Executions.Execution#parameters}:
+         * nothing can read them out of its code. None by default.
+         */
+        default List<EffectParameter> parameters() {
+            return List.of();
+        }
     }
 
     private static final Map<String, Calculation> REGISTERED = new ConcurrentHashMap<>();
+
+    /** The parameters the calculation registered under {@code id} declares; none for a name nobody registered. */
+    public static List<EffectParameter> parametersOf(String id) {
+        Calculation calculation = id == null ? null : REGISTERED.get(id.toLowerCase(Locale.ROOT));
+        return calculation == null ? List.of() : calculation.parameters();
+    }
 
     private CustomMagnitudes() {}
 

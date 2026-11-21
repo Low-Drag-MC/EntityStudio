@@ -198,40 +198,48 @@ public class HitEffectGameTest {
     }
 
     /**
-     * An effect's own number wins for it alone (doc 71 §5): one blow, two effects reading {@code data.damage} — the
-     * strike the hit's seven, the second its own two. A poisoned blade is this shape: the blow's damage and the poison's
-     * bite, under the one name.
+     * Each effect reads its own numbers and nobody else's (doc 71 §5): one blow, two effects reading {@code data.damage}
+     * — the strike its seven, the second its own two — and the hit's parameters, read by a graph answering the hit,
+     * reach neither. A poisoned blade is this shape: the blow's damage and the poison's bite, under the one name.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void anEffectsOwnNumberWinsForItAlone(GameTestHelper helper) {
+    public static void eachEffectReadsOnlyItsOwnNumbers(GameTestHelper helper) {
         Fixture attacker = attacker(helper);
         Fixture victim = victim(helper);
         victim.system.attributes().setBase(AttributeSets.ARMOR, 0f);
         float before = ((LivingEntity) victim.pig).getHealth();
-        AttackActions actions = doing(STRIKE, 7f).effect(SECOND_READER).effectSetByCaller(DAMAGE, 2f);
+        AttackActions actions =
+                doing(STRIKE, 7f).effect(SECOND_READER).setByCaller(DAMAGE, 2f).hitParameter(DAMAGE, 100f);
 
         land(hit(attacker, victim.pig, actions));
 
-        assertEq(helper, "the strike read the hit's seven", 7f, before - ((LivingEntity) victim.pig).getHealth(), EPS);
+        assertEq(helper, "the strike read its seven", 7f, before - ((LivingEntity) victim.pig).getHealth(), EPS);
         assertEq(
                 helper,
-                "⭐ the second read its own two, not the hit's seven",
+                "⭐ the second read its own two, neither the strike's seven nor the hit's hundred",
                 2f,
                 victim.system.attributes().base(AttributeSets.ARMOR),
                 EPS);
-        assertEq(helper, "the hit's own number is unchanged", 7f, actions.setByCallerMagnitude(DAMAGE, -1f), EPS);
         AttackActions copy = actions.copy();
         assertEq(
                 helper,
-                "an effect's numbers survive a save",
-                1,
-                copy.effects.get(1).setByCaller.size());
-        assertEq(helper, "and are its own", 2f, copy.effects.get(1).setByCaller.get(0).value, EPS);
-        assertTrue(
+                "the strike's number survives a save",
+                7f,
+                copy.effects.get(0).setByCaller.get(0).value,
+                EPS);
+        assertEq(helper, "and the second's", 2f, copy.effects.get(1).setByCaller.get(0).value, EPS);
+        assertEq(helper, "and the hit's", 100f, copy.getHitParameter(DAMAGE, -1f), EPS);
+
+        // an effect with no number of its own reads nothing off the hit
+        victim.system.attributes().setBase(AttributeSets.ARMOR, 0f);
+        land(hit(attacker, victim.pig, doing(SECOND_READER).hitParameter(DAMAGE, 100f)));
+        assertEq(
                 helper,
-                "the first effect has none",
-                copy.effects.get(0).setByCaller.isEmpty());
+                "⭐ a hit parameter reaches no effect",
+                0f,
+                victim.system.attributes().base(AttributeSets.ARMOR),
+                EPS);
         helper.succeed();
     }
 

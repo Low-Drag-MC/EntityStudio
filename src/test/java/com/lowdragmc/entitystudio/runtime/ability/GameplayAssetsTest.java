@@ -50,6 +50,9 @@ class GameplayAssetsTest {
     void theBrowsersSpellingOfABuiltInResolvesWithoutTheBrowser() {
         registerOne();
         assertNotNull(ESAssets.NONE.get(ESAssetKinds.EFFECT, "built-in(" + REGISTERED + ")"));
+        // as the panel really spells one: its provider's name first (BuiltinResourceProvider.createSubPath) — the
+        // spelling above was the only one tested, and nothing picked from the panel resolved
+        assertNotNull(ESAssets.NONE.get(ESAssetKinds.EFFECT, "built-in(registered:" + REGISTERED + ")"));
     }
 
     /** And an ordinary file reference is not mangled on the way past. */

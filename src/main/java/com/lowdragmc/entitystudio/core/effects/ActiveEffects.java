@@ -1917,6 +1917,10 @@ public final class ActiveEffects {
         if (saidShove) {
             target.knockback(AttributeSets.takeKnockback(attributes), spec);
         }
+        float lift = AttributeSets.takeKnockup(attributes);
+        if (lift > 0f) {
+            target.knockup(lift, spec);
+        }
         MetaSink sink = metaSink;
         try {
             AttributeSets.consumeMeta(

@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AttributeConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ConditionalRowsConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator;
+import com.lowdragmc.entitystudio.runtime.ability.EffectParameters;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
@@ -279,6 +280,13 @@ public class EffectDocument implements IConfigurable {
 
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
+        // what whoever applies this has to pass, gathered from everything below — so the author checks it in one place
+        ConfiguratorGroup reads =
+                tipped("es.effect.parameters.tips", new ConfiguratorGroup("es.effect.parameters", false));
+        reads.addConfigurators(new EffectParameterReadout(
+                () -> EffectParameters.of(toDef(""), EditorEffectLibrary.INSTANCE), null, null));
+        father.addConfigurators(reads);
+
         // how long, and under it only what that reads — Unreal's details show the duration magnitude for Has Duration
         // alone, and the period for an effect that lasts
         ConfiguratorGroup timing = tipped("es.effect.timing.tips", new ConfiguratorGroup("es.effect.timing", false));

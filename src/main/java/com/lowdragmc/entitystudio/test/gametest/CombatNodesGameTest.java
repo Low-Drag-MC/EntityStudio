@@ -109,8 +109,8 @@ public final class CombatNodesGameTest {
      *   Custom Script Event("smash") ─► Attack Overlap(window = "Smash") ─► Set smashHits (its size)
      * </pre>
      *
-     * The damage is <b>not</b> a constant here: it is read back out of the notify's Set By Caller
-     * row with {@code Get Hit Set By Caller Magnitude}, which is the arrangement the sword example ships for its
+     * The damage is <b>not</b> a constant here: it is read back out of the notify's hit parameters
+     * with {@code Get Hit Parameter}, which is the arrangement the sword example ships for its
      * launch height and the one that would break silently if the row did not survive the window.
      */
     private static CompoundTag script(Vector3f lungeFrom, Vector3f lungeTo) {
@@ -119,8 +119,8 @@ public final class CombatNodesGameTest {
 
         NodeModel hit = GraphAuthoring.addEvent(model, Body.ON_HIT, new Vector2f(0, 0));
         GraphAuthoring.setFilter(hit, "window", WINDOW);
-        NodeModel carried = GraphAuthoring.addFunction(
-                model, CombatLibrary.class, "getHitSetByCallerMagnitude", new Vector2f(0, 200));
+        NodeModel carried =
+                GraphAuthoring.addFunction(model, CombatLibrary.class, "getHitParameter", new Vector2f(0, 200));
         GraphAuthoring.setInputConstant(carried, "dataTag", DAMAGE_TAG.name());
         GraphAuthoring.setInputConstant(carried, "defaultIfNotFound", 1f);
         NodeModel damage = GraphAuthoring.addFunction(model, CombatLibrary.class, "applyDamage", new Vector2f(300, 0));
@@ -232,7 +232,7 @@ public final class CombatNodesGameTest {
     /** A montage a second long carrying one Attack Window over its middle, worth {@link #DAMAGE}. */
     private static Montage slash(Consumer<AttackNotify> configure) {
         AttackNotify attack = new AttackNotify(WINDOW);
-        attack.actions().setByCaller(DAMAGE_TAG, DAMAGE);
+        attack.actions().hitParameter(DAMAGE_TAG, DAMAGE);
         configure.accept(attack);
         return ESGameTestHelpers.montageOf(
                 "slash",
@@ -1007,7 +1007,7 @@ public final class CombatNodesGameTest {
         // measure its health bar hitting the floor rather than the rule.
         Fight fight = fight(helper, notify -> {
             notify.rules().reHitSeconds = 0.1f;
-            notify.actions().setByCaller(DAMAGE_TAG, 1f);
+            notify.actions().hitParameter(DAMAGE_TAG, 1f);
         });
         // And it must not be knocked back, which the graph's own Apply Damage does: a knockback push
         // takes a body out of the volume's reach, and the next hit then misses for a reason

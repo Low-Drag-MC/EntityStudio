@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.effects;
 
+import com.lowdragmc.entitystudio.core.util.RegistryRefs;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import java.util.ArrayList;
 import java.util.List;
@@ -27,9 +28,30 @@ public final class Executions {
          * @param output  everything it may ask for; it must not change anything itself
          */
         void run(ExecutionContext context, ExecutionOutput output);
+
+        /**
+         * The parameters it reads — ours (doc 71): what an attack window lists for an effect that runs it, and what its
+         * entry in the resource panel says. A drawn calculation's are found by reading its graph; a Java one says them
+         * here, since nothing can read them out of its code. None by default.
+         */
+        default List<EffectParameter> parameters() {
+            return List.of();
+        }
     }
 
     private static final Map<String, Execution> REGISTERED = new ConcurrentHashMap<>();
+
+    /** The parameters the calculation registered under {@code id} declares; none for a name nobody registered. */
+    public static List<EffectParameter> parametersOf(String id) {
+        Execution execution = registered(id);
+        return execution == null ? List.of() : execution.parameters();
+    }
+
+    /** The calculation registered under {@code id} — the bare id or the resource panel's spelling of it — or null. */
+    @Nullable
+    public static Execution registered(@Nullable String id) {
+        return id == null ? null : REGISTERED.get(RegistryRefs.bareId(id).toLowerCase(Locale.ROOT));
+    }
 
     static {
         installBuiltIns();
@@ -45,7 +67,7 @@ public final class Executions {
     }
 
     public static boolean has(String id) {
-        return id != null && REGISTERED.containsKey(id.toLowerCase(Locale.ROOT));
+        return registered(id) != null;
     }
 
     /** Every registered id, for the picker an author chooses one from. */
@@ -72,7 +94,7 @@ public final class Executions {
             ExecutionContext context,
             ExecutionOutput output,
             @Nullable Function<String, Execution> authored) {
-        Execution execution = id == null ? null : REGISTERED.get(id.toLowerCase(Locale.ROOT));
+        Execution execution = registered(id);
         if (execution == null && authored != null && id != null) {
             execution = authored.apply(id);
         }

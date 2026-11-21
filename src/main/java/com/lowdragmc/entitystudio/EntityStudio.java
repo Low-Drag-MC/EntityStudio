@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.core.movement.instant.InstantMoveEffects;
 import com.lowdragmc.entitystudio.core.movement.layered.LayeredMoves;
 import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifiers;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgTypes;
+import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
 import com.lowdragmc.entitystudio.runtime.ai.perception.TeamSettingsTables;
 import com.lowdragmc.entitystudio.runtime.ai.perception.Teams;
 import com.lowdragmc.entitystudio.runtime.collision.BodyProfiles;
@@ -146,6 +147,8 @@ public class EntityStudio {
                     TagTables.load();
                     // the three standard sides and how they take each other (doc 71); nobody is put on one
                     Teams.registerStandard();
+                    // the effects that ship, each the standard tag it gives and the rules behind it (doc 71)
+                    StandardEffects.register();
                     // What the debugger reads off components on the server: a reading names each by
                     // id on the wire, and a client that has not registered one cannot show it. See
                     // ComponentReadings; what a client draws for them is ComponentDebuggers'.

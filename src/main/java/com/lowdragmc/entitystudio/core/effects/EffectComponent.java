@@ -268,6 +268,13 @@ public interface EffectComponent {
         default void knockback(float amount, EffectSpec spec) {}
 
         /**
+         * How high this hit throws — see {@link AttributeSets#KNOCKUP}. A target that cannot be moved does nothing.
+         *
+         * @param height in blocks, more than 0
+         */
+        default void knockup(float height, EffectSpec spec) {}
+
+        /**
          * The meta pass is over — called once after every meta attribute of one execution has been consumed, set or
          * not.
          *

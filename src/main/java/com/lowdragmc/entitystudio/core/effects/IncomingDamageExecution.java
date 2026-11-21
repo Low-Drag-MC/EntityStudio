@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.effects;
 
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
+import java.util.List;
 
 /**
  * The hit is worth what Minecraft said it was worth — the identity, and the default an incoming hit runs through once
@@ -14,6 +15,11 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 public final class IncomingDamageExecution implements Executions.Execution {
 
     public static final String ID = "es:incoming_damage_execution";
+
+    @Override
+    public List<EffectParameter> parameters() {
+        return List.of(EffectParameter.of(DamageExecution.DAMAGE_CALLER));
+    }
 
     @Override
     public void run(ExecutionContext context, ExecutionOutput output) {

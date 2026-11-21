@@ -121,7 +121,8 @@ public interface AbilityBody {
     /** See {@link GameplayAbility#getCooldownTags}; built in unless overridden. */
     @Nullable
     default GameplayTagContainer getCooldownTags(AbilityActivation instance) {
-        return AbilitySystemComponent.cooldownTagsOf(instance.getCooldownGameplayEffect());
+        return AbilitySystemComponent.cooldownTagsOf(
+                instance.getCooldownGameplayEffect(), instance.spec().def().settings());
     }
 
     /** See {@link GameplayAbility#getCooldownGameplayEffect}; built in unless overridden. */

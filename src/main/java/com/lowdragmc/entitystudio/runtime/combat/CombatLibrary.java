@@ -42,35 +42,33 @@ public final class CombatLibrary {
     // ---- the hit this run answers: On Hit, On Take Hit ----
 
     /**
-     * A number the attack carries — one of its Set By Caller rows, by tag, read off the hit this run answers: the same
-     * number its effects read.
+     * A number the attack carries for whoever answers it — one of its hit parameters, by tag, read off the hit this run
+     * answers. No effect reads these; an effect's own numbers are given to it alone.
      *
      * <p>What it is for: "this blow launches its victim eight blocks" lives on the montage beside the animation, and the
      * graph that queues the launch reads it here. Outside a hit's run there is nothing to read, and it answers the
      * default.
      *
-     * @param dataTag           the row's tag
-     * @param defaultIfNotFound what it answers when the attack carries no such row
-     * @implNote Unreal's {@code GetSetByCallerMagnitude}, asked of the hit this run answers rather than of a spec.
+     * @param dataTag           the parameter's tag
+     * @param defaultIfNotFound what it answers when the attack carries no such parameter
+     * @implNote Unreal's {@code GetSetByCallerMagnitude} in shape, asked of the hit this run answers rather than of a
+     *     spec — Unreal's ability holds such numbers itself and has no window to carry them.
      */
     @ScriptCallable(pure = true, keywords = "set by caller")
-    public static float getHitSetByCallerMagnitude(
-            ScriptContext context, GameplayTag dataTag, float defaultIfNotFound) {
+    public static float getHitParameter(ScriptContext context, GameplayTag dataTag, float defaultIfNotFound) {
         Hit hit = context.extra(Hit.class);
-        return hit != null && hit.actions().hasSetByCaller(dataTag)
-                ? hit.actions().setByCallerMagnitude(dataTag, defaultIfNotFound)
-                : defaultIfNotFound;
+        return hit == null ? defaultIfNotFound : hit.actions().getHitParameter(dataTag, defaultIfNotFound);
     }
 
     /**
-     * Whether the attack this run answers carries a Set By Caller row under the tag at all; false outside a hit's run.
+     * Whether the attack this run answers carries a hit parameter under the tag at all; false outside a hit's run.
      *
-     * @param dataTag the row's tag
+     * @param dataTag the parameter's tag
      */
     @ScriptCallable(pure = true, keywords = "set by caller")
-    public static boolean hitHasSetByCallerMagnitude(ScriptContext context, GameplayTag dataTag) {
+    public static boolean hitHasParameter(ScriptContext context, GameplayTag dataTag) {
         Hit hit = context.extra(Hit.class);
-        return hit != null && hit.actions().hasSetByCaller(dataTag);
+        return hit != null && hit.actions().hasHitParameter(dataTag);
     }
 
     /**
@@ -379,8 +377,9 @@ public final class CombatLibrary {
      *                             hurt boxes only; empty for whoever answers the attack, bodies included
      * @param lineOfSight          a wall between this body's eyes and the point stops the hit
      * @param effect               the effect each hit applies, as a window's
-     * @param setByCaller          the tag of a Set By Caller row the hits carry
-     * @param setByCallerMagnitude that row's number
+     * @param effectParameter      the tag of a parameter the effect is given — a number it reads, such as
+     *                             {@code data.damage}
+     * @param effectParameterValue that parameter's number
      * @param attackTags           the attack's own tags — what Hit Has Attack Tag reads
      * @param eventToInstigator    a gameplay event sent to this body for each hit
      * @param eventToTarget        a gameplay event sent to each body hit
@@ -400,8 +399,8 @@ public final class CombatLibrary {
             @ScriptPin(kind = "collision_object_types") String onlyObjectTypes,
             @ScriptPin(defaultValue = "true") boolean lineOfSight,
             @ScriptPin(kind = "asset:" + ESAssetKinds.EFFECT_ID) String effect,
-            GameplayTag setByCaller,
-            float setByCallerMagnitude,
+            GameplayTag effectParameter,
+            float effectParameterValue,
             @Nullable GameplayTagContainer attackTags,
             GameplayTag eventToInstigator,
             GameplayTag eventToTarget,
@@ -421,8 +420,8 @@ public final class CombatLibrary {
                 onlyObjectTypes,
                 lineOfSight,
                 effect,
-                setByCaller,
-                setByCallerMagnitude,
+                effectParameter,
+                effectParameterValue,
                 attackTags,
                 eventToInstigator,
                 eventToTarget,
@@ -448,8 +447,9 @@ public final class CombatLibrary {
      * @param onlyObjectTypes      the object types the swing may hit, separated by commas
      * @param lineOfSight          a wall between the sweep's start and the point stops the hit
      * @param effect               the effect each hit applies
-     * @param setByCaller          the tag of a Set By Caller row the hits carry
-     * @param setByCallerMagnitude that row's number
+     * @param effectParameter      the tag of a parameter the effect is given — a number it reads, such as
+     *                             {@code data.damage}
+     * @param effectParameterValue that parameter's number
      * @param attackTags           the attack's own tags
      * @param eventToInstigator    a gameplay event sent to this body for each hit
      * @param eventToTarget        a gameplay event sent to each body hit
@@ -471,8 +471,8 @@ public final class CombatLibrary {
             @ScriptPin(kind = "collision_object_types") String onlyObjectTypes,
             @ScriptPin(defaultValue = "true") boolean lineOfSight,
             @ScriptPin(kind = "asset:" + ESAssetKinds.EFFECT_ID) String effect,
-            GameplayTag setByCaller,
-            float setByCallerMagnitude,
+            GameplayTag effectParameter,
+            float effectParameterValue,
             @Nullable GameplayTagContainer attackTags,
             GameplayTag eventToInstigator,
             GameplayTag eventToTarget,
@@ -495,8 +495,8 @@ public final class CombatLibrary {
                 onlyObjectTypes,
                 lineOfSight,
                 effect,
-                setByCaller,
-                setByCallerMagnitude,
+                effectParameter,
+                effectParameterValue,
                 attackTags,
                 eventToInstigator,
                 eventToTarget,
@@ -518,8 +518,8 @@ public final class CombatLibrary {
             String onlyObjectTypes,
             boolean lineOfSight,
             String effect,
-            GameplayTag setByCaller,
-            float setByCallerMagnitude,
+            GameplayTag effectParameter,
+            float effectParameterValue,
             @Nullable GameplayTagContainer attackTags,
             GameplayTag eventToInstigator,
             GameplayTag eventToTarget,
@@ -541,8 +541,8 @@ public final class CombatLibrary {
         if (effect != null && !effect.isEmpty()) {
             actions.effect(effect);
         }
-        if (setByCaller != null && setByCaller.isValid()) {
-            actions.setByCaller(setByCaller, setByCallerMagnitude);
+        if (effectParameter != null && effectParameter.isValid()) {
+            actions.setByCaller(effectParameter, effectParameterValue);
         }
         // a copy: the actions keep it, and a pin's container is the pin's
         actions.attackTags = attackTags == null ? new GameplayTagContainer() : attackTags.copy();

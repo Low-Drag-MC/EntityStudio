@@ -340,7 +340,7 @@ public final class AttackWindowGameTest {
         // Details pane" and "the hit carries it" is asserted on a real swing — a window that dropped
         // it would land hits that did nothing, and nothing else here would notice
         Scene scene = scene(
-                helper, notify -> notify.actions().setByCaller(CARRIED, 3f).attackTag(HEAVY));
+                helper, notify -> notify.actions().hitParameter(CARRIED, 3f).attackTag(HEAVY));
         assertTrue(
                 helper,
                 "before the swing the blade's joint has no pose, so it is out of the world",
@@ -372,9 +372,9 @@ public final class AttackWindowGameTest {
         assertEq(helper, "named after the window", "Slash", hit.window());
         assertEq(
                 helper,
-                "carrying the window's Set By Caller",
+                "carrying the window's hit parameters",
                 3f,
-                hit.actions().setByCallerMagnitude(CARRIED, -1f),
+                hit.actions().getHitParameter(CARRIED, -1f),
                 1e-6f);
         assertTrue(helper, "and its attack tags", hit.actions().attackTags.hasTag(HEAVY));
         assertTrue(helper, "decided on the server, so damage may be dealt from it", hit.authority());

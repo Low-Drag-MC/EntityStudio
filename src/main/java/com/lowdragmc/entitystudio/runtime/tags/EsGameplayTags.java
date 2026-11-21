@@ -129,6 +129,8 @@ public final class EsGameplayTags {
             tag("state.cc.silenced", "Silenced — cannot use skills, can move and attack");
     public static final GameplayTag STATE_SUPER_ARMOR =
             tag("state.super_armor", "Super armour — takes damage, but is neither interrupted nor staggered");
+    public static final GameplayTag STATE_CC_IMMUNE =
+            tag("state.cc_immune", "Immune to crowd control — nothing that gives a state.cc tag lands");
     public static final GameplayTag STATE_POISE_BROKEN = tag("state.poise_broken", "Poise broken — open to a finisher");
 
     // ---- what the framework holds back ----
@@ -256,6 +258,8 @@ public final class EsGameplayTags {
             tag(IncomingHealingExecution.HEALING_CALLER, "Healing — what the built-in healing reads");
 
     public static final GameplayTag DATA_KNOCKUP = tag("data.knockup", "How high a blow knocks its victim, blocks");
+    public static final GameplayTag DATA_KNOCKBACK =
+            tag("data.knockback", "How far a blow shoves its victim, in Minecraft's knockback units");
     public static final GameplayTag DATA_COST = tag("data.cost", "How much a cost takes");
     public static final GameplayTag DATA_DURATION = tag("data.duration", "How long, seconds — a cooldown, a stun");
     public static final GameplayTag DATA_POISE_DAMAGE = tag("data.poise_damage", "How much poise a blow wears away");

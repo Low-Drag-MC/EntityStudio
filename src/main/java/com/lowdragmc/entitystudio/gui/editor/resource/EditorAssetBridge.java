@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.client.material.MaterialDrawContext;
 import com.lowdragmc.entitystudio.client.material.TextureSourceResolvers;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.material.MaterialParam;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.gui.editor.ability.AbilitySetDocument;
 import com.lowdragmc.entitystudio.gui.editor.attributes.AttributeSetDocument;
 import com.lowdragmc.entitystudio.gui.editor.configurator.BlueprintRefConfigurator;
@@ -16,7 +17,9 @@ import com.lowdragmc.entitystudio.gui.editor.configurator.ObjectRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.PrefabRefRow;
 import com.lowdragmc.entitystudio.gui.editor.configurator.SceneRefRow;
 import com.lowdragmc.entitystudio.gui.editor.configurator.UIRefConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.effects.EditorEffectLibrary;
 import com.lowdragmc.entitystudio.gui.editor.effects.EffectDocument;
+import com.lowdragmc.entitystudio.gui.editor.effects.EffectParameterReadout;
 import com.lowdragmc.entitystudio.gui.editor.effects.GameplayCueDocument;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.runtime.ai.perception.AISenses;
@@ -192,6 +195,12 @@ public final class EditorAssetBridge {
         public Configurator prefabClass(
                 String name, Predicate<ESObject> accepts, Supplier<String> getter, Consumer<String> setter) {
             return PrefabRefRow.classRow(name, accepts, getter, setter);
+        }
+
+        @Override
+        public Configurator effectParameters(
+                Supplier<String> effectRef, Supplier<List<GameplayTag>> given, Consumer<GameplayTag> add) {
+            return new EffectParameterReadout(() -> EditorEffectLibrary.readsOf(effectRef.get()), given, add);
         }
     }
 

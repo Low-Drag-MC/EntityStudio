@@ -1683,10 +1683,7 @@ public class AbilitySystemComponent extends ESComponent
         EffectSpec spec = new EffectSpec(def, 1, context, attributes)
                 .fromLibrary(this::resolveEffect, this::calculation)
                 .captureSourceTags(ownedTags());
-        for (var row : hit.actions().setByCaller) {
-            spec.setByCaller(row.tag, row.value);
-        }
-        // this effect's own after the hit's, so one under the same tag wins here alone
+        // only the effect's own: the hit's parameters are for a graph answering the hit, never an effect's (doc 71 §5)
         for (var row : entry.setByCaller) {
             spec.setByCaller(row.tag, row.value);
         }
@@ -4474,7 +4471,10 @@ public class AbilitySystemComponent extends ESComponent
             boolean offCooldown = source != null
                     ? source.checkCooldown(relevant)
                     : checkCooldownTags(
-                            cooldownTagsOf(cooldownGameplayEffectOf(spec)), cooldownGameplayEffectOf(spec), relevant);
+                            cooldownTagsOf(
+                                    cooldownGameplayEffectOf(spec), spec.def().settings()),
+                            cooldownGameplayEffectOf(spec),
+                            relevant);
             if (!offCooldown) {
                 return "on cooldown";
             }
@@ -4631,7 +4631,21 @@ public class AbilitySystemComponent extends ESComponent
     @Nullable
     public EffectDef cooldownGameplayEffectOf(AbilitySpec spec) {
         AbilitySettings settings = spec.def().settings();
-        return settings.hasCooldown() ? resolveEffect(settings.cooldownEffect()) : null;
+        return settings.hasCooldown() ? resolveEffect(settings.cooldownEffectRef()) : null;
+    }
+
+    /**
+     * What a grant cools down by: what its cooldown effect grants, and the ability's own cooldown tags beside it
+     * ({@link AbilitySettings#cooldownTags}) — Unreal's {@code GetCooldownTags} as a project overrides it to share one
+     * cooldown effect; null for no cooldown effect.
+     */
+    @Nullable
+    public static GameplayTagContainer cooldownTagsOf(@Nullable EffectDef cooldown, AbilitySettings settings) {
+        GameplayTagContainer tags = cooldownTagsOf(cooldown);
+        if (tags != null) {
+            tags.addAll(settings.cooldownTags());
+        }
+        return tags;
     }
 
     /**
@@ -4713,9 +4727,17 @@ public class AbilitySystemComponent extends ESComponent
      * Edit Spec Values goes through it.
      */
     public void applyCooldownEffect(AbilityActivation run, @Nullable EffectDef cooldown) {
-        if (cooldown != null) {
-            run.applyGameplayEffectToOwner(cooldown, run.level(), 1);
+        if (cooldown == null) {
+            return;
         }
+        AbilitySettings settings = run.spec().def().settings();
+        // the ability's own seconds and tags into the one shared effect, as a project's ApplyCooldown override does
+        run.applyGameplayEffectToOwner(cooldown, run.level(), 1, spec -> {
+            if (settings.cooldownSeconds() > 0f) {
+                spec.setByCaller(EsGameplayTags.DATA_DURATION, settings.cooldownSeconds());
+            }
+            spec.addDynamicGrantedTags(settings.cooldownTags());
+        });
     }
 
     /**
@@ -4858,7 +4880,7 @@ public class AbilitySystemComponent extends ESComponent
         EffectDef cooldown = instance == null ? cooldownGameplayEffectOf(spec) : null;
         return instance != null
                 ? instance.checkCooldown(null)
-                : checkCooldownTags(cooldownTagsOf(cooldown), cooldown, null);
+                : checkCooldownTags(cooldownTagsOf(cooldown, spec.def().settings()), cooldown, null);
     }
 
     /**
@@ -4910,7 +4932,10 @@ public class AbilitySystemComponent extends ESComponent
         }
         AbilityActivation instance = instanceFor(spec);
         return cooldownTimeRemaining(
-                instance != null ? instance.getCooldownTags() : cooldownTagsOf(cooldownGameplayEffectOf(spec)));
+                instance != null
+                        ? instance.getCooldownTags()
+                        : cooldownTagsOf(
+                                cooldownGameplayEffectOf(spec), spec.def().settings()));
     }
 
     /** The same, by the cooldown tags — {@link EffectTime#NONE} for none. */
@@ -7354,6 +7379,14 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     @Override
+    public void knockup(float height, EffectSpec spec) {
+        Entity body = hostEntity();
+        if (body != null) {
+            Knockups.launch(body, height);
+        }
+    }
+
+    @Override
     public void finishMetaPass() {
         authoredKnockback = false;
     }
@@ -7722,8 +7755,8 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * A spec of an effect from this body, to be filled in before it is applied: Assign Tag Set By Caller Magnitude,
-     * then Apply Gameplay Effect Spec To Target. This body is its source: its numbers, its library, the ability the run
+     * A spec of an effect from this body, to be filled in before it is applied: Set Effect Parameter, then Apply
+     * Gameplay Effect Spec To Target. This body is its source: its numbers, its library, the ability the run
      * is inside and the hit it is answering.
      *
      * @param gameplayEffectClass the effect
@@ -8005,14 +8038,18 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Sets one Set By Caller number on an active effect: its modifiers worked out again with it.
+     * Sets one parameter on an active effect: its modifiers worked out again with it.
      *
      * @param activeHandle   the active effect
      * @param setByCallerTag the number's tag
      * @param newValue       the number from now on
      * @implNote Unreal's {@code UpdateActiveGameplayEffectSetByCallerMagnitude}.
      */
-    @ScriptCallable(category = "es_effects", side = ScriptSide.AUTHORITY_ONLY)
+    @ScriptCallable(
+            category = "es_effects",
+            side = ScriptSide.AUTHORITY_ONLY,
+            displayName = "Update Active Effect Parameter",
+            keywords = "set by caller")
     public void updateActiveGameplayEffectSetByCallerMagnitude(
             int activeHandle, GameplayTag setByCallerTag, float newValue) {
         if (setByCallerTag != null && !setByCallerTag.isNone()) {

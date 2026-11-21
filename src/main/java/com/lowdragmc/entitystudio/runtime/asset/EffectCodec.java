@@ -367,6 +367,9 @@ public final class EffectCodec {
         if (magnitude.attributeCurve() != null) {
             tag.put("attributeCurve", ClipCodec.writeCurve(magnitude.attributeCurve()));
         }
+        if (magnitude.type() == MagnitudeType.SET_BY_CALLER && magnitude.hasWhenUnset()) {
+            tag.putFloat("whenUnset", magnitude.whenUnset());
+        }
         return tag;
     }
 
@@ -394,7 +397,8 @@ public final class EffectCodec {
                 dataTag,
                 tag.getString("dataName"),
                 tag.getString("calculation"),
-                curveIn(tag, "attributeCurve"));
+                curveIn(tag, "attributeCurve"),
+                tag.contains("whenUnset", Tag.TAG_FLOAT) ? tag.getFloat("whenUnset") : EffectMagnitude.NO_VALUE);
     }
 
     @Nullable

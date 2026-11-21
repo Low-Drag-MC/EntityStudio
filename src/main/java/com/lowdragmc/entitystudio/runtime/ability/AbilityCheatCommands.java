@@ -49,6 +49,9 @@ public final class AbilityCheatCommands {
 
     private AbilityCheatCommands() {}
 
+    /** Said after every application: a command has nowhere to pass an effect's parameters. */
+    private static final String UNSET_PARAMETERS = " — no parameters passed: each it reads is its default, or 0";
+
     private static final SuggestionProvider<CommandSourceStack> ABILITIES =
             (context, builder) -> SharedSuggestionProvider.suggest(quoted(abilityIds()), builder);
     private static final SuggestionProvider<CommandSourceStack> EFFECTS =
@@ -347,13 +350,18 @@ public final class AbilityCheatCommands {
             }
             EffectContext from = EffectContext.from(entity, entity).withOrigin(entity.position());
             int handle = system.applyEffect(system.makeOutgoingSpec(def, level, from), entity.getId());
+            // the command passes no parameters (doc 71): each one the effect reads is unset — its default, or 0
             if (handle > 0) {
                 applied++;
                 source.sendSuccess(
-                        () -> Component.literal("applied '" + def.id() + "' to " + who + " [" + handle + "]"), true);
+                        () -> Component.literal(
+                                "applied '" + def.id() + "' to " + who + " [" + handle + "]" + UNSET_PARAMETERS),
+                        true);
             } else if (handle == 0) {
                 applied++;
-                source.sendSuccess(() -> Component.literal("executed (instant) '" + def.id() + "' on " + who), true);
+                source.sendSuccess(
+                        () -> Component.literal("executed (instant) '" + def.id() + "' on " + who + UNSET_PARAMETERS),
+                        true);
             } else {
                 source.sendFailure(Component.literal("failed to apply '" + def.id() + "' to " + who));
             }

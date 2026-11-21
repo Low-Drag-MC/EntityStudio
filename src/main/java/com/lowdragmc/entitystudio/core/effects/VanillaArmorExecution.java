@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.effects;
 
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
+import java.util.List;
 
 /**
  * Minecraft's own armour curve, computed from our attributes — the formula to pick when taking armour over should keep
@@ -36,6 +37,11 @@ public final class VanillaArmorExecution implements Executions.Execution {
     private static final float BASE_TOUGHNESS = 2f;
     /** {@code CombatRules.MIN_ARMOR_RATIO} — heavy armour always keeps a fifth of its value. */
     private static final float MIN_ARMOR_RATIO = 0.2f;
+
+    @Override
+    public List<EffectParameter> parameters() {
+        return List.of(new EffectParameter(DamageExecution.DAMAGE_CALLER, null, "es.parameter.missing.attack_power"));
+    }
 
     @Override
     public void run(ExecutionContext context, ExecutionOutput output) {

@@ -31,10 +31,10 @@ import org.joml.Vector2f;
  *
  * <ul>
  *   <li>Effects — applied to what was hit, each spec carrying this hit in its context (Unreal: an ability's
- *       {@code ApplyGameplayEffectToTarget(TargetData)}), each with the numbers only it gets ({@link EffectEntry});</li>
- *   <li>Set By Caller — tag → number, written into every one of those specs (Unreal's
- *       {@code AssignTagSetByCallerMagnitude}, the tag version being the usual one), and what a graph reads off the
- *       hit;</li>
+ *       {@code ApplyGameplayEffectToTarget(TargetData)}), each with its parameters — the Set By Caller numbers only it
+ *       gets ({@link EffectEntry});</li>
+ *   <li>Hit Parameters — tag → number, for a graph answering the hit to read; no effect reads them, so each number
+ *       has one owner and there is no rule for which of two wins (doc 71 §5);</li>
  *   <li>Attack Tags — what this blow is ({@code attack.heavy}, {@code attack.knockdown}): the specs' dynamic asset
  *       tags, and the events' instigator tags;</li>
  *   <li>Event To Instigator / Event To Target — a gameplay event to the attacker's ability system and to the one hit
@@ -70,10 +70,10 @@ public final class AttackActions implements IConfigurable {
     }
 
     /**
-     * One effect a hit applies, and the numbers only it gets — written after the hit's own ({@link #setByCaller}), so
-     * one under the same tag wins for this effect alone. A poison on a blade then reads its own {@code data.damage}
-     * per tick while the blow's damage effect reads the hit's (doc 71 §5). Unreal has no window; its ability makes
-     * each spec and gives each its own numbers, which this is the window's form of.
+     * One effect a hit applies, and its parameters — the Set By Caller numbers its spec is given, and the only ones it
+     * gets: what an effect reads is written beside it, so a poison on a blade reads its own {@code data.damage} per
+     * tick and the blow's damage effect its own (doc 71 §5). Unreal has no window; its ability makes each spec and
+     * gives each its own numbers, which this is the window's form of.
      */
     public static final class EffectEntry {
         public AssetRef effect;
@@ -87,8 +87,12 @@ public final class AttackActions implements IConfigurable {
     /** Drawn and saved by hand: each entry is a picker and a list of tag-and-number rows. */
     public List<EffectEntry> effects = new ArrayList<>();
 
-    /** Drawn and saved by hand: the walk has no shape for a list of tag-and-number rows. */
-    public List<SetByCaller> setByCaller = new ArrayList<>();
+    /**
+     * The hit's parameters: numbers the hit carries for whoever answers it — a graph's {@code On Hit} reading
+     * {@code Get Hit Parameter} ("this blow launches its victim eight blocks"). No effect reads them; an effect's own
+     * numbers are its entry's. Drawn and saved by hand: the walk has no shape for a list of tag-and-number rows.
+     */
+    public List<SetByCaller> hitParameters = new ArrayList<>();
 
     @Configurable(name = "es.notify.attack.attack_tags", tips = "es.notify.attack.attack_tags.tips")
     public GameplayTagContainer attackTags = new GameplayTagContainer();
@@ -113,13 +117,10 @@ public final class AttackActions implements IConfigurable {
     @Configurable(name = "es.notify.attack.when_blocked", tips = "es.notify.attack.when_blocked.tips")
     public boolean whenBlocked = false;
 
-    /**
-     * The number written under {@code tag}, or {@code fallback} when there is none — Unreal's
-     * {@code GetSetByCallerMagnitude}.
-     */
-    public float setByCallerMagnitude(GameplayTag tag, float fallback) {
-        for (int i = setByCaller.size() - 1; i >= 0; i--) {
-            SetByCaller row = setByCaller.get(i);
+    /** The hit's parameter under {@code tag}, or {@code fallback} when it carries none. */
+    public float getHitParameter(GameplayTag tag, float fallback) {
+        for (int i = hitParameters.size() - 1; i >= 0; i--) {
+            SetByCaller row = hitParameters.get(i);
             if (row.tag == tag) {
                 return row.value;
             }
@@ -127,9 +128,9 @@ public final class AttackActions implements IConfigurable {
         return fallback;
     }
 
-    /** Whether a Set By Caller row names {@code tag}. */
-    public boolean hasSetByCaller(GameplayTag tag) {
-        for (SetByCaller row : setByCaller) {
+    /** Whether the hit carries a parameter under {@code tag}. */
+    public boolean hasHitParameter(GameplayTag tag) {
+        for (SetByCaller row : hitParameters) {
             if (row.tag == tag) {
                 return true;
             }
@@ -144,20 +145,20 @@ public final class AttackActions implements IConfigurable {
         return this;
     }
 
-    /** Adds or replaces one Set By Caller row of the hit's — every effect gets it. */
-    public AttackActions setByCaller(GameplayTag tag, float value) {
-        put(setByCaller, tag, value);
-        return this;
-    }
-
     /**
-     * Adds or replaces one Set By Caller row of the effect added last — only it gets it, over the hit's own. Nothing
-     * without an effect to give it to.
+     * Adds or replaces one parameter of the effect added last — what that effect's spec is given, under {@code tag}
+     * (Unreal's {@code AssignTagSetByCallerMagnitude}). Nothing without an effect to give it to.
      */
-    public AttackActions effectSetByCaller(GameplayTag tag, float value) {
+    public AttackActions setByCaller(GameplayTag tag, float value) {
         if (!effects.isEmpty()) {
             put(effects.getLast().setByCaller, tag, value);
         }
+        return this;
+    }
+
+    /** Adds or replaces one of the hit's parameters — for a graph answering the hit, read by no effect. */
+    public AttackActions hitParameter(GameplayTag tag, float value) {
+        put(hitParameters, tag, value);
         return this;
     }
 
@@ -211,6 +212,9 @@ public final class AttackActions implements IConfigurable {
 
     // ---- persistence ----
 
+    private static final String EFFECT_PARAMETERS = "parameters";
+    private static final String HIT_PARAMETERS = "hitParameters";
+
     public CompoundTag save() {
         CompoundTag tag = new CompoundTag();
         if (!effects.isEmpty()) {
@@ -219,14 +223,14 @@ public final class AttackActions implements IConfigurable {
                 CompoundTag entry = new CompoundTag();
                 entry.putString("effect", effect.effect.ref());
                 if (!effect.setByCaller.isEmpty()) {
-                    entry.put("setByCaller", saveRows(effect.setByCaller));
+                    entry.put(EFFECT_PARAMETERS, saveRows(effect.setByCaller));
                 }
                 list.add(entry);
             }
             tag.put("effects", list);
         }
-        if (!setByCaller.isEmpty()) {
-            tag.put("setByCaller", saveRows(setByCaller));
+        if (!hitParameters.isEmpty()) {
+            tag.put(HIT_PARAMETERS, saveRows(hitParameters));
         }
         if (!attackTags.isEmpty()) {
             tag.putString("attackTags", attackTags.write());
@@ -255,7 +259,7 @@ public final class AttackActions implements IConfigurable {
 
     public void load(@Nullable CompoundTag tag) {
         effects = new ArrayList<>();
-        setByCaller = new ArrayList<>();
+        hitParameters = new ArrayList<>();
         attackTags = new GameplayTagContainer();
         eventToInstigator = GameplayTag.NONE;
         eventToTarget = GameplayTag.NONE;
@@ -267,10 +271,10 @@ public final class AttackActions implements IConfigurable {
         for (Tag row : tag.getList("effects", Tag.TAG_COMPOUND)) {
             CompoundTag entry = (CompoundTag) row;
             EffectEntry effect = new EffectEntry(AssetRef.of(entry.getString("effect")));
-            effect.setByCaller = loadRows(entry);
+            effect.setByCaller = loadRows(entry, EFFECT_PARAMETERS);
             effects.add(effect);
         }
-        setByCaller = loadRows(tag);
+        hitParameters = loadRows(tag, HIT_PARAMETERS);
         attackTags = GameplayTagContainer.parse(tag.getString("attackTags"));
         eventToInstigator = tagOf(tag.getString("eventToInstigator"));
         eventToTarget = tagOf(tag.getString("eventToTarget"));
@@ -297,9 +301,9 @@ public final class AttackActions implements IConfigurable {
         return list;
     }
 
-    private static List<SetByCaller> loadRows(CompoundTag tag) {
+    private static List<SetByCaller> loadRows(CompoundTag tag, String key) {
         List<SetByCaller> rows = new ArrayList<>();
-        for (Tag row : tag.getList("setByCaller", Tag.TAG_COMPOUND)) {
+        for (Tag row : tag.getList(key, Tag.TAG_COMPOUND)) {
             CompoundTag entry = (CompoundTag) row;
             rows.add(new SetByCaller(GameplayTag.tryOf(entry.getString("tag")), entry.getFloat("value")));
         }
@@ -313,11 +317,11 @@ public final class AttackActions implements IConfigurable {
         father.addConfigurator(effectRows());
         ConfiguratorParser.createConfigurators(father, this);
         father.addConfigurator(setByCallerRows(
-                "es.notify.attack.set_by_caller",
-                "es.notify.attack.set_by_caller.tips",
-                () -> setByCaller,
-                list -> setByCaller = list,
-                "es_attack_set_by_caller"));
+                "es.notify.attack.hit_parameters",
+                "es.notify.attack.hit_parameters.tips",
+                () -> hitParameters,
+                list -> hitParameters = list,
+                "es_attack_hit_parameters"));
         // with no kind registered there is nothing to add: the list shows only for what a file carried
         if (!AttackActionTypes.all().isEmpty() || !more.isEmpty()) {
             father.addConfigurator(moreRows());
@@ -352,15 +356,31 @@ public final class AttackActions implements IConfigurable {
                             set.accept(get.get());
                         })
                 .setTips("es.notify.attack.effect.tips"));
+        // what the effect reads, so the numbers below are the ones it means — the editor's, nothing without one
+        Configurator reads = InspectorFields.effectParameters(
+                () -> get.get().effect.ref(),
+                () -> get.get().setByCaller.stream()
+                        .map(parameter -> parameter.tag)
+                        .toList(),
+                tag -> {
+                    EffectEntry entry = get.get();
+                    List<SetByCaller> rows = new ArrayList<>(entry.setByCaller);
+                    put(rows, tag, 0f);
+                    entry.setByCaller = rows;
+                    set.accept(entry);
+                });
+        if (reads != null) {
+            row.addConfigurators(reads);
+        }
         row.addConfigurators(setByCallerRows(
-                "es.notify.attack.effect_set_by_caller",
-                "es.notify.attack.effect_set_by_caller.tips",
+                "es.notify.attack.effect_parameters",
+                "es.notify.attack.effect_parameters.tips",
                 () -> get.get().setByCaller,
                 list -> {
                     get.get().setByCaller = list;
                     set.accept(get.get());
                 },
-                "es_attack_effect_set_by_caller"));
+                "es_attack_effect_parameters"));
         return row;
     }
 

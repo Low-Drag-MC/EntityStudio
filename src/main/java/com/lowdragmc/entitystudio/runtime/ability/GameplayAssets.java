@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.ability;
 
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.effects.GameplayEffects;
+import com.lowdragmc.entitystudio.core.util.RegistryRefs;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
@@ -22,13 +23,6 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class GameplayAssets {
 
-    /**
-     * How the resource browser spells a built-in's path: {@code built-in(es:damage)}, from
-     * {@code IResourcePath.getPathWithType}'s {@code "%s(%s)"}. Spelled out because
-     * {@code BuiltinResourceProvider} is an editor class and this runs on a dedicated server.
-     */
-    private static final String BUILTIN_PREFIX = "built-in(";
-
     /** The registries, as the source every library asks first. */
     public static final AssetSource REGISTRIES = new AssetSource() {
         @Nullable
@@ -48,14 +42,11 @@ public final class GameplayAssets {
 
     /**
      * The registry's spelling of a reference — the bare id. A picker stores what the resource browser calls a built-in
-     * ({@code built-in(es:damage)}); unwrapped here rather than in the picker, so both spellings resolve, a dedicated
-     * server's included.
+     * ({@code built-in(registered:es:damage)}); unwrapped here rather than in the picker, so both spellings resolve, a
+     * dedicated server's included.
      */
-    private static String registryId(String ref) {
-        if (ref.startsWith(BUILTIN_PREFIX) && ref.endsWith(")")) {
-            return ref.substring(BUILTIN_PREFIX.length(), ref.length() - 1);
-        }
-        return ref;
+    public static String registryId(String ref) {
+        return RegistryRefs.bareId(ref);
     }
 
     /**

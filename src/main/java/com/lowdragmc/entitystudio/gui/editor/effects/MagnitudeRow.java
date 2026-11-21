@@ -86,6 +86,10 @@ public final class MagnitudeRow {
     public GameplayTag dataTag = GameplayTag.NONE;
     /** Set By Caller under a plain name — Unreal's {@code DataName}: kept, and not editable, as Unreal's is not. */
     public String dataName = "";
+    /** Set By Caller, ours: whether it reads {@link #whenUnset} when nobody passed a number. */
+    public boolean hasWhenUnset;
+    /** Set By Caller, ours: what it reads when nobody passed a number — kept while switched off, as every row is. */
+    public float whenUnset;
     /** Custom: which registered calculation. */
     public String calculation = "";
     /**
@@ -254,6 +258,8 @@ public final class MagnitudeRow {
         row.postAddCurve.read(magnitude.postAddCurve());
         row.dataTag = magnitude.dataTag();
         row.dataName = magnitude.dataName();
+        row.hasWhenUnset = magnitude.hasWhenUnset();
+        row.whenUnset = magnitude.hasWhenUnset() ? magnitude.whenUnset() : 0f;
         row.calculation = magnitude.calculation();
         return row;
     }
@@ -273,7 +279,8 @@ public final class MagnitudeRow {
                 dataTag,
                 dataName,
                 calculation,
-                attributeCurve.toCurve());
+                attributeCurve.toCurve(),
+                type == MagnitudeType.SET_BY_CALLER && hasWhenUnset ? whenUnset : EffectMagnitude.NO_VALUE);
     }
 
     // ---- the inspector ----------------------------------------------------------------------
@@ -434,6 +441,26 @@ public final class MagnitudeRow {
                                 r -> r.coefficient,
                                 (r, v) -> r.coefficient = v)
                         .setTips("es.effect.set_by_caller_coefficient.tips"));
+                // ours: what it reads when nobody passed one, rather than a 0 nobody meant
+                rows.addConfigurator(new BooleanConfigurator(
+                                "es.effect.set_by_caller_has_fallback",
+                                () -> get.get().hasWhenUnset,
+                                on -> {
+                                    get.get().hasWhenUnset = on;
+                                    changed.run();
+                                },
+                                false,
+                                true)
+                        .setTips("es.effect.set_by_caller_has_fallback.tips"));
+                rows.addConfigurator(new ConditionalRowsConfigurator(
+                        () -> get.get().hasWhenUnset,
+                        under -> under.addConfigurator(number(
+                                        "es.effect.set_by_caller_fallback",
+                                        get,
+                                        changed,
+                                        r -> r.whenUnset,
+                                        (r, v) -> r.whenUnset = v)
+                                .setTips("es.effect.set_by_caller_fallback.tips"))));
             }
             case CUSTOM -> {
                 // the registered calculations, and the one this row already names even when nothing registers it now

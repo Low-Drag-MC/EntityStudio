@@ -64,6 +64,12 @@ public final class AttributeSets {
      * our {@code es:vanilla_knockback} dial still apply on top — they belong to the body being shoved, not the hit.
      */
     public static final String KNOCKBACK = "es:knockback";
+    /**
+     * Meta, ours: how high this hit throws the body, in blocks — straight up, landing where it rose from, the body's own
+     * movement held for the flight (doc 71). Zero or less throws nothing. Unreal's effects cannot move a body at all
+     * (a Lyra-style knock-up is an ability's root motion task); a number here is what lets one effect asset do it.
+     */
+    public static final String KNOCKUP = "es:knockup";
 
     /** The set every living thing has. */
     public static final String VITALS = "es:vitals";
@@ -100,7 +106,8 @@ public final class AttributeSets {
                 AttributeDef.atLeast(MOVE_SPEED, 4.3f, 0f),
                 AttributeDef.meta(DAMAGE),
                 AttributeDef.meta(HEALING),
-                AttributeDef.meta(KNOCKBACK)));
+                AttributeDef.meta(KNOCKBACK),
+                AttributeDef.meta(KNOCKUP)));
         define(AttributeSetDef.of(VANILLA, VanillaRule.defs().toArray(AttributeDef[]::new)));
     }
 
@@ -227,6 +234,23 @@ public final class AttributeSets {
         float shove = container.base(KNOCKBACK);
         container.setBase(KNOCKBACK, 0f);
         return Math.max(0f, shove);
+    }
+
+    /**
+     * Takes the knock-up scratchpad and empties it — unlike the knockback, zero is "throws nothing", so no caller has to
+     * know whether it was mentioned.
+     *
+     * @return the height, never negative
+     */
+    public static float takeKnockup(AttributeContainer container) {
+        if (!container.has(KNOCKUP)) {
+            return 0f;
+        }
+        float height = container.base(KNOCKUP);
+        if (height != 0f) {
+            container.setBase(KNOCKUP, 0f);
+        }
+        return Math.max(0f, height);
     }
 
     /**

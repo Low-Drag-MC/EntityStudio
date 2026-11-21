@@ -941,8 +941,7 @@ public final class SwordInputExample {
         // correction removes — a client hearing its own copy of the hit skips it, and the victim does not twitch.
         NodeModel hit = addEvent(model, Body.ON_HIT, new Vector2f(0, y + 800));
         setFilter(hit, "window", DAMAGE_WINDOW);
-        NodeModel height =
-                addFunction(model, CombatLibrary.class, "getHitSetByCallerMagnitude", new Vector2f(320, y + 1000));
+        NodeModel height = addFunction(model, CombatLibrary.class, "getHitParameter", new Vector2f(320, y + 1000));
         setInputConstant(height, "dataTag", CharacterExample.LAUNCH_TAG.name());
         // And nothing is queued on a stage that carries no height. A zero-height move is not the same: a queued move
         // drives the body for its duration, so every mob a light swing touched would be taken from vanilla — no

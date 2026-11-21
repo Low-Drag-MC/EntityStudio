@@ -4,6 +4,7 @@ import com.google.common.collect.Maps;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.resource.CalculationResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset;
+import com.lowdragmc.lowdraglib2.editor.resource.BuiltinResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
@@ -37,10 +38,20 @@ public class CalculationResourceProviderContainer extends ResourceProviderContai
                 })
                 .style(style -> style.backgroundTexture(ESIcons.CALCULATION_BG)));
         setOnEdit(this::openForEdit);
+        if (provider instanceof BuiltinResourceProvider<?>) {
+            // a Java calculation: opened, it says what it does; copied, it would be an empty graph with its name
+            canOpen = path -> true;
+            canCopy = path -> false;
+        }
     }
 
     /** Double-click-to-edit: decode the document, open the two-pane editor, wire save-back. */
     protected void openForEdit(ResourceProviderContainer<CompoundTag> container, IResourcePath path) {
+        String registered = CalculationResource.registeredId(resourceProvider.getResource(path));
+        if (registered != null) {
+            BuiltinCalculationDialog.show(container.getModularUI(), registered);
+            return;
+        }
         if (OPENED_VIEWS.values().stream().map(Tuple::getA).anyMatch(path::equals)) {
             return;
         }

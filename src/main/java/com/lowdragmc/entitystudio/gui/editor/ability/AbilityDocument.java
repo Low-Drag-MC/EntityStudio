@@ -13,12 +13,15 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.effects.EditorEffectLibrary;
+import com.lowdragmc.entitystudio.gui.editor.effects.EffectParameterReadout;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetPickers;
 import com.lowdragmc.entitystudio.runtime.asset.AbilityCodec;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
@@ -67,6 +70,10 @@ public class AbilityDocument implements IConfigurable {
     private GameplayTagQuery targetQuery = GameplayTagQuery.EMPTY;
     private String costEffect = "";
     private String cooldownEffect = "";
+    /** See {@link AbilitySettings#cooldownTags} and {@link AbilitySettings#cooldownSeconds}. */
+    private final GameplayTagContainer cooldownTags = new GameplayTagContainer();
+
+    private float cooldownSeconds;
     private final List<String> additionalCosts = new ArrayList<>();
     /**
      * What starts this ability without being asked — Unreal's {@code AbilityTriggers}, its own category in
@@ -196,6 +203,8 @@ public class AbilityDocument implements IConfigurable {
         targetQuery = settings.targetRequirements().query();
         costEffect = settings.costEffect();
         cooldownEffect = settings.cooldownEffect();
+        cooldownTags.set(settings.cooldownTags());
+        cooldownSeconds = settings.cooldownSeconds();
         additionalCosts.clear();
         additionalCosts.addAll(settings.additionalCosts());
         triggers.clear();
@@ -241,7 +250,9 @@ public class AbilityDocument implements IConfigurable {
                         GameplayTagContainer.of(targetBlockedTags.explicit()),
                         targetQuery),
                 bufferSeconds,
-                comboGraph);
+                comboGraph,
+                GameplayTagContainer.of(cooldownTags.explicit()),
+                cooldownSeconds);
     }
 
     /** The live graph — what the editor loads and what {@link #toPayload} serialises. */
@@ -337,12 +348,31 @@ public class AbilityDocument implements IConfigurable {
                                 () -> costEffect,
                                 changed(value -> costEffect = value))
                         .setTips("es.ability.cost.tips"),
+                // what the cost reads: the framework passes it nothing, so whatever it reads is unset
+                new EffectParameterReadout(() -> EditorEffectLibrary.readsOf(costEffect), List::of, null),
                 AssetPickers.row(
                                 "es.ability.cooldown",
                                 ESAssetKinds.EFFECT,
                                 () -> cooldownEffect,
                                 changed(value -> cooldownEffect = value))
-                        .setTips("es.ability.cooldown.tips"));
+                        .setTips("es.ability.cooldown.tips"),
+                // the cooldown — its own, or the built-in one the two rows below put it on — and the seconds passed
+                new EffectParameterReadout(
+                        () -> EditorEffectLibrary.readsOf(toSettings().cooldownEffectRef()),
+                        () -> cooldownSeconds > 0f ? List.of(EsGameplayTags.DATA_DURATION) : List.of(),
+                        null));
+        // ours: one shared cooldown effect, each ability its own seconds and tags (doc 71)
+        NumberConfigurator seconds = new NumberConfigurator(
+                "es.ability.cooldown_seconds",
+                () -> cooldownSeconds,
+                changed(value -> cooldownSeconds = Math.max(0f, value.floatValue())),
+                0f,
+                true);
+        seconds.setRange(0, Float.MAX_VALUE).setWheel(0.1f);
+        seconds.setTips("es.ability.cooldown_seconds.tips");
+        seconds.setId("es_ability_cooldown_seconds");
+        costs.addConfigurators(
+                seconds, tagRow("es.ability.cooldown_tags", "es.ability.cooldown_tags.tips", cooldownTags));
         // beyond Unreal's single cost effect: each extra cost is an effect, checked and spent by the same loops
         ArrayConfiguratorGroup<String> extra = new ArrayConfiguratorGroup<>(
                 "es.ability.additional_costs",

@@ -21,7 +21,7 @@ Minecraft 官方中文。宁可一致，不要每处各想一个词。
 - 单独一个英文字母 / 轴名（A、B、X、Y、Z、W、R、G）不译。
 - **Actor 不译**（UE 中文版就保留 Actor）：`Sphere Overlap Actors` → `球体重叠 Actor`；说明文字里的 body 才是"身体"。
 - 事件节点：`Event X` → `事件X`（不加空格，= UE 的"事件开始运行"）；Begin Play / End Play → 开始运行 / 结束运行；Tick → 每 tick。
-- `Queue X` → `排入X`（说明里 Mover 的 queue 动词也说「排入」，不用「排队」）；Details（面板）→ 细节（不用「详情」）；Set By Caller 保留英文（GAS 原名）。
+- `Queue X` → `排入X`（说明里 Mover 的 queue 动词也说「排入」，不用「排队」）；Details（面板）→ 细节（不用「详情」）；Set By Caller → 参数（11-21 改：界面一律叫参数——「效果参数」「命中参数」、数值来源「来自参数」、节点「设置效果参数」「获取命中参数」；英文界面叫 Parameter；Java 代码和 @implNote 照旧用 UE 名字）。
 - 已定的个别词：montage segment → 区段；Anim Dynamics 的 Body → 刚体；Look At → 注视；collision Block → 阻挡（盾牌的 block 才是格挡）；
   Collision Profile / Preset → 预设；片段编辑器里的 duration → 时长（GAS 的仍是持续时间）；FOV → 视场角。
 - 预制体挂在实体上的 mount（`/es mount`、`body` 那种挂载位）→ 挂载点；骑乘关系的 mount → 骑乘。Timer → 定时器；Label → 标注（Tag 已是标签）；

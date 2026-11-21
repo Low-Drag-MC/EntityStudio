@@ -49,6 +49,44 @@ class EffectCodecTest {
                 "a Set By Caller writes no value of 0 that would read back as a coefficient of nothing");
     }
 
+    /**
+     * A parameter's default for when nobody passes one (ours, doc 71) survives a save and stands in, before the
+     * coefficient; a number passed wins over it; one with none reads 0 as before.
+     */
+    @Test
+    void aParametersDefaultSurvivesTheRoundTripAndStandsIn() {
+        GameplayTag duration = GameplayTag.of("data.duration");
+        EffectDef written = EffectDef.instant(
+                "es:when_unset",
+                EffectModifier.of(
+                        AttributeSets.STAMINA,
+                        ModOp.ADD_BASE,
+                        EffectMagnitude.setByCaller(duration, -1f).withWhenUnset(2f)),
+                EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, EffectMagnitude.setByCaller(duration)));
+
+        EffectDef read = EffectCodec.read("es:when_unset", EffectCodec.write(written));
+
+        assertEquals(written.modifiers(), read.modifiers(), "both come back as they were");
+        SetByCallerMagnitudes none = new SetByCallerMagnitudes();
+        assertEquals(-2f, read.modifiers().get(0).magnitude().compute(1, null, null, none), EPS, "the default, -1");
+        assertEquals(0f, read.modifiers().get(1).magnitude().compute(1, null, null, none), EPS, "none: 0");
+        SetByCallerMagnitudes passed = new SetByCallerMagnitudes().set(duration, 5f);
+        assertEquals(-5f, read.modifiers().get(0).magnitude().compute(1, null, null, passed), EPS, "passed wins");
+        assertTrue(read.modifiers().get(0).magnitude().hasWhenUnset());
+        assertFalse(read.modifiers().get(1).magnitude().hasWhenUnset());
+    }
+
+    /** The resource panel's spelling of a calculation registered in Java names it, as its bare id does. */
+    @Test
+    void theResourcePanelsSpellingOfARegisteredCalculationNamesIt() {
+        assertTrue(Executions.has(DamageExecution.ID));
+        assertTrue(Executions.has("built-in(registered:" + DamageExecution.ID + ")"));
+        assertEquals(
+                Executions.parametersOf(DamageExecution.ID),
+                Executions.parametersOf("built-in(registered:" + DamageExecution.ID + ")"));
+        assertEquals(1, Executions.parametersOf(DamageExecution.ID).size(), "the damage formula reads data.damage");
+    }
+
     @Test
     void anEffectSurvivesTheRoundTrip() {
         EffectDef written = EffectDef.builder("es:complicated")

@@ -159,11 +159,12 @@ public interface GameplayAbility {
 
     /**
      * The tags it is cooling down by — Unreal's {@code GetCooldownTags}: what checking, and how long is left, look for.
-     * Built in: what its cooldown effect grants; null with none.
+     * Built in: what its cooldown effect grants, and its settings' cooldown tags; null with no cooldown effect.
      */
     @Nullable
     default GameplayTagContainer getCooldownTags(AbilityActivation instance) {
-        return AbilitySystemComponent.cooldownTagsOf(instance.getCooldownGameplayEffect());
+        return AbilitySystemComponent.cooldownTagsOf(
+                instance.getCooldownGameplayEffect(), instance.spec().def().settings());
     }
 
     /** Its cooldown effect — Unreal's {@code GetCooldownGameplayEffect}. Built in: the one it names. */

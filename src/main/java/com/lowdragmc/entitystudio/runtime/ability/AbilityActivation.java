@@ -38,6 +38,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Consumer;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
@@ -1746,15 +1747,23 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
      * @return the active effect's handle; 0 for an instant one, -1 when it did not apply
      */
     public int applyGameplayEffectToOwner(@Nullable EffectDef effect, int level, int stacks) {
+        return applyGameplayEffectToOwner(effect, level, stacks, spec -> {});
+    }
+
+    /**
+     * The same, the spec filled in by {@code fill} once made — a shared cooldown's seconds and tags, as an
+     * {@code ApplyCooldown} override fills its spec handle before applying it.
+     */
+    public int applyGameplayEffectToOwner(
+            @Nullable EffectDef effect, int level, int stacks, Consumer<EffectSpec> fill) {
         if (effect == null || !system.mayApplyToSelf()) {
             return -1;
         }
         Entity body = system.hostEntity();
-        return system.applyEffect(
-                makeOutgoingGameplayEffectSpec(effect, level, makeEffectContext())
-                        .withStacks(stacks),
-                body == null ? 0 : body.getId(),
-                system.predictionKeyForNewAction());
+        EffectSpec spec = makeOutgoingGameplayEffectSpec(effect, level, makeEffectContext())
+                .withStacks(stacks);
+        fill.accept(spec);
+        return system.applyEffect(spec, body == null ? 0 : body.getId(), system.predictionKeyForNewAction());
     }
 
     /**
