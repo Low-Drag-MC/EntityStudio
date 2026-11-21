@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.controlrig;
 
 import com.lowdragmc.entitystudio.core.controlrig.ControlRigAsset;
 import com.lowdragmc.entitystudio.core.controlrig.ControlRigDefinition;
+import com.lowdragmc.entitystudio.core.controlrig.RigDebugger;
 import com.lowdragmc.entitystudio.core.controlrig.RigEvents;
 import com.lowdragmc.entitystudio.core.controlrig.RigVariables;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElement;
@@ -17,6 +18,7 @@ import com.lowdragmc.entitystudio.gui.editor.controlrig.graph.RigGraphAuthoring;
 import com.lowdragmc.entitystudio.gui.editor.controlrig.graph.RigGraphFrontend;
 import com.lowdragmc.entitystudio.gui.editor.controlrig.graph.RigGraphHost;
 import com.lowdragmc.entitystudio.gui.editor.controlrig.graph.RigGraphNode;
+import com.lowdragmc.entitystudio.gui.editor.controlrig.graph.RigGraphRun;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.runtime.asset.ControlRigCodec;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
@@ -113,6 +115,11 @@ public final class ControlRigDocument implements RigGraphHost {
 
     private List<Message> messages = List.of();
     private Map<UUID, NodeMessage> byNode = Map.of();
+    private Map<UUID, RigDebugger.Node> runNames = Map.of();
+    private Map<RigDebugger.Node, Drawn> drawnPlaces = Map.of();
+
+    @Nullable
+    private RigGraphRun run;
 
     @Nullable
     private ControlRigDefinition definition;
@@ -893,10 +900,55 @@ public final class ControlRigDocument implements RigGraphHost {
                         function.graph));
             }
         }
+        // how the compiled rig names each node drawn, for whoever watches it run: by the function whose graph it
+        // is in and its number there
+        Map<UUID, RigDebugger.Node> names = new HashMap<>();
+        Map<RigDebugger.Node, Drawn> places = new HashMap<>();
+        top.nodes().forEach((number, uid) -> {
+            RigDebugger.Node name = new RigDebugger.Node("", number);
+            names.put(uid, name);
+            places.put(name, new Drawn(main, uid));
+        });
+        for (FunctionDocument function : functions) {
+            RigGraphFrontend.Result body = drawn.get(function.name);
+            body.nodes().forEach((number, uid) -> {
+                RigDebugger.Node name = new RigDebugger.Node(function.name, number);
+                names.put(uid, name);
+                places.put(name, new Drawn(function.graph, uid));
+            });
+        }
         definition = made;
         messages = List.copyOf(said);
         byNode = marks;
+        runNames = names;
+        drawnPlaces = places;
         compiled++;
+    }
+
+    /** Where a node of the compiled rig is drawn: the graph, and the node in it. */
+    public record Drawn(RigEditorGraph graph, UUID node) {}
+
+    /** What the rig as last compiled calls a node drawn in one of its graphs, or null for one it has not got. */
+    @Nullable
+    public RigDebugger.Node runName(UUID node) {
+        return runNames.get(node);
+    }
+
+    /** Where a node of the rig as last compiled is drawn, or null. */
+    @Nullable
+    public Drawn drawnAt(RigDebugger.Node node) {
+        return drawnPlaces.get(node);
+    }
+
+    /** Whoever watches the rig run in this editor, for the graphs to draw from; null for nobody. */
+    public void setRun(@Nullable RigGraphRun run) {
+        this.run = run;
+    }
+
+    @Override
+    @Nullable
+    public RigGraphRun run() {
+        return run;
     }
 
     private static void mark(Map<UUID, NodeMessage> marks, @Nullable UUID node, RigCompiler.Message message) {

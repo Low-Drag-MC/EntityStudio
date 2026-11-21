@@ -141,6 +141,9 @@ public final class RigCompiler {
         /** The node this is within that function's body; the graph's own node for one of the graph itself. */
         int inner;
 
+        /** The call this is a node of, among {@link RigCompiler#frames}; -1 for a node of the graph itself. */
+        int frame = -1;
+
         final String kind;
         final String ref;
         final List<String> types;
@@ -279,8 +282,27 @@ public final class RigCompiler {
     @Nullable
     private Inst current;
 
+    /**
+     * Which compiling of a node the instructions written now are of. A node that only gives values is compiled
+     * again in each block that reads it, and a function's nodes once for each call of it: whoever counts how often
+     * a node ran counts each of those apart.
+     */
+    private int copy;
+
+    private int nextCopy = 1;
+    private final List<Integer> instructionCopies = new ArrayList<>();
+
     /** For whoever watches the program run: each value a node gave, and the register it is in. */
     private final List<RigProgram.Value> values = new ArrayList<>();
+
+    /** Every call of a function put in, for whoever watches the program run: see {@link RigProgram.Frame}. */
+    private final List<RigProgram.Frame> frames = new ArrayList<>();
+
+    private final List<Integer> instructionFrames = new ArrayList<>();
+
+    private record Noted(int inst, String pin, int register) {}
+
+    private final Set<Noted> passedNoted = new HashSet<>();
 
     private RigCompiler(RigGraph graph, Settings settings) {
         this.graph = graph;
@@ -307,7 +329,7 @@ public final class RigCompiler {
     }
 
     private RigProgram run() {
-        flatten(graph, -1, new ArrayDeque<>());
+        flatten(graph, -1, new ArrayDeque<>(), -1);
         checkPins();
         for (Inst inst : List.copyOf(insts.values())) {
             if (!inst.kind.equals(RigNodeKinds.EVENT)) {
@@ -372,6 +394,9 @@ public final class RigCompiler {
                 new RigProgram.Symbols(
                         instructionFunctions.toArray(String[]::new),
                         instructionInners.stream().mapToInt(Integer::intValue).toArray(),
+                        instructionFrames.stream().mapToInt(Integer::intValue).toArray(),
+                        instructionCopies.stream().mapToInt(Integer::intValue).toArray(),
+                        List.copyOf(frames),
                         List.copyOf(values)));
     }
 
@@ -497,7 +522,7 @@ public final class RigCompiler {
      * @param origin the node of the top graph all of this is on behalf of, or -1 for the top graph itself
      * @return the ids the graph's nodes got, and for a call the entry and return that stand in for it
      */
-    private Map<Integer, int[]> flatten(RigGraph g, int origin, Deque<String> calling) {
+    private Map<Integer, int[]> flatten(RigGraph g, int origin, Deque<String> calling, int frame) {
         // for each node of g: {its instance}, or for a call {entry instance, return instance}
         Map<Integer, int[]> placed = new HashMap<>();
         for (RigGraph.Node node : g.nodes()) {
@@ -510,6 +535,7 @@ public final class RigCompiler {
                     inst.function = calling.peek();
                 }
                 inst.inner = node.id();
+                inst.frame = frame;
                 insts.put(inst.id, inst);
                 placed.put(node.id(), new int[] {inst.id});
                 continue;
@@ -523,8 +549,12 @@ public final class RigCompiler {
                 error(from, "the function " + function.name() + " reaches itself, which a function may not");
                 continue;
             }
+            // the call's frame: named before the body is put in, whose nodes are told which call they are of
+            int called = frames.size();
+            String drawnIn = calling.isEmpty() ? "" : calling.peek();
+            frames.add(new RigProgram.Frame(drawnIn, node.id(), frame, function.name(), -1, -1));
             calling.push(function.name());
-            Map<Integer, int[]> inside = flatten(function.body(), from, calling);
+            Map<Integer, int[]> inside = flatten(function.body(), from, calling, called);
             calling.pop();
             int entry = -1;
             int result = -1;
@@ -538,6 +568,17 @@ public final class RigCompiler {
                 } else if (bodyNode.kind().equals(RigNodeKinds.FUNCTION_RETURN)) {
                     result = at[0];
                 }
+            }
+            if (entry >= 0 && result >= 0) {
+                frames.set(
+                        called,
+                        new RigProgram.Frame(
+                                drawnIn,
+                                node.id(),
+                                frame,
+                                function.name(),
+                                insts.get(entry).inner,
+                                insts.get(result).inner));
             }
             if (entry < 0 || result < 0) {
                 error(from, "the function " + function.name() + " needs one entry and one return");
@@ -584,6 +625,7 @@ public final class RigCompiler {
         Inst inst = new Inst(id, old.origin, PASS, "", List.of(), 0, values);
         inst.function = old.function;
         inst.inner = old.inner;
+        inst.frame = old.frame;
         inst.passes = parameters;
         insts.put(id, inst);
         return inst;
@@ -799,6 +841,8 @@ public final class RigCompiler {
         instructionNodes.add(from == null ? -1 : from.origin);
         instructionFunctions.add(from == null ? "" : from.function);
         instructionInners.add(from == null ? -1 : from.inner);
+        instructionFrames.add(from == null ? -1 : from.frame);
+        instructionCopies.add(copy);
         instructionLabels.add(label);
         return opcodes.size() - 1;
     }
@@ -811,6 +855,25 @@ public final class RigCompiler {
         int written = here() - 1;
         regs.forEach((pin, reg) -> values.add(new RigProgram.Value(
                 inst.origin, inst.function, inst.inner, pin, reg.type, reg.index, reg.constant ? -1 : written)));
+    }
+
+    /**
+     * Writes down a value that goes through one end of a call, for whoever watches: what a function was given is
+     * its entry's, in the function's own graph, and what it gave back is the calling node's, where it is called
+     * from. It is there once the call has run.
+     */
+    private void notePassed(Inst inst, String pin, Reg reg) {
+        // read once by each node the pin is wired to: written down the first time
+        if (!passedNoted.add(new Noted(inst.id, pin, reg.index))) {
+            return;
+        }
+        int when = reg.constant ? RigProgram.Value.CONSTANT : RigProgram.Value.WHEN_ITS_NODE_RAN;
+        if (!inst.isReturn) {
+            values.add(new RigProgram.Value(inst.origin, inst.function, inst.inner, pin, reg.type, reg.index, when));
+        } else if (inst.frame >= 0) {
+            RigProgram.Frame call = frames.get(inst.frame);
+            values.add(new RigProgram.Value(inst.origin, call.function(), call.node(), pin, reg.type, reg.index, when));
+        }
     }
 
     private int emitJump(byte opcode, int[] arguments) {
@@ -881,7 +944,9 @@ public final class RigCompiler {
         if (inst.kind.equals(PASS)) {
             for (RigGraph.Parameter parameter : inst.passes) {
                 if (parameter.name().equals(pin)) {
-                    return input(inst, pin, type(inst, parameter.type()), null, scope);
+                    Reg passed = input(inst, pin, type(inst, parameter.type()), null, scope);
+                    notePassed(inst, pin, passed);
+                    return passed;
                 }
             }
             throw error(inst, "the function has no pin called " + pin);
@@ -950,7 +1015,9 @@ public final class RigCompiler {
             throw error(inst, "this node's value depends on itself");
         }
         Inst before = current;
+        int copyBefore = copy;
         current = inst;
+        copy = nextCopy++;
         try {
             Map<String, Reg> regs = new HashMap<>();
             boolean constant =
@@ -978,6 +1045,7 @@ public final class RigCompiler {
             return regs;
         } finally {
             current = before;
+            copy = copyBefore;
             evaluating.remove(inst.id);
         }
     }
@@ -1212,6 +1280,10 @@ public final class RigCompiler {
     /** Compiles a node and everything its execution wire leads to after it, in one block. */
     private void chain(@Nullable Inst first, Scope scope) {
         List<Integer> entered = new ArrayList<>();
+        // What a step writes after a block of its own (a branch's jump over its other side, a loop's count) is
+        // the step's still, and of the same compiling of it.
+        Inst currentBefore = current;
+        int copyBefore = copy;
         try {
             for (Inst inst = first; inst != null; ) {
                 if (!onPath.add(inst.id)) {
@@ -1220,10 +1292,13 @@ public final class RigCompiler {
                 entered.add(inst.id);
                 reached.add(inst.id);
                 current = inst;
+                copy = nextCopy++;
                 inst = step(inst, scope);
             }
         } finally {
             entered.forEach(onPath::remove);
+            current = currentBefore;
+            copy = copyBefore;
         }
     }
 

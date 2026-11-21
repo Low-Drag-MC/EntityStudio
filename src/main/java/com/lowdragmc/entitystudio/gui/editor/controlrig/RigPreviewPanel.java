@@ -502,6 +502,8 @@ public class RigPreviewPanel extends UIElement {
     private void draw(PoseStack poseStack, MultiBufferSource buffers) {
         // a drag moved the rig as authored: the viewport runs what it now is, this frame and not next tick
         document.compileIfTouched();
+        // the rig has been evaluated for this frame: whoever watches it takes the frame in
+        host.debug().frame();
         ControlRig rig = liveRig();
         SceneEditor sceneEditor = preview == null ? null : preview.sceneEditor();
         if (rig == null || sceneEditor == null) {

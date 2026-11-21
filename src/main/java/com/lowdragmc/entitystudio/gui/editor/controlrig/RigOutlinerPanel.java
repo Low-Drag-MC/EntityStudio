@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.controlrig;
 
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
+import com.lowdragmc.entitystudio.gui.editor.controlrig.graph.RigDropNodes;
 import com.lowdragmc.entitystudio.gui.editor.controlrig.graph.RigTypeHandles;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
@@ -21,6 +22,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
 import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The rig editor's left pane: what the rig is made of besides its elements. Its settings, its main graph, its
@@ -52,6 +54,10 @@ public class RigOutlinerPanel extends UIElement {
         // a right click, on a row or on nothing: before the rows see it
         scroller.addEventListener(UIEvents.MOUSE_DOWN, this::onMouseDown, true);
         scroller.addScrollViewChild(treeList.setFlattenRoot(true)
+                // drag-out only: the rows keep their order, and what is dragged is for a graph to make a node of
+                .setDraggable(true)
+                .setReorderValidator(request -> false)
+                .setDragPayloadFactory(this::dragged)
                 .setDoubleClickToExpand(false)
                 .setClickToExpand(true)
                 .setNodeUISupplier(this::createRow)
@@ -244,6 +250,23 @@ public class RigOutlinerPanel extends UIElement {
         } else {
             host.inspectNothing();
         }
+    }
+
+    /**
+     * What a row dragged out of the list is, for a graph it is let go over: a variable, to be read or set there; a
+     * function, to be called there. Null for the rows that are neither, which are not dragged anywhere.
+     */
+    @Nullable
+    private Object dragged(RigOutlinerNode node) {
+        if (node.function() != null) {
+            return new RigDropNodes.DraggedFunction(node.function().name());
+        }
+        int variable = node.variable();
+        if (variable >= 0 && variable < document.variables().size()) {
+            return new RigDropNodes.DraggedVariable(
+                    document.variables().get(variable).name());
+        }
+        return null;
     }
 
     private void onDoubleClick(RigOutlinerNode node) {

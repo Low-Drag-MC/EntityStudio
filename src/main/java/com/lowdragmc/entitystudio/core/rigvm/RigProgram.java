@@ -138,9 +138,53 @@ public final class RigProgram {
      * What the compiler knew about the program beyond what it takes to run it: which node of which graph each
      * instruction is for, and where each node's values are. Read by debuggers; nothing that runs a rig looks here.
      */
-    public record Symbols(String[] instructionFunctions, int[] instructionInners, List<Value> values) {}
+    public record Symbols(
+            String[] instructionFunctions,
+            int[] instructionInners,
+            int[] instructionFrames,
+            int[] instructionCopies,
+            List<Frame> frames,
+            List<Value> values) {}
+
+    /**
+     * One call of a function, as the compiler put it in: the node that calls, and the function's own two ends. A
+     * function is compiled into each place that calls it, so the instructions of its body are there once a call,
+     * and each lot belongs to its frame.
+     *
+     * @param function the function whose body the calling node is in, by name; empty for the graph itself
+     * @param node     the calling node's id in that graph
+     * @param parent   the frame the calling node is itself inside, or -1 for a call made from the graph itself
+     * @param calls    the function called, by name
+     * @param entry    the function's entry node, by its id in the function's body
+     * @param result   the function's return node, the same
+     */
+    public record Frame(String function, int node, int parent, String calls, int entry, int result) {}
 
     private final Symbols symbols;
+
+    /** Whether an instruction is the one an event ends on. */
+    public boolean isReturn(int instruction) {
+        return opcodes[instruction] == RETURN;
+    }
+
+    /** The call an instruction was compiled inside, as an index into {@link #frames}; -1 for none. */
+    public int instructionFrame(int instruction) {
+        return symbols.instructionFrames[instruction];
+    }
+
+    /**
+     * Which compiling of its node an instruction is of. A node that only gives values is compiled again in each
+     * block that reads it, and a function's nodes once for each call of it; the instructions of one compiling run
+     * together, and those of two are two runs of the node. A number with no meaning beyond being the same or not.
+     */
+    public int instructionCopy(int instruction) {
+        return symbols.instructionCopies[instruction];
+    }
+
+    /** Every call of a function in the program; see {@link Frame}. */
+    public List<Frame> frames() {
+        return symbols.frames;
+    }
 
     /**
      * The function whose body the node an instruction came from is in, by name; empty for a node of the graph

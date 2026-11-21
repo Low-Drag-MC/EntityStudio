@@ -200,6 +200,26 @@ public final class RigNodeLibrary {
         }
     }
 
+    /**
+     * A menu entry for one node a drop makes ({@link RigDropNodes}), to put it down with as a node chosen from the
+     * menu is put down: the canvas's own command, which its Undo takes back. What the drop names is on the node's
+     * pin when the node is made.
+     */
+    public static NodeModelLibraryItem itemFor(RigDropNodes.Offer offer) {
+        NodeModelLibraryItem item = new NodeModelLibraryItem("drop:" + offer.kind() + ":" + offer.ref(), data -> {
+            var made = CustomGraphModelImpl.createNodeFromData(data, RigGraphNode.class);
+            if (made instanceof NodeModel node) {
+                RigGraphAuthoring.describe(node, offer.kind(), offer.ref(), List.of(), 0);
+                if (offer.pin() != null && offer.value() != null) {
+                    RigGraphAuthoring.setPin(node, offer.pin(), offer.value());
+                }
+            }
+            return made;
+        });
+        item.setDisplayName(offer.label());
+        return item;
+    }
+
     private static void own(TreeNode<ItemLibraryItem, Void> folder, String kind, int count, String keywords) {
         Component name = Component.translatable("es.rig.node." + kind);
         entry(folder, "kind:" + kind, name, kind.replace('_', ' ') + " " + keywords, kind, "", count);

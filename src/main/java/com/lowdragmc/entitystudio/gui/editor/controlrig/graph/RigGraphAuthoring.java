@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.rigvm.graph.RigNodeShape;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -88,6 +89,25 @@ public final class RigGraphAuthoring {
                 GraphAuthoring.addNode(editor.graphModel, RigGraphNode.class, at == null ? new Vector2f() : at);
         describe(node, kind, ref, types, count);
         return node;
+    }
+
+    /**
+     * Writes a value on one of a node's pins, as typing it there would: on the pin itself, or for a pin that is
+     * typed and never wired on the option it is drawn as. Nothing for a pin the node has not got.
+     */
+    public static void setPin(NodeModel node, String name, Object value) {
+        if (!(node instanceof ICustomNodeModel custom) || !(custom.getNode() instanceof RigGraphNode rig)) {
+            return;
+        }
+        RigNodeShape.Pin pin = pin(rig.shape(), name, true);
+        if (pin == null || pin.isExecution()) {
+            return;
+        }
+        if (pin.constant()) {
+            AnimEditorNode.setOptions(node, Map.of(pin.name(), value));
+        } else {
+            GraphAuthoring.setInputConstant(node, pin.name(), value);
+        }
     }
 
     /** Tells a node what it is, all at once: it is drawn again once, with the pins the whole of it gives. */

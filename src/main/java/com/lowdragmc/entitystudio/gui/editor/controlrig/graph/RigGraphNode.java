@@ -441,7 +441,7 @@ public class RigGraphNode extends Node {
     }
 
     /** What a pin is called: its name in words, or in the language being read when somebody has written it there. */
-    static Component pinLabel(RigNodeShape.Pin pin) {
+    public static Component pinLabel(RigNodeShape.Pin pin) {
         return Component.translatableWithFallback("es.pin." + pin.name(), words(pin.name()));
     }
 

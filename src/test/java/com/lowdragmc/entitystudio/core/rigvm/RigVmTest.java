@@ -1101,17 +1101,58 @@ class RigVmTest {
         assertEquals(List.of(100, 0, 1, 2, 200), host.trace, "watched, a run does what it does unwatched");
         assertEquals(3, debug.visits[at]);
 
-        // stop as the node is reached for the second time: the first turn done, the second not yet
-        debug.haltAt = at;
+        // stop after the node has run for the second time: two turns done, the third not begun
+        debug.haltAfter = at;
         debug.haltAfterVisits = 1;
+        debug.beginFrame();
         host = new Host();
         assertTrue(RigVm.runDebug(program, program.newMemory(), program.entry("Run"), host, debug));
-        assertEquals(List.of(100, 0), host.trace);
-        assertEquals(at, debug.haltedAt());
+        assertEquals(List.of(100, 0, 1), host.trace);
+        assertEquals(at, debug.haltedAfter());
+        assertTrue(debug.nextInstruction() >= 0, "and it would have gone on");
         // and the next frame's run stops in the same place
+        debug.beginFrame();
+        host = new Host();
+        assertTrue(RigVm.runDebug(program, program.newMemory(), program.entry("Run"), host, debug));
+        assertEquals(List.of(100, 0, 1), host.trace);
+
+        // by a count of instructions: one fewer is one instruction less far
+        long ranTo = debug.executed();
+        debug.haltAfter = -1;
+        debug.haltAfterInstructions = ranTo - 1;
+        debug.beginFrame();
+        host = new Host();
+        assertTrue(RigVm.runDebug(program, program.newMemory(), program.entry("Run"), host, debug));
+        assertEquals(List.of(100, 0), host.trace, "the node's second run is the instruction not run");
+        assertEquals(ranTo - 1, debug.executed());
+
+        // on leaving a set of instructions: after the node's own, the first time
+        debug.haltAfterInstructions = -1;
+        boolean[] own = new boolean[program.instructionCount()];
+        own[at] = true;
+        debug.haltLeaving = own;
+        debug.beginFrame();
         host = new Host();
         assertTrue(RigVm.runDebug(program, program.newMemory(), program.entry("Run"), host, debug));
         assertEquals(List.of(100, 0), host.trace);
+        assertEquals(at, debug.haltedAfter());
+
+        // after the event's last instruction: the run is over, and is stopped all the same, so that whoever runs
+        // several events in a frame runs none after it
+        int last = -1;
+        for (int pc = 0; pc < program.instructionCount(); pc++) {
+            if (program.isReturn(pc)) {
+                last = pc;
+            }
+        }
+        debug.haltLeaving = null;
+        debug.haltAfter = last;
+        debug.haltAfterVisits = 0;
+        debug.beginFrame();
+        host = new Host();
+        assertTrue(RigVm.runDebug(program, program.newMemory(), program.entry("Run"), host, debug));
+        assertEquals(List.of(100, 0, 1, 2, 200), host.trace, "all of it ran");
+        assertEquals(-1, debug.nextInstruction(), "and there was nothing to go on to");
     }
 
     // ------------------------------------------------------------------------------------------------- cost

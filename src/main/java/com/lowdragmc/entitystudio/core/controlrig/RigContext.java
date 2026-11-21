@@ -199,6 +199,11 @@ public final class RigContext implements RigVmHost, RigClock {
         for (int i = 0, n = messages.size(); i < n; i++) {
             Message known = messages.get(i);
             if (known.severity() == severity && known.text().equals(text)) {
+                // Said before anybody was watching, and said again now that somebody is: who says it is known
+                // now. Once, so a message said every frame goes on costing nothing but the looking.
+                if (known.instruction() < 0 && instruction >= 0) {
+                    messages.set(i, new Message(severity, known.event(), text, instruction));
+                }
                 return;
             }
         }

@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.controlrig;
 
 import com.google.common.util.concurrent.Runnables;
 import com.lowdragmc.entitystudio.core.controlrig.ControlRig;
+import com.lowdragmc.entitystudio.core.controlrig.RigDebugger;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementKey;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.DocumentPanes;
@@ -25,6 +26,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Consumer;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -69,12 +71,17 @@ public class ControlRigEditorView extends View {
     private final RigOutlinerPanel outliner;
     private final RigHierarchyPanel hierarchy;
     private final RigPreviewPanel preview;
+    private final RigDebugSession debug;
     private final Inspector inspector = new Inspector();
 
     private final View outlinerPane;
+    private final View executionPane;
 
     @Nullable
     private final ViewContainer listsContainer;
+
+    @Nullable
+    private final ViewContainer resultsContainer;
 
     /** The element the tree, the viewport and the Details pane are on; null for none. */
     @Nullable
@@ -107,6 +114,8 @@ public class ControlRigEditorView extends View {
         this.mainEditor = new RigGraphEditorView(document, () -> Component.translatable("es.control_rig.main_graph"));
         this.outliner = new RigOutlinerPanel(document, this);
         this.preview = new RigPreviewPanel(document, this);
+        this.debug = new RigDebugSession(document, preview::liveRig);
+        document.setRun(debug);
         // before the tree is made: it lists the rig as the viewport runs it, when it does
         document.setRunning(() -> {
             ControlRig rig = preview.liveRig();
@@ -155,7 +164,14 @@ public class ControlRigEditorView extends View {
             listsContainer.selectView(hierarchyPane);
         }
         dock(inspectorWindow, pane("editor.view.inspector", Icons.SETTINGS, inspector));
-        dock(resultsWindow, pane("es.control_rig.results.title", Icons.FILE, new RigCompilerResultsPanel(this)));
+        View resultsPane = pane("es.control_rig.results.title", Icons.FILE, new RigCompilerResultsPanel(this));
+        dock(resultsWindow, resultsPane);
+        this.executionPane = pane("es.control_rig.execution.title", Icons.PLAY, new RigExecutionPanel(this));
+        dock(resultsWindow, executionPane);
+        this.resultsContainer = resultsWindow.getViewContainer();
+        if (resultsContainer != null) {
+            resultsContainer.selectView(resultsPane);
+        }
         mainEditor.setDynamicName(mainEditor::tabName);
         dock(graphs, mainEditor);
         this.graphContainer = graphs.getViewContainer();
@@ -197,7 +213,25 @@ public class ControlRigEditorView extends View {
             // The tree lists the rig as the viewport runs it, which has an element a frame or two after the rig
             // itself does: the row of one just added is not there to be shown as selected until then.
             hierarchy.followSelection(selectedElement);
+            // A step that lands on a node somewhere else (inside the function just called, back out of it) is
+            // followed there: what a step did is where the rig now is.
+            ControlRigDocument.Drawn landed = debug.takeStepLanding();
+            if (landed != null) {
+                reveal(landed.graph(), landed.node());
+            }
         });
+    }
+
+    /** The rig's run as this editor watches it: for the panes that show it, and for a test to drive. */
+    public RigDebugSession debug() {
+        return debug;
+    }
+
+    /** Brings forward the tab that lists the rig's instructions as they run. */
+    public void showExecution() {
+        if (resultsContainer != null) {
+            resultsContainer.selectView(executionPane);
+        }
     }
 
     // ------------------------------------------------------------------------------------- what the panes ask
@@ -442,10 +476,21 @@ public class ControlRigEditorView extends View {
 
     /** Brings the node a message is about into view, in its graph's tab, selected. */
     public void reveal(ControlRigDocument.Message message) {
-        if (message.graph() == null) {
-            return;
+        if (message.graph() != null) {
+            reveal(message.graph(), message.node());
         }
-        RigEditorGraph graph = message.graph();
+    }
+
+    /** Brings a node of the rig as it runs into view, where it is drawn; nothing for one that is drawn nowhere. */
+    public void reveal(RigDebugger.Node node) {
+        ControlRigDocument.Drawn at = document.drawnAt(node);
+        if (at != null) {
+            reveal(at.graph(), at.node());
+        }
+    }
+
+    /** Brings a graph's tab forward, and a node of it into view, selected; the tab alone for no node. */
+    public void reveal(RigEditorGraph graph, @Nullable UUID nodeId) {
         if (graph == document.mainGraph()) {
             showMainGraph();
         } else {
@@ -458,8 +503,8 @@ public class ControlRigEditorView extends View {
         RigGraphEditorView editor = editorOf(graph);
         // something said of a graph and of no node in it: its tab brought forward is all there is to show
         if (editor == null
-                || message.node() == null
-                || !(graph.graphModel.getModel(message.node()) instanceof AbstractNodeModel node)) {
+                || nodeId == null
+                || !(graph.graphModel.getModel(nodeId) instanceof AbstractNodeModel node)) {
             return;
         }
         var view = editor.getCurrentView();
@@ -550,6 +595,8 @@ public class ControlRigEditorView extends View {
         document.setHistory(null);
         document.setOnRestored(null);
         document.setRunning(null);
+        document.setRun(null);
+        debug.dispose();
         preview.dispose();
         mainEditor.clear();
         for (RigGraphEditorView view : functionEditors.values()) {

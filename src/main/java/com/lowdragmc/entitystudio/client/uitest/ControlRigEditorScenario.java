@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client.uitest;
 import com.lowdragmc.entitystudio.core.controlrig.ControlRig;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementKey;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementType;
+import com.lowdragmc.entitystudio.core.rigvm.graph.RigNodeKinds;
 import com.lowdragmc.entitystudio.gui.editor.controlrig.ControlRigDocument;
 import com.lowdragmc.entitystudio.gui.editor.controlrig.ControlRigEditorView;
 import com.lowdragmc.entitystudio.gui.editor.controlrig.RigHierarchyPanel;
@@ -74,6 +75,25 @@ public class ControlRigEditorScenario implements UIScenario {
             }
         }
         return count;
+    }
+
+    /** A point of the graph's canvas clear of the panels that float over its right side. */
+    private static float[] canvasPoint(TestContext ctx) {
+        var canvas = view(ctx).mainEditor().getCurrentView();
+        return new float[] {
+            canvas.getPositionX() + canvas.getSizeWidth() * 0.3f, canvas.getPositionY() + canvas.getSizeHeight() * 0.5f
+        };
+    }
+
+    /** What is typed on a pin of the one node of the main graph that is a library node called {@code ref}. */
+    @Nullable
+    private static String typedOn(ControlRigDocument document, String ref, String pin) {
+        for (var node : document.built().graph().nodes()) {
+            if (node.kind().equals(RigNodeKinds.UNIT) && node.ref().equals(ref)) {
+                return node.values().get(pin);
+            }
+        }
+        return null;
     }
 
     private static void undo(TestContext ctx) {
@@ -191,8 +211,49 @@ public class ControlRigEditorScenario implements UIScenario {
         s.step("redo", ControlRigEditorScenario::redo);
         s.check("and Redo puts it back", ctx -> view(ctx).document().isAuthored(CONTROL));
 
+        // ---- a node made by dragging what it is about onto the graph
+        int[] before = new int[1];
+        s.settleMs(600).step("look at a part of the canvas with nothing on it", ctx -> {
+            before[0] = nodes(view(ctx).document());
+            view(ctx).mainEditor().getCurrentView().fitGraph(6000f, 6000f, 6600f, 6400f, 0f);
+        });
+        EsUiTest.drag(
+                s,
+                "drag the control from the tree onto the graph",
+                EsUiTest.at("#" + RigHierarchyPanel.rowId(CONTROL)),
+                ControlRigEditorScenario::canvasPoint);
+        EsUiTest.clickMenuLeaf(s, "the node that reads the control", "Get Control Transform");
+        s.timeoutMs(5_000).waitUntil("that node is in the graph, with the control named on its pin", ctx -> {
+            ControlRigDocument document = view(ctx).document();
+            return nodes(document) == before[0] + 1
+                    && CONTROL.name().equals(typedOn(document, "control.get_transform", "control"));
+        });
+        s.settleMs(600).screenshot("05b_dropped_element");
+        s.step("undo", ControlRigEditorScenario::undo);
+        s.check("Undo takes the node back", ctx -> nodes(view(ctx).document()) == before[0]);
+
         // ---- the other tab of the left column
         s.settleMs(400).step("show the rig's own list", ctx -> view(ctx).showOutliner());
+        EsUiTest.drag(
+                s,
+                "drag a variable from the list onto the graph",
+                EsUiTest.at("#es_rig_row_variable_0"),
+                ControlRigEditorScenario::canvasPoint);
+        EsUiTest.clickMenuLeaf(s, "the node that reads the variable", "Get ");
+        s.timeoutMs(5_000).waitUntil("the node that reads it is in the graph", ctx -> {
+            ControlRigDocument document = view(ctx).document();
+            String name = document.variables().get(0).name();
+            int reading = 0;
+            for (var node : document.built().graph().nodes()) {
+                if (node.kind().equals(RigNodeKinds.GET_VARIABLE) && node.ref().equals(name)) {
+                    reading++;
+                }
+            }
+            ctx.log(reading + " nodes read " + name);
+            return nodes(document) == before[0] + 1 && reading >= 1;
+        });
+        s.step("undo", ControlRigEditorScenario::undo);
+        s.check("and Undo takes that back too", ctx -> nodes(view(ctx).document()) == before[0]);
         s.settleMs(600).click("#" + RigOutlinerPanel.ADD_VARIABLE_ID);
         s.check("a variable added in the left pane is the rig's", ctx -> {
             ControlRigDocument document = view(ctx).document();

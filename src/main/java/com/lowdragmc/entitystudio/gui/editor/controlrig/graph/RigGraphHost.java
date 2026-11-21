@@ -59,6 +59,12 @@ public interface RigGraphHost {
         return null;
     }
 
+    /** The rig's graphs as the rig is running them, for the canvas to draw; null where nothing runs them. */
+    @Nullable
+    default RigGraphRun run() {
+        return null;
+    }
+
     static RigGraphHost of(List<RigVariables.Variable> variables, List<RigGraph.Function> functions) {
         List<RigVariables.Variable> fixedVariables = List.copyOf(variables);
         List<RigGraph.Function> fixedFunctions = List.copyOf(functions);

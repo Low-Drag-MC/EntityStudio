@@ -297,13 +297,14 @@ class RigGraphLogicTest {
         rig.constructIfRequired();
         logic = (RigGraphLogic) rig.logic();
         RigVmDebug debug = new RigVmDebug(logic.program());
+        // stopped after the first of the two has run
         for (int pc = 0; pc < logic.program().instructionCount(); pc++) {
-            if (logic.program().instructionNode(pc) == second.id()
+            if (logic.program().instructionNode(pc) == first.id()
                     && logic.program().instructionLabel(pc).equals("hierarchy.set_transform")) {
-                debug.haltAt = pc;
+                debug.haltAfter = pc;
             }
         }
-        assertTrue(debug.haltAt >= 0);
+        assertTrue(debug.haltAfter >= 0);
         logic.setDebug(debug);
         RigHierarchy h = rig.hierarchy();
         for (int frame = 0; frame < 2; frame++) {
@@ -314,7 +315,7 @@ class RigGraphLogicTest {
             assertFalse(rig.variables().getBool(0), "nor the event after it");
         }
         // let go, it runs to the end again
-        debug.haltAt = -1;
+        debug.haltAfter = -1;
         rig.evaluate();
         assertFalse(logic.isHalted());
         assertEquals(7f, h.getLocalTransform(h.findBone("lower"), new Trs()).translation.y, EPS);

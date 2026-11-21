@@ -101,7 +101,7 @@ public final class RigVm {
 
     /**
      * The same run with someone watching: each instruction's visits and time are added to {@code debug}, and the run
-     * stops when it reaches the instruction {@code debug} asks it to stop at.
+     * stops after the instruction {@code debug} asks it to stop after.
      *
      * @return whether the run stopped there rather than reaching its end
      */
@@ -109,9 +109,17 @@ public final class RigVm {
         memory.backJumpsLeft = program.backJumpLimit();
         memory.run++;
         debug.halted = false;
-        debug.haltedAt = -1;
-        debug.haltVisits = 0;
+        debug.haltedAfter = -1;
+        debug.next = -1;
         return executeDebug(program, memory, entry, context, debug);
+    }
+
+    /** Stops a watched run, having just run {@code ran} with {@code next} to run after it. */
+    private static boolean halt(RigVmDebug debug, int ran, int next) {
+        debug.halted = true;
+        debug.haltedAfter = ran;
+        debug.next = next;
+        return true;
     }
 
     private static boolean executeDebug(RigProgram program, RigMemory m, int entry, Object context, RigVmDebug debug) {
@@ -123,12 +131,8 @@ public final class RigVm {
         int pc = entry;
         try {
             for (; ; ) {
-                if ((pc == debug.haltAt && ++debug.haltVisits > debug.haltAfterVisits)
-                        || debug.executed == debug.haltAfterInstructions) {
-                    debug.halted = true;
-                    debug.haltedAt = pc;
-                    return true;
-                }
+                // the instruction this turn runs: a stop is after it, once it has run
+                final int ran = pc;
                 debug.executed++;
                 debug.visits[pc]++;
                 final int[] a = args[pc];
@@ -174,9 +178,14 @@ public final class RigVm {
                         pc++;
                     }
                     case RigProgram.RETURN -> {
-                        return false;
+                        // a stop after an event's last instruction: nothing of this event is left to run, and
+                        // the events after it are not run
+                        return debug.stopsAfter(ran, -1) && halt(debug, ran, -1);
                     }
                     default -> throw new RigVmException(program, pc, "no such instruction as " + opcodes[pc], null);
+                }
+                if (debug.stopsAfter(ran, pc)) {
+                    return halt(debug, ran, pc);
                 }
             }
         } catch (RigVmException stopped) {
