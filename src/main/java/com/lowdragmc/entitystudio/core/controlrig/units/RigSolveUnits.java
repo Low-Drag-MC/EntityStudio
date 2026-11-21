@@ -126,10 +126,12 @@ public final class RigSolveUnits {
      * @param effector            where the reaching end should be, in the rig's space
      * @param precision           how near is near enough, in the rig's units
      * @param weight              how much of the solve to apply: 0 leaves the chain alone, 1 is all of it
-     * @param propagateToChildren whether what hangs under the chain moves with it
-     * @param maxIterations       the most passes to make over the chain
+     * @param propagateToChildren  whether what hangs under the chain moves with it
+     * @param maxIterations        the most passes to make over the chain
+     * @param setEffectorTransform whether the reaching end is then put where the goal is, turned and sized as the
+     *                             goal is, even where the chain could not reach
      */
-    @RigUnit(id = "ik.fabrik", name = "FABRIK", category = "IK", keywords = "ik,reach,chain,solver")
+    @RigUnit(id = "ik.fabrik", name = "Basic FABRIK", category = "IK", keywords = "ik,reach,chain,solver")
     public static void fabrik(
             @RigUnit.Pin(elements = RigElementKey.class) RigArray items,
             Trs effector,
@@ -137,6 +139,7 @@ public final class RigSolveUnits {
             @RigUnit.Pin(value = "1") float weight,
             @RigUnit.Pin(value = "true") boolean propagateToChildren,
             @RigUnit.Pin(value = "10") int maxIterations,
+            @RigUnit.Pin(value = "true") boolean setEffectorTransform,
             @RigUnit.State FabrikState state,
             @RigUnit.Context RigContext context) {
         RigHierarchy h = context.hierarchy();
@@ -152,7 +155,7 @@ public final class RigSolveUnits {
                 weight,
                 propagateToChildren,
                 maxIterations,
-                false,
+                setEffectorTransform,
                 state.work);
     }
 

@@ -352,7 +352,8 @@ public final class WalkingRig implements RigLogic {
                 .in("items", withFoot.out("array"))
                 .in("effector", footAt.out("element"))
                 .set("precision", config.reachPrecision)
-                .set("maxIterations", config.reachIterations);
+                .set("maxIterations", config.reachIterations)
+                .set("setEffectorTransform", false);
         var inAir = g.unit(RigArrayUnits.GET, RigType.BOOL)
                 .in("array", walk.out("swinging"))
                 .in("index", legs.out("index"));
@@ -587,7 +588,15 @@ public final class WalkingRig implements RigLogic {
             LegState leg = legs.get(i);
             Trs target = feet.get(i);
             RigSolveUnits.fabrik(
-                    leg.items, target, config.reachPrecision, 1f, true, config.reachIterations, leg.reach, context);
+                    leg.items,
+                    target,
+                    config.reachPrecision,
+                    1f,
+                    true,
+                    config.reachIterations,
+                    false,
+                    leg.reach,
+                    context);
             RigSolveUnits.drawPoint(
                     target.translation, swinging.getInt(i) != 0 ? SWINGING_COLOR : PLANTED_COLOR, 6f, context);
             // read only, for a test or a debugger: how near the leg got
