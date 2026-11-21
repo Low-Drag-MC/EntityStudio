@@ -49,6 +49,8 @@ public final class RigGraphAuthoring {
         Map<Integer, NodeModel> made = new HashMap<>();
         for (RigGraph.Node node : graph.nodes()) {
             NodeModel placed = add(editor, node.kind(), node.ref(), node.types(), node.count(), places.get(node.id()));
+            // by the number it has in the graph, so that made again from the drawing it has the same one
+            AnimEditorNode.writeOptions(placed, Map.of(RigGraphNode.NUMBER, node.id()));
             for (Map.Entry<String, String> typed : node.values().entrySet()) {
                 RigNodeShape.Pin pin = pin(shapes.get(node.id()), typed.getKey(), true);
                 Object value =

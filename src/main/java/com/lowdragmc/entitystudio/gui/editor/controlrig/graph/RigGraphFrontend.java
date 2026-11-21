@@ -60,6 +60,22 @@ public final class RigGraphFrontend {
         Map<UUID, Integer> numbers = new HashMap<>();
         Map<Integer, UUID> origins = new LinkedHashMap<>();
         Map<UUID, List<RigNodeShape.Pin>> shapes = new HashMap<>();
+        // A node drawn from a graph keeps the number it had there; the first of two that claim one (a node copied)
+        // has it. The rest are numbered from 1 with what is free, which for a graph put down in the editor is 1, 2,
+        // 3… in the order the nodes are drawn.
+        Set<Integer> taken = new HashSet<>();
+        Map<UUID, Integer> kept = new HashMap<>();
+        for (AbstractNodeModel each : model.getNodeModels()) {
+            if (each instanceof NodeModel node
+                    && each instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof RigGraphNode rigNode
+                    && !rigNode.kind().isEmpty()
+                    && rigNode.number() >= 0
+                    && taken.add(rigNode.number())) {
+                kept.put(node.getUid(), rigNode.number());
+            }
+        }
+        int free = 1;
         for (AbstractNodeModel each : model.getNodeModels()) {
             // deleting a node leaves a hole in the model's list
             if (!(each instanceof NodeModel node)
@@ -68,7 +84,15 @@ public final class RigGraphFrontend {
                     || rigNode.kind().isEmpty()) {
                 continue;
             }
-            int number = nodes.size() + 1;
+            Integer given = kept.get(node.getUid());
+            if (given == null) {
+                while (taken.contains(free)) {
+                    free++;
+                }
+                given = free;
+                taken.add(free);
+            }
+            int number = given;
             List<RigNodeShape.Pin> shape = rigNode.shape();
             nodes.add(new RigGraph.Node(
                     number,

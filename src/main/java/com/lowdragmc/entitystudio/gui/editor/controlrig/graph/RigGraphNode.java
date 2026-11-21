@@ -10,10 +10,11 @@ import com.lowdragmc.entitystudio.core.rigvm.RigUnits;
 import com.lowdragmc.entitystudio.core.rigvm.graph.RigGraph;
 import com.lowdragmc.entitystudio.core.rigvm.graph.RigNodeKinds;
 import com.lowdragmc.entitystudio.core.rigvm.graph.RigNodeShape;
-import com.lowdragmc.entitystudio.gui.editor.animgraph.ChoiceOptions;
 import com.lowdragmc.entitystudio.gui.editor.controlrig.RigElementRefConfigurator;
+import com.lowdragmc.kilagraph.graph.util.NodeDescriptionUI;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Tooltips;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.IFieldValueConfigurable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
@@ -57,6 +58,14 @@ public class RigGraphNode extends Node {
     public static final String COUNT = "node_count";
 
     /**
+     * The number the node has in the graph the game runs, for a node drawn from such a graph; -1 for one put down in
+     * the editor, which is given a number when the graph is made. Kept so that a graph drawn and made again has its
+     * nodes by the same numbers: what is said of a rig running elsewhere (which node ran, where it stopped) is said
+     * by them.
+     */
+    public static final String NUMBER = "node_number";
+
+    /**
      * What the output of a pin a node changes in place is called, after the pin's name. The editor tells a pasted
      * wire's ends by id alone, inputs first: an output with its input's id would be pasted as a wire from the input.
      */
@@ -86,6 +95,15 @@ public class RigGraphNode extends Node {
                 ? null
                 : option.tryGetValue(Object.class).result().orElse(null);
         return value instanceof Number number ? Math.max(0, number.intValue()) : 0;
+    }
+
+    /** See {@link #NUMBER}: the node's number in the graph it was drawn from, or -1. */
+    public int number() {
+        var option = getNodeOptionById(NUMBER);
+        Object value = option == null
+                ? null
+                : option.tryGetValue(Object.class).result().orElse(null);
+        return value instanceof Number number ? number.intValue() : -1;
     }
 
     private String text(String optionId) {
@@ -174,7 +192,16 @@ public class RigGraphNode extends Node {
         if (offered.isEmpty()) {
             types.withoutConfigurator();
         } else {
-            types.withConfigurable((value, type) -> ChoiceOptions.build(value, () -> offered, RigTypeHandles::labelKey))
+            // a box to search in and not a list: see RigTypeRow
+            types.withConfigurable((value, type) -> IConfigurable.create(group -> {
+                        var row = RigTypeRow.of(
+                                "",
+                                () -> value.getValue() instanceof String id ? id : "",
+                                value::setValue,
+                                () -> offered);
+                        row.searchComponent.layout(l -> l.minWidth(TYPE_WIDTH));
+                        group.addConfigurator(row);
+                    }))
                     .withTooltips(Tooltips.of(Component.translatable("es.rig.option.type.tips")));
         }
         types.build();
@@ -187,6 +214,10 @@ public class RigGraphNode extends Node {
             count.withTooltips(Tooltips.of(Component.translatable("es.rig.option.count." + kind + ".tips")));
         }
         count.build();
+        context.addOption(NUMBER, TypeHandles.INT)
+                .withDefaultValue(-1)
+                .withoutConfigurator()
+                .build();
         // the pins that are typed and never wired are options too, each of its pin's type
         for (RigNodeShape.Pin pin : shape()) {
             if (pin.input() && pin.constant() && !pin.isExecution()) {
@@ -318,6 +349,9 @@ public class RigGraphNode extends Node {
     }
 
     private static final int MIN_LIST_WIDTH = 44;
+    /** A type's name is a word or two: wide enough for most, and the box scrolls the rest. */
+    private static final int TYPE_WIDTH = 90;
+
     private static final int MAX_LIST_WIDTH = 150;
 
     /**
@@ -462,6 +496,96 @@ public class RigGraphNode extends Node {
         var model = getNodeModel();
         if (model instanceof AbstractNodeModel node) {
             node.setTitle(getDisplayName());
+            // and what it does, for whoever rests the pointer on its title
+            Component does = description();
+            if (does != null) {
+                node.setTooltip(does);
+            }
+        }
+    }
+
+    // --------------------------------------------------------------------------------------------- what it does
+
+    /**
+     * What the node does, in a sentence or a few: a node of the library's as its library entry says it, one of the
+     * graph's own kinds and one of the rig's own events as the language file does. Null for a node nothing is said
+     * of.
+     */
+    @Nullable
+    public Component description() {
+        String kind = kind();
+        String ref = ref();
+        switch (kind) {
+            case "":
+                return null;
+            case RigNodeKinds.UNIT: {
+                RigUnitInfo unit = RigUnits.get(ref);
+                RigUnitFactory family = unit == null ? RigUnits.factory(ref) : null;
+                String doc = unit != null ? unit.doc() : family != null ? family.doc() : "";
+                return doc.isBlank() ? null : Component.literal(doc);
+            }
+            case RigNodeKinds.EVENT:
+                return RigEvents.isBuiltIn(ref)
+                        ? Component.translatable("es.control_rig.event." + eventKey(ref) + ".tips")
+                        : Component.translatable("es.rig.node.custom_event.tips");
+            default:
+                return Component.translatable("es.rig.node." + kind + ".tips");
+        }
+    }
+
+    /** Where the node is in the Add Node menu, for saying where it came from; empty for none. */
+    private String category() {
+        if (!kind().equals(RigNodeKinds.UNIT)) {
+            return "";
+        }
+        RigUnitInfo unit = RigUnits.get(ref());
+        RigUnitFactory family = unit == null ? RigUnits.factory(ref()) : null;
+        return unit != null ? unit.category() : family != null ? family.category() : "";
+    }
+
+    /**
+     * What the Add Node menu shows beside the entry that is chosen, and the rig editor beside the node that is
+     * selected: what the node does, and what each of its pins is for.
+     */
+    @Override
+    @Nullable
+    public UIElement createDescriptionUI() {
+        return Described.build(this);
+    }
+
+    /**
+     * The panel that says what a node does. A class of its own, loaded only when a panel is asked for: this node's
+     * class is loaded where there is no client (a server compiles rig graphs too).
+     */
+    private static final class Described {
+
+        @Nullable
+        static UIElement build(RigGraphNode node) {
+            Component does = node.description();
+            NodeDescriptionUI ui =
+                    NodeDescriptionUI.create().header(node, node.category().replace('|', '/'));
+            if (does != null) {
+                ui.paragraph(does);
+            }
+            List<RigNodeShape.Pin> shape = node.shape();
+            // what goes in, then what comes out: the same word may be on both sides of a node
+            pins(ui, shape, true);
+            pins(ui, shape, false);
+            return ui.hasContent() ? ui.build() : null;
+        }
+
+        private static void pins(NodeDescriptionUI ui, List<RigNodeShape.Pin> shape, boolean inputs) {
+            boolean any = false;
+            for (RigNodeShape.Pin pin : shape) {
+                if (pin.isExecution() || pin.input() != inputs || pin.doc().isEmpty()) {
+                    continue;
+                }
+                if (!any) {
+                    ui.section(inputs ? "es.rig.node.described.inputs" : "es.rig.node.described.outputs");
+                    any = true;
+                }
+                ui.entry(pinLabel(pin), RigTypeHandles.of(pin.type()), Component.literal(pin.doc()));
+            }
         }
     }
 
@@ -506,9 +630,12 @@ public class RigGraphNode extends Node {
         if (!RigEvents.isBuiltIn(event)) {
             return Component.literal(event);
         }
-        String key =
-                event.replaceAll("(?<=[a-z])(?=[A-Z])", "_").replace(' ', '_').toLowerCase(Locale.ROOT);
-        return Component.translatableWithFallback("es.control_rig.event." + key, event);
+        return Component.translatableWithFallback("es.control_rig.event." + eventKey(event), event);
+    }
+
+    /** One of the rig's own events as the language file knows it: {@code PostConstruction} is {@code post_construction}. */
+    private static String eventKey(String event) {
+        return event.replaceAll("(?<=[a-z])(?=[A-Z])", "_").replace(' ', '_').toLowerCase(Locale.ROOT);
     }
 
     /** A node of the library's name: its own, or in the language being read when somebody has written it there. */

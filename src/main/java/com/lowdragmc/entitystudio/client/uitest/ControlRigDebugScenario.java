@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.core.controlrig.ControlRig;
 import com.lowdragmc.entitystudio.core.controlrig.RigDebugger;
 import com.lowdragmc.entitystudio.core.controlrig.RigEvents;
 import com.lowdragmc.entitystudio.core.rigvm.graph.RigNodeKinds;
@@ -30,6 +31,7 @@ import java.util.List;
 import java.util.UUID;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
+import org.joml.Vector3f;
 
 /**
  * Debugging a rig in its editor, as an author does it: the spider's walking rig open and running in the viewport,
@@ -302,7 +304,46 @@ public class ControlRigDebugScenario implements UIScenario {
         s.step("bring that node into view", ctx -> view(ctx)
                 .reveal(view(ctx).document().mainGraph(), says[0]));
         shot(s, "07_said");
+
+        // ---- what a node does, said where it is selected
+        s.step("select the node that bends a leg", ctx -> {
+            var graph = graphView(ctx);
+            graph.clearAllSelected();
+            graph.addSelected(unit(ctx, REACH));
+        });
+        s.timeoutMs(5_000).waitUntil("the Details say what it does and what its pins are for", ctx -> {
+            String said = EsUiTest.textOf(view(ctx).inspectorForTests());
+            String doc =
+                    com.lowdragmc.entitystudio.core.rigvm.RigUnits.get(REACH).doc();
+            return said.contains(doc.substring(0, Math.min(40, doc.length()))) && said.contains("Inputs");
+        });
+        shot(s, "08_node_described");
+
+        // ---- the body walked about in the viewport, for a rig that steps after it
+        s.step("walk the body forwards", ctx -> {
+            RigPreviewPanel preview = view(ctx).preview();
+            ctx.put(START, new Vector3f(preview.bodyForTests().transform().localPosition()));
+            preview.setMovement(RigPreviewPanel.Movement.FORWARDS);
+            preview.setMoveSpeed(2f);
+        });
+        s.timeoutMs(10_000).waitUntil("the body has gone over a block, and the rig walked it there", ctx -> {
+            RigPreviewPanel preview = view(ctx).preview();
+            Vector3f now = preview.bodyForTests().transform().localPosition();
+            ControlRig rig = preview.liveRig();
+            return now.distance(ctx.<Vector3f>get(START)) > 1.2f && rig != null && !rig.hasFailed();
+        });
+        shot(s, "09_walking_in_the_viewport");
+        s.step("and stand it still", ctx -> view(ctx).preview().setMovement(RigPreviewPanel.Movement.STILL));
+
+        // ---- a variable's type is looked for by typing, not scrolled for
+        s.step("show the first variable", ctx -> view(ctx).inspectVariable(0));
+        s.timeoutMs(5_000).waitUntil("its type is a box to type into", ctx -> !ctx.query("*")
+                .type(com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator.class)
+                .list()
+                .isEmpty());
     }
+
+    private static final String START = "start";
 
     /** A picture of how things stand once they have had time to: what is written on the canvas is made anew a few
      * times a second, and a wait asked for with a picture is a wait after it. */

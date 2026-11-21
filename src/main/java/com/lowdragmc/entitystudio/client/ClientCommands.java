@@ -518,9 +518,7 @@ public class ClientCommands {
                                 + "{n:Body Height} is wired to the blueprint's {n:" + SpiderRigExample.BODY_HEIGHT
                                 + "} variable — set that to 0.6 or -0.3 in the blueprint and the body rides higher "
                                 + "or lower on the same legs",
-                        "{c:/es example spider} is the same animal on its authored walk, for comparison",
-                        "⚠ the rig is registered by this command: after a restart, run it again before spawning the "
-                                + "prefab");
+                        "{c:/es example spider} is the same animal on its authored walk, for comparison");
             } else if (which == Which.SPIDER_RIG_GRAPH) {
                 prefab = SpiderRigExample.installGraph("SpiderRigGraph").toString();
                 next = List.of(

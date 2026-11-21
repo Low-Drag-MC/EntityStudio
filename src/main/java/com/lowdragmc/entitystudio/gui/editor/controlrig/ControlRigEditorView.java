@@ -7,7 +7,9 @@ import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementKey;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.DocumentPanes;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
+import com.lowdragmc.entitystudio.gui.editor.configurator.PanelConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.controlrig.graph.RigEditorGraph;
+import com.lowdragmc.entitystudio.gui.editor.controlrig.graph.RigGraphNode;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
@@ -59,7 +61,7 @@ import org.jetbrains.annotations.Nullable;
  * writes everything, and a change anywhere makes every tab unsaved. Undo is the main graph's, which keeps the rig's
  * own edits (an element added, a variable renamed) beside its own ({@link ControlRigDocument#edit}).
  */
-public class ControlRigEditorView extends View {
+public class ControlRigEditorView extends View implements RigRunViewer {
 
     private static final String VIEW_NAME = "es.view.control_rig";
 
@@ -535,6 +537,27 @@ public class ControlRigEditorView extends View {
         } finally {
             selfInspecting = false;
         }
+    }
+
+    /**
+     * Shows what a node of a graph does in the Details pane: what it is, what it does, and what each of its pins is
+     * for. Nothing for a node nothing is said of, which leaves the pane as it was.
+     */
+    public void describe(RigGraphNode node) {
+        UIElement described = node.createDescriptionUI();
+        if (described != null) {
+            inspect(IConfigurable.create(group -> group.addConfigurator(new PanelConfigurator(described))));
+        }
+    }
+
+    /** Shows one of the rig's variables in the Details pane, as picking it in the list beside the graphs does. */
+    public void inspectVariable(int index) {
+        inspect(RigDetails.variable(this, index));
+    }
+
+    /** The Details pane: for a test to read. */
+    public UIElement inspectorForTests() {
+        return inspector;
     }
 
     /** The same on the next tick: for an edit made from a row of the pane itself that changes what rows it has. */

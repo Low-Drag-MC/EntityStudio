@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.animgraph.control.ControlRigNodeSettings;
 import com.lowdragmc.entitystudio.core.controlrig.ControlRigDefinition;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.runtime.controlrig.BuiltInControlRigs;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
@@ -75,7 +76,10 @@ public class ControlRigEditorNode extends SkeletalControlEditorNode {
 
     @Override
     public Component getDisplayName() {
-        String rig = rig();
+        // by its name and not by the reference, which for a rig in the library is the whole path of its file and for
+        // one registered in Java its namespace and folders
+        String rig = AssetLookup.displayName(rig());
+        rig = rig.substring(rig.lastIndexOf('/') + 1);
         return rig.isEmpty()
                 ? Component.translatable("es.node.control_rig")
                 : Component.translatable("es.node.control_rig.named", rig);

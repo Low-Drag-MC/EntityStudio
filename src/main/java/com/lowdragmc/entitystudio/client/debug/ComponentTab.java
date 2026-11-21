@@ -46,6 +46,10 @@ final class ComponentTab extends View {
         DebugSection section;
         /** Whether the section was last told it is in sight: the tab in front and its foldout open. */
         boolean shown;
+        /** Whether it takes the rest of the tab's height, and whether it was last laid out folded. */
+        boolean fills;
+
+        boolean laidOutFolded;
 
         Built(ComponentDebugger<?> debugger, ConfiguratorGroup group, DebugSection section) {
             this.debugger = debugger;
@@ -138,17 +142,28 @@ final class ComponentTab extends View {
         built.group.configuratorContainer.clearAllChildren();
         built.group.configuratorContainer.addChild(element);
         boolean fills = Boolean.TRUE.equals(guarded(built, "lay out", () -> built.section.fills()));
+        built.fills = fills;
+        built.laidOutFolded = built.group.isCollapse();
+        layOut(built);
+        return fills;
+    }
+
+    /**
+     * A section that fills takes the rest of the tab's height while it is open, and only its title while folded: two
+     * of them on one tab share the height, and folding one gives the other all of it rather than leaving an empty
+     * half behind.
+     */
+    private static void layOut(Built built) {
         // not flex 0 for one that does not fill: in this layout that is a basis of 0 that may shrink, and the
         // foldout came out a sliver, its lines spilling below it under the next foldout, and the scroller saw
         // nothing to scroll. Auto = as tall as what is in it
-        if (fills) {
+        if (built.fills && !built.laidOutFolded) {
             built.group.layout(l -> l.flex(1));
             built.group.configuratorContainer.layout(l -> l.flex(1));
         } else {
             built.group.layout(l -> l.flexAuto());
             built.group.configuratorContainer.layout(l -> l.flexAuto());
         }
-        return fills;
     }
 
     // ------------------------------------------------------------------------------------- state
@@ -283,6 +298,10 @@ final class ComponentTab extends View {
     void setShowing(boolean now) {
         showing = now;
         for (Built built : sections) {
+            if (built.fills && built.group.isCollapse() != built.laidOutFolded) {
+                built.laidOutFolded = built.group.isCollapse();
+                layOut(built);
+            }
             boolean inSight = now && !built.group.isCollapse();
             if (inSight != built.shown) {
                 built.shown = inSight;

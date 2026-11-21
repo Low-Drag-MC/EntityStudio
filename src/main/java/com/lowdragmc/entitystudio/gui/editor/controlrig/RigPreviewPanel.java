@@ -32,8 +32,11 @@ import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.gui.editor.view.GizmoDragBracket;
 import com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.lowdraglib2.client.shader.LDLibRenderTypes;
+import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.ISceneInteractable;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.SceneObject;
@@ -109,6 +112,41 @@ public class RigPreviewPanel extends UIElement {
     }
 
     public static final String MODE_ID = "es_rig_preview_mode";
+    public static final String MOVEMENT_ID = "es_rig_preview_movement";
+
+    /**
+     * How the viewport takes the body for a walk while the rig runs. A rig that answers to where its body is going
+     * (one that steps its feet after it) does nothing on a body that stands still, and a viewport is nowhere to
+     * drive a body about: so the viewport moves it, the camera goes with it, and the floor passes under.
+     */
+    public enum Movement {
+        STILL(0f, 0f, 0f),
+        FORWARDS(0f, 1f, 0f),
+        BACKWARDS(0f, -1f, 0f),
+        SIDEWAYS(1f, 0f, 0f),
+        /** Forwards while it turns: round a circle of {@link #CIRCLE_RADIUS}. */
+        CIRCLE(0f, 1f, 1f),
+        /** Turning where it stands. */
+        TURN(0f, 0f, 1f);
+
+        /** How much of the speed goes sideways and forwards, in the body's own space; and whether it turns. */
+        private final float sideways;
+
+        private final float forwards;
+        private final float turning;
+
+        Movement(float sideways, float forwards, float turning) {
+            this.sideways = sideways;
+            this.forwards = forwards;
+            this.turning = turning;
+        }
+    }
+
+    /** The circle a body walks round, in blocks: turning is the speed over this, in radians a second. */
+    private static final float CIRCLE_RADIUS = 2.5f;
+
+    /** The longest a frame is taken to have lasted: a viewport that was hidden does not jump the body on. */
+    private static final float MAX_FRAME_SECONDS = 0.1f;
 
     /** Names the rig being edited to the preview's one node; no asset is called this. */
     private static final String LIVE_REF = "__live_control_rig__";
@@ -142,6 +180,12 @@ public class RigPreviewPanel extends UIElement {
 
     private TransformGizmo.Mode gizmoMode = TransformGizmo.Mode.TRANSLATE;
     private boolean dragging;
+
+    private Movement movement = Movement.STILL;
+    /** How fast the body is walked about, in blocks a second. */
+    private float moveSpeed = 1.5f;
+    /** When the body was last moved, in nanoseconds; 0 before it has been. */
+    private long movedAt;
 
     public RigPreviewPanel(ControlRigDocument document, ControlRigEditorView host) {
         this.document = document;
@@ -187,7 +231,86 @@ public class RigPreviewPanel extends UIElement {
             });
         }
         addChild(preview);
+        addChild(movementRows());
         addEventListener(UIEvents.TICK, e -> tick());
+    }
+
+    // ----------------------------------------------------------------------------------------- walking the body
+
+    public Movement movement() {
+        return movement;
+    }
+
+    public void setMovement(Movement movement) {
+        this.movement = movement;
+    }
+
+    public float moveSpeed() {
+        return moveSpeed;
+    }
+
+    public void setMoveSpeed(float blocksASecond) {
+        moveSpeed = Math.max(0f, blocksASecond);
+    }
+
+    /** The object the previewed body stands as, which the viewport walks about; null while there is none: for a test. */
+    @Nullable
+    public ESObject bodyForTests() {
+        return preview == null ? null : preview.host();
+    }
+
+    /** Under the viewport: how the body is walked about, and how fast. */
+    private UIElement movementRows() {
+        SelectorConfigurator<Movement> how = new SelectorConfigurator<>(
+                "es.control_rig.preview.movement",
+                () -> movement,
+                this::setMovement,
+                Movement.STILL,
+                true,
+                List.of(Movement.values()),
+                each -> "es.control_rig.preview.movement." + each.name().toLowerCase(Locale.ROOT));
+        how.setTips("es.control_rig.preview.movement.tips");
+        how.setId(MOVEMENT_ID);
+        NumberConfigurator speed = new NumberConfigurator(
+                        "es.control_rig.preview.speed",
+                        () -> moveSpeed,
+                        value -> setMoveSpeed(value.floatValue()),
+                        1.5f,
+                        true)
+                .setRange(0f, 20f)
+                .setWheel(0.1f);
+        speed.setTips("es.control_rig.preview.speed.tips");
+        UIElement rows = new UIElement();
+        rows.layout(l -> l.widthPercent(100).flexShrink(0).paddingAll(1));
+        rows.addChildren(how, speed);
+        return rows;
+    }
+
+    /**
+     * Moves the body on by a frame, and the camera with it. Only while the rig is solving: a body being put
+     * together is one to work on where it stands.
+     */
+    private void walkBody(SceneEditor sceneEditor) {
+        long now = System.nanoTime();
+        float seconds = movedAt == 0 ? 0f : Math.min(MAX_FRAME_SECONDS, (now - movedAt) / 1e9f);
+        movedAt = now;
+        ESObject body = preview == null ? null : preview.host();
+        if (body == null || movement == Movement.STILL || mode != Mode.RUN || moveSpeed <= 0f || seconds <= 0f) {
+            return;
+        }
+        Quaternionf facing = new Quaternionf(body.transform().localRotation());
+        if (movement.turning != 0f) {
+            facing.rotateLocalY(movement.turning * moveSpeed / CIRCLE_RADIUS * seconds);
+            body.transform().localRotation(facing);
+        }
+        // a body's own forwards is +Z here, as an entity's is
+        Vector3f step = facing.transform(new Vector3f(movement.sideways, 0f, movement.forwards))
+                .mul(moveSpeed * seconds);
+        if (step.lengthSquared() > 0f) {
+            body.transform().localPosition(new Vector3f(body.transform().localPosition()).add(step));
+            // the camera with it: the body stays where it was in the view, and the floor is what moves
+            sceneEditor.scene.setCenter(new Vector3f(sceneEditor.scene.getCenter()).add(step));
+        }
     }
 
     // ------------------------------------------------------------------------------------- the blueprint it runs
@@ -533,6 +656,8 @@ public class RigPreviewPanel extends UIElement {
             hovered = null;
             return;
         }
+        // for the next frame: this one has been evaluated and is being drawn
+        walkBody(sceneEditor);
         RigHierarchy h = rig.hierarchy();
         RigContext context = rig.context();
         hovered = null;

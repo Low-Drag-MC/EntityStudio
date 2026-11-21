@@ -30,6 +30,7 @@ import com.lowdragmc.entitystudio.core.ability.PredictionKeyDelegates;
 import com.lowdragmc.entitystudio.core.animgraph.control.RigidBodySolver;
 import com.lowdragmc.entitystudio.core.animgraph.expr.NativeMath;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AttributeConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.example.SpiderRigExample;
 import com.lowdragmc.entitystudio.gui.editor.prefab.ESEditorGizmos;
 import com.lowdragmc.entitystudio.gui.editor.resource.EditorAssetBridge;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityCheatsNetwork;
@@ -185,6 +186,9 @@ public final class ESClientRuntime {
                 FxPlaybacks.install(ClientFxPlayback.INSTANCE);
                 // and what only this side preloads: Photon's effects, uploads, compiles (doc 66)
                 ClientPreloads.register();
+                // and the example's rig written in Java, as a mod registers its own: there from the start, so a
+                // Control Rig row has a rig written in Java to offer before any example command was run
+                SpiderRigExample.register();
                 // and the sounds common code plays — a cue's (doc 33 §29)
                 SoundPlaybacks.install(ClientSoundPlayback.INSTANCE);
                 // and a sequence's client half: the clock its playbacks run on, and its camera cuts (doc 69)

@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.controlrig.RigDebugger;
 import com.lowdragmc.entitystudio.gui.editor.controlrig.graph.RigGraphNode;
 import com.lowdragmc.entitystudio.gui.editor.statetree.StateTreeWidgets;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
@@ -61,7 +62,12 @@ final class RigCompilerResultsPanel extends UIElement {
         if (messages.isEmpty() && said.isEmpty()) {
             Label none = new Label();
             none.setText(Component.translatable("es.control_rig.editor.results.none"));
-            none.textStyle(style -> style.adaptiveWidth(true).textColor(0xFFA0A0A0));
+            // a few lines of it: wrapped to the pane, which may be narrow
+            none.textStyle(style -> style.textWrap(TextWrap.WRAP)
+                    .adaptiveWidth(false)
+                    .adaptiveHeight(true)
+                    .textColor(0xFFA0A0A0));
+            none.layout(l -> l.widthPercent(100).paddingHorizontal(2));
             none.setId("es_rig_result_none");
             scroller.addScrollViewChild(none);
             return;

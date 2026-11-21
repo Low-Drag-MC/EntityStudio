@@ -1022,10 +1022,17 @@ public final class RigDebugger {
             try {
                 return ((RigType) type).format(value);
             } catch (RuntimeException e) {
-                // a value of another class than the type's: said as it is
+                // a value of another class than the type's: said as it is, below, if it has anything to say
             }
         }
-        return String.valueOf(value);
+        // A value with no text of its own (several settings bundled into one, a pose) has nothing to show here:
+        // what Java calls the object is its class and where it is in memory, which says nothing of the rig.
+        return value instanceof CharSequence
+                        || value instanceof Number
+                        || value instanceof Boolean
+                        || value instanceof Enum
+                ? String.valueOf(value)
+                : null;
     }
 
     @Nullable

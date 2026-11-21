@@ -265,6 +265,29 @@ public final class RigProgram {
         return entries.keySet();
     }
 
+    /**
+     * Whether another program is this one instruction for instruction, each for the same node: two compilings of
+     * one graph are. What is said of one of them in terms of nodes (which ran, where it stopped) is then true of
+     * the graph the other was compiled from.
+     */
+    public boolean sameStepsAs(RigProgram other) {
+        if (other == this) {
+            return true;
+        }
+        if (other.opcodes.length != opcodes.length) {
+            return false;
+        }
+        for (int pc = 0; pc < opcodes.length; pc++) {
+            if (opcodes[pc] != other.opcodes[pc]
+                    || instructionNode(pc) != other.instructionNode(pc)
+                    || instructionInner(pc) != other.instructionInner(pc)
+                    || !instructionFunction(pc).equals(other.instructionFunction(pc))) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     public int instructionCount() {
         return opcodes.length;
     }

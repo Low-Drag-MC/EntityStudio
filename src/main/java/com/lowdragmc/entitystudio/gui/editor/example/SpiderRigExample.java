@@ -72,7 +72,8 @@ public final class SpiderRigExample {
 
     /**
      * Registers the rig. Separate from {@link #install} for the same reason {@code JavaGasExample.register} is: a
-     * mod would call this from its own initialisation and never build the example's prefab.
+     * mod would call this from its own initialisation and never build the example's prefab. Called so when the
+     * client sets up, which is why a Control Rig row has this rig to offer before the example was ever built.
      */
     public static void register() {
         BuiltInControlRigs.register(RIG, WalkingRig.definition(config()));

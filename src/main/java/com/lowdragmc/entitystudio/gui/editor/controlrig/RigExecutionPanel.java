@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.controlrig;
 import com.lowdragmc.entitystudio.core.controlrig.RigDebugger;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
@@ -15,6 +16,7 @@ import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
 
 /**
@@ -44,7 +46,7 @@ final class RigExecutionPanel extends UIElement {
     private static final int HALTED_ROW = 0x80FFA63D;
     private static final int HOVER_ROW = 0x30FFFFFF;
 
-    private final ControlRigEditorView host;
+    private final RigRunViewer host;
     private final Label status = new Label();
     private final ScrollerView scroller = new ScrollerView();
     private final UIElement rows = new UIElement();
@@ -56,7 +58,7 @@ final class RigExecutionPanel extends UIElement {
     private long refreshedAt;
     private int shownCount = -1;
 
-    RigExecutionPanel(ControlRigEditorView host) {
+    RigExecutionPanel(RigRunViewer host) {
         this.host = host;
         layout(l -> {
             l.widthPercent(100);
@@ -84,8 +86,52 @@ final class RigExecutionPanel extends UIElement {
         rows.style(style -> style.backgroundTexture(this::drawRows));
         rows.addEventListener(UIEvents.MOUSE_DOWN, this::onMouseDown);
         scroller.addScrollViewChild(rows);
-        addChildren(status, scroller);
+        // What the pane is and what can be done in it, said in the pane: a list of numbers with nothing over the
+        // columns is not something anyone knows how to read, or that it can be clicked.
+        Label how = new Label();
+        how.setText("es.control_rig.execution.how");
+        how.textStyle(style -> style.textWrap(TextWrap.WRAP)
+                .adaptiveWidth(false)
+                .adaptiveHeight(true)
+                .textColor(DIM));
+        how.layout(l -> {
+            l.widthPercent(100);
+            l.paddingHorizontal(2);
+            l.flexShrink(0);
+        });
+        UIElement columns = new UIElement();
+        columns.layout(l -> {
+            l.widthPercent(100);
+            l.height(ROW);
+            l.flexShrink(0);
+        });
+        columns.style(style -> style.backgroundTexture(this::drawColumns));
+        addChildren(status, how, columns, scroller);
         addEventListener(UIEvents.TICK, e -> refresh());
+    }
+
+    /** What each column of the list is, over the list: at the places {@link #drawRows} writes them. */
+    private void drawColumns(
+            GuiGraphics graphics,
+            float mouseX,
+            float mouseY,
+            float x,
+            float y,
+            float width,
+            float height,
+            float partialTicks) {
+        Font font = Minecraft.getInstance().font;
+        int left = (int) x;
+        int right = (int) (x + width);
+        int top = (int) y + 1;
+        int nodeLeft = left + Math.max(150, (int) (width * 0.42f));
+        graphics.drawString(font, "#", left + 26 - font.width("#"), top, DIM, false);
+        graphics.drawString(font, I18n.get("es.control_rig.execution.column.instruction"), left + 32, top, DIM, false);
+        graphics.drawString(font, I18n.get("es.control_rig.execution.column.node"), nodeLeft, top, DIM, false);
+        String runs = I18n.get("es.control_rig.execution.column.runs");
+        graphics.drawString(font, runs, right - 58 - font.width(runs), top, DIM, false);
+        String time = I18n.get("es.control_rig.execution.column.time");
+        graphics.drawString(font, time, right - 4 - font.width(time), top, DIM, false);
     }
 
     private void refresh() {

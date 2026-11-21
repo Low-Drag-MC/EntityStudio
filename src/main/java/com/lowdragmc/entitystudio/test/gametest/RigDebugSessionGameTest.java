@@ -5,6 +5,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.controlrig.ControlRig;
 import com.lowdragmc.entitystudio.core.controlrig.ControlRigAsset;
+import com.lowdragmc.entitystudio.core.controlrig.ControlRigDefinition;
 import com.lowdragmc.entitystudio.core.controlrig.RigContext;
 import com.lowdragmc.entitystudio.core.controlrig.RigDebugger;
 import com.lowdragmc.entitystudio.core.controlrig.RigEvents;
@@ -339,5 +340,82 @@ public class RigDebugSessionGameTest {
         assertTrue(helper, "and nothing is said to have run", !behind.ran(setLate));
         behind.dispose();
         helper.succeed();
+    }
+
+    /**
+     * A rig something else runs, shown on graphs opened for it as the debugger opens them: from its file, and for a
+     * rig put together in Java, from the graph it was compiled from. Either way the graphs compile to the same steps
+     * as the rig that runs, which is what lets what is said of the run be said of the nodes as they are drawn; and
+     * looking on does not start the rig over, which in the game would be seen.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aRigRunElsewhereIsShownOnTheGraphsItWasCompiledFrom(GameTestHelper helper) {
+        // a rig made in Java from a graph, and a file saved by the editor: both run as a body's would
+        ControlRigDefinition java = sums().define();
+        ControlRigDocument saved = ControlRigDocument.fromPayload(ControlRigCodec.write(sums()), true);
+        ControlRigDefinition file = ControlRigCodec.read(saved.toPayload());
+        for (ControlRigDefinition running : List.of(java, file)) {
+            ControlRigDocument opened = running == java
+                    ? ControlRigDocument.fromPayload(ControlRigCodec.write(ControlRigAsset.of(running)), false)
+                    : ControlRigDocument.fromPayload(saved.toPayload(), false);
+            String which = running == java ? "the rig made in Java" : "the rig of a file";
+            assertTrue(
+                    helper,
+                    which + ": the graphs opened for it are its steps",
+                    opened.definition().program().sameStepsAs(running.program()));
+
+            ControlRig rig = new ControlRig(running);
+            rig.evaluate();
+            rig.evaluate();
+            float lateBefore = variable(rig, "Late");
+            RigDebugSession session = new RigDebugSession(opened, () -> rig, each -> opened.definition()
+                    .program()
+                    .sameStepsAs(each.definition().program()));
+            session.frame();
+            assertTrue(helper, which + ": looked on at, and not started over", !rig.isConstructionRequired());
+            rig.evaluate();
+            session.frame();
+            assertTrue(helper, which + ": shown", session.isShown());
+            UUID setLate = node(helper, opened.mainGraph(), RigNodeKinds.SET_VARIABLE, "Late");
+            UUID multiply = node(helper, opened.function("twice").graph(), RigNodeKinds.UNIT, "math.float.multiply");
+            assertTrue(
+                    helper,
+                    which + ": its nodes ran, as they are drawn",
+                    session.ran(setLate) && session.ran(multiply));
+            assertEq(helper, which + ": and it worked out what it did unwatched", lateBefore, variable(rig, "Late"));
+
+            // stopped from the graphs, the rig itself is stopped
+            session.runTo(setLate);
+            variableSet(rig, "Late", -1f);
+            rig.evaluate();
+            session.frame();
+            assertTrue(helper, which + ": stopped where asked", session.isHalted() && session.isHaltedAt(setLate));
+            session.resume();
+            rig.evaluate();
+            session.frame();
+            assertTrue(helper, which + ": let go", !session.isHalted());
+            session.dispose();
+        }
+        // and a rig of other graphs is not shown on these
+        ControlRigAsset other = sums();
+        other.variables().add(new RigVariables.Variable("Spare", RigType.FLOAT, false, false, 0f));
+        RigGraphBuilder g = new RigGraphBuilder();
+        g.event(RigEvents.FORWARDS_SOLVE).then(g.setVariable("Spare").set("value", 1f));
+        other.setGraph(g.build());
+        ControlRig stranger = new ControlRig(other.define());
+        ControlRigDocument opened = ControlRigDocument.fromPayload(ControlRigCodec.write(sums()), false);
+        RigDebugSession session = new RigDebugSession(opened, () -> stranger, each -> opened.definition()
+                .program()
+                .sameStepsAs(each.definition().program()));
+        stranger.evaluate();
+        session.frame();
+        assertTrue(helper, "a rig of other graphs is not shown on these", !session.isShown());
+        session.dispose();
+        helper.succeed();
+    }
+
+    private static void variableSet(ControlRig rig, String name, float value) {
+        rig.variables().setFloat(rig.variables().index(name), value);
     }
 }

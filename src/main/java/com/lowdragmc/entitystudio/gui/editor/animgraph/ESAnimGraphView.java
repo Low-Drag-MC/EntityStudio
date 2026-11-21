@@ -244,6 +244,12 @@ public class ESAnimGraphView extends GraphView {
         String blendSpaceRef = AnimAssetNodes.blendSpaceRefOf(payload);
         if (blendSpaceRef != null) {
             AnimAssetNodes.createBlendSpacePlayer(graph.graphModel, blendSpaceRef, dropPosition(event));
+            return;
+        }
+        // and a Control Rig a node that runs it
+        String rigRef = AnimAssetNodes.controlRigRefOf(payload);
+        if (rigRef != null) {
+            AnimAssetNodes.createControlRig(graph.graphModel, rigRef, dropPosition(event));
         }
     }
 

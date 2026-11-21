@@ -17,6 +17,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
@@ -87,9 +88,41 @@ public final class RigDebugSession implements RigGraphRun {
     private List<RigDebugger.Said> said = List.of();
     private final Map<UUID, RigGraphHost.NodeMessage> saidByNode = new HashMap<>();
 
+    /**
+     * For a rig run by something other than this editor (a body in the world): says whether the rig it is handed
+     * runs the graphs the document draws. Null in the editor, whose viewport runs the document's own rig.
+     */
+    @Nullable
+    private final Predicate<ControlRig> lookingOn;
+
     public RigDebugSession(ControlRigDocument document, Supplier<ControlRig> running) {
+        this(document, running, null);
+    }
+
+    /**
+     * A session that looks on at a rig something else runs, and leaves the running of it alone.
+     *
+     * <p>The editor's viewport runs the very rig the document compiled, and may start it over to watch it from
+     * the top. A body's rig in the world is neither: it was compiled from the same graphs somewhere else, which
+     * only whoever opened the document for it can know, and starting it over would be seen in the game.
+     *
+     * @param lookingOn whether a rig runs the graphs the document draws; null for the editor's own viewport
+     */
+    public RigDebugSession(
+            ControlRigDocument document, Supplier<ControlRig> running, @Nullable Predicate<ControlRig> lookingOn) {
         this.document = document;
         this.running = running;
+        this.lookingOn = lookingOn;
+    }
+
+    /** Whether a rig runs the graphs as the document draws them now. */
+    private boolean runsTheseGraphs(ControlRig rig) {
+        return lookingOn != null ? lookingOn.test(rig) : rig.definition() == document.definition();
+    }
+
+    /** The rig's graphs as they are drawn, which this tells the run in terms of. */
+    public ControlRigDocument document() {
+        return document;
     }
 
     /** The debugger itself, for a pane that lists what it has. */
@@ -104,7 +137,7 @@ public final class RigDebugSession implements RigGraphRun {
     public void frame() {
         ControlRig rig = running.get();
         // a rig of the graphs as they were says nothing true of the nodes as they are
-        if (rig == null || rig.definition() != document.definition()) {
+        if (rig == null || !runsTheseGraphs(rig)) {
             if (debugger.rig() != null) {
                 debugger.detach();
                 watchedProgram = null;
@@ -118,10 +151,11 @@ public final class RigDebugSession implements RigGraphRun {
             debugger.attach(rig);
             watchedProgram = program;
             forgetText();
-            if (another && debugger.isWatching()) {
+            if (another && debugger.isWatching() && lookingOn == null) {
                 // The viewport has run this rig once already, with nobody watching: what it said putting itself
                 // together was said from nowhere, and is not said twice. It starts over, watched, which for a rig
-                // a frame old loses nothing.
+                // a frame old loses nothing. Not a rig something else runs: that one has been running for as long
+                // as its body has, and starting it over is its feet put back under it for everyone to see.
                 rig.requestInit();
             }
             // A rig stopped by a step, or at an instruction, was stopped somewhere only the rig that is gone

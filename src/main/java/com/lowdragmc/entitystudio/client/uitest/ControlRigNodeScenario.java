@@ -11,6 +11,10 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ControlRigEditorNod
 import com.lowdragmc.entitystudio.gui.editor.example.SpiderExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SpiderRigExample;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
+import com.lowdragmc.entitystudio.gui.editor.resource.ControlRigResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset;
+import com.lowdragmc.entitystudio.runtime.controlrig.BuiltInControlRigs;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.test.DevAssets;
@@ -23,6 +27,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
+import com.lowdragmc.lowdraglib2.uitest.ElementBounds;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
@@ -65,6 +70,9 @@ public class ControlRigNodeScenario implements UIScenario {
         EsUiTest.openEditorWithProject(s);
         EsUiTest.reimportSources(s);
         s.timeoutMs(60_000).waitUntil("the library can see the spider's clips", ctx -> SpiderExample.clipsReady());
+        s.check(
+                "the example's rig written in Java is there to be picked before the example is built",
+                ctx -> BuiltInControlRigs.ids().contains(SpiderRigExample.RIG));
         s.settleMs(1500)
                 .step(
                         "build the spider whose legs a rig walks",
@@ -84,6 +92,12 @@ public class ControlRigNodeScenario implements UIScenario {
             }
         });
         s.settleMs(1200).screenshot("02_node_selected");
+        s.check("the node is called by the rig's name, not by its id", ctx -> {
+            ControlRigEditorNode node = node(ctx);
+            String title = node == null ? "" : node.getDisplayName().getString();
+            ctx.log("title '" + title + "'");
+            return title.endsWith(": spider_walk");
+        });
         s.check("the node offers the rig's two variables and has both as pins", ctx -> {
             ControlRigEditorNode node = node(ctx);
             if (node == null) {
@@ -162,7 +176,44 @@ public class ControlRigNodeScenario implements UIScenario {
             return false;
         });
         s.settleMs(800).screenshot("05_a_new_node_given_its_rig");
+
+        // A rig of the library dragged from the Resources panel onto the canvas: a node that runs it.
+        s.step("write a rig into the library", ctx -> ctx.log("prefab " + SpiderRigExample.installGraph(NAME + "G")));
+        s.step("arm a drag of it, as its tile in the Resources panel makes", ctx -> {
+            String wanted = NAME + "G" + SpiderRigExample.RIG_ASSET_SUFFIX;
+            for (var entry : AssetLookup.listEntries(ControlRigResource.INSTANCE)) {
+                if (AssetLookup.displayName(entry.getKey()).equals(wanted)) {
+                    ctx.put(DROPPED, entry.getKey().getPathWithType());
+                    EsUiTest.armObjectDrag(ctx, new DraggedAsset(entry.getValue(), entry.getKey()), wanted);
+                    return;
+                }
+            }
+            ctx.require("the rig is in the library", false);
+        });
+        EsUiTest.drag(s, "drop it on the canvas", EsUiTest.at(EsUiTest.DRAG_SOURCE), ctx -> {
+            ESAnimGraphView graph = graphView(ctx);
+            ctx.require("the blueprint's graph is open", graph != null);
+            ElementBounds bounds = ElementBounds.of(graph);
+            return new float[] {bounds.x() + bounds.width() * 0.35f, bounds.y() + bounds.height() * 0.8f};
+        });
+        s.timeoutMs(5_000).waitUntil("a Control Rig node that runs that rig, called by its name", ctx -> {
+            ESAnimGraphView graph = graphView(ctx);
+            String ref = ctx.get(DROPPED);
+            for (var model : graph.getGraph().graphModel.getNodeModels()) {
+                if (model instanceof ICustomNodeModel custom
+                        && custom.getNode() instanceof ControlRigEditorNode node
+                        && node.rig().equals(ref)) {
+                    String title = node.getDisplayName().getString();
+                    ctx.log("dropped node '" + title + "'");
+                    return title.endsWith(": " + NAME + "G" + SpiderRigExample.RIG_ASSET_SUFFIX);
+                }
+            }
+            return false;
+        });
+        s.settleMs(800).screenshot("06_a_rig_dropped_on_the_canvas");
     }
+
+    private static final String DROPPED = "dropped";
 
     @Nullable
     private static ESAnimGraphView graphView(TestContext ctx) {

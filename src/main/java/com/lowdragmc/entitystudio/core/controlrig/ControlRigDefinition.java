@@ -41,9 +41,13 @@ public final class ControlRigDefinition {
     @Nullable
     private final RigProgram program;
 
+    @Nullable
+    private final RigGraph graph;
+
     private final List<RigCompiler.Message> graphMessages;
 
     private ControlRigDefinition(Builder builder) {
+        graph = builder.graph;
         userEvents = List.copyOf(builder.userEvents);
         hierarchy = builder.hierarchy;
         // nobody adds to the shared hierarchy after this; an instance works on its own copy
@@ -58,6 +62,7 @@ public final class ControlRigDefinition {
 
     /** The compiled graph this rig runs, or null for a rig whose logic is written in Java or did not compile. */
     private ControlRigDefinition(ControlRigDefinition from, RigHierarchy elements) {
+        graph = from.graph;
         userEvents = from.userEvents;
         hierarchy = new RigHierarchy();
         hierarchy.copyFrom(elements);
@@ -85,6 +90,15 @@ public final class ControlRigDefinition {
     @Nullable
     public RigProgram program() {
         return program;
+    }
+
+    /**
+     * The graph this rig's logic was compiled from, or null for a rig whose logic is written in Java: what somebody
+     * looking at the rig run is shown it on, when there is no file of it to open.
+     */
+    @Nullable
+    public RigGraph graph() {
+        return graph;
     }
 
     /** What compiling the rig's graph said: its errors, with which there is no program, and its warnings. */

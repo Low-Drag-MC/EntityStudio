@@ -1,8 +1,8 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
-import com.lowdragmc.entitystudio.client.debug.DebugLinesView;
 import com.lowdragmc.entitystudio.client.debug.DebugSection;
 import com.lowdragmc.entitystudio.client.debug.DebuggerWindow;
+import com.lowdragmc.entitystudio.client.debug.builtin.ControlRigDebugSection;
 import com.lowdragmc.entitystudio.client.render.ControlRigDebugRenderer;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.ControlRigNode;
@@ -12,12 +12,18 @@ import com.lowdragmc.entitystudio.core.controlrig.RigGraphLogic;
 import com.lowdragmc.entitystudio.core.controlrig.locomotion.RigLocomotor;
 import com.lowdragmc.entitystudio.core.controlrig.locomotion.RigWalkUnits;
 import com.lowdragmc.entitystudio.core.controlrig.locomotion.WalkingRig;
+import com.lowdragmc.entitystudio.gui.editor.controlrig.RigDebugSession;
+import com.lowdragmc.entitystudio.gui.editor.controlrig.RigRunView;
+import com.lowdragmc.entitystudio.gui.editor.controlrig.graph.RigEditorGraph;
+import com.lowdragmc.entitystudio.gui.editor.controlrig.graph.RigGraphNode;
 import com.lowdragmc.entitystudio.gui.editor.example.SpiderExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SpiderRigExample;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentAddress;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.test.DevAssets;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.AbstractNodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -25,6 +31,7 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import java.util.Arrays;
+import java.util.UUID;
 import net.minecraft.client.CameraType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
@@ -361,6 +368,31 @@ public class SpiderRigScenario implements UIScenario {
                 return now > before + 500;
             });
             g.screenshot("71_graph_rig_drawn_for_the_debugger");
+            // the rig on its graphs, as the editor shows the rig its viewport runs
+            g.timeoutMs(8_000)
+                    .waitUntil("the section shows the rig's graphs, lit by the body's rig as it runs", ctx -> {
+                        RigDebugSession run = debuggerRun(ctx);
+                        if (run == null || !run.isShown()) {
+                            return false;
+                        }
+                        UUID walk = nodeNamed(run.document().mainGraph(), "walk.locomotor");
+                        return walk != null && run.ran(walk);
+                    });
+            g.step("stop the body's rig after its walking node, from the debugger", ctx -> {
+                RigDebugSession run = debuggerRun(ctx);
+                run.runTo(nodeNamed(run.document().mainGraph(), "walk.locomotor"));
+            });
+            g.timeoutMs(5_000).waitUntil("the rig in the world is stopped there", ctx -> {
+                RigDebugSession run = debuggerRun(ctx);
+                return run != null && run.isHalted();
+            });
+            g.settleMs(400).step("let the graphs draw", ctx -> rigSection(ctx));
+            g.screenshot("72_graph_rig_stopped_in_the_debugger");
+            g.step("let it go", ctx -> debuggerRun(ctx).resume());
+            g.timeoutMs(5_000).waitUntil("and it runs through again", ctx -> {
+                RigDebugSession run = debuggerRun(ctx);
+                return run != null && !run.isStopping() && !run.isHalted();
+            });
             g.step("close the debugger", ctx -> DebuggerWindow.closeAll());
             g.timeoutMs(5_000).waitUntil("closed, nobody watches the rig and it is drawn for nobody", ctx -> {
                 ControlRig rig = rig(EsUiTest.studioBlueprint(ctx));
@@ -389,19 +421,46 @@ public class SpiderRigScenario implements UIScenario {
      * presenting that ticks it.
      */
     private static String rigSection(TestContext ctx) {
+        ControlRigDebugSection section = rigDebugSection(ctx);
+        return section == null ? "" : section.linesForTests();
+    }
+
+    /** The node of a graph that is a node of the library's, by the library's id for it; null for none. */
+    @Nullable
+    private static UUID nodeNamed(RigEditorGraph graph, String unit) {
+        for (AbstractNodeModel model : graph.graphModel.getNodeModels()) {
+            if (model instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof RigGraphNode node
+                    && node.ref().equals(unit)) {
+                return model.getUid();
+            }
+        }
+        return null;
+    }
+
+    /** The debugger window's Control Rig section for the spider's blueprint, brought up to date; null for none. */
+    @Nullable
+    private static ControlRigDebugSection rigDebugSection(TestContext ctx) {
         AnimationBlueprintComponent blueprint = EsUiTest.studioBlueprint(ctx);
         if (blueprint == null || DebuggerWindow.openDebuggers().isEmpty()) {
-            return "";
+            return null;
         }
         DebuggerWindow window = DebuggerWindow.openDebuggers().getFirst();
         window.refreshForTests();
         for (DebugSection section : window.sectionsForTests(ComponentAddress.of(blueprint))) {
-            if (section.element() instanceof DebugLinesView lines
-                    && lines.text().contains(" elements: ")) {
-                return lines.text();
+            if (section instanceof ControlRigDebugSection rig) {
+                return rig;
             }
         }
-        return "";
+        return null;
+    }
+
+    /** The rig's run as the debugger's graphs show it; null while there are no graphs. */
+    @Nullable
+    private static RigDebugSession debuggerRun(TestContext ctx) {
+        ControlRigDebugSection section = rigDebugSection(ctx);
+        RigRunView view = section == null ? null : section.runViewForTests();
+        return view == null ? null : view.debug();
     }
 
     /** Stands the camera beside, behind and above the spawned spider, looking at it. */

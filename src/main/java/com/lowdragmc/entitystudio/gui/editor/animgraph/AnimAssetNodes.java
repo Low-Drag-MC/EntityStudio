@@ -3,11 +3,13 @@ package com.lowdragmc.entitystudio.gui.editor.animgraph;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendSpacePlayerEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ControlRigEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.ControlRigResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
@@ -20,6 +22,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.AbstractNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
@@ -51,6 +54,35 @@ public final class AnimAssetNodes {
     @Nullable
     public static String blendSpaceRefOf(@Nullable Object payload) {
         return refOf(payload, BlendSpace.class, BlendSpaceResource.INSTANCE);
+    }
+
+    /**
+     * The same, for a dragged Control Rig. A rig's value is a tag, as a blueprint's and a script's are, so the class
+     * of what is dragged does not say it is a rig: the file's kind does, or the rig library knowing the value.
+     */
+    @Nullable
+    public static String controlRigRefOf(@Nullable Object payload) {
+        if (payload instanceof DraggedAsset dragged) {
+            return dragged.path().getResourceName().endsWith("." + ControlRigResource.INSTANCE.getName())
+                    ? dragged.path().getPathWithType()
+                    : null;
+        }
+        if (payload instanceof CompoundTag tag) {
+            var path = ControlRigResource.INSTANCE.getResourceInstance().findResourcePath(tag);
+            return path == null ? null : path.getPathWithType();
+        }
+        return null;
+    }
+
+    /** Creates a Control Rig node running {@code rigRef} at {@code position}: the node says the rig's name itself. */
+    @Nullable
+    public static NodeModel createControlRig(GraphModel model, String rigRef, Vector2f position) {
+        var data = new GraphNodeCreationData(model, position, SpawnFlags.DEFAULT, null);
+        if (!(CustomGraphModelImpl.createNodeFromData(data, ControlRigEditorNode.class) instanceof NodeModel node)) {
+            return null;
+        }
+        GraphAuthoring.setOption(node, ControlRigEditorNode.OPTION_RIG, rigRef);
+        return node;
     }
 
     @Nullable

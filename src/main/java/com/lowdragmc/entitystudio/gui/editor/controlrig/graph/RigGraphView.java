@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.controlrig.graph;
 
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementKey;
 import com.lowdragmc.entitystudio.core.rigvm.graph.RigNodeShape;
+import com.lowdragmc.entitystudio.gui.editor.controlrig.ControlRigEditorView;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
@@ -178,6 +179,43 @@ public class RigGraphView extends GraphView {
             if (run != null && timesToggle.getValue() != run.showsTimes()) {
                 timesToggle.setOn(run.showsTimes(), false);
             }
+        }
+        describeSelected();
+    }
+
+    /** The node last said of in the Details pane, so that it is said of once and not every tick. */
+    @Nullable
+    private UUID described;
+
+    /**
+     * The one node selected says what it does in the editor's Details pane, as an element selected there says what
+     * it is: a node's title is a word or two, and what it does and what each pin is for is what somebody who has
+     * not met it needs to read.
+     */
+    private void describeSelected() {
+        RigGraphNode sole = null;
+        UUID uid = null;
+        int count = 0;
+        for (Object selected : getSelected()) {
+            if (selected instanceof AbstractNodeModel node
+                    && node instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof RigGraphNode rig) {
+                sole = rig;
+                uid = node.getUid();
+                count++;
+            }
+        }
+        if (count != 1) {
+            described = null;
+            return;
+        }
+        if (uid.equals(described)) {
+            return;
+        }
+        described = uid;
+        ControlRigEditorView editor = getFirstAncestorOfType(ControlRigEditorView.class);
+        if (editor != null) {
+            editor.describe(sole);
         }
     }
 

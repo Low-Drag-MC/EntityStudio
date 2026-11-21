@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigHierarchy;
 import com.lowdragmc.entitystudio.core.rigvm.graph.RigGraph;
 import java.util.ArrayList;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * A rig as it is authored and saved: the elements it starts with, the variables it declares, its graph, and a few
@@ -78,6 +79,26 @@ public final class ControlRigAsset {
             builder.importBonesOnBind();
         }
         return builder.build();
+    }
+
+    /**
+     * A rig that runs a graph, as the asset it would be saved as: its graph, its variables and a copy of its
+     * elements. For opening a rig that was put together in Java as one drawn in an editor is opened: to be looked
+     * at. Null for a rig whose logic is written in Java, which has no graph.
+     */
+    @Nullable
+    public static ControlRigAsset of(ControlRigDefinition definition) {
+        RigGraph graph = definition.graph();
+        if (graph == null) {
+            return null;
+        }
+        ControlRigAsset asset = new ControlRigAsset();
+        asset.hierarchy.copyFrom(definition.hierarchy());
+        asset.variables.addAll(definition.variables().variables());
+        asset.graph = graph;
+        asset.importBonesOnBind = definition.importBonesOnBind();
+        asset.proceduralElementLimit = definition.proceduralElementLimit();
+        return asset;
     }
 
     /** A copy that shares nothing with this that either could change. */

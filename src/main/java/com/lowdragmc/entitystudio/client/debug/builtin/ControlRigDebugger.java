@@ -9,7 +9,6 @@ import static com.lowdragmc.entitystudio.client.debug.DebugLine.WHITE;
 import com.lowdragmc.entitystudio.client.debug.ComponentDebugger;
 import com.lowdragmc.entitystudio.client.debug.DebugContext;
 import com.lowdragmc.entitystudio.client.debug.DebugLine;
-import com.lowdragmc.entitystudio.client.debug.DebugLinesView;
 import com.lowdragmc.entitystudio.client.debug.DebugSection;
 import com.lowdragmc.entitystudio.client.render.ControlRigDebugRenderer;
 import com.lowdragmc.entitystudio.client.runtime.ESAnimParallel;
@@ -29,7 +28,6 @@ import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigHierarchy;
 import com.lowdragmc.entitystudio.core.ik.Trs;
 import com.lowdragmc.entitystudio.core.rigvm.RigType;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
-import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -48,8 +46,9 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>Client only, as every pose is (doc 16 §4.1): this is this machine's copy, the one the body is drawn from.
  *
- * <p>The window's section watches the rig run ({@link RigDebugger}) for as long as it is in sight and no longer:
- * a watched rig is timed instruction by instruction, which is not what a game should be paying for unseen.
+ * <p>The window's section ({@link ControlRigDebugSection}) shows a rig on its graphs, as the rig editor does, and
+ * watches the rig run ({@link RigDebugger}) for as long as it is in sight and no longer: a watched rig is timed
+ * instruction by instruction, which is not what a game should be paying for unseen.
  */
 public final class ControlRigDebugger implements ComponentDebugger<AnimationBlueprintComponent> {
 
@@ -80,11 +79,11 @@ public final class ControlRigDebugger implements ComponentDebugger<AnimationBlue
 
     @Override
     public DebugSection createSection(DebugContext<AnimationBlueprintComponent> context) {
-        return new Section(context);
+        return new ControlRigDebugSection(context);
     }
 
     /** The rigs a blueprint is running now, each with the name its node gives it. */
-    private static Map<ControlRig, String> rigsOf(@Nullable AnimationBlueprintComponent component) {
+    static Map<ControlRig, String> rigsOf(@Nullable AnimationBlueprintComponent component) {
         Map<ControlRig, String> rigs = new IdentityHashMap<>();
         AnimGraphInstance instance = component == null ? null : component.instance();
         if (instance == null) {
@@ -104,7 +103,7 @@ public final class ControlRigDebugger implements ComponentDebugger<AnimationBlue
      *
      * @param watching the debugger watching a rig, or null for a rig nobody is timing
      */
-    private static void lines(
+    static void lines(
             @Nullable AnimationBlueprintComponent component,
             Function<ControlRig, RigDebugger> watching,
             boolean brief,
@@ -320,67 +319,5 @@ public final class ControlRigDebugger implements ComponentDebugger<AnimationBlue
 
     private static String micros(double nanos) {
         return String.format(Locale.ROOT, "%.1f µs", nanos / 1000.0);
-    }
-
-    /**
-     * The window's section: the same lines, with each rig watched while the section is in sight, so that what a
-     * frame of it costs is among them.
-     */
-    private static final class Section implements DebugSection {
-
-        private final DebugContext<AnimationBlueprintComponent> context;
-        private final DebugLinesView rows = new DebugLinesView();
-        private final Map<ControlRig, RigDebugger> watching = new IdentityHashMap<>();
-
-        Section(DebugContext<AnimationBlueprintComponent> context) {
-            this.context = context;
-        }
-
-        @Override
-        public UIElement element() {
-            return rows;
-        }
-
-        @Override
-        public void update() {
-            // a rig is told who watches it between its runs, and read after one: not while the workers are in it
-            ESAnimParallel.await();
-            Map<ControlRig, String> rigs = rigsOf(context.local());
-            // a rig that is gone (its blueprint rebuilt, another rig chosen) is let go of; one that is new is watched
-            watching.entrySet().removeIf(entry -> {
-                if (rigs.containsKey(entry.getKey())) {
-                    return false;
-                }
-                entry.getValue().detach();
-                return true;
-            });
-            for (ControlRig rig : rigs.keySet()) {
-                RigDebugger debugger = watching.computeIfAbsent(rig, made -> new RigDebugger());
-                if (debugger.rig() != rig) {
-                    debugger.attach(rig);
-                }
-                debugger.sample();
-            }
-            List<DebugLine> lines = new ArrayList<>();
-            lines(context.local(), watching::get, false, lines);
-            rows.show(lines);
-        }
-
-        @Override
-        public void onHidden() {
-            letGo();
-        }
-
-        @Override
-        public void dispose() {
-            letGo();
-        }
-
-        private void letGo() {
-            for (RigDebugger debugger : watching.values()) {
-                debugger.detach();
-            }
-            watching.clear();
-        }
     }
 }

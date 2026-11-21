@@ -536,6 +536,15 @@ public class AnimPreviewPanel extends UIElement {
         return previewTree == null ? null : previewTree.root();
     }
 
+    /**
+     * The object the previewed body stands as: what root motion moves, and what a viewport that walks its body
+     * about moves. Null while no preview subject resolves.
+     */
+    @Nullable
+    public ESObject host() {
+        return host;
+    }
+
     /** The rig the body on screen is posed on — what the viewport's statistics count bones from. */
     @Nullable
     public Skeleton previewedSkeleton() {

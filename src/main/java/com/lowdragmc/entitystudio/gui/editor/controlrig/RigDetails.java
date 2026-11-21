@@ -6,7 +6,7 @@ import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementKey;
 import com.lowdragmc.entitystudio.core.rigvm.RigType;
 import com.lowdragmc.entitystudio.core.rigvm.graph.RigGraph;
 import com.lowdragmc.entitystudio.gui.editor.configurator.CommitTextRow;
-import com.lowdragmc.entitystudio.gui.editor.controlrig.graph.RigTypeHandles;
+import com.lowdragmc.entitystudio.gui.editor.controlrig.graph.RigTypeRow;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRows;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
@@ -117,9 +117,8 @@ final class RigDetails {
                                 name.strip(), v.type(), v.isPublic(), v.readOnly(), v.defaultValue()));
                     }),
                     "variable.name"));
-            List<String> types = elementTypes();
             rows.addConfigurator(tipped(
-                    new SelectorConfigurator<>(
+                    typeRow(
                             KEY + "variable.type",
                             () -> elementOf(now.get().type()).id(),
                             id -> {
@@ -133,11 +132,7 @@ final class RigDetails {
                                 change.accept(
                                         new RigVariables.Variable(v.name(), type, v.isPublic(), v.readOnly(), null));
                                 host.inspectLater(() -> host.inspect(variable(host, index)));
-                            },
-                            RigType.FLOAT.id(),
-                            true,
-                            types,
-                            RigTypeHandles::labelKey),
+                            }),
                     "variable.type"));
             rows.addConfigurator(tipped(
                     new BooleanConfigurator(
@@ -209,8 +204,12 @@ final class RigDetails {
                 ids.add(type.id());
             }
         }
-        ids.sort(null);
         return ids;
+    }
+
+    /** The row a variable's or a parameter's type is chosen on ({@link RigTypeRow}). */
+    static Configurator typeRow(String name, Supplier<String> get, Consumer<String> set) {
+        return RigTypeRow.of(name, get, set, RigDetails::elementTypes);
     }
 
     private static RigType<?> elementOf(RigType<?> type) {
@@ -264,15 +263,11 @@ final class RigDetails {
                                             .renameParameter(function, input, list.indexOf(get.get()), name))),
                             "function.parameter.name"));
                     row.addConfigurator(tipped(
-                            new SelectorConfigurator<>(
+                            typeRow(
                                     KEY + "function.parameter.type",
                                     () -> get.get().type(),
                                     type -> set.accept(
-                                            new RigGraph.Parameter(get.get().name(), type)),
-                                    RigType.FLOAT.id(),
-                                    true,
-                                    elementTypes(),
-                                    RigTypeHandles::labelKey),
+                                            new RigGraph.Parameter(get.get().name(), type))),
                             "function.parameter.type"));
                     return row;
                 },
