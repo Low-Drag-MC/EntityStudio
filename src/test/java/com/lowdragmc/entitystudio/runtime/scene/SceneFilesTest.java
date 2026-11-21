@@ -84,7 +84,7 @@ class SceneFilesTest {
         assertDoesNotThrow(() -> SceneLoader.checkId(ResourceLocation.fromNamespaceAndPath("a.b-c", "x")));
     }
 
-    /** Read with a limit, a scene whose tag takes more than it is none — whole without one. */
+    /** With a byte limit, a scene whose tag takes more reads as none; without one it reads whole. */
     @Test
     void aSceneTakingMoreThanItsLimitIsNotRead(@TempDir Path dir) {
         File file = dir.resolve("large.esscene").toFile();
@@ -97,8 +97,8 @@ class SceneFilesTest {
     }
 
     /**
-     * A structure file of a few bytes saying it holds more longs than an array can is turned down by the game's count of
-     * what that would take, before any of it is made — a few bytes inflating to gigabytes no different. A small one reads.
+     * A few-byte structure file declaring a long array of {@code Integer.MAX_VALUE} is refused by the game's NBT
+     * accounter before anything is allocated, as a gzip bomb would be. A small one reads.
      */
     @Test
     void aStructureFileAskingForMoreThanAPasteTakesIsNotRead(@TempDir Path dir) throws IOException {

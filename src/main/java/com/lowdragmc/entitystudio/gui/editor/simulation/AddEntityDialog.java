@@ -22,15 +22,13 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Add Entity, from the Runtime pane's + (doc 65 §10.8): an entity of any type — a vanilla mob, another mod's — wearing
- * nothing, put down where the Game view's camera looks, as a prefab dropped on the pane is. In a scene's edit level it
- * is one of the scene's objects.
+ * Add Entity, from the Runtime pane's + (doc 65 §10.8): an entity of any type, wearing nothing, put down where the Game
+ * view's camera looks. In a scene's edit level it becomes one of the scene's objects.
  */
 public final class AddEntityDialog {
 
     private static final float WIDTH = 220;
 
-    /** One open at a time. */
     @Nullable
     private static Dialog open;
     /** Offered again: adding a few of a kind is the usual. */
@@ -47,7 +45,7 @@ public final class AddEntityDialog {
         Dialog dialog = new Dialog();
         dialog.setId("es_add_entity_dialog");
         dialog.setTitle("es.runtime.add_entity");
-        // room for a long name, as another mod's may be
+        // room for another mod's long names
         dialog.width(TaffyDimension.length(WIDTH));
         var type = new RegistrySearchComponent<EntityType<?>>(
                 "es.runtime.add_entity.type",
@@ -98,10 +96,7 @@ public final class AddEntityDialog {
         dialog.show(ui);
     }
 
-    /**
-     * What the list offers: what the server takes, less the bodies prefabs are worn by — those come from a prefab — and
-     * a scene's anchor, added from the + menu of its own.
-     */
+    /** What the server takes, less the studio bodies (they come from prefabs) and the scene anchor (its own entry). */
     private static boolean offered(EntityType<?> type) {
         return Simulations.canSpawn(type)
                 && type != ESEntities.STUDIO_ENTITY.get()

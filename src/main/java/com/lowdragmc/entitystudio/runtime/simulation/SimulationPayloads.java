@@ -31,7 +31,6 @@ public final class SimulationPayloads {
                 ByteBufCodecs.idMapper(i -> values()[i], Enum::ordinal);
     }
 
-    /** @param scene the scene a {@link SimulationStage#SCENE_FILE} stage is made of */
     /** @param options what a start asks of its stage besides which it is */
     public record Request(
             Action action,
@@ -175,8 +174,8 @@ public final class SimulationPayloads {
     }
 
     /**
-     * The editor asking to be shown the scene a prefab is to be simulated on (doc 65 §10.25) — into a preview of it, from
-     * home or from a preview of another — or, with none, to be home again.
+     * The editor asking to be shown the scene its prefab is to be simulated on (doc 65 §10.25), from home or from a
+     * preview of another; with none, to go home.
      */
     public record Preview(Optional<ResourceLocation> scene) implements CustomPacketPayload {
 

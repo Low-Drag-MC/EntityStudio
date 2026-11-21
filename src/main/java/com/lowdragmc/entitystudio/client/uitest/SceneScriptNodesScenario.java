@@ -38,13 +38,9 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 /**
- * <b>The scene placement nodes, as an author meets them</b> (doc 65 §10.26, §10.27): Place Scene a wait with its two
- * ends and the placement on them, its Scene a search of the saved scenes rather than a text box, its entities on and
- * its record kept by default, nothing cleared unless asked; Get Scene Anchor taking that placement by a wire, and
- * handing out where the anchor is, which way it faces, its tags and whether it was found.
- *
- * <p>What the nodes do is {@code AINodesGameTest}'s and {@code ScenePlacingGameTest}'s; this is whether they are drawn as
- * what they are meant to be.
+ * How the scene placement nodes are drawn (doc 65 §10.26, §10.27): Place Scene's pins and defaults, its scene picked
+ * from a search, and Get Scene Anchor wired to its placement. What the nodes do is {@code AINodesGameTest}'s and
+ * {@code ScenePlacingGameTest}'s.
  */
 @LDLRegisterClient(
         name = "es_scene_script_nodes",

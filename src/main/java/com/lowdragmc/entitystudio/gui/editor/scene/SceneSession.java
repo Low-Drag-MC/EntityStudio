@@ -48,8 +48,8 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * A scene open in an editor (doc 65 §10.3): its settings view, the trip into its edit level and back, and what the
- * level's changes mean to the document — history steps, and its terrain being unsaved. Built when the document opens and
- * taken down when it closes, as a prefab's {@code PrefabSession} is.
+ * level's changes mean to the document (history steps, unsaved terrain). Built when the document opens and taken down
+ * when it closes, as a prefab's {@code PrefabSession} is.
  */
 public final class SceneSession {
 
@@ -72,7 +72,7 @@ public final class SceneSession {
     private int revision = -1;
 
     private boolean terrainChanged;
-    /** The background a level is being made of, the document's once it is arrived in. */
+    /** A background a level is being made with; the document takes it once that level is arrived in. */
     @Nullable
     private SceneBackground background;
 
@@ -87,7 +87,6 @@ public final class SceneSession {
     /** The edit level it is in is a copy of the world, as a scene started from it has. */
     private boolean worldCopy;
 
-    /** A clip on its way in, or null. */
     @Nullable
     private ScenePaste paste;
     /** Asked of the server and not yet answered: another paste waits. */
@@ -141,9 +140,9 @@ public final class SceneSession {
     }
 
     /**
-     * Into the scene's edit level — not while another scene, open in another editor, is being edited: the player is in
-     * one place, and that one's unsaved blocks are in its level. That one closed, this one can go in; one started from
-     * the world goes by itself, having nothing to show till it has.
+     * Into the scene's edit level. Not while another editor's scene is being edited: the player is in one place, and
+     * that scene's unsaved blocks are in its level. One started from the world goes in by itself once the player is
+     * back, having nothing to show until then.
      */
     public void enter() {
         if (closed || ClientSceneEditing.holder() == this) {
@@ -170,7 +169,7 @@ public final class SceneSession {
             requestOpen("");
             return;
         }
-        // not in without asking: the level saved or closed would throw away what was kept unseen
+        // ask first: saving or closing the level would throw away what was kept, unseen
         var ui = editor.getModularUI();
         if (ui != null) {
             offerKept(keptUnder, kept, ui);
@@ -178,8 +177,8 @@ public final class SceneSession {
     }
 
     /**
-     * Blocks kept from when the world was left with them unsaved: taken back into the level — the scene unsaved, as it
-     * was — or thrown away. Asked again next time when neither is chosen.
+     * Blocks kept from when the world was left with them unsaved: taken back into the level (the scene unsaved, as it
+     * was) or thrown away. Asked again next time when neither is chosen.
      */
     private void offerKept(String keptUnder, CompoundTag kept, ModularUI ui) {
         String when = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.SHORT)
@@ -225,9 +224,9 @@ public final class SceneSession {
     }
 
     /**
-     * Into a copy of the world the player stands in, the bounds round where they stand: from a world, not from a
-     * sandbox — a scene's edit level, a simulation — which is no world of theirs. In the edit level of the scene this one
-     * replaced, which is being left, from where that puts them back: once they are there.
+     * Into a copy of the world the player stands in, the bounds around them. Only from a world of theirs, not from a
+     * simulation or a scene's edit level: inside the edit level of the scene this one replaced, which is being left,
+     * it waits until the player is back where that puts them.
      */
     private void requestOpenFromWorld() {
         Minecraft minecraft = Minecraft.getInstance();
@@ -284,7 +283,7 @@ public final class SceneSession {
         return null;
     }
 
-    /** The edit level told the document's settings and recovery key, should the world be left with blocks unsaved. */
+    /** Tells the edit level the document's settings and recovery key, for a world left with blocks unsaved. */
     void tellSettings() {
         tellSettings(editor.getCurrentProjectFile());
     }
@@ -300,8 +299,8 @@ public final class SceneSession {
     }
 
     /**
-     * Out of the edit level, its view taken out. Safe to call twice. Closed in its level, it was asked whether to save:
-     * blocks kept from an earlier world left are what it just chose about, and go.
+     * Out of the edit level, its view taken out. Safe to call twice. Closed in its level, the author was just asked
+     * whether to save, so blocks kept from an earlier world left are dropped.
      */
     void close() {
         if (closed) {
@@ -354,7 +353,7 @@ public final class SceneSession {
         return boundsBox;
     }
 
-    /** The bounds' rows turned to: the gizmo onto the bounds, what of the level was picked let go of. */
+    /** The bounds' rows clicked: the gizmo goes to the bounds, so what was picked in the level is let go of. */
     void focusBounds() {
         if (editor.runtime.selectedRow() != null) {
             editor.runtime.select((DebugHierarchyNode) null);
@@ -362,9 +361,9 @@ public final class SceneSession {
     }
 
     /**
-     * A new edit level arrived in, {@code levelId}: its revisions count from its own start. The History starts over in
-     * any but the first: its steps named blocks of a level that went, by ids the new one counts again from 1. One made
-     * for another background takes that background.
+     * A new edit level arrived in, whose revisions count from its own start. The History starts over in any but the
+     * first: its steps name blocks of a level that is gone, by ids the new one counts again from 1. A level made for
+     * another background gives the document that background.
      */
     public void arrived(UUID levelId) {
         // first: the level is told the settings below as this scene's own
@@ -420,12 +419,13 @@ public final class SceneSession {
     }
 
     /**
-     * Saved to {@code file}. Its edit level's blocks saved, as read at {@code revision}: any kept from a world left are
-     * in the file now, and the level told so — and the id it is kept by from now on, a first save or Save As having given
-     * it one.
+     * Saved to {@code file}. Saved from its edit level (blocks read at {@code revision}), any blocks kept from a world
+     * left are in the file now and dropped, and the level is told so, with the id it is kept by from now on (a first
+     * save or Save As gives one).
      *
-     * <p>Saved away from its level, the file has the terrain the document was read with. Blocks kept from a world left
-     * are still only there: they follow the scene to its file's name, and the document stays unsaved while they wait.
+     * <p>Saved away from its level, the file has the terrain the document was read with, so blocks kept from a world
+     * left are still only where they were kept: they follow the scene to its file's name, and the document stays
+     * unsaved while they wait.
      */
     void terrainSaved(boolean fromLevel, File file, int revision) {
         if (fromLevel) {

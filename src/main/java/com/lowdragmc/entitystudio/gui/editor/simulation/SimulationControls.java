@@ -26,8 +26,8 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * What Play starts — the mode and the stage, and the scene the Scene stage is made of (doc 65 §10.22) — on the Game
- * view's bar (doc 63 §5.5, §11.9).
+ * What Play starts, on the Game view's bar (doc 63 §5.5, §11.9): the mode and the stage, and for a scene the scene and
+ * where the player starts (doc 65 §10.22, §10.23).
  */
 public final class SimulationControls extends UIElement {
 
@@ -39,7 +39,7 @@ public final class SimulationControls extends UIElement {
     private final Selector<SimulationStage> stage;
     /** Searched, or a scene's file dropped on it from the asset browser: there may be many. */
     private final SearchComponent<ResourceLocation> scene;
-    /** Where a simulation on a scene starts the player: a scene's own, or a prefab's on a scene in its preview. */
+    /** Shown for a scene's own simulation, or a prefab's on the Scene stage. */
     private final Selector<EditorSimulation.SceneStart> start;
 
     private final Label noScene;
@@ -118,7 +118,7 @@ public final class SimulationControls extends UIElement {
             @Override
             public void onResultSelected(@Nullable ResourceLocation value) {}
 
-            // looked for as it is searched, off the editor's thread: one saved since the field was made is found
+            // listed at each search, off the editor's thread, so a scene saved since the field was made is found
             @Override
             public void search(String word, IResultHandler<ResourceLocation> found) {
                 String lower = word.toLowerCase(Locale.ROOT);
@@ -137,7 +137,7 @@ public final class SimulationControls extends UIElement {
         scene.setOnValueChanged(simulation::pickScene);
         scene.setId("es_simulation_scene");
         scene.layout(l -> {
-            // a scene's id a folder or two deep, whole
+            // room for a scene id a folder or two deep
             l.width(180);
             l.minWidth(MIN_WIDTH);
             l.flexShrink(1);
@@ -246,7 +246,7 @@ public final class SimulationControls extends UIElement {
         if (!Objects.equals(scene.getValue(), on)) {
             scene.setValue(on, false);
         }
-        // what the field shows with none picked: set again whenever a value has emptied it
+        // the placeholder with none picked, put back whenever setting a value has emptied the preview
         if (on == null && scene.preview.getChildren().isEmpty()) {
             scene.preview.addChild(noScene);
         }

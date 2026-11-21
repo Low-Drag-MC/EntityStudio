@@ -20,10 +20,9 @@ import net.minecraft.world.level.GameType;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A scene shown as it is saved, for a prefab to be simulated on it (doc 65 §10.25): a level made of its file as a
- * simulation on it is, frozen, its player a spectator — looking round it, flying the editor's camera to where the
- * simulation is to start. A simulation of a prefab on that scene goes from the preview and back into it; anything
- * else leaves it first, for home.
+ * A scene shown as saved, for a prefab to be simulated on it (doc 65 §10.25): a frozen level made of its file as a
+ * simulation on it is, the player a spectator flying the editor's camera to where the simulation is to start. A prefab
+ * simulation on that scene starts from the preview and returns to it; anything else leaves it for home first.
  */
 public final class ScenePreviews {
 
@@ -39,13 +38,13 @@ public final class ScenePreviews {
         return snapshot(player) != null;
     }
 
-    /** The scene previewed, wherever the player stands — in a simulation from the preview, say; none when not. */
+    /** The scene previewed, wherever the player stands (in a simulation from the preview, say). */
     public static Optional<ResourceLocation> sceneOf(ServerPlayer player) {
         SceneEditSnapshot snapshot = snapshot(player);
         return snapshot == null ? Optional.empty() : snapshot.scene();
     }
 
-    /** The preview's level, wherever the player stands; null when they have none. */
+    /** The preview's level, wherever the player stands. */
     @Nullable
     public static SandboxLevel levelOf(ServerPlayer player) {
         SceneEditSnapshot snapshot = snapshot(player);
@@ -55,8 +54,8 @@ public final class ScenePreviews {
     }
 
     /**
-     * Into a preview of {@code scene}, entered at its start: from home, the player's snapshot taken; from a preview of
-     * another scene, straight across, that one closed and the way home kept.
+     * Into a preview of {@code scene}, at its start. From home the player's snapshot is taken; from a preview of
+     * another scene they go straight across, that one closed and the way home kept.
      *
      * @return the preview's level, or null when refused — editing a scene, simulating, dead, or the trip refused by
      *         another mod; nothing has changed then
@@ -119,8 +118,8 @@ public final class ScenePreviews {
     }
 
     /**
-     * Out of the preview as the player was, its level closed — a simulation from it stopped first, its way home being into
-     * the preview. A dead player is respawned first.
+     * Out of the preview as the player was, its level closed. A simulation from it is stopped first (its way home is
+     * into the preview), and a dead player respawned.
      *
      * @return the player as they now are — a new object when they had to be respawned; still previewing when a move was
      *         refused
@@ -140,7 +139,7 @@ public final class ScenePreviews {
         PlayerTrips.restore(player, snapshot.player(), snapshot.transientModifiers());
         if (!PlayerTrips.move(
                 player, home(player.server, snapshot), snapshot.position(), snapshot.yRot(), snapshot.xRot())) {
-            // still in it, the way home kept for another try: as it has its players, nothing in it theirs to change
+            // still in it, the way home kept for another try: spectator and frozen again, as on arrival
             SandboxLevel level = levelOf(player);
             if (level != null && player.level() == level) {
                 arrived(player, level);
@@ -149,15 +148,15 @@ public final class ScenePreviews {
         }
         player.removeData(ESAttachments.SCENE_PREVIEW);
         closeLevel(player.server, snapshot);
-        // a level's tick state is the server's again: frozen or not, as the world is
+        // the tick state the client has is the server's again: frozen or not, as the world is
         player.server.tickRateManager().updateJoiningPlayer(player);
         tell(player);
         return player;
     }
 
     /**
-     * Logging out: put back before the save is written — after a simulation from the preview was put back into it. One
-     * whose move is refused keeps the snapshot for the next login.
+     * Logging out: put back home before the save is written, after any simulation from the preview has put them back
+     * into it. One whose move is refused keeps the snapshot for the next login.
      */
     static void leave(ServerPlayer player) {
         SceneEditSnapshot snapshot = snapshot(player);
@@ -197,8 +196,8 @@ public final class ScenePreviews {
     }
 
     /**
-     * In the preview again, back from a simulation from it: what the game resends a player arriving anywhere — the
-     * server's tick state, unfrozen — put right.
+     * Back in the preview from a simulation: puts right what the game resends any arriving player (the server's tick
+     * state, unfrozen).
      */
     static void cameBack(ServerPlayer player) {
         SandboxLevel level = levelOf(player);
@@ -207,7 +206,7 @@ public final class ScenePreviews {
         }
     }
 
-    /** A spectator, nothing in the level changed by them; its clock and everything in it standing still for them too. */
+    /** A spectator, so they change nothing; the level's frozen tick state sent so it stands still for their client. */
     private static void arrived(ServerPlayer player, SandboxLevel level) {
         player.setGameMode(GameType.SPECTATOR);
         Sandboxes.sendTicks(player, level);
@@ -225,7 +224,7 @@ public final class ScenePreviews {
         }
     }
 
-    /** The player's client told what they preview now. */
+    /** Tells the player's client what they preview now. */
     public static void tell(ServerPlayer player) {
         ESPackets.sendTo(player, new SimulationPayloads.Previewing(sceneOf(player), "", ""));
     }

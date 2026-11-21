@@ -21,26 +21,22 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * This client's side of a scene's preview (doc 65 §10.25): asked for while an editor's prefab is to be simulated on a
- * scene — its Game view showing that scene — and given up when none is: the stage changed, another scene picked, the
- * prefab or its editor closed. The editor put away for each trip, and back on its Game view once the player has
- * arrived.
+ * This client's side of a scene's preview (doc 65 §10.25): asked for while an open prefab is to be simulated on a
+ * scene, so its Game view shows that scene, and given up when none is. The editor is put away for each trip and comes
+ * back on its Game view.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
 public final class ClientScenePreview {
 
-    /** A server that never answers does not hold every later change back for good. */
+    /** So a server that never answers does not hold every later change back for good. */
     private static final int ANSWER_TICKS = 200;
 
-    /** Asked, not yet answered: nothing else is asked meanwhile. */
+    /** Asked and not answered yet: nothing else is asked meanwhile. */
     private static boolean asking;
 
     private static int askedFor;
     private static Optional<ResourceLocation> asked = Optional.empty();
-    /**
-     * What was asked and refused — a preview, or none — not asked again till something else is wanted; null when nothing
-     * was.
-     */
+    /** What was refused (a preview, or none), not asked again till something else is wanted; null for nothing. */
     @Nullable
     private static Optional<ResourceLocation> refused;
 
@@ -50,8 +46,8 @@ public final class ClientScenePreview {
     private ClientScenePreview() {}
 
     /**
-     * A trip into or out of a preview asked and not answered: the screens it brings would close an editor shown, which
-     * {@code ClientSimulation} puts away first.
+     * A trip into or out of a preview asked and not answered: the screens it brings would close an editor on screen, so
+     * {@code ClientSimulation} puts it away first.
      */
     public static boolean travelling() {
         return asking;
@@ -67,8 +63,8 @@ public final class ClientScenePreview {
         if (asking && ++askedFor > ANSWER_TICKS) {
             asking = false;
         }
-        // a scene's own trips — its edit level, a simulation of it — are another's to make: its opening leaves a
-        // preview. A simulation's way back is seen through first: its editor brought back before this puts it away
+        // a scene's own trips (its edit level, its simulation) are made elsewhere, and opening one leaves a preview. A
+        // simulation's way back is seen through first, so its editor is back before this puts it away
         if (asking
                 || !ClientSimulation.canRequest()
                 || SimulationState.active()
@@ -80,7 +76,7 @@ public final class ClientScenePreview {
         ESEditor by = null;
         Optional<ResourceLocation> wanted = Optional.empty();
         for (ESEditor editor : ESEditor.open()) {
-            // an editor shown, or put away for a trip: one hidden otherwise — the game played, another world joined —
+            // an editor on screen or put away for a trip; one hidden otherwise (the game played, another world joined)
             // wants no scene shown
             if (editor.isGone() || !(editor.isOnScreen() || ClientSimulation.isParked(editor))) {
                 continue;
@@ -120,7 +116,7 @@ public final class ClientScenePreview {
             return;
         }
         if (!answered) {
-            // a trip not asked here: a login putting the player back, a simulation's way home
+            // a trip not asked here: a login putting the player back, or a simulation's way home
             return;
         }
         if (state.scene().isPresent()) {

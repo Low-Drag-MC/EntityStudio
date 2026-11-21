@@ -430,9 +430,9 @@ public final class ESStateSync {
 
     /**
      * Everything these components persist, as the tag an entity's save data holds for their mount. Same schema as the
-     * wire, different sink: the wire is positional because both ends run the same build, but a save outlives its build, so it is named
-     * ({@link com.lowdragmc.entitystudio.core.state.ESStateValues}). A renamed or reordered field then costs one value,
-     * not the whole component.
+     * wire, different sink: the wire is positional because both ends run the same build, but a save outlives its build,
+     * so it is named ({@link com.lowdragmc.entitystudio.core.state.ESStateValues}). A renamed or reordered field then
+     * costs one value, not the whole component.
      *
      * <p>A slot is still a position (nothing else addresses a component), so each slot records its component's
      * {@code type()}: a prefab re-authored since does not get one component's values poured into another.

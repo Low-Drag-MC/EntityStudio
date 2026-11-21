@@ -45,19 +45,22 @@ import org.lwjgl.glfw.GLFW;
 /**
  * The Inspector on a body of the running world (doc 63 §11.19): where it is, its yaw and its pitch, read off the side the
  * switch shows. Written to the server whichever it is, at once, and this client's copy placed too: a row reads its
- * value back every tick, and one a tick behind what was typed would type over it. Below them its data, its NBT, as the
- * server has it whichever side is shown — this client's copy has only what is sent to it (doc 65 §10.12).
+ * value back every tick, and one a tick behind what was typed would type over it. Below them its NBT, the server's
+ * whichever side is shown: this client's copy has only what is sent to it (doc 65 §10.12).
  */
 public final class RuntimeEntityInspector implements IConfigurable {
 
-    /** How often the data shown is read again: a simulation's bodies change by themselves, a scene's by undoing. */
+    /** How often the data is read again: a simulation's bodies change by themselves, a scene's by undoing. */
     private static final int READ_TICKS = 20;
 
     private final DebugHierarchyNode row;
     private final RuntimeCopy copy;
     private final Entity entity;
 
-    /** The data as the server last had it: what the draft in the editor is told from. */
+    /**
+     * The data as the server last had it — read back, or what an Apply sent until it is read back: what the editor's
+     * draft is compared with.
+     */
     private CompoundTag data = new CompoundTag();
 
     @Nullable
@@ -68,7 +71,7 @@ public final class RuntimeEntityInspector implements IConfigurable {
 
     @Nullable
     private Button revert;
-    /** Applies sent so far: a read sent before the last of them shows the body as it was before it. */
+    /** Changes sent so far: a read sent before the last of them shows the body as it was before it. */
     private int appliesSent;
 
     private boolean reading;
@@ -82,8 +85,8 @@ public final class RuntimeEntityInspector implements IConfigurable {
     private String nameSent;
 
     /**
-     * Its own name as the server's data last read had it. Not the data an Apply sent, which stands in for the server's
-     * till read back: a name there may be no JSON, which the server would not have taken.
+     * Its name as last read from the server. Not from the data an Apply sent, which stands in for the server's till
+     * read back: the name there may be no JSON, which the server would not have taken.
      */
     private String nameRead = "";
 
@@ -102,8 +105,8 @@ public final class RuntimeEntityInspector implements IConfigurable {
     }
 
     /**
-     * The body now. This client's copy is followed by its id rather than held: the server sends it afresh — once its
-     * data is changed (doc 65 §10.16), or as it comes back into view — the same body, a copy made again.
+     * The body now. This client's copy is looked up through the row rather than held: the server sends it afresh, a
+     * new copy of the same body, once its data is changed (doc 65 §10.16) or as it comes back into view.
      */
     public Entity entity() {
         if (copy == RuntimeCopy.CLIENT) {
@@ -150,7 +153,7 @@ public final class RuntimeEntityInspector implements IConfigurable {
                                 this::pitch,
                                 pitch -> move(entity().getX(), entity().getY(), entity().getZ(), yaw(), (float) pitch))
                         .setRange(-90, 90));
-        // a player's is not changed, as /data does not change it; read and written on a server in this process alone
+        // not a player's, as /data does not change one; only on a server in this process
         if (!(entity instanceof Player)
                 && ClientSimulation.editsWorld()
                 && Minecraft.getInstance().getSingleplayerServer() != null) {
@@ -163,10 +166,9 @@ public final class RuntimeEntityInspector implements IConfigurable {
     }
 
     /**
-     * What it is to the scene it is an object of (doc 65 §5.3, §10.20): its name and tags — what plays the scene finds
-     * it by — whether only the editor has it or a world gets it only once something brings it in, and for an anchor
-     * whether the scene's simulation starts the player there. Read off the server's data as the NBT below is; each change
-     * a step of the scene's History.
+     * Its scene object rows (doc 65 §5.3, §10.20): name and tags (what plays the scene finds it by), the editor-only
+     * and spawn-later marks, and for an anchor whether it is the spawn. Read off the server's data as the NBT below is;
+     * each change is a step of the scene's History.
      */
     private ConfiguratorGroup sceneRows(SceneSession scene) {
         var group = new ConfiguratorGroup("es.scene.object", false);
@@ -205,7 +207,7 @@ public final class RuntimeEntityInspector implements IConfigurable {
         return group;
     }
 
-    /** A line of text given to the body once it is left or Enter is pressed — not at every key, each a step. */
+    /** A text field written once it is left or Enter is pressed, not at every key, each of which would be a step. */
     private Configurator textRow(
             String label, String tips, String name, Supplier<String> read, Consumer<String> write) {
         var row = new Configurator(label);
@@ -296,7 +298,7 @@ public final class RuntimeEntityInspector implements IConfigurable {
         return nameSent != null ? nameSent : nameRead;
     }
 
-    /** The name {@code read} gives it: its text as written when that is no component's JSON. */
+    /** The CustomName in {@code read} as plain text; the raw text when it is no component JSON. */
     private static String nameIn(CompoundTag read) {
         String json = read.getString("CustomName");
         var level = Minecraft.getInstance().level;
@@ -317,8 +319,8 @@ public final class RuntimeEntityInspector implements IConfigurable {
     }
 
     /**
-     * The scene group's name or tags given to the body as a name tag and {@code /tag} give them — data read in would
-     * leave a name or tag it does not mention — and read back once they are.
+     * The name or tags set as a name tag and {@code /tag} set them, not by loading data (which would keep a name or tag
+     * it does not mention), then read back.
      */
     private void give(@Nullable String name, @Nullable List<String> tags) {
         appliesSent++;
@@ -329,11 +331,10 @@ public final class RuntimeEntityInspector implements IConfigurable {
     }
 
     /**
-     * The body's data in LDLib2's tag editor, changed there as a draft: an entry is added, named and given its value a
-     * step at a time, and no body would take one of those steps alone — an entry it does not know yet is dropped, and
-     * reading it back would take the entry out of the editor before it is named. Apply gives it the draft as the parts
-     * changed (in a scene one step of its History), then reads it back; Revert throws the draft away. Read again every
-     * second while there is no draft and the editor is not being typed in.
+     * The body's data in LDLib2's tag editor, edited as a draft: an entry is added, named and given its value a step at
+     * a time, and a body drops an entry it does not know, so reading back each step would remove the entry before it is
+     * named. Apply sends the changed parts (in a scene, one History step) and reads back; Revert drops the draft. Read
+     * again every second while there is no draft and nothing in the editor has focus.
      */
     private ConfiguratorGroup dataRows() {
         var group = new ConfiguratorGroup("es.simulation.inspector.data", false);
@@ -405,7 +406,7 @@ public final class RuntimeEntityInspector implements IConfigurable {
         int sent = appliesSent;
         ServerSide.readData(entity.getId(), read -> {
             reading = false;
-            // nothing applied since it was asked, and no draft it would throw away
+            // only if nothing was sent since it was asked, and there is no draft it would throw away
             if (sent == appliesSent && dataEditor != null && !drafted()) {
                 read.ifPresent(now -> {
                     data = now;
@@ -418,7 +419,7 @@ public final class RuntimeEntityInspector implements IConfigurable {
         });
     }
 
-    /** The draft given to the body; read back once it is, what the body did not take gone from the editor. */
+    /** The draft sent as edits, then read back: what the body did not take drops out of the editor. */
     private void applyDraft() {
         CompoundTag was = data;
         CompoundTag sent = draft().copy();
@@ -446,8 +447,8 @@ public final class RuntimeEntityInspector implements IConfigurable {
     }
 
     /**
-     * The SNBT compound {@code text} merged into the draft, as {@code /data merge} merges it into a body's data; Apply
-     * gives it to the body. Why not told when it is no compound.
+     * The SNBT compound {@code text} merged into the draft, as {@code /data merge} does, its UUID left out; Apply sends
+     * it. Unreadable text is reported instead.
      */
     public void pasteSnbt(String text) {
         CompoundTag pasted;

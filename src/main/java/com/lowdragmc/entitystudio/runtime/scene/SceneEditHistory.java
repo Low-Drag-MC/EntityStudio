@@ -30,22 +30,22 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * An edit level's changes as the editor's history steps (doc 65 §10.4, §10.8): every block about to change, and every
- * object put down, taken out or about to be changed, is noted as it was, and what came of a tick's changes — one
- * placement, one break, a command's whole fill — is one step. The editor's Undo and Redo name a step; this puts it back
- * the one way or the other. The scene's objects are kept up to date with it.
+ * object put down, taken out or about to be changed, is noted as it was, and a tick's changes (one placement, one
+ * break, a command's whole fill) are one step. The editor's Undo and Redo name a step by id. The scene's objects are
+ * kept up to date with it.
  *
- * <p>Only blocks that change, as a chunk's {@code setBlockState} sees them: a chest's contents changed in place are not a
- * block change, and neither is a tool writing a chunk's sections itself. Only objects the editor's tools change, or
- * that come and go: a name tag put on one changes it unseen until a save reads it again.
+ * <p>Only block changes a chunk's {@code setBlockState} sees: a chest's contents changed in place are not one, nor is a
+ * tool writing a chunk's sections itself. Only objects the editor's tools change, or that come and go: a name tag put
+ * on one changes it unseen until a save reads it again.
  */
 public final class SceneEditHistory implements SandboxLevel.BlockChanges {
 
-    /** Steps kept; an older one asked for is gone, and its Undo does nothing. */
+    /** Most steps kept; Undo of an older one does nothing. */
     static final int KEPT = 1000;
 
     /**
      * Block changes kept, all steps together: a large paste is one step of a million changes, and a few pasted and
-     * undone again would fill the memory. Past it the oldest steps go, as past {@link #KEPT}.
+     * undone would fill the memory. Past it the oldest steps go.
      */
     static final int KEPT_CHANGES = 2_000_000;
 
@@ -67,13 +67,13 @@ public final class SceneEditHistory implements SandboxLevel.BlockChanges {
      */
     record ObjectChange(UUID id, @Nullable CompoundTag before, @Nullable CompoundTag after, String name) {}
 
-    /** What a step is called when what made it says so: a paste is one, whatever it changed. */
+    /** A step's name when what made it gives one (a paste), whatever it changed. */
     record Label(String key, String arg) {}
 
     record Step(int id, List<Change> changes, List<ObjectChange> objects, @Nullable Label label) {}
 
     private final SandboxLevel level;
-    /** Its level's, among all edit levels ever made: a level's dimension is given again to one made later. */
+    /** Unique among all edit levels ever made: a level's dimension is given again to one made later. */
     private final UUID id = UUID.randomUUID();
 
     private final SceneObjects objects;
@@ -87,7 +87,6 @@ public final class SceneEditHistory implements SandboxLevel.BlockChanges {
     private final Map<UUID, Entity> entities = new HashMap<>();
 
     private final LinkedHashMap<Integer, Step> steps = new LinkedHashMap<>();
-    /** The block changes {@link #steps} hold. */
     private long keptChanges;
 
     private int nextId = 1;
@@ -95,7 +94,7 @@ public final class SceneEditHistory implements SandboxLevel.BlockChanges {
     private boolean applying;
     /** A paste going in over several ticks: what changes meanwhile is one step, made once it is in. */
     private boolean held;
-    /** What this tick's step is called, when what made it said. */
+
     @Nullable
     private Label label;
     /** Counts every step and every undo and redo, so the editor knows its scene was changed since a save. */
@@ -121,7 +120,7 @@ public final class SceneEditHistory implements SandboxLevel.BlockChanges {
         return revision;
     }
 
-    /** What its steps' ids are counted in: 1 is the first step of every level. */
+    /** What its step ids count within: 1 is the first step of every level. */
     UUID id() {
         return id;
     }
@@ -133,10 +132,7 @@ public final class SceneEditHistory implements SandboxLevel.BlockChanges {
         }
     }
 
-    /**
-     * {@code entity} about to be changed: the object it is part of noted as it is — a rider is saved with what it
-     * rides.
-     */
+    /** {@code entity} about to be changed: noted as the object it is part of, a rider being saved with what it rides. */
     void objectChanging(Entity entity) {
         Entity object = entity.getRootVehicle();
         CompoundTag save = applying ? null : SceneObjects.save(object);
@@ -147,8 +143,8 @@ public final class SceneEditHistory implements SandboxLevel.BlockChanges {
     }
 
     /**
-     * {@code entity} come into the level with its chunk, which the scene does not have: there all along — in a copy of a
-     * world, the world's — and one of the objects from now on, as it is. Not a step.
+     * {@code entity} loaded with its chunk, which the scene does not have: there all along (in a copy of a world, the
+     * world's) and one of the objects from now on. Not a step.
      */
     void objectLoaded(Entity entity) {
         if (!applying && SceneObjects.isObject(entity) && objects.get(entity.getUUID()) == null) {
@@ -160,7 +156,7 @@ public final class SceneEditHistory implements SandboxLevel.BlockChanges {
     }
 
     /**
-     * {@code entity} just taken out for good: noted if it is one of the objects. A rider is not — it was part of what it
+     * {@code entity} just taken out for good: noted if it is one of the objects. A rider is not: it was part of what it
      * rode, which whoever took it out noted, and has been let off it by now.
      */
     void objectRemoved(Entity entity) {
@@ -171,7 +167,7 @@ public final class SceneEditHistory implements SandboxLevel.BlockChanges {
     }
 
     /**
-     * {@code entity} about to come into the level, made there rather than loaded: it was not there before — unless the
+     * {@code entity} about to come into the level, made there rather than loaded: it was not there before, unless the
      * scene has it, made with its chunk as the level is generated.
      */
     void objectAdded(Entity entity) {
@@ -181,7 +177,7 @@ public final class SceneEditHistory implements SandboxLevel.BlockChanges {
         }
     }
 
-    /** This tick's step called {@code key} of {@code arg} in the History, whatever it changes. */
+    /** Names this tick's step {@code key} of {@code arg} in the History, whatever it changes. */
     void label(String key, String arg) {
         label = new Label(key, arg);
     }
@@ -243,7 +239,7 @@ public final class SceneEditHistory implements SandboxLevel.BlockChanges {
         }
     }
 
-    /** The oldest steps let go of while more are kept than {@link #KEPT}, or more block changes than {@link #KEPT_CHANGES}. */
+    /** Drops the oldest steps past {@link #KEPT} or {@link #KEPT_CHANGES}, always keeping the newest. */
     private void forgetOldest() {
         Iterator<Step> oldest = steps.values().iterator();
         while ((steps.size() > KEPT || keptChanges > KEPT_CHANGES) && steps.size() > 1 && oldest.hasNext()) {
@@ -266,8 +262,8 @@ public final class SceneEditHistory implements SandboxLevel.BlockChanges {
     }
 
     /**
-     * The blocks at {@code positions} noted as they are, block entities and all, and their containers emptied: about to
-     * be built over — placing a structure empties a container before this sees it, and a block put over one spills it.
+     * Notes the blocks at {@code positions} as they are, block entities and all, and empties their containers: about
+     * to be built over. Placing a structure empties a container before this sees it; a block put over one spills it.
      */
     void keepAndEmpty(Collection<BlockPos> positions) {
         for (BlockPos pos : positions) {
@@ -326,10 +322,7 @@ public final class SceneEditHistory implements SandboxLevel.BlockChanges {
         }
     }
 
-    /**
-     * The object made again as {@code save}: the one there now, if any, and what rides it taken out first — a player
-     * riding it only let off.
-     */
+    /** The object made again as {@code save}, or none for null; the one there now and its riders taken out first. */
     private void putObject(UUID id, @Nullable CompoundTag save) {
         Entity there = find(id);
         if (there != null) {

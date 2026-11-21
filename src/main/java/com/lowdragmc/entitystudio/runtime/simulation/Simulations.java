@@ -101,10 +101,12 @@ public final class Simulations {
     /**
      * Starts simulating {@code prefab} in a new sandbox, stopping one already running first.
      *
-     * @return the sandbox, or null when the player could not be moved (another mod refused the trip), or is editing a
-     *         scene — a simulation from its edit level and back into it is not made yet (doc 65 §10.3) — nothing has
-     *         changed then
-     * @throws IllegalArgumentException when the server cannot read the prefab ({@link #canRead})
+     * @return the sandbox, or null when the player could not be moved (another mod refused the trip), or the stage is
+     *         {@link SimulationStage#SCENE} and they edit no scene, or it is another and they edit one. Refused for the
+     *         stage, nothing has changed; refused the trip, what goes first is done already (a running simulation
+     *         stopped, a preview closed, a paste finished, the player off their mount)
+     * @throws IllegalArgumentException when the server cannot read the prefab ({@link #canRead}); not checked for
+     *                                  {@link SimulationStage#SCENE}, which puts no prefab in
      */
     @Nullable
     public static SandboxLevel start(
@@ -113,11 +115,11 @@ public final class Simulations {
     }
 
     /**
-     * {@link #start(ServerPlayer, ResourceLocation, SimulationMode, SimulationStage)} with what the stage is asked
-     * besides: the scene {@link SimulationStage#SCENE_FILE} is made of, where the player starts in a scene's own.
+     * {@link #start(ServerPlayer, ResourceLocation, SimulationMode, SimulationStage)} with the stage's options: the
+     * scene {@link SimulationStage#SCENE_FILE} is made of, and where the player starts in a scene.
      *
-     * @throws IllegalArgumentException as that does, and when the scene cannot be read — when it has no file, before
-     *                                  anything has changed — or where the player would start is not a place
+     * @throws IllegalArgumentException as that does; when the scene cannot be read (before anything has changed if it
+     *                                  has no file); or when the start spot is not a place ({@link #isStartSpot})
      */
     @Nullable
     public static SandboxLevel start(
@@ -144,8 +146,7 @@ public final class Simulations {
         if (edited ? SceneEditing.editLevel(player) == null : SceneEditing.isEditing(player)) {
             return null;
         }
-        // a simulation on the scene previewed goes from its preview and back into it; any other, from home (doc 65
-        // §10.25)
+        // one on the previewed scene goes from its preview and back into it; any other, from home (doc 65 §10.25)
         if (ScenePreviews.isPreviewing(player)
                 && !(stage == SimulationStage.SCENE_FILE
                         && ScenePreviews.sceneOf(player).equals(scene))) {
@@ -169,10 +170,10 @@ public final class Simulations {
             player.stopSleepInBed(true, true);
         }
         if (edited) {
-            // what is being pasted into the scene is in it before it is copied, and its step on the History
+            // a paste under way finishes, with its History step, before the scene is copied
             SceneEditing.settle(player);
         }
-        // a game's default pawn: the scene's own player prefab, played in it; a prefab simulated on a scene is itself
+        // the default pawn: a scene is played as its own player prefab; a prefab simulated on a scene as itself
         ResourceLocation playedAs =
                 !edited ? prefab : SceneEditing.playerOf(player).orElse(null);
         SandboxLevel sandbox = Sandboxes.create(server, stage, mode, options, player);
@@ -370,8 +371,8 @@ public final class Simulations {
     }
 
     /**
-     * An entity of {@code type} put down as {@link #placeAt} puts a body, made as a summoned one is — a mob dressed and
-     * varied as it would be. Null when none could be made, as a type disabled in this world.
+     * An entity of {@code type} put down as {@link #placeAt} puts a body, made as a summoned one is (a mob dressed and
+     * varied). Null when none could be made, as for a type disabled in this world.
      */
     @Nullable
     public static Entity spawnAt(SandboxLevel sandbox, EntityType<?> type, Vec3 at, Vec3 viewer) {
@@ -405,11 +406,11 @@ public final class Simulations {
 
     /**
      * Whether {@code player}'s simulation on {@code stage} may start them at {@code spot}
-     * ({@link SimulationStage.Options#from()}): its numbers all numbers, where vanilla's {@code /tp} puts a player
-     * ({@link Level#isInSpawnableBounds}), and inside the border its sandbox is to have — for the scene being edited,
-     * the edit level's, which it is copied with (one made from a world has the world's); a level of its own has the
-     * game's, which reaches all but as far. Past it, a chunk was made out there and the player put past the border.
-     * Not the build height: a camera flown above a scene is a place to drop in from, as it is for {@code /tp}.
+     * ({@link SimulationStage.Options#from()}): finite, where vanilla's {@code /tp} may put a player
+     * ({@link Level#isInSpawnableBounds}), and inside the border the sandbox will have. For the scene being edited
+     * that is the edit level's, which it is copied with; a level of its own has the game's, which reaches nearly as
+     * far. Past it, a chunk would be generated out there and the player put past the border. Not limited to the build
+     * height: a camera flown above a scene is a place to drop in from, as for {@code /tp}.
      */
     public static boolean isStartSpot(ServerPlayer player, SimulationStage stage, SceneEditing.Spot spot) {
         if (!spot.finite() || !Level.isInSpawnableBounds(BlockPos.containing(spot.pos()))) {
@@ -491,9 +492,8 @@ public final class Simulations {
                 living.setYHeadRot(yaw);
             }
         }
-        // a body whose saved state has not reached its trees — in a frozen level, one never ticked — would be taken
-        // back
-        // to where that state has it, its mover's facing among it, once it does
+        // a body whose saved state has not reached its trees yet (in a frozen level, never ticked) would be taken back
+        // to where that state has it, facing included, once it does
         MountStates.placedFromOutside(entity);
     }
 
@@ -563,14 +563,13 @@ public final class Simulations {
                 && sandbox.getFluidState(pos).isEmpty();
     }
 
-    /** The snapshot read back onto the player where they stand. */
     static void restore(ServerPlayer player, SimulationSnapshot snapshot) {
         PlayerTrips.restore(player, snapshot.player(), snapshot.transientModifiers());
     }
 
     /**
-     * Where they came from — a scene's edit level, or a preview of a scene, too: frozen, the simulation went from it and
-     * goes back into it (doc 65 §10.25).
+     * Where they came from, a scene's edit level or preview included: frozen, the simulation went from it and goes back
+     * into it (doc 65 §10.25). The overworld when that is gone or closing, or is a sandbox that is not frozen.
      */
     private static ServerLevel home(MinecraftServer server, SimulationSnapshot snapshot) {
         ServerLevel level = server.getLevel(snapshot.dimension());

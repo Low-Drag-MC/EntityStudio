@@ -9,11 +9,10 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.material.PushReaction;
 
 /**
- * A point of a scene and nothing else (doc 65 §5.3, §10.20): where something starts — the player's spawn, a sequence's
- * origin, where an actor stands — found by its name and its tags. An entity while the scene is edited, so it is saved,
- * undone and moved as every object is; put into a world it is no entity but a point of the placement
- * ({@link ScenePlacement#anchors}). Drawn only for whoever edits a scene; nothing touches it, as nothing touches
- * vanilla's marker — but it is sent to clients, to be drawn and picked.
+ * A named, tagged point of a scene (doc 65 §5.3, §10.20): the player's spawn, a sequence's origin, where an actor
+ * stands. An entity while the scene is edited, so it is saved, undone and moved like every object; put into a world it
+ * becomes a point of the placement ({@link ScenePlacement#anchors}), not an entity. Nothing touches it, as with
+ * vanilla's marker, but unlike a marker it is sent to clients, to be drawn and picked in the editor.
  */
 public class SceneAnchor extends Entity {
 

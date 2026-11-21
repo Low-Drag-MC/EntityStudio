@@ -1805,11 +1805,9 @@ public final class AINodesGameTest {
     // ---- a placed scene's anchors ----
 
     /**
-     * <b>A script puts a scene in, walks to its anchor, brings in what it kept, and lets the record go</b> (doc 65
-     * §10.26): Place Scene, all but its air, over the deck → On Placed → Spawn Scene Objects tagged {@code wave} → AI
-     * MoveTo where Get Scene Anchor finds {@code goal} → On Success; then, handed the placement, Release Scene
-     * Placement. The anchor faces west, and its Rotation is the level's turn that faces west — as Get World Rotation
-     * gives an entity's, which is Minecraft's yaw the other way round. A scene that is not there says On Failed.
+     * A script places a scene, brings in what it kept, walks to its anchor and releases the record (doc 65 §10.26).
+     * The anchor faces west, so its Rotation is the level's turn facing west: Minecraft's yaw the other way round, as
+     * Get World Rotation gives an entity's. A scene that is not there fires On Failed.
      */
     @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 600)
     @PrefixGameTestTemplate(false)
@@ -1866,7 +1864,7 @@ public final class AINodesGameTest {
                 "onFail",
                 ESGameTestHelpers.setFrom(model, "fail", move, "movementResult", 2100, 200),
                 "trigger");
-        // done(placement) → Release Scene Placement → released: the placement carried as a script carries it
+        // done(placement) → Release Scene Placement: the placement passed in through an event, as a script carries it
         NodeModel done = GraphAuthoring.addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 800));
         GraphAuthoring.setOption(done, "name", "done");
         GraphAuthoring.setOption(
@@ -1943,12 +1941,9 @@ public final class AINodesGameTest {
     }
 
     /**
-     * <b>A script puts a scene in keeping no record, over what it clears, standing in it itself</b> (doc 65 §10.27,
-     * §10.28): Place Scene, Clear Entities on and Keep Record off, where a cow stands and the script's own body does →
-     * On Placed with the placement all the same — its info says it keeps no record, its anchor is read, the pig it kept
-     * for later is brought in from it — and Release Scene Placement has nothing to let go of. The cow is gone, the body
-     * stays: cleared, it would have taken the wait with it, and On Placed with it. The placement is in no lookup of the
-     * level's.
+     * A script places a scene with Clear Entities on and Keep Record off over a cow and its own body (doc 65 §10.27,
+     * §10.28): On Placed still hands over the placement, in no lookup but readable, and Release has nothing to let go
+     * of. The cow goes, the body stays: cleared, it would have taken the pending On Placed with it.
      */
     @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 600)
     @PrefixGameTestTemplate(false)
@@ -2032,8 +2027,8 @@ public final class AINodesGameTest {
     }
 
     /**
-     * A scene of the air over the deck from (20, 2) to (22, 4): an anchor {@code goal} at (21.5, 3.5) facing west, and a
-     * pig kept for later, tagged {@code wave}, still — it would wander into the walker's way — written as a scene file.
+     * A scene file of the air over the deck from (20, 2) to (22, 4): an anchor {@code goal} at (21.5, 3.5) facing west,
+     * and a pig kept for later, tagged {@code wave}, held still so it does not wander into the walker's way.
      */
     private static ResourceLocation anchorScene(GameTestHelper helper) {
         BlockPos min = helper.absolutePos(new BlockPos(20, DECK + 1, 2));

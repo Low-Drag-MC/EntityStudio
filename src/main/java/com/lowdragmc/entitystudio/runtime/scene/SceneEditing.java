@@ -50,9 +50,8 @@ import org.jetbrains.annotations.Nullable;
 public final class SceneEditing {
 
     /**
-     * An open edit level's: its objects and its history; what its unsaved changes are kept under should its player
-     * leave the world, and the document's settings as its editor last said, for the bounds to keep; and what its file
-     * was last written with — the history's revision and the bounds — as the editor says once the write succeeded.
+     * An open edit level: its objects and history, the key its unsaved changes are kept under should its player leave
+     * the world, the document's settings as its editor last sent them, and what its file was last written with.
      */
     private static final class Editing {
 
@@ -86,8 +85,8 @@ public final class SceneEditing {
         }
 
         /**
-         * The chunks inside {@code bounds} kept loaded while the scene is edited, the player away in a simulation of it
-         * too: an object whose chunk was unloaded is in no lookup, and its undo would take out nothing.
+         * Keeps the chunks inside {@code bounds} loaded while the scene is edited, the player away simulating it too:
+         * an object in an unloaded chunk is in no lookup, and undoing it would take out nothing.
          */
         private void hold(BoundingBox bounds) {
             if (bounds.equals(held)) {
@@ -107,8 +106,8 @@ public final class SceneEditing {
         }
 
         /**
-         * Its blocks and objects inside {@code bounds} as a scene file keeps them, this tick's changes in — what is being
-         * pasted too.
+         * Its blocks and objects inside {@code bounds} as a scene file keeps them, with this tick's changes and any
+         * paste still going in.
          */
         Captured capture(SandboxLevel level, BoundingBox bounds, @Nullable ServerPlayer owner) {
             ScenePlacing.finish(level);
@@ -138,10 +137,10 @@ public final class SceneEditing {
         }
     }
 
-    /** What a save reads: the level's blocks and objects inside the bounds, and the history's revision they are as of. */
+    /** A save's read of the level: blocks and objects inside the bounds, and the history revision they are as of. */
     public record Captured(CompoundTag terrain, ListTag objects, int revision) {}
 
-    /** What a new level's file holds of it: as made, a level of the file is saved, one of kept blocks never was. */
+    /** What a new level counts as saved: one made of the scene's file is saved as made; one of kept blocks, never. */
     private record Saved(int revision, @Nullable BoundingBox bounds) {
 
         static final Saved NEVER = new Saved(-1, null);
@@ -149,7 +148,6 @@ public final class SceneEditing {
 
     private static final Map<ResourceKey<Level>, Editing> LEVELS = new HashMap<>();
 
-    /** Held by a scene's bounds while it is edited; never timed out. */
     private static final TicketType<ChunkPos> SCENE_AREA =
             TicketType.create("es_scene_area", Comparator.comparingLong(ChunkPos::toLong));
 
@@ -182,8 +180,8 @@ public final class SceneEditing {
     }
 
     /**
-     * The scene as its file has it; empty for a scene never saved. Null for one whose file cannot be read, or is
-     * gone: a level of nothing opened as it would be saved over that file.
+     * The scene as its file has it; empty for a scene never saved. Null when its file cannot be read or is gone: an
+     * empty level opened instead would be saved over that file.
      */
     @Nullable
     public static Contents readContents(MinecraftServer server, Optional<ResourceLocation> scene) {
@@ -192,19 +190,19 @@ public final class SceneEditing {
                 : Contents.of(SceneFile.read(SceneLoader.fileFor(scene.get())), server);
     }
 
-    /** What was kept under {@code key} ({@link SceneRecovery}); null when nothing is kept there, or it cannot be read. */
+    /** What was kept under {@code key} ({@link SceneRecovery}); null when nothing is, or it cannot be read. */
     @Nullable
     public static Contents readKept(MinecraftServer server, String key) {
         return Contents.of(SceneRecovery.read(key), server);
     }
 
     /**
-     * Into a new edit level made of {@code settings}' background with {@code contents} on it. From an edit level already
-     * open, straight from the one to the other — the trip home skipped, the way home kept.
+     * Into a new edit level made of {@code settings}' background with {@code contents} on it. From an edit level
+     * already open, straight from one to the other: the trip home skipped, the snapshot taken going in kept.
      *
      * @param recoveryKey what the level's unsaved changes are kept under should the player leave the world
      * @param restored    {@code contents} were kept, not the scene's file: unsaved from the start
-     * @return the edit level, or null when the player could not be moved or is simulating — nothing has changed then
+     * @return the edit level, or null when the player is simulating or could not be moved
      */
     @Nullable
     public static SandboxLevel open(
@@ -247,9 +245,9 @@ public final class SceneEditing {
     }
 
     /**
-     * Into a new edit level that is a copy of the world the player stands in, read from it as it is needed — the "This
-     * World" simulation's copy: a new scene started from the current world, entered where they stand. What the bounds
-     * hold when it is saved is the scene; opened again, it stands on its background. Unsaved from the start.
+     * Into a new edit level copying the world the player stands in, read through to it as needed like the "This World"
+     * simulation's copy, entered where they stand: a new scene started from the current world. What the bounds hold
+     * when saved is the scene; opened again, it stands on its background. Unsaved from the start.
      *
      * @return the edit level, or null when the player is in a sandbox, editing, simulating, or could not be moved
      */
@@ -274,7 +272,7 @@ public final class SceneEditing {
                 new SandboxSetup(
                         SandboxPurpose.SCENE_EDIT,
                         source.dimensionTypeRegistration(),
-                        // the wrapper for its quiet generation: what a chunk the world never had brings is no object
+                        // wrapped so a chunk the world never had spawns no animals, which would become objects
                         new SceneChunkGenerator(
                                 source.getChunkSource().getGenerator(),
                                 SceneTerrain.EMPTY,
@@ -326,9 +324,9 @@ public final class SceneEditing {
     }
 
     /**
-     * Into a new edit level for new settings — another background — made of what the open one has inside the bounds;
-     * the open one closed. The player's snapshot stays the one taken going in. History starts over: its steps name
-     * blocks of the level that is gone.
+     * Into a new edit level for new settings (another background), made of what the open one has inside the bounds;
+     * the open one closed, the snapshot taken going in kept. History starts over: its steps name blocks of the level
+     * that is gone.
      *
      * @return the new edit level, or null when the player is not editing or could not be moved
      */
@@ -357,9 +355,8 @@ public final class SceneEditing {
     }
 
     /**
-     * From the edit level {@code old} straight into a new one, which the player's snapshot then names; {@code old}
-     * closed. The client hears of the new level only — never of being home in between, which would part it from the
-     * scene asking.
+     * From the edit level {@code old} straight into a new one, which the snapshot then names; {@code old} closed. The
+     * client hears only of the new level, never of being home in between, which would part it from the scene asking.
      *
      * @param stay where the player is in {@code old}, as when the same scene is made again; else at the new one's entry
      */
@@ -391,12 +388,11 @@ public final class SceneEditing {
     }
 
     /**
-     * Out of the edit level as the player was, the level closed. A dead player is respawned first. Put back as they
-     * were once home, not before: one whose move home is refused stays in the edit level as it has them, not with their
-     * own game mode and inventory in it.
+     * Out of the edit level as the player was, the level closed; a dead player respawned first. Restored only once
+     * home: one whose move home is refused stays in the edit level as it has them, not with their own game mode and
+     * inventory in it.
      *
-     * @return the player as they now are — a new object when they had to be respawned; still editing when the move
-     *         home was refused
+     * @return the player as they now are — a new object when respawned; still editing when the move home was refused
      */
     public static ServerPlayer close(ServerPlayer player) {
         if (snapshot(player) == null) {
@@ -416,20 +412,20 @@ public final class SceneEditing {
             return player;
         }
         PlayerTrips.restore(player, snapshot.player(), snapshot.transientModifiers());
-        // what a dimension change sends its client — abilities, the slot held — went before the save was read back
+        // what a dimension change sends its client (abilities, the slot held) went before the save was read back
         player.onUpdateAbilities();
         player.server.getPlayerList().sendAllPlayerInfo(player);
         player.removeData(ESAttachments.SCENE_EDIT);
         closeLevel(player.server, snapshot);
-        // a level's tick state is the server's again: frozen or not, as the world is
+        // the server's own tick state again, frozen or not, in place of the edit level's
         player.server.tickRateManager().updateJoiningPlayer(player);
         tell(player);
         return player;
     }
 
     /**
-     * Logging out: put back before the save is written. One whose move is refused keeps the snapshot for the next
-     * login. The level's unsaved blocks kept first: it goes, and its editor, which could not ask, still has the scene.
+     * Logging out: restored before the save is written; one whose move is refused keeps the snapshot for the next
+     * login. The level's unsaved blocks are kept first: it goes, and its editor could not ask.
      */
     static void leave(ServerPlayer player) {
         SceneEditSnapshot snapshot = snapshot(player);
@@ -457,8 +453,8 @@ public final class SceneEditing {
     }
 
     /**
-     * In the edit level again, by a respawn or back from a simulation of it: what the game resends a player arriving
-     * anywhere — the server's tick state, unfrozen — put right.
+     * Back in the edit level, by a respawn or from a simulation of it: arriving anywhere, the game resends the server's
+     * tick state, unfrozen, so the level's is sent again.
      */
     static void cameBack(ServerPlayer player) {
         SandboxLevel level = editLevel(player);
@@ -482,8 +478,8 @@ public final class SceneEditing {
     }
 
     /**
-     * What the player's edit level has inside {@code bounds}, as a scene file keeps it, for a save. Not saved by being
-     * read: the file may yet fail to be written — {@link #saved} once it was. Null when not editing.
+     * The player's edit level inside {@code bounds} as a scene file keeps it, for a save. Reading it does not mark it
+     * saved, since the write may yet fail: {@link #saved} does, once written. Null when not editing.
      */
     @Nullable
     public static Captured captureTerrain(ServerPlayer player, BoundingBox bounds) {
@@ -493,9 +489,9 @@ public final class SceneEditing {
     }
 
     /**
-     * The scene's file written with what {@link #captureTerrain} read at {@code revision}, inside {@code settings}'
-     * bounds: nothing to keep should the world be left now — unless the blocks change again. Saved for the first time or
-     * as another, it is {@code scene} and kept by {@code recoveryKey} from now on.
+     * The scene's file was written with what {@link #captureTerrain} read at {@code revision}, inside {@code settings}'
+     * bounds: nothing to keep should the world be left now, unless the blocks change again. Saved for the first time
+     * or as another, it is {@code scene}, kept under {@code recoveryKey}, from now on.
      */
     public static void saved(
             ServerPlayer player,
@@ -520,8 +516,8 @@ public final class SceneEditing {
     }
 
     /**
-     * The document's settings and recovery key as they now are: the bounds its unsaved blocks would be kept by, and
-     * under what — a scene saved for the first time, or as another, is kept by its id.
+     * The document's settings and recovery key as they now are: the bounds its unsaved blocks would be kept by, and the
+     * key (a scene saved for the first time, or as another, is kept by its id).
      */
     public static void settingsChanged(ServerPlayer player, SceneSettings settings, String recoveryKey) {
         SandboxLevel level = levelOf(player);
@@ -541,7 +537,7 @@ public final class SceneEditing {
         if (editing == null) {
             return;
         }
-        // this tick's changes counted before asking whether anything is unsaved, what is being pasted among them
+        // this tick's changes and any paste going in counted before asking whether anything is unsaved
         ScenePlacing.finish(level);
         editing.history.flush(null);
         if (!editing.unsaved()) {
@@ -553,7 +549,7 @@ public final class SceneEditing {
         }
     }
 
-    /** How many times the player's edit level's blocks have changed; 0 when not editing. */
+    /** The player's edit level's history revision, counting every step, undo and redo; 0 when not editing. */
     public static int revision(ServerPlayer player) {
         SceneEditSnapshot snapshot = snapshot(player);
         Editing editing = snapshot == null ? null : LEVELS.get(snapshot.level());
@@ -561,8 +557,8 @@ public final class SceneEditing {
     }
 
     /**
-     * The id of the edit level the player is editing, which no other level has: a level made later may be given its
-     * dimension again. What its history steps' ids are counted in. Null when not editing.
+     * The id of the player's edit level, which its history steps' ids count within. Unlike its dimension, which a level
+     * made later may be given again, no other level has it. Null when not editing.
      */
     @Nullable
     public static UUID levelId(ServerPlayer player) {
@@ -571,8 +567,8 @@ public final class SceneEditing {
     }
 
     /**
-     * Puts back what a history step changed. What is being pasted goes all in first, its step made: the editor's History
-     * moved past what it knew of, and the paste is on top of that.
+     * Puts back what a history step changed. A paste still going in is finished first, as a step of its own after the
+     * ones the editor's History showed.
      *
      * @return whether the player has that step
      */
@@ -597,8 +593,8 @@ public final class SceneEditing {
     }
 
     /**
-     * {@link #undo(ServerPlayer, int)} of a step of the edit level {@code level} ({@link #levelId}): false, and nothing
-     * done, for a step of any other — ids count from 1 in each level, and an editor can be left holding another's.
+     * {@link #undo(ServerPlayer, int)}, only for a step of the edit level {@code level} ({@link #levelId}): ids count
+     * from 1 in each level, and an editor can be left holding another's.
      */
     public static boolean undo(ServerPlayer player, UUID level, int step) {
         return level.equals(levelId(player)) && undo(player, step);
@@ -608,7 +604,6 @@ public final class SceneEditing {
         return level.equals(levelId(player)) && redo(player, step);
     }
 
-    /** Each edit level's changes made since the last, sent to its owner as steps. */
     static void flushHistories(MinecraftServer server) {
         for (var entry : LEVELS.entrySet()) {
             if (server.getLevel(entry.getKey()) instanceof SandboxLevel level) {
@@ -630,7 +625,7 @@ public final class SceneEditing {
         }
     }
 
-    /** {@code entity} gone from an edit level for good — taken out, or killed — rather than unloaded with its chunk. */
+    /** {@code entity} gone from an edit level for good (taken out, or killed), not unloaded with its chunk. */
     static void objectRemoved(ServerLevel level, Entity entity) {
         Editing editing = LEVELS.get(level.dimension());
         if (editing != null) {
@@ -638,7 +633,7 @@ public final class SceneEditing {
         }
     }
 
-    /** The entity of network id {@code entity}, about to be changed by the editor's tools — if this is an edit level. */
+    /** The editor's tools are about to change the entity of network id {@code entity}, if this is an edit level. */
     public static void entityChanging(ServerLevel level, int entity) {
         Editing editing = LEVELS.get(level.dimension());
         Entity changing = editing == null ? null : level.getEntity(entity);
@@ -648,8 +643,8 @@ public final class SceneEditing {
     }
 
     /**
-     * {@code entity} come into an edit level with its chunk: one the scene does not have was there all along — in a copy
-     * of a world, the world's own — and is one of its objects from now on.
+     * {@code entity} loaded into an edit level with its chunk: one the scene does not have was there all along (in a
+     * copy of a world, the world's own) and is one of its objects from now on.
      */
     static void objectLoaded(ServerLevel level, Entity entity) {
         Editing editing = LEVELS.get(level.dimension());
@@ -658,7 +653,7 @@ public final class SceneEditing {
         }
     }
 
-    /** This tick's step of {@code level}'s History called {@code key} of {@code arg}, whatever it changes. */
+    /** Names this tick's step of {@code level}'s History {@code key} of {@code arg}, whatever it changes. */
     public static void label(ServerLevel level, String key, String arg) {
         Editing editing = LEVELS.get(level.dimension());
         if (editing != null) {
@@ -671,11 +666,10 @@ public final class SceneEditing {
     }
 
     /**
-     * {@code clip} put into the player's edit level, turned and mirrored, the box it fills starting at {@code anchor}:
-     * over the next ticks, a large one, and one step of the History once it is in — a paste of it, or an import of the
-     * scene it is — its entities new objects. Its air too unless {@code air} is false, the blocks there kept where it has
-     * air; its entities when {@code entities}. The blocks it builds over that have a block entity are kept whole and
-     * emptied first: no undo to an emptied chest, no spilled items.
+     * {@code clip} put into the player's edit level, turned and mirrored, filling a box from {@code anchor}: over the
+     * next ticks if large, and one History step once in (a paste, or an import of the scene it is), its entities new
+     * objects. With {@code air} false the blocks where it has air are kept; its entities only with {@code entities}.
+     * Block entities it builds over are kept whole and emptied first: no undo to an emptied chest, no spilled items.
      *
      * @return done with null once it is in, else with why not
      */
@@ -696,12 +690,12 @@ public final class SceneEditing {
             return CompletableFuture.completedFuture(Component.translatable(
                     "es.scene.import.too_big", Long.toString(clip.volume()), Long.toString(SceneClip.MAX_VOLUME)));
         }
-        // held to what a placement into a world is: the anchor is what was typed, the clip what a file said
+        // checked as a placement into a world is: the anchor was typed, the clip read from a file
         ScenePlacing.Refused refused = ScenePlacing.refusal(level, clip, anchor, rotation, mirror);
         if (refused != null) {
             return CompletableFuture.completedFuture(refused.reason());
         }
-        // one already going in is its own step, as what was done before it is
+        // a paste already going in, and what was done before it, are steps of their own
         ScenePlacing.finish(level);
         editing.history.flush(player);
         editing.history.label(clip.isScene() ? "es.scene.history.import_scene" : "es.scene.history.paste", clip.name());
@@ -713,7 +707,7 @@ public final class SceneEditing {
                         return null;
                     }
                     if (failed instanceof CancellationException) {
-                        // its level went: left, or closed, before it was all in
+                        // its level was left or closed before it was all in
                         return Component.translatable("es.scene.paste.away");
                     }
                     EntityStudio.LOGGER.error("[es] pasting {} into the scene failed", clip.name(), failed);
@@ -737,7 +731,7 @@ public final class SceneEditing {
                 Spot::pitch,
                 (x, y, z, yaw, pitch) -> new Spot(new Vec3(x, y, z), yaw, pitch));
 
-        /** Each of its numbers one: what a client names is checked for it before anyone is put there. */
+        /** Every number finite: a spot a client sends is checked before anyone is put there. */
         public boolean finite() {
             return Double.isFinite(pos.x)
                     && Double.isFinite(pos.y)
@@ -788,7 +782,7 @@ public final class SceneEditing {
         return editing == null ? Optional.empty() : editing.settings.player();
     }
 
-    /** What is going into the player's edit level in, and its step made: it is about to be copied. */
+    /** Finishes a paste going into the player's edit level and flushes its history, before the level is copied. */
     public static void settle(ServerPlayer player) {
         SandboxLevel level = editLevel(player);
         Editing editing = level == null ? null : LEVELS.get(level.dimension());
@@ -799,9 +793,9 @@ public final class SceneEditing {
     }
 
     /**
-     * {@code copy}, a simulation of the player's scene, given the placement a world it is put into would have: its
-     * objects there as they are (their stand-ins and the ones for later left out of it as it loads them), its anchors,
-     * the ones for later to bring in — what plays the scene finds them as it would in a world.
+     * Gives {@code copy}, a simulation of the player's scene, the placement record a world it is placed into would have
+     * (its objects, anchors and objects for later), so what plays the scene finds them as it would in a world. The
+     * stand-ins and objects for later stay out of the copy as it loads them ({@link SceneEditEvents#onEntityJoin}).
      */
     public static void played(ServerPlayer player, SandboxLevel copy) {
         SceneEditSnapshot snapshot = snapshot(player);
@@ -826,8 +820,8 @@ public final class SceneEditing {
             ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "unsaved");
 
     /**
-     * The player's scene as its edit level has it now — everything inside its bounds, its objects among them — written
-     * out as {@code file}, a {@code .nbt} or a {@code .schem} by its name.
+     * The player's scene as its edit level has it now, objects included, written to {@code file} as a {@code .nbt} or
+     * a {@code .schem} by its extension.
      *
      * @return null when it was written, else why not
      */
@@ -929,7 +923,7 @@ public final class SceneEditing {
     }
 
     private static void closeLevel(SandboxLevel level) {
-        // given up where it is: the level goes, unsaved changes kept already if they are to be
+        // a paste going in is dropped where it is; unsaved changes, if they are to be kept, already were
         ScenePlacing.cancel(level);
         Editing editing = LEVELS.remove(level.dimension());
         if (editing != null) {

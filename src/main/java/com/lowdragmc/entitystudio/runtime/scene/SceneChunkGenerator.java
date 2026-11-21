@@ -39,13 +39,13 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A scene's background with the scene on it (doc 65 §10.3): the background generator makes each chunk as it would, and
- * the scene's blocks and biomes are written over its bounds as the chunk is made. Lighting and heightmaps come after, in
- * the game's own steps, so a scene of any size opens at the speed its chunks generate.
+ * A scene's background with the scene on it (doc 65 §10.3): the background generator makes each chunk as it would,
+ * and the scene's blocks, biomes and objects are written over it as the chunk is made. Lighting and heightmaps come
+ * after, in the game's own steps, so a scene of any size opens at the speed its chunks generate.
  */
 public final class SceneChunkGenerator extends ChunkGenerator {
 
-    /** The scene is not part of what is saved: a level made from this is the edit level, thrown away after. */
+    /** The scene is not saved with it: a level made from this is an edit level, thrown away after. */
     public static final MapCodec<SceneChunkGenerator> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
                     ChunkGenerator.CODEC.fieldOf("background").forGetter(generator -> generator.background))
             .apply(
@@ -98,8 +98,8 @@ public final class SceneChunkGenerator extends ChunkGenerator {
             return made;
         }
         return made.thenApply(done -> {
-            // what the background made read back from the section itself while it is refilled: its new cells replace
-            // the old only once all are made. Not through the chunk, which refuses until its status says it has biomes
+            // the background's biomes read back from the section itself while it is refilled (its new cells replace the
+            // old only once all are made), not through the chunk, which refuses until its status says it has biomes
             done.fillBiomesFromNoise(
                     (x, y, z, sampler) -> {
                         Holder<Biome> scene = terrain.biomeAt(x, y, z);

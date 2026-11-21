@@ -88,10 +88,10 @@ import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * The EntityStudio editor shell — Unity-like layout around the open document, which brings its own views (a prefab's
- * Hierarchy and Scene: {@link PrefabSession}); the shell keeps what every document shares: the Inspector, resources,
- * history, the Game view and the simulation. LDLib2's {@link Editor} provides docking, menus, inspector/resource/history
- * views.
+ * The EntityStudio editor shell, a Unity-like layout around the open document. The document brings its own views (a
+ * prefab's Hierarchy and Scene: {@link PrefabSession}); the shell keeps what every document shares: the Inspector,
+ * resources, history, the Game view and the simulation. LDLib2's {@link Editor} provides docking, menus and the
+ * inspector, resource and history views.
  */
 @ParametersAreNonnullByDefault
 @MethodsReturnNonnullByDefault
@@ -101,8 +101,9 @@ public class ESEditor extends Editor {
 
     /**
      * The gizmo tool and space while no prefab is open: the Game view's. Its space goes to a prefab's Scene when one
-     * opens and comes back when it closes, as it stayed with the one Scene the editor used to have; the tool is none
-     * after either, nothing being selected. Before the Game view, which reads it as it is built.
+     * opens and comes back when it closes, so it carries from document to document as it did when the editor had one
+     * Scene; the tool is none after either, nothing being selected. Declared before the Game view, which reads it as it
+     * is built.
      */
     private final TransformGizmo ownTools = new TransformGizmo();
 
@@ -140,7 +141,7 @@ public class ESEditor extends Editor {
         /**
          * A body's row: Delete, as its key does — not a player's. A mount's row: taken off, any — on a player only on
          * themselves (doc 63 §11.24). In a scene's edit level, a prefab's object row: a child added, or taken out; a
-         * component's: taken off — the scene's own, as the Inspector's are (doc 65 §10.19).
+         * component's: taken off. Each is the scene's own change, as the Inspector's are (doc 65 §10.19).
          */
         @Override
         public boolean openMenu(DebugHierarchyNode row, UIEvent event) {
@@ -229,14 +230,15 @@ public class ESEditor extends Editor {
 
     private static final int BODY_AGAIN_TICKS = 10;
     /**
-     * Ticks the body shown may take to come again once the level changed under it while a scene is edited: a simulation
-     * of the scene begun or ended, whose copy, or edit level, has the same bodies by UUID — kept selected, as a simulation
-     * keeps the editor's selection (doc 65 §10.20). The new level's chunks bring them in their time.
+     * Ticks the body shown may take to come again once the level changed under it while a scene is edited (a
+     * simulation of the scene begun or ended; the copy or the edit level has the same bodies by UUID). It stays
+     * selected, as a simulation keeps the editor's selection (doc 65 §10.20); the new level's chunks bring the bodies
+     * in their own time.
      */
     private static final int TRIP_AGAIN_TICKS = 200;
     /**
-     * The level the body shown was last followed in, weakly: an editor put away across a logout is ticked no more, and
-     * held would keep the world left's whole client level.
+     * The level the body shown was last followed in, held weakly: an editor put away across a logout is ticked no
+     * more, and a strong reference would keep the left world's whole client level.
      */
     private java.lang.ref.WeakReference<Level> followedLevel = new java.lang.ref.WeakReference<>(null);
     /** Ticks left of {@link #TRIP_AGAIN_TICKS} since the level changed. */
@@ -349,7 +351,7 @@ public class ESEditor extends Editor {
 
     private boolean gone;
 
-    /** Its window taken down for good — not put away, nor moved to a window of its own — and it with it. */
+    /** Its window taken down for good, and it with it; not when put away or moved to a window of its own. */
     public boolean isGone() {
         return gone;
     }
@@ -358,9 +360,9 @@ public class ESEditor extends Editor {
     private static boolean hooked;
 
     /**
-     * The Game view and the Runtime pane brought forward in their panes — a scene's settings instead of the Runtime
-     * pane, its edit level being what the Game view shows; or, the simulation over, the open document's Hierarchy and the
-     * Inspector back, the Game view left in front as Unreal leaves its viewport (doc 63 §11, doc 65 §10.24).
+     * The Game view and the Runtime pane brought forward in their panes (for a scene, its settings instead of the
+     * Runtime pane: its edit level is what the Game view shows). Or, the simulation over, the open document's Hierarchy
+     * and the Inspector back, the Game view left in front as Unreal leaves its viewport (doc 63 §11, doc 65 §10.24).
      */
     public void showGameView(boolean game) {
         if (game) {
@@ -398,11 +400,10 @@ public class ESEditor extends Editor {
         ESObject object = row == null ? null : runningObject(row);
         DebugHierarchyNode objectRow = object == null ? null : DebugHierarchyNode.of(object, row.listing());
         if (objectRow == null) {
-            // a rebuilt tree takes its rows and the selection away for a tick: keep showing it; and a body taken out,
-            // whose row went, may be made again under its UUID — a scene's undo — which followBody waits a moment for,
-            // or has been already, its new row still being unfolded to: the selection lost is then the old row's. So
-            // too a body whose level this client left — a scene's simulation begun or ended, the same bodies in the
-            // next
+            // a rebuilt tree takes its rows and the selection away for a tick: keep showing it. Likewise a body taken
+            // out that may be made again under its UUID (a scene's undo; followBody waits a moment for it), or made
+            // again already with its new row still being unfolded to: the selection lost is the old row's. And a body
+            // whose level this client left (a scene's simulation begun or ended), the same bodies being in the next
             Level now = Minecraft.getInstance().level;
             DebugHierarchyNode was = runningRow(shown);
             boolean bodyGone = shown instanceof RuntimeEntityInspector body
@@ -536,8 +537,8 @@ public class ESEditor extends Editor {
     }
 
     /**
-     * Whether the Runtime pane is still unfolding to the row {@code part} was quietly selected at again — a body made
-     * again under another id, its new row not drawn yet — so the old row's selection, lost on the way, is no reason to
+     * Whether the Runtime pane is still unfolding to the row {@code part} was quietly selected at again (a body made
+     * again under another id, its new row not drawn yet), so the old row's selection, lost on the way, is no reason to
      * empty the Inspector.
      */
     private boolean revealsRowOf(RuntimeObjectInspector part) {
@@ -592,8 +593,8 @@ public class ESEditor extends Editor {
         }
         ESObject now = running.row().resolveObject();
         if (now == null && running.bodyGone()) {
-            // a scene's undo and redo make a body again from its save: the same UUID, another id — the object looked
-            // for on it, given a moment for its tree
+            // a scene's undo and redo make a body again from its save: the same UUID, another id. The object is
+            // looked for on it, its tree given a moment
             Entity again = bodyAgain(running.body());
             PrefabInstance tree = again == null
                     ? null
@@ -623,8 +624,8 @@ public class ESEditor extends Editor {
         // quietly: the Inspector shows it already, and must not come in front of a live tab for it. Not its owner
         // for a component taken off: a Delete pressed again would take that, or the body, next
         boolean revealedGone = running.revealed() != null && revealed == null;
-        // the row selected still the old body's, made again under another id: its row goes in a moment, the
-        // selection with it — which would clear what is shown now, the new body's
+        // the row selected may still be the old body's, made again under another id: that row goes in a moment, and
+        // the selection with it, which would clear what is shown now (the new body's)
         DebugHierarchyNode selected = runtime.selectedRow();
         Entity selectedBody = selected == null ? null : selected.resolveEntity();
         boolean stale = selected != null && (selectedBody == null || selectedBody.isRemoved());
@@ -689,7 +690,7 @@ public class ESEditor extends Editor {
         if (shown.row().awaitsItsTree()) {
             return;
         }
-        // a scene's undo and redo make an object again from its save: the same UUID, a body of another id — shown
+        // a scene's undo and redo make an object again from its save: the same UUID, a body of another id. Shown
         // straight away, its row quietly selected once the Runtime pane has drawn it
         Entity again = bodyAgain(shown.entity().getUUID());
         if (again != null) {
@@ -754,8 +755,8 @@ public class ESEditor extends Editor {
         if (!inspectorOnRunning) {
             return;
         }
-        // a scene's objects are what Runtime lists in its edit level too: what it shows is followed back into it by its
-        // UUID, as a simulation keeps the editor's selection (doc 65 §10.20). Logging out, ClientSceneEditing lets go
+        // a scene's objects are what Runtime lists in its edit level too: what it shows is followed back into it by
+        // UUID, as a simulation keeps the editor's selection (doc 65 §10.20). On logout, ClientSceneEditing lets go
         // again once it has forgotten the editing
         if (sceneSession() != null && SceneEditState.editing()) {
             return;
@@ -780,7 +781,8 @@ public class ESEditor extends Editor {
 
     /**
      * The open document when it is a prefab; null when nothing is open or the document is of another type (doc 65).
-     * Everything that only makes sense for a prefab asks this, not the file's name or whether a tree happens to be there.
+     * Everything that only makes sense for a prefab asks this, not the file's name or whether a tree happens to be
+     * there.
      */
     @Nullable
     public ESPrefabProject prefabProject() {
@@ -863,7 +865,6 @@ public class ESEditor extends Editor {
         // its own window tree, and without this nothing filtered what may leave, so its preview or outliner could be
         // dropped into the shell — out of the document for good, leaving an undismissable drop highlight behind.
         this.rootWindow.setViewFilter(view -> !DocumentPanes.isConfined(view));
-        // the open document's own views (a prefab's Hierarchy and Scene) come and go with it: PrefabSession
         var copy = new Selector<RuntimeCopy>()
                 .setCandidates(List.of(RuntimeCopy.values()))
                 .setValue(runtimeCopy, false)
@@ -922,11 +923,9 @@ public class ESEditor extends Editor {
         searchRow.addEventListener(UIEvents.TICK, e -> add.setActive(ClientSimulation.editsWorld()));
         runtime.hierarchyContent().layout(l -> l.heightAuto().flex(1).minHeight(0));
         runtimeView.addChildren(copy, searchRow, runtime.hierarchyContent());
-        // a hidden pane does not tick, nor its Hierarchy; the tabs beside the Inspector want their updates either way
         // a paste going into the scene is not on the History until it is all in: Undo and Redo wait for it, or they
-        // would
-        // take back the step under it with it on top (doc 65 §10.20). Added after the History's own listener on this
-        // editor, so heard before it — LDLib2 runs an element's later listeners first — and it then hears nothing
+        // would take back the step under it with it on top (doc 65 §10.20). Added after the History's own listener on
+        // this editor, so heard before it (LDLib2 runs an element's later listeners first), which then hears nothing
         addEventListener(UIEvents.EXECUTE_COMMAND, e -> {
             SceneSession scene = sceneSession();
             if (scene != null
@@ -935,6 +934,7 @@ public class ESEditor extends Editor {
                 e.stopImmediatePropagation();
             }
         });
+        // a hidden pane does not tick, nor its Hierarchy; the tabs beside the Inspector want their updates either way
         addEventListener(UIEvents.TICK, e -> {
             if (runtime.hasTabs() || runtimeView.isDisplayed()) {
                 runtime.update();
@@ -946,8 +946,8 @@ public class ESEditor extends Editor {
     }
 
     /**
-     * The Game view and the Runtime panes are a document's to play or edit in: docked before it loads, so a layout saved
-     * for its type finds them by name; taken down with it, an editor with nothing open showing none of them.
+     * The Game view and the Runtime panes are a document's to play or edit in: docked before it loads, so a layout
+     * saved for its type finds them by name; taken down with it, so an editor with nothing open shows none of them.
      */
     @Override
     protected void loadNewProject(IProject project, @Nullable File projectFile) {
@@ -1071,9 +1071,8 @@ public class ESEditor extends Editor {
         super.initMenus();
         fileMenu.addProjectProvider(ESPrefabProject.TYPE);
         fileMenu.addProjectProvider(ESSceneProject.TYPE);
-        // a scene starts empty or as a copy of the world the player stands in (doc 65 §10.10): its entry a
-        // branch, in its place beside the prefab's — the separator before what creators add goes, nothing else
-        // being added
+        // a scene starts empty or as a copy of the world the player stands in (doc 65 §10.10): its entry is a branch
+        // in its place beside the prefab's. The separator before what creators add goes, nothing else being added
         fileMenu.registerNewMenuCreator((tab, menu) -> {
             menu.remove(ESSceneProject.TYPE.name);
             menu.remove(TreeBuilder.Menu.CROSS_LINE);
@@ -1249,8 +1248,8 @@ public class ESEditor extends Editor {
                                     && MountAuthoring.authors(part)
                                     && (row.kind() == DebugHierarchyNode.Kind.OBJECT
                                             || row.kind() == DebugHierarchyNode.Kind.COMPONENT)) {
-                                // a part of a prefab in the scene: that part alone, never the body it is on — not
-                                // from its top's row either
+                                // a part of a prefab in the scene: that part alone, never the body it is on, not
+                                // even from its top's row
                                 return deleteSelectedPart(row, part);
                             }
                             Entity selected = runtime.selectedEntity();
@@ -1307,8 +1306,8 @@ public class ESEditor extends Editor {
     }
 
     /**
-     * In a scene's edit level, the prefab's object or component selected in the Runtime pane taken out of it, as Delete
-     * takes one out in the Hierarchy (doc 65 §10.19) — not its top, which is the mount's.
+     * In a scene's edit level, takes the prefab's object or component selected in the Runtime pane out of it, as Delete
+     * does in the Hierarchy (doc 65 §10.19); never its top, which is the mount's.
      *
      * @return whether one was
      */
@@ -1554,7 +1553,7 @@ public class ESEditor extends Editor {
                                         .show(getModularUI());
                                 return;
                             }
-                            // a failed save says so, and what waits on it — a close — does not go on
+                            // a failed save says so, and what waits on it (a close) does not go on
                             if (!writeProject(target)) {
                                 return;
                             }

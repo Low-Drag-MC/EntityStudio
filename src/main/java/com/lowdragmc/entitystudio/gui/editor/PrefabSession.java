@@ -41,9 +41,8 @@ public final class PrefabSession {
     public final NestedPrefabEditing prefabs;
 
     /**
-     * The document as a live tree: the same {@link PrefabInstance} an entity's tree is, with the editor's library and
-     * transport instead of a host. One per session — a tree has exactly one owner, so a view that adopted the root it
-     * was handed would take it from whichever adopted it first.
+     * The document as a live tree, with the editor's library and transport instead of a host. One per session: a tree
+     * has one owner, so a view that adopted the root itself would take it from whichever adopted it first.
      */
     private final PrefabInstance tree;
 
@@ -60,7 +59,6 @@ public final class PrefabSession {
         }
     };
 
-    /** What the Hierarchy, the Inspector and the transform gizmo are all on. */
     @Nullable
     private ESObject selected;
 
@@ -81,19 +79,18 @@ public final class PrefabSession {
         this.project = project;
         this.hierarchyView = new HierarchyView(this);
         this.prefabs = new NestedPrefabEditing(this);
-        // beingEdited: the document is edited, not simulated. No animation runs and, above all, no pose source takes
-        // the bone objects over: a bound joint reads its matrix out of the live pose and ignores its own TRS, so with a
-        // blueprint on the rig every Hierarchy transform was read-only and the gizmo did nothing. A Play Scene button
-        // and a global gate to turn the running half off were removed: showing the asset and letting it be edited is
-        // not a mode. A viewport that plays animation is a preview, with its own tree (PreviewRig) and transport.
+        // beingEdited: no animation runs and no pose source takes the bone objects over. A bound joint reads its matrix
+        // out of the live pose and ignores its own TRS, so with a blueprint on the rig the Hierarchy transforms and the
+        // gizmo would do nothing. Playing is not a mode of this tree: a Play Scene button and a global gate to turn the
+        // running half off were tried and removed. A viewport that plays animation is a preview with its own tree
+        // (PreviewRig) and transport.
         this.tree = PrefabInstance.forEditor(() -> false)
                 .beingEdited(true)
                 .adopt(ESPrefabProject.idOf(editor.getCurrentProjectFile()), project.getPrefabRoot());
     }
 
     void open() {
-        // Play alone on the Scene's bar, in its middle as Unreal's and Unity's toolbars have it; what it starts is
-        // set on the Game view's
+        // Play alone, in the middle of the Scene's bar as in Unreal and Unity; what it starts is set on the Game view's
         var play = PlayButton.create(editor, "es_simulation_play");
         play.layout(l -> {
             l.positionType(TaffyPosition.ABSOLUTE);
@@ -110,9 +107,8 @@ public final class PrefabSession {
                 editor.inspectorView.inspector.getInspectedConfigurable() instanceof ESObjectInspector shown
                         ? shown.focusOf(component)
                         : null);
-        // the gizmo space the author had, in the Game view or an earlier document, carried into this Scene; its tool
-        // is none until something is selected (showing the tree clears the gizmo's target), as when the editor had
-        // one Scene for every document
+        // the gizmo space from the Game view or an earlier document carries over; the tool stays none until something
+        // is selected (showing the tree clears the gizmo's target)
         editor.handToolsTo(sceneView.sceneEditor.getTransformGizmo());
         editor.leftWindow.getLeftTop().addViewAt(hierarchyView, 0);
         editor.centerWindow.getLeftTop().addViewAt(sceneView, 0);
@@ -142,14 +138,13 @@ public final class PrefabSession {
         editor.resourceView.getAssetBrowser().removeDropHandler(createPrefab);
         sceneView.showPrefab(null);
         hierarchyView.showPrefab(null);
-        // after the target is cleared, which sets the tool to none: the space goes back to the editor, as it stayed
-        // with the one Scene there used to be
+        // after the target is cleared, which sets the tool to none; the space goes back to the editor
         editor.takeToolsBack(sceneView.sceneEditor.getTransformGizmo());
         // the Scene's renderer lets its buffers go as it leaves the tree (Scene#onRemoved)
         hierarchyView.removeSelf();
         sceneView.removeSelf();
-        // its components are told, and the eye toggles and folds for its objects forgotten. Its objects only: another
-        // editor may be open, and those two sets are process-wide
+        // eye toggles and folds forgotten for this tree's objects only: those two sets are process-wide and another
+        // editor may be open
         tree.destroy();
         EditorVisibility.forget(root);
         ESObjectInspector.forgetFolds(root);
@@ -177,10 +172,8 @@ public final class PrefabSession {
     }
 
     /**
-     * What the Hierarchy, the Inspector and the transform gizmo are all on, or null.
-     *
-     * <p>One field, read in several places, rather than each of them keeping its own idea of the
-     * selection — which is how two of them come to disagree.
+     * What the Hierarchy, the Inspector and the transform gizmo are all on, or null. One field rather than each keeping
+     * its own, which is how two of them come to disagree.
      */
     @Nullable
     public ESObject selected() {
@@ -251,17 +244,15 @@ public final class PrefabSession {
         }
     }
 
-    /** The Hierarchy and the Scene in front of their panes. */
     void bringForward() {
         ESEditor.bringForward(hierarchyView);
         ESEditor.bringForward(sceneView);
     }
 
     /**
-     * Per tick while the editor is on screen. The pane follows the shape of what it shows: a component whose set of
-     * rows has changed under it — a script saved over with a new exposed variable — is rebuilt without anybody
-     * re-selecting. Polled rather than pushed from the component, because the component that changed may have had no
-     * rows at all to notice from. And once a second, nested prefabs saved elsewhere and this document's own file.
+     * Per tick while the editor is on screen. Rebuilds the Inspector when the selected object's rows changed under it
+     * (a script saved with a new exposed variable); polled, because the component that changed may have had no rows to
+     * notice from. Once a second, checks nested prefabs saved elsewhere and this document's own file.
      */
     void tick() {
         if (selected != null
@@ -273,7 +264,7 @@ public final class PrefabSession {
         if (++sinceSourcesChecked >= 20) {
             sinceSourcesChecked = 0;
             checkDocumentOnDisk();
-            // read again just now, unasked: this session is closed and its tree destroyed
+            // reloaded just now without asking: this session is closed and its tree destroyed
             if (closed) {
                 return;
             }

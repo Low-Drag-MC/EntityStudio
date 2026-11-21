@@ -25,19 +25,17 @@ import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Everything one prefab in a scene changes of it, each with Revert, and Revert All (doc 65 §10.19) — the prefab
- * editor's Overrides list ({@code PrefabOverridesPanel}) for a mount, without Apply: what is set here is the scene's.
- * Rows say what each change is as the tree has it now; one whose part the prefab no longer has says so.
+ * What a scene changes of one prefab in it, each with Revert, and Revert All (doc 65 §10.19): the prefab editor's
+ * {@code PrefabOverridesPanel} for a mount, without Apply. A change whose part the prefab no longer has says so.
  */
 final class SceneOverridesPanel {
 
     private static final float MIN_WIDTH = 200;
-    /** Taller than this, the list scrolls. */
     private static final float MAX_LIST_HEIGHT = 240;
 
     private SceneOverridesPanel() {}
 
-    /** The list for the mount whose tree {@code anyObject} is in, over {@code ui}. */
+    /** The list for the mount whose tree {@code anyObject} is in. */
     static void show(ModularUI ui, ESObject anyObject) {
         PrefabInstance tree = anyObject.tree();
         Entity body = tree == null ? null : tree.host();
@@ -61,7 +59,7 @@ final class SceneOverridesPanel {
             layout.maxWidthPercent(90);
         });
         dialog.contentContainer.layout(layout -> layout.alignItems(AlignItems.FLEX_START));
-        // the tree as it is when acted on: one made again since the list was opened is found by the mount
+        // the tree looked up again when acted on: it may have been rebuilt since the list was opened
         Consumer<Consumer<ESObject>> act = action -> {
             dialog.close();
             ESObject now = rootOf(body, mountId);
@@ -179,7 +177,6 @@ final class SceneOverridesPanel {
         dialog.show(ui);
     }
 
-    /** One change: what it is, and Revert. */
     private static UIElement row(Component what, String id, Runnable revert) {
         var row = new UIElement().layout(layout -> {
             layout.flexDirection(FlexDirection.ROW);
@@ -202,14 +199,14 @@ final class SceneOverridesPanel {
         return row.addChildren(label, gap, revertButton);
     }
 
-    /** The mount's tree on {@code body} as it is now; null once it has none. */
+    /** The mount's tree on {@code body} now; null once it has none. */
     @Nullable
     private static ESObject rootOf(Entity body, String mountId) {
         PrefabInstance tree = body.isRemoved() ? null : ESEntityRuntime.instance(body, mountId);
         return tree == null ? null : tree.root();
     }
 
-    /** What the tree, else the prefab, calls the object; said to be gone when neither has it. */
+    /** The object's name in the tree, else in the prefab; "gone" when neither has it. */
     private static Component objectName(MountAuthoring.Mounted mounted, UUID id) {
         ESObject object = mounted.root().findByUuid(id);
         if (object == null) {

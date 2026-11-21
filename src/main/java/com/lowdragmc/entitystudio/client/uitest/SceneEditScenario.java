@@ -53,10 +53,8 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A scene is edited in an edit level of its own</b> (doc 65 §10.3): a new scene takes the player into it, frozen, the
- * editor back on screen; a block placed there is a History step that undoes and redoes; the bounds are on the History
- * too; another background makes the level again with the scene carried over; saving writes the terrain inside the
- * bounds, and the scene opened again from its file has it.
+ * A scene edited in a frozen edit level of its own (doc 65 §10.3): blocks and bounds on the History, the bounds'
+ * handles, another background, saving and opening again, blocks kept from a world left, and scenes in several editors.
  */
 @LDLRegisterClient(
         name = "es_scene_edit",
@@ -609,7 +607,7 @@ public class SceneEditScenario implements UIScenario {
                                 && ESEditor.current() == firstEditor(ctx)));
 
         s.group("closed on its way in: straight back out", g -> g.step("open a new scene and close it at once", ctx -> {
-                    // put away for the trip as soon as it opens: no longer the editor on screen
+                    // held in a local: put away for the trip as soon as it opens, it is no longer the one on screen
                     ESEditor editor = EsUiTest.editor(ctx);
                     editor.loadProject(new ESSceneProject(), null);
                     editor.closeCurrentProject(false, null);
@@ -638,10 +636,8 @@ public class SceneEditScenario implements UIScenario {
     private static final String LEFT_LEVEL = "es.scene_edit.left_level";
 
     /**
-     * Settings a scene takes on its way in — the bounds round the player of one started from the world, kept ones
-     * restored — are what its History starts from: undone to its start, they stay. A step is undone in the level it was
-     * made in only: a History left holding steps of a level gone, or a step of the level being left reaching the scene
-     * opened in its place, does nothing to the next scene's level.
+     * A History starts from the settings a scene takes on its way in (bounds round the player, kept ones restored), and
+     * a step undoes only in the level it was made in.
      */
     private static void historyStartAndOtherLevels(ScenarioBuilder s) {
         s.group("started from the world: undone to its start, the bounds stay round where they stood", g -> g.step(
@@ -925,7 +921,7 @@ public class SceneEditScenario implements UIScenario {
                 was.maxZ() + (axis == 2 ? blocks : 0));
     }
 
-    /** X or Z, whichever's far dot moves further across the picture for six blocks: the camera looks along the other. */
+    /** X or Z, whichever's far dot moves further on screen for six blocks: the camera looks along the other. */
     private static int across(TestContext ctx) {
         GameView view = EsUiTest.editor(ctx).gameView;
         int pick = 0;
@@ -943,8 +939,8 @@ public class SceneEditScenario implements UIScenario {
     }
 
     /**
-     * A drag in the Game view from {@code x0, y0} to {@code x1, y1} as {@code line} gives them, let go of there:
-     * {@code midway} asked before letting go, and with {@code cancel} the right button pressed first, as undoing a drag is.
+     * A drag in the Game view along the {@code x0, y0, x1, y1} that {@code line} gives: {@code midway} checked before
+     * letting go, and with {@code cancel} the right button pressed first, which undoes a drag.
      */
     private static void gizmoDrag(
             ScenarioBuilder s,

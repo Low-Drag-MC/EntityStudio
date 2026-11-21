@@ -33,24 +33,24 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A scene's objects (doc 65 §5.3, §10.8): its entities — prefab bodies, vanilla and other mods' entities with what they
- * wear — each as its save, by its UUID, which is the object's id. In edit space, as the terrain is.
+ * A scene's objects (doc 65 §5.3, §10.8): its entities (prefab bodies, vanilla and other mods' entities), each as its
+ * save, keyed by its UUID, which is the object's id. In edit space, as the terrain is.
  *
- * <p>An edit level's are kept here as they change, not read off the level: an entity whose chunk is far from the player
- * is not loaded, and a save must still have it. A loaded one is read again when it matters — what a name tag or a
- * command changed on it goes by no event.
+ * <p>An edit level's are kept here as they change, not read off the level: an entity far from the player is not loaded,
+ * and a save must still have it. Loaded ones are read again when it matters ({@link #refresh}), since what a name tag
+ * or a command changes fires no event.
  */
 public final class SceneObjects {
 
     /**
-     * An object only the editor has (doc 65 §5.3): a stand-in to work by. Neither a simulation of the scene nor a world it
-     * is put into has it. One of the entity's own tags, so seen in its data and changed by {@code /tag} too.
+     * Entity tag for a stand-in only the editor has: neither a simulation of the scene nor a world it is put into gets
+     * it. A plain entity tag, so {@code /tag} changes it too.
      */
     public static final String EDITOR_ONLY = "es.editor_only";
 
     /**
-     * An object a world the scene is put into does not get at once: kept with the placement for what plays the scene to
-     * bring in ({@link ScenePlacement#spawn}) — a boss after its cutscene. Not in a simulation of the scene either.
+     * Entity tag for an object a world does not get at once: kept with the placement for the game to bring in later
+     * ({@link ScenePlacement#spawn}), a boss after its cutscene. Not in a simulation of the scene either.
      */
     public static final String SPAWN_LATER = "es.spawn_later";
 
@@ -94,7 +94,7 @@ public final class SceneObjects {
         byId.put(id, save);
     }
 
-    /** Each object's save, by its id. Not copies: read them only. */
+    /** Not copies: read them only. */
     public void forEach(BiConsumer<UUID, CompoundTag> each) {
         byId.forEach(each);
     }
@@ -113,9 +113,8 @@ public final class SceneObjects {
     }
 
     /**
-     * What the level's loaded entities are now, over what was noted of them — riding changed too, as a command changes
-     * it unheard: each saved once, on its own or inside what it rides. One riding a player, whom no save carries, is
-     * kept as it was last noted.
+     * Saves the loaded entities again over what was noted, riding included (a command changes it unheard): each saved
+     * once, on its own or inside what it rides. One riding a player, whom no save carries, keeps its last noted save.
      */
     public void refresh(ServerLevel level) {
         // what rode the objects as noted: one let off since is an object of its own
@@ -155,7 +154,7 @@ public final class SceneObjects {
         });
     }
 
-    /** Every rider in {@code save}, riders' riders too, by id: each as it was saved. */
+    /** Every rider in {@code save}, riders' riders too, by id. */
     private static void ridersIn(CompoundTag save, Map<UUID, CompoundTag> into) {
         ListTag riders = save.getList("Passengers", Tag.TAG_COMPOUND);
         for (int i = 0; i < riders.size(); i++) {
@@ -167,7 +166,7 @@ public final class SceneObjects {
         }
     }
 
-    /** Those standing inside {@code bounds}, as a scene file keeps them. */
+    /** Copies of those standing inside {@code bounds}, as a scene file keeps them. */
     public ListTag write(BoundingBox bounds) {
         ListTag out = new ListTag();
         for (CompoundTag save : byId.values()) {
@@ -179,14 +178,14 @@ public final class SceneObjects {
         return out;
     }
 
-    /** By chunk column, for a level being made of them: read from generation's threads, so a copy of its own. */
+    /** By chunk column, for a level generated from them. A copy: generation's threads read it. */
     public Generation forGeneration() {
         return generation(false);
     }
 
     /**
-     * {@link #forGeneration}, for a level the scene is played in: its stand-ins and the objects kept for later left
-     * out, as a world it is put into leaves them (doc 65 §10.20).
+     * {@link #forGeneration} for a level the scene is played in: stand-ins and objects kept for later left out, as a
+     * world it is put into leaves them (doc 65 §10.20).
      */
     public Generation forPlay() {
         return generation(true);
@@ -212,7 +211,7 @@ public final class SceneObjects {
                 : new double[] {0, 0, 0};
     }
 
-    /** The objects a level starts with, put in each chunk as it is made — as its own saved entities, built on load. */
+    /** The objects a level starts with, put into each chunk as it is generated, as saved entities built on load. */
     public record Generation(Long2ObjectMap<List<CompoundTag>> byColumn) {
 
         public static final Generation NONE = new Generation(new Long2ObjectOpenHashMap<>());
@@ -226,8 +225,8 @@ public final class SceneObjects {
     }
 
     /**
-     * What the History calls it, as the Runtime pane does: its own name, a body's prefab, or its type's — the name
-     * itself, or a translation key, which a client shows either way.
+     * What the History calls it, as the Runtime pane does: its own name, a body's prefab, or its type. Either the name
+     * itself or a translation key; a client shows both.
      */
     static String name(Entity entity) {
         Component custom = entity.getCustomName();
@@ -240,12 +239,12 @@ public final class SceneObjects {
                 : entity.getType().getDescriptionId();
     }
 
-    /** Its type's name, as a translation key: for one known only by its save. */
+    /** Its type's translation key, for one known only by its save. */
     static String describe(CompoundTag save) {
         return EntityType.by(save).map(EntityType::getDescriptionId).orElse(save.getString(Entity.ID_TAG));
     }
 
-    /** Whether a save is marked {@code mark} — {@link #EDITOR_ONLY}, {@link #SPAWN_LATER}. */
+    /** @param mark {@link #EDITOR_ONLY} or {@link #SPAWN_LATER} */
     public static boolean isMarked(CompoundTag save, String mark) {
         ListTag tags = save.getList("Tags", Tag.TAG_STRING);
         for (int i = 0; i < tags.size(); i++) {
@@ -260,7 +259,7 @@ public final class SceneObjects {
         return EntityType.getKey(ESEntities.SCENE_ANCHOR.get()).toString().equals(save.getString(Entity.ID_TAG));
     }
 
-    /** An anchor's save, its marks taken off, as a placement's point, where it stands in the scene. */
+    /** An anchor as a placement's point, where it stands in the scene; {@code save} already {@link #unmarked}. */
     static ScenePlacement.Anchor anchorOf(UUID id, CompoundTag save, HolderLookup.Provider registries) {
         double[] at = position(save);
         ListTag turn = save.getList("Rotation", Tag.TAG_FLOAT);
@@ -273,7 +272,7 @@ public final class SceneObjects {
                 turn.getFloat(1));
     }
 
-    /** The own name in a save; blank for none, or one that cannot be read. */
+    /** The custom name in a save; blank for none, or one that cannot be read. */
     static String nameOf(CompoundTag save, HolderLookup.Provider registries) {
         if (!save.contains("CustomName", Tag.TAG_STRING)) {
             return "";
@@ -296,12 +295,15 @@ public final class SceneObjects {
         return List.copyOf(tags);
     }
 
-    /** What a simulation of the scene, and a world it is put into, leave out at first: a stand-in, one brought in later. */
+    /** What a simulation of the scene and a world it is put into leave out at first: stand-ins, ones for later. */
     public static boolean leftOutOfPlay(Entity entity) {
         return entity.getTags().contains(EDITOR_ONLY) || entity.getTags().contains(SPAWN_LATER);
     }
 
-    /** {@code save} without the scene's own marks, its riders' too: what a world gets once the object is in it. */
+    /**
+     * Takes the scene's marks off {@code save} and its riders, in place, and returns it: what a world gets once the
+     * object is in it.
+     */
     public static CompoundTag unmarked(CompoundTag save) {
         ListTag tags = save.getList("Tags", Tag.TAG_STRING);
         tags.removeIf(tag -> EDITOR_ONLY.equals(tag.getAsString()) || SPAWN_LATER.equals(tag.getAsString()));

@@ -11,9 +11,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * A frozen sandbox keeps its own ticks (doc 65 §10.3), but what the server says of its own goes to every player, those
- * in one too: theirs said again to them straight after ({@link Sandboxes#resendFrozenTicks}). Both of vanilla's
- * broadcasts — frozen and the rate, and a step of ticks to run.
+ * A frozen sandbox keeps its own tick state (doc 65 §10.3), but vanilla broadcasts the server's to every player, those
+ * in one too, so theirs is sent again straight after ({@link Sandboxes#resendFrozenTicks}). Both broadcasts: the state
+ * (frozen, rate) and the steps to run.
  */
 @Mixin(ServerTickRateManager.class)
 public abstract class ServerTickRateManagerMixin {

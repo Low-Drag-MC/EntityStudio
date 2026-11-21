@@ -23,14 +23,13 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A body's data as the editor's Inspector shows it and changes it (doc 65 §10.12): its save as {@code /data} reads it,
- * without its UUID — what a scene knows it by, and what {@code /data} never changes either. Changed a part at a time: the
- * parts an edit names go into the save as the body has it now, the rest stays — a simulation's body changes every tick,
- * and a copy read a second ago written back whole would undo that.
+ * A body's data as the editor's Inspector shows and changes it (doc 65 §10.12): its save as {@code /data} reads it,
+ * minus the UUID, which a scene knows it by. Edits go into the save as it is now, a part at a time, never written back
+ * whole: a simulated body changes every tick, and a copy read a second ago would undo that.
  */
 public final class EntityData {
 
-    /** What is at {@code path} — keys of compounds, from the top — replaced by {@code value}, or taken out with none. */
+    /** Replaces what is at {@code path} (compound keys from the root) with {@code value}, or removes it when null. */
     public record Edit(List<String> path, @Nullable Tag value) {
 
         public Edit {
@@ -41,7 +40,6 @@ public final class EntityData {
         }
     }
 
-    /** Where a body's data puts it, and which way it has it face. */
     public record Place(Vec3 at, float yaw, float pitch) {}
 
     private static final String POS = "Pos";
@@ -50,7 +48,7 @@ public final class EntityData {
 
     private EntityData() {}
 
-    /** Where {@code data} puts a body; null for data without a whole Pos and Rotation. */
+    /** Null unless {@code data} has a whole Pos and Rotation. */
     @Nullable
     public static Place place(CompoundTag data) {
         ListTag pos = data.getList(POS, Tag.TAG_DOUBLE);
@@ -64,14 +62,13 @@ public final class EntityData {
                 rotation.getFloat(1));
     }
 
-    /** Whether {@code to} puts a body somewhere else than {@code from} does, or turns it. */
     public static boolean moves(CompoundTag from, CompoundTag to) {
         return !Objects.equals(from.get(POS), to.get(POS)) || !Objects.equals(from.get(ROTATION), to.get(ROTATION));
     }
 
     /**
-     * What turns {@code from} into {@code to}: a part replaced, or taken out, per difference — inside a compound both have,
-     * its own parts; a list or any other value whole.
+     * The edits that turn {@code from} into {@code to}: compounds both have are compared key by key, lists and other
+     * values replaced whole.
      */
     public static List<Edit> diff(CompoundTag from, CompoundTag to) {
         List<Edit> edits = new ArrayList<>();
@@ -103,8 +100,8 @@ public final class EntityData {
     }
 
     /**
-     * {@code edits} made to {@code data}, in place: a part set goes in, the compounds on its way made where they are
-     * missing; a part taken out that is not there any more is nothing to do.
+     * Applies {@code edits} to {@code data} in place. A set makes the compounds missing on its path; removing a part
+     * that is not there is a no-op.
      */
     public static void apply(CompoundTag data, List<Edit> edits) {
         for (Edit edit : edits) {
@@ -133,7 +130,6 @@ public final class EntityData {
         }
     }
 
-    /** The body's data as the Inspector shows it: its save, its UUID left out. */
     public static CompoundTag read(Entity entity) {
         CompoundTag data = new EntityDataAccessor(entity).getData();
         data.remove(Entity.UUID_TAG);
@@ -141,12 +137,12 @@ public final class EntityData {
     }
 
     /**
-     * An object's own name and its tags given as a name tag and the {@code /tag} command give them (doc 65 §10.20) — not
-     * as data read in, which leaves on a body the name and tags it does not mention. In a scene, one step of its History.
+     * Sets an object's name and tags as a name tag and {@code /tag} do (doc 65 §10.20), not through its data:
+     * {@code load} keeps a name or tag the data does not mention. In a scene, one History step.
      *
      * @param name blank for none; null to leave it
      * @param tags all it is to have; null to leave them
-     * @return empty when given, else why not
+     * @return empty when done, else why not
      */
     public static Optional<Component> nameAndTags(
             ServerPlayer player, int entityId, @Nullable String name, @Nullable List<String> tags) {
@@ -170,11 +166,10 @@ public final class EntityData {
     }
 
     /**
-     * {@code edits} made to the body in the sandbox the editor changes, as {@code /data} makes them — its UUID kept, a
-     * player's refused — in a scene's edit level a step of its History. Where it is and which way it faces are moved as
-     * the Game view's gizmo moves it: within reach, and by the mover that drives it (which would put it back otherwise);
-     * and they, and its motion, cannot be taken out — {@code load} reads one gone as the world's origin. Then sent again
-     * to the clients that see it ({@link #sendAgain}).
+     * Applies {@code edits} to a body in the edited sandbox as {@code /data} would, keeping its UUID and refusing
+     * players; in a scene's edit level, one History step. A move goes as the Game view's gizmo moves it: within reach,
+     * and through its mover, which would put it back otherwise. Pos, Rotation and Motion cannot be removed:
+     * {@code load} reads a missing one as the world origin. The body is then resent to clients ({@link #sendAgain}).
      *
      * @return empty when done; why not otherwise, the body left as it was
      */
@@ -213,7 +208,7 @@ public final class EntityData {
             return Optional.empty();
         } catch (CommandSyntaxException | RuntimeException e) {
             EntityStudio.LOGGER.warn("[es] an entity would not take the data the Inspector gave it", e);
-            // part taken, maybe: what it was put back
+            // it may have taken part of it: restore the old data
             try {
                 accessor.setData(before);
             } catch (CommandSyntaxException | RuntimeException again) {
@@ -225,10 +220,9 @@ public final class EntityData {
     }
 
     /**
-     * What {@code entityId}'s mount {@code mountId} changes of its prefab, set to {@code overrides} — a prefab in a
-     * scene given values, components and objects of its own (doc 65 §10.18, §10.19). In the edit level of the scene the
-     * player edits alone, as a step of its History: a running world's trees are played, not authored. Sent to the
-     * clients that see it as any change of a mount is; the one that asked has its tree as they say already.
+     * Sets the overrides of {@code entityId}'s mount {@code mountId} (doc 65 §10.18, §10.19). Only in the edit level of
+     * the scene the player edits, as a History step: a running world's trees are played, not authored. Sent to watching
+     * clients like any mount change; the asking client already has the tree they describe.
      *
      * @param stepKey what the step is called in the History, of {@code stepArg}; null to call it by the body's name
      * @return empty when done; why not otherwise, the body left as it was
@@ -248,7 +242,7 @@ public final class EntityData {
         if (entity == null || entity.isRemoved()) {
             return Optional.of(Component.translatable("es.simulation.data.gone"));
         }
-        // no object of the scene: what a player wears goes with them, not into its file or History
+        // not a scene object: what a player wears goes with them, not into the scene's file or History
         if (entity instanceof Player) {
             return Optional.of(Component.translatable("es.simulation.data.player"));
         }
@@ -256,7 +250,7 @@ public final class EntityData {
         if (mount == null) {
             return Optional.of(Component.translatable("es.scene.overrides.no_mount"));
         }
-        // the revision too, said back to the client that set it ({@link MountOverrides#revision})
+        // a new revision alone is still echoed to the client that set it (MountOverrides#revision)
         if (!mount.overrides().equals(overrides) || mount.overrides().revision() != overrides.revision()) {
             SceneEditing.entityChanging(level, entityId);
             if (stepKey != null && !mount.overrides().equals(overrides)) {
@@ -268,11 +262,9 @@ public final class EntityData {
     }
 
     /**
-     * {@code entity} sent again to the clients that see it, as it is when it comes into their view (doc 65 §10.16): the
-     * client's copy made afresh from what the server sends then, which is all it is ever made of — for any body of any
-     * mod, every part a client is sent. Its ticks send only some of what {@code load} changed (no attachment it read,
-     * nothing sent only as it comes into view), and frozen they send nothing: a client's copy does not tick to where it
-     * was sent either.
+     * Resends {@code entity} to watching clients as if it came into view (doc 65 §10.16), so each client's copy is
+     * rebuilt from everything a client is ever sent, for any mod's entity. Its ticks would send only part of what
+     * {@code load} changed (no attachments, nothing sent only on spawn), and nothing while frozen.
      */
     private static void sendAgain(ServerLevel level, Entity entity) {
         level.getChunkSource().removeEntity(entity);

@@ -15,7 +15,7 @@ import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The {@code .esscene} format (doc 65 §10.4): {@code {version, settings, terrain, objects}}, gzip NBT, the terrain being
+ * The {@code .esscene} format (doc 65 §10.4): {@code {version, settings, terrain, objects}} as gzip NBT, the terrain
  * by far the largest part. One file per scene, as Unity's scene asset is.
  */
 public final class SceneFile {
@@ -52,15 +52,15 @@ public final class SceneFile {
         return tag.getList(OBJECTS_KEY, Tag.TAG_COMPOUND);
     }
 
-    /** Null when missing, unreadable, or written by a newer build — whose keys the next save would drop. */
+    /** Null when missing, unreadable, or written by a newer build, whose keys the next save would drop. */
     @Nullable
     public static CompoundTag read(File file) {
         return read(file, Long.MAX_VALUE);
     }
 
     /**
-     * {@link #read(File)}, unreadable too when its tag would take more than {@code maxBytes} by the game's own count:
-     * stopped there, not inflated whole first.
+     * {@link #read(File)}, null too when its tag would take more than {@code maxBytes} by the game's own count: stopped
+     * there, not inflated whole first.
      */
     @Nullable
     public static CompoundTag read(File file, long maxBytes) {

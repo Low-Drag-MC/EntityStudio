@@ -40,61 +40,58 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A prefab put in a scene, made the scene's own from the Inspector and the Runtime pane (doc 65 §10.18, §10.19): its
- * values set, components and objects added and taken off. Made on this client's copy of its tree first — a value as
- * any value the Inspector shows is; a part added or taken off by building the tree again from the prefab and what its
- * mount changes then — and said so on the server, which keeps it with the body and so in the scene, a step of its
- * History.
+ * A prefab put in a scene, made the scene's own from the Inspector and the Runtime pane (doc 65 §10.18, §10.19): values
+ * set, components and objects added and taken off. Each change is made on this client's copy of the tree first (a
+ * value in place; a part by rebuilding the tree from the prefab and the new overrides), then sent to the server, which
+ * keeps it with the body as a step of the scene's History.
  *
- * <p>A value dragged or typed is said once, when it comes to rest — the pointer let go, the field left, or quiet for a
- * moment — not at every step of the way; before anything else is asked of the server that reads or changes the scene
- * ({@link #sendAll}), at once.
+ * <p>A value dragged or typed is sent once it comes to rest (pointer let go, field left, or quiet a moment), not at
+ * every step. {@link #sendAll} sends at once: call it before anything else asks the server to read or change the scene.
  */
 @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT)
 public final class MountAuthoring {
 
-    /** Quiet this long, a value still being typed is said though its field has the focus. */
+    /** Quiet this long, a value still being typed is sent though its field has the focus. */
     private static final long QUIET_NANOS = 300_000_000L;
 
     /**
-     * Quiet this long, said whatever the pointer seems to be doing: the UI forgets no press it was told of, but a
-     * press it never hears let go of — the UI hidden or replaced under it — would hold it back for good.
+     * Quiet this long, sent whatever the pointer seems to be doing: a press the UI never hears let go of (the UI hidden
+     * or replaced under it) would hold it back for good.
      */
     private static final long HELD_NANOS = 3_000_000_000L;
 
-    /** A new object's name, as the Hierarchy's Add Child gives it. */
+    /** As the Hierarchy's Add Child names one. */
     private static final String NEW_OBJECT = "Object";
 
-    /** What was set and not said yet, by body and mount. */
+    /** Set on the copy and not sent yet, by body and mount. */
     private static final Map<Key, Unsaid> UNSAID = new LinkedHashMap<>();
 
     private MountAuthoring() {}
 
-    /** Whether a value of {@code object} set here is its scene's: one of its prefab's own, on a body in an edit level. */
+    /** Whether a value set on {@code object} is its scene's: one of its prefab's own, on a body in an edit level. */
     public static boolean authors(ESObject object) {
         return target(object) != null;
     }
 
-    /** What the mount {@code object} is of changes of its prefab; null when its values are not a scene's. */
+    /** The overrides of the mount {@code object} is in; null when its values are not a scene's. */
     @Nullable
     public static MountOverrides overridesOf(ESObject object) {
         Target target = target(object);
         return target == null ? null : target.mount.overrides();
     }
 
-    /** Whether its mount changes {@code path} of it, or anything under or above it; an empty path is any of it. */
+    /** Whether its mount overrides {@code path}, or anything under or above it; an empty path is any of it. */
     static boolean isOverridden(ESObject object, @Nullable ESComponent component, List<String> path) {
         MountOverrides overrides = overridesOf(object);
         return overrides != null && overrides.isOverridden(object.uuid(), idOf(component), path);
     }
 
-    /** Whether {@code component} of {@code object} is one the scene added, not the prefab's. */
     static boolean isAdded(ESObject object, ESComponent component) {
         MountOverrides overrides = overridesOf(object);
         return overrides != null && overrides.isAddedComponent(object.uuid(), component.id());
     }
 
-    /** Whether {@code object} is one the scene added, or under one. */
+    /** Whether the scene added it or an object above it. */
     static boolean isAdded(ESObject object) {
         MountOverrides overrides = overridesOf(object);
         return overrides != null && overrides.isAddedObject(object.uuid());
@@ -103,12 +100,11 @@ public final class MountAuthoring {
     // ---- values ----
 
     /**
-     * {@code object}'s own properties — its component's data when given — where {@code touched} (what a change of the
-     * Inspector's changed), said to be what its mount changes of them as this copy has them now. Of a part the scene
-     * added, set on what it keeps of it.
+     * The paths {@code touched} of {@code object}'s own properties, or of {@code component}'s data, made overrides with
+     * their values as this copy has them now. On a part the scene added, its saved data is edited instead.
      *
-     * @param ui      where it was changed: said once the pointer is let go there and no field of it is typed in
-     * @param refused why the server would not have them, once it has said; the copy is then made again as it was
+     * @param ui      where it was changed: sent once the pointer is let go there and no text field of it has focus
+     * @param refused why the server would not take it, once it answers; the copy is then rebuilt from the server's
      */
     static void changed(
             ESObject object,
@@ -135,7 +131,7 @@ public final class MountAuthoring {
             }
             next = overrides.taking(object.uuid(), componentId, source, live, touched);
         }
-        // set on a tree made again since (an Inspector a frame behind): the one there now is made again for it
+        // set on a tree rebuilt since (an Inspector a frame behind): the current one is rebuilt with it
         if (setAhead(target, next, target.current)) {
             Key key = new Key(target.body.getId(), target.mount.id());
             UNSAID.put(key, new Unsaid(target, refused, new WeakReference<>(ui), System.nanoTime()));
@@ -145,16 +141,13 @@ public final class MountAuthoring {
         }
     }
 
-    /**
-     * Its mount no longer changing {@code path} of it, at, under or above — its value the prefab's again, whatever it
-     * is now — the copy made anew from what it changes then.
-     */
+    /** The overrides at, under or above {@code path} dropped, the value the prefab's again; the copy is rebuilt. */
     static void revert(
             ESObject object, @Nullable ESComponent component, List<String> path, Consumer<Component> refused) {
         revert(object, object.uuid(), idOf(component), path, refused);
     }
 
-    /** As above, for {@code target}'s part of the tree {@code anyObject} is in: what the overrides list reverts. */
+    /** As above, for {@code target} in the tree {@code anyObject} is in: the overrides list's Revert. */
     static void revert(
             ESObject anyObject, UUID target, @Nullable UUID component, List<String> path, Consumer<Component> refused) {
         Target on = target(anyObject);
@@ -166,8 +159,8 @@ public final class MountAuthoring {
     // ---- parts ----
 
     /**
-     * A new component of {@code type} made as {@code made} makes it, put on {@code object} after its last one, with the
-     * companions its kind asks for that the object does not have yet — as the prefab's Inspector adds one.
+     * A new component put on {@code object} after its last one, with the companions its type asks for that the object
+     * lacks, as the prefab Inspector adds one.
      */
     static void addComponent(
             ESObject object, ESComponentType type, Supplier<? extends ESComponent> made, Consumer<Component> refused) {
@@ -194,7 +187,7 @@ public final class MountAuthoring {
         change(target, next, new Step("es.scene.history.add_component", type.displayName()), refused);
     }
 
-    /** {@code component} taken off {@code object}: one the scene added is gone, one of the prefab's kept as removed. */
+    /** One the scene added is dropped; one of the prefab's is recorded as removed. */
     public static void removeComponent(ESObject object, ESComponent component, Consumer<Component> refused) {
         Target target = target(object);
         if (target == null) {
@@ -220,10 +213,9 @@ public final class MountAuthoring {
     }
 
     /**
-     * The component the scene added to {@code object}, on the tree {@code anyObject} is in, taken off — the overrides
-     * list's Revert of it; nothing of the prefab's, should it be gone already.
+     * The overrides list's Revert of a component the scene added, in the tree {@code anyObject} is in.
      *
-     * @param named its kind's name, for the History
+     * @param named its type's name, for the History
      */
     static void revertAddedComponent(
             ESObject anyObject, UUID object, UUID component, String named, Consumer<Component> refused) {
@@ -237,10 +229,7 @@ public final class MountAuthoring {
         }
     }
 
-    /**
-     * The prefab's component {@code removed} of {@code object}, on the tree {@code anyObject} is in, back as it is — or,
-     * the prefab having none such any more, its removal forgotten.
-     */
+    /** The prefab's component {@code removed} back, or just its removal forgotten if the prefab no longer has it. */
     static void restoreComponent(ESObject anyObject, UUID object, UUID removed, Consumer<Component> refused) {
         Target target = target(anyObject);
         if (target == null) {
@@ -259,7 +248,7 @@ public final class MountAuthoring {
                 refused);
     }
 
-    /** A new, empty object put under {@code parent}, last. @return its id; null when it is no part of a scene's */
+    /** A new, empty last child of {@code parent}. @return its id; null when it is no part of a scene's */
     @Nullable
     public static UUID addChild(ESObject parent, Consumer<Component> refused) {
         Target target = target(parent);
@@ -277,15 +266,15 @@ public final class MountAuthoring {
         return child.uuid();
     }
 
-    /** Whether {@code object} can be taken out: not its tree's top — that is the mount's, taken off on its own row. */
+    /** A scene's, and not the tree's top: that is the mount, taken off on its own row. */
     public static boolean removable(ESObject object) {
         Target target = target(object);
         return target != null && object.parent() != null;
     }
 
     /**
-     * {@code object} taken out with what is under it: one the scene added is gone, one of the prefab's kept as removed.
-     * Never the prefab's top: that is the mount's.
+     * {@code object} and its subtree taken out: one the scene added is dropped, one of the prefab's recorded as
+     * removed. Never the tree's top.
      */
     public static void removeObject(ESObject object, Consumer<Component> refused) {
         Target target = target(object);
@@ -307,10 +296,7 @@ public final class MountAuthoring {
         change(target, next, new Step("es.scene.history.remove_object", object.name()), refused);
     }
 
-    /**
-     * The object the scene added, of the tree {@code anyObject} is in, taken out — the overrides list's Revert of it;
-     * nothing of the prefab's, should it be gone already.
-     */
+    /** The overrides list's Revert of an object the scene added, in the tree {@code anyObject} is in. */
     static void revertAddedObject(ESObject anyObject, UUID object, String named, Consumer<Component> refused) {
         Target target = target(anyObject);
         if (target != null) {
@@ -322,10 +308,7 @@ public final class MountAuthoring {
         }
     }
 
-    /**
-     * The prefab's object {@code removed}, taken out of the tree {@code anyObject} is in, back as the prefab has it — or,
-     * the prefab having none such any more, its removal forgotten.
-     */
+    /** The prefab's object {@code removed} back, or just its removal forgotten if the prefab no longer has it. */
     static void restoreObject(ESObject anyObject, UUID removed, Consumer<Component> refused) {
         Target target = target(anyObject);
         if (target == null) {
@@ -339,7 +322,6 @@ public final class MountAuthoring {
                 refused);
     }
 
-    /** Nothing of the prefab changed any more, on the tree {@code anyObject} is in: Revert All. */
     static void revertAll(ESObject anyObject, Consumer<Component> refused) {
         Target target = target(anyObject);
         if (target != null) {
@@ -351,10 +333,7 @@ public final class MountAuthoring {
         }
     }
 
-    /**
-     * What the overrides list shows of the tree {@code anyObject} is in: its prefab, what its mount changes, the tree as
-     * built and the prefab's own. Null when it is no scene's.
-     */
+    /** What the overrides list shows of the tree {@code anyObject} is in; null when it is no scene's. */
     @Nullable
     static Mounted mounted(ESObject anyObject) {
         Target target = target(anyObject);
@@ -368,12 +347,15 @@ public final class MountAuthoring {
         return new Mounted(target.mount.prefab(), target.mount.overrides(), root, target.template);
     }
 
-    /** See {@link #mounted}. */
+    /**
+     * @param root     the tree as built
+     * @param template the prefab's own
+     */
     record Mounted(ResourceLocation prefab, MountOverrides overrides, ESObject root, ESObject template) {}
 
-    // ---- what is said, and when ----
+    // ---- sending ----
 
-    /** What the server is told with a change: its History step's name. */
+    /** The name of the History step a change makes. */
     private record Step(String key, String arg) {}
 
     private record Key(int body, String mount) {}
@@ -381,8 +363,8 @@ public final class MountAuthoring {
     private record Unsaid(Target target, Consumer<Component> refused, WeakReference<ModularUI> ui, long since) {}
 
     /**
-     * Every change set and not said yet said now: before anything else is asked of the server that reads or changes
-     * the scene — saving it, simulating it, its History, leaving it — which would otherwise not have it.
+     * Everything not sent yet, sent now. Call before anything else asks the server to read or change the scene (saving,
+     * simulating, its History, leaving it), which would otherwise miss it.
      */
     public static void sendAll() {
         for (Key key : List.copyOf(UNSAID.keySet())) {
@@ -390,7 +372,10 @@ public final class MountAuthoring {
         }
     }
 
-    /** A change set on the copy, said at once — a part added or taken off, a value reverted — with what is unsaid. */
+    /**
+     * A part added or removed, or a value reverted: set on the copy and sent at once, with any unsent value of the same
+     * mount.
+     */
     private static void change(Target target, MountOverrides next, @Nullable Step step, Consumer<Component> refused) {
         if (setAhead(target, next, false)) {
             UNSAID.remove(new Key(target.body.getId(), target.mount.id()));
@@ -399,8 +384,8 @@ public final class MountAuthoring {
     }
 
     /**
-     * {@code next} as this client's copy has it from now on, the server to be told: the tree taken as built for it when
-     * {@code asBuilt} — a value set on it is — else made again for it.
+     * {@code next} set on this client's copy ahead of the server: the tree kept as built when {@code asBuilt} (a value
+     * was set on it), else rebuilt. @return false when nothing changes
      */
     private static boolean setAhead(Target target, MountOverrides next, boolean asBuilt) {
         ESMount was = target.mount;
@@ -418,7 +403,7 @@ public final class MountAuthoring {
         }
     }
 
-    /** The mount as this client has it now, said to the server. */
+    /** Sends the mount as this client has it now. */
     private static void post(Target target, @Nullable Step step, Consumer<Component> refused) {
         String mountId = target.mount.id();
         ESMount now = target.runtime.current(mountId);
@@ -432,13 +417,13 @@ public final class MountAuthoring {
                 step == null ? null : step.key,
                 step == null ? "" : step.arg,
                 answer -> answer.ifPresent(why -> {
-                    // the server keeps what it had: this copy's made again from that
+                    // the server keeps what it had: this copy is rebuilt from that
                     target.runtime.dropAhead(mountId);
                     refused.accept(why);
                 }));
     }
 
-    /** The pointer let go and no field typed in, where it was changed. */
+    /** No button held and no text field focused in {@code ui}; true for no ui. */
     private static boolean atRest(@Nullable ModularUI ui) {
         if (ui == null) {
             return true;
@@ -464,7 +449,7 @@ public final class MountAuthoring {
         }
     }
 
-    /** Said before the world goes, as far as it still listens. */
+    /** Sent before the world goes, as far as it still listens. */
     @SubscribeEvent
     public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         sendAll();
@@ -477,9 +462,9 @@ public final class MountAuthoring {
     }
 
     /**
-     * Where a change of {@code object} goes: its body, its mount — as this client has it, ahead of what the server has
-     * said back while a change is on its way — and what its tree was made from. Null unless it is the prefab's own, or
-     * a part the scene added to it, in the edit level of the scene this client edits.
+     * Where a change of {@code object} goes: its body, its mount as this client has it (ahead of the server while a
+     * change is on its way) and the prefab its tree was built from. Null unless it is the prefab's own or a part the
+     * scene added, in the edit level of the scene this client edits.
      */
     @Nullable
     private static Target target(ESObject object) {
@@ -507,23 +492,22 @@ public final class MountAuthoring {
     }
 
     /**
-     * Whether this client edits a scene, on the server in this process — the one it tells ({@link ServerSide}). An edit
-     * level is then its own: a LAN guest standing in the host's would change their own copy alone.
+     * Editing a scene on the server in this process, which {@link ServerSide} talks to: a LAN guest standing in the
+     * host's edit level would change only their own copy.
      */
     private static boolean editsScene() {
         return SceneEditState.editing() && Minecraft.getInstance().getSingleplayerServer() != null;
     }
 
-    /** @param current whether the object's tree is the one its body has now, not one made again since */
+    /** @param current whether the object's tree is the one its body has now, not one rebuilt since */
     private record Target(Entity body, ESEntityRuntime runtime, ESMount mount, ESObject template, boolean current) {
 
-        /** Whether the prefab's own {@code object} carries {@code component}. */
         boolean prefabHas(UUID object, UUID component) {
             ESObject own = template.findByUuid(object);
             return own != null && own.componentById(component) != null;
         }
 
-        /** The prefab's values of that part of an object of its own; null for a component it does not have. */
+        /** The prefab's own values of that part; null for an object or component it does not have. */
         @Nullable
         CompoundTag source(ESObject object, @Nullable ESComponent component) {
             ESObject own = template.findByUuid(object.uuid());

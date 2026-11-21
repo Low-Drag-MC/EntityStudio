@@ -24,7 +24,7 @@ public final class SceneLoader {
 
     /**
      * {@code id} when its file is inside its namespace's scene folder: an id's path may hold {@code ..}, and so may its
-     * namespace — {@code ..:x} is a valid id — and one a client names must not reach past the assets.
+     * namespace ({@code ..:x} is a valid id), and one a client names must not reach past the assets.
      *
      * @throws IllegalArgumentException otherwise
      */
@@ -76,8 +76,8 @@ public final class SceneLoader {
     public static final String NAMING_RULE = PrefabLoader.NAMING_RULE.replace("a prefab name", "a scene name");
 
     /**
-     * Every scene installed on this side, sorted: for a command's suggestions and the editor's import. Scans rather than
-     * indexes, since an index could be stale; called when a human is choosing, never per tick.
+     * Every scene installed on this side, sorted, for a command's suggestions and the editor's import. Scanned, not
+     * indexed, since an index could be stale; called when a human is choosing, never per tick.
      */
     public static List<ResourceLocation> list() {
         List<ResourceLocation> found = new ArrayList<>();

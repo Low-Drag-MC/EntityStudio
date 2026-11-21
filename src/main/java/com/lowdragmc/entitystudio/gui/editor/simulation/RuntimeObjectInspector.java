@@ -39,9 +39,9 @@ import org.jetbrains.annotations.Nullable;
  * server's through the server's thread ({@link ServerSide#writes}). An edit changes the side it is on alone. None of the
  * document's features: no Add Component, no History.
  *
- * <p>Except in a scene's edit level, on this client's copy of a prefab it carries: there a value set is the scene's,
- * what the prefab's mount changes of it ({@link MountAuthoring}, doc 65 §10.18) — marked on its row, revertible, a step
- * of the scene's History — and so are components added and taken off, and the list of all it changes (§10.19).
+ * <p>Except on this client's copy of a prefab in a scene's edit level: there a value set is a scene override ({@link
+ * MountAuthoring}, doc 65 §10.18), marked on its row, revertible and a step of the scene's History; components can be
+ * added and removed, and all overrides listed (§10.19).
  */
 public final class RuntimeObjectInspector implements IConfigurable {
 
@@ -60,7 +60,7 @@ public final class RuntimeObjectInspector implements IConfigurable {
     @Nullable
     private UUID revealed;
 
-    /** This client's body's UUID: a scene's undo makes it again under another id, and the object is found there. */
+    /** This client's body's UUID: a scene's undo remakes the body under another entity id, found again by this. */
     @Nullable
     private final UUID body;
 
@@ -140,7 +140,7 @@ public final class RuntimeObjectInspector implements IConfigurable {
         return body;
     }
 
-    /** This client's only: its body gone — which a scene's undo and redo make again under its UUID. */
+    /** This client's only: its body gone, as a scene's undo or redo does before remaking it under its UUID. */
     public boolean bodyGone() {
         Entity host = row.resolveEntity();
         return body != null && (host == null || host.isRemoved());
@@ -168,7 +168,7 @@ public final class RuntimeObjectInspector implements IConfigurable {
         String where = (body == null ? "" : DebugNames.entity(body) + "  #" + body.getId() + DebugNames.STEP)
                 + DebugNames.path(row.resolveObject() == null ? object : row.resolveObject());
         boolean authoring = copy == RuntimeCopy.CLIENT && MountAuthoring.authors(object);
-        // complete keys, as the localisation check reads them
+        // whole keys, not concatenated: the localisation check reads them
         String key = copy == RuntimeCopy.SERVER
                 ? "es.simulation.inspector.server_copy"
                 : authoring ? "es.scene.overrides.inspector" : "es.simulation.inspector.client_copy";
@@ -229,7 +229,7 @@ public final class RuntimeObjectInspector implements IConfigurable {
             groups.put(component, group);
             if (authoring) {
                 parts.put(group, new Part(component, List.of()));
-                // a field of the component's own, saved under its name, as the rest
+                // saved under "enabled" in the component's own data
                 parts.put(enabledToggle, new Part(component, List.of("enabled")));
                 ESObjectInspector.pathsUnder(group).forEach((row, path) -> parts.put(row, new Part(component, path)));
                 seen.put(component, component.serialize());
@@ -241,15 +241,15 @@ public final class RuntimeObjectInspector implements IConfigurable {
         if (authoring) {
             addRemovedComponentRows(father);
             father.addConfigurators(addComponentRow());
-            // the hook the Inspector's own History takes a change by
+            // the same hook the Inspector's own History records a change by
             father.addEventListener(Configurator.CHANGE_EVENT, e -> {
                 Part part = e.target instanceof Configurator changed ? partOf(changed) : null;
                 if (part != null) {
                     authored(part.component(), father);
                 }
             });
-            // a value comes to rest as its field is left or the pointer let go: said at once, not a tick on — an Undo
-            // clicked straight after it is then undone after it
+            // sent the moment a field is left or the pointer let go, not a tick later, so an Undo clicked straight
+            // after it undoes it
             father.addEventListener(UIEvents.FOCUS_OUT, e -> MountAuthoring.sendAll());
             father.addEventListener(UIEvents.MOUSE_UP, e -> MountAuthoring.sendAll());
             father.addEventListener(UIEvents.TICK, e -> markOverrides());
@@ -257,7 +257,7 @@ public final class RuntimeObjectInspector implements IConfigurable {
         }
     }
 
-    /** The prefab the object is of, and the list of what the scene changes of it. */
+    /** The object's prefab, and a button for the list of its overrides. */
     private Configurator prefabHeader() {
         var header = new Configurator();
         var tree = object.tree();
@@ -306,7 +306,7 @@ public final class RuntimeObjectInspector implements IConfigurable {
         }
     }
 
-    /** The trailing "Add Component" row: the prefab Inspector's searchable library, its pick the scene's. */
+    /** The trailing "Add Component" row: the prefab Inspector's searchable library, the pick an override. */
     private Configurator addComponentRow() {
         var button = new Button();
         button.setText("es.inspector.add_component");
@@ -325,10 +325,9 @@ public final class RuntimeObjectInspector implements IConfigurable {
     }
 
     /**
-     * What a change made in this Inspector changed of {@code component} — of the object's own properties when null —
-     * told by what it was the last time it was looked at, said to be the scene's. Not what the row shows: a row built
-     * by hand names no saved field, and a field may set others; nor the whole of it, which the running copy has had a
-     * tick to change on its own.
+     * What a change in this Inspector changed of {@code component} (of the object's own properties when null), found
+     * by diffing against the last look, made overrides. Not the row's path: a hand-built row names no saved field, and
+     * a field may set others. Nor the whole of it: the running copy has had a tick to change on its own.
      */
     private void authored(@Nullable ESComponent component, UIElement near) {
         CompoundTag was = component == null ? seenOwn : seen.get(component);
@@ -351,8 +350,8 @@ public final class RuntimeObjectInspector implements IConfigurable {
     }
 
     /**
-     * {@code changed}'s own properties said to be the scene's by other means than its rows — the Game view's gizmo: what
-     * the next change of its rows is told by, so that change is all its step holds.
+     * {@code changed}'s own properties made overrides elsewhere (the Game view's gizmo): the baseline for the next row
+     * change, so its step holds that change alone.
      */
     public void ownSaidElsewhere(ESObject changed) {
         if (changed == object && seenOwn != null) {
@@ -363,13 +362,13 @@ public final class RuntimeObjectInspector implements IConfigurable {
     /** What of the object a row shows: its own properties when {@code component} is null. */
     private record Part(@Nullable ESComponent component, List<String> path) {}
 
-    /** Rows → what of the object they show, while its values are the scene's. */
+    /** Rows to what of the object they show, while its values are the scene's. */
     private final Map<Configurator, Part> parts = new IdentityHashMap<>();
 
-    /** Each component's data as last looked at, while its values are the scene's — see {@link #authored}. */
+    /** Each component's data as last looked at ({@link #authored}), while its values are the scene's. */
     private final Map<ESComponent, CompoundTag> seen = new IdentityHashMap<>();
 
-    /** The object's own properties, the same. */
+    /** The object's own properties, likewise. */
     @Nullable
     private CompoundTag seenOwn;
 
@@ -384,7 +383,7 @@ public final class RuntimeObjectInspector implements IConfigurable {
         return null;
     }
 
-    /** A changed value's row marked, and the bar of a component the scene added. */
+    /** Marks overridden rows, and the bar of a component the scene added. */
     private void markOverrides() {
         MountOverrides overrides = MountAuthoring.overridesOf(object);
         parts.forEach((row, part) -> {

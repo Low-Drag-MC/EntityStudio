@@ -35,10 +35,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 
-/**
- * A prefab worn by a body with values of its own (doc 65 §10.18): its tree made from the prefab and what its mount
- * changes of it, on whichever side builds it; made again when they change; the prefab's own values wherever they do not.
- */
+/** A mount's overrides of its prefab (doc 65 §10.18, §10.19) applied to the tree it builds. */
 @GameTestHolder(EntityStudio.MODID)
 public final class MountOverridesGameTest {
 
@@ -49,15 +46,15 @@ public final class MountOverridesGameTest {
     static final String MOUNT = "body";
 
     /**
-     * A prefab served as one template, the same object every time it is asked for — as a library's is, its ids those
-     * of its file. A fixture making it afresh on each ask would give each tree other ids than the changes name.
+     * Serves the lamp as the same object on every lookup, as a library does. A fixture made afresh per lookup would
+     * give each tree other ids than the overrides name.
      */
     static ESObject installLamp() {
         ESAssets.installServer(Lamp.LIBRARY);
         return Lamp.PLAIN;
     }
 
-    /** {@link #installLamp}'s lamp with a shade under it, a walk on the shade: {@link #SHADED_LAMP}. */
+    /** The lamp with a "Shade" child carrying its own walk ({@link #SHADED_LAMP}). */
     static ESObject installShadedLamp() {
         ESAssets.installServer(Lamp.LIBRARY);
         return Lamp.SHADED;
@@ -71,9 +68,8 @@ public final class MountOverridesGameTest {
     static final String LANTERN_BLUEPRINT = "estest:override_lantern_flicker";
 
     /**
-     * {@link #installLamp}'s library, for its two prefabs whose state is saved, in the same slots:
-     * {@link #PLAYING_LAMP} and {@link #PLAYING_LANTERN}, a blueprint component on each that saves which blueprint it
-     * plays — {@link #LAMP_BLUEPRINT}, {@link #LANTERN_BLUEPRINT}; neither is served, as a server plays none.
+     * For {@link #PLAYING_LAMP} and {@link #PLAYING_LANTERN}: each has one blueprint component, in the same slot,
+     * saving which blueprint it plays. The blueprints themselves are not served; a server plays none.
      */
     static void installPlayingLamps() {
         ESAssets.installServer(Lamp.LIBRARY);
@@ -87,9 +83,8 @@ public final class MountOverridesGameTest {
     }
 
     /**
-     * The same lamps, in the same library, for every test that installs one: tests run side by side, and a lamp made
-     * for each — or one changed by one test — would put another template, other ids, under the changes another test is
-     * still making to its own.
+     * Shared by every test: tests run side by side, and a lamp made per test (or changed by one) would put a template
+     * with other ids under another test's overrides.
      */
     private static final class Lamp {
 
@@ -136,7 +131,7 @@ public final class MountOverridesGameTest {
         }
     }
 
-    /** What the lamp's walk component changes: its speed {@code speed}, told apart from the template's. */
+    /** Overrides setting the template's walk speed to {@code speed}. */
     static MountOverrides walkingAt(ESObject template, float speed) {
         WalkForwardComponent walk = template.getComponent(WalkForwardComponent.class);
         WalkForwardComponent changed = new WalkForwardComponent();
@@ -153,8 +148,8 @@ public final class MountOverridesGameTest {
     }
 
     /**
-     * Its tree is the prefab changed as the mount says, made again when that changes, the prefab's own once it says
-     * nothing; a value it does not change is the prefab's; and the body's save keeps the changes.
+     * The tree is the prefab with the overrides applied, untouched values the prefab's; it is rebuilt when they change,
+     * and the body's save keeps them.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -236,10 +231,8 @@ public final class MountOverridesGameTest {
     }
 
     /**
-     * What a client's Inspector sets is its tree at once (doc 65 §10.18): the server saying back the ones set before,
-     * a tick or two behind a drag, does not make it again; saying the last, it is caught up; a change refused, it is made
-     * again from what the server has; a value reverted, made again from the prefab and what is left. The same runtime
-     * on either side, so tested on this one.
+     * Overrides a client's Inspector sets ahead of the server (doc 65 §10.18) are not rebuilt for when the server
+     * echoes older ones; a refused or reverted change is. Both sides share this runtime, so it is tested on the server.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -252,7 +245,7 @@ public final class MountOverridesGameTest {
         PrefabInstance tree = ESEntityRuntime.instance(body, MOUNT);
         ESMount declared = IESEntity.of(body).esMount(MOUNT);
 
-        // two values set on the tree, as a drag sets them, each the tree's at once
+        // as a drag does: the value set on the live tree first, then set ahead as built
         walkOf(body).setSpeed(3f);
         MountOverrides first = walkingAt(template, 3f).after(declared.overrides());
         runtime.setAhead(declared.withOverrides(first), true);
@@ -262,7 +255,7 @@ public final class MountOverridesGameTest {
         ESLevelRuntime.tick(body);
         assertTrue(helper, "not made again for what it was set to", ESEntityRuntime.instance(body, MOUNT) == tree);
 
-        // the server says the first back
+        // updateESMount stands in for the server echoing the first
         IESEntity.of(body).updateESMount(declared.withOverrides(first));
         assertTrue(helper, "nothing to build for it", !runtime.waitsToBeBuilt(mounts(body)));
         ESLevelRuntime.tick(body);
@@ -274,7 +267,6 @@ public final class MountOverridesGameTest {
                 second,
                 runtime.current(MOUNT).overrides());
 
-        // and the second: caught up
         IESEntity.of(body).updateESMount(declared.withOverrides(second));
         ESLevelRuntime.tick(body);
         assertTrue(helper, "caught up, not made again", ESEntityRuntime.instance(body, MOUNT) == tree);
@@ -284,7 +276,6 @@ public final class MountOverridesGameTest {
                 second.revision(),
                 runtime.current(MOUNT).overrides().revision());
 
-        // a third set and refused: made again from what the server has
         walkOf(body).setSpeed(7f);
         runtime.setAhead(declared.withOverrides(walkingAt(template, 7f).after(second)), true);
         runtime.dropAhead(MOUNT);
@@ -292,7 +283,7 @@ public final class MountOverridesGameTest {
         assertTrue(helper, "made again once refused", ESEntityRuntime.instance(body, MOUNT) != tree);
         assertEq(helper, "as the server has it", 5f, walkOf(body).speed(), 1e-6f);
 
-        // reverted: set ahead, not as built — made again from the prefab
+        // a revert is set ahead but not as built: the live tree still has the old value
         PrefabInstance before = ESEntityRuntime.instance(body, MOUNT);
         runtime.setAhead(declared.withOverrides(MountOverrides.NONE.after(second)), false);
         assertTrue(helper, "a tree to build for it", runtime.waitsToBeBuilt(mounts(body)));
@@ -303,10 +294,8 @@ public final class MountOverridesGameTest {
     }
 
     /**
-     * What a mount adds to its prefab and takes off it (doc 65 §10.19) is its tree: a component of the prefab's taken
-     * off, another put on after the one it was put after, an object of the prefab's taken out with what is under it, one
-     * added with a component of its own — on the body, in its save, and all of it the prefab's again once it says
-     * nothing.
+     * Components and objects a mount adds or removes (doc 65 §10.19) shape its tree, survive the body's save, and are
+     * all the prefab's again once the overrides are cleared.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -330,7 +319,7 @@ public final class MountOverridesGameTest {
                 .addingComponent(template.uuid(), walk.id(), ESObject.writeComponent(second))
                 .removingObject(shade.uuid(), Set.of(shade.uuid()))
                 .addingObject(template.uuid(), shade.uuid(), extra.serialize())
-                // under the one added, and given a component there: all of it kept in the added object's save
+                // nested under the added object: kept inside its save, not as separate additions
                 .addingObject(extra.uuid(), null, inner.serialize())
                 .addingComponent(inner.uuid(), null, ESObject.writeComponent(innerWalk));
 
@@ -415,7 +404,7 @@ public final class MountOverridesGameTest {
         return body.getExistingDataOrNull(ESAttachments.MOUNTS);
     }
 
-    /** The walk components on {@code object} itself, in its order. */
+    /** The walk components on {@code object} itself, not its children, in order. */
     static List<WalkForwardComponent> walksOn(ESObject object) {
         List<WalkForwardComponent> walks = new ArrayList<>();
         for (var component : object.components()) {

@@ -49,9 +49,9 @@ public final class Sandboxes {
     private static final long CLOSE_TIMEOUT_MS = 10_000;
 
     /**
-     * How long a tick a closing sandbox's chunk system drains for. Not without end, as {@code stopServer} drains: the
-     * vanilla unload of a chunk a generation task still holds puts itself straight back on the queue, and that task needs
-     * this very thread to finish — given all the time there is, the drain spins for good, and the game with it.
+     * How long per tick a closing sandbox's chunk system drains. Bounded, unlike {@code stopServer}'s drain: unloading
+     * a chunk a generation task still holds puts itself straight back on the queue, and the task needs this very
+     * thread to finish, so an unbounded drain spins for good and the game with it.
      */
     private static final long DRAIN_NANOS = 5_000_000L;
 
@@ -180,9 +180,9 @@ public final class Sandboxes {
     }
 
     /**
-     * {@code player}'s client told {@code level}'s ticks as vanilla tells it the server's on arriving anywhere
-     * ({@code updateJoiningPlayer}): a frozen sandbox's are its own ({@link SandboxLevel#tickRateManager}), and the
-     * client goes by what it was told last.
+     * Tells {@code player}'s client {@code level}'s tick state, as vanilla's {@code updateJoiningPlayer} tells it the
+     * server's: a frozen sandbox has its own ({@link SandboxLevel#tickRateManager}), and the client goes by what it was
+     * told last.
      */
     public static void sendTicks(ServerPlayer player, SandboxLevel level) {
         TickRateManager ticks = level.tickRateManager();
@@ -191,9 +191,9 @@ public final class Sandboxes {
     }
 
     /**
-     * The server just told every player of its own ticks ({@code ServerTickRateManagerMixin}): whoever stands in a
-     * frozen sandbox is told its level's again, after it. Else their client runs a level that stands still — the Resume
-     * that ends a pause as a simulation stops into a scene's edit level, a Frame Skip, a {@code /tick} anyone types.
+     * After the server told every player its own tick state ({@code ServerTickRateManagerMixin}), anyone in a frozen
+     * sandbox is told its level's again. Otherwise their client runs a level that stands still: after the Resume as a
+     * simulation stops back into a scene's edit level, a Frame Skip, or anyone's {@code /tick}.
      */
     public static void resendFrozenTicks(MinecraftServer server) {
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
@@ -252,9 +252,9 @@ public final class Sandboxes {
     }
 
     /**
-     * Whether another sandbox is a copy of this one — a scene's simulation, of its edit level — and still there: its
-     * chunks read through to this one's save, a chunk saved as it unloads too ({@code isExistingChunkFull}), and a read
-     * from a closed save never comes back, the server thread joined on it for good. This one goes after it.
+     * Whether another open sandbox is a copy of this one (a scene's simulation, of its edit level). Its chunks read
+     * through to this one's save, even as they unload ({@code isExistingChunkFull}), and a read from a closed save
+     * never returns, joining the server thread on it for good. So this one closes after it.
      */
     private static boolean readThrough(MinecraftServer server, SandboxLevel sandbox) {
         for (SandboxLevel other : all(server)) {

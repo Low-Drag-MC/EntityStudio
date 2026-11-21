@@ -25,18 +25,18 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * What one mount changes of its prefab: a prefab put in a scene and given values, components and objects of its own
- * (doc 65 §10.18, §10.19). In the form a nested prefab's changes take ({@link Changes}, doc 42), addressed by the
- * prefab's own ids — a mount's tree keeps them — and its tree is placed from them the way a nested prefab is.
+ * What one mount changes of its prefab: the values, components and objects a scene gave it (doc 65 §10.18, §10.19).
+ * Kept as a nested prefab's {@link Changes} (doc 42), addressed by the prefab's own ids, which a mount's tree keeps,
+ * and placed the way a nested prefab is.
  *
- * <p>A part the scene added is kept whole, as it is: a component in its envelope, an object as saved, with what is on
- * and under it. A value set on one is set there, not told apart from a prefab that has no such part.
+ * <p>A part the scene added is kept whole: a component in its envelope, an object as saved with everything under it. A
+ * value set on one is written into it, since the prefab has nothing to tell it apart from.
  */
 public final class MountOverrides {
 
     public static final MountOverrides NONE = new MountOverrides(Changes.NONE, 0);
 
-    /** What a mount's tree is placed under: nothing, so its objects keep the prefab's ids. */
+    /** The instance id a mount's tree is placed under: none, so its objects keep the prefab's ids. */
     private static final UUID SAME_IDS = new UUID(0L, 0L);
 
     private static final String REVISION_KEY = "revision";
@@ -44,7 +44,7 @@ public final class MountOverrides {
     public static final Codec<MountOverrides> CODEC =
             CompoundTag.CODEC.xmap(MountOverrides::read, MountOverrides::write);
 
-    /** With the {@link #revision()}, which a save has no use for and the wire has. */
+    /** Carries the {@link #revision()}, which the wire needs and a save does not. */
     public static final StreamCodec<ByteBuf, MountOverrides> STREAM_CODEC =
             ByteBufCodecs.COMPOUND_TAG.map(MountOverrides::read, overrides -> {
                 CompoundTag tag = overrides.write();
@@ -56,7 +56,6 @@ public final class MountOverrides {
 
     private final Changes changes;
 
-    /** See {@link #revision()}. */
     private final int revision;
 
     private MountOverrides(Changes changes, int revision) {
@@ -77,15 +76,15 @@ public final class MountOverrides {
     }
 
     /**
-     * How many times this mount's changes were set from an Inspector since it was loaded — not what they are (not
-     * saved, not compared). A client's tree takes a change the moment its Inspector makes it, then the server says each
-     * one back, a tick or two behind a drag: one older than the tree's is not a change to build it again for.
+     * How many times an Inspector set this mount's changes since it loaded; not saved, not compared. A client's tree
+     * takes a change at once and the server echoes each one back a tick or two behind a drag, so an echo older than the
+     * tree's revision is no reason to rebuild it.
      */
     public int revision() {
         return revision;
     }
 
-    /** The same changes, as the one set after {@code previous}. */
+    /** These changes, with the revision after {@code previous}'s. */
     public MountOverrides after(MountOverrides previous) {
         return new MountOverrides(changes, previous.revision + 1);
     }
@@ -118,12 +117,12 @@ public final class MountOverrides {
         return changes.addedObjects();
     }
 
-    /** The record {@code prefab} placed with these is read from, as a nested occurrence is. */
+    /** The nested-prefab record a mount of {@code prefab} is placed from. */
     public PrefabInstanceRecord record(ResourceLocation prefab) {
         return new PrefabInstanceRecord(prefab, SAME_IDS, changes);
     }
 
-    /** None of them, as the one set after these: Revert All. */
+    /** Revert All: no changes, the revision kept. */
     public MountOverrides cleared() {
         return isEmpty() ? this : with(Changes.NONE);
     }
@@ -131,14 +130,14 @@ public final class MountOverrides {
     // ---- values of the prefab's own parts ----
 
     /**
-     * With what {@code touched} covers of a target — that component's data, the object's own properties when
-     * {@code component} is null — as {@code live} has it, told apart from {@code source}, its prefab's. What it changed
-     * anywhere else is kept as it was, though {@code live} may differ there since: a running tree's own doing, or a
-     * change that found nothing to change in this version of the prefab — neither is this mount's to say.
+     * Records the paths {@code touched} of a target (that component's data, or the object's own properties when
+     * {@code component} is null) as {@code live} differs there from {@code source}, the prefab's. Changes elsewhere are
+     * kept as they were even where {@code live} differs since: that is the running tree's own doing, or a change that
+     * found nothing to apply to in this version of the prefab, and neither is the mount's to record.
      */
     public MountOverrides taking(
             UUID target, @Nullable UUID component, CompoundTag source, CompoundTag live, List<List<String>> touched) {
-        // a list's size is the list's, as changesUnder takes it
+        // a touched list size means the whole list, as changesUnder takes it
         List<List<String>> under = new ArrayList<>(touched.size());
         for (List<String> path : touched) {
             under.add(
@@ -210,9 +209,8 @@ public final class MountOverrides {
     }
 
     /**
-     * With what {@code touched} covers of an added part — that component's data, the object's own properties when
-     * {@code component} is null — as {@code live} has it; the rest of it as it was kept. Unchanged when it is no part
-     * the scene added.
+     * {@link #taking} for a part the scene added: the touched paths written into it from {@code live}. Unchanged when
+     * it is not an added part.
      */
     public MountOverrides editingAdded(
             UUID object, @Nullable UUID component, CompoundTag live, List<List<String>> touched) {
@@ -246,8 +244,8 @@ public final class MountOverrides {
     }
 
     /**
-     * Whether {@code other} adds and takes off the same parts, whatever values either sets: the same components on
-     * the same objects, so the same state slots ({@code MountStates}).
+     * Whether {@code other} adds and removes the same parts, whatever their values, and so keeps the same state slots
+     * ({@code MountStates}).
      */
     public boolean sameParts(MountOverrides other) {
         if (!removedObjects().equals(other.removedObjects())
@@ -282,7 +280,7 @@ public final class MountOverrides {
         return List.of(envelope.getString("id"), envelope.getString("type"));
     }
 
-    /** A saved object as parts: its id, its components', its children's, not their values. */
+    /** A saved object's parts without values: its id and prefab, its components', its children's. */
     private static List<Object> shapeOf(CompoundTag object) {
         List<Object> shape = new ArrayList<>();
         shape.add(object.getString("uuid"));
@@ -299,8 +297,8 @@ public final class MountOverrides {
     }
 
     /**
-     * Without the component the scene added to {@code object}, on its own or with an object it added; unchanged when
-     * there is no such one — the overrides list's Revert, which takes off nothing of the prefab's.
+     * The overrides list's Revert on a component the scene added, on its own or with an object it added; unchanged for
+     * any other, so it never removes one of the prefab's.
      */
     public MountOverrides withoutAddedComponent(UUID object, UUID component) {
         return isAddedComponent(object, component) ? removingComponent(object, component) : this;
@@ -326,8 +324,8 @@ public final class MountOverrides {
     }
 
     /**
-     * {@code object}'s {@code component} taken off: one the scene added is no longer there to keep; one of the prefab's
-     * is kept as removed, and what was changed of it goes with it.
+     * Removes {@code object}'s {@code component}. One the scene added is dropped; one of the prefab's is recorded as
+     * removed, and its modifications dropped with it.
      */
     public MountOverrides removingComponent(UUID object, UUID component) {
         int at = addedComponent(object, component);
@@ -386,8 +384,8 @@ public final class MountOverrides {
     }
 
     /**
-     * {@code object} taken out, with what is under it: one the scene added, or under one, is no longer there to keep;
-     * one of the prefab's is kept as removed, and everything changed of it and under it goes with it.
+     * Removes {@code object} and what is under it. One the scene added, or under one, is dropped; one of the prefab's
+     * is recorded as removed, and every change of it and under it dropped with it.
      *
      * @param prefabSubtree {@code object} and the prefab's objects under it, when it is one of the prefab's
      */
@@ -431,7 +429,7 @@ public final class MountOverrides {
 
     // ---- the parts ----
 
-    /** An added object holding {@code object} at any depth, as a copy to change: which one, its copy, the entry in it. */
+    /** An added object holding {@code object} at any depth, copied to change: which one, its copy, the entry in it. */
     private record InAdded(int index, CompoundTag top, CompoundTag entry) {}
 
     @Nullable
@@ -464,7 +462,7 @@ public final class MountOverrides {
         return -1;
     }
 
-    /** The saved object, or one under it, whose id is {@code id}; nested records are the prefabs' they name. */
+    /** The saved object, or one under it, with that id; not inside nested records, whose objects are their prefabs'. */
     @Nullable
     private static CompoundTag find(CompoundTag object, UUID id) {
         if (id.equals(uuidOf(object))) {

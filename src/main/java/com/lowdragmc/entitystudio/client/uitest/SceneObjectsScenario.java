@@ -86,9 +86,8 @@ import org.joml.Vector3f;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * <b>A scene's objects</b> (doc 65 §10.8): a prefab dragged in from the Resources panel is put in the scene, a step of
- * the History that undoes and redoes; deleted, undone, it comes back; saved, the scene opened again has it; and Play
- * runs a copy of the scene with it, Stop going back to editing it, frozen as it was.
+ * A scene's objects (doc 65 §10.8): prefabs and entities put in, edited from Runtime, the Inspector and the gizmo as
+ * History steps, anchors and Plays As, saved and opened again, played and stopped, and a saved scene imported into it.
  */
 @LDLRegisterClient(
         name = "es_scene_objects",
@@ -463,8 +462,8 @@ public class SceneObjectsScenario implements UIScenario {
                 .step("undo once", ctx -> EsUiTest.editor(ctx).historyView.undo())
                 .waitUntil("back where it stood", ctx -> Math.abs(serverX() - ctx.<Double>get(PIG_X)) < 1e-6));
 
-        // the data an Apply sent stands in for the server's till read back — kept so while a newer draft is typed. Its
-        // name was read from it every tick, and one that is no JSON threw: the screen's tick, a crash
+        // the data an Apply sent stands in for the server's till read back, also while a newer draft is typed. Its name
+        // was once read from it every tick, and one that is no JSON threw in the screen's tick
         s.group("a name in its data that is no JSON: the server keeps its own, the name row says that", g -> g.step(
                         "the pig selected in Runtime",
                         ctx -> EsUiTest.editor(ctx).runtime.select(pig()))
@@ -652,7 +651,7 @@ public class SceneObjectsScenario implements UIScenario {
                             "type 2 into its speed, for the save",
                             ctx -> speedRow(ctx).textField.setText("2", true))
                     .waitUntil("the server's mount sets it to 2", ctx -> serverSpeed(ctx) == 2f)
-                    // a row built by hand, naming no field: what it changed taken, nothing else of the component
+                    // Enabled is a row built by hand, naming no field: only what it changed is taken, nothing else
                     .step("click its Enabled box off", ctx -> clickBox(ctx, enabledToggle(ctx)))
                     .waitUntil(
                             "the server's mount sets it off and the speed, nothing else",
@@ -844,8 +843,7 @@ public class SceneObjectsScenario implements UIScenario {
                             ctx -> walksOnLamp(ctx) == 1
                                     && shade(ctx) != null
                                     && childNamed(tree(ctx).root(), "Object") == null)
-                    // Delete on a component's row takes that alone; pressed again, nothing more — once it reached for
-                    // the owner the Inspector fell back to, and from the top's row for the whole body
+                    // a second Delete once took the owner the Inspector fell back to, and from the top's row the body
                     .step("the prefab's walk's row selected in Runtime", ctx -> EsUiTest.editor(ctx)
                             .runtime
                             .select(DebugHierarchyNode.of(walk(ctx), DebugHierarchyNode.Listing.EVERYTHING)))
@@ -955,8 +953,8 @@ public class SceneObjectsScenario implements UIScenario {
                 .check("the walk added for the scene there too", ctx -> walksOnLamp(ctx) == 2)
                 .check("and nothing unsaved", ctx -> !EsUiTest.editor(ctx).isCurrentProjectDirty()));
 
-        // the Game view's gizmo writes the object itself, past the Inspector's rows: once it was the client's copy
-        // alone, put back by the next build and swept into the next change of a row
+        // the gizmo writes the object itself, past the Inspector's rows: it once changed only the client's copy, put
+        // back by the next build
         s.group("a prefab's object dragged by the gizmo: the scene's, one step once let go, built so again", g -> {
             float[] start = new float[2];
             float[] end = new float[2];
@@ -1127,7 +1125,7 @@ public class SceneObjectsScenario implements UIScenario {
                             ctx -> historySays(ctx, Component.translatable("es.scene.history.spawn")))
                     .settleMs(200)
                     .screenshot("09_anchor")
-                    // set from the settings too (doc 65 §10.24): None, then the anchor picked among the scene's
+                    // set from the settings too (doc 65 §10.24)
                     .step("None, from the settings' list", ctx -> spawnSelector(ctx)
                             .setValue(spawnSelector(ctx).getCandidates().getFirst(), true))
                     .waitUntil(
@@ -1202,7 +1200,7 @@ public class SceneObjectsScenario implements UIScenario {
                                         && SimulationState.last().stage() == SimulationStage.SCENE
                                         && Sandboxes.is(level(), SandboxPurpose.SIMULATION))
                         // what stands in a chunk is sent with it, not once the client next says where the player is
-                        // (doc 65 §10.21): standing still that was a second later, now and then
+                        // (doc 65 §10.21): for a player standing still that was sometimes a second later
                         .waitUntil("the pig's chunk here, then the pig drawn", ctx -> {
                             var level = Minecraft.getInstance().level;
                             Vec3 at = ctx.get(PIG_AT);
@@ -1333,7 +1331,7 @@ public class SceneObjectsScenario implements UIScenario {
                 .step("From Spawn again, as it was", ctx -> startSelector(ctx)
                         .setValue(EditorSimulation.SceneStart.SPAWN, true)));
 
-        // doc 65 §10.20 rule 12. The scene's edit session lasts through its simulation: that alone once drew them there
+        // doc 65 §10.20 rule 12: the scene's edit session lasts through its simulation, and that alone once drew them
         s.group("its anchor drawn in the edit level; in its simulation only with Edit Mode on", g -> g.step(
                         "the Game view forward", ctx -> ESEditor.bringForward(EsUiTest.editor(ctx).gameView))
                 .waitUntil(

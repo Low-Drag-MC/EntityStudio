@@ -87,8 +87,8 @@ public final class ServerSide {
     }
 
     /**
-     * The server's copy of a body in the sandbox the editor changes — the player's own simulation's, or the scene's edit
-     * level they stand in; {@link Optional#empty()} when there is none; null when the server did not answer in time.
+     * The server's copy of a body in the sandbox the editor changes (the player's own simulation, or the scene's edit
+     * level they stand in); {@link Optional#empty()} for none; null when the server did not answer in time.
      */
     @Nullable
     public static Optional<Entity> findEntity(int id) {
@@ -117,9 +117,9 @@ public final class ServerSide {
     }
 
     /**
-     * A body's data as the server has it ({@link EntityData#read}), handed to {@code then} on this thread once the server
-     * got to it: empty for none in the sandbox the editor changes, or a player's. Not waited for: read over and over
-     * while it is shown, and a busy server would stall the editor each time.
+     * A body's data as the server has it ({@link EntityData#read}), handed to {@code then} on the client thread: empty
+     * for none in the sandbox the editor changes, or for a player. Not waited for: it is read over and over while
+     * shown, and a busy server would stall the editor each time.
      */
     public static void readData(int id, Consumer<Optional<CompoundTag>> then) {
         var player = Minecraft.getInstance().player;
@@ -148,8 +148,8 @@ public final class ServerSide {
     }
 
     /**
-     * A scene object's own name and tags given on the server's thread ({@link EntityData#nameAndTags}), its answer
-     * handed to {@code then} on this one: empty when given, why not otherwise.
+     * A scene object's name and tags set on the server thread ({@link EntityData#nameAndTags}). {@code then} gets, on
+     * the client thread, empty when done or why not; it is not called without a server in this process.
      */
     public static void nameAndTags(
             int id, @Nullable String name, @Nullable List<String> tags, Consumer<Optional<Component>> then) {
@@ -173,10 +173,7 @@ public final class ServerSide {
                         Minecraft.getInstance());
     }
 
-    /**
-     * {@code edits} made to a body's data on the server's thread ({@link EntityData#edit}), its answer handed to
-     * {@code then} on this one: empty when made, why not otherwise.
-     */
+    /** {@code edits} made to a body's data on the server thread ({@link EntityData#edit}); answered as above. */
     public static void editData(int id, List<EntityData.Edit> edits, Consumer<Optional<Component>> then) {
         var player = Minecraft.getInstance().player;
         MinecraftServer server = Minecraft.getInstance().getSingleplayerServer();
@@ -204,10 +201,10 @@ public final class ServerSide {
     }
 
     /**
-     * What a body's mount changes of its prefab set on the server's thread ({@link EntityData#setOverrides}), its answer
-     * handed to {@code then} on this one: empty when made, why not otherwise.
+     * A body's mount overrides set on the server thread ({@link EntityData#setOverrides}); answered as
+     * {@link #nameAndTags} is.
      *
-     * @param stepKey what the step of the scene's History is called, of {@code stepArg}; null for a value's own name
+     * @param stepKey the scene History step's name, of {@code stepArg}; null to name it after the value changed
      */
     public static void setOverrides(
             int id,
@@ -276,8 +273,8 @@ public final class ServerSide {
 
     /**
      * A body put somewhere, on the server's thread and waited for: the server's copy is there when this returns, as a
-     * row reading it back expects. Taken as the Game view's gizmo is ({@link SimulationNetwork#apply}): in the sandbox
-     * the editor changes, the player themselves too but never another, and in a scene's edit level a step.
+     * row reading it back expects. Applied as the Game view's gizmo moves are ({@link SimulationNetwork#apply}): in the
+     * sandbox the editor changes, the player themselves too but never another; in a scene's edit level, a step.
      */
     public static void moveBody(int id, Vec3 at, float yaw, float pitch) {
         var player = Minecraft.getInstance().player;

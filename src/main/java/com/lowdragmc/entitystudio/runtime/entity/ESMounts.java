@@ -69,8 +69,8 @@ public record ESMounts(List<ESMount> mounts) {
     }
 
     /**
-     * The entry with {@code mount}'s id replaced where it stands — the same mount, changed — or {@code mount} added
-     * last. Where it stands matters: the mounts' trees are numbered for their state in this order.
+     * The entry with {@code mount}'s id replaced in place, or {@code mount} added last. In place because the mounts'
+     * trees are numbered for their state in this order.
      */
     public ESMounts updated(ESMount mount) {
         List<ESMount> next = new ArrayList<>(mounts.size() + 1);

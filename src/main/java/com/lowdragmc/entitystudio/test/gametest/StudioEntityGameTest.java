@@ -129,7 +129,7 @@ public final class StudioEntityGameTest {
 
     /**
      * Any body wearing a prefab saves its components' state, not only ours (doc 65 §10.19): a pig's was never written,
-     * and what its blueprint held was gone with every reload.
+     * so its blueprint's values were lost on every reload.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -171,9 +171,8 @@ public final class StudioEntityGameTest {
     }
 
     /**
-     * A body whose trees go before it is saved or copied keeps what they held: a stopping server saves the entities
-     * still loaded once more after their level's trees are gone, and a player is copied onto their respawn after theirs
-     * are — each once wrote no state at all.
+     * A body whose trees go before it is saved or copied keeps what they held: a stopping server saves loaded entities
+     * once more after their level's trees are gone, and a player is copied onto their respawn after theirs are.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -201,8 +200,8 @@ public final class StudioEntityGameTest {
     }
 
     /**
-     * What was read for a mount goes once its parts change — components or objects added or taken off for a scene: it
-     * is numbered by slots it no longer has. Values set leave it be.
+     * What was read for a mount is dropped once its parts change (components or objects added or taken off for a
+     * scene): it is numbered by slots it no longer has. Values set leave it be.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -240,9 +239,9 @@ public final class StudioEntityGameTest {
     }
 
     /**
-     * What was read for a mount goes once the mount is put on another prefab — worn over it, changed to it, or taken
-     * off and the other put on: it is the first prefab's, numbered by its slots, and was saved as the second's and put
-     * into its components where their kinds line up. Worn as it was saved, it comes back.
+     * What was read for a mount is dropped once the mount takes another prefab (worn over it, changed to it, or taken
+     * off and the other put on): numbered by the first prefab's slots, it would be saved as the second's and put into
+     * its components where their kinds line up. Worn as it was saved, it comes back.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -307,9 +306,9 @@ public final class StudioEntityGameTest {
     }
 
     /**
-     * A body saved before its state is on its trees saves it as it was read: one never ticked — in a frozen world (a
-     * scene's edit level), or a chunk loaded but not ticking — once saved its prefab's defaults, or nothing, and the
-     * state was gone for good (doc 65 §10.17).
+     * A body saved before its state is on its trees saves it as it was read (doc 65 §10.17). One never ticked, in a
+     * frozen world (a scene's edit level) or a loaded chunk not ticking, otherwise saves its prefab's defaults or
+     * nothing, and the state is gone for good.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -363,8 +362,8 @@ public final class StudioEntityGameTest {
     }
 
     /**
-     * Saved state goes on once. A part fitting no component (the prefab re-authored since) was tried again every tick,
-     * and every tick put back the part that did fit — over whatever the game had set since.
+     * Saved state goes on once. A part fitting no component (the prefab re-authored since) must not be retried every
+     * tick: that put back the part that did fit over whatever the game had set since.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

@@ -83,7 +83,7 @@ public final class ESEntityRuntime {
     private String[] instanceIds = EMPTY_IDS;
 
     private PrefabInstance[] instanceTrees = NO_TREES;
-    /** mount id -> the mount its tree was built for, so one repointed, or changing its prefab another way, is noticed. */
+    /** mount id -> the mount its tree was built for, so a repointed or re-overridden mount is noticed. */
     private final Map<String, ESMount> builtFrom = new LinkedHashMap<>();
     /** Ids whose prefab did not resolve, and how many ticks until the next attempt. */
     private final Map<String, Integer> retries = new LinkedHashMap<>();
@@ -517,18 +517,17 @@ public final class ESEntityRuntime {
     }
 
     /**
-     * Mounts as this client set them ahead of the server, by id — what its Inspector changes of a prefab in a scene
-     * (doc 65 §10.18): built for in place of what the server says until the server says the same ({@link #effective}).
+     * Mounts this client's Inspector changed ahead of the server, by id (doc 65 §10.18): trees are built for these
+     * instead of the server's until the server says the same back ({@link #effective}).
      */
     private final Map<String, ESMount> ahead = new LinkedHashMap<>();
 
     /**
-     * {@code mount} as this client has set it, the server to be told: its tree is built for it from now on, and the
-     * server saying back the ones set before ({@link MountOverrides#revision()}, a tick or two behind a drag) is not a
-     * change to build again for.
+     * Builds for {@code mount} from now on, ahead of the server, which the caller tells; the server's echoes of earlier
+     * ones ({@link MountOverrides#revision()}, a tick or two behind a drag) are not rebuilt for.
      *
-     * @param asBuilt whether the tree already is what it says — the change made on it first, a value set in the
-     *                Inspector — so is not made again
+     * @param asBuilt whether the tree already matches it (a value set in the Inspector on the tree first), so it is not
+     *                built again
      */
     public void setAhead(ESMount mount, boolean asBuilt) {
         ahead.put(mount.id(), mount);
@@ -537,12 +536,12 @@ public final class ESEntityRuntime {
         }
     }
 
-    /** What the server says of that mount taken again, as it is: what was set ahead of it was refused. */
+    /** Back to the server's word on that mount: what was set ahead was refused. */
     public void dropAhead(String mountId) {
         ahead.remove(mountId);
     }
 
-    /** {@code declared} as this client has it: what it set ahead, while the server has said back only what came before. */
+    /** {@code declared}, or what this client set ahead of it while the server has said back only older revisions. */
     ESMount effective(ESMount declared) {
         ESMount mine = ahead.isEmpty() ? null : ahead.get(declared.id());
         if (mine == null) {
@@ -797,9 +796,9 @@ public final class ESEntityRuntime {
     }
 
     /**
-     * Every tree dropped for the next tick to build again from its prefab as the library has it now — a reload. What
-     * they hold goes with them, unlike {@link #releaseAll}: put back on the new trees, it would stand over the prefab's
-     * values, and a prefab saved while it is simulated would show no change (doc 63 §5.5).
+     * Drops every tree for the next tick to rebuild from the library's prefab: a reload. Unlike {@link #releaseAll}
+     * their state is not held: put back on the new trees it would stand over the prefab's values, and a prefab saved
+     * while it is simulated would show no change (doc 63 §5.5).
      */
     void releaseForReload() {
         releaseTrees();

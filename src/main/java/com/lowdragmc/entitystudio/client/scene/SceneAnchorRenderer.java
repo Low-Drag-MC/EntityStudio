@@ -18,9 +18,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 
 /**
- * A scene's anchor, drawn in the scene's edit level and, with Edit Mode on, in a simulation or a preview of it — and
- * nowhere else (doc 65 §10.20, §10.25): a post, the way it faces, its name. The scene's spawn anchor green, the rest
- * amber.
+ * A scene's anchor as a post, its facing and its name: drawn only in the scene's edit level and, with Edit Mode on, in
+ * a simulation or preview of it (doc 65 §10.20, §10.25). The scene's spawn anchor is green, the rest amber.
  */
 public final class SceneAnchorRenderer extends EntityRenderer<SceneAnchor> {
 
@@ -31,7 +30,6 @@ public final class SceneAnchorRenderer extends EntityRenderer<SceneAnchor> {
         super(context);
     }
 
-    /** Whether anchors are drawn at all. */
     static boolean shown() {
         // the scene's edit session lasts through a simulation of it, which is no edit level
         boolean inEditLevel = ClientSceneEditing.editing() != null && !SimulationState.active();

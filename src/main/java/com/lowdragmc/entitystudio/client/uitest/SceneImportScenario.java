@@ -46,10 +46,8 @@ import net.minecraft.world.phys.AABB;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>Importing into a scene</b> (doc 65 §10.10): Import File… and Export… open their file dialogs; a {@code .schem} read
- * is on its way in — drawn faint, its Paste rows in the scene's view — and Paste puts it in as one step of the History,
- * its armor stand with it, that undoes. File → New → Scene → From the Current World goes into a copy of the world, the
- * bounds round where the player stood — from a scene being edited too, by itself once they are back from it.
+ * Importing into a scene (doc 65 §10.10): the import and export file dialogs, a {@code .schem} pasted as one History
+ * step that undoes, and a scene made from the current world, also in place of or beside a scene being edited.
  */
 @LDLRegisterClient(
         name = "es_scene_import",
@@ -369,7 +367,7 @@ public class SceneImportScenario implements UIScenario {
         ctx.input().mouseUp(bounds.centerX(), bounds.centerY(), Keys.MOUSE_LEFT);
     }
 
-    /** Two by one by two: stone, stairs, a chest with two diamonds, air — and an armor stand in the air. */
+    /** Two by one by two: stone, stairs, an empty chest and air, with an armor stand in the air. */
     private static CompoundTag twoByTwo() {
         CompoundTag structure = new CompoundTag();
         NbtUtils.addCurrentDataVersion(structure);

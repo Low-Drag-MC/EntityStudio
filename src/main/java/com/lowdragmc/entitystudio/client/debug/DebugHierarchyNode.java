@@ -379,7 +379,6 @@ public final class DebugHierarchyNode implements ITreeNode<String, DebugHierarch
         ESEntityRuntime runtime = ESEntityRuntime.of(entity);
         return runtime != null && !runtime.isEmpty()
                 || entity instanceof StudioBodied
-                // in a scene every entity is one of its objects, wearing anything or not
                 || SceneEditState.editing() && SceneObjects.isObject(entity);
     }
 

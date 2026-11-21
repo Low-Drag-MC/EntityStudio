@@ -26,7 +26,7 @@ import org.junit.jupiter.api.Test;
 /** Where a placed clip's box goes turned and mirrored, what a placement keeps, and a scene's marks (doc 65 §10.20). */
 class ScenePlacingTest {
 
-    /** A clip 3 across, 2 high and 5 deep, none of its cells its own: only its box is asked of it. */
+    /** A clip 3 across, 2 high and 5 deep with every cell empty: only its box is used. */
     private static SceneClip clip() {
         Vec3i size = new Vec3i(3, 2, 5);
         int[] cells = new int[3 * 2 * 5];
@@ -40,8 +40,9 @@ class ScenePlacingTest {
     }
 
     /**
-     * Turned about its near corner as vanilla turns a structure: a quarter clockwise takes (x, z) to (-z, x), so 3 across
-     * and 5 deep becomes 5 across (-4..0) and 3 deep (0..2); mirrored left to right, z runs back; front to back, x does.
+     * Turned about its near corner as vanilla turns a structure: a quarter clockwise takes (x, z) to (-z, x), so 3
+     * across and 5 deep becomes 5 across (-4..0) and 3 deep (0..2); mirrored left to right, z runs back; front to back,
+     * x does.
      */
     @Test
     void itsBoxIsTurnedAndMirroredAboutItsCorner() {
@@ -116,9 +117,8 @@ class ScenePlacingTest {
     }
 
     /**
-     * Bounds as wide as a scene may be fit, one more do not — nor bounds from the least an int has to the most, whose
-     * span an int has as 0, nor ones two to the thirtieth each way of 0, whose span it has as negative: each would hold
-     * every chunk column across them loaded.
+     * Bounds as wide as a scene may be fit and one wider do not, nor do bounds whose span overflows an int (to 0 for
+     * MIN..MAX, negative for ±2^30): each would hold every chunk column across them loaded.
      */
     @Test
     void boundsWiderThanAnIntCanCountDoNotFit() {

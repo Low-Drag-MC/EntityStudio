@@ -106,7 +106,7 @@ import net.neoforged.neoforge.network.payload.SyncAttachmentsPayload;
 import net.neoforged.neoforge.network.registration.ChannelAttributes;
 import org.jetbrains.annotations.Nullable;
 
-/** A scene's terrain, and its edit level: made of it, frozen, entered and left as the player was (doc 65 §10.3). */
+/** A scene's terrain and its edit level: built from it, frozen, entered and left as the player was (doc 65 §10.3). */
 @GameTestHolder(EntityStudio.MODID)
 public final class SceneGameTest {
 
@@ -114,9 +114,8 @@ public final class SceneGameTest {
     private static final String BATCH = "es_scene";
 
     /**
-     * The tests building a body's tree from the server's library as {@link MountOverridesGameTest#installLamp} installs
-     * it: apart from the batch's others, some of which install a library of their own, which would take the lamp away
-     * from a tree still to be built.
+     * Tests building a tree from {@link MountOverridesGameTest#installLamp}'s library: apart from those installing a
+     * library of their own, which would take the lamp away before the tree is built.
      */
     private static final String LAMP_BATCH = "es_scene_lamp";
     /** A level closes once its chunk system is idle, by the clock, while a GameTest server does not sleep. */
@@ -136,7 +135,7 @@ public final class SceneGameTest {
         helper.getLevel().getServer().getPlayerList().remove(player);
     }
 
-    /** A scene never saved, made of {@code terrain}; its unsaved changes kept under {@link #keptFor} the player. */
+    /** Opens a never-saved scene of {@code terrain}, its unsaved changes kept under {@link #keptFor}. */
     @Nullable
     static SandboxLevel open(ServerPlayer player, SceneSettings settings, SceneTerrain terrain) {
         return open(player, settings, new SceneEditing.Contents(terrain, SceneObjects.read(new ListTag())));
@@ -147,7 +146,7 @@ public final class SceneGameTest {
         return SceneEditing.open(player, Optional.empty(), settings, contents, keptFor(player), false);
     }
 
-    /** Each test's own: a test that leaves with blocks unsaved deletes what was kept. */
+    /** Per player, so a test deleting what its own leaving kept touches no other test's. */
     static String keptFor(ServerPlayer player) {
         return "gametest+" + player.getUUID();
     }
@@ -178,7 +177,7 @@ public final class SceneGameTest {
                 helper.absolutePos(new BlockPos(0, 1, 0)), helper.absolutePos(new BlockPos(2, 4, 2)));
     }
 
-    /** What is inside the bounds comes back as it was written, block entities and all; nothing outside is the scene's. */
+    /** What is inside the bounds reads back as written, block entities and all; nothing outside is the scene's. */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void terrainComesBackAsItWasWritten(GameTestHelper helper) {
@@ -210,9 +209,9 @@ public final class SceneGameTest {
     }
 
     /**
-     * A section all one block — the air high above a build — only partly inside the bounds: the cells outside them are
-     * not the scene's, and the level's own section is left as it was. (A palette with no room for {@link
-     * SceneTerrain#OUTSIDE} is where 1.21.1's container copy goes wrong: the copy grows the level's container instead.)
+     * A single-block section (the air above a build) partly inside the bounds: cells outside are not the scene's, and
+     * the level's section is untouched. A palette with no room for {@link SceneTerrain#OUTSIDE} is where 1.21.1's
+     * container copy goes wrong, growing the level's container instead.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -242,8 +241,8 @@ public final class SceneGameTest {
     }
 
     /**
-     * The scene is on its background where it was captured, its chest still full; the background around it; the level
-     * frozen; the player in creative, flying — and back as they were when it closes, the level gone.
+     * The edit level is the scene where it was captured, on its background, frozen, the player in creative and flying;
+     * closing it puts the player back as they were and unloads it.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
@@ -335,7 +334,7 @@ public final class SceneGameTest {
         helper.succeedWhen(() -> assertGone(helper, key));
     }
 
-    /** A block placed and broken: each a step; undone, redone, the level's blocks follow, its revision counting. */
+    /** A block placed is a step; undone and redone, the level's blocks follow and the revision counts each. */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
     public static void blockChangesAreStepsThatUndoAndRedo(GameTestHelper helper) {
@@ -385,8 +384,8 @@ public final class SceneGameTest {
     }
 
     /**
-     * A block written into the chunk itself, as a building mod writes many at once, is a step as one placed is. Water
-     * a chunk's generation left to settle, flowing as the chunk starts ticking, is no step: the level being made.
+     * A block written straight into the chunk, as building mods do, is a step like one placed. Water a chunk's
+     * generation left to settle, flowing once the chunk post-processes, is no step: that is the level being made.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
@@ -443,9 +442,8 @@ public final class SceneGameTest {
     }
 
     /**
-     * Leaving the world with blocks unsaved keeps them; a level made of what was kept is unsaved from the start, so
-     * leaving it keeps them again. A save leaves nothing kept once its file is written — not when only read — and
-     * bounds grown after it, over blocks the file lacks, are unsaved again.
+     * Leaving with unsaved blocks keeps them, and a level reopened from them is unsaved, so leaving keeps them again. A
+     * save clears what was kept once its file is written (not when only read); bounds grown after it are unsaved again.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
@@ -456,7 +454,7 @@ public final class SceneGameTest {
         SceneSettings settings = new SceneSettings(SceneBackground.FLAT, bounds, 6000);
         String kept = keptFor(player);
         BlockPos at = new BlockPos(0, SceneBackground.FLAT_SURFACE_Y + 1, 0);
-        // the bounds grown after opening, as the editor says: what is built there is kept too
+        // bounds the editor grows after opening: what is built in the new part is kept too
         BlockPos beyond = new BlockPos(0, SceneBackground.FLAT_SURFACE_Y + 12, 0);
         BoundingBox grown = new BoundingBox(-8, SceneBackground.FLAT_SURFACE_Y, -8, 7, beyond.getY(), 7);
         ServerPlayer[] others = new ServerPlayer[3];
@@ -524,7 +522,7 @@ public final class SceneGameTest {
                 })
                 .thenIdle(1)
                 .thenExecute(() -> {
-                    // read for a save whose file was never written: still unsaved
+                    // captured for a save whose file is never written: still unsaved
                     assertTrue(helper, "read", SceneEditing.captureTerrain(others[0], bounds) != null);
                     leave(helper, others[0]);
                     assertTrue(helper, "a save that failed: kept", SceneRecovery.exists(keptFor(others[0])));
@@ -548,10 +546,7 @@ public final class SceneGameTest {
                 .thenSucceed();
     }
 
-    /**
-     * A block entity of the scene's whose chunk is not ticking yet waits as a save, not built: saving the scene keeps
-     * it all the same, the chest's diamonds with it.
-     */
+    /** A block entity still waiting as a save in a chunk not yet ticking is saved with the scene all the same. */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
     public static void aBlockEntityNotYetBuiltIsSavedWithTheScene(GameTestHelper helper) {
@@ -597,9 +592,8 @@ public final class SceneGameTest {
     }
 
     /**
-     * An entity made in the edit level — as an egg hatches one — moved by the editor, taken out: each a step that undoes
-     * and redoes, the same object coming back, and what a save reads of the scene following. Made the tick the level is
-     * opened, which here is before its chunk is shown: no lookup by id finds it then, and it is a step all the same.
+     * An entity added, moved by the editor and taken out: each a step that undoes and redoes the same object. Added the
+     * tick the level opens, before its chunk is shown and a lookup by id can find it, and a step all the same.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
@@ -674,9 +668,8 @@ public final class SceneGameTest {
     }
 
     /**
-     * The editor's Add Entity in a scene's edit level: an entity of the type, made as a summoned one is, put down where
-     * asked — one of the scene's objects, and a step. A type no command may summon, one there is not, a place out of
-     * reach: nothing.
+     * The editor's Add Entity makes an entity of the type as a summoned one is, where asked: a scene object and a step.
+     * A type no command may summon, an unknown type or a place out of reach adds nothing.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
@@ -757,10 +750,7 @@ public final class SceneGameTest {
         player.server.getPlayerList().getOps().remove(player.getGameProfile());
     }
 
-    /**
-     * A scene's objects, as its file has them, are made with their chunks — not as steps, the scene being as it was —
-     * and a save reads back those inside the bounds.
-     */
+    /** A scene's saved objects are made with their chunks, not as steps; a save reads back those inside the bounds. */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
     public static void objectsAreMadeWithTheirChunksAndSaved(GameTestHelper helper) {
@@ -798,8 +788,8 @@ public final class SceneGameTest {
     }
 
     /**
-     * Play on a scene runs a copy of its edit level as it stands, unsaved changes and all, the player in it as they
-     * play; what is done there stays there, and Stop goes back into the edit level as it was.
+     * Play on a scene runs a copy of its edit level, unsaved changes and all; what is done in the copy stays there, and
+     * Stop returns to the edit level as it was.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
@@ -858,10 +848,7 @@ public final class SceneGameTest {
                 .thenSucceed();
     }
 
-    /**
-     * Leaving the world while simulating a scene goes all the way home: out of the simulation into the edit level, out
-     * of the edit level into the world, the player as they were before either.
-     */
+    /** Leaving the world while simulating a scene unwinds both levels, the player home as they were before either. */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
     public static void leavingFromASceneSimulationGoesAllTheWayHome(GameTestHelper helper) {
@@ -902,9 +889,8 @@ public final class SceneGameTest {
     }
 
     /**
-     * An edit level closed while a simulation of it is still there stays till that is gone: the copy reads its chunks
-     * through to the edit level's save, a chunk it saves as it unloads too, and a read from a closed save never comes
-     * back — the server thread waiting on it for good.
+     * An edit level closed while its simulation is open stays until that is gone: the copy reads and saves chunks
+     * through the edit level's save, and a read from a closed save never returns, hanging the server thread.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
@@ -969,8 +955,8 @@ public final class SceneGameTest {
     }
 
     /**
-     * The scene's bounds stay loaded while it is edited — the player away in a simulation of it, too: an object there is
-     * still in the level to be undone, and the save follows. Bounds moved are held instead.
+     * The scene's bounds stay loaded while it is edited, even with the player away in its simulation, so an object
+     * there can still be undone. Bounds moved are held instead.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
@@ -1034,8 +1020,8 @@ public final class SceneGameTest {
     }
 
     /**
-     * Nothing is hurt in an edit level, frozen as it is — a mob killed would lie there dying for good, its loot new
-     * objects; {@code /kill} takes an object out as the editor's Delete does, a step that undoes.
+     * Nothing is hurt in a frozen edit level, where a killed mob would lie dying for good and its loot become objects;
+     * {@code /kill} takes an object out as the editor's Delete does, a step that undoes.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
@@ -1085,9 +1071,9 @@ public final class SceneGameTest {
     }
 
     /**
-     * A body's data changed from the Inspector (doc 65 §10.12): read without its UUID; the parts changed alone, what it
-     * moved on to since it was read kept, its UUID kept whatever is asked; a step that undoes. A player's refused, as
-     * {@code /data} refuses it, and one not there.
+     * A body's data edited from the Inspector (doc 65 §10.12): read without its UUID, only the changed parts applied
+     * over what it has become since, the UUID kept, a step that undoes. Refused without op, for a player (as
+     * {@code /data} refuses), for one not there, and for a move out of reach.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
@@ -1155,7 +1141,8 @@ public final class SceneGameTest {
                 })
                 .thenIdle(1)
                 .thenExecute(() -> {
-                    // made again by the undo; where it is moved as the gizmo moves it
+                    // the undo made it anew, so it is looked up again; a Pos edit is a move, checked as the gizmo's is
+                    // (within reach)
                     Entity pig = edit.getEntity(id);
                     CompoundTag now = EntityData.read(pig);
                     CompoundTag far = now.copy();
@@ -1185,9 +1172,8 @@ public final class SceneGameTest {
     }
 
     /**
-     * A prefab body's component state is the scene's like the rest of its data, though in the frozen edit level nothing
-     * is ever on a tree to hold it (doc 65 §10.17): read, changed, undone, redone and saved as it was put there — once
-     * lost to the prefab's defaults the first time the scene was saved again.
+     * A prefab body's component state is scene data like the rest (doc 65 §10.17), though the frozen edit level builds
+     * no tree to hold it: read, changed, undone, redone and saved as put there, not reset to the prefab's defaults.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
@@ -1263,9 +1249,8 @@ public final class SceneGameTest {
     }
 
     /**
-     * A component added to a prefab in the scene and one of its own taken off (doc 65 §10.19): a step, named as the
-     * Runtime pane and the Inspector name it, that undoes and redoes; what a save of the scene reads; the server's tree
-     * of it as it says, once the level runs.
+     * A component added to a prefab body in the scene and one of the prefab's taken off (doc 65 §10.19): one step that
+     * undoes and redoes, saved with the scene, and built into the tree once the level runs.
      */
     @GameTest(template = "empty", batch = LAMP_BATCH, timeoutTicks = CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
@@ -1333,7 +1318,7 @@ public final class SceneGameTest {
                             "and again changing it",
                             changed,
                             IESEntity.of(again).esMount(mount).overrides());
-                    // a running level builds its tree as the mount says
+                    // the edit level is frozen: ticked here as a running level would be
                     ESLevelRuntime.tick(again);
                     PrefabInstance built = ESEntityRuntime.instance(again, mount);
                     assertTrue(helper, "its tree built", built != null);
@@ -1353,9 +1338,8 @@ public final class SceneGameTest {
     }
 
     /**
-     * A prefab's values set for the scene from the Inspector (doc 65 §10.18): what the body's mount changes of it, a
-     * step that undoes and redoes, what a save of the scene reads — by one who may edit the scene, of a mount the body
-     * wears.
+     * A prefab's values set for the scene from the Inspector (doc 65 §10.18) become the mount's overrides: a step that
+     * undoes, redoes and is saved. Refused without op, or for a mount the body does not wear.
      */
     @GameTest(template = "empty", batch = LAMP_BATCH, timeoutTicks = CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
@@ -1606,8 +1590,9 @@ public final class SceneGameTest {
     }
 
     /**
-     * {@code clip} pasted into the player's edit level and all in now, its step made — as a save, an undo or a simulation
-     * has it before going on. @return null when it went in, else why not
+     * Pastes {@code clip} and settles it at once, its step made, as a save, an undo or a simulation does first.
+     *
+     * @return null when it went in, else why not
      */
     @Nullable
     static Component pasteNow(
@@ -1629,7 +1614,7 @@ public final class SceneGameTest {
         return state != null && state.is(block);
     }
 
-    /** The clip's cells that are its, air included. */
+    /** How many cells the clip sets, air included. */
     private static int clipCells(SceneClip clip) {
         int[] count = {0};
         for (int x = 0; x < clip.size().getX(); x++) {
@@ -1651,9 +1636,9 @@ public final class SceneGameTest {
     }
 
     /**
-     * A clip pasted turned a quarter clockwise, the box it fills starting where asked: each block where the turn takes
-     * it and turned with it, the chest's contents with it, its pig a new object — all one step that undoes and redoes.
-     * Pasted again without its air, the blocks where it has air stay.
+     * A clip pasted a quarter turn clockwise, its box starting where asked: blocks placed and turned, the chest's
+     * contents kept, its pig a new object, all one step that undoes and redoes. Pasted again without air, the blocks
+     * where the clip has air stay.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
@@ -1668,8 +1653,7 @@ public final class SceneGameTest {
         ResourceKey<Level> key = level.dimension();
         int y = SceneBackground.FLAT_SURFACE_Y + 1;
         SceneClip clip = twoByTwoClip(helper);
-        // a quarter clockwise takes (x, z) to (-z, x): the box from (-1, 0) to (0, 1), its smallest corner put at (2,
-        // 2)
+        // a quarter clockwise takes (x, z) to (-z, x): the box spans (-1, 0) to (0, 1), its smallest corner at (2, 2)
         BlockPos stone = new BlockPos(3, y, 2);
         BlockPos stairs = new BlockPos(3, y, 3);
         BlockPos chest = new BlockPos(2, y, 2);
@@ -1776,8 +1760,8 @@ public final class SceneGameTest {
     }
 
     /**
-     * A scene written out as {@code .nbt} and as {@code .schem}, read back as clips: its blocks where they were in the
-     * bounds, its object with them. Files a clip cannot be read from, or too big for one, are turned down.
+     * A scene exported as {@code .nbt} and {@code .schem} reads back as a clip, its blocks and object in place. Files
+     * that are not structures, or too big for a clip, are turned down.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
@@ -1845,11 +1829,9 @@ public final class SceneGameTest {
     }
 
     /**
-     * Files no clip can be made of are turned down before their cells are, saying why (doc 65 §10.10): a {@code .nbt}
-     * two million across — no more cells than a paste takes, and a paste of it would hold a quarter of a million chunk
-     * columns loaded; one whose two negative sides make a positive volume; a {@code .schem} a thousand across; a
-     * {@code .litematic} whose two regions lie an int apart, their box wrapping round to nine by nine the other way.
-     * A small {@code .schem} reads.
+     * Files no clip can be made of are turned down with a reason before their cells are read (doc 65 §10.10). The
+     * {@code .nbt} two million across has no more cells than a paste takes but would hold a quarter of a million chunk
+     * columns loaded; two negative sides make a positive volume; the {@code .litematic}'s box would wrap to 9 by 9.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -1925,7 +1907,7 @@ public final class SceneGameTest {
         palette.putInt("minecraft:stone", 0);
         CompoundTag blocks = new CompoundTag();
         blocks.put("Palette", palette);
-        // entry 0 each, a varint of a byte
+        // every cell palette entry 0, one byte as a varint
         blocks.putByteArray("Data", new byte[width * height * length]);
         CompoundTag body = new CompoundTag();
         body.putInt("Version", 3);
@@ -1965,10 +1947,9 @@ public final class SceneGameTest {
     }
 
     /**
-     * A paste no scene could hold is turned down at once, saying why, nothing of it going in (doc 65 §10.10, §10.20):
-     * a clip 600 across, no more cells than a paste takes; one whose two negative sides make a positive volume, which
-     * went in throwing part-way; one put at the last block an int has, whose box would wrap round it; one past the
-     * world border. A small one goes in.
+     * A paste no scene could hold is turned down at once with a reason, nothing going in (doc 65 §10.10, §10.20): 600
+     * across though within a paste's cells; negative sides with a positive volume, which used to throw part-way in; a
+     * box at the last x an int has, which would wrap; past the world border.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
@@ -2043,7 +2024,7 @@ public final class SceneGameTest {
                 List.of());
     }
 
-    /** Why {@code clip} pasted at {@code at} is turned down there and then; null when it is not — going in, or in. */
+    /** Why the paste is turned down at once; null if it is not (in, or still going in). */
     @Nullable
     private static Component pasteTurnedDown(ServerPlayer player, SceneClip clip, BlockPos at) {
         return SceneEditing.paste(player, clip, at, Rotation.NONE, Mirror.NONE, true, true)
@@ -2064,8 +2045,8 @@ public final class SceneGameTest {
     }
 
     /**
-     * A paste over chests: what is there kept for the undo whole — not emptied — and nothing spilled into the scene.
-     * Without its air, a chest where it has air is left alone, its things in it.
+     * A paste over chests keeps their contents whole for the undo and spills nothing. Pasted without air, a chest where
+     * the clip has air is left alone.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
@@ -2194,7 +2175,7 @@ public final class SceneGameTest {
                 .thenSucceed();
     }
 
-    /** A world's region read as it is, blocks and entities; an edit level's is no world's, and is turned down. */
+    /** A world's region reads as a clip, blocks and entities; an edit level is no world, and is turned down. */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
     public static void aRegionOfAWorldIsAClip(GameTestHelper helper) {
@@ -2237,9 +2218,8 @@ public final class SceneGameTest {
     }
 
     /**
-     * A new scene started from the world: an edit level that is a copy of it, the player where they stood — its blocks
-     * read from the world, its entities the scene's objects, what is done there the copy's alone. Unsaved from the
-     * start: leaving keeps it.
+     * A new scene started from the world is an edit level copying it, the player where they stood and its entities the
+     * scene's objects; changes stay in the copy, and it is unsaved from the start, so leaving keeps it.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
@@ -2307,9 +2287,8 @@ public final class SceneGameTest {
     }
 
     /**
-     * Closing, the trip home refused — another mod cancelling the dimension change: still editing, and in the edit
-     * level as it has them, in creative with what they took up there — not their own game mode and inventory in it.
-     * Nothing refusing, the next close takes them home and puts them back.
+     * A close whose trip home another mod cancels leaves the player editing, in creative with the edit level's
+     * inventory rather than their own. The next close, not refused, puts them back.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
@@ -2370,8 +2349,8 @@ public final class SceneGameTest {
     }
 
     /**
-     * Riding changed by a command, which the History does not hear of ({@code /ride}): a save has each entity once —
-     * a rider inside what it rides, not on its own as well, and one let off on its own again.
+     * Riding changed by {@code /ride}, which the History does not hear of: a save has each entity once, a rider inside
+     * what it rides and on its own again once let off.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
@@ -2447,8 +2426,8 @@ public final class SceneGameTest {
     }
 
     /**
-     * A scene whose file cannot be read — damaged, or written by a newer build — or is gone has no contents to open:
-     * made a level of nothing, the next save would write that over the file. One never saved is a level of nothing.
+     * A scene whose file is damaged, from a newer build, or gone has no contents: opened empty, the next save would
+     * write nothing over the file. One never saved opens empty.
      */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
@@ -2497,9 +2476,8 @@ public final class SceneGameTest {
     }
 
     /**
-     * A step's id counts in its own edit level, 1 the first of every level: asked by the id of the level it was made
-     * in, a step of a level gone — what an editor left holding its old History asks — is refused, the level the player
-     * is in untouched. That level's own step of the same id is not.
+     * Step ids count from 1 in each edit level. An undo or redo of a gone level's step, as an editor still holding its
+     * old History sends, is refused and leaves the current level alone; that level's own step of the same id is not.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
     @PrefixGameTestTemplate(false)

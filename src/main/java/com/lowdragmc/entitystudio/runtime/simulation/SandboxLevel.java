@@ -25,7 +25,8 @@ import org.jetbrains.annotations.Nullable;
 /**
  * A dimension that exists for one simulation and is thrown away after it (doc 63 §5.1) — Unreal's
  * {@code CreatePIEWorldByDuplication}. A real level on the real server, so everything in it runs, syncs and debugs as
- * anywhere else. Or a scene's edit level (doc 65 §10.3), where nothing runs ({@link SandboxPurpose#frozen}).
+ * anywhere else. Or a scene's edit or preview level (doc 65 §10.3, §10.25), where nothing runs
+ * ({@link SandboxPurpose#frozen}).
  */
 public final class SandboxLevel extends ServerLevel {
 
@@ -53,8 +54,8 @@ public final class SandboxLevel extends ServerLevel {
     /** {@code Util.getMillis} when it was asked to close; -1 while in use. */
     private long closingSince = -1;
     /**
-     * A frozen level's own: the game asks the level a thing is in whether it runs, so this freezes this level and no
-     * other — the server's ({@code /tick freeze}) is everyone's. Made on first use, which may be during construction.
+     * A frozen level's own: the game asks a thing's level whether it runs, so this freezes this level alone, where the
+     * server's ({@code /tick freeze}) freezes all. Made on first use, which may be during construction.
      */
     @Nullable
     private TickRateManager ownTicks;
@@ -106,22 +107,21 @@ public final class SandboxLevel extends ServerLevel {
         if (ownTicks == null) {
             ownTicks = new TickRateManager();
             ownTicks.setFrozen(true);
-            // what runsNormally reads is worked out by a tick, and nothing ticks this one: frozen with no tick to step,
-            // one is all it ever needs
+            // runsNormally is worked out by tick() and nothing ticks this one; frozen with nothing to step, one will do
             ownTicks.tick();
         }
         return ownTicks;
     }
 
-    /** {@code listener} told of every block about to change from now on; null to stop. */
+    /** Null to stop. */
     public void listenToBlockChanges(@Nullable BlockChanges listener) {
         this.blockChanges = listener;
     }
 
     /**
-     * A block of {@code chunk} about to become {@code state}, from {@code LevelChunk.setBlockState} — where every change
-     * to a loaded chunk's blocks goes, a building mod's that skips {@code Level.setBlock} included. Not while the chunk
-     * finishes its generation: that is the level being made, not edited.
+     * Called from {@code LevelChunk.setBlockState}, which every change to a loaded chunk's blocks goes through,
+     * including a building mod's that skips {@code Level.setBlock}. Not while the chunk finishes its generation: that
+     * is the level being made, not edited.
      */
     public void blockChanging(LevelChunk chunk, BlockPos pos, BlockState state) {
         BlockChanges listener = blockChanges;

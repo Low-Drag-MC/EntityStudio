@@ -90,13 +90,13 @@ public final class PrefabInstance {
     private boolean destroyed;
 
     /**
-     * See {@link #template()}. Weakly held: a spawn keeps a copy, not its prefab, so a prefab let go of by its preload
-     * can be collected while what was spawned from it lives on (doc 66 §7.1).
+     * Weakly held: a tree keeps a copy, not its prefab, so a prefab let go of by its preload can be collected while
+     * what was spawned from it lives on (doc 66 §7.1).
      */
     @Nullable
     private WeakReference<ESObject> template;
 
-    /** The template held for as long as the tree lives, where it was built to keep it ({@link Builder#keepingTemplate}). */
+    /** The template held for the tree's life, when it was built to keep it ({@link Builder#keepingTemplate}). */
     @Nullable
     private ESObject keptTemplate;
 
@@ -249,9 +249,9 @@ public final class PrefabInstance {
         }
 
         /**
-         * Whether the tree holds the prefab it is made from ({@link PrefabInstance#template()}) for as long as it lives,
-         * not only while the library does: where the editor tells its values apart from the prefab's, which neither a
-         * re-save of the prefab nor its preload letting go of it may take away.
+         * Whether the tree holds the prefab it is made from ({@link PrefabInstance#template()}) for its whole life, not
+         * only while the library does: where the editor tells its values apart from the prefab's, which neither a
+         * re-save of the prefab nor its preload letting go may take away.
          */
         public Builder keepingTemplate(boolean keepsTemplate) {
             this.keepsTemplate = keepsTemplate;
@@ -279,8 +279,8 @@ public final class PrefabInstance {
         }
 
         /**
-         * The same with {@code overrides}' values in place of the prefab's own, placed the way a nested prefab is (doc
-         * 42): the template copied, each part's data changed as it is read. Null when there is no such prefab.
+         * The same with {@code overrides} applied, placed the way a nested prefab is (doc 42): the template copied,
+         * each part's data changed as it is read. Null when there is no such prefab.
          */
         @Nullable
         public PrefabInstance instantiate(ResourceLocation ref, MountOverrides overrides) {
@@ -327,10 +327,10 @@ public final class PrefabInstance {
     }
 
     /**
-     * What this tree was made from — its prefab as the library had it then, a built-in made anew alike — which a value
-     * changed on the tree is told apart from (doc 65 §10.18). Null for a tree adopted, made from nothing named; and,
-     * unless it was built to keep it ({@link Builder#keepingTemplate}), once the library no longer holds that prefab —
-     * let go of by its preload, or re-saved since.
+     * The prefab this tree was made from, as the library had it then (a built-in is made anew), which values changed on
+     * the tree are told apart from (doc 65 §10.18). Null for an adopted tree; and, unless it was built to keep it
+     * ({@link Builder#keepingTemplate}), once the library no longer holds that prefab: let go of by its preload, or
+     * re-saved since.
      */
     @Nullable
     public ESObject template() {

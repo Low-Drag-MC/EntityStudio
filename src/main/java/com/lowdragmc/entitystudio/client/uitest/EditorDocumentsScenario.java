@@ -29,13 +29,9 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>A document brings its own views and takes them away again</b> (doc 65 §10.2): a prefab's Hierarchy, Scene,
- * live tree and selection belong to its {@link PrefabSession}, made when it opens and taken down when it closes.
- *
- * <p>Every way a document stops being open is walked: replaced in its editor, closed, read again because its file
- * changed, its editor's tab closed, and the editor left with it still open — the one LDLib2 does not tell a project
- * about. Each is checked for what a leak looks like: a second Hierarchy, a view still docked, a tree not destroyed, an
- * eye toggle still remembered, the Inspector still on an object of the closed tree.
+ * A document's views come and go with it (doc 65 §10.2): a prefab's Hierarchy, Scene, live tree and selection belong
+ * to its {@link PrefabSession}. Each way a document closes is checked for leaks: replaced, closed, read again because
+ * its file changed, its editor's tab closed, and the editor left with it open, which LDLib2 does not tell a project.
  */
 @LDLRegisterClient(
         name = "es_editor_documents",
@@ -116,8 +112,7 @@ public class EditorDocumentsScenario implements UIScenario {
                                 && has(editor(ctx), session(ctx).sceneView))
                 .check("both in front", ctx -> inFront(session(ctx).hierarchyView) && inFront(session(ctx).sceneView))
                 .check("the Game view and the Runtime panes with it", ctx -> hasRunningViews(editor(ctx)))
-                // the space as before: the editor's one Scene kept it from document to document. The tool is none,
-                // nothing being selected yet
+                // no tool: nothing is selected yet
                 .check(
                         "its Scene's tools are the Game view's: the space picked with no document, no tool",
                         ctx -> isTool(tools(session(ctx)), TransformGizmo.Mode.NONE, TransformGizmo.Space.GLOBAL)
@@ -174,8 +169,8 @@ public class EditorDocumentsScenario implements UIScenario {
                 .waitUntil(
                         "the first on screen again, still open",
                         ctx -> ESEditor.current() == editor(ctx) && stillOpen(ctx, session(ctx), editor(ctx)))
-                // a closed tab's editor, were it still found by its window and file, would come back with its document
-                // closed — no Hierarchy, no Scene, the first hidden behind it (LDLib2's exit used to leave it so)
+                // LDLib2's exit used to leave a closed tab's editor findable by its file: opening the file again
+                // brought it back with its document closed, no Hierarchy and no Scene
                 .step("open the second again, as a double click on it does", ctx -> editor(ctx)
                         .openPrefab(ctx.get(SECOND)))
                 .waitUntil(

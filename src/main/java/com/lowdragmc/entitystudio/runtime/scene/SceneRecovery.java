@@ -14,13 +14,12 @@ import net.neoforged.fml.loading.FMLPaths;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * What a scene's edit level had when its player left the world with its blocks unsaved (doc 65 §10.6) — the level goes
- * with them, and the editor that still has the scene open could not be asked first. Kept beside the game, not among the
- * assets, until the scene goes into an edit level again and the editor asks whether to take it back, as an editor's
- * autosave is offered after a crash.
+ * What a scene's edit level had when its player left the world with its blocks unsaved (doc 65 §10.6): the level goes
+ * with them, and the editor could not be asked first. Kept in the game folder, not among the assets, until the scene is
+ * opened again and the editor offers to take it back, as an autosave is offered after a crash.
  *
- * <p>One per scene: kept under its id, or for a scene never saved, under the document that had it open. A scene file as
- * saving writes one, with when it was kept.
+ * <p>One per scene, under its id, or for a scene never saved, under the document that had it open. Written as a scene
+ * file, plus when it was kept.
  */
 public final class SceneRecovery {
 
@@ -43,7 +42,8 @@ public final class SceneRecovery {
     }
 
     /**
-     * {@code key} as {@link #keyOf} makes one: a file's name in the folder, never a path out of it — a client names it.
+     * {@code key} if it is one {@link #keyOf} could make: a file name in the folder, never a path out of it, since a
+     * client names it.
      *
      * @throws IllegalArgumentException for anything else
      */
@@ -63,7 +63,7 @@ public final class SceneRecovery {
         return fileFor(key).isFile();
     }
 
-    /** Kept, replacing what was kept before under the key. @return whether it was written */
+    /** Replaces what was kept under the key; false when it could not be written. */
     public static boolean write(String key, SceneSettings settings, CompoundTag terrain, ListTag objects) {
         File file = fileFor(key);
         if (!file.getParentFile().isDirectory() && !file.getParentFile().mkdirs()) {

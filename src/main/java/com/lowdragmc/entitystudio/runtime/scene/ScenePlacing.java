@@ -61,44 +61,41 @@ import net.neoforged.neoforge.entity.PartEntity;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Putting a clip into a level (doc 65 §10.20): a structure or a scene pasted into a scene's edit level, a scene put into
- * a world. At most a slice of each server tick, all placements together, so a large one goes in over several ticks —
- * done as vanilla places a structure ({@code StructureTemplate.placeInWorld}): its chunks loaded first; the containers
- * it covers emptied — into a world each as its own cell is written, so that one stopped part-way leaves what it did not
- * reach as it was; whole blocks, then the rest, then those with a block entity, each a {@code setBlock}; the shapes at
- * its edges joined to what is around it, and its blocks told of their neighbours; its entities last, each with a new
- * UUID.
+ * Putting a clip into a level (doc 65 §10.20): a structure or scene pasted into a scene's edit level, or a scene put
+ * into a world. All placements together take at most a slice of each server tick, so a large one goes in over several.
+ * Done as vanilla's {@code StructureTemplate.placeInWorld}: chunks loaded first; covered containers emptied (into a
+ * world only as each cell is written, so one stopped part-way leaves the rest untouched); whole blocks, then the rest,
+ * then those with a block entity; edge shapes joined and neighbours told; entities last, each with a new UUID.
  *
- * <p>Into an edit level every object goes in as it is — anchors, stand-ins, ones for later — each one of the scene's
- * objects from then on. Into a world it is played: an anchor is no entity but a point of the placement, a stand-in is
- * left out, one for later is kept with the placement, and what came of the rest is noted ({@link ScenePlacement}) —
- * the record kept in the level ({@link ScenePlacements}) unless the placement is asked to keep none.
+ * <p>Into an edit level every object goes in as it is. Into a world the scene is played: an anchor becomes a point of
+ * the placement, a stand-in is left out, one for later is kept with the placement, and the rest are noted in
+ * {@link ScenePlacement}, recorded in {@link ScenePlacements} unless asked not to be.
  *
  * <p>Server thread only.
  */
 public final class ScenePlacing {
 
-    /** How much of a server tick placing may take, all placements together. */
+    /** Of each server tick, all placements together. */
     static final long BUDGET_NANOS = 10_000_000L;
 
     /** Cells gone through between looks at the clock. */
     private static final int CELLS_A_LOOK = 256;
 
     /**
-     * Held by a placement's chunks, and one block round them for its edges, till it is done. Keyed by the placement:
-     * vanilla keeps one ticket for a chunk, type and key, so two placements keyed by the chunk alone would share one,
-     * and the first done would let the other's chunks go.
+     * Held on a placement's chunks (and one block round, for its edges) till it is done. Keyed by the placement:
+     * vanilla keeps one ticket per chunk, type and key, so keyed by chunk two placements would share one and the first
+     * done would release the other's chunks.
      */
     private static final TicketType<Long> PLACING = TicketType.create("es_scene_place", Long::compare);
 
     private static long lastTicket;
 
-    /** As vanilla's {@code /place} puts a structure: its clients told, its neighbours not — they are, once it is in. */
+    /** As vanilla's {@code /place}: clients told, neighbours not until it is all in. */
     private static final int FLAGS = Block.UPDATE_CLIENTS;
 
     private static final List<Job> JOBS = new ArrayList<>();
 
-    /** What a placement put where; its record when it was into a world. */
+    /** {@code placement} is null for a paste into an edit level. */
     public record Placed(BoundingBox box, int blocks, int entities, @Nullable ScenePlacement placement) {}
 
     /**
@@ -107,21 +104,19 @@ public final class ScenePlacing {
      * @param blocks        which of its blocks go in
      * @param entities      whether its objects come in as entities, now and kept for later; into a world its anchors
      *                      are points of the placement either way, into an edit level entities like the rest
-     * @param clearEntities into a world, whether the entities already in its box go first — every one standing in it
-     *                      but a player, the one spared, and what carries or rides with either, nothing they hold
-     *                      spilled: once before its blocks go in, and once more before its own objects do, for what
-     *                      came in meanwhile
-     * @param record        into a world, whether its record is kept in the level ({@link ScenePlacements}) — found
-     *                      by where it is and by its entities, saved, till released; without, the placement is only
-     *                      handed back, and nothing of it is noted
-     * @param spared        clearing its box, an entity left standing in it as a player is, with what it rides with:
-     *                      the one putting the scene in, which is to hear that it is in — Place Scene's script's own.
-     *                      None by default
+     * @param clearEntities into a world, whether the entities already in its box are removed first: all but players,
+     *                      {@code spared}, and what rides with either, nothing they hold spilled. Done before its
+     *                      blocks go in and again before its objects do, for what came in meanwhile
+     * @param record        into a world, whether its record is kept in the level ({@link ScenePlacements}), found by
+     *                      position and by entity and saved till released; without, the placement is only handed back
+     * @param spared        an entity left standing when the box is cleared, with what it rides with: the one putting
+     *                      the scene in, which must live to hear it is in (Place Scene's script entity). Null by
+     *                      default
      */
     public record Options(
             BlockMode blocks, boolean entities, boolean clearEntities, boolean record, @Nullable Entity spared) {
 
-        /** Every block and every object, over what is there, its record kept: the box as the scene has it. */
+        /** Every block and object over what is there, nothing cleared, record kept. */
         public static final Options DEFAULT = new Options(BlockMode.ALL, true, false, true, null);
 
         public Options {
@@ -149,19 +144,19 @@ public final class ScenePlacing {
         }
     }
 
-    /** Which of a scene's blocks go in over what is there. A cell the scene leaves empty keeps what is there in each. */
+    /** Which of a scene's blocks go in over what is there. A cell the scene leaves empty keeps what is there. */
     public enum BlockMode {
-        /** Every one, its air too: the box becomes the scene's. */
+        /** Every one, air too: the box becomes the scene's. */
         ALL,
-        /** All but its air: where the scene has air, what is there stays. */
+        /** All but its air. */
         SKIP_AIR,
         /**
-         * Only where there is room — air, water, grass, a thin snow layer: what a block put there by hand would
-         * replace. Everything else there stays; the scene's air goes nowhere.
+         * Only over blocks marked replaceable (air, water, short grass, snow of any depth); everything else stays, and
+         * the scene's air goes nowhere.
          */
         KEEP_EXISTING;
 
-        /** Its name as the command takes it. */
+        /** As the command takes it. */
         public String argument() {
             return name().toLowerCase(Locale.ROOT);
         }
@@ -194,19 +189,17 @@ public final class ScenePlacing {
 
     private ScenePlacing() {}
 
-    /** {@link #place(ServerLevel, ResourceLocation, BlockPos, Rotation, Mirror, Options)}, every block and object. */
+    /** With {@link Options#DEFAULT}. */
     public static CompletableFuture<ScenePlacement> place(
             ServerLevel level, ResourceLocation scene, BlockPos at, Rotation rotation, Mirror mirror) {
         return place(level, scene, at, rotation, mirror, Options.DEFAULT);
     }
 
     /**
-     * {@code scene} put into {@code level}, turned and mirrored, the box it fills starting at {@code at}: its blocks over
-     * the next ticks, then its objects, as {@code options} have them. Its record is kept in the level till released
-     * ({@link ScenePlacement#release}) — or, {@code options} keeping none, only handed back here. Fails with
-     * {@link Refused} when the scene cannot be read or its bounds are none a scene can have, the box leaves the level's
-     * height or the world border ({@link #refusal}), or {@code level} is a scene's edit level — a scene is pasted into
-     * another as the editor pastes.
+     * Puts {@code scene} into {@code level}, turned and mirrored, its box's smallest corner at {@code at}: blocks over
+     * the next ticks, then objects. Its record is kept in the level till released ({@link ScenePlacement#release}),
+     * unless {@code options} keep none. Fails with {@link Refused} when the scene cannot be read, its box does not fit
+     * ({@link #refusal}), or {@code level} is a scene's edit level (pasting there is the editor's).
      */
     public static CompletableFuture<ScenePlacement> place(
             ServerLevel level, ResourceLocation scene, BlockPos at, Rotation rotation, Mirror mirror, Options options) {
@@ -228,8 +221,8 @@ public final class ScenePlacing {
     }
 
     /**
-     * {@code clip} pasted into a scene's edit level: every object as it is. {@code covering} is told of the block
-     * entities about to be built over first, kept by the History and emptied there.
+     * Pastes {@code clip} into a scene's edit level, every object as it is. {@code covering} is first told of the block
+     * entities about to be built over, for the History to keep; they are emptied after.
      */
     static CompletableFuture<Placed> paste(
             ServerLevel level,
@@ -256,10 +249,10 @@ public final class ScenePlacing {
     }
 
     /**
-     * Why {@code clip} cannot go into {@code level}, the box it fills starting at {@code at}, or null when it can: a cell
-     * each way at least, no wider across than a scene ({@link SceneSettings#MAX_WIDTH}), inside the level's height and
-     * its world border. Its size and {@code at} are looked at before its box is worked out: past them — a file's numbers,
-     * a script's location of Infinity — the box's corners would wrap round an int.
+     * Why {@code clip} cannot go in at {@code at}, or null: at least a cell each way, no wider than
+     * {@link SceneSettings#MAX_WIDTH}, inside the level's height and world border. Size and {@code at} are checked
+     * before the box is worked out: past them (a file's numbers, a script's location of Infinity) its corners would
+     * wrap round an int.
      */
     @Nullable
     static Refused refusal(ServerLevel level, SceneClip clip, BlockPos at, Rotation rotation, Mirror mirror) {
@@ -287,7 +280,6 @@ public final class ScenePlacing {
         return border.isWithinBounds(new BlockPos(box.maxX(), box.maxY(), box.maxZ())) ? null : pastBorder();
     }
 
-    /** Why the box cannot go into {@code level}, or null when it fits its height. */
     @Nullable
     static Refused heightRefusal(ServerLevel level, BoundingBox box) {
         return box.minY() < level.getMinBuildHeight() || box.maxY() >= level.getMaxBuildHeight()
@@ -306,14 +298,13 @@ public final class ScenePlacing {
         return new Refused(Component.translatable("es.scene.paste.border"));
     }
 
-    /** Whether a placement into {@code level} is under way. */
     public static boolean busy(ServerLevel level) {
         return JOBS.stream().anyMatch(job -> job.level == level);
     }
 
     /**
-     * Every placement into {@code level} done now, its chunks loaded here and then: what is about to read it needs it
-     * whole. Gone through a copy of the list, as everywhere: what is told a placement is done may start another.
+     * Runs every placement into {@code level} to its end now, loading its chunks on the spot, for a caller about to
+     * read the level whole. Over a copy of the list, as everywhere: what hears a placement is done may start another.
      */
     static void finish(ServerLevel level) {
         for (Job job : List.copyOf(JOBS)) {
@@ -323,7 +314,7 @@ public final class ScenePlacing {
         }
     }
 
-    /** Every placement into {@code level} given up where it is: the level is going. */
+    /** Gives up every placement into {@code level} where it is, for a level going away. */
     static void cancel(ServerLevel level) {
         for (Job job : List.copyOf(JOBS)) {
             if (job.level == level && JOBS.remove(job)) {
@@ -339,8 +330,8 @@ public final class ScenePlacing {
     }
 
     /**
-     * Each placement a slice further, oldest first, till this tick's slice is spent; then the ticks the blocks of every
-     * one still putting them in schedule put off, whether it had a slice or not ({@link Job#putOffTicks}).
+     * Each placement a slice further, oldest first, till this tick's budget is spent; then every one still putting
+     * blocks in has their scheduled ticks put off, slice or not ({@link Job#putOffTicks}).
      */
     static void tick(MinecraftServer server) {
         long until = System.nanoTime() + BUDGET_NANOS;
@@ -369,7 +360,7 @@ public final class ScenePlacing {
     }
 
     /**
-     * An object kept for later made for {@code level}: {@code save} is it where the placement put it. With new UUIDs, as
+     * Makes an object kept for later from its {@code save} (already where the placement put it), with new UUIDs as
      * everything a placement brings in. Not in the level yet ({@link #bringIn}); null when it could not be made.
      */
     @Nullable
@@ -384,7 +375,7 @@ public final class ScenePlacing {
         return made;
     }
 
-    /** What {@link #makeKept} made, into {@code level}: @return whether it went in */
+    /** @return whether what {@link #makeKept} made went into {@code level} */
     static boolean bringIn(ServerLevel level, Entity made) {
         if (!level.tryAddFreshEntityWithPassengers(made)) {
             EntityStudio.LOGGER.warn("[es] a scene's object kept for later could not be brought in: {}", made);
@@ -394,7 +385,7 @@ public final class ScenePlacing {
         return true;
     }
 
-    /** A world's: a mob of a scene stays, as one of a generated structure does; and it faces as it was put. */
+    /** In a world a scene's mob never despawns, as a generated structure's does not; and it faces as it was put. */
     private static void played(Entity entity) {
         for (Entity part : entity.getSelfAndPassengers().toList()) {
             if (part instanceof Mob mob) {
@@ -406,7 +397,7 @@ public final class ScenePlacing {
 
     private static void empty(Collection<BlockPos> positions) {}
 
-    /** Its own name, as the Runtime pane and a name tag have it; blank for none. */
+    /** Its custom name, as the Runtime pane shows it; blank for none. */
     static String nameOf(Entity entity) {
         Component name = entity.getCustomName();
         return name == null ? "" : name.getString();
@@ -420,7 +411,6 @@ public final class ScenePlacing {
         ENTITIES
     }
 
-    /** One placement under way. */
     private static final class Job {
 
         final ServerLevel level;
@@ -437,32 +427,35 @@ public final class ScenePlacing {
         final ResourceLocation scene;
 
         final Consumer<Collection<BlockPos>> covering;
-        /** What its chunks' tickets are its own by ({@link #PLACING}). */
         final long ticket = ++lastTicket;
 
+        /** The columns of its box and one block round it. */
         final List<ChunkPos> chunks;
-        /** The columns its box is in. */
+        /** The columns of its box alone. */
         final List<ChunkPos> columns;
 
         final CompletableFuture<Placed> done = new CompletableFuture<>();
 
         /** The cells put in, from the box's smallest corner. */
         final DiscreteVoxelShape placed;
-        /** Those given a block entity's save, for it to be marked changed once the shapes are done. */
+        /** Cells given a block entity's save, marked changed once the shapes are done. */
         final List<BlockPos> withEntities = new ArrayList<>();
 
         final Map<BlockState, Boolean> whole = new IdentityHashMap<>();
         final long volume;
 
         Phase phase = Phase.LOAD;
-        /** Of the blocks: whole ones, then the rest, then those with a block entity. */
+        /** 0 whole blocks, 1 the rest, 2 those with a block entity. */
         int pass;
 
         long cursor;
         int blocks;
         int made;
 
-        /** Into a world, its record: kept in the level from before its first object goes in. */
+        /**
+         * Into a world, its record: made before its first object goes in, and added to the level's table then if
+         * {@link Options#record}.
+         */
         @Nullable
         ScenePlacement placement;
 
@@ -502,8 +495,8 @@ public final class ScenePlacing {
         }
 
         /**
-         * A slice of it: @return whether it is done. A block or a block entity of another mod's throwing as it is put in
-         * gives the placement up, its tickets let go of, its future told why — not the server's tick.
+         * One slice; returns whether it is done. Another mod's block or block entity throwing as it is put in fails
+         * this placement (tickets released, future told why), not the server's tick.
          */
         boolean step(long until) {
             try {
@@ -515,7 +508,7 @@ public final class ScenePlacing {
             }
         }
 
-        /** {@link #putOffTicks} at the end of a server tick, given up as a slice is should it throw. */
+        /** {@link #putOffTicks} at the end of a server tick; a throw fails the placement as in {@link #step}. */
         void tickDone() {
             try {
                 putOffTicks();
@@ -548,8 +541,7 @@ public final class ScenePlacing {
                             if (++pass < 3) {
                                 cursor = 0;
                             } else {
-                                // what this slice's blocks put off too: from here on, ticks are what the whole calls
-                                // for
+                                // this slice's ticks put off too; from here on they are what the whole calls for
                                 putOffTicks();
                                 phase = Phase.SHAPES;
                                 cursor = -1;
@@ -573,9 +565,9 @@ public final class ScenePlacing {
         }
 
         /**
-         * Its chunks there to be written, and the entities they keep read in: an entity put into a chunk whose own are
-         * still being read is in no lookup till they are, so what its placement brought in could not be found by it.
-         * Waited for — or, {@code now}, the chunks loaded here, their entities left to come in their time.
+         * Whether its chunks are loaded, their entities too: an entity put into a chunk whose own are still loading is
+         * in no lookup till they are, so its placement could not find it. With {@code now}, loads the chunks here and
+         * leaves their entities to come in their time.
          */
         private boolean loaded(boolean now) {
             for (ChunkPos pos : chunks) {
@@ -590,9 +582,9 @@ public final class ScenePlacing {
         }
 
         /**
-         * Into an edit level, the block entities it builds over told of first, and emptied: the History keeps each whole
-         * before anything changes, and one put over spills what it holds. Into a world each is emptied only as its own
-         * cell is written ({@link #place}): a placement stopped part-way leaves those it never reached full.
+         * Into an edit level, reports the block entities it builds over and empties them: the History keeps each whole
+         * before anything changes, and one built over spills what it holds. Into a world each is emptied only as its
+         * cell is written ({@link #place}), so a placement stopped part-way leaves those it never reached full.
          */
         private void clear() {
             if (scene != null) {
@@ -610,17 +602,15 @@ public final class ScenePlacing {
             covered.forEach(pos -> Clearable.tryClear(level.getBlockEntity(pos)));
         }
 
-        /** Into a world, whether it makes room for its own entities. */
         private boolean clearsEntities() {
             return scene != null && options.clearEntities();
         }
 
         /**
-         * The entities standing in its box removed — every one but a player, the one spared, and what either rides
-         * with — as its blocks make room for the scene's: nothing they hold spilled, as nothing a container it builds
-         * over holds is, a minecart's chest emptied first, a boat's lead let go of, and the leads they held — a fence
-         * post's, a trader's — let go of at the other end too. Only those loaded: what a chunk is still reading in
-         * comes when it comes, as vanilla's {@code /kill} finds none of it either.
+         * Removes the entities standing in its box but players, the spared one and what rides with either. Nothing they
+         * hold is spilled, as with a container built over: a minecart's chest is emptied first, and leads are let go of
+         * at both ends (a fence post's, a trader's) without dropping one. Only loaded ones: what a chunk is still
+         * loading comes when it comes, as vanilla's {@code /kill} misses it too.
          */
         private void clearEntities() {
             // a marker, which has no size, on the box's face is in no lookup of the box itself
@@ -660,8 +650,8 @@ public final class ScenePlacing {
         }
 
         /**
-         * Whether {@code entity} stands in the box and goes: not a player nor the one spared, nor what carries or rides
-         * with either; not a part of another, which goes with it.
+         * Whether {@code entity} stands in the box and goes: not a player or the spared one, nor anything riding with
+         * either; not a part entity, which goes with its parent.
          */
         private boolean clears(Entity entity) {
             Entity spared = options.spared();
@@ -679,7 +669,7 @@ public final class ScenePlacing {
             return state != null && writes(state, pos);
         }
 
-        /** Whether the scene's {@code state} goes in at the level's {@code pos}, as its options have it. */
+        /** Whether the scene's {@code state} goes in at the level's {@code pos}, by {@link Options#blocks}. */
         private boolean writes(BlockState state, BlockPos pos) {
             return switch (options.blocks()) {
                 case ALL -> true;
@@ -688,7 +678,7 @@ public final class ScenePlacing {
             };
         }
 
-        /** This pass's blocks, from where it was: @return whether the pass is done */
+        /** @return whether this pass is done */
         private boolean blocks(long until) {
             int sizeX = clip.size().getX();
             int sizeZ = clip.size().getZ();
@@ -764,8 +754,10 @@ public final class ScenePlacing {
         }
 
         /**
-         * Its edges joined to what is around, then each block put in told of its neighbours, as vanilla does once a
-         * structure is in: @return whether it is done
+         * Joins its edges to what is around, then tells each block put in of its neighbours, as vanilla does once a
+         * structure is in.
+         *
+         * @return whether it is done
          */
         private boolean shapes(long until) {
             if (cursor < 0) {
@@ -808,7 +800,7 @@ public final class ScenePlacing {
             return true;
         }
 
-        /** Its objects, from where it was: @return whether they are all in */
+        /** @return whether its objects are all in */
         private boolean entities(long until) {
             if (scene != null && placement == null) {
                 if (clearsEntities()) {
@@ -911,8 +903,8 @@ public final class ScenePlacing {
         }
 
         /**
-         * The entity of {@code save}, with what rides it, where the placement puts it — turned and mirrored as vanilla
-         * turns a structure's — each with a new UUID. Not in the level yet.
+         * The entity of {@code save} with its riders, where the placement puts it, turned and mirrored as vanilla turns
+         * a structure's, each with a new UUID. Not in the level yet.
          */
         @Nullable
         private Entity make(CompoundTag save, Vec3 cell) {
@@ -956,16 +948,15 @@ public final class ScenePlacing {
         }
 
         /**
-         * In a world, while its blocks go in — over several ticks, unlike vanilla's placement of a structure — the ticks they
-         * schedule are put off: sand put in before the slab it rests on would fall, water would run out before its walls.
-         * Put off at the end of every server tick, whether it had a slice or not — the level runs its ticks before the next
-         * slice, the one a slice's scaffolding asks for the next tick among them, and one starved by older placements has
-         * no slice of its own — and once more as its last block goes in. Once all are in, each is told of its neighbours
-         * ({@link #shapes}), and what then has to fall or flow schedules its tick as it does after vanilla's. An edit level
-         * does not tick: nothing to put off there.
+         * Into a world, while its blocks go in over several ticks (vanilla places a structure in one), the ticks they
+         * schedule are put off: sand put in before the slab under it would fall, water would run before its walls are
+         * in. Done at the end of every server tick, slice or not, since the level runs its ticks before the next slice
+         * (a slice's scaffolding asks for one next tick) and a placement starved by older ones gets no slice; and once
+         * more as its last block goes in. Then {@link #shapes} tells each block of its neighbours, and what has to fall
+         * or flow schedules its tick as after vanilla's placement. An edit level does not tick.
          *
-         * <p>Only where it puts a block, or will: a cell it leaves as it is — a gap in the scene, its air left out, a
-         * block where there was no room — keeps its ticks, its fire burning down and its button springing back.
+         * <p>Only where it puts a block, or will: a cell it leaves as it is (a gap in the scene, skipped air, no room)
+         * keeps its ticks, its fire burning down and its button springing back.
          */
         private void putOffTicks() {
             if (scene != null && (phase == Phase.CLEAR || phase == Phase.BLOCKS)) {
@@ -990,7 +981,7 @@ public final class ScenePlacing {
             kept.forEach(ticks::schedule);
         }
 
-        /** Whether it leaves what is at {@code pos}, inside its box, as it is: not put a block there, and will not. */
+        /** Whether it leaves {@code pos}, inside its box, as it is: has not put a block there and will not. */
         private boolean keeps(BlockPos pos) {
             return !placed.isFull(pos.getX() - box.minX(), pos.getY() - box.minY(), pos.getZ() - box.minZ())
                     && !covers(pos);
@@ -1006,7 +997,7 @@ public final class ScenePlacing {
             done.completeExceptionally(new CancellationException("the level it was put into went"));
         }
 
-        /** Given up on what it threw: what is in stays, as a vanilla placement that throws leaves it. */
+        /** What is in stays, as a vanilla placement that throws leaves it. */
         void fail(Throwable why) {
             release();
             EntityStudio.LOGGER.error(

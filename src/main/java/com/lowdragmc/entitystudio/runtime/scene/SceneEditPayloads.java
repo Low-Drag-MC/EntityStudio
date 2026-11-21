@@ -12,7 +12,7 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.network.codec.NeoForgeStreamCodecs;
 
-/** The editor asking for a scene's edit level, and the server saying where it stands (doc 65 §10.3). */
+/** The editor's requests about a scene's edit level, and the server's state and history steps back (doc 65 §10.3). */
 public final class SceneEditPayloads {
 
     private SceneEditPayloads() {}
@@ -28,7 +28,7 @@ public final class SceneEditPayloads {
         /** The document's settings changed: what its unsaved blocks are kept by, should the player leave the world. */
         SETTINGS,
         /**
-         * The scene's file written with the blocks read at {@link Request#step} as a revision, inside {@link
+         * The scene's file was written with the blocks read at revision {@link Request#step}, inside {@link
          * Request#settings}' bounds: nothing unsaved to keep.
          */
         SAVED,
@@ -38,7 +38,7 @@ public final class SceneEditPayloads {
         public static final StreamCodec<ByteBuf, Action> STREAM_CODEC =
                 ByteBufCodecs.idMapper(i -> values()[i], Enum::ordinal);
 
-        /** Moves the player: its editor waits for the answer. */
+        /** Moves the player: the editor waits for the answer. */
         public boolean isTrip() {
             return this == OPEN || this == REOPEN || this == CLOSE || this == OPEN_FROM_WORLD;
         }
@@ -64,8 +64,8 @@ public final class SceneEditPayloads {
      * @param step        a history step's id, for {@link Action#UNDO} and {@link Action#REDO}
      * @param recoveryKey for {@link Action#OPEN} and {@link Action#SETTINGS}: what the level's unsaved blocks are kept
      *                    under ({@link SceneRecovery}) — a scene first saved, or saved as another, is kept by its id
-     * @param restoreKey  for {@link Action#OPEN}: the kept blocks to make the level of instead of the scene's file; empty
-     *                    for none
+     * @param restoreKey  for {@link Action#OPEN}: the kept blocks to make the level of instead of the scene's file;
+     *                    empty for none
      * @param level       for {@link Action#UNDO} and {@link Action#REDO}: the id of the edit level the step was made in
      */
     public record Request(
@@ -146,8 +146,8 @@ public final class SceneEditPayloads {
 
     /**
      * @param level    the edit level, while editing
-     * @param revision how many times its blocks have changed: the editor's terrain is unsaved while this is not what it
-     *                 was at the last save
+     * @param revision its history's revision (every step, undo and redo): the editor's scene is unsaved while this is
+     *                 not what it was at the last save
      * @param refusal  a translation key, empty unless the last request was refused
      */
     public record State(
@@ -198,12 +198,10 @@ public final class SceneEditPayloads {
      *
      * @param level    the id of the edit level it was made in ({@link EditLevel#id}): ids count from 1 in each, so a
      *                 step is undone and redone in that level alone
-     * @param label    a translation key, with {@code labelArg} — a block's description id, or a count
      * @param revision the level's, with this step made
-     */
-    /**
-     * @param merge the object a step only changed, which the editor's History makes one entry of with the steps before it
-     *     that did the same — a drag is a step a tick; empty for any other step
+     * @param label    a translation key, with {@code labelArg} its argument (a block's description id, a name, a count)
+     * @param merge    the id of the one object a step only changed, which the History merges with the steps before it
+     *                 that changed the same one (a drag is a step a tick); empty for any other step
      */
     public record Step(UUID level, int id, int revision, String label, String labelArg, String merge)
             implements CustomPacketPayload {

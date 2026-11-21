@@ -53,8 +53,8 @@ public final class SimulationNetwork {
     }
 
     /**
-     * Into a preview of the scene the editor's prefab is to be simulated on, or out of one (doc 65 §10.25); answered with
-     * what the player previews, and why not when refused.
+     * Into a preview of the scene the editor's prefab is to be simulated on, or out of one (doc 65 §10.25); answered
+     * with what the player previews, and why not when refused.
      */
     private static void onPreview(SimulationPayloads.Preview request, IPayloadContext context) {
         if (!(context.player() instanceof ServerPlayer player)) {
@@ -71,8 +71,8 @@ public final class SimulationNetwork {
             if (ScenePreviews.isPreviewing(player)) {
                 refusePreview(player, "es.simulation.refused.travel", "");
             } else if (!was) {
-                // answered once — a preview left says so itself — and even when there was none to leave: its client
-                // waits for the answer before asking again
+                // answered once (leaving a preview answers by itself), even with none to leave: the client waits for
+                // an answer before asking again
                 ScenePreviews.tell(player);
             }
             return;
@@ -116,7 +116,7 @@ public final class SimulationNetwork {
             return;
         }
         if (change.kind() != SimulationPayloads.Change.Kind.PLACE) {
-            // in a scene's edit level what a change does is a step of its History, the body as it was noted first
+            // in a scene's edit level a change is a History step: the body as it was is noted first
             SceneEditing.entityChanging(sandbox, change.entity());
         }
         switch (change.kind()) {
@@ -217,8 +217,7 @@ public final class SimulationNetwork {
             case START -> {
                 boolean edited = request.stage() == SimulationStage.SCENE;
                 boolean file = request.stage() == SimulationStage.SCENE_FILE;
-                // a spot a client names that is not one — a number that is no number, past the border — as if it named
-                // none
+                // a start spot that is not one (not a number, past the border) counts as none
                 SimulationStage.Options options = new SimulationStage.Options(
                         request.options().scene(),
                         request.options()
@@ -249,7 +248,7 @@ public final class SimulationNetwork {
                             refuse(player, "es.simulation.refused.travel", "");
                         }
                     } catch (IllegalArgumentException unreadable) {
-                        // a scene's file there that does not read, or a prefab's gone since it was looked for
+                        // a scene file that does not read, or a prefab gone since it was checked
                         EntityStudio.LOGGER.warn("[es] could not simulate {}", request, unreadable);
                         refuse(
                                 player,

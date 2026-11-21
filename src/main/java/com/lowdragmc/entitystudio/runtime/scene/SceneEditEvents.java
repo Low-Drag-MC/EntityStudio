@@ -23,18 +23,13 @@ import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
-/**
- * Keeps a scene's editor in its edit level, and the level's history going to the editor (doc 65 §10.3, §10.8).
- *
- * <p>Logging out and in after a simulation's: one run from the edit level first goes back into it, and only then does
- * the edit level go back to the world.
- */
+/** Keeps a scene's editor in its edit level, and the level's history going to the editor (doc 65 §10.3, §10.8). */
 @EventBusSubscriber(modid = EntityStudio.MODID)
 public final class SceneEditEvents {
 
     private SceneEditEvents() {}
 
-    /** Back where they came in, as a simulation's sandbox does: the void under a scene is easy to fall into. */
+    /** Respawned at the level's start, as in a simulation's sandbox: the void under a scene is easy to fall into. */
     @SubscribeEvent
     public static void onRespawnPosition(PlayerRespawnPositionEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)) {
@@ -75,9 +70,9 @@ public final class SceneEditEvents {
     }
 
     /**
-     * Made in an edit level — put down, hatched from an egg, summoned — not loaded with its chunk. In a simulation of a
-     * scene, its stand-ins and the objects for later stay out as its chunks bring them, as a world it is put into does
-     * not get them (doc 65 §10.20).
+     * In an edit level, one made there (put down, hatched, summoned) is noted for the history, one loaded with a chunk
+     * the scene lacks becomes an object. In a simulation of a scene, its stand-ins and objects for later stay out as
+     * its chunks bring them, as a world it is placed into does not get them (doc 65 §10.20).
      */
     @SubscribeEvent
     public static void onEntityJoin(EntityJoinLevelEvent event) {
@@ -98,10 +93,9 @@ public final class SceneEditEvents {
         }
     }
 
-    /** Taken out of an edit level, or killed: not unloaded, nor gone to another dimension. */
     /**
      * Nothing is hurt in an edit level: frozen, a mob killed would lie there dying for good, its loot new objects.
-     * {@code /kill} takes an object out, as the editor's Delete does — a step of the History.
+     * {@code /kill} takes an object out, as the editor's Delete does: a step of the History.
      */
     @SubscribeEvent
     public static void onIncomingDamage(LivingIncomingDamageEvent event) {
@@ -116,6 +110,7 @@ public final class SceneEditEvents {
         }
     }
 
+    /** Taken out of an edit level, or killed: not unloaded, nor gone to another dimension. */
     @SubscribeEvent
     public static void onEntityLeave(EntityLeaveLevelEvent event) {
         Entity entity = event.getEntity();
@@ -126,10 +121,10 @@ public final class SceneEditEvents {
         }
     }
 
-    /** Fired before the player's save is written ({@code PlayerList.remove}), so what is saved is them put back. */
     /**
-     * After a simulation's ({@code SimulationEvents}, at the normal priority), whose way home may be into the edit level
-     * or the preview.
+     * Fired before the player's save is written ({@code PlayerList.remove}), so what is saved is them put back. Logging
+     * out and in run after a simulation's ({@code SimulationEvents}, normal priority), whose way home may be into the
+     * edit level or the preview: only then does that go back to the world.
      */
     @SubscribeEvent(priority = EventPriority.LOW)
     public static void onLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {

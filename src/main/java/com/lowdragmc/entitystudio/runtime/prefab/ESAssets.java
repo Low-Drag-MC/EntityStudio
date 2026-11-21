@@ -282,9 +282,9 @@ public final class ESAssets {
 
     /**
      * This library stops holding the asset, and what is derived from it: whatever still holds one keeps getting the
-     * same object, and what nothing holds is collected and read again when next asked for (doc 66 §7.1). Every source
-     * it asks is told, the registered ones too: what they build in code stays — they hold nothing to let go of — and
-     * what one reads from a file, as scenes are read, goes as the library's own.
+     * same object, and what nothing holds is collected and read again when next asked for (doc 66 §7.1). Registered
+     * sources are told too: what they build in code stays, as they hold nothing to let go of, and what one reads from a
+     * file (scenes) goes as the library's own does.
      */
     public void release(ESAssetKind<?> kind, @Nullable String ref) {
         hold(kind, ref, false);

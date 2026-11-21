@@ -43,7 +43,8 @@ import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A scene's settings (doc 65 §5.4): its background and its bounds, and whether the bounds are drawn.
+ * A scene's panel: its status and the way into its edit level, import and export (or the paste under way), and its
+ * settings (doc 65 §5.4): background, the player who simulates it, bounds and whether they are drawn.
  */
 public final class SceneView extends View {
 
@@ -58,14 +59,14 @@ public final class SceneView extends View {
     @Nullable
     private String statusKey;
 
-    /** How often, away from its level, whether blocks are kept for it is looked for: it reads a folder. */
+    /** Ticks between looks for kept blocks while away from its level: each look reads a folder. */
     private static final int KEPT_LOOK_TICKS = 20;
 
     private int sinceKeptLooked = KEPT_LOOK_TICKS;
     private boolean keptWaiting;
     /** Import and export: what needs the scene in its level. */
     private final List<Button> levelButtons = new ArrayList<>();
-    /** The bounds' rows as last built. */
+
     @Nullable
     private ConfiguratorGroup boundsGroup;
 
@@ -171,7 +172,7 @@ public final class SceneView extends View {
                 father.addConfigurators(playerRows());
                 var bounds = new ConfiguratorGroup("es.scene.bounds").setCollapse(false);
                 bounds.setTips("es.scene.bounds.tips");
-                // turned to — unfolded, typed into — the Game view's gizmo goes onto them
+                // clicked (unfolded, typed into): the Game view's gizmo goes onto them
                 bounds.addEventListener(UIEvents.MOUSE_DOWN, e -> session.focusBounds(), true);
                 boundsGroup = bounds;
                 father.addConfigurators(bounds);
@@ -225,8 +226,8 @@ public final class SceneView extends View {
     public record SpawnChoice(Optional<UUID> id, Component name) {}
 
     /**
-     * A player simulating the scene (doc 65 §10.20, §10.22, §10.24): the anchor they start at — picked here among the
-     * scene's, or from an anchor's Inspector — and the prefab they play as. Each cleared here.
+     * A player simulating the scene (doc 65 §10.20, §10.22, §10.24): the anchor they start at, picked here or from an
+     * anchor's Inspector, and the prefab they play as. Either can be cleared here.
      */
     private ConfiguratorGroup playerRows() {
         var group = new ConfiguratorGroup("es.scene.player").setCollapse(false);
@@ -247,9 +248,8 @@ public final class SceneView extends View {
         spawn.setId(ID + "_spawn");
         spawn.layout(l -> l.flexGrow(1).flexShrink(1).minWidth(0));
         spawn.setValue(currentSpawn(spawn.getCandidates()), false);
-        // anchors come, go and are renamed, and the spawn is set from an anchor's Inspector too: the list and the
-        // choice
-        // kept to what they are now
+        // anchors come, go and are renamed, and the spawn is also set from an anchor's Inspector: keep the list and
+        // the choice current
         row.addEventListener(UIEvents.TICK, e -> {
             List<SpawnChoice> now = spawnChoices();
             if (!now.equals(spawn.getCandidates())) {
@@ -286,8 +286,8 @@ public final class SceneView extends View {
             new SpawnChoice(Optional.empty(), Component.translatable("es.scene.spawn.none"));
 
     /**
-     * None, then the scene's anchors the editor's level has, by name — one without by where it stands — and the one set
-     * when it is not among them: out of the level's reach, or taken out.
+     * None, then the anchors the editor's level has, by name (an unnamed one by where it stands), then the set spawn
+     * when it is not among them: out of the level's reach, or removed.
      */
     private List<SpawnChoice> spawnChoices() {
         List<SpawnChoice> anchors = new ArrayList<>();
@@ -469,7 +469,7 @@ public final class SceneView extends View {
                 "bounds_" + field);
     }
 
-    /** The near corner moved; the far one stays — swapped round if the near one passed it, as a box has them. */
+    /** The near corner moved, the far one kept; the two are swapped round if the near one passed it. */
     private static BoundingBox corners(int x, int y, int z, BoundingBox box) {
         return BoundingBox.fromCorners(new BlockPos(x, y, z), new BlockPos(box.maxX(), box.maxY(), box.maxZ()));
     }

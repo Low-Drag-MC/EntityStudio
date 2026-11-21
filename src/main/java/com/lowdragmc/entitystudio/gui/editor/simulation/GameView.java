@@ -163,12 +163,12 @@ public final class GameView extends View {
         }
     };
     /**
-     * A prefab's object in a scene's edit level, dragged by the gizmo: what the drag does to it is the scene's, as a
-     * change of the Inspector's rows is (doc 65 §10.18) — said once it comes to rest. Null between such drags.
+     * A prefab's object in a scene's edit level being dragged by the gizmo: the drag is a scene override, as an
+     * Inspector row's change is (doc 65 §10.18). Null between such drags.
      */
     @Nullable
     private ESObject authoring;
-    /** Its own properties as they were when last said to be the scene's. */
+    /** Its own properties as last handed to {@link MountAuthoring#changed}. */
     @Nullable
     private CompoundTag authoredSeen;
 
@@ -729,7 +729,7 @@ public final class GameView extends View {
         }
         gizmo.refresh();
         gizmo.frame(tools(), pointerU, pointerV, 0);
-        // a drag that ended with no event here — let go of elsewhere, or the gizmo put on another mid-drag — said too
+        // also catches a drag that ended with no event here: let go of elsewhere, or the gizmo moved on mid-drag
         if (gizmo.isDragging()) {
             authorDrag();
         } else {
@@ -743,7 +743,7 @@ public final class GameView extends View {
 
     /**
      * On what the Inspector shows: a body — the player themselves too, not another, whom the server will not move. In a
-     * scene, a clip on its way in before anything; with nothing of the level picked, its bounds while their rows are
+     * scene, a paste on its way in comes first; with nothing in the level selected, the bounds while their rows are
      * unfolded.
      */
     private void aimGizmo() {
@@ -816,7 +816,7 @@ public final class GameView extends View {
         return length < 1e-3f ? null : new float[] {x, y, dx / length, dy / length};
     }
 
-    /** Screen {@code x, y} of a box's dot on its face along {@code axis}, the far one or the near; null for none. */
+    /** Screen {@code x, y} of a box's dot on the near or far face across {@code axis}; null for none. */
     @Nullable
     public float[] dotForTests(int axis, boolean outward) {
         return onScreen(gizmo.dotForTests(axis, outward));
@@ -855,7 +855,7 @@ public final class GameView extends View {
         }
     }
 
-    /** A drag begun on {@code object}: followed as the scene's while its values are the scene's to set. */
+    /** A drag begun on {@code object}: followed as overrides if its values are the scene's to set. */
     private void authorFrom(@Nullable ESObject object) {
         endAuthoring();
         authoring = object != null && MountAuthoring.authors(object) ? object : null;
@@ -863,8 +863,8 @@ public final class GameView extends View {
     }
 
     /**
-     * What the drag has changed of the object since it was last looked at, the scene's — held back while the pointer
-     * is down, as a row dragged in the Inspector is ({@link MountAuthoring#changed}).
+     * What the drag changed since last looked at, made overrides; held back while the pointer is down, as for a row
+     * dragged in the Inspector ({@link MountAuthoring#changed}).
      */
     private void authorDrag() {
         ESObject object = authoring;
@@ -882,13 +882,13 @@ public final class GameView extends View {
             return;
         }
         MountAuthoring.changed(object, null, touched, frame.getModularUI(), this::refusedInScene);
-        // said here: not the Inspector's to say again with the next change of its rows
+        // so the Inspector's next row change does not repeat it
         if (editor.inspectorView.inspector.getInspectedConfigurable() instanceof RuntimeObjectInspector shown) {
             shown.ownSaidElsewhere(object);
         }
     }
 
-    /** The drag over: what it did said at once, as a row's is once let go — an Undo straight after undoes it. */
+    /** The drag over: sent at once, as a row's change is once let go, so an Undo straight after undoes it. */
     private void endAuthoring() {
         if (authoring == null) {
             return;

@@ -81,12 +81,11 @@ public final class SimulationEvents {
     private static final Set<ServerPlayer> SENT_CHUNKS = new HashSet<>();
 
     /**
-     * A chunk of a sandbox sent to a player (doc 65 §10.21). 1.21.1 sends a player an entity as it is added, as it crosses
-     * a section, or as the player's client says where it is — never as its chunk reaches the client — and a client
-     * standing still says so once a second. So, come into a sandbox and standing there, the editor's camera doing the
-     * looking, what is around turned up as much as a second after the ground under it. Paired at the end of the tick its
-     * chunk went, as each move the client sends pairs it ({@code ChunkMap.move}). A world of the game's own left as
-     * vanilla has it, where a player is moving most of the time.
+     * A sandbox chunk sent to a player: its entities are paired with them at the end of the tick, as a client's move
+     * pairs them ({@code ChunkMap.move}; doc 65 §10.21). 1.21.1 sends an entity as it is added, crosses a section or
+     * the client reports its position, never as its chunk arrives, and a still client reports once a second; in a
+     * sandbox, where the editor's camera does the looking, entities turned up a second after the ground. The game's own
+     * worlds are left as vanilla has them, where a player is moving most of the time.
      */
     @SubscribeEvent
     public static void onChunkSent(ChunkWatchEvent.Sent event) {

@@ -120,7 +120,7 @@ import org.joml.Vector3f;
 
 /**
  * A scene put into a world, pasted into another scene, and played (doc 65 §10.20): where its blocks and objects go
- * turned, what a world leaves out or keeps for later, what the placement notes, and that a large one goes in over several
+ * turned, what a world leaves out or keeps for later, what the placement notes, and a large one going in over several
  * ticks as one step of an edit level's History.
  */
 @GameTestHolder(EntityStudio.MODID)
@@ -136,8 +136,8 @@ public final class ScenePlacingGameTest {
 
     /**
      * A 3×2×3 scene built in the test's own area and written as a scene file: stone at its corner, stairs and a chest
-     * with two diamonds facing north beside it; a pig, an anchor named {@code boss_spot} facing south, a zombie kept for
-     * later, an armor stand only the editor has, and a prefab body with a mover facing south.
+     * with two diamonds facing north beside it; a pig, an anchor named {@code boss_spot} facing south, a zombie kept
+     * for later, an armor stand only the editor has, and a prefab body with a mover facing south.
      */
     private static Small smallScene(GameTestHelper helper) {
         return smallScene(helper, false);
@@ -191,7 +191,10 @@ public final class ScenePlacingGameTest {
         return small;
     }
 
-    /** {@code entity} at {@code base} and the offsets, facing south — in no level: only saved. */
+    /**
+     * {@code entity} at {@code base} plus the offsets, facing south. Only a {@link StudioEntity} is added to the level,
+     * for its tree to be built; the rest are only saved.
+     */
     private static <T extends Entity> T put(ServerLevel level, T entity, BlockPos base, double x, double y, double z) {
         entity.moveTo(base.getX() + x, base.getY() + y, base.getZ() + z, 0f, 0f);
         if (entity instanceof StudioEntity) {
@@ -217,11 +220,9 @@ public final class ScenePlacingGameTest {
     }
 
     /**
-     * Put into a world turned a quarter clockwise, its box from (10, -60, 10): each block where the turn takes it and
-     * turned with it — the chest with its diamonds, the container it was put over emptied, nothing spilled; the pig
-     * there with a UUID of its own; the anchor a point of the placement, turned, no entity; the stand left out; the
-     * zombie kept with the placement and brought in once; the body with the mover facing where the turn has it, though
-     * its saved state had it facing south.
+     * Put into a world a quarter turn clockwise, its box from (10, -60, 10): blocks turned, the chest with its
+     * diamonds, the chest built over emptied, not spilt; the pig with a UUID of its own; the anchor a turned point, no
+     * entity; the editor-only stand left out; the zombie kept and brought in once; the body's mover turned too.
      *
      * <p>A quarter clockwise takes a cell (x, z) to (-z, x) and a point (x, z) to (1 - z, x); the box (0..2, 0..2) to
      * (-2..0, 0..2), so the clip's origin goes to (12, -60, 10).
@@ -348,8 +349,8 @@ public final class ScenePlacingGameTest {
     }
 
     /**
-     * A 3×2×1 scene — stone, air, stone, nothing over them; a pig over the air, an anchor {@code spot} there, a pig kept
-     * for later — written as a scene file.
+     * A 3×2×1 scene file: stone, air, stone, nothing over them; a pig over the air, an anchor {@code spot} there, and a
+     * pig kept for later.
      */
     private static ResourceLocation rowScene(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
@@ -383,11 +384,10 @@ public final class ScenePlacingGameTest {
     }
 
     /**
-     * The same three blocks put in three times, over glass, dirt and grass, each as asked (doc 65 §10.26): every block
-     * takes the glass, the dirt and the grass; all but the air keeps the chest standing where the scene has air, its
-     * gold in it; only where there is room keeps the glass and the dirt, and puts its stone where the grass was. Without
-     * its entities: no pig, none kept for later — and its anchor all the same. What a cell it leaves as it is had
-     * scheduled is still scheduled; what a cell it put a block in had is not.
+     * The same row put in three times over glass, dirt and grass, one per block mode (doc 65 §10.26): every block
+     * replaces all; all but air keeps the chest, gold and all, where the scene has air; only where there is room keeps
+     * the glass and dirt but replaces the grass. Without entities: no pig placed or kept, the anchor all the same. A
+     * cell left as it is keeps its scheduled tick; one built over does not.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = TICKS)
     @PrefixGameTestTemplate(false)
@@ -410,7 +410,7 @@ public final class ScenePlacingGameTest {
         if (world.getBlockEntity(chest) instanceof ChestBlockEntity box) {
             box.setItem(0, new ItemStack(Items.GOLD_INGOT, 3));
         }
-        // ticks a while off, as a pressed button's or a fire's: on two cells each placement leaves, two it builds over
+        // ticks far off, like a pressed button's: two on cells a placement leaves, two on cells it builds over
         BlockPos dirtBuiltOver = new BlockPos(3, y, 2);
         BlockPos glassKept = new BlockPos(2, y, 8);
         BlockPos grassBuiltOver = new BlockPos(4, y, 8);
@@ -535,12 +535,10 @@ public final class ScenePlacingGameTest {
     }
 
     /**
-     * Placements kept, found and let go of (doc 65 §10.26): two of the same scene, one over the other's edge — each pig
-     * found with its placement the moment it joins the level, before it ever ticks; where both are, the newer first; the
-     * scene's, the newer first; a box touching only the second; the zombie kept for later with the one that brought it
-     * in, the moment it joins too. The first released: gone from every lookup and from the saved table, twice is not twice; still read — its
-     * anchor there — but bringing nothing more in; what it put in the world still there. The second released too, a
-     * third is numbered after it: a released number is never another's.
+     * Placements kept, found and released (doc 65 §10.26). Two of one scene overlapping: each pig, and the zombie
+     * brought in later, found with its placement the moment it joins, before it ticks; lookups list the newer first.
+     * Released once only, the first leaves every lookup and the saved table, still readable but bringing nothing more
+     * in, what it put in the world still there. A released number is never given out again.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = TICKS)
     @PrefixGameTestTemplate(false)
@@ -644,7 +642,7 @@ public final class ScenePlacingGameTest {
                             "saved: the second alone",
                             second.id(),
                             saved.getCompound(0).getInt("id"));
-                    // the newest let go of too: a number taken by none kept is still not given again
+                    // the newest released too, so no kept placement holds the last number: still not given again
                     assertTrue(helper, "the second released", placements.release(second.id()));
                     placing.add(
                             ScenePlacing.place(world, scene.id(), new BlockPos(2, -60, 8), Rotation.NONE, Mirror.NONE));
@@ -665,10 +663,8 @@ public final class ScenePlacingGameTest {
     }
 
     /**
-     * Placed keeping no record (doc 65 §10.27), a placement is only what was handed back: no number, in no lookup — not
-     * where it is, not by its scene, not by its pig — and nothing of it noted in the level's table or saved; yet read
-     * as any — its anchor there — and its zombie kept for later brought in from it, into its own level alone, one of its
-     * objects from then on and found by nothing either. No record to let go of.
+     * A placement keeping no record (doc 65 §10.27) is only what was handed back: no number, in no lookup, nothing
+     * noted or saved. It still reads as any, and brings its kept zombie into its own level alone.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = TICKS)
     @PrefixGameTestTemplate(false)
@@ -748,13 +744,10 @@ public final class ScenePlacingGameTest {
     }
 
     /**
-     * Asked to, a scene clears its box before it goes in (doc 65 §10.27): the pig standing there, the minecart with its
-     * diamond, the gold lying there, a boat tied to a fence post outside, the knot on a post inside go — and not an item
-     * comes of any of them while it goes in or just after: not the diamond, not the boat's lead, not the lead of the pig
-     * outside tied to that knot, which is let go of. The villager in it goes, its bed outside free again. The player in
-     * its box stays, and the boat it sits in; the pig it was told to spare stays (§10.28), and the minecart it sits in,
-     * and the chicken on its back; a pig a block outside stays. The same scene put in unasked leaves the pig in its box
-     * as it was. Each brings its own pig in all the same. In the test's own level, where a player can be.
+     * Asked to, a scene clears its box first (doc 65 §10.27): what is in it goes without a single item dropping, not a
+     * cart's contents nor a lead, a leash across the box is let go, a villager's bed is freed. The player and their
+     * boat stay, as do the spared pig (§10.28) with its cart and rider, and a pig a block outside; unasked, the box is
+     * left as it was. In the test's own level, where a player can be.
      */
     @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = TICKS)
     @PrefixGameTestTemplate(false)
@@ -834,7 +827,7 @@ public final class ScenePlacingGameTest {
                                     .take(home -> home.is(PoiTypes.HOME), (home, at) -> at.equals(bed), bed, 1)
                                     .isPresent());
                     villager.getBrain().setMemory(MemoryModuleType.HOME, GlobalPos.of(level.dimension(), bed));
-                    // set on what carries them by now, and in the box: only being spared keeps them
+                    // settled on what carries them by now, inside the box: only being spared keeps them
                     assertTrue(
                             helper,
                             "the spared pig, and the chicken on its back, in the box",
@@ -911,10 +904,7 @@ public final class ScenePlacingGameTest {
                 .thenSucceed();
     }
 
-    /**
-     * A 5×2×3 scene — stone at its corner, air the rest; a pig in its middle, standing still — written as a scene
-     * file.
-     */
+    /** A 5×2×3 scene file: stone at its corner, air the rest, a pig standing still in its middle. */
     private static ResourceLocation roomScene(GameTestHelper helper) {
         ServerLevel level = helper.getLevel();
         BlockPos base = helper.absolutePos(new BlockPos(0, 2, 0));
@@ -960,9 +950,8 @@ public final class ScenePlacingGameTest {
     }
 
     /**
-     * A scene going in over several ticks clears its box twice (doc 65 §10.27): what stood in it is gone while its
-     * blocks are still going in, and what came into it meanwhile is gone once they are in. The flat ground and the air
-     * over it, 128 across.
+     * A scene going in over several ticks clears its box twice (doc 65 §10.27): what stood in it goes while its blocks
+     * are going in, and what came in meanwhile goes once they are in. The scene is the flat ground, 128 across.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = TICKS)
     @PrefixGameTestTemplate(false)
@@ -1027,9 +1016,9 @@ public final class ScenePlacingGameTest {
     }
 
     /**
-     * {@code /es scene place} as its arguments say (doc 65 §10.26, §10.27): all but its air, its record kept, the glass
-     * where it has air left; every block, the pig in its box cleared first, no record kept; a blocks argument it does
-     * not know refused, nothing placed. {@code /es scene placements release} lets the kept one go, once.
+     * {@code /es scene place} as its arguments say (doc 65 §10.26, §10.27): all but air with a record; every block,
+     * clearing first, with none; an unknown blocks mode refused, nothing placed. {@code /es scene placements release}
+     * releases the kept one, once.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = TICKS)
     @PrefixGameTestTemplate(false)
@@ -1105,7 +1094,7 @@ public final class ScenePlacingGameTest {
                 .thenSucceed();
     }
 
-    /** {@code command} run as {@code source}: what it returned. */
+    /** What {@code command} returned; a command that does not parse fails the test. */
     private static int run(CommandDispatcher<CommandSourceStack> commands, CommandSourceStack source, String command) {
         try {
             return commands.execute(command, source);
@@ -1115,8 +1104,8 @@ public final class ScenePlacingGameTest {
     }
 
     /**
-     * A scene with a great many blocks goes in a slice a tick: seen part in — its lowest layer's first cells there, its
-     * top layer's last not yet — and then whole.
+     * A scene of many blocks goes in a slice a tick: seen part in (its lowest layer's first cell there, its top layer's
+     * last not yet), then whole.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = TICKS)
     @PrefixGameTestTemplate(false)
@@ -1124,9 +1113,8 @@ public final class ScenePlacingGameTest {
         MinecraftServer server = helper.getLevel().getServer();
         ServerPlayer owner = helper.makeMockServerPlayerInLevel();
         SandboxLevel world = Sandboxes.create(server, SimulationStage.FLAT, SimulationMode.PLAY, owner);
-        // the flat ground itself, 128 across: bedrock, two of dirt, grass — and sand on a slab in its lowest two
-        // layers.
-        // Whole blocks go in first, so the sand goes in ticks before the slab under it: put off, its fall never comes
+        // the flat ground, 128 across, with sand on a slab in its lowest two layers. Whole blocks go in first, so the
+        // sand goes in ticks before the slab under it: its fall is put off, and so never comes
         BoundingBox ground = new BoundingBox(0, -64, 0, 127, -61, 127);
         world.setBlock(new BlockPos(5, -64, 5), Blocks.SMOOTH_STONE_SLAB.defaultBlockState(), Block.UPDATE_CLIENTS);
         world.setBlock(new BlockPos(5, -63, 5), Blocks.SAND.defaultBlockState(), Block.UPDATE_CLIENTS);
@@ -1190,7 +1178,7 @@ public final class ScenePlacingGameTest {
                 .thenSucceed();
     }
 
-    /** {@code bounds} of {@code level} as a scene file of its blocks alone: @return its id */
+    /** Writes {@code bounds} of {@code level} as a scene file of its blocks alone, and returns its id. */
     private static ResourceLocation blocksScene(
             GameTestHelper helper, ServerLevel level, BoundingBox bounds, String name) {
         return terrainScene(helper, bounds, SceneTerrain.capture(level, bounds).write(level.registryAccess()), name);
@@ -1211,7 +1199,7 @@ public final class ScenePlacingGameTest {
         return id;
     }
 
-    /** How many chunks from {@code min} to {@code max} each way are loaded whole: none loaded by asking. */
+    /** How many chunks from {@code min} to {@code max} each way are fully loaded, loading none by asking. */
     private static int chunksLoaded(ServerLevel level, int min, int max) {
         int loaded = 0;
         for (int x = min; x <= max; x++) {
@@ -1237,7 +1225,7 @@ public final class ScenePlacingGameTest {
         return true;
     }
 
-    /** Why {@code placing} was turned down before anything went in; null when it was not — going in, or in. */
+    /** Why {@code placing} was turned down before anything went in; null if it was not (in, or still going in). */
     @Nullable
     private static Component refusedAtOnce(CompletableFuture<?> placing) {
         return placing.handle((done, failed) -> {
@@ -1250,11 +1238,9 @@ public final class ScenePlacingGameTest {
     }
 
     /**
-     * Two placements over the same chunks each hold them: a layer of grass, in a few ticks, and the flat ground over it,
-     * 128 across, still going in after. A few ticks after the first is done — past those a chunk read for a block
-     * stays held for — every chunk the second holds is loaded: its box's columns, and the ring round them for its
-     * edges. Keyed by the chunk alone, its tickets were the first's, and went with them. Fresh chunks nobody stands in:
-     * nothing else holds them.
+     * Two placements over the same chunks each hold them: a few ticks after a quick grass layer is in (past how long a
+     * chunk read for a block stays held), every chunk the slower ground still holds is loaded. Tickets keyed by the
+     * chunk alone would be the first's and go with it. Fresh chunks nobody stands in, so nothing else holds them.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = TICKS)
     @PrefixGameTestTemplate(false)
@@ -1299,11 +1285,9 @@ public final class ScenePlacingGameTest {
     }
 
     /**
-     * Scaffolding put in a slice asks for its tick the next one: put off, it stands till what it rests on is in. A scene
-     * of the air over the ground, 128 across, a barrel every eight blocks each way and scaffolding on each, put into
-     * the ground where it ticks — nothing left where the barrels go: the scene's air clears the ground, the scaffolding
-     * goes in with the air, slices before the barrels, which have block entities, go in last. Seen standing before its
-     * barrel was in; once all is in, each stands on its barrel, and none was dropped.
+     * Scaffolding put in a slice asks for its tick the next one; put off, it stands until what it rests on is in. The
+     * scene is the air over the ground with scaffolding on a barrel every eight blocks, put where the ground ticks: the
+     * scaffolding goes in with the air, slices before the barrels, which as block entities go in last.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = TICKS)
     @PrefixGameTestTemplate(false)
@@ -1381,13 +1365,10 @@ public final class ScenePlacingGameTest {
     }
 
     /**
-     * A placement starved by an older one keeps its sand up: its blocks' ticks are put off whether it had a slice that
-     * tick or not. The flat ground, 128 across, on a layer of slabs, sand in each of its layers every eight blocks along
-     * every row, on a slab of its own — whole blocks go in first, so all its sand goes in before any slab, and any slice
-     * of them some. Put in where it ticks while an older placement waits for its chunks' entities, read in the next
-     * tick: seen putting sand in one tick and none the next, the older one taking that tick's slice — and once all is
-     * in, every sand is where it was put. Its own batch: another test's placement older than both would take their
-     * slices before either.
+     * A placement starved by an older one keeps its sand up: its blocks' ticks are put off whether or not it had a
+     * slice that tick. Its sand sits on slabs, and whole blocks go in first, so all the sand goes in before any slab.
+     * Put in while an older placement waits a tick for its chunks' entities, it is seen putting sand in one tick and
+     * none the next. Its own batch: another test's older placement would take slices before either.
      */
     @GameTest(template = "empty", batch = BATCH + "_starved", timeoutTicks = TICKS)
     @PrefixGameTestTemplate(false)
@@ -1444,8 +1425,8 @@ public final class ScenePlacingGameTest {
                 })
                 .thenWaitUntil(() -> {
                     int in = sandIn(world, sand, starvedAt);
-                    // a slice of it puts sand in, a slice being 256 cells at least: sand in one tick and, its sand not
-                    // all in, none the next is a tick it had no slice, what it put in the one before unsupported
+                    // a slice (256 cells at least) always puts sand in: sand in one tick and none the next, not all in,
+                    // is a tick it had no slice, the sand put in the tick before still unsupported
                     if (seen[0] >= 0 && seen[1] > seen[0] && seen[1] < sand.size() && in <= seen[1]) {
                         starvedSeen[0] = true;
                     }
@@ -1481,9 +1462,8 @@ public final class ScenePlacingGameTest {
 
     /**
      * A placement stopped part-way leaves the containers it did not reach full: each is emptied only as its own cell is
-     * written. A jigsaw whose save names no name a block can have — as a block entity of another mod's that throws as
-     * it is loaded — and a chest after it, put over a chest with gold: the jigsaw goes in and throws, the placement is
-     * given up, and the chest it never reached keeps its gold.
+     * written. A jigsaw with an invalid name (like another mod's block entity throwing on load), then a chest, put over
+     * a chest with gold: the jigsaw throws, the placement gives up, and the chest it never reached keeps its gold.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = TICKS)
     @PrefixGameTestTemplate(false)
@@ -1553,10 +1533,9 @@ public final class ScenePlacingGameTest {
     }
 
     /**
-     * A scene no world can hold where it is put is turned down at once, saying why, and nothing of it goes in: a scene
-     * file 600 across, which nothing it is read through stops; one whose bounds span more than an int counts, which an
-     * int has as none across; one put 30 million out, past the world border; at the last block an int has along x, and
-     * up, where its box would wrap round; a block past a border made small. A block inside that border, it goes in.
+     * A scene no world can hold where it is put is turned down at once with a reason, nothing going in: a file 600
+     * across, which nothing it is read through stops; bounds wider than an int can count, which it has as none across;
+     * 30 million out; at the last x or y an int has, where its box would wrap; a block past a border made small.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = TICKS)
     @PrefixGameTestTemplate(false)
@@ -1763,8 +1742,8 @@ public final class ScenePlacingGameTest {
     }
 
     /**
-     * Another scene imported into one edited is a copy of all of it: its anchor an anchor, its marked objects as marked
-     * — each a new object of this scene — one step.
+     * Another scene imported into one being edited is copied whole as one step: its anchor still an anchor, its marked
+     * objects still marked, each a new object.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = SceneGameTest.CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
@@ -1802,8 +1781,7 @@ public final class ScenePlacingGameTest {
                                             player, clip, new BlockPos(0, y, 0), Rotation.NONE, Mirror.NONE, true, true)
                                     == null);
                 })
-                // what a chunk's entities are read with, by the IO worker, comes in its time: till then none is looked
-                // up
+                // a chunk's entities arrive when the IO worker has read them: till then none is looked up
                 .thenWaitUntil(() -> assertEq(
                         helper,
                         "five objects in",
@@ -1852,9 +1830,9 @@ public final class ScenePlacingGameTest {
     }
 
     /**
-     * Played, a scene starts the player at its spawn anchor wearing its player prefab, and is as a world it is put into
-     * has it: the stand-in and the one for later not in its copy, the anchor and the rest there, a placement noting them
-     * — the one for later brought in by it. Watched, it starts where the player stands, wearing nothing.
+     * Played, a scene starts the player at its spawn anchor wearing its player prefab, its copy placed as a world would
+     * have it: no editor-only or kept-for-later objects, a placement noting the rest. Watched, it starts where the
+     * player stands, wearing nothing; started from the camera (doc 65 §10.23), where the camera is.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = SceneGameTest.CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
@@ -1892,7 +1870,7 @@ public final class ScenePlacingGameTest {
                 })
                 .thenIdle(2)
                 .thenExecute(() -> {
-                    // watched: where the player stands, the anchor named or not, as nothing
+                    // spawn anchor and player prefab set first: watching ignores both
                     SceneEditing.settingsChanged(
                             player,
                             settings.withSpawn(Optional.of(anchor.getUUID())).withPlayer(Optional.of(PLAYED_AS)),
@@ -1997,10 +1975,7 @@ public final class ScenePlacingGameTest {
                 .thenSucceed();
     }
 
-    /**
-     * A scene preloaded is read once and kept, and what its objects wear is preloaded with it: the scene, and the prefab
-     * its body wears.
-     */
+    /** A scene preloaded is read once and kept, and the prefab its body wears is preloaded with it. */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = TICKS)
     @PrefixGameTestTemplate(false)
     public static void aScenePreloadsWhatItsObjectsWear(GameTestHelper helper) {
@@ -2010,7 +1985,7 @@ public final class ScenePlacingGameTest {
         helper.startSequence()
                 .thenWaitUntil(() -> assertTrue(helper, "preloaded", handle.isDone()))
                 .thenExecute(() -> {
-                    // the scene, then the prefab it walks to — and what that prefab's components name, if anything
+                    // at least the scene and the prefab its body wears, plus whatever that prefab's components name
                     assertTrue(
                             helper,
                             "the scene and the prefab its body wears: " + handle.loaded(),
@@ -2053,11 +2028,10 @@ public final class ScenePlacingGameTest {
     }
 
     /**
-     * A prefab simulated on a scene's file (doc 65 §10.22): a sandbox made of the scene as it is saved — its stone, its
-     * pig and its anchor; no stand, which only the editor has, and no zombie yet, kept for later — noted as placed
-     * there, as a world the scene is put into notes it. Played, the player is put at its spawn anchor wearing the prefab.
-     * Placed — by the command — on a scene with no spawn anchor, the player is on the floor at the middle of its bounds
-     * and the prefab in front of them. A scene with no file is refused before anything changes.
+     * A prefab simulated on a scene's file (doc 65 §10.22): the sandbox is the saved scene placed as a world would
+     * place it, no editor-only or kept-for-later objects. Played, the player starts at the spawn anchor wearing the
+     * prefab; placed by the command on a scene with no spawn anchor, the player stands on the floor at the middle of
+     * its bounds, the prefab in front. A scene with no file is refused before anything changes.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = SceneGameTest.CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
@@ -2194,10 +2168,10 @@ public final class ScenePlacingGameTest {
     }
 
     /**
-     * A scene previewed for a prefab to be simulated on it (doc 65 §10.25): a frozen level of it, the player a spectator
-     * at its spawn anchor; a simulation on it goes from the preview — at a spot picked there — and back into it; one on
-     * another stage leaves the preview first, for home; closed, the player is home as they were; logging out puts them
-     * back home too. A scene that does not read is refused before anything changes.
+     * A scene previewed for a prefab to be simulated on it (doc 65 §10.25): a frozen level, the player a spectator at
+     * its spawn anchor. A simulation on it starts from a spot picked there and stops back into it; one on another stage
+     * leaves the preview first. Closing or logging out puts the player home as they were; a scene that does not read
+     * is refused before anything changes.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = SceneGameTest.CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
@@ -2378,9 +2352,8 @@ public final class ScenePlacingGameTest {
     }
 
     /**
-     * A body put somewhere from outside — the editor's tools, a placement — before the state it was saved with is on its
-     * trees faces where it was put once it is, not where the state had it; and so after a save in between, as a frozen
-     * level's body has it.
+     * A body moved from outside (the editor's tools, a placement) before its saved state is on its trees faces where it
+     * was put once it is, not where the state had it; also across a save in between, as a frozen level's body has it.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

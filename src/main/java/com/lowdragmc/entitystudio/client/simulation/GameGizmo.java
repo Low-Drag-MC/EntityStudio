@@ -36,8 +36,8 @@ import org.joml.Vector3f;
  * The Game view's transform gizmo (doc 63 §11.16, §11.19): the Scene's {@link TransformGizmo} seen through the game's
  * camera, its tool and its space the Scene's own, on what the Inspector shows — Unreal's widget in its ejected viewport.
  * A body only moves, turns about up and tips about its own right: it has a position, a yaw and a pitch, and the server
- * places it. An object is moved, turned and scaled as the Scene does its own, on the side the Inspector shows. A box — a
- * scene's bounds — is moved by its middle and sized by its faces (doc 65 §10.11).
+ * places it. An object is moved, turned and scaled as the Scene does its own, on the side the Inspector shows. A
+ * scene's bounds box is moved by its middle and sized by its faces (doc 65 §10.11).
  */
 public final class GameGizmo {
 
@@ -105,7 +105,7 @@ public final class GameGizmo {
         }
     }
 
-    /** A point the gizmo only moves: a paste's box by its middle, say. */
+    /** A point the gizmo only moves, such as a paste's box by its middle. */
     public interface Anchor {
 
         Vec3 at();
@@ -120,8 +120,8 @@ public final class GameGizmo {
     }
 
     /**
-     * A box the gizmo moves by its middle — the move tool's arrows — and sizes by a dot on each face, on whole blocks: a
-     * scene's bounds. A drag is shown as it goes and handed over once let go of.
+     * A box (a scene's bounds) the gizmo moves by its middle with the move tool's arrows and sizes by a dot on each
+     * face, in whole blocks. A drag is shown as it goes and handed over once let go of.
      */
     public interface Box {
 
@@ -130,10 +130,10 @@ public final class GameGizmo {
         /** Where a drag has it now, shown and not kept; null once the drag is over. */
         void dragging(@Nullable BoundingBox box);
 
-        /** A drag let go of with the box moved or sized: from where it was grabbed to where it was left. */
+        /** A drag let go of with the box moved or sized. */
         void dropped(BoundingBox from, BoundingBox to);
 
-        /** A box it may become: no wider, nor higher, than it can be. */
+        /** Whether it may become {@code box}: within the largest size allowed. */
         boolean fits(BoundingBox box);
     }
 
@@ -174,7 +174,7 @@ public final class GameGizmo {
         return target instanceof Body;
     }
 
-    /** The object it is on, when that is this client's own copy of it; null for anything else. */
+    /** The object it is on if that is this client's copy; null otherwise. */
     @Nullable
     public ESObject objectHere() {
         return target instanceof Piece piece && piece.side == Side.HERE ? piece.object : null;
@@ -217,7 +217,7 @@ public final class GameGizmo {
         }
     }
 
-    /** The pointer on one of the move tool's arrows, which a face's dot behind it does not take the press from. */
+    /** The pointer on one of the move tool's arrows, which win over a face's dot behind them. */
     private boolean overArrow() {
         return gizmo.isActive() && camera.mouseRay().map(gizmo::pickHandle).orElse(null) != null;
     }
@@ -243,7 +243,7 @@ public final class GameGizmo {
             body.letGo();
         } else if (target instanceof Bounds bounds) {
             bounds.letGo();
-            // the tool picked first: a dot under an arrow is had with another tool, or from another side
+            // the tool's handles first: a dot under an arrow is reached with another tool, or from another side
             return bounds.grabFace(GameSelection.ray(u, v));
         }
         return false;
@@ -319,7 +319,7 @@ public final class GameGizmo {
         }
     }
 
-    /** Picture {@code u, v} of a box's dot on its face along {@code axis}, the far one or the near; null for none. */
+    /** Picture {@code u, v} of a box's dot on the near or far face across {@code axis}; null for none. */
     @Nullable
     public double[] dotForTests(int axis, boolean outward) {
         return target instanceof Bounds bounds
@@ -565,7 +565,7 @@ public final class GameGizmo {
         public void localScale(Vector3f localScale) {}
     }
 
-    /** A face of a box: across which axis ({@code 0..2}), and whether the far one, at its largest. */
+    /** A box's face: {@code axis} 0..2 for x, y, z; {@code outward} for the one at the larger coordinate. */
     private record Face(int axis, boolean outward) {}
 
     private static final List<Face> FACES = List.of(
@@ -577,9 +577,9 @@ public final class GameGizmo {
             new Face(2, true));
 
     /**
-     * A {@link Box} as a transform — its middle, which the move tool's arrows move by whole blocks — with a dot on each face
-     * that pushes that face out or pulls it in by whole blocks, the opposite one staying (Unity's box handles). What a
-     * drag does goes from the box as it was grabbed.
+     * A {@link Box} as a transform: its middle, which the move tool's arrows move in whole blocks, and a dot on each
+     * face that pushes the face out or pulls it in by whole blocks, the opposite one staying (Unity's box handles). A
+     * drag is measured from the box as it was grabbed.
      */
     private static final class Bounds implements ITransform {
 
@@ -599,7 +599,7 @@ public final class GameGizmo {
         private BoundingBox now;
         /** Its middle when the drag began, as the gizmo was given it: what a move is measured from. */
         private Vector3f grabbedAt = new Vector3f();
-        /** The face being dragged; null for none, or while it is moved. */
+        /** The face being dragged; null between drags and during a move. */
         @Nullable
         private Face face;
         /** How far along its axis the pointer's ray passed the face's dot when it was grabbed. */
@@ -616,7 +616,7 @@ public final class GameGizmo {
             return now != null ? now : box.box();
         }
 
-        /** Where a face's dot is: the middle of the face, which is a block's side, not its middle. */
+        /** The middle of the face, on the blocks' outer side rather than at a block's centre. */
         static Vec3 point(BoundingBox at, Face face) {
             double x = (at.minX() + at.maxX() + 1) / 2.0;
             double y = (at.minY() + at.maxY() + 1) / 2.0;
@@ -659,8 +659,8 @@ public final class GameGizmo {
         }
 
         /**
-         * How far along {@code axis} from {@code from} the ray passes nearest — the two lines' closest points. NaN when the
-         * ray runs along the axis and says nothing about it.
+         * How far along {@code axis} from {@code from} the ray passes nearest (the two lines' closest points); NaN when
+         * the ray runs along the axis.
          */
         private static double along(Vec3 from, int axis, Vec3[] ray) {
             Vec3 a = axis == 0 ? new Vec3(1, 0, 0) : axis == 1 ? new Vec3(0, 1, 0) : new Vec3(0, 0, 1);
@@ -671,7 +671,7 @@ public final class GameGizmo {
             return Math.abs(denominator) < 1e-9 * Math.max(1, c) ? Double.NaN : (b * f - c * e) / denominator;
         }
 
-        /** {@code from} with {@code face} pushed out by {@code by} blocks, or pulled in — never past the opposite face. */
+        /** {@code from} with {@code face} moved {@code by} blocks along its axis, never past the opposite face. */
         private static BoundingBox sized(BoundingBox from, Face face, int by) {
             int[] min = {from.minX(), from.minY(), from.minZ()};
             int[] max = {from.maxX(), from.maxY(), from.maxZ()};
@@ -698,7 +698,7 @@ public final class GameGizmo {
             return true;
         }
 
-        /** The face dragged where the pointer has got to; between drags, the one under it noted, if not an arrow. */
+        /** The dragged face follows the pointer; between drags, the face under it is noted unless an arrow is. */
         void follow(@Nullable Vec3[] ray, boolean overArrow) {
             if (face == null || grabbed == null) {
                 hovered = grabbed == null && !overArrow ? hit(ray) : null;
@@ -708,7 +708,7 @@ public final class GameGizmo {
             if (Double.isNaN(at)) {
                 return;
             }
-            // as far as it may go: past what it can be, it stops there
+            // past the largest size allowed, it stops at the last size that fits
             for (int by = (int) Math.round(at - faceGrabbedAlong); ; by -= Integer.signum(by)) {
                 BoundingBox sized = sized(grabbed, face, by);
                 if (by == 0 || box.fits(sized)) {
@@ -733,7 +733,7 @@ public final class GameGizmo {
             grabbedAt = floats(middle(grabbed));
         }
 
-        /** The drag over: what it did handed over, if it did anything. */
+        /** The drag over: handed over if it changed the box. */
         void letGo() {
             BoundingBox from = grabbed;
             BoundingBox to = now;
@@ -749,7 +749,6 @@ public final class GameGizmo {
             }
         }
 
-        /** The drag undone: the box where it was grabbed. */
         void putBack() {
             if (grabbed != null) {
                 show(grabbed);
@@ -775,7 +774,7 @@ public final class GameGizmo {
                     at.getZSpan());
         }
 
-        /** The dots, over everything, around the eye rather than the world's origin. */
+        /** The dots, drawn over everything, relative to the eye rather than the world's origin. */
         void draw(MultiBufferSource buffers, Vec3 cameraAt) {
             VertexConsumer buffer = buffers.getBuffer(LDLibRenderTypes.positionColorNoDepth());
             PoseStack pose = new PoseStack();
@@ -877,7 +876,7 @@ public final class GameGizmo {
         @Nullable
         private Vector3f wroteScale;
 
-        /** Where it was at the last press, as read then. */
+        /** As read at the last press. */
         @Nullable
         private Placement grabbed;
 
@@ -995,8 +994,8 @@ public final class GameGizmo {
         }
 
         /**
-         * Back as it was in its parent when grabbed. The gizmo's own undoing goes by way of the level and back, which
-         * leaves it a float's last bits off — in a scene, a change of the prefab's value of its own.
+         * Back to its local transform when grabbed. The gizmo's own cancel goes via level space and back, leaving it a
+         * float's last bits off, which in a scene would count as an override of the prefab's value.
          */
         void putBack() {
             Placement was = grabbed;

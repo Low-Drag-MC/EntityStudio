@@ -36,17 +36,16 @@ public final class EditorSimulation {
     private static final String MODE_PREF = "simulation.mode";
     /** {@link EditorPrefs} compound: {@code last} → stage. */
     private static final String STAGE_PREF = "simulation.stage";
-    /** {@link EditorPrefs} compound: {@code last} → a scene's mode, the same for every scene. */
+    /** {@link EditorPrefs} compound: {@code last} → mode, the same for every scene. */
     private static final String SCENE_MODE_PREF = "simulation.scene_mode";
     /** {@link EditorPrefs} compound: {@code last} → the scene the Scene stage is made of. */
     private static final String SCENE_PREF = "simulation.scene";
-    /** {@link EditorPrefs} compound: {@code last} → where a scene's simulation starts the player, for every scene. */
+    /** {@link EditorPrefs} compound: {@code last} → {@link SceneStart}, the same for every scene. */
     private static final String SCENE_START_PREF = "simulation.scene_start";
 
     /**
-     * Where a simulation of the scene being edited, or of a prefab on a scene shown in its preview, starts the player (doc
-     * 65 §10.23, §10.25), as Unreal's Spawn Player At: the scene's spawn anchor — with none, where they stand, or the
-     * middle of its bounds — or where the camera is, looking its way.
+     * Where a simulation on a scene starts the player (doc 65 §10.23, §10.25), as Unreal's Spawn Player At: the scene's
+     * spawn anchor (with none, where they stand or the middle of its bounds), or where the camera is, looking its way.
      */
     public enum SceneStart implements StringRepresentable {
         SPAWN,
@@ -80,7 +79,7 @@ public final class EditorSimulation {
         this.editor = editor;
     }
 
-    /** The open document is a scene: simulated on itself, its own objects running. */
+    /** The open document is a scene, simulated on itself. */
     public boolean forScene() {
         return editor.sceneSession() != null;
     }
@@ -144,7 +143,7 @@ public final class EditorSimulation {
         EditorPrefs.setCompound(STAGE_PREF, last);
     }
 
-    /** The scene the Scene stage is made of: the last one picked, for every prefab; none before one is. */
+    /** The scene the Scene stage is made of: the last one picked, for every prefab. */
     public Optional<ResourceLocation> scene() {
         String id = EditorPrefs.compound(SCENE_PREF).getString("last");
         return id.isEmpty() ? Optional.empty() : Optional.ofNullable(ResourceLocation.tryParse(id));
@@ -158,7 +157,7 @@ public final class EditorSimulation {
         EditorPrefs.setCompound(SCENE_PREF, last);
     }
 
-    /** Where a simulation of a scene starts the player: the last one picked, for every scene; its spawn anchor at first. */
+    /** The last one picked, for every scene; the spawn anchor at first. */
     public SceneStart sceneStart() {
         String name = EditorPrefs.compound(SCENE_START_PREF).getString("last");
         for (SceneStart candidate : SceneStart.values()) {
@@ -175,17 +174,14 @@ public final class EditorSimulation {
         EditorPrefs.setCompound(SCENE_START_PREF, last);
     }
 
-    /** What a simulation of the scene being edited is asked to start at: the camera's spot, when that is picked. */
+    /** For simulating the scene being edited: the camera's spot when that start is picked. */
     private SimulationStage.Options sceneOptions() {
         return sceneStart() == SceneStart.CAMERA
                 ? cameraSpot().map(SimulationStage.Options::from).orElse(SimulationStage.Options.NONE)
                 : SimulationStage.Options.NONE;
     }
 
-    /**
-     * Where the camera looks from — Edit Mode's, else the player's own eyes — the player's eyes put there, looking its
-     * way.
-     */
+    /** Where the player goes to have their eyes at the camera (Edit Mode's, else their own), looking its way. */
     private static Optional<SceneEditing.Spot> cameraSpot() {
         var player = Minecraft.getInstance().player;
         if (player == null) {
@@ -200,14 +196,14 @@ public final class EditorSimulation {
     }
 
     /**
-     * The scene the Game view is to show while nothing is simulated (doc 65 §10.25): the one the open prefab is to be
-     * simulated on, the Scene stage picked; none otherwise.
+     * The scene the Game view shows while nothing is simulated (doc 65 §10.25): the open prefab's, when the Scene stage
+     * is picked.
      */
     public Optional<ResourceLocation> previewWanted() {
         return editor.prefabProject() != null && stage() == SimulationStage.SCENE_FILE ? scene() : Optional.empty();
     }
 
-    /** Where the start is picked, beside what Play starts: a scene's own, or a prefab's on a scene shown in its preview. */
+    /** Whether the start is picked beside Play: for a scene itself, or a prefab on the Scene stage. */
     public boolean picksStart() {
         return forScene() || editor.prefabProject() != null && stage() == SimulationStage.SCENE_FILE;
     }
@@ -243,7 +239,7 @@ public final class EditorSimulation {
         }
         SceneSession scene = editor.sceneSession();
         if (scene != null) {
-            // its edit level as it is, unsaved changes and all, is what is simulated (doc 65 §8.1)
+            // its edit level as it is, unsaved changes included, is what is simulated (doc 65 §8.1)
             if (!ClientSimulation.canRequest()) {
                 notify("es.simulation.unavailable");
             } else if (!scene.inLevel()) {
@@ -317,7 +313,7 @@ public final class EditorSimulation {
         SimulationStage.Options options = SimulationStage.Options.NONE;
         if (stage == SimulationStage.SCENE_FILE) {
             Optional<ResourceLocation> on = scene();
-            // the camera's spot is one in the scene only while its preview is what is looked at
+            // the camera is in the scene only while its preview is shown
             boolean fromCamera = sceneStart() == SceneStart.CAMERA
                     && on.isPresent()
                     && SimulationState.previewing().equals(on);

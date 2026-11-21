@@ -33,8 +33,8 @@ public final class SceneEditNetwork {
     }
 
     /**
-     * Whatever a client sends: anything it should not ask is answered no, never thrown. Only a trip is answered — its
-     * editor is put away until it hears back; anything else refused is only logged.
+     * Whatever a client sends is checked, and what it should not ask is answered no, never thrown; only an exception
+     * is logged. A refused trip is answered: its editor is put away until it hears back.
      */
     private static void onRequest(SceneEditPayloads.Request request, IPayloadContext context) {
         if (!(context.player() instanceof ServerPlayer player)) {
@@ -63,7 +63,7 @@ public final class SceneEditNetwork {
                 request.scene().ifPresent(SceneLoader::checkId);
                 SceneSettings settings = SceneSettings.read(request.settings());
                 String recoveryKey = SceneRecovery.checkKey(request.recoveryKey());
-                // what was kept when the world was left, taken back; the scene's file when nothing is kept there
+                // what was kept when the world was left; the scene's file when nothing is kept there
                 SceneEditing.Contents kept = request.restoreKey().isEmpty()
                         ? null
                         : SceneEditing.readKept(player.server, SceneRecovery.checkKey(request.restoreKey()));
@@ -123,7 +123,7 @@ public final class SceneEditNetwork {
         }
     }
 
-    /** Bounds a level of the background can hold, and saving can read; refused, and false, when not. */
+    /** Bounds an edit level can hold and saving can read; refused, and false, when not. */
     private static boolean fits(ServerPlayer player, SceneSettings settings) {
         if (!SceneSettings.fitsWidth(settings.bounds())) {
             refuse(player, "es.scene.refused.too_wide", Integer.toString(SceneSettings.MAX_WIDTH));

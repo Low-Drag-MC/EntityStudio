@@ -41,9 +41,9 @@ public final class ESAttachments {
                     .build());
 
     /**
-     * What the components on an entity's mounts save of their state ({@link MountStates}), on any entity wearing one.
-     * Made with the first tree the server builds for it, so a body saves it from then on. Not sent: a client's trees
-     * take state as it replicates. Not {@code copyOnDeath}: a respawned player's trees start again, as a new body's do.
+     * The saved state of the components on an entity's mounts ({@link MountStates}), on any entity wearing one. Made
+     * with the first tree the server builds for it. Not sent: a client's trees take state as it replicates. Not
+     * {@code copyOnDeath}: a respawned player's trees start again, as a new body's do.
      */
     public static final Supplier<AttachmentType<MountStates>> STATE =
             TYPES.register("state", () -> AttachmentType.builder(MountStates::new)
@@ -51,9 +51,9 @@ public final class ESAttachments {
                     .build());
 
     /**
-     * Where an entity was put from outside — the editor's tools, a scene's placement — while the state read back for it
-     * still waits for its trees ({@link MountStates}): put there again once they have it, a mover's own facing being
-     * part of that state. Saved, so a body in a frozen level, which never ticks, keeps it till it does.
+     * Where an entity was put from outside while its read state still waits for its trees
+     * ({@link MountStates#placedFromOutside}): that state has it where it was saved, its mover's facing too, hence the
+     * yaw and pitch. Saved, so a body in a frozen level, which never ticks, keeps it till it does.
      */
     public static final Supplier<AttachmentType<MountStates.Placed>> PLACED =
             TYPES.register("placed", () -> AttachmentType.builder(() -> MountStates.Placed.ORIGIN)

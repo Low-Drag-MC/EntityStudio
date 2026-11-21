@@ -2371,11 +2371,8 @@ public class SimulationScenario implements UIScenario {
     }
 
     /**
-     * A scene as the stage (doc 65 §10.22, §10.25): its field beside the stage, none picked at first — Play then says to
-     * pick one — a scene's file dropped on it from the asset browser picks it, remembered, and the Game view shows it, in
-     * its preview; where it starts beside it, the four on the bar's left, wide or narrow. Played, the sandbox is made of
-     * the scene: the player at its spawn anchor, its pig there, the body in front, the status naming the scene; stopped,
-     * back in the preview. From Camera, started where Edit Mode's camera is in the preview. Another stage, home again.
+     * A scene as the stage (doc 65 §10.22, §10.25): picked by dropping its file on the bar's field, shown frozen in its
+     * preview, played from its spawn anchor or from Edit Mode's camera, and stopped back into the preview.
      */
     private static void sceneStage(ScenarioBuilder s) {
         s.server("write a scene to simulate on: a pig in it, and an anchor to start at", sc -> {
@@ -2428,8 +2425,7 @@ public class SimulationScenario implements UIScenario {
                         "arm a drag of the scene's file, as the asset browser carries it",
                         ctx -> EsUiTest.armFileDrag(ctx, SceneLoader.fileFor(STAGE_SCENE), "scene"));
         s.drag(EsUiTest.DRAG_SOURCE, "#es_simulation_scene");
-        // doc 65 §10.25: picked, the scene is what the Game view shows — a preview of it, frozen — the editor put away
-        // for the trip there, and back on the Game view once arrived
+        // doc 65 §10.25: picking a scene takes the player into its preview, the editor put away for the trip
         s.timeoutMs(30_000)
                 .waitUntil(
                         "the Game view shows the scene: in its preview, at its spawn anchor",
@@ -2512,9 +2508,8 @@ public class SimulationScenario implements UIScenario {
                 .waitUntil(
                         "the editor back on the Game view",
                         ctx -> sameEditorBack(ctx, "Wearable Edited") && onGameView(ctx))
-                // started where Edit Mode's camera is flown to in the preview
                 .step("From Camera", ctx -> startSelector(ctx).setValue(EditorSimulation.SceneStart.CAMERA, true))
-                // its button, not toggleEditMode: greyed out in a preview, the button did nothing there
+                // its button, not toggleEditMode: the button was once greyed out in a preview and did nothing
                 .waitUntil(
                         "Edit Mode off, its button there to press in the preview",
                         ctx -> !selecting(ctx)
@@ -2551,7 +2546,6 @@ public class SimulationScenario implements UIScenario {
                 })
                 .step("From Spawn again, as it was", ctx -> startSelector(ctx)
                         .setValue(EditorSimulation.SceneStart.SPAWN, true))
-                // another stage: the preview given up, home again
                 .step("This World again, as it was", ctx -> stage(ctx).setValue(SimulationStage.WORLD, true));
         backHome(s, "the preview left for another stage");
         s.check("not in the preview", ctx -> !inPreview(ctx))
@@ -2568,9 +2562,9 @@ public class SimulationScenario implements UIScenario {
     }
 
     /**
-     * Paused, then stopped back into a frozen level — the scene's preview: the stop's Resume lets the server go on, and
-     * goes to everyone, the player already back in the preview; their level stands still here all the same, its
-     * entities and the frame driver with it (doc 65 §10.3). Then home, by another stage.
+     * Paused, then stopped back into the scene's frozen preview: the stop's Resume goes to every player, broadcast after
+     * this one is already back in the preview, yet this client's level still stands still, its entities and the frame
+     * driver with it (doc 65 §10.3).
      */
     private static void pausedStopIntoAFrozenLevel(ScenarioBuilder s) {
         // in front first: with the scene still picked, choosing Scene puts the editor away for the trip at once

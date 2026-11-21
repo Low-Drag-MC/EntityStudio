@@ -255,8 +255,8 @@ public final class ESAssetKinds {
             ESAssetKind.builder(PREFAB_ID, ESObject.class).build();
 
     /**
-     * A scene as it is placed, by its id's full string ({@code ns:path}): its blocks and objects, read once and shared by
-     * every placement of it (doc 65 §10.20). Read only.
+     * A scene as it is placed, by its id's full string ({@code ns:path}): its blocks and objects, read once and shared
+     * by every placement of it (doc 65 §10.20). Read only.
      */
     public static final ESAssetKind<SceneClip> SCENE =
             ESAssetKind.builder(SCENE_ID, SceneClip.class).build();

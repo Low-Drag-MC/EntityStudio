@@ -147,7 +147,7 @@ public final class DebugPanels {
         hierarchy.setFlattenRoot(false);
         hierarchy.setNodeUISupplier(TreeList.iconTextTemplate(DebugPanels::iconOf, DebugPanels::labelOf));
         hierarchy.setClickToExpand(false);
-        // a body's row framed where the host can, as Unity's Hierarchy does, its fold left to the arrow;
+        // a body's row frames the body where the host can, as Unity's Hierarchy does, folding left to the arrow;
         // other rows keep the tree's own double-click: fold or unfold
         hierarchy.setDoubleClickToExpand(false);
         hierarchy.setOnDoubleClickNode(node -> {
@@ -252,7 +252,7 @@ public final class DebugPanels {
         }
     }
 
-    /** Whether {@code row} is being unfolded to and selected, not yet drawn: what took its place on screen goes. */
+    /** Whether {@code row} is still being unfolded to and selected: a selection lost meanwhile is not the user's. */
     public boolean reveals(DebugHierarchyNode row) {
         return row.equals(revealing);
     }

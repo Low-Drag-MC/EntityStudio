@@ -101,8 +101,9 @@ public class ESPrefabProject implements IProject {
     }
 
     /**
-     * The asset types the Resources panel lists and how it groups them, in the order a fresh strip shows them — a group's
-     * tab stands where its first type is. Every EntityStudio document's: a scene's lists what a prefab's does.
+     * The asset types the Resources panel lists and how it groups them, in the order a fresh strip shows them (a
+     * group's tab stands where its first type is). Shared by every EntityStudio document: a scene lists what a prefab
+     * does.
      */
     public static Resources standardResources() {
         Resources.Builder shown = Resources.builder()

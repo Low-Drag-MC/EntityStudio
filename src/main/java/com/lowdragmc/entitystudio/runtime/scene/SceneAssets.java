@@ -15,15 +15,15 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Scenes as they are placed ({@link ESAssetKinds#SCENE}, doc 65 §10.20): each read from its file once and shared by
- * every placement of it, read again once the file has changed. Let go of as any asset is — kept weakly from then on, so
- * whatever still places it keeps the same one. Registered for both sides' libraries, which tell it what they let go of.
- * A scene's biomes need the server's registries, so with no server running there is none.
+ * every placement of it, read again once the file has changed. Released as any asset is, it is held weakly from then
+ * on, so whatever still places it keeps the same one. Registered for both sides' libraries, which say what they
+ * release. A scene's biomes need the server's registries, so with no server running there is none.
  */
 public final class SceneAssets implements AssetSource {
 
     public static final SceneAssets INSTANCE = new SceneAssets();
 
-    /** A scene read, by the time its file had then; held, or only weakly once let go of. */
+    /** A scene read, with its file's modified time then; held, or only weakly once released. */
     private static final class Entry {
 
         final long stamp;
@@ -44,8 +44,8 @@ public final class SceneAssets implements AssetSource {
     private SceneAssets() {}
 
     /**
-     * Read outside the lock — a large scene takes a while, and every side's lookups of every kind come through here — and
-     * kept unless another thread kept one of the same file meanwhile: one instance handed out.
+     * Read outside the lock, since a large scene takes a while and every side's lookups of every kind come through
+     * here; kept unless another thread kept one of the same file meanwhile, so one instance is handed out.
      */
     @Nullable
     @Override
@@ -99,7 +99,7 @@ public final class SceneAssets implements AssetSource {
         }
     }
 
-    /** Everything read let go of: a reload, a server gone. */
+    /** Forgets everything read: a reload, a server gone. */
     public synchronized void clear() {
         entries.clear();
     }

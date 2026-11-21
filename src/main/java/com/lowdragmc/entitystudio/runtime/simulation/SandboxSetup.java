@@ -8,7 +8,7 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * What a sandbox is made of: a simulation's stage, or a scene's edit level.
+ * What a sandbox is made of: a simulation's stage, or a scene's edit or preview level.
  *
  * @param source the level a copy reads its chunks and entities from, or null for a sandbox of its own
  * @param flat   a superflat sky: its horizon is the world's floor, so a floor near the bottom does not look like a cave

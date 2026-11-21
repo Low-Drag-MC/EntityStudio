@@ -13,8 +13,8 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * An id picked from a list — searched, or the id of a file dragged onto the row from the asset browser — for what is
- * an id rather than a library resource: a prefab ({@link PrefabRefRow}), a scene ({@link SceneRefRow}).
+ * An id picked from a list, searched or dragged onto the row as a file from the asset browser, for what is an id
+ * rather than a library resource: a prefab ({@link PrefabRefRow}), a scene ({@link SceneRefRow}).
  *
  * <p>The list is given once, when the row is built; the search runs off-thread and only filters strings.
  */
@@ -23,8 +23,7 @@ final class IdRefRow {
     private IdRefRow() {}
 
     /**
-     * @param dropped the id a drag carries that the row takes, or null for one it does not — what the row took before,
-     *                then, as it was
+     * @param dropped the id a dragged object stands for, or null to leave it to the row's usual drop handling
      */
     static SearchComponentConfigurator<String> row(
             String name,

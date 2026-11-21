@@ -403,9 +403,9 @@ public final class ESMountGameTest {
     }
 
     /**
-     * A reloaded tree starts from its prefab (doc 63 §5.5), not from what the tree before it held: a prefab saved while
-     * it is simulated, or {@code /es reload}, shows the prefab — here, the blueprint it plays rather than the one
-     * gameplay chose on the old tree. The same batch as the reload above, for the same reason.
+     * A reloaded tree (a prefab saved while simulated, or {@code /es reload}) starts from its prefab (doc 63 §5.5), not
+     * from what the old tree held: here, the prefab's blueprint, not one gameplay chose. Same batch as the reload
+     * above, for the same reason.
      */
     @GameTest(template = "empty", batch = RELOAD_ALONE)
     @PrefixGameTestTemplate(false)

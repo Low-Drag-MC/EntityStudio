@@ -260,8 +260,8 @@ class SchematicFormatsTest {
     }
 
     /**
-     * One region selected towards the smaller z: its blocks from its smallest corner, its entities from where it starts.
-     * Stone at (0, 0, 0), a chest at (1, 0, 1) of the region.
+     * One region selected towards the smaller z: its blocks from its smallest corner, its entities from where it
+     * starts. Stone at (0, 0, 0), a chest at (1, 0, 1) of the region.
      */
     @Test
     void litematicaIsRead() {
@@ -327,10 +327,9 @@ class SchematicFormatsTest {
     }
 
     /**
-     * Two regions of a cell each, from the least an int has to near the most along x and z: their box is past an int
-     * each way, and comes back as the most an int has — not wrapped round to nine across and nine deep, each the other
-     * way, whose volume is a positive 81. A region selected {@code Integer.MIN_VALUE} long, made positive, is past an
-     * int too. Near ones are as they were.
+     * Regions at {@code Integer.MIN_VALUE} and near {@code MAX_VALUE} on x and z span past an int: the size saturates
+     * at {@code MAX_VALUE} rather than wrapping to -9 each way, whose positive volume (81) would pass a size check. A
+     * region {@code MIN_VALUE} long, negated, overflows too. Near regions combine as they are.
      */
     @Test
     void aLitematicaBoxPastAnIntIsNotWrappedRound() {

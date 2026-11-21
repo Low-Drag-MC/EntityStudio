@@ -60,7 +60,7 @@ public final class FreeCamera {
 
     private static final double FRAME_NEAREST = 3;
     private static final long GLIDE_NANOS = 250_000_000L;
-    /** A trip it is kept through given up when nothing has come of it by then. */
+    /** How long a trip kept through ({@link #keepThroughTrip}) is waited for before it is given up. */
     private static final long TRIP_NANOS = 15_000_000_000L;
 
     @Nullable
@@ -94,20 +94,20 @@ public final class FreeCamera {
     private static Vec3 glideFrom = Vec3.ZERO;
     private static long glideStart;
 
-    /** Vanilla's: a still player is said to be where it is once this many ticks. */
+    /** Vanilla's: a still player's position is sent again every this many ticks. */
     private static final int POSITION_REMINDER_TICKS = 20;
-    /** Vanilla's: moved further than this, the player's place is said at once. */
+    /** Vanilla's: moved further than this (squared), the position is sent at once. */
     private static final double MOVED_SQR = 2.0E-4 * 2.0E-4;
 
-    /** Where the player was last said to be while looked at from off it; null to say it at once. */
+    /** The player's position last sent while the camera is off them; null to send it at once. */
     @Nullable
     private static Vec3 playerSaidAt;
 
     private static int sinceSaid;
 
-    /** Till when a trip it is kept through is waited for ({@link #keepThroughTrip}); 0 when there is none. */
+    /** When the trip kept through ({@link #keepThroughTrip}) is given up; 0 for none. */
     private static long tripUntil;
-    /** That trip made: looking from the level arrived in, till the editor that wants it is shown again. */
+    /** That trip made: looking from the level arrived in until the editor that wants it is shown again. */
     private static boolean tripMade;
 
     private FreeCamera() {}
@@ -176,9 +176,9 @@ public final class FreeCamera {
     }
 
     /**
-     * Kept through the trip now asked for — from a scene's edit level into a simulation of it, or back (doc 65 §10.19):
-     * looking from the same place, the same way, in the level arrived in, Edit Mode still on, however the game looks on
-     * the way. Given up if no trip is made in time, or {@link #tripRefused}.
+     * Kept on through the trip now asked for, from a scene's edit level into its simulation or back (doc 65 §10.19):
+     * Edit Mode still on, looking from the same place and the same way in the level arrived in, whatever the game shows
+     * on the way. Given up if no trip is made in time.
      */
     public static void keepThroughTrip() {
         if (eye != null) {
@@ -187,13 +187,13 @@ public final class FreeCamera {
         }
     }
 
-    /** The trip it was kept through is not made: what wants it decides again. */
+    /** Ends the trip kept through, whether refused, overdue or done: {@code wanted} decides again. */
     public static void tripRefused() {
         tripUntil = 0;
         tripMade = false;
     }
 
-    /** On its way through a trip ({@link #keepThroughTrip}). */
+    /** On a trip ({@link #keepThroughTrip}); one overdue is ended here. */
     public static boolean onTrip() {
         if (tripUntil != 0 && System.nanoTime() - tripUntil >= 0) {
             tripRefused();
@@ -201,13 +201,13 @@ public final class FreeCamera {
         return eye != null && tripUntil != 0;
     }
 
-    /** The perspective given back when it is left: the player's, as it was found or since set ({@link #setPerspectiveAfter}). */
+    /** The perspective given back on exit: the one found on entry, or set since. */
     @Nullable
     public static CameraType perspectiveAfter() {
         return beforeType;
     }
 
-    /** Left after a simulation starts or ends, the game looks as that says rather than as it was found. */
+    /** For a simulation started or ended with Edit Mode kept on: the perspective to give back on exit. */
     public static void setPerspectiveAfter(CameraType type) {
         if (eye != null) {
             beforeType = type;
@@ -364,7 +364,7 @@ public final class FreeCamera {
             if (minecraft.level != null && minecraft.player != null && minecraft.level != eye.level()) {
                 arrive(minecraft);
             }
-            // the editor put away for the trip: kept till it is shown again, wanting it still
+            // the trip ends once the editor put away for it is shown again and still wants the camera
             if (tripMade && minecraft.getCameraEntity() == eye && wanted != null && wanted.getAsBoolean()) {
                 tripRefused();
             }
@@ -381,10 +381,10 @@ public final class FreeCamera {
     }
 
     /**
-     * The player's place said to the server while the camera is off them — as vanilla says it, but only for a player it
-     * looks through ({@code LocalPlayer.sendPosition}). The server hears of a still player only so, and only then pairs
-     * it with what stands in a chunk sent after it arrived: come into a level with the camera already off it, nothing
-     * there would ever be sent. And a player falling, looked at from off it, is where the server has it too.
+     * Sends the player's position while the camera is off them, as vanilla does only for the player it looks through
+     * ({@code LocalPlayer.sendPosition}). Only on hearing it does the server pair a still player with the entities of
+     * chunks sent after they arrived: entering a level with the camera already off them, none would ever be sent. It
+     * also keeps a falling player where the server has them.
      */
     private static void sayWhereThePlayerIs(LocalPlayer player) {
         if (player.isPassenger()) {
@@ -400,7 +400,7 @@ public final class FreeCamera {
         }
     }
 
-    /** The trip made: a new eye in the level arrived in, where the last one was, the arrived player behind it. */
+    /** The trip made: a new eye in the level arrived in where the last one was; exit returns to the arrived player. */
     private static void arrive(Minecraft minecraft) {
         Marker next = new Marker(EntityType.MARKER, minecraft.level);
         next.moveTo(at.x, at.y, at.z, yaw, pitch);
@@ -410,7 +410,7 @@ public final class FreeCamera {
         ESCameraDriver.viewThrough(next);
         eyesAt(next);
         tripMade = true;
-        // a player new to the level: said where it is at once
+        // a player new to the level: position sent at once
         playerSaidAt = null;
     }
 

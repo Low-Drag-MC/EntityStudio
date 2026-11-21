@@ -82,11 +82,10 @@ public enum SimulationStage implements StringRepresentable {
     },
 
     /**
-     * The scene being edited, copied as it is needed (doc 65 §8.1): its edit level is the source, as the world is for
-     * {@link #WORLD} — what is simulated changes the copy, and stopping goes back into the edit level as it was. Entered
-     * where the start asks ({@link Options#from}: the camera's spot, doc 65 §10.23); else, played, at the scene's spawn
-     * anchor when it has one (doc 65 §10.20); else, and watched, where the player stands in it, as Unreal's Play From
-     * Here.
+     * The scene being edited, copied from its edit level as needed, as {@link #WORLD} copies the world (doc 65 §8.1):
+     * the simulation changes the copy, and stopping goes back into the edit level as it was. Entered at
+     * {@link Options#from} when given (the camera's spot, doc 65 §10.23); else, played, at the scene's spawn anchor if
+     * it has one (§10.20); else, and watched, where the player stands, as Unreal's Play From Here.
      */
     SCENE {
         @Override
@@ -108,16 +107,15 @@ public enum SimulationStage implements StringRepresentable {
                             spawn != null ? spawn.yaw() : player.getYRot(),
                             spawn != null ? spawn.pitch() : player.getXRot(),
                             source.getDayTime()),
-                    // the scene as a world it is put into has it: what plays it finds its objects and anchors by its
-                    // placement
+                    // played as a world the scene is placed into: scripts find its objects and anchors by its placement
                     sandbox -> SceneEditing.played(player, sandbox));
         }
     },
 
     /**
-     * A scene, from its file (doc 65 §10.22): a level made of it as its edit level is, played as a world it is put into
-     * has it. Entered where the start asks — the camera's spot in its preview (doc 65 §10.25) — else at the scene's
-     * spawn anchor, else on the middle of its bounds.
+     * A scene from its file (doc 65 §10.22): a level built as its edit level is, played as a world the scene is placed
+     * into. Entered at {@link Options#from} (the camera's spot in its preview, §10.25), else at the scene's spawn
+     * anchor, else on the middle of its bounds.
      */
     SCENE_FILE {
         @Override
@@ -137,8 +135,8 @@ public enum SimulationStage implements StringRepresentable {
      * What a start asks of its stage besides which it is.
      *
      * @param scene the scene {@link #SCENE_FILE} is made of
-     * @param from  where the player starts in {@link #SCENE} or {@link #SCENE_FILE}, over its spawn anchor: the camera's
-     *              spot, as Unreal's Spawn Player At Current Camera Location
+     * @param from  where the player starts in {@link #SCENE} or {@link #SCENE_FILE}, ahead of its spawn anchor: the
+     *              camera's spot, as Unreal's Spawn Player At Current Camera Location
      */
     public record Options(Optional<ResourceLocation> scene, Optional<SceneEditing.Spot> from) {
 

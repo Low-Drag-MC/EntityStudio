@@ -216,7 +216,7 @@ public class StudioEntity extends Entity implements StudioBodied {
     /**
      * Nothing here ticks the mover: the trees are pumped by {@link ESEntityTicker} on {@code EntityTickEvent.Post},
      * right after this. Ticking it here as well would move the body at twice the speed it animates at. Server side, it
-     * hands the tree the blueprint a spawn asked for before the tree existed ({@link StudioBody#applyPendingBlueprint}).
+     * hands the tree the blueprint a spawn asked for before it existed ({@link StudioBody#applyPendingBlueprint}).
      */
     @Override
     public void tick() {
@@ -257,7 +257,7 @@ public class StudioEntity extends Entity implements StudioBodied {
         return hasBox() || VanillaHits.aimsAtVolumes(this);
     }
 
-    /** Nothing of its own: what its mounts' components save is an attachment ({@link MountStates}), as on any entity. */
+    /** Nothing of its own: its mounts' saved state is an attachment ({@link MountStates}), as on any entity. */
     @Override
     protected void readAdditionalSaveData(CompoundTag tag) {}
 

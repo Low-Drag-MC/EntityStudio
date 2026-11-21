@@ -18,14 +18,14 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * A scene's file as the stage a prefab is simulated on (doc 65 §10.22): a sandbox made of its background, blocks and
- * objects as its edit level is made of them, played as a world it is put into has it — its stand-ins and the objects
- * kept for later left out, its placement noted, so what plays it finds its objects and anchors as it would there.
+ * objects as its edit level is, but played as a world it is put into would have it (stand-ins and objects for later
+ * left out, its placement recorded), so the game finds its objects and anchors as it would there.
  */
 public final class SceneStage {
 
     private SceneStage() {}
 
-    /** Whether the scene {@code id} has a file: whether it reads is known once it is read. */
+    /** Whether the scene has a file; whether that file reads is known only once it is read. */
     public static boolean exists(ResourceLocation id) {
         try {
             return SceneLoader.fileFor(SceneLoader.checkId(id)).isFile();
@@ -34,7 +34,7 @@ public final class SceneStage {
         }
     }
 
-    /** What the scene's file holds, read: what a simulation on it, or a preview of it, is made of. */
+    /** What a simulation on the scene, or a preview of it, is made of. */
     private record Read(
             ResourceLocation id,
             SceneSettings settings,
@@ -43,7 +43,6 @@ public final class SceneStage {
             ChunkGenerator background,
             RegistryAccess registries) {
 
-        /** {@code purpose}'s sandbox of it, entered at {@code start}. */
         SandboxSetup setup(SandboxPurpose purpose, SceneEditing.Spot start) {
             return new SandboxSetup(
                     purpose,
@@ -80,8 +79,8 @@ public final class SceneStage {
     }
 
     /**
-     * The sandbox the scene {@code id} makes, read from its file, entered at {@code from} — a spot the author picked in
-     * its preview (doc 65 §10.25) — or at its start.
+     * The sandbox the scene makes, entered at {@code from} (a spot the author picked in its preview, doc 65 §10.25) or
+     * else at its start.
      *
      * @throws IllegalArgumentException when the scene cannot be read
      */
@@ -97,7 +96,7 @@ public final class SceneStage {
     }
 
     /**
-     * The same level as a preview of it (doc 65 §10.25): frozen, nothing of it noted, entered at its start.
+     * The same level as a preview (doc 65 §10.25): frozen, no placement recorded, entered at its start.
      *
      * @throws IllegalArgumentException when the scene cannot be read
      */
@@ -107,8 +106,8 @@ public final class SceneStage {
     }
 
     /**
-     * Its spawn anchor; else on whatever stands at the middle of its bounds — its floor, or the background's — as the
-     * editor enters it, above the bounds where nothing does.
+     * Its spawn anchor; else, as the editor enters it, on the top motion-blocking block at the middle of its bounds
+     * (the scene's, or a flat background's layer), or above the bounds where there is none.
      */
     static SceneEditing.Spot start(
             SceneSettings settings,

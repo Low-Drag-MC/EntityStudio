@@ -39,9 +39,9 @@ import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A scene's blocks (doc 65 §10.4): by 16³ section, each a palette as a chunk's own save keeps it, with the biomes of its
- * 4³ cells, and the block entities among them as their own saves. In edit space, the coordinates the scene is authored
- * in; a cell outside the scene's bounds is {@link #OUTSIDE}.
+ * A scene's blocks (doc 65 §10.4): by 16³ section, each a palette as a chunk's own save keeps it, with the biomes of
+ * its 4³ cells, and the block entities among them as their own saves. In edit space, the coordinates the scene is
+ * authored in; a cell outside the scene's bounds is {@link #OUTSIDE}.
  *
  * <p>Not a structure template: that keeps one record a block, air included, and places one {@code setBlock} at a time.
  * A palette keeps a section of one block in a few bytes, is placed a section at a time, and is turned by turning its
@@ -96,7 +96,7 @@ public final class SceneTerrain {
                                     masked(section.getStates(), SectionPos.of(sx, sy, sz), bounds),
                                     copyBiomes(section.getBiomes())));
                 }
-                // with those a chunk not yet ticking still keeps as saves, built by asking for them
+                // those a chunk not yet ticking still keeps as saves included: getBlockEntity builds them
                 for (BlockPos pos : chunk.getBlockEntitiesPos()) {
                     BlockEntity blockEntity = bounds.isInside(pos) ? chunk.getBlockEntity(pos) : null;
                     if (blockEntity != null) {
@@ -109,9 +109,9 @@ public final class SceneTerrain {
     }
 
     /**
-     * The section's blocks inside {@code bounds}, the rest {@link #OUTSIDE}, in a container of their own, filled cell by
-     * cell. Not {@code PalettedContainer.copy()}: in 1.21.1 a copy's palette still grows through the container it was
-     * copied from, so a block the copy's palette lacks grows the level's section instead and the write throws.
+     * The section's blocks inside {@code bounds}, the rest {@link #OUTSIDE}, in a container of their own, filled cell
+     * by cell. Not {@code PalettedContainer.copy()}: in 1.21.1 a copy's palette still grows through the container it
+     * was copied from, so a block the copy's palette lacks grows the level's section instead and the write throws.
      */
     private static PalettedContainer<BlockState> masked(
             PalettedContainer<BlockState> from, SectionPos section, BoundingBox bounds) {

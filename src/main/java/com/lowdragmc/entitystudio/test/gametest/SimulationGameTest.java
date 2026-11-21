@@ -1888,9 +1888,9 @@ public final class SimulationGameTest {
     }
 
     /**
-     * A start out where vanilla's {@code /tp} puts nobody, or past the border the sandbox is to have — the edit level's,
-     * for the scene being edited — is no place to start, refused before anything changes: a chunk was made out there
-     * and the player put past the border. Above the build height is one, as for {@code /tp}.
+     * A start where vanilla's {@code /tp} puts nobody, or past the border the sandbox will have (the edit level's, for
+     * a scene being edited), is refused before anything changes; otherwise a chunk is made out there and the player
+     * put past the border. Above the build height is a place, as for {@code /tp}.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
@@ -1917,7 +1917,7 @@ public final class SimulationGameTest {
                     helper,
                     "above the build height, a place",
                     Simulations.isStartSpot(player, SimulationStage.SCENE, above));
-            // let past the spot, it stops for want of a scene being edited: the others were refused for their spots
+            // let past the spot check, it fails for want of a scene being edited: the others failed on their spots
             SandboxLevel started = Simulations.start(
                     player,
                     SimulationPayloads.NO_PREFAB,
@@ -1986,9 +1986,9 @@ public final class SimulationGameTest {
     }
 
     /**
-     * What the server says of its ticks goes to every player — a pause, a Frame Skip, the Resume that ends one as a
-     * simulation stops into a scene's edit level, a {@code /tick} anyone types — and one in a frozen sandbox is told
-     * after it, each time, that their level stands still and steps nothing: their client goes by what it heard last.
+     * What the server says of its ticks (a pause, a Frame Skip, the Resume as a simulation stops into an edit level,
+     * anyone's {@code /tick}) goes to every player, so one in a frozen sandbox is told after it, each time, that their
+     * level stands still: their client goes by what it heard last.
      */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
     @PrefixGameTestTemplate(false)

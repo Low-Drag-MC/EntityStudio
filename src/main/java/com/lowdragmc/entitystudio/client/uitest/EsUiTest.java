@@ -1029,7 +1029,7 @@ public final class EsUiTest {
         });
     }
 
-    /** ⚠️ The key the editor's keymap has for it, not its default: the run's own settings may have bound another. */
+    /** The key the editor's keymap has for it, not its default: the run's own settings may have bound another. */
     public static void pressBound(ScenarioBuilder s, ResourceLocation action) {
         KeyChord[] chord = new KeyChord[1];
         s.step("the key bound to " + action.getPath() + ", its modifiers held", ctx -> {

@@ -59,7 +59,7 @@ class PrefabInstanceTest {
         assertEquals(0f, b.root().childObjects().getFirst().transform().localPosition().x, 1e-6f);
     }
 
-    /** A spawn keeps a copy, not its prefab: once the library lets go of it, so does the tree (doc 66 §7.1). */
+    /** A tree holds its prefab only weakly: once the library lets go of it, so does the tree (doc 66 §7.1). */
     @Test
     void aTreeLetsGoOfItsPrefabWithTheLibrary() {
         library.put(id("crate"), new ESObject("crate"));
@@ -74,7 +74,7 @@ class PrefabInstanceTest {
         assertNull(tree.template());
     }
 
-    /** Built to keep it, as in a scene's edit level: the prefab it was made from, though the library has another now. */
+    /** Built to keep its prefab, as in a scene's edit level, a tree holds the one it was made from after a re-save. */
     @Test
     void aTreeBuiltToKeepItsPrefabKeepsTheOneItWasMadeFrom() {
         library.put(id("crate"), new ESObject("crate"));

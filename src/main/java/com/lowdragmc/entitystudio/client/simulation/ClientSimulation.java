@@ -94,15 +94,15 @@ public final class ClientSimulation {
     }
 
     /**
-     * A scene is simulated from its edit level as it is, what its prefabs were just given included ({@link
-     * MountAuthoring#sendAll}). Edit Mode on there, it stays on, the camera where it is (doc 65 §10.19).
+     * A scene is simulated from its edit level as it is, unsent prefab overrides included ({@link
+     * MountAuthoring#sendAll}). Edit Mode, if on, stays on with the camera where it is (doc 65 §10.19).
      */
     public static void requestStart(
             @Nullable ESEditor from, ResourceLocation prefab, SimulationMode mode, SimulationStage stage) {
         requestStart(from, prefab, mode, stage, SimulationStage.Options.NONE);
     }
 
-    /** @param options what the stage is asked besides which it is: a scene to be made of, a spot to start at */
+    /** @param options the stage's parameters: a scene to be made of, a spot to start at */
     public static void requestStart(
             @Nullable ESEditor from,
             ResourceLocation prefab,
@@ -120,7 +120,7 @@ public final class ClientSimulation {
         }
     }
 
-    /** Back into a scene's edit level from its simulation, Edit Mode on, it stays on, the camera where it is. */
+    /** From a scene's simulation back to its edit level, Edit Mode, if on, stays on with the camera where it is. */
     public static void requestStop(@Nullable ESEditor from) {
         if (canRequest()) {
             if (SimulationState.active() && SimulationState.last().stage() == SimulationStage.SCENE) {
@@ -145,7 +145,7 @@ public final class ClientSimulation {
         }
     }
 
-    /** An entity of {@code type}, wearing nothing, put down in the sandbox at {@code at}, from the editor's Add Entity. */
+    /** An entity of {@code type}, wearing nothing, put down at {@code at}: the editor's Add Entity. */
     public static void requestSpawn(EntityType<?> type, Vec3 at) {
         if (editsWorld()) {
             PacketDistributor.sendToServer(
@@ -243,8 +243,8 @@ public final class ClientSimulation {
     }
 
     /**
-     * In a simulation's sandbox or a scene's edit level (doc 65 §10.3): the editor shows the Game view, and a screen the
-     * game opens over it puts it away rather than closing it.
+     * In a simulation's sandbox, a scene's edit level or a scene's preview (doc 65 §10.3, §10.25): the editor shows the
+     * Game view, and a screen the game opens over it puts it away rather than closing it.
      */
     public static boolean inSandbox() {
         return SimulationState.active()
@@ -253,9 +253,8 @@ public final class ClientSimulation {
     }
 
     /**
-     * Where the Game view and the Runtime pane change the world — put a prefab down, move, mount, delete: a
-     * simulation's sandbox, or a scene's edit level, where what they change is the scene's (doc 65 §10.8). Not a preview
-     * of a scene, which is only looked at (§10.25).
+     * Where the Game view and the Runtime pane change the world (place, move, mount, delete): a simulation's sandbox,
+     * or a scene's edit level, where the changes are the scene's (doc 65 §10.8). Not a preview, which is only viewed.
      */
     public static boolean editsWorld() {
         return (SimulationState.active() || SceneEditState.editing()) && canRequest();
@@ -266,7 +265,7 @@ public final class ClientSimulation {
         putAway(editor);
     }
 
-    /** The trip made: the editor back once the game shows no screen, showing the Game view. */
+    /** The trip made: the editor back on its Game view, once the game shows no screen. */
     public static void arrived(@Nullable ESEditor editor) {
         EditorWindow window = editor == null ? null : editor.getWindow();
         if (window != null && window.isInOsWindow()) {
@@ -285,14 +284,13 @@ public final class ClientSimulation {
     }
 
     /**
-     * What a simulation's trips leave to do here done: its last state handled, no game screen held back, no editor
-     * waiting to come back. A preview's trip waits for it (doc 65 §10.25), rather than racing it for the editor.
+     * Nothing a simulation's trip left to do: its last state handled, no screen held back, no editor waiting to come
+     * back. A preview's trip waits for this rather than racing it for the editor (doc 65 §10.25).
      */
     public static boolean settled() {
         return seen == SimulationState.generation() && deferred == null && !returnWhenClear;
     }
 
-    /** {@code editor}, put away for a trip and to come back after it. */
     public static boolean isParked(@Nullable ESEditor editor) {
         return editor != null && parked.get() == editor;
     }
@@ -340,7 +338,7 @@ public final class ClientSimulation {
                         state.mode() == SimulationMode.PLAY ? CameraType.THIRD_PERSON_BACK : CameraType.FIRST_PERSON;
                 CameraType found = FreeCamera.active() ? FreeCamera.perspectiveAfter() : null;
                 if (found != null) {
-                    // Edit Mode kept through the trip: the simulation's perspective is the one it gives back
+                    // Edit Mode kept through the trip: it gives back the simulation's perspective on exit
                     cameraBefore = found;
                     FreeCamera.setPerspectiveAfter(simulated);
                 } else {
@@ -361,7 +359,7 @@ public final class ClientSimulation {
             }
         } else {
             if (FreeCamera.onTrip()) {
-                // back into the scene with Edit Mode on: the perspective from before is the one it gives back
+                // back into the scene with Edit Mode on: it gives back the pre-simulation perspective on exit
                 if (cameraBefore != null) {
                     FreeCamera.setPerspectiveAfter(cameraBefore);
                     cameraBefore = null;
@@ -441,8 +439,8 @@ public final class ClientSimulation {
     }
 
     /**
-     * A screen the game opens over the editor while it shows a simulation, or on a trip into a scene's preview — not
-     * yet one by then: held back a tick, the editor put away.
+     * A screen the game opens over the editor in a sandbox ({@link #inSandbox}), or on the way into a scene's preview:
+     * held back a tick, the editor put away.
      */
     @SubscribeEvent
     public static void onScreenOpening(ScreenEvent.Opening event) {

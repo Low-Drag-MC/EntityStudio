@@ -14,13 +14,12 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 
 /**
- * Other tools' structure files read (doc 65 §6.1, §10.10): Sponge's {@code .schem} (WorldEdit, versions 1–3) and
- * Litematica's {@code .litematic}, as their {@link Cells} — a palette of block states and every cell's entry in it, with
- * the data version they were written at, to be brought up to this version entry by entry rather than cell by cell. A
- * structure written back out as a Sponge version 3 {@code .schem}.
+ * Other tools' structure files (doc 65 §6.1, §10.10): reads Sponge {@code .schem} (WorldEdit, versions 1–3) and
+ * Litematica {@code .litematic} into {@link Cells}, a palette plus each cell's entry, left at the data version they
+ * were written at so they are upgraded entry by entry rather than cell by cell. Writes Sponge version 3.
  *
- * <p>Every cell a file has is a block, air too, as vanilla's own files are; a {@code structure_void} cell is
- * {@link Cells#LEAVE} — it leaves the place as it is.
+ * <p>Every cell a file has is a block, air too, as in vanilla's own files; a {@code structure_void} cell is
+ * {@link Cells#LEAVE}, leaving the place as it is.
  */
 public final class SchematicFormats {
 
@@ -31,7 +30,7 @@ public final class SchematicFormats {
 
     private SchematicFormats() {}
 
-    /** The file's cells, before any is made: what the caller holds a file too big to read to. */
+    /** A file's size, read before any cell is allocated so the caller can turn down one too big. */
     public record Size(int x, int y, int z) {
 
         public long volume() {
@@ -44,9 +43,8 @@ public final class SchematicFormats {
     }
 
     /**
-     * A file's contents: its palette of block states as vanilla writes them ({@code {Name, Properties}}), each cell's
-     * entry by {@code x + z × width + y × width × length}, the block entities by cell and the entities by where they
-     * stand, all of the data version they were written at.
+     * A file's contents at its own data version: block states as vanilla writes them ({@code {Name, Properties}}), each
+     * cell's entry at index {@code x + z * width + y * width * length}, block entities by that index.
      */
     public record Cells(
             Size size,
@@ -112,7 +110,7 @@ public final class SchematicFormats {
 
     // ---- Sponge (.schem)
 
-    /** A Sponge file's own: version 3 keeps everything under {@code Schematic}, earlier versions at the top. */
+    /** Version 3 keeps everything under {@code Schematic}, earlier versions at the top. */
     private static CompoundTag spongeBody(CompoundTag file) {
         return file.contains("Schematic", Tag.TAG_COMPOUND) ? file.getCompound("Schematic") : file;
     }
@@ -206,7 +204,7 @@ public final class SchematicFormats {
         return data;
     }
 
-    /** A structure, as vanilla's structure NBT, as a Sponge version 3 file; a cell it does not have is air. */
+    /** Vanilla structure NBT as a Sponge version 3 file; a cell it does not have becomes air. */
     public static CompoundTag toSponge(CompoundTag structure, int dataVersion) {
         ListTag sizeTag = structure.getList("size", Tag.TAG_INT);
         int width = sizeTag.getInt(0);
@@ -288,8 +286,8 @@ public final class SchematicFormats {
     // ---- Litematica (.litematic)
 
     /**
-     * A sub-region: where it starts, and how far — negative when it was selected towards the smaller corner. In longs: a
-     * file's position and size summed, or {@code Integer.MIN_VALUE} made positive, are past an int.
+     * A sub-region. A file's size is negative when selected towards the smaller corner; {@code min} and {@code size}
+     * are normalised, in longs: position plus size, or {@code Integer.MIN_VALUE} made positive, are past an int.
      */
     private record Region(String name, CompoundTag tag, int[] origin, long[] min, long[] size) {}
 
@@ -311,7 +309,7 @@ public final class SchematicFormats {
         return regions;
     }
 
-    /** Every region's cells, together: the box they share. */
+    /** {@code {min, max}} of the box enclosing every region. */
     private static long[][] enclosing(List<Region> regions) {
         long[] min = {Long.MAX_VALUE, Long.MAX_VALUE, Long.MAX_VALUE};
         long[] max = {Long.MIN_VALUE, Long.MIN_VALUE, Long.MIN_VALUE};
@@ -325,8 +323,8 @@ public final class SchematicFormats {
     }
 
     /**
-     * The box every region shares. A way past an int's range is {@code Integer.MAX_VALUE} cells, and one of none is 0:
-     * what the caller turns down, the file's cells never made.
+     * The box enclosing every region. An axis past an int's range comes back as {@code Integer.MAX_VALUE} and an empty
+     * one as 0, for the caller to turn down before any cell is allocated.
      */
     public static Size litematicaSize(CompoundTag file) {
         List<Region> regions = regions(file);
@@ -341,7 +339,7 @@ public final class SchematicFormats {
         return (int) Math.max(0, Math.min(box[1][axis] - box[0][axis] + 1, Integer.MAX_VALUE));
     }
 
-    /** Its cells, once the caller has held its {@link #litematicaSize} to what it can read. */
+    /** Only once the caller has checked {@link #litematicaSize}. */
     public static Cells fromLitematica(CompoundTag file) {
         List<Region> regions = regions(file);
         Size size = litematicaSize(file);
@@ -483,7 +481,7 @@ public final class SchematicFormats {
         return out.append(']').toString();
     }
 
-    /** {@code count} varints; the rest air (0) when the data runs out early. */
+    /** {@code count} varints; the rest 0 (palette id 0, not necessarily air) when the data runs out early. */
     static int[] readVarInts(byte[] data, int count) {
         int[] out = new int[count];
         int at = 0;

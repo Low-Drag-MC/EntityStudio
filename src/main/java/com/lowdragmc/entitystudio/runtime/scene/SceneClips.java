@@ -45,12 +45,12 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Where a {@link SceneClip} comes from, and where a scene goes out to (doc 65 §6.1, §10.10): structure files —
- * vanilla's {@code .nbt}, Sponge's {@code .schem}, Litematica's {@code .litematic} — the game's own structures, another
- * scene, a world's region; out as {@code .nbt} or {@code .schem}.
+ * Where a {@link SceneClip} comes from (doc 65 §6.1, §10.10): structure files ({@code .nbt}, Sponge {@code .schem},
+ * Litematica {@code .litematic}), the game's own structures, another scene, a world's region. A scene exports as
+ * {@code .nbt} or {@code .schem}.
  *
- * <p>A file is read off the server's thread, needing nothing of the world; the game's structures, a region and an
- * export on it.
+ * <p>Files and other scenes may be read off the server's thread; the game's structures, a region and an export need
+ * it.
  */
 public final class SceneClips {
 
@@ -58,18 +58,17 @@ public final class SceneClips {
     public static final String SCHEM = ".schem";
     public static final String LITEMATIC = ".litematic";
 
-    /** How long a region's chunks are waited for to bring their entities in, ticks: past it, it is read as it is. */
+    /** Ticks a region waits for its chunks' entities to load; past it, it is read as it is. */
     private static final int LOAD_TICKS = 200;
 
     /**
-     * The most a file read to be pasted may take, by the game's own count of a tag's size: what one of
-     * {@link SceneClip#MAX_VOLUME} cells takes written as vanilla writes a structure — a tag a cell, some 250 bytes each —
-     * with room for what its block entities and entities hold. A file asking for more, a few bytes that inflate to
-     * gigabytes, is turned down as it is read, not once it is.
+     * Most a file may take, by the game's count of a tag's size: {@link SceneClip#MAX_VOLUME} cells written as vanilla
+     * writes a structure (a tag a cell, some 250 bytes each), with room for block entities and entities. A file that
+     * inflates past it is turned down while it is read, not after.
      */
     static final long MAX_READ_BYTES = 512L << 20;
 
-    /** Held by a region being read till its chunks have their entities; taken off once it is. */
+    /** Held on a region's chunks till their entities are loaded. */
     private static final TicketType<ChunkPos> REGION =
             TicketType.create("es_scene_import", Comparator.comparingLong(ChunkPos::toLong));
 
@@ -88,7 +87,6 @@ public final class SceneClips {
         }
     }
 
-    /** A region waiting for its chunks' entities. */
     private record Loading(
             ServerLevel level, BoundingBox box, List<ChunkPos> chunks, CompletableFuture<SceneClip> future, int until) {
 
@@ -101,7 +99,7 @@ public final class SceneClips {
 
     private SceneClips() {}
 
-    /** Whether {@code file} is one a clip can be read from, by its name. */
+    /** By its extension only. */
     public static boolean readable(Path file) {
         String name = file.getFileName().toString().toLowerCase(Locale.ROOT);
         return name.endsWith(NBT)
@@ -142,19 +140,15 @@ public final class SceneClips {
             throw new Refused(Component.translatable("es.scene.import.empty"));
         }
         checkSize(size.getInt(0), size.getInt(1), size.getInt(2));
-        // vanilla's own: read, and brought up from the version it was written at, as vanilla reads it
+        // vanilla's reader brings it up from the data version it was written at
         return SceneClip.of(stem(name, NBT), server.getStructureManager().readStructure(tag), null);
     }
 
-    /** A structure file's tag, read no further than {@link #MAX_READ_BYTES} take it. */
     static CompoundTag readTag(Path file) throws IOException {
         return NbtIo.readCompressed(file, NbtAccounter.create(MAX_READ_BYTES));
     }
 
-    /**
-     * Another scene, by its id, to be pasted into the one edited: what its file has inside its bounds. Read off the
-     * server's thread, as a file is.
-     */
+    /** Another scene, to be pasted into the one edited: what its file has inside its bounds. */
     public static SceneClip scene(MinecraftServer server, ResourceLocation id) throws Refused {
         CompoundTag scene = SceneFile.read(SceneLoader.fileFor(SceneLoader.checkId(id)), MAX_READ_BYTES);
         if (scene == null) {
@@ -163,7 +157,7 @@ public final class SceneClips {
         return fromScene(server, id.getPath(), scene);
     }
 
-    /** One of the game's structures — vanilla's, a data pack's, one saved by a structure block. Server thread. */
+    /** One of the game's structures: vanilla's, a data pack's, one saved by a structure block. Server thread. */
     public static SceneClip structure(MinecraftServer server, ResourceLocation id) throws Refused {
         StructureTemplate template = server.getStructureManager().get(id).orElse(null);
         if (template == null) {
@@ -178,9 +172,9 @@ public final class SceneClips {
     }
 
     /**
-     * What {@code box} of {@code level} has, read once its chunks have their entities when they are asked for: a world
-     * left behind has unloaded them, and an entity unloaded is in no lookup. Its chunks held meanwhile; read as they are
-     * after {@link #LOAD_TICKS}. Server thread.
+     * What {@code box} of {@code level} has, read once its chunks' entities are loaded when {@code entities} is set: a
+     * world left behind has unloaded them, and an unloaded entity is in no lookup. Chunks are held meanwhile; read as
+     * they are after {@link #LOAD_TICKS}. Server thread.
      */
     public static CompletableFuture<SceneClip> regionWhenLoaded(ServerLevel level, BoundingBox box, boolean entities) {
         try {
@@ -199,7 +193,6 @@ public final class SceneClips {
         return loading.future();
     }
 
-    /** Each region waiting read once its chunks have their entities, or once it has waited long enough. */
     static void tick(MinecraftServer server) {
         for (Iterator<Loading> it = LOADING.iterator(); it.hasNext(); ) {
             Loading loading = it.next();
@@ -224,7 +217,7 @@ public final class SceneClips {
         LOADING.clear();
     }
 
-    /** What {@code box} of {@code level} has, as it is loaded now. Server thread. */
+    /** What {@code box} of {@code level} has, as loaded now. Server thread. */
     public static SceneClip region(ServerLevel level, BoundingBox box, boolean entities) throws Refused {
         checkRegion(level, box);
         Vec3i size = new Vec3i(box.getXSpan(), box.getYSpan(), box.getZSpan());
@@ -235,7 +228,7 @@ public final class SceneClips {
         return SceneClip.of(name, template, null);
     }
 
-    /** A world's, at most as wide as a scene: every chunk it touches is read, generated if it never was. */
+    /** Not a sandbox, and no wider than a scene: every chunk it touches is read, generated if it never was. */
     private static void checkRegion(ServerLevel level, BoundingBox box) throws Refused {
         if (level instanceof SandboxLevel) {
             throw new Refused(Component.translatable("es.scene.import.sandbox"));
@@ -244,8 +237,8 @@ public final class SceneClips {
     }
 
     /**
-     * What {@code bounds} of an edit level has, written out as {@code file}: {@code .nbt} or {@code .schem} by its name,
-     * every cell of the bounds, and the objects standing in them. Server thread.
+     * Writes {@code bounds} of an edit level, every cell and the objects in it, to {@code file} as {@code .nbt} or
+     * {@code .schem} by its extension. Server thread.
      */
     public static void export(SandboxLevel level, BoundingBox bounds, Path file) throws Refused {
         String name = file.getFileName().toString();
@@ -276,8 +269,8 @@ public final class SceneClips {
     }
 
     /**
-     * A scene file's blocks and objects inside its bounds, as they are there: read straight off its sections, not cell by
-     * cell into a structure — a scene's file is already this version's, or brought up as a chunk is when it is opened.
+     * A scene file's blocks and objects inside its bounds, read straight off its sections rather than cell by cell into
+     * a structure: a scene's file is already this version's, or brought up as a chunk is when opened.
      */
     private static SceneClip fromScene(MinecraftServer server, String name, CompoundTag scene) throws Refused {
         BoundingBox bounds = SceneFile.settings(scene).bounds();
@@ -290,9 +283,8 @@ public final class SceneClips {
     }
 
     /**
-     * {@code read} as a clip: its palette, block entities and entities brought up from the version they were written at
-     * one entry each — not a tag a cell put through the upgrades whole, which for a large file of an older version takes a
-     * great deal of memory and time.
+     * Upgrades the palette, block entities and entities one entry each, not a tag a cell put through the data fixer
+     * whole, which for a large old file takes a great deal of memory and time.
      */
     private static SceneClip clip(MinecraftServer server, String name, SchematicFormats.Cells read) {
         int from = read.dataVersion();
@@ -340,7 +332,6 @@ public final class SceneClips {
         return SharedConstants.getCurrentVersion().getDataVersion().getVersion();
     }
 
-    /** The chunk columns {@code box} reaches into. */
     static Stream<ChunkPos> columns(BoundingBox box) {
         return ChunkPos.rangeClosed(
                 new ChunkPos(SectionPos.blockToSectionCoord(box.minX()), SectionPos.blockToSectionCoord(box.minZ())),
@@ -348,9 +339,9 @@ public final class SceneClips {
     }
 
     /**
-     * Cells a clip can be: at least one each way — a file's two negative numbers make a positive volume — no wider across
-     * than a scene, whose every column a paste holds loaded, and no more than a paste takes. In longs: a span, or a
-     * product, of a file's numbers can be past an int.
+     * At least one cell each way (two negative sizes make a positive volume), no wider than a scene, whose every column
+     * a paste holds loaded, and no more than {@link SceneClip#MAX_VOLUME}. In longs: a span or product of a file's
+     * numbers can be past an int.
      */
     private static void checkSize(long x, long y, long z) throws Refused {
         if (x <= 0 || y <= 0 || z <= 0) {

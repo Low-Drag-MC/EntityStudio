@@ -22,11 +22,10 @@ import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.saveddata.SavedData;
 
 /**
- * The scenes put into a level and what became of them (doc 65 §8.3, §10.20, §10.26), saved with it — one table a
- * level, in its {@code data} folder. Each kept till it is released: a placement's record is a handle what plays the
- * scene holds for as long as it needs it — read its anchors and let go at once, or keep it for the fight in the arena
- * and let go after. Its number is never given to another. A placement asked to keep no record (doc 65 §10.27) is in
- * none of this: only handed back, and nothing of it saved.
+ * The scenes put into a level and what became of them (doc 65 §8.3, §10.20, §10.26), saved with it, one table a level
+ * in its {@code data} folder. Each is kept till released: a record is a handle the game holds as long as it needs it,
+ * whether to read its anchors and let go at once or to keep it for the arena fight. A number is never reused. A
+ * placement asked to keep no record (doc 65 §10.27) is not in here at all.
  *
  * <pre>{@code
  * ScenePlacing.place(level, sceneId, at, Rotation.NONE, Mirror.NONE).thenAccept(placed -> {
@@ -42,7 +41,7 @@ public final class ScenePlacements extends SavedData {
     private static final String ID = "es_scene_placements";
 
     private final LinkedHashMap<Integer, ScenePlacement> byId = new LinkedHashMap<>();
-    /** The placement each entity came in with, by its UUID: made from the records, not saved. */
+    /** Entity UUID to the placement it came in with: rebuilt from the records, not saved. */
     private final Map<UUID, ScenePlacement> byEntity = new HashMap<>();
 
     private int nextId = 1;
@@ -58,37 +57,39 @@ public final class ScenePlacements extends SavedData {
         return Optional.ofNullable(byId.get(id));
     }
 
-    /** Every one kept, in the order they were put in. */
+    /** In the order they were put in. */
     public Collection<ScenePlacement> all() {
         return Collections.unmodifiableCollection(byId.values());
     }
 
-    /** The ones of {@code scene}, newest first. */
+    /** Newest first. */
     public List<ScenePlacement> ofScene(ResourceLocation scene) {
         return newestFirst(placement -> placement.scene().equals(scene));
     }
 
-    /** The ones whose box holds {@code pos}, newest first: the one put in last is on top. */
+    /** Newest first: the one put in last is on top. */
     public List<ScenePlacement> at(BlockPos pos) {
         return newestFirst(placement -> placement.box().isInside(pos));
     }
 
-    /** The ones whose box meets {@code box}, newest first. */
+    /** Newest first. */
     public List<ScenePlacement> touching(BoundingBox box) {
         return newestFirst(placement -> placement.box().intersects(box));
     }
 
     /**
-     * The one {@code entity} came in with: one of its objects, or one kept for later and brought in since. Empty for
-     * any other, and once that placement is released.
+     * The one {@code entity} came in with, as one of its objects or one kept for later and brought in since. Empty once
+     * that placement is released.
      */
     public Optional<ScenePlacement> placementOf(Entity entity) {
         return Optional.ofNullable(byEntity.get(entity.getUUID()));
     }
 
     /**
-     * Placement {@code id} let go of: its record forgotten, the objects it kept for later with it. What it put in stays
-     * where it is, and what was read from it — an anchor's place — is as good as before. @return whether there was one
+     * Forgets placement {@code id}'s record and the objects it kept for later. What it put in stays, and what was read
+     * from it (an anchor's place) is as good as before.
+     *
+     * @return whether there was one
      */
     public boolean release(int id) {
         ScenePlacement placement = byId.remove(id);
@@ -123,13 +124,13 @@ public final class ScenePlacements extends SavedData {
         setDirty();
     }
 
-    /** {@code entity} comes in with {@code placement}: noted before it is in the level, so its first tick finds it. */
+    /** Called before {@code entity} is in the level, so its first tick finds it. */
     void noteEntity(ScenePlacement placement, UUID entity) {
         byEntity.put(entity, placement);
         setDirty();
     }
 
-    /** {@code entity}, noted for {@code placement}, did not come in after all. */
+    /** {@link #noteEntity} undone: the entity did not go in after all. */
     void forgetEntity(ScenePlacement placement, UUID entity) {
         byEntity.remove(entity, placement);
     }

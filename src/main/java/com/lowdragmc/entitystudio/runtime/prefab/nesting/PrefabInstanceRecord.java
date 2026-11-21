@@ -38,8 +38,8 @@ public final class PrefabInstanceRecord {
     public record AddedObject(UUID target, @Nullable UUID after, CompoundTag object) {}
 
     /**
-     * What an occurrence changes of its prefab, without saying which prefab or under what id: what a record holds
-     * besides, and what a mount keeps of its own (doc 65 §10.19), saved under the same keys.
+     * What an occurrence changes of its prefab, without the prefab or instance id: the rest of a record, and what a
+     * mount keeps of its own (doc 65 §10.19), saved under the same keys.
      */
     public record Changes(
             List<Modification> modified,

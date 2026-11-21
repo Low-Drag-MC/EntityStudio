@@ -32,15 +32,15 @@ import net.neoforged.neoforge.registries.NeoForgeRegistries;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A player's trip into a sandbox and back as they were (doc 63 §5.2): a simulation's, and a scene's edit level's
- * (doc 65 §10.3). The player's save is the snapshot; read back before the move home, the move itself resends the client
- * everything that changed, as a trip to the Nether does. Server thread only.
+ * A player's trip into a sandbox and back as they were (doc 63 §5.2, doc 65 §10.3). Their save is the snapshot, read
+ * back before the move home, so the move itself resends the client everything that changed, as a trip to the Nether
+ * does. Server thread only.
  */
 public final class PlayerTrips {
 
     /**
-     * The player being moved in or out — the one thing through a sandbox's walls. Them alone: what another mod moves
-     * along during the trip (a pet following on the dimension change) would be lost with the sandbox.
+     * The player being moved in or out, the only thing let through a sandbox's walls. Only them: anything another mod
+     * moves along (a pet following the dimension change) would be lost with the sandbox.
      */
     @Nullable
     private static ServerPlayer moving;
@@ -51,7 +51,11 @@ public final class PlayerTrips {
         return moving != null && entity == moving;
     }
 
-    /** As {@code /tp} moves a player — out of a bed and off a mount too. @return whether they are now in {@code level} */
+    /**
+     * As {@code /tp} moves a player, out of a bed and off a mount too.
+     *
+     * @return whether they are now in {@code level}
+     */
     public static boolean move(ServerPlayer player, ServerLevel level, Vec3 pos, float yRot, float xRot) {
         ServerPlayer outer = moving;
         moving = player;
@@ -75,8 +79,8 @@ public final class PlayerTrips {
     }
 
     /**
-     * The client told only when a container's screen is open: a close sent for the inventory closes whatever screen
-     * the client shows — the editor watching the sandbox.
+     * Tells the client only when a container's screen is open: a close sent for the inventory closes whatever screen
+     * the client shows, such as the editor watching the sandbox.
      */
     public static void closeMenus(ServerPlayer player) {
         if (player.containerMenu != player.inventoryMenu) {

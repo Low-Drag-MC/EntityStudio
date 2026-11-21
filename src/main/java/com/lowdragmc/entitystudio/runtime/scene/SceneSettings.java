@@ -34,9 +34,9 @@ public record SceneSettings(
             Optional.empty());
 
     /**
-     * The widest the bounds may be across, in blocks: saving reads — and so loads or generates — every chunk inside
-     * them, on the server's thread, so a mistyped corner thousands of blocks out would stall it for minutes. 32 chunks a
-     * side reads in a few seconds.
+     * The widest the bounds may be across, in blocks: saving reads (so loads or generates) every chunk inside them on
+     * the server's thread, and a mistyped corner thousands of blocks out would stall it for minutes. 32 chunks a side
+     * reads in a few seconds.
      */
     public static final int MAX_WIDTH = 512;
 
@@ -55,7 +55,7 @@ public record SceneSettings(
         this(background, bounds, dayTime, Optional.empty(), Optional.empty());
     }
 
-    /** In longs: a box's span can be past an int, and {@code getXSpan} wraps one from corner to corner round to none. */
+    /** In longs: a span can pass an int, and {@code getXSpan} of a box across the whole int range wraps round to 0. */
     public static boolean fitsWidth(BoundingBox bounds) {
         return (long) bounds.maxX() - bounds.minX() + 1 <= MAX_WIDTH
                 && (long) bounds.maxZ() - bounds.minZ() + 1 <= MAX_WIDTH;

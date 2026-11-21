@@ -8,8 +8,8 @@ import java.util.function.Supplier;
 import net.minecraft.resources.ResourceLocation;
 
 /**
- * A scene, picked from every scene saved — the row a scene reference draws (Place Scene's Scene, doc 65 §10.26): an id
- * rather than a library resource, as a prefab is, so searched, or a scene's file dragged from the asset browser.
+ * A scene picked from every scene saved, the row a scene reference draws (Place Scene's Scene, doc 65 §10.26). An id
+ * rather than a library resource, as a prefab is: searched, or a scene's file dragged from the asset browser.
  */
 public final class SceneRefRow {
 

@@ -66,7 +66,7 @@ public interface IESEntity {
         Entity self = esSelf();
         ESMounts current = current(self);
         ESMount worn = current.find(mount.id());
-        // the same prefab worn again keeps its tree, taking only the new flags — and what it changes of its prefab
+        // the same prefab worn again keeps its tree and its overrides, taking only the new flags
         if (worn != null
                 && worn.prefab().equals(mount.prefab())
                 && mount.overrides().isEmpty()) {

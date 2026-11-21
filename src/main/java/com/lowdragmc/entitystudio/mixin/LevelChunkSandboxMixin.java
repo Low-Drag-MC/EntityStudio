@@ -15,15 +15,14 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * A scene's edit level hears every block of it that changes (doc 65 §10.5): its history and its "terrain changed" are
- * what was built there.
+ * A scene's edit level hears every block of it that changes (doc 65 §10.5), for its history and its unsaved state.
  *
  * <p>At {@code LevelChunk.setBlockState}, not {@code Level.setBlock}: building mods that write many blocks at once go
  * to the chunk themselves, and what {@code Level.setBlock} never sees would close a scene unsaved without asking. At
  * the head, before the section and the block entity change, so the block as it was can still be read.
  *
  * <p>{@code postProcessGeneration} bracketed: a chunk becoming ticking settles the shapes and fluids its generation
- * marked, through {@code Level.setBlock} — the level still being made, not edited.
+ * marked, through {@code Level.setBlock}, which is the level still being made, not edited.
  */
 @Mixin(LevelChunk.class)
 public abstract class LevelChunkSandboxMixin {

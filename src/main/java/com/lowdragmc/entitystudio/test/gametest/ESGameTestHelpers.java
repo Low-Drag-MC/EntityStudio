@@ -512,8 +512,8 @@ public final class ESGameTestHelpers {
     }
 
     /**
-     * What an entity's save holds of its components' state, by mount ({@code MountStates}): its attachment's, live —
-     * changed in place, the save is. Empty when it has none.
+     * The components' state in an entity's save, by mount ({@code MountStates}): the save's own compound, so changing
+     * it changes the save. Empty when there is none.
      */
     public static CompoundTag savedState(CompoundTag save) {
         return save.getCompound(AttachmentHolder.ATTACHMENTS_NBT_KEY).getCompound(EntityStudio.MODID + ":state");
@@ -532,7 +532,7 @@ public final class ESGameTestHelpers {
      */
     public static void tick(Entity entity) {
         entity.tick();
-        // the trees as the event pumps them: saved state put on, run, what the components decided published
+        // as the tick event runs the trees: pending saved state put on, run, what the components decided published
         ESEntityTicker.tickTrees(entity);
     }
 

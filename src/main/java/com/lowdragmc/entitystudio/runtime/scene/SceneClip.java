@@ -25,30 +25,29 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * What {@link ScenePlacing} puts into a level (doc 65 §10.10, §10.20): a structure — a file, one of the game's, a world's
- * region — or a scene, as its cells from its smallest corner, the block entities among them and the entities standing
- * in them. Read on the server's thread or a worker and not changed after: the editor draws it from its own, and a
- * scene's is shared by every placement of it.
+ * What {@link ScenePlacing} puts into a level (doc 65 §10.10, §10.20): a structure (a file, one of the game's, a
+ * world's region) or a scene, as cells from its smallest corner with the block entities and entities in them. Read on
+ * the server's thread or a worker and never changed after: the editor draws it from its own thread, and a scene's is
+ * shared by every placement of it.
  */
 public final class SceneClip {
 
     /**
-     * Cells a structure is read with, and a paste into a scene takes: a structure's are one record each while read, and
-     * a paste's History step keeps each changed cell as it was.
+     * Most cells a structure is read with or a paste into a scene takes: a structure holds one record a cell while
+     * read, and a paste's History step keeps each changed cell as it was.
      */
     public static final long MAX_VOLUME = 2_000_000;
 
-    /** The clip's cells. */
     public interface Cells {
 
-        /** The clip's block at a cell, from its smallest corner; null for a cell that is not its — what is there stays. */
+        /** The block at a cell from the smallest corner; null for a cell not the clip's, where what is there stays. */
         @Nullable
         BlockState at(int x, int y, int z);
     }
 
     /**
-     * One of its entities: where it stands from the clip's smallest corner, and its save — whose own position, and its
-     * riders', are where it stood wherever it was read from.
+     * An entity, {@code pos} from the clip's smallest corner. The positions inside {@code save} (its own, its riders')
+     * are still where it stood wherever it was read from.
      */
     public record EntityAt(Vec3 pos, CompoundTag save) {}
 
@@ -75,8 +74,8 @@ public final class SceneClip {
     }
 
     /**
-     * A structure template's: its first palette, its entities. A structure of the game's own joins its pieces by jigsaw
-     * blocks, each placed as the block it stands for, as generation does — when {@code jigsawsIn} is given.
+     * A structure template's first palette and its entities. Given {@code jigsawsIn}, each jigsaw block is placed as
+     * the block it stands for, as generation does, for the game's own structures.
      */
     public static SceneClip of(String name, StructureTemplate template, @Nullable ServerLevel jigsawsIn) {
         Vec3i size = template.getSize();
@@ -108,8 +107,8 @@ public final class SceneClip {
     }
 
     /**
-     * Read cells — a palette and each cell's entry, {@code -1} for one not the clip's — with the block entities and
-     * entities among them, as a file has them, brought up to this version already.
+     * Cells read from a file: a palette and each cell's entry in it, {@code -1} for one not the clip's. Everything
+     * already brought up to this data version.
      */
     public static SceneClip of(
             String name,
@@ -122,8 +121,8 @@ public final class SceneClip {
     }
 
     /**
-     * A scene's: what its terrain has inside {@code bounds}, and its objects — which stand inside them, as a scene file
-     * keeps them. Its anchors and its flagged objects are among them, as they are.
+     * A scene's terrain inside {@code bounds}, and its objects, anchors and marked ones included: {@code objects} are
+     * those inside already, as a scene file keeps them, not filtered here.
      */
     public static SceneClip ofScene(String name, SceneTerrain terrain, BoundingBox bounds, ListTag objects) {
         Vec3i size = new Vec3i(bounds.getXSpan(), bounds.getYSpan(), bounds.getZSpan());
@@ -201,7 +200,7 @@ public final class SceneClip {
         return entities.size();
     }
 
-    /** A scene's, its objects as the scene has them — anchors, flagged ones — rather than a structure's entities. */
+    /** A scene's: its entities are scene objects (anchors, marked ones), not a structure's entities. */
     public boolean isScene() {
         return scene;
     }
@@ -219,7 +218,7 @@ public final class SceneClip {
         return anchor.offset(-atZero.minX(), -atZero.minY(), -atZero.minZ());
     }
 
-    /** As vanilla works a template's out: its far corner turned and mirrored about its near one. */
+    /** As vanilla works out a template's: its far corner turned and mirrored about its near one. */
     public BoundingBox atZero(Rotation rotation, Mirror mirror) {
         BlockPos near = StructureTemplate.transform(BlockPos.ZERO, mirror, rotation, BlockPos.ZERO);
         BlockPos far = StructureTemplate.transform(
@@ -227,7 +226,7 @@ public final class SceneClip {
         return BoundingBox.fromCorners(near, far);
     }
 
-    /** Each of its blocks that draws, air and void left out, from its smallest corner; till {@code visit} says stop. */
+    /** Each block that draws (no air, no structure void), from its smallest corner, till {@code visit} says stop. */
     public void forEachBlock(BlockVisitor visit) {
         for (int y = 0; y < size.getY(); y++) {
             for (int x = 0; x < size.getX(); x++) {
@@ -251,7 +250,6 @@ public final class SceneClip {
         boolean visit(int x, int y, int z, BlockState state);
     }
 
-    /** A palette and an entry a cell. */
     private record ArrayCells(Vec3i size, BlockState[] palette, int[] cells) implements Cells {
 
         @Nullable

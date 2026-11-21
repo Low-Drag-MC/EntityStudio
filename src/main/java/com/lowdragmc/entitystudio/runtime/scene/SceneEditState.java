@@ -4,8 +4,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * What this client was last told of its scene editing (doc 65 §10.3), kept here — where the payload handler can reach
- * it on either side — for the client's own code to read on its tick.
+ * What this client was last told of its scene editing (doc 65 §10.3), for the client's own code to read on its tick.
+ * In common code so the payload handler, registered on both sides, can reach it.
  */
 public final class SceneEditState {
 
@@ -28,7 +28,7 @@ public final class SceneEditState {
         return last;
     }
 
-    /** Changes with every state received, so a reader can tell it has a new one. */
+    /** Changes with every state received (or forgotten), so a reader can tell it has a new one. */
     public static synchronized int generation() {
         return generation;
     }

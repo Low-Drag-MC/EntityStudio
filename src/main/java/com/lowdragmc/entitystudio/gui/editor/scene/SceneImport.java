@@ -28,10 +28,10 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
 /**
- * Where a scene's imports come from, and where it is exported to (doc 65 §10.10): a structure file — {@code .nbt},
- * {@code .schem}, {@code .litematic}, another scene — or one of the game's structures. Read off the editor's thread — a
- * file on a worker, a structure on the server's — and handed to the scene to paste. A region of a world is no longer
- * asked for here by its corners (doc 65 §10.11): it comes back as a box drawn in the world, with the selection tools.
+ * Where a scene's imports come from, and where it is exported to (doc 65 §10.10): a structure file ({@code .nbt},
+ * {@code .schem}, {@code .litematic}, another scene) or one of the game's structures. Read off the editor's thread (a
+ * file on a worker, a structure on the server's) and handed to the scene to paste. A region of the world is taken with
+ * the selection tools instead (doc 65 §10.11).
  */
 final class SceneImport {
 
@@ -100,8 +100,8 @@ final class SceneImport {
     }
 
     /**
-     * Another scene of the project, as it was last saved: what its bounds hold and its objects — anchors and marks as
-     * they are — pasted as a structure is, as a copy that is this scene's from then on (doc 65 §10.20).
+     * Another scene of the project as last saved: its bounds' blocks and its objects, anchors and marks included,
+     * pasted as a copy that is this scene's from then on (doc 65 §10.20).
      */
     static void scene(SceneSession session) {
         ModularUI ui = session.editor.getModularUI();
@@ -220,8 +220,8 @@ final class SceneImport {
     }
 
     /**
-     * What was read handed to the scene, back on the editor's thread: pasted, or why not told — whatever went wrong,
-     * running out of memory on a file too big for it too.
+     * Hands what was read to the scene on the editor's thread: pasted, or the reason told, whatever went wrong (running
+     * out of memory on a huge file too).
      */
     private static void read(SceneSession session, CompletableFuture<SceneClip> reading) {
         reading.whenCompleteAsync(

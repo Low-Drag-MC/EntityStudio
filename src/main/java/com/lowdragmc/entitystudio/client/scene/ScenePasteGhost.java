@@ -42,15 +42,15 @@ import org.joml.Matrix4f;
 
 /**
  * What a paste would put down, drawn faintly where it would go (doc 65 §10.10): the clip's block models turned and
- * mirrored, built once into a buffer, drawn wherever the paste is moved to. Fluids, and block entities that draw
- * themselves (a chest), are not in it — the box drawn round it shows where they go.
+ * mirrored, built once into a buffer and drawn wherever the paste is moved. Fluids and block entities that draw
+ * themselves (a chest) are left out; the box drawn round it shows where they go.
  */
 public final class ScenePasteGhost implements AutoCloseable {
 
-    /** More blocks to draw than this, and only the box is: building them all would hold the editor up. */
+    /** Past this many blocks only the box is drawn: building them all would hold the editor up. */
     public static final int MAX_BLOCKS = 150_000;
 
-    /** More cells to look through than this, and only the box is: a large scene is mostly air, looked at a cell a time. */
+    /** Past this volume only the box is drawn: a large scene is mostly air, and is read a cell at a time. */
     private static final long MAX_CELLS = 4_000_000;
 
     private static final float ALPHA = 0.55f;
@@ -66,7 +66,7 @@ public final class ScenePasteGhost implements AutoCloseable {
         return buffer != null;
     }
 
-    /** Built on the render thread: the clip's blocks as they would be placed, from the smallest corner of its box. */
+    /** Render thread. The clip's blocks as they would be placed, relative to the smallest corner of its box. */
     public static ScenePasteGhost build(SceneClip clip, Rotation rotation, Mirror mirror) {
         ClientLevel level = Minecraft.getInstance().level;
         if (level == null) {
@@ -124,10 +124,7 @@ public final class ScenePasteGhost implements AutoCloseable {
         }
     }
 
-    /**
-     * Drawn as the world's translucent blocks are, faint: from the camera's turn and projection, its smallest corner
-     * {@code x, y, z} from the camera.
-     */
+    /** Drawn faint as the world's translucent blocks are, its smallest corner at {@code x, y, z} from the camera. */
     public void draw(Matrix4f modelView, Matrix4f projection, float x, float y, float z) {
         if (buffer == null) {
             return;
@@ -162,7 +159,7 @@ public final class ScenePasteGhost implements AutoCloseable {
         }
     }
 
-    /** The clip's blocks as a level, for faces between two of them to be left out; lit full, tinted as plains. */
+    /** The clip's blocks as a level, so faces between two of them are culled; lit full, tinted as plains. */
     private record Getter(Long2ObjectMap<BlockState> states, Biome biome, ClientLevel level)
             implements BlockAndTintGetter {
 

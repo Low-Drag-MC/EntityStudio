@@ -23,11 +23,11 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A scene as the editor's document (doc 65): its settings held here, its blocks and objects in its edit level while open
- * there and in its file otherwise. Saving takes them from the edit level.
+ * A scene as the editor's document (doc 65): its settings held here, its blocks and objects in its edit level while
+ * open there and in its file otherwise. Saving takes them from the edit level.
  *
- * <p>What LDLib2 serializes of it — for the History's "Open" snapshot — is the settings only: the blocks' and objects'
- * own history is the edit level's, one step a change, and a snapshot of them would mean capturing the level.
+ * <p>LDLib2 serializes only the settings, for the History's "Open" snapshot: the blocks' and objects' history is the
+ * edit level's, one step a change, and a snapshot of them would mean capturing the level.
  */
 public class ESSceneProject implements IProject {
 
@@ -49,10 +49,10 @@ public class ESSceneProject implements IProject {
     @Nullable
     private SceneSession session;
 
-    /** This document, for what its unsaved blocks are kept under while it has never been saved. */
+    /** What its unsaved blocks are kept under while it has never been saved. */
     final UUID document = UUID.randomUUID();
 
-    /** A new scene started from the world the player stands in, until its edit level, a copy of that world, is reached. */
+    /** Started from the world the player stands in; set until its edit level, a copy of that world, is reached. */
     boolean startFromWorld;
 
     /** File → New → Scene → From the Current World. */
@@ -74,7 +74,7 @@ public class ESSceneProject implements IProject {
         return settings;
     }
 
-    /** As it is, no history: {@link SceneSession#changeBounds} and the like put a change on it. */
+    /** No history: {@link SceneSession#changeBounds} and the like record the change. */
     void setSettings(SceneSettings settings) {
         this.settings = settings;
         settingsChanged();

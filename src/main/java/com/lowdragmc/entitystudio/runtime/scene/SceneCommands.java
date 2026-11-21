@@ -29,10 +29,9 @@ import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
 
 /**
- * {@code /es scene} (doc 65 §10.20, §10.26, §10.27): a scene put into the level the command runs in, as
- * {@code /place template} puts a structure — the box it fills starting at the position, turned and mirrored, over what
- * is there as the blocks argument says, with or without its entities, the entities already in its box cleared first or
- * not, its record kept or not — and the placements kept there: listed, found where they are, released.
+ * {@code /es scene} (doc 65 §10.20, §10.26, §10.27): puts a scene into the command's level as {@code /place template}
+ * puts a structure, its box's smallest corner at the position, with {@link ScenePlacing.Options} as arguments; and
+ * lists, finds and releases the placements kept there.
  *
  * <pre>{@code
  * /es scene place es:arenas/wither ~ ~ ~ clockwise_90 none skip_air true
@@ -117,9 +116,8 @@ public final class SceneCommands {
     }
 
     /**
-     * Started at once, told of once it is all in: a large one goes in over several ticks. {@code given} is how many of
-     * the arguments after the scene there are; the rest are as {@code /place template} has them, every block, its
-     * entities too, nothing cleared first, its record kept.
+     * Reports once it is all in, which for a large scene is several ticks later. {@code given} is how many arguments
+     * follow the scene; the rest default as {@code /place template}'s do, then to {@link ScenePlacing.Options#DEFAULT}.
      */
     private static int place(CommandContext<CommandSourceStack> context, int given) throws CommandSyntaxException {
         CommandSourceStack source = context.getSource();
