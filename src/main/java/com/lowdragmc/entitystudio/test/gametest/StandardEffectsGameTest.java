@@ -13,9 +13,11 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
+import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.effects.CalculationDef;
 import com.lowdragmc.entitystudio.core.effects.CalculationSettings;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
+import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.effects.ExecutionContext;
 import com.lowdragmc.entitystudio.core.effects.ExecutionDef;
@@ -275,6 +277,51 @@ public final class StandardEffectsGameTest {
         helper.runAfterDelay(40, () -> {
             assertTrue(helper, "⭐ landed: no longer airborne", !body.system.hasTag(EsGameplayTags.STATE_CC_AIRBORNE));
             assertTrue(helper, "and down again: " + body.entity.getY(), body.entity.getY() < ground + 0.3);
+            helper.succeed();
+        });
+    }
+
+    /**
+     * Invulnerable takes no hit, the shove and the throw in it included: the standard knockback and knock-up are
+     * refused, and an effect writing the two meta attributes itself moves an invulnerable body not at all — while the
+     * same effect throws a body that is not.
+     */
+    @GameTest(template = "empty", timeoutTicks = 60)
+    @PrefixGameTestTemplate(false)
+    public static void invulnerableIsNeitherShovedNorThrown(GameTestHelper helper) {
+        Body guarded = body(helper, new BlockPos(2, 2, 2));
+        Body open = body(helper, new BlockPos(5, 2, 5));
+        apply(guarded, StandardEffects.INVULNERABLE);
+        assertTrue(helper, "invulnerable", guarded.system.hasTag(EsGameplayTags.STATE_INVULNERABLE));
+        assertTrue(helper, "⭐ the standard shove refused", apply(guarded, StandardEffects.KNOCKBACK) < 0);
+        assertTrue(helper, "⭐ the standard knock-up refused", apply(guarded, StandardEffects.KNOCKUP) < 0);
+        assertTrue(helper, "not airborne", !guarded.system.hasTag(EsGameplayTags.STATE_CC_AIRBORNE));
+
+        EffectDef raw = EffectDef.builder("estest:std_raw_shove_and_throw")
+                .modifier(EffectModifier.of(AttributeSets.KNOCKBACK, ModOp.ADD_BASE, 1.2f))
+                .modifier(EffectModifier.of(AttributeSets.KNOCKUP, ModOp.ADD_BASE, 2f))
+                .build();
+        double guardedGround = guarded.entity.getY();
+        double openGround = open.entity.getY();
+        guarded.system.applyEffect(EffectSpec.of(raw), 0);
+        open.system.applyEffect(EffectSpec.of(raw), 0);
+        // across, not up: a body just spawned is not on the ground yet, and Minecraft's knockback lifts only one that
+        // is
+        assertTrue(
+                helper,
+                "the shove moves an open body: " + open.entity.getDeltaMovement(),
+                open.entity.getDeltaMovement().horizontalDistance() > 0.5);
+        assertTrue(
+                helper,
+                "⭐ not an invulnerable one: " + guarded.entity.getDeltaMovement(),
+                guarded.entity.getDeltaMovement().horizontalDistance() < 0.05);
+        helper.runAfterDelay(6, () -> {
+            assertTrue(
+                    helper, "the throw lifts an open body: " + open.entity.getY(), open.entity.getY() > openGround + 1);
+            assertTrue(
+                    helper,
+                    "⭐ not an invulnerable one: " + guarded.entity.getY(),
+                    guarded.entity.getY() < guardedGround + 0.3);
             helper.succeed();
         });
     }

@@ -123,6 +123,9 @@ public final class StandardEffects {
                 .component(grants(EsGameplayTags.STATE_CC_AIRBORNE, EsGameplayTags.STATE_MOVEMENT_STOPPED))
                 .component(blocksActions())
                 .component(cancelsActions())
+                // not on at all rather than airborne on the ground: the throw it brings is refused
+                // (refusesDisplacement)
+                .component(unlessTargetHas(EsGameplayTags.STATE_INVULNERABLE))
                 // the throw as its own instant effect, handed this one's numbers: a lasting effect's modifiers hold a
                 // value while it lasts, and a throw is a thing that happens once
                 .component(new EffectComponents.AdditionalEffects(
@@ -141,7 +144,7 @@ public final class StandardEffects {
                         EffectMagnitude.setByCaller(EsGameplayTags.DATA_KNOCKBACK)
                                 .withWhenUnset(0.4f)))
                 .component(assetTags(EsGameplayTags.EFFECT_DEBUFF))
-                .component(unlessSuperArmor())
+                .component(unlessTargetHas(EsGameplayTags.STATE_SUPER_ARMOR, EsGameplayTags.STATE_INVULNERABLE))
                 .build());
         // moves no more, acts as it likes
         GameplayEffects.define(
@@ -260,9 +263,13 @@ public final class StandardEffects {
 
     /** Refused by a body in super armour — it takes the blow, not the reel. */
     private static EffectComponents.TargetTagRequirements unlessSuperArmor() {
+        return unlessTargetHas(EsGameplayTags.STATE_SUPER_ARMOR);
+    }
+
+    /** Refused by a body holding any of {@code tags}. */
+    private static EffectComponents.TargetTagRequirements unlessTargetHas(GameplayTag... tags) {
         return new EffectComponents.TargetTagRequirements(
-                new GameplayTagRequirements(
-                        GameplayTagContainer.EMPTY, GameplayTagContainer.of(EsGameplayTags.STATE_SUPER_ARMOR), null),
+                new GameplayTagRequirements(GameplayTagContainer.EMPTY, GameplayTagContainer.of(tags), null),
                 null,
                 null);
     }

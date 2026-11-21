@@ -7368,7 +7368,7 @@ public class AbilitySystemComponent extends ESComponent
         }
         // ours goes through first and the refusal is raised after: the knockback event cannot tell whose call it is
         // answering, so raising it first would refuse the very shove the author asked for
-        if (amount > 0f) {
+        if (amount > 0f && !refusesDisplacement()) {
             Entity from = spec == null ? null : spec.context().instigator(living.level());
             double dx = from == null ? 0d : from.getX() - living.getX();
             double dz = from == null ? 0d : from.getZ() - living.getZ();
@@ -7381,9 +7381,18 @@ public class AbilitySystemComponent extends ESComponent
     @Override
     public void knockup(float height, EffectSpec spec) {
         Entity body = hostEntity();
-        if (body != null) {
+        if (body != null && !refusesDisplacement()) {
             Knockups.launch(body, height);
         }
+    }
+
+    /**
+     * Whether an effect's shove or throw is refused: {@code state.invulnerable} takes no hit, and Minecraft's own
+     * knockback is inside the {@code hurt()} that refuses it ({@link VanillaDamageBridge#onIncomingDamageInvulnerable})
+     * — an effect's, moving the body before any {@code hurt()}, has to be refused here.
+     */
+    private boolean refusesDisplacement() {
+        return hasTag(EsGameplayTags.STATE_INVULNERABLE);
     }
 
     @Override

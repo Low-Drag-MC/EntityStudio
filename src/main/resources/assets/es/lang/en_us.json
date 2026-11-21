@@ -1422,7 +1422,7 @@
   "es.tag.event.kill": "Kill",
   "es.tag.event.kill.desc": "This body killed - target the one that died, magnitude the killing blow.",
   "es.tag.state.invulnerable": "Invulnerable",
-  "es.tag.state.invulnerable.desc": "Takes no damage while held - every hit refused but the void and /kill.",
+  "es.tag.state.invulnerable.desc": "Takes no damage while held, nor is knocked back or up - every hit refused but the void and /kill.",
   "es.tag.state.acting": "Acting",
   "es.tag.state.acting.desc": "Doing a move or a skill - usually the tag an ability's activation owns.",
   "es.tag.state.committed": "Committed",

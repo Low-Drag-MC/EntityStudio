@@ -1410,7 +1410,7 @@
   "es.tag.event.kill": "击杀",
   "es.tag.event.kill.desc": "这具身体杀死了谁；目标 = 死者，数值 = 致命一击。",
   "es.tag.state.invulnerable": "无敌",
-  "es.tag.state.invulnerable.desc": "持有期间不受伤害；除了虚空和 /kill，所有攻击都被拒绝。",
+  "es.tag.state.invulnerable.desc": "持有期间不受伤害，也不会被击退或击飞；除了虚空和 /kill，所有攻击都被拒绝。",
   "es.tag.state.acting": "动作中",
   "es.tag.state.acting.desc": "正在做一个招式或技能；一般是技能「激活时持有」的 tag。",
   "es.tag.state.committed": "不可取消",

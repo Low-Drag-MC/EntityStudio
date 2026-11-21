@@ -92,8 +92,9 @@ public final class EsGameplayTags {
      * lands: a hit on a body holding it is refused ({@code VanillaDamageBridge}), unless the hit is one that goes
      * through invulnerability ({@code /kill}, the void). Read by the framework.
      */
-    public static final GameplayTag STATE_INVULNERABLE =
-            tag("state.invulnerable", "Takes no damage while held — every hit refused but the void and /kill");
+    public static final GameplayTag STATE_INVULNERABLE = tag(
+            "state.invulnerable",
+            "Takes no damage while held, nor is knocked back or up — every hit refused but the void and /kill");
 
     // ---- doing something ----
 
