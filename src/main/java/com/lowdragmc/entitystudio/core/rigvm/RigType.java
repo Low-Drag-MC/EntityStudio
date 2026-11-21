@@ -10,6 +10,8 @@ import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
+import org.joml.Matrix4fc;
 import org.joml.Quaternionf;
 import org.joml.Quaternionfc;
 import org.joml.Vector2f;
@@ -104,6 +106,63 @@ public final class RigType<T> {
                     + formatFloat(t.rotation.y) + ", " + formatFloat(t.rotation.z) + ", "
                     + formatFloat(t.rotation.w) + ", " + formatFloat(t.scale.x) + ", " + formatFloat(t.scale.y)
                     + ", " + formatFloat(t.scale.z));
+    /** Written as sixteen numbers, a column at a time: what each axis is turned and sized to, then the place. */
+    public static final RigType<Matrix4f> MATRIX = object(
+            "matrix", Matrix4f.class, Matrix4f::new, Matrix4f::set, text -> new Matrix4f().set(floats(text, 16)), m -> {
+                float[] v = m.get(new float[16]);
+                StringBuilder out = new StringBuilder();
+                for (int i = 0; i < 16; i++) {
+                    out.append(i == 0 ? "" : ", ").append(formatFloat(v[i]));
+                }
+                return out.toString();
+            });
+    /** Written as four numbers: red, green, blue, and how opaque. */
+    public static final RigType<RigColor> COLOR = object(
+            "color",
+            RigColor.class,
+            RigColor::new,
+            RigColor::set,
+            text -> {
+                float[] v = floats(text, 4);
+                return new RigColor(v[0], v[1], v[2], v[3]);
+            },
+            c -> formatFloat(c.r) + ", " + formatFloat(c.g) + ", " + formatFloat(c.b) + ", " + formatFloat(c.a));
+    /** Written as six numbers, its least corner and its most; as nothing at all for the box that holds nothing. */
+    public static final RigType<RigBox> BOX = object(
+            "box",
+            RigBox.class,
+            RigBox::new,
+            RigBox::set,
+            text -> {
+                RigBox box = new RigBox();
+                if (!text.isBlank()) {
+                    float[] v = floats(text, 6);
+                    box.min.set(v[0], v[1], v[2]);
+                    box.max.set(v[3], v[4], v[5]);
+                    box.valid = true;
+                }
+                return box;
+            },
+            b -> b.valid
+                    ? formatFloat(b.min.x) + ", " + formatFloat(b.min.y) + ", " + formatFloat(b.min.z) + ", "
+                            + formatFloat(b.max.x) + ", " + formatFloat(b.max.y) + ", " + formatFloat(b.max.z)
+                    : "");
+    /** Written as six numbers: where it starts, and the direction it goes in. */
+    public static final RigType<RigRay> RAY = object(
+            "ray",
+            RigRay.class,
+            RigRay::new,
+            RigRay::set,
+            text -> {
+                float[] v = floats(text, 6);
+                RigRay ray = new RigRay();
+                ray.origin.set(v[0], v[1], v[2]);
+                ray.direction.set(v[3], v[4], v[5]);
+                return ray;
+            },
+            r -> formatFloat(r.origin.x) + ", " + formatFloat(r.origin.y) + ", " + formatFloat(r.origin.z) + ", "
+                    + formatFloat(r.direction.x) + ", " + formatFloat(r.direction.y) + ", "
+                    + formatFloat(r.direction.z));
     /** Text. Immutable, so a register holds the string itself and a copy is an assignment. */
     public static final RigType<String> STRING = immutable("string", String.class, "", text -> text, text -> text);
 
@@ -112,6 +171,7 @@ public final class RigType<T> {
         BY_CLASS.put(Vector2fc.class, VECTOR2);
         BY_CLASS.put(Vector3fc.class, VECTOR3);
         BY_CLASS.put(Quaternionfc.class, QUAT);
+        BY_CLASS.put(Matrix4fc.class, MATRIX);
         BY_CLASS.put(float.class, FLOAT);
         BY_CLASS.put(int.class, INT);
         BY_CLASS.put(boolean.class, BOOL);
