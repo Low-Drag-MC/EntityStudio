@@ -123,6 +123,11 @@ public final class RigHierarchy {
      */
     private final Trs sApi = new Trs();
 
+    /** For {@link #setPose}, which reads and writes through the public calls and so may use none of the above. */
+    private final Trs poseFrom = new Trs();
+
+    private final Trs poseBlended = new Trs();
+
     private final Trs solveA = new Trs();
     private final Trs solveB = new Trs();
     private final Trs solveMixed = new Trs();
@@ -1385,6 +1390,98 @@ public final class RigHierarchy {
     public void readLocal(RigTransformElement element, float[] dest, int at) {
         clean(element, CL);
         System.arraycopy(transforms[CL], element.slot * STRIDE, dest, at, STRIDE);
+    }
+
+    // ------------------------------------------------------------------------------------------- snapshots
+
+    /**
+     * Takes a snapshot of where elements are and what curves are, into {@code dest}: every element of the types
+     * asked for that has a transform or is a curve, in the order they were made.
+     *
+     * @param initial  whether to take them as the rig starts out rather than as they are now
+     * @param typeMask the types to take, as {@link RigElementType#mask}s
+     * @param items    the only elements to take; null or empty for all of them
+     * @implNote Unreal's {@code URigHierarchy::GetPose}. A curve with no value is kept as having none, where
+     *     Unreal's pose has it as nothing and so gives it a value when it is put back.
+     */
+    public RigPose getPose(
+            boolean initial, int typeMask, @Nullable java.util.Collection<RigElementKey> items, RigPose dest) {
+        dest.clear();
+        boolean all = items == null || items.isEmpty();
+        for (int i = 0; i < size; i++) {
+            RigElement element = elements[i];
+            if (!element.type().in(typeMask) || !(all || items.contains(element.key))) {
+                continue;
+            }
+            if (element instanceof RigTransformElement transform) {
+                int at = dest.add(element.key);
+                getTransform(transform, RigTransformType.local(initial), dest.local(at));
+                getTransform(transform, RigTransformType.global(initial), dest.global(at));
+                RigTransformElement parent = activeParent(transform);
+                if (parent != null) {
+                    dest.setActiveParent(at, parent.key);
+                }
+            } else if (element instanceof RigCurveElement curve) {
+                dest.setCurveValue(dest.add(element.key), curve.valueSet ? curve.value : Float.NaN);
+            }
+        }
+        return dest;
+    }
+
+    /**
+     * Puts elements where a snapshot has them, and curves at what it has them as. A null or a control that followed
+     * another parent when the snapshot was taken is switched back to that parent first. What hangs under an element
+     * moves with it. Elements the rig no longer has are passed over.
+     *
+     * @param global   whether elements go where they were in the rig's space, or to how they stood from their
+     *                 parents
+     * @param typeMask the types to put back
+     * @param items    the only elements to put back; null or empty for all the snapshot has
+     * @param weight   how much of the way to go from where each is; curves are set whole
+     * @implNote Unreal's {@code URigHierarchy::SetPose}.
+     */
+    public void setPose(
+            RigPose pose,
+            boolean global,
+            int typeMask,
+            @Nullable java.util.Collection<RigElementKey> items,
+            float weight) {
+        float t = Math.min(weight, 1f);
+        if (t < SMALL) {
+            return;
+        }
+        boolean all = items == null || items.isEmpty();
+        RigTransformType type = RigTransformType.global(false);
+        if (!global) {
+            type = RigTransformType.local(false);
+        }
+        for (int i = 0, n = pose.size(); i < n; i++) {
+            RigElementKey key = pose.key(i);
+            if (!key.type().in(typeMask) || !(all || items.contains(key))) {
+                continue;
+            }
+            RigElement element = byKey.get(key);
+            if (element instanceof RigTransformElement transform) {
+                if (transform instanceof RigMultiParentElement multi
+                        && byKey.get(pose.activeParent(i)) instanceof RigTransformElement followed
+                        && activeParent(multi) != followed) {
+                    switchToParent(multi, followed, false);
+                }
+                Trs target = global ? pose.global(i) : pose.local(i);
+                if (t < 1f - 1e-6f) {
+                    getTransform(transform, type, poseFrom);
+                    target = poseBlended.lerp(poseFrom, target, t);
+                }
+                setTransform(transform, type, target, true);
+            } else if (element instanceof RigCurveElement curve) {
+                float value = pose.curveValue(i);
+                if (Float.isNaN(value)) {
+                    unsetCurveValue(curve);
+                } else {
+                    setCurveValue(curve, value);
+                }
+            }
+        }
     }
 
     // ------------------------------------------------------------------------------------------------ metadata
