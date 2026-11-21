@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.runtime.asset.ControlRigCodec;
 import java.lang.management.ManagementFactory;
 import java.util.ArrayList;
 import java.util.List;
@@ -333,7 +334,27 @@ class WalkingRigTest {
      * @return how many feet were in the air, over all the frames
      */
     private static int walkBoth(WalkingRig.Config config, int legs, int frames) {
-        var graphDefinition = WalkingRig.graphDefinition(config);
+        return walkBoth(config, WalkingRig.graphDefinition(config), legs, frames);
+    }
+
+    /**
+     * Saved, and read back from what was saved, the rig as a graph is still the rig: it walks as the one in Java does
+     * to the bit. So a file holds everything of a rig that its walking depends on.
+     */
+    @Test
+    void theRigSavedAndReadBackStillDoesWhatTheRigInJavaDoes() {
+        var saved = ControlRigCodec.write(WalkingRig.graphAsset(config()));
+        int steps = walkBoth(config(), ControlRigCodec.read(saved), 4, 600);
+        assertTrue(steps > 150, "and it was walking while they were compared: " + steps + " feet-in-the-air frames");
+        // and what was read back saves as what was saved
+        assertEquals(saved, ControlRigCodec.write(ControlRigCodec.readAsset(saved)));
+    }
+
+    private static int walkBoth(
+            WalkingRig.Config config,
+            com.lowdragmc.entitystudio.core.controlrig.ControlRigDefinition graphDefinition,
+            int legs,
+            int frames) {
         assertEquals(List.of(), graphDefinition.graphMessages(), "the graph compiled clean");
         Walk java = new Walk(WalkingRig.definition(config));
         Walk graph = new Walk(graphDefinition);

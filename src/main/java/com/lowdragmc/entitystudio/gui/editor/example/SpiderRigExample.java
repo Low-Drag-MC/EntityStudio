@@ -20,7 +20,9 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNod
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.ControlRigResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
+import com.lowdragmc.entitystudio.runtime.asset.ControlRigCodec;
 import com.lowdragmc.entitystudio.runtime.controlrig.BuiltInControlRigs;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
@@ -50,11 +52,11 @@ public final class SpiderRigExample {
             ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "example/spider_walk");
 
     /**
-     * The same rig with its logic a graph of nodes rather than a Java class ({@code WalkingRig.graphDefinition}):
-     * the same walk, run by the graph executor.
+     * What the rig asset {@link #installGraph} writes is called, after the prefab's name: the same rig with its
+     * logic a graph of nodes rather than a Java class ({@code WalkingRig.graphAsset}), a file in the library to be
+     * opened and changed where the other is a name a class is registered under.
      */
-    public static final ResourceLocation GRAPH_RIG =
-            ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "example/spider_walk_graph");
+    public static final String RIG_ASSET_SUFFIX = "Walk";
 
     private static final String IDLE = "idle";
     private static final String BODY_BONE = "Root";
@@ -72,7 +74,6 @@ public final class SpiderRigExample {
      */
     public static void register() {
         BuiltInControlRigs.register(RIG, WalkingRig.definition(config()));
-        BuiltInControlRigs.register(GRAPH_RIG, WalkingRig.graphDefinition(config()));
     }
 
     /**
@@ -122,27 +123,39 @@ public final class SpiderRigExample {
 
     /** Finds the {@code spider} source in the library and builds from it, walked by the rig written in Java. */
     public static ResourceLocation install(String name) {
-        return install(name, RIG);
-    }
-
-    /**
-     * The same, walked by whichever of the two rigs is named: {@link #RIG} or {@link #GRAPH_RIG}.
-     */
-    public static ResourceLocation install(String name, ResourceLocation rig) {
         return install(
                 name,
                 CharacterExample.findSource("spider"),
-                CharacterExample.refOf(SourceModelResource.INSTANCE, "spider"),
-                rig);
+                CharacterExample.refOf(SourceModelResource.INSTANCE, "spider"));
     }
 
     /** Registers the rig, writes the blueprint and the prefab, and hands back the prefab's id. */
     public static ResourceLocation install(String name, SourceModel source, String sourceRef) {
-        return install(name, source, sourceRef, RIG);
+        register();
+        return install(name, source, sourceRef, RIG.toString());
     }
 
-    public static ResourceLocation install(String name, SourceModel source, String sourceRef, ResourceLocation rig) {
-        register();
+    /**
+     * The same spider walked by the same rig as a graph of nodes, written into the library as a rig asset
+     * ({@code <name>} and {@link #RIG_ASSET_SUFFIX}) which the blueprint's node names: nothing of it is registered
+     * in Java, so it is still there after a restart.
+     */
+    public static ResourceLocation installGraph(String name) {
+        return installGraph(
+                name,
+                CharacterExample.findSource("spider"),
+                CharacterExample.refOf(SourceModelResource.INSTANCE, "spider"));
+    }
+
+    public static ResourceLocation installGraph(String name, SourceModel source, String sourceRef) {
+        String rigRef = CharacterExample.writeAsset(
+                ControlRigResource.INSTANCE,
+                name + RIG_ASSET_SUFFIX,
+                ControlRigCodec.write(WalkingRig.graphAsset(config())));
+        return install(name, source, sourceRef, rigRef);
+    }
+
+    private static ResourceLocation install(String name, SourceModel source, String sourceRef, String rig) {
         // as in SpiderExample: this model is authored facing the way it walks, and is built from as such
         source = CharacterExample.authoredFacingForward(source);
         String idle = CharacterExample.clipIn(source.uuid(), IDLE);
@@ -156,7 +169,7 @@ public final class SpiderRigExample {
         return SpiderExample.assemble(name, source, blueprintRef, MAX_SPEED);
     }
 
-    private static AnimationBlueprint blueprint(String sourceRef, String idleRef, ResourceLocation rigId) {
+    private static AnimationBlueprint blueprint(String sourceRef, String idleRef, String rigRef) {
         AnimGraph main = new AnimGraph(true);
         AnimationBlueprint blueprint = new AnimationBlueprint(main);
         blueprint.setPreviewSource(sourceRef);
@@ -170,7 +183,7 @@ public final class SpiderRigExample {
         setOption(idle, "clip", idleRef);
         setOption(idle, "loop", "Loop");
         NodeModel rig = addNode(model, ControlRigEditorNode.class, new Vector2f(-160, 0));
-        setOption(rig, ControlRigEditorNode.OPTION_RIG, rigId.toString());
+        setOption(rig, ControlRigEditorNode.OPTION_RIG, rigRef);
         // the rig's two variables as pins: the step height typed on its pin, the body's height wired to a variable
         // of the blueprint, which is where a script or the Event Graph would set it from
         var stepHeight =

@@ -138,6 +138,13 @@ public final class ControlRigDefinition {
             return this;
         }
 
+        /** Makes the authored hierarchy a copy of another: everything added here before is replaced. */
+        public Builder hierarchy(RigHierarchy source) {
+            hierarchy.copyFrom(source);
+            hierarchy.setControllerEnabled(true);
+            return this;
+        }
+
         public Builder variables(Consumer<RigVariables.Builder> declare) {
             RigVariables.Builder builder = new RigVariables.Builder();
             declare.accept(builder);

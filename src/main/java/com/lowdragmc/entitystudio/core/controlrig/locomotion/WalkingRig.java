@@ -1,11 +1,13 @@
 package com.lowdragmc.entitystudio.core.controlrig.locomotion;
 
 import com.lowdragmc.entitystudio.core.controlrig.ControlRig;
+import com.lowdragmc.entitystudio.core.controlrig.ControlRigAsset;
 import com.lowdragmc.entitystudio.core.controlrig.ControlRigDefinition;
 import com.lowdragmc.entitystudio.core.controlrig.RigContext;
 import com.lowdragmc.entitystudio.core.controlrig.RigEvents;
 import com.lowdragmc.entitystudio.core.controlrig.RigGraphLogic;
 import com.lowdragmc.entitystudio.core.controlrig.RigLogic;
+import com.lowdragmc.entitystudio.core.controlrig.RigVariables;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.CachedRigElement;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementKey;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementType;
@@ -130,15 +132,24 @@ public final class WalkingRig implements RigLogic {
      * walk. It has two more of its own, which the graph keeps what its construction found in.
      */
     public static ControlRigDefinition graphDefinition(Config config) {
-        float stepHeight = config.settings.stepping.stepHeight;
-        return ControlRigDefinition.builder()
-                .importBonesOnBind()
-                .variables(v -> v.input(STEP_HEIGHT, RigType.FLOAT, stepHeight)
+        return graphAsset(config).define();
+    }
+
+    /**
+     * That rig as something to save and to open in an editor: the graph, its variables, and the setting that has it
+     * take its bones from whatever it is put on.
+     */
+    public static ControlRigAsset graphAsset(Config config) {
+        ControlRigAsset asset = new ControlRigAsset().setImportBonesOnBind(true).setGraph(graph(config));
+        asset.variables()
+                .addAll(new RigVariables.Builder()
+                        .input(STEP_HEIGHT, RigType.FLOAT, config.settings.stepping.stepHeight)
                         .input(BODY_HEIGHT, RigType.FLOAT, 0f)
                         .local(MARKERS, RigType.arrayOf(RigElementKey.TYPE), null)
-                        .local(LEGS, RigType.INT, 0))
-                .graph(graph(config))
-                .build();
+                        .local(LEGS, RigType.INT, 0)
+                        .build()
+                        .variables());
+        return asset;
     }
 
     /** The graph's own: for each leg, its foot marker, or a key that names nothing for a leg that is not all there. */

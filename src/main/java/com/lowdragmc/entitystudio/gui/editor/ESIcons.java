@@ -23,6 +23,8 @@ public final class ESIcons {
     public static SpriteTexture SOURCE_MODEL_BG = Icons.icon(EntityStudio.MODID, "source_model_bg");
     public static SpriteTexture PHYSICS_ASSET = Icons.icon(EntityStudio.MODID, "physics_asset");
     public static SpriteTexture PHYSICS_ASSET_BG = Icons.icon(EntityStudio.MODID, "physics_asset_bg");
+    public static SpriteTexture CONTROL_RIG = Icons.icon(EntityStudio.MODID, "control_rig");
+    public static SpriteTexture CONTROL_RIG_BG = Icons.icon(EntityStudio.MODID, "control_rig_bg");
     public static SpriteTexture CHAIN_PRESET = Icons.icon(EntityStudio.MODID, "chain_preset");
     public static SpriteTexture CHAIN_PRESET_BG = Icons.icon(EntityStudio.MODID, "chain_preset_bg");
     public static SpriteTexture PHYSICAL_MATERIAL = Icons.icon(EntityStudio.MODID, "physical_material");

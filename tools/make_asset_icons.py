@@ -523,6 +523,16 @@ def state_tree_node():
     return img
 
 
+def control_rig():
+    img = canvas()
+    # a limb of two bones, and what it is pulled by: a ring round the elbow, a box on the hand
+    draw(img, Part(line(7, 25, 15, 17, 2) | line(15, 17, 23, 9, 2), LIGHT),
+         Part(disc(4, 22, 6), GRAY))
+    draw(img, Part(ring(9, 11, 13, 2), YELLOW),
+         Part(rbox(19, 3, 28, 12, 1) - rect(22, 6, 25, 9), CYAN))
+    return img
+
+
 def combo_graph():
     img = canvas()
     put(img, line(6, 25, 14, 17, 2) | line(14, 17, 23, 8, 2), LINE)
@@ -594,6 +604,7 @@ ICONS = {
     "state_tree": state_tree,
     "state_tree_node": state_tree_node,
     "combo_graph": combo_graph,
+    "control_rig": control_rig,
     "input_action": input_action,
     "input_context": input_context,
     "targeting_preset": targeting_preset,

@@ -245,12 +245,14 @@ public final class ESAssetKinds {
                     .file(PhysicsAssetCodec.TYPE, PhysicsAssetCodec::read)
                     .build());
     /**
-     * A Control Rig (doc 70): the hierarchy, variables and logic every instance of it starts from. Only rigs registered
-     * in Java so far ({@code BuiltInControlRigs}); the file form comes with the editor. Rigs are evaluated where poses
-     * are, on the client.
+     * A Control Rig (doc 70): the hierarchy, variables and logic every instance of it starts from. From a rig asset's
+     * file, whose graph is compiled as it is read ({@code ControlRigCodec}), or registered in Java
+     * ({@code BuiltInControlRigs}), which is asked first. Rigs are evaluated where poses are, on the client.
      */
-    public static final ESAssetKind<ControlRigDefinition> CONTROL_RIG = register(
-            ESAssetKind.builder(CONTROL_RIG_ID, ControlRigDefinition.class).build());
+    public static final ESAssetKind<ControlRigDefinition> CONTROL_RIG =
+            register(ESAssetKind.builder(CONTROL_RIG_ID, ControlRigDefinition.class)
+                    .file(ControlRigCodec.TYPE, ControlRigCodec::read)
+                    .build());
     /** A body's surface and density — wherever its physics asset is. */
     public static final ESAssetKind<PhysicalMaterial> PHYSICAL_MATERIAL =
             register(ESAssetKind.builder(PHYSICAL_MATERIAL_ID, PhysicalMaterial.class)

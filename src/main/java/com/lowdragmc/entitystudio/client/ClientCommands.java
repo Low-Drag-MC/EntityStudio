@@ -522,19 +522,19 @@ public class ClientCommands {
                         "⚠ the rig is registered by this command: after a restart, run it again before spawning the "
                                 + "prefab");
             } else if (which == Which.SPIDER_RIG_GRAPH) {
-                prefab = SpiderRigExample.install("SpiderRigGraph", SpiderRigExample.GRAPH_RIG)
-                        .toString();
+                prefab = SpiderRigExample.installGraph("SpiderRigGraph").toString();
                 next = List.of(
                         "worn, press {k:F5} and drive it with {k:WASD} — it walks exactly as {c:/es example "
-                                + "spider_rig} does, and that is the point: the rig is {n:" + SpiderRigExample.GRAPH_RIG
+                                + "spider_rig} does, and that is the point: the rig is the asset {n:SpiderRigGraph"
+                                + SpiderRigExample.RIG_ASSET_SUFFIX
                                 + "}, the same walk as a graph of nodes run by the graph executor, where the other "
                                 + "is a Java class",
-                        "the graph is built in Java ({n:WalkingRig.graph}): a construction that stands a null at "
-                                + "each foot, and a solve that walks, moves the body and reaches each leg in a loop",
-                        "its blueprint {n:SpiderRigGraphRig} has the same two pins: set {n:"
-                                + SpiderRigExample.BODY_HEIGHT + "} to 0.6 or -0.3 and the body rides higher or lower",
-                        "⚠ the rig is registered by this command: after a restart, run it again before spawning the "
-                                + "prefab");
+                        "the rig is a file in the library ({n:Resources → Animation → Control Rig}): a "
+                                + "construction that stands a null at each foot, and a solve that walks, moves the "
+                                + "body and reaches each leg in a loop. It is still there after a restart",
+                        "its blueprint {n:SpiderRigGraphRig} names it on its Control Rig node and has the same two "
+                                + "pins: set {n:" + SpiderRigExample.BODY_HEIGHT
+                                + "} to 0.6 or -0.3 and the body rides higher or lower");
             } else if (which == Which.GAS) {
                 var built = GasExample.install("Gas");
                 prefab = built.prefab().toString();

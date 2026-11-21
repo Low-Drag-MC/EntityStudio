@@ -27,6 +27,7 @@ import com.lowdragmc.entitystudio.gui.editor.sequence.SequencePlayerRows;
 import com.lowdragmc.entitystudio.runtime.ai.perception.AISenses;
 import com.lowdragmc.entitystudio.runtime.asset.AbilityCodec;
 import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
+import com.lowdragmc.entitystudio.runtime.asset.ControlRigCodec;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
@@ -265,8 +266,16 @@ public final class EditorAssetBridge {
         // and its own row on top, as for blueprints: a UI may be one built in Java (UIProviders), with no file
         // in the library to browse to (UIRefConfigurator)
         AssetPickers.registerRow(ESAssetKinds.UI, UIRefConfigurator::new);
-        // a row and no library: rigs are registered in Java until their editor brings a file form
-        // (ControlRigRefConfigurator)
+        // The library holds a rig's file as it is; what runs is made from it when it is first asked for, its graph
+        // compiled then, and kept for as long as the library holds that same tag: a rig saved again is made again.
+        AssetPickers.register(
+                ESAssetKinds.CONTROL_RIG,
+                ControlRigResource.INSTANCE,
+                CompoundTag.class,
+                (ref, tag) -> ControlRigCodec.read(tag),
+                ref -> ControlRigResource.INSTANCE.getIcon());
+        // and its own row on top, as for blueprints: a rig may be one registered in Java (BuiltInControlRigs), with
+        // no file in the library to browse to (ControlRigRefConfigurator)
         AssetPickers.registerRow(ESAssetKinds.CONTROL_RIG, ControlRigRefConfigurator::new);
         // Effects, abilities and attribute sets arrive by two routes (registered from Java, or authored as an asset)
         // and both are in the one library: the registry's entries are its built-ins (each Resource's buildBuiltin),

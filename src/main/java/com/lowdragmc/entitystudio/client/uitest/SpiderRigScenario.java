@@ -76,10 +76,8 @@ public class SpiderRigScenario implements UIScenario {
         s.timeoutMs(60_000).waitUntil("the library can see the spider's clips", ctx -> SpiderExample.clipsReady());
         s.settleMs(1500).step("build the spider whose legs a rig walks", ctx -> {
             ctx.put(PREFAB, SpiderRigExample.install(NAME).toString());
-            ctx.put(
-                    GRAPH_PREFAB,
-                    SpiderRigExample.install(NAME + "Graph", SpiderRigExample.GRAPH_RIG)
-                            .toString());
+            // the rig as a file in the library, which the game then reads back and compiles
+            ctx.put(GRAPH_PREFAB, SpiderRigExample.installGraph(NAME + "Graph").toString());
             ctx.log("prefab " + ctx.get(PREFAB) + ", and with its rig a graph " + ctx.get(GRAPH_PREFAB));
         });
         s.step("close the editor", ctx -> ctx.mc().setScreen(null));
