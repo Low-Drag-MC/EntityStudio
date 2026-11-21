@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.curve;
 
 import com.lowdragmc.entitystudio.core.curve.RichCurve;
+import com.lowdragmc.entitystudio.gui.editor.configurator.ReadOnlyRows;
 import com.lowdragmc.entitystudio.gui.editor.configurator.StepwiseEdits;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.CurveResource;
@@ -52,7 +53,7 @@ import org.jetbrains.annotations.Nullable;
  * <p>Laid out below the name, the whole row wide, rather than in the value column beside it as in Unreal: a plot in this panel's
  * value slot is too narrow to drag in, and a fixed-size one overflows it.
  */
-public class CurveFieldConfigurator extends Configurator implements StepwiseEdits {
+public class CurveFieldConfigurator extends Configurator implements StepwiseEdits, ReadOnlyRows.Row {
 
     /** Unreal's {@code DEFAULT_WINDOW_SIZE}, the pop-out's. */
     private static final float WINDOW_WIDTH = 800;
@@ -77,6 +78,9 @@ public class CurveFieldConfigurator extends Configurator implements StepwiseEdit
     private Dialog window;
 
     private boolean droppable;
+
+    /** See {@link #readOnly()}. */
+    private boolean readOnly;
 
     public CurveFieldConfigurator(String name, Supplier<RichCurve> getter, Consumer<RichCurve> setter) {
         super(name);
@@ -151,7 +155,16 @@ public class CurveFieldConfigurator extends Configurator implements StepwiseEdit
     }
 
     private boolean canEdit() {
-        return held() != null && isActiveInHierarchy();
+        return !readOnly && held() != null && isActiveInHierarchy();
+    }
+
+    /**
+     * The plot takes no edit, nor Load nor a drop; it still pans and zooms, and Save and the Curve Editor still go out of
+     * it. Not by switching the row off: its plot frames the curve from a tick, and an inactive row is not ticked.
+     */
+    @Override
+    public void readOnly() {
+        readOnly = true;
     }
 
     /** What the plot edits: this field's curve, looked up afresh each time it is drawn or edited. */

@@ -52,7 +52,7 @@ import org.joml.Vector2f;
  *
  * @param <T> the asset value type of the backing {@link Resource}
  */
-public class AssetRefConfigurator<T> extends ValueConfigurator<String> {
+public class AssetRefConfigurator<T> extends ValueConfigurator<String> implements ReadOnlyRows.Row {
     private final Resource<T> assetResource;
     private final Class<T> assetClass;
     /** Shows the referenced file in the Assets tab — see {@link #showInAssets}. */
@@ -175,7 +175,8 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> {
         setCopiable(ref -> ref == null ? "" : ref);
         addMenuContributor((clicked, menu) -> {
             String ref = getValue();
-            if (clicked == this && ref != null && !ref.isEmpty() && isActiveInHierarchy()) {
+            // the picker's own test: a read-only row (readOnly) is active itself, only its picker is not
+            if (clicked == this && ref != null && !ref.isEmpty() && preview.isActiveInHierarchy()) {
                 menu.leaf(Icons.REMOVE, Component.translatable("es.asset_ref.none"), () -> updateValueActively(""));
             }
         });
@@ -195,6 +196,7 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> {
      * Read only — a reference in an asset that cannot be written: nothing picked onto it, while what only goes to the asset
      * still does — Show in Assets, and a subclass's own such buttons ({@link #onlyOpens}).
      */
+    @Override
     public void readOnly() {
         for (UIElement child : inlineContainer.getChildren()) {
             child.setActive(child == locate || onlyOpens(child));

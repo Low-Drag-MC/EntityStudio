@@ -29,7 +29,7 @@ import net.minecraft.network.chat.Component;
  * <p>The value is a {@code String} — the name, empty for none — because that is what a pin holds and what an option
  * persists; the accessor for a {@code GameplayTag} field maps it. Copy and paste are ValueConfigurator's.
  */
-public class GameplayTagConfigurator extends ValueConfigurator<String> {
+public class GameplayTagConfigurator extends ValueConfigurator<String> implements ReadOnlyRows.Row {
 
     /** What the field's tooltip was last written for, and at which version of the declared tags. */
     private String describedFor;
@@ -85,15 +85,22 @@ public class GameplayTagConfigurator extends ValueConfigurator<String> {
             layout.setPipelineState(StyleOrigin.INLINE);
         });
         field.addChild(label);
-        // the left button only: the right one is the row's menu (copy, paste)
+        // the left button only: the right one is the row's menu (copy, paste). Not in a read-only panel or row: the
+        // picker's pick writes the tag
         field.addEventListener(UIEvents.MOUSE_DOWN, event -> {
-            if (event.button == 0) {
+            if (event.button == 0 && field.isActiveInHierarchy()) {
                 open(event.x, event.y);
             }
         });
         field.setId("es_tag_field");
         inlineContainer.addChild(field);
         setCopiable(tag -> tag == null ? "" : tag);
+    }
+
+    /** The picker refused; the row itself stays active, as its tick writes the hover's description of the tag. */
+    @Override
+    public void readOnly() {
+        field.setActive(false);
     }
 
     /** Opens the picker at a screen position, on the current tag. */

@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.combo;
 
 import com.lowdragmc.entitystudio.core.combo.ComboGraph;
 import com.lowdragmc.entitystudio.gui.editor.DocumentPanes;
+import com.lowdragmc.entitystudio.gui.editor.configurator.ReadOnlyRows;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.ComboGraphResource;
 import com.lowdragmc.entitystudio.runtime.asset.ComboGraphCodec;
@@ -183,7 +184,7 @@ public class ComboGraphEditorView extends View {
         dirty = !state.equals(saved);
     }
 
-    /** Shows {@code configurable} in the Details pane — none clears it; a read-only graph's rows take no clicks. */
+    /** Shows {@code configurable} in the Details pane — none clears it; a read-only graph's rows take no edit. */
     void inspect(@Nullable IConfigurable configurable) {
         inspector.clear();
         if (configurable == null) {
@@ -191,18 +192,7 @@ public class ComboGraphEditorView extends View {
         }
         var rows = inspector.inspect(configurable, null, () -> {});
         if (!writable && rows != null) {
-            refuseClicks(rows);
-        }
-    }
-
-    /**
-     * Switches an element and everything under it out of hit testing — recursive, as {@code InputAssetEditorView}'s is:
-     * hit testing descends into children before it asks whether the element itself may be hit.
-     */
-    private static void refuseClicks(UIElement element) {
-        element.setAllowHitTest(false);
-        for (UIElement child : element.getChildren()) {
-            refuseClicks(child);
+            ReadOnlyRows.apply(rows);
         }
     }
 

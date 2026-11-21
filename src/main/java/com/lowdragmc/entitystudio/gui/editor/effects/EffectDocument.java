@@ -383,6 +383,7 @@ public class EffectDocument implements IConfigurable {
             componentRows.clear();
             componentRows.addAll(list);
         });
+        parts.setId("es_effect_components");
         parts.addButton.setId("es_effect_component_add");
         parts.removeButton.setId("es_effect_component_remove");
         father.addConfigurators(parts);

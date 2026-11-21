@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.input;
 
+import com.lowdragmc.entitystudio.gui.editor.configurator.ReadOnlyRows;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
@@ -42,7 +43,8 @@ import org.jetbrains.annotations.Nullable;
  * inside it, over a copy this view owns, as {@code ClipDetailsPanel} uses one: what was wrong was writing through the
  * editor's panel, not rendering configurator rows.
  *
- * <p>Read-only: a built-in opens, reads, and cannot be saved. The Save button is inactive, the status says so, and
+ * <p>Read-only: a built-in opens, reads, and cannot be saved. Its rows open and close but take no edit
+ * ({@link ReadOnlyRows}), the Save button is inactive, the status says so, and
  * Create Editable Copy (LDLib2's "copy to" dialog over every writable provider of the type, what
  * {@code BuiltinResourceProvider.canCopy} was written for) is the supported way to fork one.
  *
@@ -51,8 +53,6 @@ import org.jetbrains.annotations.Nullable;
 public class InputAssetEditorView<T extends IConfigurable> extends View {
 
     private static final String VIEW_NAME = "es.input.editor";
-    /** A style class for what stays clickable in a read-only tab */
-    public static final String LIVE_WHEN_READ_ONLY = "es-live-when-read-only";
 
     /**
      * A detached copy, never the library's object: what makes closing without saving mean anything. The asset the
@@ -115,29 +115,7 @@ public class InputAssetEditorView<T extends IConfigurable> extends View {
         inspector.clear();
         var rows = inspector.inspect(working, writable ? configurator -> version++ : null);
         if (!writable) {
-            refuseClicks(rows);
-        }
-    }
-
-    /**
-     * Switches an element and everything under it out of hit testing.
-     *
-     * <p>Recursive, as it has to be: {@code UIElement.hitTest} descends into children before it consults
-     * {@code isAllowHitTest}, which only decides whether that element may be the target. Set on the group alone, it
-     * blocks the group and leaves every row inside it live.
-     *
-     * <p>Only the configurator group, never the Inspector: the scroller is an ancestor of this subtree, so it still
-     * takes the wheel and a long document can still be read.
-     */
-    private static void refuseClicks(UIElement element) {
-        // a part that changes nothing in the asset — a chain preset's test rope — is there to be tried on a built-in
-        // too
-        if (element.hasClass(LIVE_WHEN_READ_ONLY)) {
-            return;
-        }
-        element.setAllowHitTest(false);
-        for (UIElement child : element.getChildren()) {
-            refuseClicks(child);
+            ReadOnlyRows.apply(rows);
         }
     }
 

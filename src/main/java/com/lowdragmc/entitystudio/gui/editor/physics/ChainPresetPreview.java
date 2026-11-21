@@ -18,7 +18,7 @@ import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.core.util.AffineInverse;
-import com.lowdragmc.entitystudio.gui.editor.input.InputAssetEditorView;
+import com.lowdragmc.entitystudio.gui.editor.configurator.ReadOnlyRows;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsAssetInstance;
 import com.lowdragmc.entitystudio.runtime.physics.RigidBodySimulation;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
@@ -185,8 +185,8 @@ final class ChainPresetPreview extends UIElement {
         ROPE_MODEL.skeleton.copyBindPoseTo(bind);
         pose.computeFrom(ROPE_MODEL.skeleton, bind);
         setId("es_chain_preset_preview");
-        // a built-in is tried here too: its tab switches clicks off under everything else
-        addClass(InputAssetEditorView.LIVE_WHEN_READ_ONLY);
+        // a built-in is tried here too: its buttons change nothing in the asset
+        addClass(ReadOnlyRows.LIVE);
         layout(l -> l.widthPercent(100).height(HEIGHT));
         style(style -> style.backgroundTexture(new ColorRectTexture(0xFF1E1E1E)).overflowVisible(false));
 
