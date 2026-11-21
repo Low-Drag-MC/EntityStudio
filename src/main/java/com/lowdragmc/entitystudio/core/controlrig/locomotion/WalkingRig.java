@@ -6,7 +6,6 @@ import com.lowdragmc.entitystudio.core.controlrig.RigContext;
 import com.lowdragmc.entitystudio.core.controlrig.RigEvents;
 import com.lowdragmc.entitystudio.core.controlrig.RigGraphLogic;
 import com.lowdragmc.entitystudio.core.controlrig.RigLogic;
-import com.lowdragmc.entitystudio.core.controlrig.RigSpace;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.CachedRigElement;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementKey;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementType;
@@ -17,12 +16,15 @@ import com.lowdragmc.entitystudio.core.controlrig.units.RigSolveUnits;
 import com.lowdragmc.entitystudio.core.ik.Trs;
 import com.lowdragmc.entitystudio.core.rigvm.FloatRef;
 import com.lowdragmc.entitystudio.core.rigvm.RigArray;
+import com.lowdragmc.entitystudio.core.rigvm.RigSpace;
 import com.lowdragmc.entitystudio.core.rigvm.RigType;
 import com.lowdragmc.entitystudio.core.rigvm.graph.RigGraph;
 import com.lowdragmc.entitystudio.core.rigvm.graph.RigGraphBuilder;
 import com.lowdragmc.entitystudio.core.rigvm.units.RigArrayUnits;
 import com.lowdragmc.entitystudio.core.rigvm.units.RigMathUnits;
-import com.lowdragmc.entitystudio.core.rigvm.units.RigSpatialUnits;
+import com.lowdragmc.entitystudio.core.rigvm.units.RigQuatUnits;
+import com.lowdragmc.entitystudio.core.rigvm.units.RigTransformUnits;
+import com.lowdragmc.entitystudio.core.rigvm.units.RigVectorUnits;
 import java.util.ArrayList;
 import java.util.List;
 import org.jetbrains.annotations.Nullable;
@@ -325,7 +327,7 @@ public final class WalkingRig implements RigLogic {
         var raise = g.unit("math.vector.make").in("y", walk.out("lift"));
         var raised = g.unit("math.vector.add").in("a", parts.out("translation")).in("b", raise.out("result"));
         var tilted = g.unit("math.quat.multiply").in("a", walk.out("tilt")).in("b", parts.out("rotation"));
-        var turned = g.unit("math.quat.normalize").in("rotation", tilted.out("result"));
+        var turned = g.unit("math.quat.normalize").in("value", tilted.out("result"));
         var carried = g.unit("math.transform.make")
                 .in("translation", raised.out("result"))
                 .in("rotation", turned.out("result"))
@@ -565,12 +567,12 @@ public final class WalkingRig implements RigLogic {
                 context);
 
         RigHierarchyUnits.getTransform(pelvis, RigSpace.GLOBAL, false, pose, readBody, context);
-        RigSpatialUnits.breakTransform(pose, translation, rotation, scale);
-        RigSpatialUnits.makeVector(0f, lift.value, 0f, raise);
-        RigSpatialUnits.addVectors(translation, raise, raised);
-        RigSpatialUnits.multiplyRotations(tilt, rotation, tilted);
-        RigSpatialUnits.normalizeRotation(tilted, turned);
-        RigSpatialUnits.makeTransform(raised, turned, scale, carried);
+        RigTransformUnits.breakTransform(pose, translation, rotation, scale);
+        RigVectorUnits.makeVector(0f, lift.value, 0f, raise);
+        RigVectorUnits.addVectors(translation, raise, raised);
+        RigQuatUnits.multiplyRotations(tilt, rotation, tilted);
+        RigQuatUnits.normalizeRotation(tilted, turned);
+        RigTransformUnits.makeTransform(raised, turned, scale, carried);
         RigHierarchyUnits.setTransform(pelvis, RigSpace.GLOBAL, false, carried, 1f, true, writeBody, context);
 
         RigHierarchy h = context.hierarchy();

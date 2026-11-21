@@ -764,6 +764,41 @@ class RigVmTest {
 
     // --------------------------------------------------------------------------------- what is wrong with a graph
 
+    /**
+     * A wire or a typed value that goes to a pin the node has not got would otherwise be dropped, and the node run
+     * on the pin's default with nothing to say why.
+     */
+    @Test
+    void aPinANodeHasNotGotIsSaidAndNotLetGo() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        var sum = g.unit("math.float.add").in("a", g.getVariable("In").out("value"));
+        var misnamed = g.unit("math.float.negate").in("number", sum.out("result"));
+        g.event("Run").then(setOut(g, misnamed.out("result")));
+        List<RigCompiler.Message> errors = errors(g);
+        assertEquals(misnamed.id(), errors.get(0).node());
+        assertTrue(errors.get(0).text().contains("number"), errors.toString());
+
+        g = new RigGraphBuilder();
+        var typed = g.unit("math.float.add").set("c", 2f);
+        g.event("Run").then(setOut(g, typed.out("result")));
+        errors = errors(g);
+        assertEquals(typed.id(), errors.get(0).node());
+        assertTrue(errors.get(0).text().contains("the pin c"), errors.toString());
+
+        // and the nodes that are the graph's own: a loop has a count, not a number of turns
+        g = new RigGraphBuilder();
+        var loop = g.forLoop().set("turns", 3);
+        g.event("Run").then(loop);
+        assertEquals(loop.id(), errors(g).get(0).node());
+
+        // an output is not a pin to wire to
+        g = new RigGraphBuilder();
+        var backwards =
+                g.unit("math.float.add").in("result", g.getVariable("In").out("value"));
+        g.event("Run").then(setOut(g, backwards.out("result")));
+        assertEquals(backwards.id(), errors(g).get(0).node());
+    }
+
     @Test
     void whatIsWrongWithAGraphIsSaidWithTheNodeItIsAbout() {
         RigGraphBuilder g = new RigGraphBuilder();
@@ -936,9 +971,9 @@ class RigVmTest {
                 .set("z", 1f)
                 .out("result");
         for (int k = 0; k < 12; k++) {
-            var scaled = g.unit("math.vector.scale").in("vector", vector).in("factor", number);
+            var scaled = g.unit("math.vector.scale").in("value", vector).in("factor", number);
             var added = g.unit("math.vector.add").in("a", scaled.out("result")).in("b", vector);
-            var length = g.unit("math.vector.length").in("vector", added.out("result"));
+            var length = g.unit("math.vector.length").in("value", added.out("result"));
             var kept =
                     g.unit("math.float.clamp").in("value", length.out("result")).set("maximum", 3f);
             number = g.unit("math.float.lerp")
@@ -947,7 +982,7 @@ class RigVmTest {
                     .set("t", 0.25f)
                     .out("result");
             vector = g.unit("math.vector.normalize")
-                    .in("vector", added.out("result"))
+                    .in("value", added.out("result"))
                     .out("result");
         }
         var eased = g.unit("test.ease").in("target", number);

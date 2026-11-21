@@ -260,6 +260,7 @@ public final class RigCompiler {
 
     private RigProgram run() {
         flatten(graph, -1, new ArrayDeque<>());
+        checkPins();
         for (Inst inst : List.copyOf(insts.values())) {
             if (!inst.kind.equals(RigNodeKinds.EVENT)) {
                 continue;
@@ -320,6 +321,97 @@ public final class RigCompiler {
                 instructionLabels.toArray(String[]::new),
                 settings.backJumpLimit(),
                 settings.contextClass());
+    }
+
+    /**
+     * Says so for each wire, and each value typed, that goes to a pin its node has not got. Left unsaid, the node
+     * would run with that pin's default and nothing would tell why: a pin's name misspelt, or a node whose pins
+     * have been renamed since the graph was made.
+     */
+    private void checkPins() {
+        Map<Integer, Set<String>> known = new HashMap<>();
+        for (PinKey to : dataSource.keySet()) {
+            Inst inst = insts.get(to.inst());
+            if (inst == null) {
+                continue;
+            }
+            Set<String> pins = known.computeIfAbsent(inst.id, id -> inputPins(inst));
+            if (pins != null && !pins.contains(to.pin())) {
+                error(inst.origin, "a wire goes to the pin " + to.pin() + ", which this node has not got");
+            }
+        }
+        for (Inst inst : insts.values()) {
+            if (inst.values.isEmpty()) {
+                continue;
+            }
+            Set<String> pins = known.computeIfAbsent(inst.id, id -> inputPins(inst));
+            if (pins == null) {
+                continue;
+            }
+            for (String pin : inst.values.keySet()) {
+                if (!pins.contains(pin)) {
+                    error(inst.origin, "a value is typed on the pin " + pin + ", which this node has not got");
+                }
+            }
+        }
+    }
+
+    /** The pins of a node a value can be wired to or typed on; null for a node whose pins cannot be told here. */
+    @Nullable
+    private Set<String> inputPins(Inst inst) {
+        Set<String> pins = new HashSet<>();
+        switch (inst.kind) {
+            case RigNodeKinds.UNIT -> {
+                RigUnitInfo unit = unitOrNull(inst);
+                if (unit == null) {
+                    // no such node: said where it is compiled
+                    return null;
+                }
+                for (RigUnitInfo.Pin pin : unit.pins()) {
+                    if (pin.isInput()) {
+                        pins.add(pin.name());
+                    }
+                }
+            }
+            case PASS -> {
+                if (inst.passes != null) {
+                    for (RigGraph.Parameter parameter : inst.passes) {
+                        pins.add(parameter.name());
+                    }
+                }
+            }
+            case RigNodeKinds.BRANCH -> pins.add(RigNodeKinds.CONDITION);
+            case RigNodeKinds.FOR_LOOP -> pins.add(RigNodeKinds.COUNT);
+            case RigNodeKinds.FOR_EACH -> pins.add(RigNodeKinds.ARRAY);
+            case RigNodeKinds.IF -> {
+                pins.add(RigNodeKinds.CONDITION);
+                pins.add(RigNodeKinds.TRUE);
+                pins.add(RigNodeKinds.FALSE);
+            }
+            case RigNodeKinds.SELECT -> {
+                pins.add(RigNodeKinds.INDEX);
+                for (int k = 0; k < inst.count; k++) {
+                    pins.add(Integer.toString(k));
+                }
+            }
+            case RigNodeKinds.SWITCH -> pins.add(RigNodeKinds.INDEX);
+            case RigNodeKinds.SET_VARIABLE -> pins.add(RigNodeKinds.VALUE);
+            case RigNodeKinds.MAKE_ARRAY -> {
+                for (int k = 0; k < inst.count; k++) {
+                    pins.add(Integer.toString(k));
+                }
+            }
+            case RigNodeKinds.EVENT,
+                    RigNodeKinds.SEQUENCE,
+                    RigNodeKinds.BREAK,
+                    RigNodeKinds.CONTINUE,
+                    RigNodeKinds.GET_VARIABLE,
+                    RigNodeKinds.INVOKE -> {}
+            default -> {
+                return null;
+            }
+        }
+        return pins;
     }
 
     /** Whether running the event {@code from} runs the event {@code target}, itself or through others it runs. */

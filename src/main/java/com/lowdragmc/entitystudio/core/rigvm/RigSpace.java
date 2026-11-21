@@ -1,4 +1,4 @@
-package com.lowdragmc.entitystudio.core.controlrig;
+package com.lowdragmc.entitystudio.core.rigvm;
 
 /**
  * Which way a transform is given or asked for.

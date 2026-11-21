@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.controlrig.hierarchy;
 
 import com.lowdragmc.entitystudio.core.ik.Trs;
+import com.lowdragmc.entitystudio.core.rigvm.EulerRotationOrder;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 

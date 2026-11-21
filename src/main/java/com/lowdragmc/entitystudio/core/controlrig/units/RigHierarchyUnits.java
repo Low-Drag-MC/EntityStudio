@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.core.controlrig.units;
 
 import com.lowdragmc.entitystudio.core.controlrig.RigContext;
-import com.lowdragmc.entitystudio.core.controlrig.RigSpace;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.CachedRigElement;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlElement;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlValue;
@@ -16,6 +15,7 @@ import com.lowdragmc.entitystudio.core.ik.Trs;
 import com.lowdragmc.entitystudio.core.rigvm.BoolRef;
 import com.lowdragmc.entitystudio.core.rigvm.FloatRef;
 import com.lowdragmc.entitystudio.core.rigvm.RigArray;
+import com.lowdragmc.entitystudio.core.rigvm.RigSpace;
 import com.lowdragmc.entitystudio.core.rigvm.RigUnit;
 import org.jetbrains.annotations.Nullable;
 

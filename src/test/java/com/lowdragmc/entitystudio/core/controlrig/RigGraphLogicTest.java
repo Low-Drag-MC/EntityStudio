@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementKey;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigHierarchy;
 import com.lowdragmc.entitystudio.core.ik.Trs;
 import com.lowdragmc.entitystudio.core.rigvm.RigCompiler;
+import com.lowdragmc.entitystudio.core.rigvm.RigSpace;
 import com.lowdragmc.entitystudio.core.rigvm.RigType;
 import com.lowdragmc.entitystudio.core.rigvm.RigVmDebug;
 import com.lowdragmc.entitystudio.core.rigvm.graph.RigGraphBuilder;

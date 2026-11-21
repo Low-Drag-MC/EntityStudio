@@ -16,7 +16,9 @@ public final class RigCoreUnits {
         }
         registered = true;
         RigUnits.register(RigMathUnits.class);
-        RigUnits.register(RigSpatialUnits.class);
+        RigUnits.register(RigVectorUnits.class);
+        RigUnits.register(RigQuatUnits.class);
+        RigUnits.register(RigTransformUnits.class);
         RigUnits.register(RigTextUnits.class);
         RigArrayUnits.register();
         RigGenericUnits.register();

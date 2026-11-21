@@ -1,4 +1,4 @@
-package com.lowdragmc.entitystudio.core.controlrig.hierarchy;
+package com.lowdragmc.entitystudio.core.rigvm;
 
 import org.joml.Quaternionf;
 import org.joml.Quaternionfc;

@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.controlrig.hierarchy;
 
+import com.lowdragmc.entitystudio.core.rigvm.EulerRotationOrder;
 import java.util.ArrayList;
 import java.util.List;
 
