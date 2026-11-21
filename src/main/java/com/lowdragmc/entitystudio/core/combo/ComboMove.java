@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.core.combo;
 
+import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
+import com.lowdragmc.entitystudio.core.effects.EffectEntry;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
@@ -27,7 +29,9 @@ public final class ComboMove {
     private String cancelPointName = "";
     private ComboLatePress latePress = ComboLatePress.NOTHING;
     private String cooldownEffect = "";
-    private List<String> startEffects = new ArrayList<>();
+    private GameplayTagContainer cooldownTags = new GameplayTagContainer();
+    private float cooldownSeconds;
+    private List<EffectEntry> startEffects = new ArrayList<>();
     private GameplayTagContainer cancelAbilitiesWithTag = new GameplayTagContainer();
     private GameplayTagContainer ownedTags = new GameplayTagContainer();
     private GameplayTagContainer committedTags = new GameplayTagContainer();
@@ -111,7 +115,8 @@ public final class ComboMove {
 
     /**
      * The effect whose granted tags are its cooldown — an ability's {@code Cooldown Gameplay Effect}, for one move: put on
-     * the body as it starts, and while the body holds a tag it grants, no link goes to it. Empty for none.
+     * the body as it starts, and while the body holds a tag it grants, or one of {@link #cooldownTags}, no link goes to
+     * it. Empty for none, or for the built-in one {@link #cooldownSeconds} and {@link #cooldownTags} put on.
      */
     public String cooldownEffect() {
         return cooldownEffect;
@@ -122,12 +127,49 @@ public final class ComboMove {
         return this;
     }
 
-    /** Effects put on the body as it starts — a buff the move leaves behind. */
-    public List<String> startEffects() {
+    /**
+     * What it cools down by, besides what {@link #cooldownEffect} grants — granted by its cooldown's application, so
+     * one cooldown effect serves every move, as an ability's {@code cooldownTags} do.
+     */
+    public GameplayTagContainer cooldownTags() {
+        return cooldownTags;
+    }
+
+    public ComboMove setCooldownTags(@Nullable GameplayTagContainer tags) {
+        this.cooldownTags = tags == null ? new GameplayTagContainer() : tags;
+        return this;
+    }
+
+    /**
+     * How long its cooldown lasts, passed to the cooldown effect as its {@code data.duration}; 0 leaves the effect's
+     * own. As an ability's {@code cooldownSeconds}.
+     */
+    public float cooldownSeconds() {
+        return cooldownSeconds;
+    }
+
+    public ComboMove setCooldownSeconds(float seconds) {
+        this.cooldownSeconds = Math.max(0f, seconds);
+        return this;
+    }
+
+    /**
+     * The cooldown effect it puts on: its own, or with none and seconds or tags set, the built-in
+     * {@link AbilitySettings#BUILT_IN_COOLDOWN}; empty when it has no cooldown.
+     */
+    public String cooldownEffectRef() {
+        if (!cooldownEffect.isEmpty()) {
+            return cooldownEffect;
+        }
+        return cooldownSeconds > 0f || !cooldownTags.isEmpty() ? AbilitySettings.BUILT_IN_COOLDOWN : "";
+    }
+
+    /** Effects put on the body as it starts — a buff the move leaves behind — each with the numbers it is given. */
+    public List<EffectEntry> startEffects() {
         return startEffects;
     }
 
-    public ComboMove setStartEffects(@Nullable List<String> startEffects) {
+    public ComboMove setStartEffects(@Nullable List<EffectEntry> startEffects) {
         this.startEffects = startEffects == null ? new ArrayList<>() : new ArrayList<>(startEffects);
         return this;
     }

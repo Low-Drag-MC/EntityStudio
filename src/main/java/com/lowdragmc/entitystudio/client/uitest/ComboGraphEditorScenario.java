@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.combo.ComboGraph;
 import com.lowdragmc.entitystudio.core.combo.ComboLatePress;
 import com.lowdragmc.entitystudio.core.combo.ComboLink;
@@ -10,6 +11,7 @@ import com.lowdragmc.entitystudio.gui.editor.ability.AbilityDocument;
 import com.lowdragmc.entitystudio.gui.editor.combo.ComboGraphCanvas;
 import com.lowdragmc.entitystudio.gui.editor.combo.ComboGraphContainer;
 import com.lowdragmc.entitystudio.gui.editor.combo.ComboGraphEditorView;
+import com.lowdragmc.entitystudio.gui.editor.effects.EffectParameterReadout;
 import com.lowdragmc.entitystudio.gui.editor.resource.AbilityResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ComboGraphResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset;
@@ -17,9 +19,11 @@ import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
 import com.lowdragmc.entitystudio.runtime.notify.ComboCancelPointNotify;
 import com.lowdragmc.entitystudio.runtime.notify.ComboWindowNotify;
 import com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers;
+import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
@@ -51,6 +55,8 @@ import org.lwjgl.glfw.GLFW;
         environment = RegistrationEnvironment.DEV_ONLY)
 public class ComboGraphEditorScenario implements UIScenario {
 
+    private static final String START_EFFECT_ADD = "#es_combo_move_start_effect_add";
+    private static final String START_EFFECT_PARAMETER_ADD = "#es_combo_move_start_effect_parameters_add";
     private static final String NAME = "ScenarioCombo";
     private static final String MONTAGE_A = "ScenarioComboSlash";
     private static final String MONTAGE_B = "ScenarioComboThrust";
@@ -158,7 +164,46 @@ public class ComboGraphEditorScenario implements UIScenario {
                             .waitUntil(
                                     "⭐ the move starts itself over",
                                     ctx -> graph(ctx).moves().getFirst().latePress() == ComboLatePress.SELF)
-                            .screenshot("combo_01b_cancel_point");
+                            .screenshot("combo_01b_cancel_point")
+                            .step("its cooldown: 1.5 seconds, and no effect of its own", ctx -> ((NumberConfigurator)
+                                            ctx.el("#es_combo_move_cooldown_seconds")
+                                                    .element())
+                                    .textField.setText("1.5", true))
+                            .waitUntil("⭐ on the built-in cooldown, for its own seconds", ctx -> {
+                                ComboMove move = graph(ctx).moves().getFirst();
+                                return move.cooldownSeconds() == 1.5f
+                                        && AbilitySettings.BUILT_IN_COOLDOWN.equals(move.cooldownEffectRef());
+                            })
+                            // shown though there was nothing to show as the pane was made: a readout hidden itself was
+                            // never ticked again
+                            .waitUntil(
+                                    "⭐ what the built-in cooldown reads is listed beside it: its seconds",
+                                    ctx -> ctx.query().type(EffectParameterReadout.class).list().stream()
+                                            .anyMatch(ref -> EsUiTest.textOf(ref.element())
+                                                    .contains("duration")))
+                            .step("bring its start effects into view", ctx -> reveal(ctx, START_EFFECT_ADD));
+                    EsUiTest.clickPoint(g, "a start effect: +", EsUiTest.at(START_EFFECT_ADD));
+                    g.waitUntil(
+                                    "⭐ a start effect row",
+                                    ctx -> graph(ctx)
+                                                    .moves()
+                                                    .getFirst()
+                                                    .startEffects()
+                                                    .size()
+                                            == 1)
+                            .step("bring its numbers into view", ctx -> reveal(ctx, START_EFFECT_PARAMETER_ADD));
+                    EsUiTest.clickPoint(g, "a number for it: +", EsUiTest.at(START_EFFECT_PARAMETER_ADD));
+                    g.waitUntil(
+                                    "⭐ the start effect is handed a number of its own",
+                                    ctx -> graph(ctx)
+                                                    .moves()
+                                                    .getFirst()
+                                                    .startEffects()
+                                                    .getFirst()
+                                                    .parameters()
+                                                    .size()
+                                            == 1)
+                            .screenshot("combo_01c_cooldown_and_start_effect");
                     g.step("arm a drag of the second montage", ctx -> armMontage(ctx, PATH_B, MONTAGE_B));
                     EsUiTest.drag(
                             g,
@@ -395,6 +440,17 @@ public class ComboGraphEditorScenario implements UIScenario {
             }
         }
         return null;
+    }
+
+    /** Scrolls the pane {@code selector} is in until it shows: the Details pane runs taller than the tab. */
+    private static void reveal(TestContext ctx, String selector) {
+        UIElement target = ctx.el(selector).element();
+        for (UIElement at = target.getParent(); at != null; at = at.getParent()) {
+            if (at instanceof ScrollerView scroller) {
+                scroller.scrollToChild(target);
+                return;
+            }
+        }
     }
 
     @SuppressWarnings("unchecked")

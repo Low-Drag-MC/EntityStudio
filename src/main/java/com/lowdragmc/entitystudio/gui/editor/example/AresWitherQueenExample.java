@@ -60,6 +60,7 @@ import com.lowdragmc.entitystudio.core.combo.ComboLink;
 import com.lowdragmc.entitystudio.core.combo.ComboMove;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectDuration;
+import com.lowdragmc.entitystudio.core.effects.EffectEntry;
 import com.lowdragmc.entitystudio.core.effects.MagnitudeType;
 import com.lowdragmc.entitystudio.core.effects.Stacking;
 import com.lowdragmc.entitystudio.core.montage.Montage;
@@ -1884,7 +1885,7 @@ public final class AresWitherQueenExample {
                     .setLatePress(AresMoves.LATE_PRESS.get(move.name()))
                     .setPosition(at[0], at[1]);
             if (move.trails()) {
-                box.setStartEffects(List.of(trailRef));
+                box.setStartEffects(List.of(EffectEntry.of(trailRef)));
             }
             boxes.put(move.name(), graph.addMove(box));
         }

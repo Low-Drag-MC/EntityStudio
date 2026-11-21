@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.core.combo.ComboLink;
 import com.lowdragmc.entitystudio.core.combo.ComboMove;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
+import com.lowdragmc.entitystudio.core.effects.EffectEntry;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
@@ -25,6 +26,7 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbility;
+import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
 import com.lowdragmc.entitystudio.runtime.ability.combo.ComboRun;
 import com.lowdragmc.entitystudio.runtime.notify.ComboCancelPointNotify;
 import com.lowdragmc.entitystudio.runtime.notify.ComboWindowNotify;
@@ -34,6 +36,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.gametest.framework.GameTest;
@@ -139,7 +142,7 @@ public final class ComboGraphGameTest {
                 .setName("Skill")
                 .setMontage("estest:combo_skill")
                 .setCooldownEffect(COOLDOWN)
-                .setStartEffects(List.of(BUFF))
+                .setStartEffects(List.of(EffectEntry.of(BUFF)))
                 .setOwnedTags(GameplayTagContainer.ofNames(List.of(SKILLING.name()))));
         ComboMove skillHot = graph.addMove(new ComboMove().setName("SkillHot").setMontage("estest:combo_skill_hot"));
         // its montage marks no cancel point: a press during it goes on as the montage ends
@@ -211,13 +214,15 @@ public final class ComboGraphGameTest {
                     }),
             ref -> GRAPH.equals(ref)
                     ? ComboGraphGameTest.GRAPH_ASSET
-                    : ComboGraphGameTest.TREE_GRAPH.equals(ref)
-                            ? ComboGraphGameTest.TREE_GRAPH_ASSET
-                            : ComboGraphGameTest.NET_GRAPH.equals(ref)
-                                    ? ComboGraphGameTest.NET_GRAPH_ASSET
-                                    : ComboGraphGameTest.RECOVERY_GRAPH.equals(ref)
-                                            ? ComboGraphGameTest.RECOVERY_GRAPH_ASSET
-                                            : null);
+                    : ComboGraphGameTest.SHARED_GRAPH.equals(ref)
+                            ? ComboGraphGameTest.SHARED_GRAPH_ASSET
+                            : ComboGraphGameTest.TREE_GRAPH.equals(ref)
+                                    ? ComboGraphGameTest.TREE_GRAPH_ASSET
+                                    : ComboGraphGameTest.NET_GRAPH.equals(ref)
+                                            ? ComboGraphGameTest.NET_GRAPH_ASSET
+                                            : ComboGraphGameTest.RECOVERY_GRAPH.equals(ref)
+                                                    ? ComboGraphGameTest.RECOVERY_GRAPH_ASSET
+                                                    : null);
 
     /** What each move of the recovery graph holds through its committed part — to its cancel point. */
     private static final GameplayTag SWINGING = GameplayTag.of("estest.combo.swinging");
@@ -247,6 +252,29 @@ public final class ComboGraphGameTest {
      * {@code latePress} on it for their own synchronous run, and put it back.
      */
     private static final ComboGraph GRAPH_ASSET = graph();
+
+    /**
+     * One move from the skill press that names no effect of its own: its cooldown is the built-in one, carrying its
+     * seconds and tag, and its start effect the shipped super armour, given how long.
+     */
+    private static final String SHARED_GRAPH = "estest:combo_graph_shared";
+
+    private static final GameplayTag COOLING_SHARED = GameplayTag.of("estest.combo.cd.shared");
+
+    private static ComboGraph sharedGraph() {
+        ComboGraph graph = new ComboGraph();
+        ComboMove cooled = graph.addMove(new ComboMove()
+                .setName("Cooled")
+                .setMontage("estest:combo_skill")
+                .setCooldownSeconds(1.5f)
+                .setCooldownTags(GameplayTagContainer.ofNames(List.of(COOLING_SHARED.name())))
+                .setStartEffects(
+                        List.of(EffectEntry.of(StandardEffects.SUPER_ARMOR).with(EsGameplayTags.DATA_DURATION, 0.4f))));
+        graph.addLink(new ComboLink(null, cooled.id()).setInput(SKILL));
+        return graph;
+    }
+
+    private static final ComboGraph SHARED_GRAPH_ASSET = sharedGraph();
 
     private static final String TREE_GRAPH = "estest:combo_graph_tree";
     private static final GameplayTag TAP = GameplayTag.of("estest.combo.tap");
@@ -626,6 +654,44 @@ public final class ComboGraphGameTest {
                 helper,
                 "⭐ hot-blooded: the first link is taken — " + playing(system),
                 "SkillHot".equals(playing(system)));
+        helper.succeed();
+    }
+
+    /**
+     * <b>A move names its cooldown's seconds and tag, and hands its start effects their numbers</b>, as an ability does:
+     * with no cooldown effect of its own the built-in one goes on, by the move's own tag for the move's own seconds, and
+     * no way leads to it meanwhile; a shipped super armour given 0.4 seconds lasts 0.4, not its own second.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aMoveHandsItsCooldownAndStartEffectsTheirNumbers(GameTestHelper helper) {
+        AbilitySystemComponent system = bare();
+        system.grantAbility(
+                GameplayAbilities.define("estest:combo_shared", settings(SHARED_GRAPH), () -> new Heard()), 1);
+        press(system, SKILL);
+        assertTrue(helper, "it starts — " + playing(system), "Cooled".equals(playing(system)));
+        assertTrue(helper, "⭐ cooling down by its own tag, on the built-in cooldown", system.hasTag(COOLING_SHARED));
+        assertTrue(helper, "⭐ its start effect went on", system.hasTag(EsGameplayTags.STATE_SUPER_ARMOR));
+
+        advance(system, 0.5f);
+        assertTrue(
+                helper,
+                "⭐ the super armour lasted the 0.4 seconds it was given, not its own second",
+                !system.hasTag(EsGameplayTags.STATE_SUPER_ARMOR));
+
+        advance(system, 0.7f);
+        assertTrue(
+                helper, "played out, still cooling down", playing(system).isEmpty() && system.hasTag(COOLING_SHARED));
+        press(system, SKILL);
+        assertTrue(
+                helper,
+                "⭐ on cooldown: the press starts nothing",
+                playing(system).isEmpty());
+
+        advance(system, 0.5f);
+        assertTrue(helper, "⭐ the move's own 1.5 seconds over", !system.hasTag(COOLING_SHARED));
+        press(system, SKILL);
+        assertTrue(helper, "and it starts again — " + playing(system), "Cooled".equals(playing(system)));
         helper.succeed();
     }
 

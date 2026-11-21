@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.AbilityCopies.loaded;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.buildFloor;
@@ -17,6 +18,8 @@ import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.effects.CalculationDef;
 import com.lowdragmc.entitystudio.core.effects.CalculationSettings;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
+import com.lowdragmc.entitystudio.core.effects.EffectEntry;
+import com.lowdragmc.entitystudio.core.effects.EffectMagnitude;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.effects.ExecutionContext;
@@ -355,6 +358,59 @@ public final class StandardEffectsGameTest {
                 EPS);
         assertTrue(helper, "⭐ refused while it is", body.system.whyNotActivate(handle) != null);
         helper.succeed();
+    }
+
+    // ---- numbers handed to an effect a setting names ----
+
+    /** What the shared cost below takes off stamina. */
+    private static final GameplayTag COST_AMOUNT = GameplayTag.of("data.estest.std_cost");
+
+    /**
+     * One cost effect for every ability: each hands it its own amount — its cost and its additional costs alike — pays
+     * that on commit, and is refused when the body cannot pay it, checked with the same numbers it pays (a bare spec
+     * reads 0 and would pass anything). Each cost is checked on its own against what the body has, as Unreal's are.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aSharedCostIsCheckedAndPaidWithEachAbilitysAmount(GameTestHelper helper) {
+        GameplayEffects.define(EffectDef.instant(
+                "estest:std_fx_cost",
+                EffectModifier.of(
+                        AttributeSets.STAMINA, ModOp.ADD_BASE, EffectMagnitude.setByCaller(COST_AMOUNT, -1f))));
+        AbilitySystemComponent system = loaded(new AbilitySystemComponent());
+        system.attributes().setBase(AttributeSets.STAMINA, 20f);
+        int paid = system.grantAbility(costing("paid", 8f, 4f), 1);
+        assertTrue(helper, "it starts", system.tryActivateAbility(paid));
+        assertEq(helper, "⭐ it paid its own amounts, 8 and 4 of 20", 8f, system.attribute(AttributeSets.STAMINA), EPS);
+        assertEq(
+                helper,
+                "⭐ a cost of 10 with 8 left: refused — the check reads the amount it is handed",
+                "cannot afford the cost",
+                system.whyNotActivate(system.grantAbility(costing("dear", 10f, 0f), 1)));
+        assertEq(
+                helper,
+                "⭐ and an additional cost of 10: refused too — it is handed its own",
+                "cannot afford the cost",
+                system.whyNotActivate(system.grantAbility(costing("dear_extra", 1f, 10f), 1)));
+        assertTrue(
+                helper,
+                "a cost of exactly 8: it may",
+                system.whyNotActivate(system.grantAbility(costing("even", 8f, 0f), 1)) == null);
+        helper.succeed();
+    }
+
+    /** An ability that commits at once, paying the shared cost {@code amount}, and besides it {@code extra} if any. */
+    private static AbilityDef costing(String name, float amount, float extra) {
+        AbilitySettings settings = new AbilitySettings(null, null, null, null, null, "", "", null, null)
+                .withCost(EffectEntry.of("estest:std_fx_cost").with(COST_AMOUNT, amount));
+        if (extra > 0f) {
+            settings = settings.withAdditionalCosts(
+                    List.of(EffectEntry.of("estest:std_fx_cost").with(COST_AMOUNT, extra)));
+        }
+        return GameplayAbilities.define("estest:std_fx_" + name, settings, () -> run -> {
+            run.commitAbility();
+            run.endAbility();
+        });
     }
 
     // ---- what an editor lists ----

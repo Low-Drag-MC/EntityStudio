@@ -1655,7 +1655,7 @@ public class AbilitySystemComponent extends ESComponent
         var actions = hit.actions();
         EffectContext context = EffectContext.from(hostEntity(), hostEntity()).withHit(hit);
         for (var entry : actions.effects) {
-            if (!entry.effect.isEmpty()) {
+            if (!entry.isEmpty()) {
                 applyHitEffect(hit, entry, context);
             }
         }
@@ -1668,8 +1668,8 @@ public class AbilitySystemComponent extends ESComponent
         }
     }
 
-    private void applyHitEffect(Hit hit, AttackActions.EffectEntry entry, EffectContext context) {
-        String ref = entry.effect.ref();
+    private void applyHitEffect(Hit hit, EffectEntry entry, EffectContext context) {
+        String ref = entry.effect();
         EffectDef def = resolveEffect(ref);
         if (def == null) {
             WarnOnce.warn(
@@ -1684,9 +1684,7 @@ public class AbilitySystemComponent extends ESComponent
                 .fromLibrary(this::resolveEffect, this::calculation)
                 .captureSourceTags(ownedTags());
         // only the effect's own: the hit's parameters are for a graph answering the hit, never an effect's (doc 71 §5)
-        for (var row : entry.setByCaller) {
-            spec.setByCaller(row.tag, row.value);
-        }
+        entry.giveTo(spec);
         spec.addDynamicAssetTags(hit.actions().attackTags);
         int sourceId = hostEntity() == null ? 0 : hostEntity().getId();
         AbilitySystemComponent victim = AbilitySystems.of(hit.target());
@@ -4585,12 +4583,17 @@ public class AbilitySystemComponent extends ESComponent
      * Whether the body could pay {@code cost} at {@code level} — Unreal's {@code CanApplyAttributeModifiers}; nothing
      * to pay is paid. As weak as Unreal's, on purpose: only additive modifiers are checked, and only against zero — a
      * cost that multiplies, or a custom magnitude, is applied on commit and clamped.
+     *
+     * <p>Given the numbers the ability hands it ({@code numbers}), as its application is: a cost that reads its amount
+     * from a parameter is checked for that amount. Unreal's check makes a bare spec, and a Set By Caller cost reads 0
+     * there and is always affordable — why Lyra-era projects check costs in their own objects.
      */
-    private boolean canPay(@Nullable EffectDef cost, int level, EffectContext context) {
+    private boolean canPay(@Nullable EffectDef cost, EffectEntry numbers, int level, EffectContext context) {
         if (cost == null) {
             return true;
         }
         EffectSpec spec = new EffectSpec(cost, level, context, attributes).captureSourceTags(ownedTags());
+        numbers.giveTo(spec);
         for (EffectModifier modifier : cost.modifiers()) {
             if (modifier.op() != ModOp.ADD_BASE) {
                 continue;
@@ -4706,13 +4709,14 @@ public class AbilitySystemComponent extends ESComponent
      */
     public boolean checkCostEffects(
             AbilitySpec spec, @Nullable EffectDef cost, @Nullable GameplayTagContainer optionalRelevantTags) {
-        // from the ability's own context, as Unreal's CheckCost asks — a bare spec all the same: no tags of the
-        // ability, no set-by-caller numbers, no Edit Spec Values
+        // from the ability's own context, as Unreal's CheckCost asks, with the numbers its Cost rows hand the effects
+        // (canPay) — and no tags of the ability, no Edit Spec Values
         EffectContext context = abilityEffectContext(spec);
-        boolean affordable = canPay(cost, spec.level(), context);
-        for (String ref : spec.def().settings().additionalCosts()) {
-            if (affordable && !ref.isEmpty()) {
-                affordable = canPay(resolveCost(ref), spec.level(), context);
+        AbilitySettings settings = spec.def().settings();
+        boolean affordable = canPay(cost, settings.cost(), spec.level(), context);
+        for (EffectEntry extra : settings.additionalCosts()) {
+            if (affordable && !extra.isEmpty()) {
+                affordable = canPay(resolveCost(extra.effect()), extra, spec.level(), context);
             }
         }
         if (!affordable) {
@@ -4745,13 +4749,15 @@ public class AbilitySystemComponent extends ESComponent
      * its cooldown is.
      */
     public void applyCostEffects(AbilityActivation run, @Nullable EffectDef cost) {
+        AbilitySettings settings = run.spec().def().settings();
         if (cost != null) {
-            run.applyGameplayEffectToOwner(cost, run.level(), 1);
+            // the numbers the ability's Cost row hands it — its amount
+            run.applyGameplayEffectToOwner(cost, run.level(), 1, settings.cost()::giveTo);
         }
-        for (String ref : run.spec().def().settings().additionalCosts()) {
-            EffectDef extra = ref.isEmpty() ? null : resolveEffect(ref);
+        for (EffectEntry entry : settings.additionalCosts()) {
+            EffectDef extra = entry.isEmpty() ? null : resolveEffect(entry.effect());
             if (extra != null) {
-                run.applyGameplayEffectToOwner(extra, run.level(), 1);
+                run.applyGameplayEffectToOwner(extra, run.level(), 1, entry::giveTo);
             }
         }
     }
@@ -10495,7 +10501,7 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /** One effect of the authority's list, as read — what {@link #readEffectList} takes in once the whole list is in. */
-    private record EffectEntry(
+    private record ReadEffect(
             int handle,
             String id,
             int level,
@@ -10522,7 +10528,7 @@ public class AbilitySystemComponent extends ESComponent
      */
     private void readEffectList(ESStateIn in, Map<Integer, ActiveEffect> copies) {
         int count = in.varInt();
-        List<EffectEntry> entries = new ArrayList<>(Math.max(1, count));
+        List<ReadEffect> entries = new ArrayList<>(Math.max(1, count));
         Map<Integer, String> idOf = new HashMap<>(Math.max(1, count));
         for (int i = 0; i < count; i++) {
             int handle = in.varInt();
@@ -10547,7 +10553,7 @@ public class AbilitySystemComponent extends ESComponent
                 granted.add(in.varInt());
             }
             byte[] contextBytes = in.bytes();
-            entries.add(new EffectEntry(
+            entries.add(new ReadEffect(
                     handle,
                     id,
                     level,
@@ -10574,8 +10580,8 @@ public class AbilitySystemComponent extends ESComponent
         }
         // what is new
         Map<Integer, ActiveEffect> kept = new HashMap<>(Math.max(1, count));
-        List<EffectEntry> changed = new ArrayList<>(entries.size());
-        for (EffectEntry entry : entries) {
+        List<ReadEffect> changed = new ArrayList<>(entries.size());
+        for (ReadEffect entry : entries) {
             ActiveEffect copy = copies.get(entry.handle());
             if (copy != null) {
                 changed.add(entry);
@@ -10608,7 +10614,7 @@ public class AbilitySystemComponent extends ESComponent
             kept.put(entry.handle(), added);
         }
         // what changed
-        for (EffectEntry entry : changed) {
+        for (ReadEffect entry : changed) {
             ActiveEffect copy = kept.get(entry.handle());
             // a stack that landed with a spec of its own is taken in place — removed and added again, the copy would
             // replay its cues. The context compared as wire bytes: a decoded hit never compares equal

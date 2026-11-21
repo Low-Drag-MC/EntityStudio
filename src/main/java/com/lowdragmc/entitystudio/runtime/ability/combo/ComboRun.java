@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.core.combo.ComboMove;
 import com.lowdragmc.entitystudio.core.combo.ComboRules;
 import com.lowdragmc.entitystudio.core.combo.ComboWindows;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
+import com.lowdragmc.entitystudio.core.effects.EffectEntry;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontageListener;
@@ -28,6 +29,7 @@ import com.lowdragmc.entitystudio.runtime.ability.GameplayAssets;
 import com.lowdragmc.entitystudio.runtime.ability.ScopedPredictionWindow;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.script.MontagePlays;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import java.util.*;
 import org.jetbrains.annotations.Nullable;
 
@@ -665,17 +667,22 @@ public final class ComboRun implements AbilityTask {
     }
 
     /**
-     * Whether {@code system}'s body holds a tag the move's cooldown effect grants — never while the cheats ignore
-     * cooldowns, as an ability's Check Cooldown answers then.
+     * Whether {@code system}'s body holds a tag the move cools down by — one its cooldown effect grants, or one of its
+     * own {@code cooldownTags}, as an ability's Check Cooldown asks — never while the cheats ignore cooldowns.
      */
     public static boolean onCooldown(AbilitySystemComponent system, ComboMove move) {
-        String ref = move.cooldownEffect();
-        if (ref == null || ref.isEmpty() || AbilitySystemCheats.ignoreCooldowns) {
+        String ref = move.cooldownEffectRef();
+        if (ref.isEmpty() || AbilitySystemCheats.ignoreCooldowns) {
             return false;
         }
-        GameplayTagContainer cooling =
+        GameplayTagContainer cooling = new GameplayTagContainer();
+        GameplayTagContainer granted =
                 AbilitySystemComponent.cooldownTagsOf(GameplayAssets.get(ESAssetKinds.EFFECT, system, ref));
-        return cooling != null && !cooling.isEmpty() && system.hasAny(cooling);
+        if (granted != null) {
+            cooling.addAll(granted);
+        }
+        cooling.addAll(move.cooldownTags());
+        return !cooling.isEmpty() && system.hasAny(cooling);
     }
 
     /** Goes on along {@code link}, the move begun under {@code key} — see {@link #startMove}. */
@@ -825,17 +832,23 @@ public final class ComboRun implements AbilityTask {
         armCancelPoint();
         // none while the cheats ignore cooldowns, as an ability's commit puts none on then
         // (AbilitySystemComponent.commitAbilityCooldown)
-        EffectDef cooldown = AbilitySystemCheats.ignoreCooldowns ? null : effect(next.cooldownEffect());
+        EffectDef cooldown = AbilitySystemCheats.ignoreCooldowns ? null : effect(next.cooldownEffectRef());
         if (cooldown != null) {
-            run.applyGameplayEffectToOwner(cooldown, run.level(), 1);
+            // the move's own seconds and tags into the one shared effect, as an ability's ApplyCooldown does
+            run.applyGameplayEffectToOwner(cooldown, run.level(), 1, spec -> {
+                if (next.cooldownSeconds() > 0f) {
+                    spec.setByCaller(EsGameplayTags.DATA_DURATION, next.cooldownSeconds());
+                }
+                spec.addDynamicGrantedTags(next.cooldownTags());
+            });
             if (!stillStarting(start)) {
                 return false;
             }
         }
-        for (String ref : next.startEffects()) {
-            EffectDef effect = effect(ref);
+        for (EffectEntry entry : next.startEffects()) {
+            EffectDef effect = effect(entry.effect());
             if (effect != null) {
-                run.applyGameplayEffectToOwner(effect, run.level(), 1);
+                run.applyGameplayEffectToOwner(effect, run.level(), 1, entry::giveTo);
                 if (!stillStarting(start)) {
                     return false;
                 }

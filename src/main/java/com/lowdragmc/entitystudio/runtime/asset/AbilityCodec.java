@@ -6,7 +6,6 @@ import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 
 /**
@@ -65,7 +64,7 @@ public final class AbilityCodec {
             tag.put("target", TagNbt.writeRequirements(settings.targetRequirements()));
         }
         if (settings.hasCost()) {
-            tag.putString("cost", settings.costEffect());
+            tag.put("cost", EffectEntryNbt.write(settings.cost()));
         }
         if (!settings.cooldownEffect().isEmpty()) {
             tag.putString("cooldown", settings.cooldownEffect());
@@ -77,11 +76,7 @@ public final class AbilityCodec {
             tag.putFloat("cooldownSeconds", settings.cooldownSeconds());
         }
         if (!settings.additionalCosts().isEmpty()) {
-            ListTag extras = new ListTag();
-            for (String ref : settings.additionalCosts()) {
-                extras.add(StringTag.valueOf(ref));
-            }
-            tag.put("additionalCosts", extras);
+            tag.put("additionalCosts", EffectEntryNbt.writeList(settings.additionalCosts()));
         }
         if (settings.hasTriggers()) {
             ListTag list = new ListTag();
@@ -121,9 +116,9 @@ public final class AbilityCodec {
                 TagNbt.readTags(tag, "ownedTags"),
                 TagNbt.readTags(tag, "cancelTags"),
                 TagNbt.readTags(tag, "blockTags"),
-                tag.getString("cost"),
+                EffectEntryNbt.read(tag.getCompound("cost")),
                 tag.getString("cooldown"),
-                readStrings(tag, "additionalCosts"),
+                EffectEntryNbt.readList(tag.getList("additionalCosts", Tag.TAG_COMPOUND)),
                 readTriggers(tag),
                 readNet(tag),
                 TagNbt.readRequirements(tag.getCompound("source")),
@@ -180,17 +175,5 @@ public final class AbilityCodec {
             triggers.add(new AbilityTrigger(GameplayTag.of(name), source));
         }
         return triggers;
-    }
-
-    private static List<String> readStrings(CompoundTag tag, String key) {
-        ListTag list = tag.getList(key, Tag.TAG_STRING);
-        List<String> values = new ArrayList<>(list.size());
-        for (int i = 0; i < list.size(); i++) {
-            String value = list.getString(i);
-            if (!value.isEmpty()) {
-                values.add(value);
-            }
-        }
-        return values;
     }
 }

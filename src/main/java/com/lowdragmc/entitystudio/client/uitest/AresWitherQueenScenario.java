@@ -531,9 +531,9 @@ public class AresWitherQueenScenario implements UIScenario {
                     AttackNotify attack = (AttackNotify) beam.instance();
                     var shown = (TimedPhotonFxNotify) fx.instance();
                     float worth = attack.actions().effects.stream()
-                            .flatMap(effect -> effect.setByCaller.stream())
-                            .filter(row -> row.tag.equals(CharacterExample.DAMAGE_TAG))
-                            .map(row -> row.value)
+                            .flatMap(effect -> effect.parameters().stream())
+                            .filter(row -> row.tag().equals(CharacterExample.DAMAGE_TAG))
+                            .map(row -> row.value())
                             .findFirst()
                             .orElse(-1f);
                     ctx.log("beam " + beam.time() + "+" + beam.duration() + " box " + attack.shape().shape.halfExtents

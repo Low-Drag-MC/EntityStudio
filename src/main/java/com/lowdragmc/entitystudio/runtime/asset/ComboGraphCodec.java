@@ -7,11 +7,8 @@ import com.lowdragmc.entitystudio.core.combo.ComboMove;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
-import java.util.ArrayList;
-import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
 
@@ -86,13 +83,13 @@ public final class ComboGraphCodec {
         }
         tag.putString("latePress", move.latePress().name());
         tag.putString("cooldown", move.cooldownEffect());
-        ListTag effects = new ListTag();
-        for (String effect : move.startEffects()) {
-            if (effect != null && !effect.isEmpty()) {
-                effects.add(StringTag.valueOf(effect));
-            }
+        if (!move.cooldownTags().isEmpty()) {
+            tag.put("cooldownTags", TagNbt.writeTags(move.cooldownTags()));
         }
-        tag.put("startEffects", effects);
+        if (move.cooldownSeconds() > 0f) {
+            tag.putFloat("cooldownSeconds", move.cooldownSeconds());
+        }
+        tag.put("startEffects", EffectEntryNbt.writeList(move.startEffects()));
         tag.put("cancelTags", TagNbt.writeTags(move.cancelAbilitiesWithTag()));
         tag.put("ownedTags", TagNbt.writeTags(move.ownedTags()));
         tag.put("committedTags", TagNbt.writeTags(move.committedTags()));
@@ -112,6 +109,8 @@ public final class ComboGraphCodec {
                 .setCancelPointName(tag.getString("cancelPoint"))
                 .setLatePress(enumOf(ComboLatePress.class, tag.getString("latePress"), ComboLatePress.NOTHING))
                 .setCooldownEffect(tag.getString("cooldown"))
+                .setCooldownTags(TagNbt.readTags(tag, "cooldownTags"))
+                .setCooldownSeconds(tag.getFloat("cooldownSeconds"))
                 .setCancelAbilitiesWithTag(TagNbt.readTags(tag, "cancelTags"))
                 .setOwnedTags(TagNbt.readTags(tag, "ownedTags"))
                 .setCommittedTags(TagNbt.readTags(tag, "committedTags"))
@@ -119,12 +118,7 @@ public final class ComboGraphCodec {
                 .setMixMode(enumOf(MoveMixMode.class, tag.getString("mixMode"), MoveMixMode.OVERRIDE_ALL))
                 .setTurn(enumOf(RootMotionTurn.class, tag.getString("turn"), RootMotionTurn.MOVER_SETTING))
                 .setPosition(tag.getFloat("x"), tag.getFloat("y"));
-        ListTag effects = tag.getList("startEffects", Tag.TAG_STRING);
-        List<String> read = new ArrayList<>(effects.size());
-        for (int i = 0; i < effects.size(); i++) {
-            read.add(effects.getString(i));
-        }
-        move.setStartEffects(read);
+        move.setStartEffects(EffectEntryNbt.readList(tag.getList("startEffects", Tag.TAG_COMPOUND)));
         return move;
     }
 

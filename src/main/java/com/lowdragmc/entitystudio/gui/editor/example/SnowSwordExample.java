@@ -52,6 +52,7 @@ import com.lowdragmc.entitystudio.core.combo.ComboLink;
 import com.lowdragmc.entitystudio.core.combo.ComboMove;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectDuration;
+import com.lowdragmc.entitystudio.core.effects.EffectEntry;
 import com.lowdragmc.entitystudio.core.effects.Stacking;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageBlend;
@@ -1549,7 +1550,7 @@ public final class SnowSwordExample {
                     .setLatePress(SnowSwordMoves.LATE_PRESS.get(move.name()))
                     .setPosition(at[0], at[1]);
             if (move.heats()) {
-                box.setStartEffects(List.of(hotBloodRef));
+                box.setStartEffects(List.of(EffectEntry.of(hotBloodRef)));
             }
             if (move.finishing() != null) {
                 box.setOwnedTags(GameplayTagContainer.ofNames(List.of(move.finishing())));

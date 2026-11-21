@@ -68,7 +68,7 @@ public final class BuiltinPreloads {
             AbilitySettings settings = ability.settings();
             context.asset(ESAssetKinds.EFFECT, settings.costEffect());
             context.asset(ESAssetKinds.EFFECT, settings.cooldownEffect());
-            settings.additionalCosts().forEach(cost -> context.asset(ESAssetKinds.EFFECT, cost));
+            settings.additionalCosts().forEach(cost -> context.asset(ESAssetKinds.EFFECT, cost.effect()));
             context.asset(ESAssetKinds.COMBO_GRAPH, settings.comboGraph());
         });
         Preloads.kind(ESAssetKinds.ABILITY_SET, (set, ref, context) -> set.abilities()

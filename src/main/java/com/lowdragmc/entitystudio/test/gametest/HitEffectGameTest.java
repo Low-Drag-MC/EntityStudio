@@ -226,9 +226,14 @@ public class HitEffectGameTest {
                 helper,
                 "the strike's number survives a save",
                 7f,
-                copy.effects.get(0).setByCaller.get(0).value,
+                copy.effects.get(0).parameters().get(0).value(),
                 EPS);
-        assertEq(helper, "and the second's", 2f, copy.effects.get(1).setByCaller.get(0).value, EPS);
+        assertEq(
+                helper,
+                "and the second's",
+                2f,
+                copy.effects.get(1).parameters().get(0).value(),
+                EPS);
         assertEq(helper, "and the hit's", 100f, copy.getHitParameter(DAMAGE, -1f), EPS);
 
         // an effect with no number of its own reads nothing off the hit

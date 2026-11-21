@@ -135,10 +135,12 @@ class AttackNotifyTest {
         assertFalse(read.rules().lineOfSight);
         assertEquals(
                 List.of(AssetRef.of("estest:strike"), AssetRef.of("estest:ignite")),
-                read.actions().effects.stream().map(entry -> entry.effect).toList());
-        assertTrue(read.actions().effects.get(0).setByCaller.isEmpty(), "the strike was given nothing");
-        assertEquals(DAMAGE, read.actions().effects.get(1).setByCaller.get(0).tag, "the ignite its own number");
-        assertEquals(12f, read.actions().effects.get(1).setByCaller.get(0).value, 1e-6f);
+                read.actions().effects.stream()
+                        .map(entry -> AssetRef.of(entry.effect()))
+                        .toList());
+        assertTrue(read.actions().effects.get(0).parameters().isEmpty(), "the strike was given nothing");
+        assertEquals(DAMAGE, read.actions().effects.get(1).parameters().get(0).tag(), "the ignite its own number");
+        assertEquals(12f, read.actions().effects.get(1).parameters().get(0).value(), 1e-6f);
         assertEquals(8f, read.actions().getHitParameter(LAUNCH, -1f), 1e-6f);
         assertFalse(read.actions().hasHitParameter(DAMAGE), "an effect's number is not the hit's");
         assertTrue(read.actions().attackTags.hasTag(HEAVY));

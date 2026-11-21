@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.core.combo.ComboGraph;
 import com.lowdragmc.entitystudio.core.combo.ComboLatePress;
 import com.lowdragmc.entitystudio.core.combo.ComboLink;
 import com.lowdragmc.entitystudio.core.combo.ComboMove;
+import com.lowdragmc.entitystudio.core.effects.EffectEntry;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
@@ -32,7 +33,11 @@ class ComboGraphCodecTest {
                 .setCancelPointName("late")
                 .setLatePress(ComboLatePress.SELF)
                 .setCooldownEffect("ns:cd")
-                .setStartEffects(List.of("ns:buff"))
+                .setCooldownSeconds(4.5f)
+                .setCooldownTags(GameplayTagContainer.ofNames(List.of("es_test.codec.cooling")))
+                .setStartEffects(List.of(
+                        EffectEntry.of("ns:buff").with(GameplayTag.of("es_test.codec.seconds"), 0.8f),
+                        EffectEntry.of("ns:plain")))
                 .setCancelAbilitiesWithTag(GameplayTagContainer.ofNames(List.of("es_test.codec.cut")))
                 .setOwnedTags(GameplayTagContainer.ofNames(List.of("es_test.codec.held")))
                 .setCommittedTags(GameplayTagContainer.ofNames(List.of("es_test.codec.committed")))
@@ -69,7 +74,16 @@ class ComboGraphCodecTest {
                 "a move's way over again is named alike by every copy of the graph");
         assertEquals(a.id(), back.link(graph.selfLink(a.id()).id()).to());
         assertEquals("ns:cd", readA.cooldownEffect());
-        assertEquals(List.of("ns:buff"), readA.startEffects());
+        assertEquals(4.5f, readA.cooldownSeconds());
+        assertTrue(readA.cooldownTags().hasTagExact(GameplayTag.of("es_test.codec.cooling")));
+        assertEquals(0f, back.move(b.id()).cooldownSeconds(), "unset: the effect's own");
+        assertTrue(back.move(b.id()).cooldownTags().isEmpty(), "unset: none");
+        assertEquals(
+                List.of(
+                        EffectEntry.of("ns:buff").with(GameplayTag.of("es_test.codec.seconds"), 0.8f),
+                        EffectEntry.of("ns:plain")),
+                readA.startEffects(),
+                "each start effect with the numbers it is given");
         assertTrue(readA.cancelAbilitiesWithTag().hasTagExact(GameplayTag.of("es_test.codec.cut")));
         assertTrue(readA.ownedTags().hasTagExact(GameplayTag.of("es_test.codec.held")));
         assertTrue(readA.committedTags().hasTagExact(GameplayTag.of("es_test.codec.committed")));

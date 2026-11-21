@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.ability;
 
+import com.lowdragmc.entitystudio.core.effects.EffectEntry;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import java.util.ArrayList;
@@ -28,17 +29,18 @@ import org.jetbrains.annotations.Nullable;
  *       {@code DoesAbilitySatisfyTagRequirements}; an ability activated by name skips them.</li>
  * </ul>
  *
- * <p>{@code costEffect} is applied to the caster on commit. {@code cooldownEffect}'s duration is the cooldown: the
- * ability is on cooldown while the owner holds a tag that effect grants, so two abilities can share one cooldown.
+ * <p>{@code cost} is applied to the caster on commit. {@code cooldownEffect}'s duration is the cooldown: the ability is
+ * on cooldown while the owner holds a tag that effect grants, so two abilities can share one cooldown.
  *
  * @param assetTags              what this ability is
  * @param activationRequirements what the owner must and must not hold to start it
  * @param activationOwnedTags    what the owner holds while it runs
  * @param cancelAbilitiesWithTag running abilities it interrupts when it starts
  * @param blockAbilitiesWithTag  abilities that cannot start while it runs
- * @param costEffect             the effect applied to the caster on commit, or empty
+ * @param cost                   the effect applied to the caster on commit and the numbers it is given (how much), or
+ *                               empty; its check that the body can pay is made with the same numbers
  * @param cooldownEffect         the effect whose duration is the cooldown, or empty
- * @param additionalCosts        further effects paid alongside {@code costEffect}
+ * @param additionalCosts        further effects paid alongside {@code cost}, each with its own numbers
  * @param net                    what it runs on, where it runs and what a client may ask of it — Unreal's Advanced
  *                               category, {@link AbilityNetSettings}
  * @param sourceRequirements     what an event's instigator must and must not have held, by the event's own
@@ -68,9 +70,9 @@ public record AbilitySettings(
         GameplayTagContainer activationOwnedTags,
         GameplayTagContainer cancelAbilitiesWithTag,
         GameplayTagContainer blockAbilitiesWithTag,
-        String costEffect,
+        EffectEntry cost,
         String cooldownEffect,
-        List<String> additionalCosts,
+        List<EffectEntry> additionalCosts,
         List<AbilityTrigger> triggers,
         AbilityNetSettings net,
         GameplayTagRequirements sourceRequirements,
@@ -105,9 +107,9 @@ public record AbilitySettings(
                 activationOwnedTags,
                 cancelAbilitiesWithTag,
                 blockAbilitiesWithTag,
-                costEffect,
+                EffectEntry.of(costEffect),
                 cooldownEffect,
-                additionalCosts,
+                EffectEntry.of(additionalCosts),
                 triggers,
                 net,
                 sourceRequirements,
@@ -271,7 +273,7 @@ public record AbilitySettings(
                 activationOwnedTags,
                 cancelAbilitiesWithTag,
                 blockAbilitiesWithTag,
-                costEffect,
+                cost,
                 cooldownEffect,
                 additionalCosts,
                 replacement,
@@ -292,7 +294,7 @@ public record AbilitySettings(
                 activationOwnedTags,
                 cancelAbilitiesWithTag,
                 blockAbilitiesWithTag,
-                costEffect,
+                cost,
                 cooldownEffect,
                 additionalCosts,
                 triggers,
@@ -313,7 +315,7 @@ public record AbilitySettings(
                 activationOwnedTags,
                 cancelAbilitiesWithTag,
                 blockAbilitiesWithTag,
-                costEffect,
+                cost,
                 cooldownEffect,
                 additionalCosts,
                 triggers,
@@ -334,7 +336,7 @@ public record AbilitySettings(
                 activationOwnedTags,
                 cancelAbilitiesWithTag,
                 blockAbilitiesWithTag,
-                costEffect,
+                cost,
                 cooldownEffect,
                 additionalCosts,
                 triggers,
@@ -355,7 +357,7 @@ public record AbilitySettings(
                 activationOwnedTags,
                 cancelAbilitiesWithTag,
                 blockAbilitiesWithTag,
-                costEffect,
+                cost,
                 cooldownEffect,
                 additionalCosts,
                 triggers,
@@ -376,7 +378,7 @@ public record AbilitySettings(
                 activationOwnedTags,
                 cancelAbilitiesWithTag,
                 blockAbilitiesWithTag,
-                costEffect,
+                cost,
                 cooldownEffect,
                 additionalCosts,
                 triggers,
@@ -400,7 +402,7 @@ public record AbilitySettings(
                 activationOwnedTags,
                 cancelAbilitiesWithTag,
                 blockAbilitiesWithTag,
-                costEffect,
+                cost,
                 cooldownEffect,
                 additionalCosts,
                 triggers,
@@ -411,6 +413,53 @@ public record AbilitySettings(
                 comboGraph,
                 tags,
                 seconds);
+    }
+
+    /** This settings paying {@code replacement} on commit — an effect and the numbers it is given (its amount). */
+    public AbilitySettings withCost(@Nullable EffectEntry replacement) {
+        return new AbilitySettings(
+                assetTags,
+                activationRequirements,
+                activationOwnedTags,
+                cancelAbilitiesWithTag,
+                blockAbilitiesWithTag,
+                replacement,
+                cooldownEffect,
+                additionalCosts,
+                triggers,
+                net,
+                sourceRequirements,
+                targetRequirements,
+                bufferSeconds,
+                comboGraph,
+                cooldownTags,
+                cooldownSeconds);
+    }
+
+    /** This settings paying {@code replacement} besides its cost — see {@link #additionalCosts}. */
+    public AbilitySettings withAdditionalCosts(@Nullable List<EffectEntry> replacement) {
+        return new AbilitySettings(
+                assetTags,
+                activationRequirements,
+                activationOwnedTags,
+                cancelAbilitiesWithTag,
+                blockAbilitiesWithTag,
+                cost,
+                cooldownEffect,
+                replacement,
+                triggers,
+                net,
+                sourceRequirements,
+                targetRequirements,
+                bufferSeconds,
+                comboGraph,
+                cooldownTags,
+                cooldownSeconds);
+    }
+
+    /** The cost's effect, empty for none. */
+    public String costEffect() {
+        return cost.effect();
     }
 
     /** The cooldown effect it is put on with: its own, else the built-in one when it sets a duration or tags. */
@@ -438,7 +487,7 @@ public record AbilitySettings(
         activationOwnedTags = activationOwnedTags == null ? new GameplayTagContainer() : activationOwnedTags;
         cancelAbilitiesWithTag = cancelAbilitiesWithTag == null ? new GameplayTagContainer() : cancelAbilitiesWithTag;
         blockAbilitiesWithTag = blockAbilitiesWithTag == null ? new GameplayTagContainer() : blockAbilitiesWithTag;
-        costEffect = costEffect == null ? "" : costEffect;
+        cost = cost == null ? EffectEntry.EMPTY : cost;
         cooldownEffect = cooldownEffect == null ? "" : cooldownEffect;
         additionalCosts = additionalCosts == null ? List.of() : List.copyOf(additionalCosts);
         net = net == null ? AbilityNetSettings.DEFAULT : net;
@@ -470,7 +519,7 @@ public record AbilitySettings(
     }
 
     public boolean hasCost() {
-        return !costEffect.isEmpty();
+        return !cost.isEmpty();
     }
 
     public boolean hasCooldown() {
