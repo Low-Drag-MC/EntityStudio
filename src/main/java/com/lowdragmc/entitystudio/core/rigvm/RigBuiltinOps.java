@@ -68,6 +68,18 @@ final class RigBuiltinOps {
         m.i[a[2]] = m.i[a[4]];
     };
 
+    /** What a "run once" node remembers. */
+    static final class RunOnceState {
+        boolean hasRun;
+    }
+
+    /** For a "run once" node: whether it has run, into {@code i[a0]}, and from now on it has. Its state is {@code o[a1]}. */
+    static final RigOp RUN_ONCE = (m, a, c) -> {
+        RunOnceState state = (RunOnceState) m.o[a[1]];
+        m.i[a[0]] = state.hasRun ? 1 : 0;
+        state.hasRun = true;
+    };
+
     /** Puts in {@code o[a0]} the state of slot {@code a1} for the turn {@code i[a2]}. */
     static RigOp selectSlice(Supplier<?> factory) {
         return (m, a, c) -> m.o[a[0]] = m.slice(a[1], m.i[a[2]], factory);

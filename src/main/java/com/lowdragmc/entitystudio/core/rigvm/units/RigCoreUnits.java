@@ -21,6 +21,7 @@ public final class RigCoreUnits {
         RigUnits.register(RigTransformUnits.class);
         RigUnits.register(RigGeometryUnits.class);
         RigUnits.register(RigSimulationUnits.class);
+        RigUnits.register(RigAnimationUnits.class);
         RigUnits.register(RigTextUnits.class);
         RigArrayUnits.register();
         RigGenericUnits.register();

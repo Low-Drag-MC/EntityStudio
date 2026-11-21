@@ -197,6 +197,21 @@ public final class RigGraphBuilder {
         return new Node(RigNodeKinds.SWITCH, "", List.of(), cases);
     }
 
+    /** Goes one of several ways by an enum's value: the ways out are named for its constants. */
+    public Node switchOn(RigType<?> enumType) {
+        return new Node(RigNodeKinds.SWITCH, "", ids(enumType), 0);
+    }
+
+    /** Does what hangs from its {@code once} pin the first time it is reached, and never again. */
+    public Node runOnce() {
+        return new Node(RigNodeKinds.RUN_ONCE, "", List.of(), 0);
+    }
+
+    /** A timer on the execution wire: see {@link RigNodeKinds#TIMER}. */
+    public Node timer() {
+        return new Node(RigNodeKinds.TIMER, "", List.of(), 0);
+    }
+
     public Node getVariable(String name) {
         return new Node(RigNodeKinds.GET_VARIABLE, name, List.of(), 0);
     }

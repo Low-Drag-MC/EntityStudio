@@ -28,14 +28,25 @@ class RigVmTest {
     private static final float EPS = 1e-5f;
 
     /** What the test graphs run in. */
-    static final class Host implements RigVmHost {
+    static final class Host implements RigVmHost, RigClock {
         final RigVariables variables = new RigVariables(LAYOUT);
         final List<Integer> trace = new ArrayList<>();
         int worked;
+        float delta = 0.1f;
 
         @Override
         public Variables variableStore() {
             return variables;
+        }
+
+        @Override
+        public float deltaTime() {
+            return delta;
+        }
+
+        @Override
+        public float absoluteTime() {
+            return 0f;
         }
 
         float out() {
@@ -235,6 +246,112 @@ class RigVmTest {
         sequence.on("1", trace(g, 3));
         sequence.on("2", trace(g, 4));
         assertEquals(List.of(1, 2, 3, 4), run(compile(g), "Run").trace);
+    }
+
+    private enum Side {
+        LEFT,
+        RIGHT,
+        MIDDLE
+    }
+
+    @Test
+    void aSwitchByAnEnumGoesTheWayNamedForItsValue() {
+        RigType<Side> side = RigType.enumOf(Side.class);
+        RigGraphBuilder g = new RigGraphBuilder();
+        var which = g.unit(RigGenericUnits.INT_TO_ENUM, side)
+                .in("value", g.getVariable("Which").out("value"));
+        var choose = g.switchOn(side).in("index", which.out("result"));
+        g.event("Run").then(choose);
+        choose.on("LEFT", trace(g, 10));
+        choose.on("MIDDLE", trace(g, 30));
+        choose.on("default", trace(g, 99));
+        choose.on("completed", trace(g, 0));
+        RigProgram program = compile(g);
+        int[][] expected = {{0, 10}, {2, 30}};
+        for (int[] pair : expected) {
+            Host host = new Host();
+            host.variables.setInt(LAYOUT.index("Which"), pair[0]);
+            RigVm.run(program, program.newMemory(), program.entry("Run"), host);
+            assertEquals(List.of(pair[1], 0), host.trace);
+        }
+        // a value with nothing hanging from its way out is still that value's, not the default's
+        Host host = new Host();
+        host.variables.setInt(LAYOUT.index("Which"), 1);
+        RigVm.run(program, program.newMemory(), program.entry("Run"), host);
+        assertEquals(List.of(0), host.trace);
+
+        g = new RigGraphBuilder();
+        var wrong = g.switchOn(RigType.FLOAT);
+        g.event("Run").then(wrong);
+        assertEquals(wrong.id(), errors(g).get(0).node());
+    }
+
+    @Test
+    void runOnceDoesItsThingTheFirstTimeAndNeverAgain() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        var once = g.runOnce();
+        g.event("Run").then(once);
+        once.on("once", trace(g, 1));
+        once.on("completed", trace(g, 2));
+        RigProgram program = compile(g);
+        RigMemory memory = program.newMemory();
+        Host host = new Host();
+        for (int run = 0; run < 3; run++) {
+            RigVm.run(program, memory, program.entry("Run"), host);
+        }
+        assertEquals(List.of(1, 2, 2, 2), host.trace);
+        // another instance has its own first time
+        Host other = new Host();
+        RigVm.run(program, program.newMemory(), program.entry("Run"), other);
+        assertEquals(List.of(1, 2), other.trace);
+
+        // inside a loop, once for each turn
+        g = new RigGraphBuilder();
+        var loop = g.forLoop().set("count", 2);
+        var each = g.runOnce();
+        g.event("Run").then(loop);
+        loop.on("body", each);
+        each.on("once", g.unit("test.trace").in("value", loop.out("index")));
+        program = compile(g);
+        memory = program.newMemory();
+        host = new Host();
+        RigVm.run(program, memory, program.entry("Run"), host);
+        RigVm.run(program, memory, program.entry("Run"), host);
+        assertEquals(List.of(0, 1), host.trace);
+    }
+
+    @Test
+    void aTimerOnTheExecutionWireSaysWhenItStartsRunsAndIsDone() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        var timer = g.timer().set("duration", 0.25f);
+        g.event("Run").then(timer);
+        timer.on("just_started", trace(g, 1));
+        timer.on("is_running", trace(g, 2));
+        timer.on("just_finished", trace(g, 3));
+        timer.on("completed", trace(g, 4))
+                .then(setOut(g, timer.out("time")))
+                .then(g.setVariable("Sum").in("value", timer.out("ratio")));
+        RigProgram program = compile(g);
+        RigMemory memory = program.newMemory();
+        Host host = new Host();
+        // a quarter of a second at a tenth a run: started and running, running, done on the third, and then nothing
+        RigVm.run(program, memory, program.entry("Run"), host);
+        assertEquals(List.of(1, 2, 4), host.trace);
+        assertEquals(0.1f, host.out(), EPS);
+        RigVm.run(program, memory, program.entry("Run"), host);
+        assertEquals(List.of(1, 2, 4, 2, 4), host.trace);
+        RigVm.run(program, memory, program.entry("Run"), host);
+        assertEquals(List.of(1, 2, 4, 2, 4, 3, 4), host.trace);
+        assertEquals(0.25f, host.out(), EPS);
+        assertEquals(1f, host.variables.getFloat(LAYOUT.index("Sum")), EPS);
+        RigVm.run(program, memory, program.entry("Run"), host);
+        assertEquals(List.of(1, 2, 4, 2, 4, 3, 4, 4), host.trace);
+
+        // and a graph that runs in something with no clock cannot have one
+        RigCompiler.Result result =
+                RigCompiler.compile(g.build(), new RigCompiler.Settings(LAYOUT, RigVmHost.class, 10_000));
+        assertFalse(result.ok());
+        assertEquals(timer.id(), result.errors().get(0).node());
     }
 
     @Test

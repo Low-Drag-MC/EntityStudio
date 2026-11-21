@@ -395,6 +395,13 @@ public final class RigCompiler {
                 }
             }
             case RigNodeKinds.SWITCH -> pins.add(RigNodeKinds.INDEX);
+            case RigNodeKinds.TIMER -> {
+                pins.add(RigNodeKinds.RESET);
+                pins.add(RigNodeKinds.SPEED);
+                pins.add(RigNodeKinds.DURATION);
+                pins.add(RigNodeKinds.REPEATS);
+            }
+            case RigNodeKinds.RUN_ONCE -> {}
             case RigNodeKinds.SET_VARIABLE -> pins.add(RigNodeKinds.VALUE);
             case RigNodeKinds.MAKE_ARRAY -> {
                 for (int k = 0; k < inst.count; k++) {
@@ -545,6 +552,12 @@ public final class RigCompiler {
             case RigNodeKinds.FOR_LOOP, RigNodeKinds.FOR_EACH ->
                 pin.equals(RigNodeKinds.BODY) || pin.equals(RigNodeKinds.COMPLETED);
             case RigNodeKinds.SWITCH -> true;
+            case RigNodeKinds.RUN_ONCE -> pin.equals(RigNodeKinds.ONCE) || pin.equals(RigNodeKinds.COMPLETED);
+            case RigNodeKinds.TIMER ->
+                pin.equals(RigNodeKinds.JUST_STARTED)
+                        || pin.equals(RigNodeKinds.IS_RUNNING)
+                        || pin.equals(RigNodeKinds.JUST_FINISHED)
+                        || pin.equals(RigNodeKinds.COMPLETED);
             case RigNodeKinds.UNIT, PASS, RigNodeKinds.FUNCTION_ENTRY, RigNodeKinds.FUNCTION_RETURN ->
                 pin.equals(RigNodeKinds.THEN);
             default -> false;
@@ -839,6 +852,10 @@ public final class RigCompiler {
                 regs.put(RigNodeKinds.COUNT, fresh(RigType.INT));
                 regs.put(RigNodeKinds.RATIO, fresh(RigType.FLOAT));
             }
+            case RigNodeKinds.TIMER -> {
+                regs.put(RigNodeKinds.TIME, fresh(RigType.FLOAT));
+                regs.put(RigNodeKinds.RATIO, fresh(RigType.FLOAT));
+            }
             default -> {}
         }
         stepOutputs.put(inst.id, regs);
@@ -1010,8 +1027,11 @@ public final class RigCompiler {
 
     /** The register a stateful node's state is in, with the instructions that choose it inside a loop. */
     private int state(Inst inst, RigUnitInfo.Pin pin, Scope scope) {
-        PinKey key = new PinKey(inst.id, pin.name());
-        Supplier<?> factory = pin.stateFactory();
+        return state(inst, pin.name(), pin.stateFactory(), scope);
+    }
+
+    private int state(Inst inst, String name, Supplier<?> factory, Scope scope) {
+        PinKey key = new PinKey(inst.id, name);
         if (scope.loop == null) {
             Reg reg = states.get(key);
             if (reg == null) {
@@ -1173,16 +1193,41 @@ public final class RigCompiler {
                 return null;
             }
             case RigNodeKinds.SWITCH -> {
-                Reg index = input(inst, RigNodeKinds.INDEX, RigType.INT, null, scope);
+                // by a whole number, its ways out numbered; or by an enum's value, its ways out named for them
+                Object[] constants = null;
+                RigType<?> by = RigType.INT;
+                if (!inst.types.isEmpty()) {
+                    by = typeArgument(inst);
+                    if (!by.isEnum()) {
+                        throw error(inst.origin, "a switch goes by a whole number or an enum, not a " + by);
+                    }
+                    constants = by.constants();
+                }
+                Reg index = input(inst, RigNodeKinds.INDEX, by, null, scope);
+                int cases = constants == null ? inst.count : constants.length;
                 List<Integer> toDone = new ArrayList<>();
-                for (int k = 0; k < inst.count; k++) {
+                for (int k = 0; k < cases; k++) {
                     int toNext = emitJump(RigProgram.JUMP_IF_NOT, new int[] {index.index, k, 0});
-                    chain(next(inst, Integer.toString(k)), new Scope(scope.loop));
+                    String way = constants == null ? Integer.toString(k) : ((Enum<?>) constants[k]).name();
+                    chain(next(inst, way), new Scope(scope.loop));
                     toDone.add(emitJump(RigProgram.JUMP, new int[] {0}));
                     aim(toNext);
                 }
                 chain(next(inst, RigNodeKinds.DEFAULT), new Scope(scope.loop));
                 toDone.forEach(this::aim);
+                return next(inst, RigNodeKinds.COMPLETED);
+            }
+            case RigNodeKinds.RUN_ONCE -> {
+                int state = state(inst, "state", RigBuiltinOps.RunOnceState::new, scope);
+                int hasRun = freshInt();
+                call(RigBuiltinOps.RUN_ONCE, "run once", hasRun, state);
+                int skip = emitJump(RigProgram.JUMP_IF_NOT_ZERO, new int[] {hasRun, 0});
+                chain(next(inst, RigNodeKinds.ONCE), new Scope(scope.loop));
+                aim(skip);
+                return next(inst, RigNodeKinds.COMPLETED);
+            }
+            case RigNodeKinds.TIMER -> {
+                timer(inst, scope);
                 return next(inst, RigNodeKinds.COMPLETED);
             }
             case RigNodeKinds.FOR_LOOP -> {
@@ -1243,6 +1288,63 @@ public final class RigCompiler {
             case RigNodeKinds.EVENT -> throw error(inst.origin, "an event starts execution and cannot be run into");
             default -> throw error(inst.origin, "a " + inst.kind + " has no place on an execution wire");
         }
+    }
+
+    /** The node the library's Timer Value is: what a timer on the execution wire counts with. */
+    private static final String TIMER_VALUE = "sim.timer_value";
+
+    /**
+     * A timer on the execution wire: the Timer Value node's counting, and then what hangs from "just started", "is
+     * running" and "just finished", each when it is so and in that order. A timer that starts and is at once not
+     * running goes no further than "just started".
+     */
+    private void timer(Inst inst, Scope scope) {
+        RigUnitInfo value = RigUnits.get(TIMER_VALUE);
+        if (value == null) {
+            throw error(inst.origin, "the node library has no " + TIMER_VALUE + " for a timer to count with");
+        }
+        Class<?> needs = value.contextClass();
+        if (needs != null && (settings.contextClass() == null || !needs.isAssignableFrom(settings.contextClass()))) {
+            throw error(inst.origin, "a timer needs a clock to run by, and what this graph runs in has none");
+        }
+        Map<String, Reg> outputs = stepOutputs(inst);
+        int started = freshInt();
+        int running = freshInt();
+        int finished = freshInt();
+        int[] arguments = new int[value.pins().size()];
+        for (int k = 0; k < arguments.length; k++) {
+            RigUnitInfo.Pin pin = value.pins().get(k);
+            arguments[k] = switch (pin.direction()) {
+                case INPUT -> input(inst, pin.name(), pin.type(), pin.defaultValue(), scope).index;
+                case STATE -> state(inst, pin, scope);
+                default ->
+                    switch (pin.name()) {
+                        case "justStarted" -> started;
+                        case "isRunning" -> running;
+                        case "justFinished" -> finished;
+                        case RigNodeKinds.TIME -> outputs.get(RigNodeKinds.TIME).index;
+                        default -> outputs.get(RigNodeKinds.RATIO).index;
+                    };
+            };
+        }
+        call(value.op(), "timer", arguments);
+        int notStarted = emitJump(RigProgram.JUMP_IF_ZERO, new int[] {started, 0});
+        chain(next(inst, RigNodeKinds.JUST_STARTED), new Scope(scope.loop));
+        int stoppedAtOnce = emitJump(RigProgram.JUMP_IF_ZERO, new int[] {running, 0});
+        int toRunning = emitJump(RigProgram.JUMP, new int[] {0});
+        aim(notStarted);
+        int notRunning = emitJump(RigProgram.JUMP_IF_ZERO, new int[] {running, 0});
+        aim(toRunning);
+        chain(next(inst, RigNodeKinds.IS_RUNNING), new Scope(scope.loop));
+        int ranOn = emitJump(RigProgram.JUMP_IF_ZERO, new int[] {finished, 0});
+        int toFinished = emitJump(RigProgram.JUMP, new int[] {0});
+        aim(notRunning);
+        int notFinished = emitJump(RigProgram.JUMP_IF_ZERO, new int[] {finished, 0});
+        aim(toFinished);
+        chain(next(inst, RigNodeKinds.JUST_FINISHED), new Scope(scope.loop));
+        aim(stoppedAtOnce);
+        aim(ranOn);
+        aim(notFinished);
     }
 
     private void stepUnit(Inst inst, Scope scope) {

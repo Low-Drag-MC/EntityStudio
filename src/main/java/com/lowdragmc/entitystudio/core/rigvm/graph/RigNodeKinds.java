@@ -61,8 +61,26 @@ public final class RigNodeKinds {
     /**
      * Goes one of several ways by a whole number. In: {@link #INDEX}. Out: {@code "0"}, {@code "1"}… up to
      * {@code count}, or {@link #DEFAULT} for a number that is none of them; then {@link #COMPLETED}.
+     *
+     * <p>With an enum for {@code types}, it goes by one of that enum's values instead: {@link #INDEX} is of the
+     * enum, and the ways out are named for its constants.
      */
     public static final String SWITCH = "switch";
+
+    /**
+     * Does one thing the first time execution reaches it and never again; inside a loop, the first time for each
+     * turn. Out: {@link #ONCE} that time; then {@link #COMPLETED}, every time.
+     */
+    public static final String RUN_ONCE = "run_once";
+
+    /**
+     * A timer on the execution wire: counts up to a duration while execution keeps reaching it. In: {@link #RESET}
+     * (start again), {@link #SPEED}, {@link #DURATION}, {@link #REPEATS}. Out: {@link #JUST_STARTED} the first time
+     * it is reached after starting, {@link #IS_RUNNING} while it runs, {@link #JUST_FINISHED} the time it reaches its
+     * duration, one after another when more than one is so, with {@link #TIME} and {@link #RATIO} to read; then
+     * {@link #COMPLETED}. Needs a clock to run by: {@code RigClock}.
+     */
+    public static final String TIMER = "timer";
 
     /** A variable's value: {@code ref} is its name. Out: {@link #VALUE}. No execution pins. */
     public static final String GET_VARIABLE = "get_variable";
@@ -93,6 +111,15 @@ public final class RigNodeKinds {
 
     // ---- pins
 
+    public static final String ONCE = "once";
+    public static final String JUST_STARTED = "just_started";
+    public static final String IS_RUNNING = "is_running";
+    public static final String JUST_FINISHED = "just_finished";
+    public static final String RESET = "reset";
+    public static final String SPEED = "speed";
+    public static final String DURATION = "duration";
+    public static final String REPEATS = "repeats";
+    public static final String TIME = "time";
     public static final String EXECUTE = "execute";
     public static final String THEN = "then";
     public static final String TRUE = "true";

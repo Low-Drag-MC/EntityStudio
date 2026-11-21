@@ -24,18 +24,6 @@ public final class RigSolveUnits {
 
     // ------------------------------------------------------------------------------------------------ the rig
 
-    /** How long this frame is, in seconds. */
-    @RigUnit(id = "rig.delta_time", name = "Delta Time", category = "Rig", pure = true, result = "seconds")
-    public static float deltaTime(@RigUnit.Context RigContext context) {
-        return context.deltaTime();
-    }
-
-    /** How long the rig has been running, in seconds. */
-    @RigUnit(id = "rig.absolute_time", name = "Absolute Time", category = "Rig", pure = true, result = "seconds")
-    public static float absoluteTime(@RigUnit.Context RigContext context) {
-        return context.absoluteTime();
-    }
-
     /** A transform in the rig's space as it is in the world. */
     @RigUnit(id = "rig.to_world", name = "To World", category = "Rig", pure = true)
     public static void toWorld(Trs transform, @RigUnit.Out Trs world, @RigUnit.Context RigContext context) {
