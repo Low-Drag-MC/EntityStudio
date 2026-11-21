@@ -1,10 +1,12 @@
 package com.lowdragmc.entitystudio.core.controlrig.units;
 
 import com.lowdragmc.entitystudio.core.controlrig.RigContext;
+import com.lowdragmc.entitystudio.core.controlrig.RigWorld;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementKey;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigHierarchy;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigTransformElement;
 import com.lowdragmc.entitystudio.core.ik.Trs;
+import com.lowdragmc.entitystudio.core.rigvm.BoolRef;
 import com.lowdragmc.entitystudio.core.rigvm.RigArray;
 import com.lowdragmc.entitystudio.core.rigvm.RigUnit;
 import java.util.Arrays;
@@ -15,11 +17,14 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * What a rig's graph asks of the rig itself and its surroundings, and the solvers that move a limb: how long the
- * frame was, where the rig stands in the world, reach a chain for a goal, draw a mark for whoever is looking.
+ * What a rig's graph asks of the rig's surroundings, and the solver that reaches a chain for a goal: where the rig
+ * stands in the world, what a line through the world runs into.
  *
- * @implNote Unreal's {@code RigUnit_FABRIKItemArray}, {@code RigUnit_DeltaTime}, {@code RigUnit_ToWorldSpace} and the
- *     debug draw units.
+ * @implNote Unreal's {@code RigUnit_FABRIKItemArray}, {@code RigUnit_ToWorldSpace} and {@code RigUnit_WorldCollision}.
+ *     Unreal traces against a channel, a list of object types or a collision profile, six nodes in all; the world
+ *     here is asked one question, what is solid, so there is a sphere trace and a line trace. A trace's ball is
+ *     scaled with the rig into the world, and the normal it gives is of length one, which Unreal's are not for a
+ *     rig that is scaled.
  */
 public final class RigSolveUnits {
 
@@ -159,41 +164,84 @@ public final class RigSolveUnits {
                 state.work);
     }
 
-    // ------------------------------------------------------------------------------------------------ saying
+    // -------------------------------------------------------------------------------------------- the world
 
-    /**
-     * Says something for whoever is looking at the rig: a bone it expected and did not find, a leg it will not walk.
-     * The same text is kept once however often it is said, so a node that says the same thing every frame costs
-     * nothing but the looking.
-     *
-     * @param text     what to say
-     * @param severity how much it matters
-     */
-    @RigUnit(id = "debug.report", name = "Report", category = "Debug", keywords = "log,warn,print,message")
-    public static void report(
-            String text,
-            @RigUnit.Pin(value = "WARNING") RigContext.Severity severity,
-            @RigUnit.Context RigContext context) {
-        context.report(severity, text);
+    /** What a trace works in: its two ends in the world, and what the world answers. */
+    public static final class Trace {
+        final Vector3f start = new Vector3f();
+        final Vector3f end = new Vector3f();
+        final RigWorld.Hit hit = new RigWorld.Hit();
     }
 
-    // ------------------------------------------------------------------------------------------------ drawing
+    /**
+     * Moves a ball through the world from one place to another and says where it first touches something solid:
+     * the ground under a foot, a wall in front of a hand. Asked once a run however many read it.
+     *
+     * @param start       where the ball starts, in the rig's space
+     * @param end         where it is headed, in the rig's space
+     * @param radius      how big the ball is, in the rig's units; nothing for a line
+     * @param hit         whether it touched anything
+     * @param hitLocation where it touched, in the rig's space
+     * @param hitNormal   which way the thing it touched faces there
+     */
+    @RigUnit(
+            id = "world.sphere_trace",
+            name = "Sphere Trace",
+            category = "Collision",
+            keywords = "sweep,ray,ground,floor,cast",
+            pure = true,
+            varying = true)
+    public static void sphereTrace(
+            Vector3fc start,
+            Vector3fc end,
+            @RigUnit.Pin(value = "0.05") float radius,
+            @RigUnit.Out BoolRef hit,
+            @RigUnit.Out Vector3f hitLocation,
+            @RigUnit.Out Vector3f hitNormal,
+            @RigUnit.State Trace state,
+            @RigUnit.Context RigContext context) {
+        context.toWorldPosition(state.start.set(start));
+        context.toWorldPosition(state.end.set(end));
+        // the ball is as big in the world as the rig is
+        float inWorld = Math.max(radius, 0f) * Math.abs(context.toWorldTransform().scale.x);
+        hit.value = context.world().sweepSphere(state.start, state.end, inWorld, state.hit);
+        if (hit.value) {
+            context.toRigPosition(hitLocation.set(state.hit.location));
+            context.toRigDirection(hitNormal.set(state.hit.normal));
+            if (hitNormal.lengthSquared() > 1e-12f) {
+                hitNormal.normalize();
+            }
+        } else {
+            hitLocation.zero();
+            hitNormal.set(0f, 1f, 0f);
+        }
+    }
 
     /**
-     * Draws a point for whoever is looking at the rig. Costs nothing when nobody is.
+     * Draws a line through the world from one place to another and says where it first meets something solid.
+     * Asked once a run however many read it.
      *
-     * @param position where, in the rig's space
-     * @param color    as 0xAARRGGBB
-     * @param size     how big, in pixels
+     * @param start       where the line starts, in the rig's space
+     * @param end         where it ends, in the rig's space
+     * @param hit         whether it met anything
+     * @param hitLocation where it met it, in the rig's space
+     * @param hitNormal   which way the thing it met faces there
      */
-    @RigUnit(id = "debug.draw_point", name = "Draw Point", category = "Debug")
-    public static void drawPoint(
-            Vector3fc position,
-            @RigUnit.Pin(value = "-1") int color,
-            @RigUnit.Pin(value = "6") float size,
+    @RigUnit(
+            id = "world.line_trace",
+            name = "Line Trace",
+            category = "Collision",
+            keywords = "ray,ground,floor,cast",
+            pure = true,
+            varying = true)
+    public static void lineTrace(
+            Vector3fc start,
+            Vector3fc end,
+            @RigUnit.Out BoolRef hit,
+            @RigUnit.Out Vector3f hitLocation,
+            @RigUnit.Out Vector3f hitNormal,
+            @RigUnit.State Trace state,
             @RigUnit.Context RigContext context) {
-        if (context.draw().isEnabled()) {
-            context.draw().point(position, color, size);
-        }
+        sphereTrace(start, end, 0f, hit, hitLocation, hitNormal, state, context);
     }
 }

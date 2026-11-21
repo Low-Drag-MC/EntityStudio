@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementKey;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementType;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigHierarchy;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigTransformElement;
+import com.lowdragmc.entitystudio.core.controlrig.units.RigDebugUnits;
 import com.lowdragmc.entitystudio.core.controlrig.units.RigDynamicHierarchyUnits;
 import com.lowdragmc.entitystudio.core.controlrig.units.RigHierarchyUnits;
 import com.lowdragmc.entitystudio.core.controlrig.units.RigItemUnits;
@@ -18,6 +19,7 @@ import com.lowdragmc.entitystudio.core.controlrig.units.RigSolveUnits;
 import com.lowdragmc.entitystudio.core.ik.Trs;
 import com.lowdragmc.entitystudio.core.rigvm.FloatRef;
 import com.lowdragmc.entitystudio.core.rigvm.RigArray;
+import com.lowdragmc.entitystudio.core.rigvm.RigColor;
 import com.lowdragmc.entitystudio.core.rigvm.RigSpace;
 import com.lowdragmc.entitystudio.core.rigvm.RigType;
 import com.lowdragmc.entitystudio.core.rigvm.graph.RigGraph;
@@ -109,8 +111,10 @@ public final class WalkingRig implements RigLogic {
     public static final String BODY_HEIGHT = "Body Height";
 
     private static final RigElementKey NONE = new RigElementKey(RigElementType.BONE, "");
-    private static final int SWINGING_COLOR = 0xFFFFC040;
-    private static final int PLANTED_COLOR = 0xFF40FF80;
+    // read and never written
+    private static final RigColor SWINGING_COLOR = new RigColor().setArgb(0xFFFFC040);
+    private static final RigColor PLANTED_COLOR = new RigColor().setArgb(0xFF40FF80);
+    private static final Trs NO_OFFSET = new Trs();
 
     /**
      * A rig definition that walks {@code config}'s legs on whatever skeleton it is bound to, written in Java. It has
@@ -357,7 +361,7 @@ public final class WalkingRig implements RigLogic {
         var inAir = g.unit(RigArrayUnits.GET, RigType.BOOL)
                 .in("array", walk.out("swinging"))
                 .in("index", legs.out("index"));
-        var color = g.ifElse(RigType.INT)
+        var color = g.ifElse(RigType.COLOR)
                 .in("condition", inAir.out("element"))
                 .set("true", SWINGING_COLOR)
                 .set("false", PLANTED_COLOR);
@@ -452,6 +456,7 @@ public final class WalkingRig implements RigLogic {
     private final RigHierarchyUnits.Item readBody = new RigHierarchyUnits.Item();
     private final RigHierarchyUnits.Item writeBody = new RigHierarchyUnits.Item();
     private final RigHierarchyUnits.Item readMarker = new RigHierarchyUnits.Item();
+    private final RigDebugUnits.Pen pen = new RigDebugUnits.Pen();
 
     private int stepHeightVariable = -1;
     private int bodyHeightVariable = -1;
@@ -526,7 +531,7 @@ public final class WalkingRig implements RigLogic {
             boolean hasMarker = RigItemUnits.itemExists(marker, new CachedRigElement(), context);
             if (state.items.isEmpty() || !hasMarker) {
                 // where it is the chain, the node has said what is wrong with it
-                RigSolveUnits.report(leftOut(leg), RigContext.Severity.WARNING, context);
+                RigDebugUnits.report(leftOut(leg), RigContext.Severity.WARNING, context);
                 continue;
             }
             RigHierarchyUnits.getTransform(marker, RigSpace.GLOBAL, true, scratch, readMarker, context);
@@ -597,8 +602,14 @@ public final class WalkingRig implements RigLogic {
                     false,
                     leg.reach,
                     context);
-            RigSolveUnits.drawPoint(
-                    target.translation, swinging.getInt(i) != 0 ? SWINGING_COLOR : PLANTED_COLOR, 6f, context);
+            RigDebugUnits.drawPoint(
+                    target.translation,
+                    swinging.getInt(i) != 0 ? SWINGING_COLOR : PLANTED_COLOR,
+                    6f,
+                    NO_OFFSET,
+                    true,
+                    pen,
+                    context);
             // read only, for a test or a debugger: how near the leg got
             h.getGlobalTransform(leg.end, scratch);
             leg.reachError = scratch.translation.distance(target.translation);
