@@ -3,8 +3,6 @@ package com.lowdragmc.entitystudio.core.controlrig.hierarchy;
 import com.lowdragmc.entitystudio.core.ik.Trs;
 import com.lowdragmc.entitystudio.core.rigvm.RigType;
 import java.util.Arrays;
-import java.util.HashMap;
-import org.jetbrains.annotations.Nullable;
 
 /**
  * Where some of a rig's elements were at one moment, and what its curves were: taken ({@link RigHierarchy#getPose})
@@ -32,9 +30,14 @@ public final class RigPose {
     private RigElementKey[] activeParent = new RigElementKey[0];
     private int size;
 
-    /** Where each key is, made when first asked for and dropped when the elements change. */
-    @Nullable
-    private HashMap<RigElementKey, Integer> index;
+    /**
+     * Where each key is: a table of places in the pose, each one more than the place so that nothing is zero, found
+     * by a key's hash and the slots after it. Filled when first asked after the elements change, and its array kept,
+     * so that a pose filled and searched every frame allocates nothing.
+     */
+    private int[] slots = new int[0];
+
+    private boolean indexed;
 
     public int size() {
         return size;
@@ -88,19 +91,54 @@ public final class RigPose {
 
     /** Where in the pose an element is, or {@code -1}. */
     public int indexOf(RigElementKey key) {
-        if (index == null) {
-            index = new HashMap<>(size * 2);
-            for (int i = 0; i < size; i++) {
-                index.putIfAbsent(keys[i], i);
+        if (size == 0) {
+            return -1;
+        }
+        if (!indexed) {
+            index();
+        }
+        int mask = slots.length - 1;
+        for (int slot = slotOf(key) & mask; ; slot = (slot + 1) & mask) {
+            int i = slots[slot] - 1;
+            if (i < 0) {
+                return -1;
+            }
+            if (keys[i].equals(key)) {
+                return i;
             }
         }
-        Integer at = index.get(key);
-        return at == null ? -1 : at;
+    }
+
+    private static int slotOf(RigElementKey key) {
+        int hash = key.hashCode();
+        return hash ^ (hash >>> 16);
+    }
+
+    private void index() {
+        // a power of two at least twice the size, so that a search always ends at an empty slot and soon
+        int capacity = Integer.highestOneBit(Math.max(8, size * 2) - 1) << 1;
+        if (slots.length < capacity) {
+            slots = new int[capacity];
+        } else {
+            Arrays.fill(slots, 0);
+        }
+        int mask = slots.length - 1;
+        for (int i = 0; i < size; i++) {
+            int slot = slotOf(keys[i]) & mask;
+            // a key that is in the pose twice is found where it is first
+            while (slots[slot] != 0 && !keys[slots[slot] - 1].equals(keys[i])) {
+                slot = (slot + 1) & mask;
+            }
+            if (slots[slot] == 0) {
+                slots[slot] = i + 1;
+            }
+        }
+        indexed = true;
     }
 
     public void clear() {
         size = 0;
-        index = null;
+        indexed = false;
     }
 
     /**
@@ -127,7 +165,7 @@ public final class RigPose {
         keys[size] = key;
         curve[size] = 0f;
         activeParent[size] = RigElementKey.NONE;
-        index = null;
+        indexed = false;
         return size++;
     }
 

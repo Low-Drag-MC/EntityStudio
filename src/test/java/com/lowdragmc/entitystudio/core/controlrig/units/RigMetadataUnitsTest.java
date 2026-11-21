@@ -259,6 +259,34 @@ class RigMetadataUnitsTest {
     }
 
     @Test
+    void aListStoredAgainAsAListOfSomethingElseIsFoundAsWhatItIsNow() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        var numbers = g.unit(RigMetadataUnits.FIND_ITEMS, RigType.arrayOf(RigType.FLOAT))
+                .set("name", "steps");
+        var words = g.unit(RigMetadataUnits.FIND_ITEMS, RigType.arrayOf(RigType.STRING))
+                .set("name", "steps");
+        g.event(RigEvents.FORWARDS_SOLVE)
+                .then(g.setVariable("Numbers").in("value", numbers.out("items")))
+                .then(g.setVariable("Words").in("value", words.out("items")));
+        ControlRig rig = rig(arm().variables(v -> v.output("Numbers", RigType.arrayOf(RigElementKey.TYPE))
+                        .output("Words", RigType.arrayOf(RigElementKey.TYPE)))
+                .graph(g.build())
+                .build());
+        var v = rig.variables();
+        RigHierarchy h = rig.hierarchy();
+        var hand = h.findBone("hand");
+        h.setMetadata(hand, "steps", List.of(1f));
+        rig.evaluate();
+        assertEquals(List.of(HAND), list(v.get(v.index("Numbers"))));
+        assertEquals(List.of(), list(v.get(v.index("Words"))));
+        // a list of one word is the same kind of Java object as a list of one number, and still another type
+        h.setMetadata(hand, "steps", List.of("one"));
+        rig.evaluate();
+        assertEquals(List.of(), list(v.get(v.index("Numbers"))));
+        assertEquals(List.of(HAND), list(v.get(v.index("Words"))));
+    }
+
+    @Test
     void whatIsStoredIsTakenAway() {
         solving(context -> {
             RigHierarchy h = context.hierarchy();

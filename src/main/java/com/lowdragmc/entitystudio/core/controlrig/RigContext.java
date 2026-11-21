@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.rigvm.RigClock;
 import com.lowdragmc.entitystudio.core.rigvm.RigVmHost;
 import java.util.ArrayList;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -183,6 +184,38 @@ public final class RigContext implements RigVmHost, RigClock {
         if (messages.size() < MAX_MESSAGES) {
             messages.add(new Message(severity, event, text));
         }
+    }
+
+    /**
+     * Says something in place of what the same speaker said before: for a value said again whenever it changes,
+     * which would otherwise fill the list with every value it has had and leave no room for anything else. The
+     * message stays where it was in the list, so whoever reads the list sees what was said last, and whoever has
+     * been handing the messages on one by one is not handed this one again.
+     *
+     * @param previous what this gave the last time, or null the first time
+     * @return what is in the list now, to be given back the next time; null when the list was full
+     */
+    @Nullable
+    public Message reportInstead(@Nullable Message previous, Severity severity, String text) {
+        if (previous != null) {
+            for (int i = 0, n = messages.size(); i < n; i++) {
+                // by identity: the same text said by somebody else is theirs
+                if (messages.get(i) == previous) {
+                    if (previous.severity() == severity && previous.text().equals(text)) {
+                        return previous;
+                    }
+                    Message now = new Message(severity, event, text);
+                    messages.set(i, now);
+                    return now;
+                }
+            }
+        }
+        if (messages.size() >= MAX_MESSAGES) {
+            return null;
+        }
+        Message now = new Message(severity, event, text);
+        messages.add(now);
+        return now;
     }
 
     /** What the rig has said since the messages were last cleared. */

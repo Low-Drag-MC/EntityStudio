@@ -258,6 +258,19 @@ public final class RigConstraintUnits {
     }
 
     /**
+     * Makes {@code aimed} the way to point that is part of the way from an axis to where it is aimed. Aimed straight
+     * behind the axis, part of the way is no way at all (the two cancel), and the axis stays as it is.
+     */
+    private static void partWay(Vector3f axis, Vector3f aimed, float t) {
+        axis.lerp(aimed, t, aimed);
+        if (aimed.lengthSquared() < SMALL) {
+            aimed.set(axis);
+        } else {
+            aimed.normalize();
+        }
+    }
+
+    /**
      * Turns a transform in the rig's space so that one of its axes points at a target, and then about that axis so
      * that another comes as near a second target as it can.
      *
@@ -292,7 +305,7 @@ public final class RigConstraintUnits {
                 transform.rotation.transform(primaryAxis, s.axis).normalize();
                 float t = Math.min(primaryWeight * weight, 1f);
                 if (t < 1f - SMALL) {
-                    s.axis.lerp(s.aimed, t, s.aimed).normalize();
+                    partWay(s.axis, s.aimed, t);
                 }
                 s.turn.rotationTo(s.axis, s.aimed);
                 s.turn.mul(transform.rotation, transform.rotation).normalize();
@@ -315,7 +328,7 @@ public final class RigConstraintUnits {
                 transform.rotation.transform(secondaryAxis, s.axis).normalize();
                 float t = Math.min(secondaryWeight * weight, 1f);
                 if (t < 1f - SMALL) {
-                    s.axis.lerp(s.aimed, t, s.aimed).normalize();
+                    partWay(s.axis, s.aimed, t);
                 }
                 if (hasPrimary && s.axis.dot(s.aimed) + 1f < 1e-6f) {
                     // facing the other way: half a turn about the first axis, which leaves that where it is

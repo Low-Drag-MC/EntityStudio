@@ -252,6 +252,85 @@ class RigDebugUnitsTest {
         assertTrue(refused.getMessage().contains("text"), refused.getMessage());
     }
 
+    @Test
+    void aValueThatKeepsChangingIsSaidOnTheOneLineAndLeavesRoomForTheRest() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        g.event(RigEvents.FORWARDS_SOLVE)
+                .then(g.unit(RigDebugUnits.PRINT, RigType.FLOAT)
+                        .set("prefix", "reach = ")
+                        .in("value", g.getVariable("Reach").out("value")))
+                .then(g.unit(RigDebugUnits.PRINT, RigType.VECTOR3)
+                        .set("prefix", "at ")
+                        .in("value", g.getVariable("At").out("value")));
+        ControlRigDefinition definition = bones().variables(
+                        v -> v.input("Reach", RigType.FLOAT, 0.5f).input("At", RigType.VECTOR3, new Vector3f()))
+                .graph(g.build())
+                .build();
+        assertEquals(List.of(), definition.graphMessages());
+        ControlRig rig = new ControlRig(definition);
+        var v = rig.variables();
+        // many more values than the rig keeps messages
+        for (int frame = 0; frame < 200; frame++) {
+            v.setFloat(v.index("Reach"), frame + 0.5f);
+            v.<Vector3f>get(v.index("At")).set(frame, 0f, 0f);
+            rig.evaluate();
+        }
+        List<RigContext.Message> messages = rig.context().messages();
+        assertEquals(
+                List.of("reach = 199.5", "at 199, 0, 0"),
+                messages.stream().map(RigContext.Message::text).toList());
+        // the same value again is the same line, not written out again
+        RigContext.Message line = messages.get(0);
+        rig.evaluate();
+        assertSame(line, messages.get(0));
+        // and something that matters said after all that is still heard
+        rig.context().report(RigContext.Severity.WARNING, "late");
+        rig.evaluate();
+        assertEquals(
+                List.of("reach = 199.5", "at 199, 0, 0", "late"),
+                messages.stream().map(RigContext.Message::text).toList());
+        // the rig started over has forgotten what it said, and each Print says where its value stands now, once
+        rig.requestInit();
+        rig.evaluate();
+        rig.evaluate();
+        assertEquals(
+                List.of("reach = 199.5", "at 199, 0, 0"),
+                messages.stream().map(RigContext.Message::text).toList());
+    }
+
+    @Test
+    void whatIsSaidInPlaceOfSomethingTakesItsPlaceInTheList() {
+        ControlRig rig = new ControlRig(bones().build());
+        rig.evaluate();
+        RigContext context = rig.context();
+        context.report(RigContext.Severity.WARNING, "first");
+        RigContext.Message value = context.reportInstead(null, RigContext.Severity.INFO, "x = 1");
+        context.report(RigContext.Severity.WARNING, "last");
+        assertNotNull(value);
+        assertSame(value, context.reportInstead(value, RigContext.Severity.INFO, "x = 1"), "nothing new to say");
+        RigContext.Message next = context.reportInstead(value, RigContext.Severity.INFO, "x = 2");
+        assertNotSame(value, next);
+        assertEquals(
+                List.of("first", "x = 2", "last"),
+                context.messages().stream().map(RigContext.Message::text).toList());
+        // what somebody else said in the same words is theirs: it is left, and this is said after it
+        context.report(RigContext.Severity.INFO, "y = 1");
+        RigContext.Message own = context.reportInstead(null, RigContext.Severity.INFO, "y = 1");
+        context.reportInstead(own, RigContext.Severity.INFO, "y = 2");
+        assertEquals(
+                List.of("first", "x = 2", "last", "y = 1", "y = 2"),
+                context.messages().stream().map(RigContext.Message::text).toList());
+        // a full list takes nothing more, and what is in it can still be said again in place
+        for (int i = 0; i < 100; i++) {
+            context.report(RigContext.Severity.INFO, "filler " + i);
+        }
+        int full = context.messages().size();
+        assertNull(context.reportInstead(null, RigContext.Severity.INFO, "no room"));
+        assertNotNull(context.reportInstead(next, RigContext.Severity.INFO, "x = 3"));
+        assertEquals(full, context.messages().size());
+        assertEquals("x = 3", context.messages().get(1).text());
+    }
+
     // -------------------------------------------------------------------------------------------- the world
 
     @Test

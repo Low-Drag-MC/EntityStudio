@@ -20,6 +20,7 @@ import com.lowdragmc.entitystudio.core.rigvm.RigUnitInfo;
 import com.lowdragmc.entitystudio.core.rigvm.RigUnits;
 import com.lowdragmc.entitystudio.core.rigvm.units.RigFamilies;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
@@ -36,8 +37,8 @@ import org.joml.Vector3fc;
  *       <li>Thicknesses and point sizes are in pixels, and start at one; Unreal's start at nothing, which it draws
  *           as the thinnest line there is.
  *       <li>Draw Point is here; Unreal has retired its own in favour of drawing a transform as a point.
- *       <li>Print says its text as one of the rig's messages, which keep one of each text; Unreal writes a line to
- *           its log every time and can show it on the screen for a while.
+ *       <li>Print keeps one line among the rig's messages and says each new value in place of the last; Unreal
+ *           writes a line to its log every time and can show it on the screen for a while.
  *       <li>Visual Debug Vector, Quat and Transform, which draw a value as it passes through them, are not here:
  *           the drawing nodes draw the same. The Visual Log nodes and the profiling timers are not here either:
  *           they write to tools of Unreal's own.
@@ -95,8 +96,8 @@ public final class RigDebugUnits {
                 "Print",
                 CATEGORY,
                 "Says a value for whoever is looking at the rig, with some words before it to tell it by. Each"
-                        + " different text is kept once, and only so many of them: for looking at a value now and"
-                        + " then, not for a record of every frame.",
+                        + " node has one line among the rig's messages, which shows the value it was last given:"
+                        + " for looking at a value as it is now, not for a record of every frame.",
                 type -> {
                     if (!type.hasText()) {
                         throw new IllegalArgumentException("a " + type + " has no way of being written as text");
@@ -107,12 +108,45 @@ public final class RigDebugUnits {
                             .in("prefix", RigType.STRING, "", false, "what to say before the value")
                             .in("value", type)
                             .in("enabled", RigType.BOOL, "true", false, "whether to say anything")
+                            .state("said", Said::new)
                             .op((m, a, c) -> {
                                 if (m.i[a[2]] != 0) {
-                                    ((RigContext) c).report(RigContext.Severity.INFO, m.o[a[0]] + text(type, m, a[1]));
+                                    print(type, m, a[0], a[1], (Said) m.o[a[3]], (RigContext) c);
                                 }
                             });
                 }));
+    }
+
+    /** What a Print said last, so that it says the next thing in its place and nothing when nothing changed. */
+    static final class Said {
+        @Nullable
+        RigContext.Message message;
+
+        @Nullable
+        Object prefix;
+
+        float number;
+        int whole;
+    }
+
+    private static void print(RigType<?> type, RigMemory m, int prefix, int value, Said said, RigContext context) {
+        // a number that has not changed is not written out again: the writing is what a Print costs
+        boolean same = said.message != null && said.prefix == m.o[prefix];
+        switch (type.lane()) {
+            case FLOAT -> {
+                same &= Float.floatToRawIntBits(said.number) == Float.floatToRawIntBits(m.f[value]);
+                said.number = m.f[value];
+            }
+            case INT -> {
+                same &= said.whole == m.i[value];
+                said.whole = m.i[value];
+            }
+            case OBJECT -> same = false;
+        }
+        String text = same ? said.message.text() : m.o[prefix] + text(type, m, value);
+        said.prefix = m.o[prefix];
+        // said again even when nothing changed: the rig starting over clears what it had said
+        said.message = context.reportInstead(said.message, RigContext.Severity.INFO, text);
     }
 
     /** The value a register of a type has, as it is typed on a pin. */

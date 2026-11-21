@@ -197,6 +197,39 @@ class RigConstraintUnitsTest {
                     state,
                     result);
             near(ROOT_HALF, 0f, -ROOT_HALF, result.rotation.transform(new Vector3f(X)));
+            // half the way to straight behind is no way in particular: it stays as it is, and is still a rotation
+            aim(
+                    context,
+                    new Trs(),
+                    0.5f,
+                    new Vector3f(-1f, 0f, 0f),
+                    RigVectorKind.DIRECTION,
+                    NONE,
+                    0f,
+                    Y,
+                    state,
+                    result);
+            assertTrue(result.rotation.isFinite(), "turned to " + result.rotation);
+            near(1f, 0f, 0f, result.rotation.transform(new Vector3f(X)));
+            // and the same of the second axis: y halfway to straight down, with x where it should be already
+            RigConstraintUnits.aimMath(
+                    new Trs(),
+                    1f,
+                    X,
+                    X,
+                    RigVectorKind.DIRECTION,
+                    NONE,
+                    0.5f,
+                    Y,
+                    new Vector3f(0f, -1f, 0f),
+                    RigVectorKind.DIRECTION,
+                    NONE,
+                    1f,
+                    result,
+                    state,
+                    context);
+            assertTrue(result.rotation.isFinite(), "turned to " + result.rotation);
+            near(0f, 1f, 0f, result.rotation.transform(new Vector3f(Y)));
             // a target given in the space of an element: a, ten along x, turned a quarter about y, has its minus z
             // along the rig's minus x
             put(context, A, turnedY(10f, 0f, 0f, QUARTER));

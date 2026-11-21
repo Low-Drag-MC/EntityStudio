@@ -264,8 +264,8 @@ public final class RigHierarchy {
     }
 
     /**
-     * Changes whenever a metadata entry is made or removed or changes type, and whenever the tags are written. Not
-     * when any other entry's value changes.
+     * Changes whenever a metadata entry is made or removed or changes type, and whenever a list is written (the
+     * tags are one). Not when any other entry's value changes.
      */
     public int metadataVersion() {
         return metadataVersion;
@@ -654,6 +654,40 @@ public final class RigHierarchy {
         control.settings.drivenControls.clear();
         control.settings.drivenControls.addAll(driven);
         notify(RigHierarchyListener.Change.CONTROL_SETTINGS_CHANGED, control);
+    }
+
+    /**
+     * The animation channels shown with a control: those that hang under it, in the order they were put there, and
+     * after them, unless only its own are asked for, those listed under it besides
+     * ({@link RigHierarchyController#addChannelHost}), each after what it hangs under.
+     *
+     * @return {@code dest}, emptied and filled
+     * @implNote Unreal's {@code URigHierarchy::GetAnimationChannels}.
+     */
+    public List<RigControlElement> getAnimationChannels(
+            RigControlElement control, boolean onlyDirectChildren, List<RigControlElement> dest) {
+        dest.clear();
+        for (int i = 0, n = control.childCount(); i < n; i++) {
+            if (control.child(i) instanceof RigControlElement child && child.isAnimationChannel()) {
+                dest.add(child);
+            }
+        }
+        if (onlyDirectChildren) {
+            return dest;
+        }
+        List<RigElement> all = traversed();
+        for (int i = 0, n = all.size(); i < n; i++) {
+            if (all.get(i) instanceof RigControlElement channel && channel.isAnimationChannel()) {
+                List<RigControlSettings.Space> hosts = channel.settings.availableSpaces;
+                for (int j = 0, m = hosts.size(); j < m; j++) {
+                    if (hosts.get(j).key().equals(control.key())) {
+                        dest.add(channel);
+                        break;
+                    }
+                }
+            }
+        }
+        return dest;
     }
 
     /**
@@ -1490,7 +1524,7 @@ public final class RigHierarchy {
      * Stores a named value on an element: a number, a name, a vector, a key, or a list of one of those. What a
      * construction leaves for the solve to find, and what tags are kept as.
      *
-     * @return whether an entry was made or changed type or the tags were written, which is what
+     * @return whether an entry was made or changed type or a list was written, which is what
      *     {@link #metadataVersion} counts
      */
     public boolean setMetadata(RigElement element, String name, Object value) {
@@ -1498,8 +1532,9 @@ public final class RigHierarchy {
             element.metadata = new LinkedHashMap<>();
         }
         Object before = element.metadata.put(name, value);
-        // which elements have a tag is something lists are kept of, so the tags count though they are a value
-        if (before == null || before.getClass() != value.getClass() || TAGS_METADATA.equals(name)) {
+        // a list always counts: what it is a list of is part of its type and its class does not say, and which
+        // elements have a tag (the tags are a list) is something lists are kept of
+        if (before == null || before.getClass() != value.getClass() || value instanceof List<?>) {
             metadataVersion++;
             return true;
         }

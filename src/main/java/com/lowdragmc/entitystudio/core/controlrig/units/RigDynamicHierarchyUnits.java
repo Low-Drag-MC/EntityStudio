@@ -551,8 +551,9 @@ public final class RigDynamicHierarchyUnits {
     }
 
     /**
-     * Lists a channel under more controls besides the one it hangs under, so that it is shown and found with each
-     * of them. Only while the rig is constructed.
+     * Lists a channel under more controls besides the one it hangs under, so that it is shown with each of them.
+     * It stays the one channel, read and written by the name of the control it hangs under. Only while the rig is
+     * constructed.
      *
      * @param channel the channel
      * @param hosts   the controls to list it under

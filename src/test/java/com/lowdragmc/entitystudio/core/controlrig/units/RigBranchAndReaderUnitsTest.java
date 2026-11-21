@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.core.rigvm.RigArray;
 import com.lowdragmc.entitystudio.core.rigvm.RigType;
 import java.util.List;
 import java.util.function.Consumer;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.joml.Vector3fc;
 import org.junit.jupiter.api.Test;
@@ -70,6 +71,23 @@ class RigBranchAndReaderUnitsTest {
         return new Vector3f(h.getGlobalTransform(h.findBone(bone), new Trs()).translation);
     }
 
+    private static Quaternionf rotation(RigContext context, String bone) {
+        RigHierarchy h = context.hierarchy();
+        return new Quaternionf(h.getGlobalTransform(h.findBone(bone), new Trs()).rotation);
+    }
+
+    /** Where an axis of a bone's own points now. */
+    private static Vector3f facing(RigContext context, String bone, Vector3f axis) {
+        return rotation(context, bone).transform(new Vector3f(axis));
+    }
+
+    /** That the axis which pointed from a bone at the bone under it as they stood still does. */
+    private static void pointsAt(RigContext context, String bone, Vector3f axis, String under) {
+        Vector3f way = at(context, under).sub(at(context, bone)).normalize();
+        Vector3f faces = facing(context, bone, axis);
+        assertTrue(faces.distance(way) < 1e-4f, bone + " faces " + faces + ", and " + under + " is " + way);
+    }
+
     private static RigArray keys(RigElementKey... keys) {
         RigArray array = new RigArray(RigElementKey.TYPE);
         for (RigElementKey key : keys) {
@@ -109,6 +127,45 @@ class RigBranchAndReaderUnitsTest {
             // pulled the same from both sides, the spine stays in the middle
             assertEquals(0f, at(context, "chest").x, 1e-3f);
             assertTrue(at(context, "chest").z > 0.05f, "the chest leans to the goals: " + at(context, "chest"));
+            // a bone with one bone under it is turned so that it points at it as it did before
+            pointsAt(context, "spine", new Vector3f(0f, 1f, 0f), "chest");
+            pointsAt(context, "arm_l", new Vector3f(1f, 0f, 0f), "hand_l");
+            pointsAt(context, "arm_r", new Vector3f(-1f, 0f, 0f), "hand_r");
+            assertTrue(facing(context, "spine", new Vector3f(0f, 1f, 0f)).z > 0.05f, "the spine turned");
+            // the hands have nothing under them to turn them, and the chest's two arms swung as much one way as the
+            // other, which together is no turn at all
+            assertEquals(new Quaternionf(), rotation(context, "hand_l"));
+            assertEquals(new Quaternionf(), rotation(context, "hand_r"));
+            assertEquals(1f, Math.abs(rotation(context, "chest").w), 1e-4f);
+        });
+        assertEquals(List.of(), rig.context().messages());
+    }
+
+    @Test
+    void aBoneIsTurnedAsWhatIsUnderItSwungAndWhatWasNotSolvedFollowsOrStays() {
+        Vector3f goal = new Vector3f(0.5f, 3f, 1.5f);
+        ControlRig rig = solving(context -> {
+            RigMultiFabrikUnits.multiFabrik(
+                    ROOT, keys(HAND_L), places(goal), 0.001f, true, 60, new RigMultiFabrikUnits.Tree(), context);
+            assertTrue(at(context, "hand_l").distance(goal) < 0.02f, "left hand at " + at(context, "hand_l"));
+            // the chest is turned to point at the arm that was solved
+            Vector3f out = facing(context, "chest", new Vector3f(1f, 0f, 0f));
+            pointsAt(context, "chest", new Vector3f(1f, 0f, 0f), "arm_l");
+            assertTrue(out.distance(1f, 0f, 0f) > 0.05f, "the chest turned: " + out);
+            // the other arm, which was not, hangs from the chest as it hung: the opposite way from the solved one
+            Vector3f chest = at(context, "chest");
+            assertTrue(at(context, "arm_r").distance(new Vector3f(chest).sub(out)) < 1e-4f);
+            assertTrue(at(context, "hand_r").distance(new Vector3f(chest).fma(-2f, out)) < 1e-4f);
+        });
+        assertEquals(List.of(), rig.context().messages());
+
+        // told to leave what hangs from the bones alone, the other arm is where it was
+        rig = solving(context -> {
+            RigMultiFabrikUnits.multiFabrik(
+                    ROOT, keys(HAND_L), places(goal), 0.001f, false, 60, new RigMultiFabrikUnits.Tree(), context);
+            assertTrue(at(context, "hand_l").distance(goal) < 0.02f, "left hand at " + at(context, "hand_l"));
+            assertTrue(at(context, "arm_r").distance(-1f, 2f, 0f) < 1e-4f, "arm at " + at(context, "arm_r"));
+            assertTrue(at(context, "hand_r").distance(-2f, 2f, 0f) < 1e-4f);
         });
         assertEquals(List.of(), rig.context().messages());
     }

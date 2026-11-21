@@ -149,21 +149,26 @@ public final class RigHierarchyController {
     }
 
     /**
-     * Lists an animation channel under one more control besides the one it hangs under, so that it is shown and
-     * found with either. Its value stays the one value.
+     * Lists an animation channel under one more control besides the one it hangs under, so that it is shown with
+     * either ({@link RigHierarchy#getAnimationChannels}). It stays the one channel with the one value, hanging
+     * where it hung: the control is added to the spaces the channel offers, which for a channel are its hosts.
      *
-     * @return false when {@code channel} is no animation channel, when {@code host} is one, and when the channel is
-     *     under that control already
+     * @return false when {@code channel} is no animation channel, when {@code host} is one, and when the channel
+     *     hangs under that control or is listed under it already
+     * @implNote Unreal's {@code URigHierarchyController::AddChannelHost}.
      */
     public boolean addChannelHost(RigControlElement channel, RigControlElement host) {
         checkEnabled();
         if (!channel.isAnimationChannel() || host.isAnimationChannel() || channel.indexOfParent(host) >= 0) {
             return false;
         }
-        // counted for nothing: a channel is a number and has no place for a second parent to move
-        link(channel, host, 0f);
-        changedParents(channel);
-        return true;
+        return addAvailableSpace(channel, host.key(), "");
+    }
+
+    /** Takes an animation channel off a control it was listed under. */
+    public boolean removeChannelHost(RigControlElement channel, RigControlElement host) {
+        checkEnabled();
+        return channel.isAnimationChannel() && removeAvailableSpace(channel, host.key());
     }
 
     public RigCurveElement addCurve(String name, float value) {

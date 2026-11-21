@@ -15,6 +15,8 @@ import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlValue;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlValueType;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlVisibility;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementKey;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementType;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementWeight;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigHierarchy;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigMultiParentElement;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigTransformElement;
@@ -537,8 +539,62 @@ class RigDynamicHierarchyUnitsTest {
                                 + " follow several)",
                         "Create Parent Relationship: the rig has no " + MISSING),
                 said(rig));
-        // how much each parent counts when the rig is made is how it starts out when it is solved
-        assertEquals(1, ((RigMultiParentElement) rig.hierarchy().findControl("ctl")).parentCount());
+    }
+
+    @Test
+    void whatParentsCountForWhileTheRigIsMadeIsHowItStartsOutAndLaterIsNot() {
+        RigElementKey space = RigElementKey.nul("space");
+        RigElementKey weighed = RigElementKey.control("weighed");
+        RigElementKey switched = RigElementKey.control("switched");
+        // a null five up, and two controls under the root, one up, that may follow the null as well
+        Consumer<RigContext> making = context -> {
+            RigHierarchy h = context.hierarchy();
+            RigDynamicHierarchyUnits.spawnNull(NONE, "space", move(0f, 5f, 0f), RigSpace.GLOBAL, context);
+            for (RigElementKey control : List.of(weighed, switched)) {
+                context.controller()
+                        .addControl(control.name(), h.findBone("root"), new RigControlSettings(), null, null, null);
+                RigDynamicHierarchyUnits.addParent(control, space, "", context);
+            }
+        };
+        Consumer<RigContext> setting = context -> {
+            RigDynamicHierarchyUnits.setParentWeights(
+                    weighed, weights(0.5f, 0.5f), new RigDynamicHierarchyUnits.Weights(), context);
+            RigDynamicHierarchyUnits.switchParent(SwitchParentMode.PARENT_ITEM, switched, space, false, context);
+        };
+
+        // set while the rig is made: it is what the elements go back to
+        ControlRig made = rig(arm(), making.andThen(setting), context -> {});
+        RigHierarchy h = made.hierarchy();
+        RigMultiParentElement control = h.findControl("weighed");
+        RigMultiParentElement other = h.findControl("switched");
+        for (int parent = 0; parent < 2; parent++) {
+            assertTrue(
+                    control.constraint(parent).weight(true).nearlyEquals(new RigElementWeight(0.5f)),
+                    "parent " + parent + " starts out at "
+                            + control.constraint(parent).weight(true));
+        }
+        assertTrue(other.constraint(0).weight(true).isAlmostZero());
+        assertTrue(other.constraint(1).weight(true).nearlyEquals(new RigElementWeight(1f)));
+        h.resetPoseToInitial(RigElementType.ALL);
+        near(0f, 3f, 0f, global(h, weighed));
+        assertSame(h.findTransform(space), h.activeParent(other));
+        near(0f, 5f, 0f, global(h, switched));
+
+        // set while it is solved: in force until the elements are put back
+        ControlRig solved = rig(arm(), making, setting);
+        h = solved.hierarchy();
+        control = h.findControl("weighed");
+        other = h.findControl("switched");
+        near(0f, 3f, 0f, global(h, weighed));
+        assertSame(h.findTransform(space), h.activeParent(other));
+        assertTrue(control.constraint(0).weight(true).nearlyEquals(new RigElementWeight(1f)));
+        assertTrue(control.constraint(1).weight(true).isAlmostZero());
+        assertTrue(other.constraint(0).weight(true).nearlyEquals(new RigElementWeight(1f)));
+        assertTrue(other.constraint(1).weight(true).isAlmostZero());
+        h.resetPoseToInitial(RigElementType.ALL);
+        near(0f, 1f, 0f, global(h, weighed));
+        assertSame(h.findTransform(ROOT), h.activeParent(other));
+        near(0f, 1f, 0f, global(h, switched));
     }
 
     @Test
@@ -614,12 +670,24 @@ class RigDynamicHierarchyUnitsTest {
             RigDynamicHierarchyUnits.addSpaces(ARM, keys(ROOT), labels, context);
 
             RigDynamicHierarchyUnits.setChannelHosts(open.key(), keys(second.key(), ARM, open.key()), context);
-            assertEquals(2, open.parentCount());
+            // it hangs where it hung, and the other control is one more of the places it is listed
+            assertEquals(1, open.parentCount());
             assertSame(first, h.activeParent(open));
-            // found by name under either
-            RigControlUnits.Channel state = new RigControlUnits.Channel();
-            assertSame(open, state.byName(h, "second", "open"));
-            assertSame(open, state.byName(h, "first", "open"));
+            assertEquals(List.of(new RigControlSettings.Space(second.key(), "")), open.settings().availableSpaces);
+            List<RigControlElement> shown = new ArrayList<>();
+            assertEquals(List.of(open), h.getAnimationChannels(first, true, shown));
+            assertEquals(List.of(open), h.getAnimationChannels(first, false, shown));
+            assertEquals(List.of(), h.getAnimationChannels(second, true, shown));
+            assertEquals(List.of(open), h.getAnimationChannels(second, false, shown));
+            // read and written by the name of the control it hangs under, and no other
+            assertSame(open, new RigControlUnits.Channel().byName(h, "first", "open"));
+            assertNull(new RigControlUnits.Channel().byName(h, "second", "open"));
+            // again, and under the control it hangs under already: nothing more
+            RigDynamicHierarchyUnits.setChannelHosts(open.key(), keys(second.key(), first.key()), context);
+            assertEquals(1, open.settings().availableSpaces.size());
+            assertTrue(controller.removeChannelHost(open, second));
+            assertEquals(List.of(), h.getAnimationChannels(second, false, shown));
+            assertFalse(controller.removeChannelHost(open, second));
             RigDynamicHierarchyUnits.setChannelHosts(second.key(), keys(first.key()), context);
         });
         assertEquals(
