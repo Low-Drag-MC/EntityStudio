@@ -60,7 +60,6 @@ public class EsDamageSource extends DamageSource {
     private final RadialDamage radial;
 
     private final boolean computed;
-    private final boolean shoveSaid;
     private final boolean hitsAllies;
     /** What got through the last time this was dealt — {@link EsDamage#deal} reads it back. */
     private float dealt;
@@ -74,17 +73,18 @@ public class EsDamageSource extends DamageSource {
         this.spec = builder.spec;
         this.radial = builder.radial;
         this.computed = builder.computed;
-        this.shoveSaid = builder.shoveSaid;
         this.hitsAllies = builder.hitsAllies;
     }
 
     /**
-     * Reads as {@code minecraft:no_knockback} once an effect has said what this hit's shove is ({@link #shoveSaid()}) —
-     * Minecraft's own way of leaving a hurt unshoved ({@code LivingEntity.hurt}).
+     * An effect's damage reads as {@code minecraft:no_knockback} — Minecraft's own way of leaving a hurt unshoved
+     * ({@code LivingEntity.hurt}). An effect's damage never shoves (user ruling): a hit that should push applies
+     * a knockback beside it ({@code EffectComponents.Knockback}), so damage and shove are two effects, and Minecraft's
+     * 0.4 on top of that would push twice.
      */
     @Override
     public boolean is(TagKey<DamageType> tag) {
-        return shoveSaid && DamageTypeTags.NO_KNOCKBACK.equals(tag) || super.is(tag);
+        return origin == Origin.EFFECT && DamageTypeTags.NO_KNOCKBACK.equals(tag) || super.is(tag);
     }
 
     public static Builder builder(Holder<DamageType> type) {
@@ -132,15 +132,6 @@ public class EsDamageSource extends DamageSource {
      */
     public boolean computed() {
         return computed;
-    }
-
-    /**
-     * Whether an effect already said what this hit's shove is ({@code AttributeSets.KNOCKBACK}) and pushed the body
-     * itself — so Minecraft's own {@code 0.4} does not also happen, and zero is zero. On the source, as
-     * {@link #computed()} is, because a body with no ability system has nowhere else to keep it.
-     */
-    public boolean shoveSaid() {
-        return shoveSaid;
     }
 
     /**
@@ -205,7 +196,6 @@ public class EsDamageSource extends DamageSource {
         private RadialDamage radial;
 
         private boolean computed;
-        private boolean shoveSaid;
         private boolean hitsAllies;
 
         private Builder(Holder<DamageType> type) {
@@ -266,12 +256,6 @@ public class EsDamageSource extends DamageSource {
 
         public Builder computed(boolean computed) {
             this.computed = computed;
-            return this;
-        }
-
-        /** See {@link EsDamageSource#shoveSaid()}. */
-        public Builder shoveSaid(boolean shoveSaid) {
-            this.shoveSaid = shoveSaid;
             return this;
         }
 

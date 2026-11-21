@@ -1908,40 +1908,27 @@ public final class ActiveEffects {
             writeBase(spec, id, EffectApplication.applyToBase(attributes.base(id), modifier.op(), magnitude), true);
             done.wrote(id, magnitude);
         }
-        boolean saidShove = mentionsKnockback(spec.def()) | runExecutions(spec, stacks, done);
+        runExecutions(spec, stacks, done);
         // After both, and once: the modifiers and the executions may each have written a meta attribute, and their
         // sum is the change to health — handed to the target (EffectComponent.EffectTarget#damage), as Minecraft owns
         // a LivingEntity's health.
-        // The knockback before the damage: the damage goes through hurt(), which applies Minecraft's own
-        // knockback, so the body has to already know the author's opinion or it can only add a second shove
-        if (saidShove) {
-            target.knockback(AttributeSets.takeKnockback(attributes), spec);
-        }
-        float lift = AttributeSets.takeKnockup(attributes);
-        if (lift > 0f) {
-            target.knockup(lift, spec);
-        }
         MetaSink sink = metaSink;
-        try {
-            AttributeSets.consumeMeta(
-                    attributes,
-                    amount -> {
-                        if (sink == null) {
-                            target.damage(amount, spec);
-                        } else {
-                            sink.damage(amount, spec);
-                        }
-                    },
-                    amount -> {
-                        if (sink == null) {
-                            target.heal(amount, spec);
-                        } else {
-                            sink.heal(amount, spec);
-                        }
-                    });
-        } finally {
-            target.finishMetaPass();
-        }
+        AttributeSets.consumeMeta(
+                attributes,
+                amount -> {
+                    if (sink == null) {
+                        target.damage(amount, spec);
+                    } else {
+                        sink.damage(amount, spec);
+                    }
+                },
+                amount -> {
+                    if (sink == null) {
+                        target.heal(amount, spec);
+                    } else {
+                        sink.heal(amount, spec);
+                    }
+                });
         return done;
     }
 
@@ -1987,29 +1974,13 @@ public final class ActiveEffects {
     private ModCallback modCallback;
 
     /**
-     * Whether this effect says anything at all about knockback — asked of the definition, not the number it left
-     * behind: zero is a legitimate answer ("this stab plants them"), and also what an effect that never mentioned
-     * knockback leaves.
-     */
-    private static boolean mentionsKnockback(EffectDef def) {
-        for (EffectModifier modifier : def.modifiers()) {
-            if (AttributeSets.KNOCKBACK.equals(modifier.attribute().id())) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /**
      * The executions, after the modifiers — Unreal's order in {@code ExecuteActiveEffectsFrom}: an execution reads the
      * attributes the modifiers have already moved, which is what makes "set armour to 0, then compute damage" one
      * effect.
      */
-    private boolean runExecutions(EffectSpec spec, int stacks, Executed done) {
+    private void runExecutions(EffectSpec spec, int stacks, Executed done) {
         AttributeContainer attributes = target.attributes();
         GameplayTagContainer sourceTags = sourceTags(spec);
-        // whether any formula had an opinion about the shove — see mentionsKnockback
-        boolean saidShove = false;
         for (ExecutionDef def : spec.def().executions()) {
             if (def.isEmpty()) {
                 continue;
@@ -2034,7 +2005,6 @@ public final class ActiveEffects {
                     if (id.isEmpty() || !attributes.has(id)) {
                         continue;
                     }
-                    saidShove |= AttributeSets.KNOCKBACK.equals(id);
                     float magnitude = scale ? stacked(emitted.magnitude(), emitted.op(), stacks) : emitted.magnitude();
                     writeBase(
                             spec,
@@ -2053,7 +2023,6 @@ public final class ActiveEffects {
                 }
             }
         }
-        return saidShove;
     }
 
     /**

@@ -135,6 +135,9 @@ class EffectDocumentTest {
                 EffectComponents.AdditionalEffects.class.getRecordComponents().length,
                 "AdditionalEffects → EffectComponentRow");
         assertEquals(3, EffectComponents.UIData.class.getRecordComponents().length, "UIData → EffectComponentRow");
+        assertEquals(
+                1, EffectComponents.Knockback.class.getRecordComponents().length, "Knockback → EffectComponentRow");
+        assertEquals(1, EffectComponents.Knockup.class.getRecordComponents().length, "Knockup → EffectComponentRow");
     }
 
     /** A level curve's keys are saved in level order, a repeated level once, so an author may add them in any order. */
@@ -552,6 +555,9 @@ class EffectDocumentTest {
                         EffectMagnitude.scalable(1f, linear(1f, 2f, 1f, 2f)),
                         3,
                         EffectComponents.GrantAbilities.RemovalPolicy.REMOVE_ABILITY_ON_END))))
+                .component(new EffectComponents.Knockback(
+                        EffectMagnitude.setByCaller(AMOUNT).withWhenUnset(0.7f)))
+                .component(new EffectComponents.Knockup(EffectMagnitude.scalable(2f, linear(1f, 3f, 1f, 2f))))
                 .component(new EffectComponents.UIData("estest.name", "estest.description", "estest:icon"))
                 .component(new EffectComponents.ApplyVanillaMobEffect("minecraft:slowness", 2))
                 .stacking(Stacking.Type.AGGREGATE_BY_SOURCE, 3)

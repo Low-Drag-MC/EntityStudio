@@ -59,8 +59,8 @@ public class HitEffectGameTest {
     private static final String PLAGUE = "estest:hit_plague";
     /** Damage plus a shove of its own. */
     private static final String SHOVE = "estest:hit_shove";
-    /** Damage and explicitly no shove: a stab that plants them. */
-    private static final String PLANTED = "estest:hit_planted";
+    /** A shove and no damage — the second effect of a blow whose damage is the first, as a window lists them. */
+    private static final String SHOVE_ONLY = "estest:hit_shove_only";
     /** One whose shove comes off the attack's Set By Caller, like its damage. */
     private static final String CALLED_SHOVE = "estest:hit_called_shove";
     /** Four more damage, but only from a blow tagged {@link #HEAVY}. */
@@ -84,11 +84,10 @@ public class HitEffectGameTest {
         return EffectDef.builder(STRIKE).execution(DamageExecution.ID).build();
     }
 
-    /** A plain modifier on the meta attribute: an effect does not need a formula to say this. */
     private static EffectDef withShove(String id, float shove) {
         return EffectDef.builder(id)
                 .execution(DamageExecution.ID)
-                .modifier(EffectModifier.of(AttributeSets.KNOCKBACK, ModOp.ADD_BASE, shove))
+                .component(new EffectComponents.Knockback(EffectMagnitude.constant(shove)))
                 .build();
     }
 
@@ -96,8 +95,13 @@ public class HitEffectGameTest {
     private static EffectDef calledShove() {
         return EffectDef.builder(CALLED_SHOVE)
                 .execution(DamageExecution.ID)
-                .modifier(EffectModifier.of(
-                        AttributeSets.KNOCKBACK, ModOp.ADD_BASE, EffectMagnitude.setByCaller(SHOVE_BY)))
+                .component(new EffectComponents.Knockback(EffectMagnitude.setByCaller(SHOVE_BY)))
+                .build();
+    }
+
+    private static EffectDef shoveOnly() {
+        return EffectDef.builder(SHOVE_ONLY)
+                .component(new EffectComponents.Knockback(EffectMagnitude.setByCaller(SHOVE_BY)))
                 .build();
     }
 
@@ -139,7 +143,7 @@ public class HitEffectGameTest {
             case IGNITE -> ignite();
             case PLAGUE -> plague();
             case SHOVE -> withShove(SHOVE, 1.2f);
-            case PLANTED -> withShove(PLANTED, 0f);
+            case SHOVE_ONLY -> shoveOnly();
             case CALLED_SHOVE -> calledShove();
             case HEAVY_ONLY -> heavyOnly();
             case SECOND_READER ->
@@ -737,7 +741,7 @@ public class HitEffectGameTest {
         helper.succeed();
     }
 
-    // ---- knockback: the author says what the shove is, and vanilla's does not also happen -------
+    // ---- knockback: an effect's damage never shoves; a knockback is what moves them -------
 
     /** How far a hit threw it, horizontally. */
     private static float shove(Fixture f) {
@@ -750,30 +754,31 @@ public class HitEffectGameTest {
     }
 
     /**
-     * The baseline: an effect that says nothing about knockback leaves Minecraft's alone, and
-     * Minecraft's melee is {@code 0.4}.
+     * An effect's damage does not shove — Minecraft's {@code hurt()} would add its {@code 0.4} to every one of them,
+     * and a beam striking five times a second pushed what it struck out of its own far end.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void aHitThatSaysNothingKeepsMinecraftsShove(GameTestHelper helper) {
+    public static void anEffectsDamageAloneDoesNotShove(GameTestHelper helper) {
         Fixture attacker = attacker(helper);
         Fixture victim = victim(helper);
         still(victim);
+        float before = ((LivingEntity) victim.pig).getHealth();
 
         land(hit(attacker, victim.pig, doing(STRIKE, 3f)));
 
-        assertEq(helper, "vanilla's own four tenths", 0.4f, shove(victim), 1e-3f);
+        assertEq(helper, "⭐ it did not move", 0f, shove(victim), 1e-3f);
+        assertEq(helper, "and still took the hit", 3f, before - ((LivingEntity) victim.pig).getHealth(), EPS);
         helper.succeed();
     }
 
     /**
-     * Saying what the shove is replaces Minecraft's, it does not add to it. {@code hurt()} applies {@code 0.4} of its
-     * own on the way through, so an implementation that merely added ours would read {@code 1.6} here. It reads
-     * {@code 1.2}, what the author asked for and nothing else.
+     * A knockback is exactly what the author asked for: {@code hurt()} does not add its {@code 0.4} to the damage in
+     * the same effect, so an implementation that let it would read {@code 1.6} here.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void whatTheEffectSaysTheShoveIsReplacesMinecrafts(GameTestHelper helper) {
+    public static void theKnockbackIsExactlyWhatTheEffectSays(GameTestHelper helper) {
         Fixture attacker = attacker(helper);
         Fixture victim = victim(helper);
         still(victim);
@@ -785,42 +790,40 @@ public class HitEffectGameTest {
     }
 
     /**
-     * And zero means zero. Without the replace rule there is no number at all that means "do not move them", which is
-     * the reason this is not simply an extra shove.
+     * ⭐ The shape a window has: its damage one effect, its shove another. It shoved twice while the rule that kept
+     * Minecraft's shove away spanned only the effect that said one.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void anEffectCanSayThatAHitDoesNotShoveAtAll(GameTestHelper helper) {
+    public static void aWindowsDamageAndKnockbackShoveOnce(GameTestHelper helper) {
         Fixture attacker = attacker(helper);
         Fixture victim = victim(helper);
         still(victim);
         float before = ((LivingEntity) victim.pig).getHealth();
 
-        land(hit(attacker, victim.pig, doing(PLANTED, 3f)));
+        land(hit(attacker, victim.pig, doing(STRIKE, 3f).effect(SHOVE_ONLY).setByCaller(SHOVE_BY, 0.9f)));
 
-        assertEq(helper, "it did not move", 0f, shove(victim), 1e-3f);
-        assertEq(helper, "and still took the hit", 3f, before - ((LivingEntity) victim.pig).getHealth(), EPS);
+        assertEq(helper, "⭐ the knockback's, once", 0.9f, shove(victim), 1e-3f);
+        assertEq(helper, "and the damage's", 3f, before - ((LivingEntity) victim.pig).getHealth(), EPS);
         helper.succeed();
     }
 
     /**
-     * And on a body with no ability system. The replace rule was kept by an ability system's knockback handler, which a
-     * zombie has not got, so on a plain body an authored shove landed on top of Minecraft's 0.4 and zero was not zero:
-     * a beam striking five times a second pushed what it struck out of its own far end. The hit's source says it now
-     * ({@code EsDamageSource.shoveSaid}).
+     * And on a body with no ability system, which has no knockback handler to keep a rule in: its damage is dealt with
+     * a source Minecraft reads as {@code no_knockback}.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void aPlainBodyIsShovedByWhatTheEffectSaysAndOnlyThat(GameTestHelper helper) {
+    public static void aPlainBodyIsShovedOnlyByAKnockback(GameTestHelper helper) {
         Fixture attacker = attacker(helper);
         var plain = withPlayerHealth(pig(helper, new BlockPos(5, 2, 5)));
         plain.setDeltaMovement(0, 0, 0);
         float before = plain.getHealth();
 
-        land(hit(attacker, plain, doing(PLANTED, 3f)));
+        land(hit(attacker, plain, doing(STRIKE, 3f)));
         assertEq(
                 helper,
-                "zero is zero: it did not move",
+                "damage alone: it did not move",
                 0f,
                 (float) plain.getDeltaMovement().horizontalDistance(),
                 1e-3f);
@@ -836,11 +839,11 @@ public class HitEffectGameTest {
                 1e-3f);
 
         plain.setDeltaMovement(0, 0, 0);
-        land(hit(attacker, plain, doing(STRIKE, 3f)));
+        land(hit(attacker, plain, doing(STRIKE, 3f).effect(SHOVE_ONLY).setByCaller(SHOVE_BY, 0.7f)));
         assertEq(
                 helper,
-                "and an effect that says nothing leaves Minecraft's own",
-                0.4f,
+                "and a window's damage and knockback shove once",
+                0.7f,
                 (float) plain.getDeltaMovement().horizontalDistance(),
                 1e-3f);
         helper.succeed();
@@ -864,22 +867,46 @@ public class HitEffectGameTest {
     }
 
     /**
-     * And the marker is put down again. A body shoved by one of our hits must still be shoved by the next ordinary one;
-     * leaving "the author has an opinion" set would silently make it immovable for ever.
+     * A body Minecraft keeps from harm — its Invulnerable flag — is not shoved by a knockback either: Minecraft's own
+     * shove comes inside the hurt it refuses, and the shove used to be that one.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void theNextOrdinaryShoveStillWorks(GameTestHelper helper) {
+    public static void aBodyMinecraftKeepsFromHarmIsNotShoved(GameTestHelper helper) {
+        Fixture attacker = attacker(helper);
+        var plain = withPlayerHealth(pig(helper, new BlockPos(5, 2, 5)));
+        plain.setInvulnerable(true);
+        plain.setDeltaMovement(0, 0, 0);
+
+        land(hit(attacker, plain, doing(SHOVE, 3f)));
+
+        assertEq(
+                helper,
+                "⭐ it did not move",
+                0f,
+                (float) plain.getDeltaMovement().horizontalDistance(),
+                1e-3f);
+        helper.succeed();
+    }
+
+    /**
+     * The rule is an effect's damage's, not every hurt's: Minecraft's own blow still shoves, also straight after one
+     * of ours did not.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void minecraftsOwnBlowStillShoves(GameTestHelper helper) {
         Fixture attacker = attacker(helper);
         Fixture victim = victim(helper);
         still(victim);
-        land(hit(attacker, victim.pig, doing(PLANTED, 1f)));
-        assertEq(helper, "that one did not move it", 0f, shove(victim), 1e-3f);
+        land(hit(attacker, victim.pig, doing(STRIKE, 1f)));
+        assertEq(helper, "ours did not move it", 0f, shove(victim), 1e-3f);
 
         still(victim);
-        ((LivingEntity) victim.pig).knockback(0.5, 1, 0);
+        victim.pig.invulnerableTime = 0;
+        victim.pig.hurt(victim.pig.level().damageSources().mobAttack((LivingEntity) attacker.pig), 1f);
 
-        assertEq(helper, "and the next one does", 0.5f, shove(victim), 1e-3f);
+        assertEq(helper, "⭐ Minecraft's own four tenths", 0.4f, shove(victim), 1e-3f);
         helper.succeed();
     }
 

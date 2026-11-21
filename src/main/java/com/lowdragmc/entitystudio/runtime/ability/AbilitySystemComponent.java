@@ -7381,14 +7381,6 @@ public class AbilitySystemComponent extends ESComponent
     private boolean computedHeal;
 
     /**
-     * An effect has said what this hit's shove is, so Minecraft's own must stand aside.
-     *
-     * <p>Set for the whole of one execution's meta pass and put down by {@link #finishMetaPass()}: vanilla's
-     * knockback is applied inside {@code hurt()}, so the flag has to span the damage.
-     */
-    private boolean authoredKnockback;
-
-    /**
      * @return whether {@code source} carries a number some effect pipeline has already worked out — this
      *         component's or any other's: the marker is on the source ({@link EsDamage#isComputed}). The incoming
      *         pipeline must then let it through untouched.
@@ -7403,29 +7395,17 @@ public class AbilitySystemComponent extends ESComponent
         return computedHeal;
     }
 
-    /**
-     * @return whether an effect has said what this hit's knockback is, in which case Minecraft's own
-     *         must not also happen — see {@code AttributeSets#KNOCKBACK}
-     */
-    public boolean hasAuthoredKnockback() {
-        return authoredKnockback;
-    }
-
     @Override
     public void knockback(float amount, EffectSpec spec) {
         if (!(hostEntity() instanceof LivingEntity living) || living.level() == null) {
             return;
         }
-        // ours goes through first and the refusal is raised after: the knockback event cannot tell whose call it is
-        // answering, so raising it first would refuse the very shove the author asked for
         if (amount > 0f && !refusesDisplacement()) {
             Entity from = spec == null ? null : spec.context().instigator(living.level());
             double dx = from == null ? 0d : from.getX() - living.getX();
             double dz = from == null ? 0d : from.getZ() - living.getZ();
             living.knockback(amount, dx, dz);
         }
-        // up for the rest of the pass: the damage that follows goes through hurt(), whose shove is refused
-        authoredKnockback = true;
     }
 
     @Override
@@ -7437,17 +7417,14 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Whether an effect's shove or throw is refused: {@code state.invulnerable} takes no hit, and Minecraft's own
-     * knockback is inside the {@code hurt()} that refuses it ({@link VanillaDamageBridge#onIncomingDamageInvulnerable})
-     * — an effect's, moving the body before any {@code hurt()}, has to be refused here.
+     * Whether an effect's shove or throw is refused: {@code state.invulnerable} takes no hit, nor does a body Minecraft
+     * keeps from harm ({@link Knockups#keptFromHarm}), and Minecraft's own knockback is inside the {@code hurt()} that
+     * refuses them ({@link VanillaDamageBridge#onIncomingDamageInvulnerable}) — an effect's, moving the body with no
+     * {@code hurt()}, has to be refused here.
      */
     private boolean refusesDisplacement() {
-        return hasTag(EsGameplayTags.STATE_INVULNERABLE);
-    }
-
-    @Override
-    public void finishMetaPass() {
-        authoredKnockback = false;
+        Entity body = hostEntity();
+        return hasTag(EsGameplayTags.STATE_INVULNERABLE) || body != null && Knockups.keptFromHarm(body);
     }
 
     /**

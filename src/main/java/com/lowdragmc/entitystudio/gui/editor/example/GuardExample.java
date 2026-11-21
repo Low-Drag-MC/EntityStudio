@@ -24,6 +24,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.EffectResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.notify.AttackNotify;
@@ -168,7 +169,11 @@ public final class GuardExample {
         AttackNotify thrust = new AttackNotify(COUNTER);
         // the prefab's attack volumes (the blade on Tool_R), and the same formula every blow uses
         thrust.setSourceChannel(CollisionChannels.ATTACK_ID);
-        thrust.actions().effect(damageRef).setByCaller(CharacterExample.DAMAGE_TAG, COUNTER_DAMAGE);
+        // and the push, its own effect: an effect's damage does not shove (the built-in's default is Minecraft's melee)
+        thrust.actions()
+                .effect(damageRef)
+                .setByCaller(CharacterExample.DAMAGE_TAG, COUNTER_DAMAGE)
+                .effect(StandardEffects.KNOCKBACK);
         Montage montage = new Montage(
                 name + COUNTER,
                 Montage.DEFAULT_GROUP,

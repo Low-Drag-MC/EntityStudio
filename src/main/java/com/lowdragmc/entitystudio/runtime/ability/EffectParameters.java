@@ -189,6 +189,10 @@ public final class EffectParameters {
                 switch (component) {
                     case EffectComponents.ChanceToApply chance ->
                         magnitude(chance.chance(), place(via, "es.parameter.where.chance"));
+                    case EffectComponents.Knockback knockback ->
+                        magnitude(knockback.strength(), place(via, "es.parameter.where.knockback"));
+                    case EffectComponents.Knockup knockup ->
+                        magnitude(knockup.height(), place(via, "es.parameter.where.knockup"));
                     case EffectComponents.GrantAbilities grants -> {
                         for (var grant : grants.abilities()) {
                             magnitude(

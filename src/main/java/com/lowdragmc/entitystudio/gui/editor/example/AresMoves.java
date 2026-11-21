@@ -628,8 +628,8 @@ public final class AresMoves {
      * How often a beam strikes what stays in it — five times a second, every fourth tick: fifteen a second at
      * {@link #BEAM_DAMAGE}. Nothing else limits it: an effect's damage is past the hurt cooldown
      * ({@code AbilitySystemComponent.damage} and {@code PlainBodyTarget} zero it), so this is the only rate there is —
-     * and every strike is a hurt, with its flash and its sound. Not its push: the beam's damage effect zeroes the
-     * knockback ({@code AresWitherQueenExample.beamDamage}), or what it strikes would be driven out of the beam.
+     * and every strike is a hurt, with its flash and its sound. Not its push: an effect's damage never shoves, or what
+     * it strikes would be driven out of the beam.
      */
     public static final float BEAM_REHIT_SECONDS = 0.2f;
 

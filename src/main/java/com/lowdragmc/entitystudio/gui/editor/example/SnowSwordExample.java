@@ -105,6 +105,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.*;
 import com.lowdragmc.entitystudio.gui.editor.tags.TagTableDocument;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
@@ -1335,7 +1336,11 @@ public final class SnowSwordExample {
     private static NotifyEvent blowWindow(float start, float length, String damageRef, float damage) {
         AttackNotify attack = new AttackNotify(BLOW);
         attack.setSourceUnder(WEAPON_COLLIDER);
-        attack.actions().effect(damageRef).setByCaller(CharacterExample.DAMAGE_TAG, damage);
+        // and the push, its own effect: an effect's damage does not shove (the built-in's default is Minecraft's melee)
+        attack.actions()
+                .effect(damageRef)
+                .setByCaller(CharacterExample.DAMAGE_TAG, damage)
+                .effect(StandardEffects.KNOCKBACK);
         return NotifyEvent.state(0, start, Math.max(0.05f, length), ATTACK_TRACK, attack);
     }
 

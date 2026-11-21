@@ -124,6 +124,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.TagTableResource;
 import com.lowdragmc.entitystudio.gui.editor.tags.TagTableDocument;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemLibrary;
+import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
 import com.lowdragmc.entitystudio.runtime.ability.TargetingLocation;
 import com.lowdragmc.entitystudio.runtime.ability.target.TargetActorClasses;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitTargetDataTask;
@@ -389,8 +390,6 @@ public final class AresWitherQueenExample {
     public static final String CAST_TRACK = "Cast";
     /** The asset suffix of what a blow does — see {@link #blowWindow}. */
     public static final String BLOW_DAMAGE = "BlowDamage";
-    /** The asset suffix of what a beam does — see {@link #beamDamage()}. */
-    public static final String BEAM_DAMAGE_EFFECT = "BeamDamage";
     /** The asset suffix of what a move's heal gives back — see {@link #heal()}. */
     public static final String HEAL_EFFECT = "Heal";
     /** A move handing back to locomotion: slow, because every one of them ends on the ground in the idle pose. */
@@ -674,14 +673,11 @@ public final class AresWitherQueenExample {
                 prefix + MACHINE,
                 AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint));
 
-        // what a blow does to what it hits: the sword's damage effect, the number on each window
+        // what a blow or a beam does to what it hits: the sword's damage effect, the number on each window
         Map<String, String> effects = new LinkedHashMap<>();
         String damageRef =
                 write(EffectResource.INSTANCE, folder, prefix + BLOW_DAMAGE, SwordCharacterExample.swingDamage());
         effects.put(BLOW_DAMAGE, damageRef);
-        // a beam's: the same damage, and no shove — see beamDamage()
-        String beamDamageRef = write(EffectResource.INSTANCE, folder, prefix + BEAM_DAMAGE_EFFECT, beamDamage());
-        effects.put(BEAM_DAMAGE_EFFECT, beamDamageRef);
         // and what a move's heal gives her back: the healing, by how much its row says
         String healRef = write(EffectResource.INSTANCE, folder, prefix + HEAL_EFFECT, heal());
         effects.put(HEAL_EFFECT, healRef);
@@ -715,7 +711,7 @@ public final class AresWitherQueenExample {
         List<AbilitySetDef.Entry> rows = new ArrayList<>();
         ResourceLocation vortexRef = null;
         for (AresMoves.Move move : AresMoves.MOVES) {
-            String montage = writeMoveMontage(prefix, folder, move, clips, damageRef, beamDamageRef, size);
+            String montage = writeMoveMontage(prefix, folder, move, clips, damageRef, size);
             montages.put(move.name(), montage);
             if (move.cooldown() > 0f) {
                 String cooldown = write(
@@ -1345,13 +1341,7 @@ public final class AresWitherQueenExample {
      * from. A beam and an effect are placed and sized for her at {@code size} ({@link Build#size}).
      */
     private static String writeMoveMontage(
-            String prefix,
-            String folder,
-            AresMoves.Move move,
-            SourceClips clips,
-            String damageRef,
-            String beamDamageRef,
-            float size) {
+            String prefix, String folder, AresMoves.Move move, SourceClips clips, String damageRef, float size) {
         String ref = rooted(folder, prefix + move.name() + "Clip", clips.require(move.clip(), move.name()));
         float duration = SourceClips.durationOf(ref);
         List<NotifyEvent> notifies = new ArrayList<>();
@@ -1377,7 +1367,7 @@ public final class AresWitherQueenExample {
                     blowWindow(blow.from(), Math.min(blow.to(), duration) - blow.from(), damageRef, move.damage()));
         }
         if (move.beam() != null) {
-            notifies.add(beamWindow(move.beam(), duration, beamDamageRef, size));
+            notifies.add(beamWindow(move.beam(), duration, damageRef, size));
         }
         // the tracks a move has more of than every move, each only where there is something on it
         List<NotifyTrack> tracks = new ArrayList<>(List.of(MOVE_TRACKS));
@@ -1481,9 +1471,10 @@ public final class AresWitherQueenExample {
 
     /**
      * A beam's Attack Window: over a box of its own in her space ({@link AttackNotify.SourceMode#SHAPE}, on no bone)
-     * rather than the blade, striking what stays in it again every {@link AresMoves.Beam#reHitSeconds} — the beam's
-     * damage effect ({@link #beamDamage()}: a blow's, without the shove), with the beam's number on it. Its box grows
-     * with her ({@code size}), as the effect drawing it does.
+     * rather than the blade, striking what stays in it again every {@link AresMoves.Beam#reHitSeconds} — a blow's
+     * damage effect, with the beam's number on it, and no shove: an effect's damage never shoves, or what it strikes
+     * five times a second would be driven out of the beam. Its box grows with her ({@code size}), as the effect drawing
+     * it does.
      */
     private static NotifyEvent beamWindow(AresMoves.Beam beam, float duration, String damageRef, float size) {
         AttackNotify attack = new AttackNotify(AresMoves.BEAM);
@@ -1578,7 +1569,11 @@ public final class AresWitherQueenExample {
         AttackNotify attack = new AttackNotify(AresMoves.BLOW);
         // her blade and nothing else: an Attack Volume anywhere else on her would swing too
         attack.setSourceUnder(AresMoves.WEAPON_COLLIDER);
-        attack.actions().effect(damageRef).setByCaller(CharacterExample.DAMAGE_TAG, damage);
+        // and the push, its own effect: an effect's damage does not shove (the built-in's default is Minecraft's melee)
+        attack.actions()
+                .effect(damageRef)
+                .setByCaller(CharacterExample.DAMAGE_TAG, damage)
+                .effect(StandardEffects.KNOCKBACK);
         return NotifyEvent.state(0, start, Math.max(0.05f, length), ATTACK_TRACK, attack);
     }
 
@@ -2681,22 +2676,6 @@ public final class AresWitherQueenExample {
     }
 
     // ---- the guard ----
-
-    /**
-     * What a beam does: a blow's damage, by the number on its window — and no shove ({@link AttributeSets#KNOCKBACK}
-     * said, as zero). Minecraft pushes every hurt away, and a beam that strikes five times a second pushed what it
-     * struck out of its own far end before half its strikes had landed.
-     */
-    static EffectDocument beamDamage() {
-        EffectDocument document = SwordCharacterExample.swingDamage();
-        EffectDocument.Row still = new EffectDocument.Row();
-        still.attribute = AttributeRef.of(AttributeSets.KNOCKBACK);
-        still.op = ModOp.ADD_BASE;
-        still.magnitude.type = MagnitudeType.SCALABLE_FLOAT;
-        still.magnitude.value = 0f;
-        document.rows().add(still);
-        return document;
-    }
 
     /**
      * Her own health back: the healing scratchpad, by as much as the caller says under

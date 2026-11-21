@@ -70,6 +70,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.TagTableResource;
 import com.lowdragmc.entitystudio.gui.editor.tags.TagTableDocument;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
@@ -713,9 +714,11 @@ public final class SwordCharacterExample {
         // the launch is the hit's, for the graph answering it; the damage the swing's effect's. Written even when it
         // is zero, so that a window which forgot to say is indistinguishable from one that said "no launch" — the
         // graph's fallback is 0 either way, and an author reading the notify sees the knob rather than its absence
+        // and the push, its own effect: an effect's damage does not shove (the built-in's default is Minecraft's melee)
         attack.actions()
                 .effect(damageRef)
                 .setByCaller(CharacterExample.DAMAGE_TAG, damage)
+                .effect(StandardEffects.KNOCKBACK)
                 .hitParameter(CharacterExample.LAUNCH_TAG, launch);
         return NotifyEvent.state(0, sectionStart + start, length, 0, attack);
     }

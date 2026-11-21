@@ -46,6 +46,8 @@ public class EffectComponentRow {
             EffectComponents.ChanceToApply.KIND,
             EffectComponents.AdditionalEffects.KIND,
             EffectComponents.GrantAbilities.KIND,
+            EffectComponents.Knockback.KIND,
+            EffectComponents.Knockup.KIND,
             EffectComponents.UIData.KIND,
             EffectComponents.ApplyVanillaMobEffect.KIND);
 
@@ -73,6 +75,10 @@ public class EffectComponentRow {
     public String removalQuery = "";
     /** The chance it applies at all — Unreal's {@code ChanceToApplyToTarget}, a scalable float: a number and its curve. */
     public MagnitudeRow chance = MagnitudeRow.of(EffectMagnitude.constant(1f));
+    /** How hard the knockback kind shoves, in Minecraft's units — any magnitude, a parameter most often. */
+    public MagnitudeRow knockback = MagnitudeRow.of(EffectMagnitude.constant(0.4f));
+    /** How high the knock-up kind throws, in blocks. */
+    public MagnitudeRow knockup = MagnitudeRow.of(EffectMagnitude.constant(1.5f));
     /** Whether what an Additional Effects component brings on application is made from that application. */
     public boolean copyDataFromOriginalSpec;
     /** The effects it brings on application, each picked from the library, with its condition and removal policy. */
@@ -148,6 +154,8 @@ public class EffectComponentRow {
             case EffectComponents.RemoveOtherEffects c ->
                 c.queries().forEach(query -> row.queries.add(EffectQueryRow.of(query)));
             case EffectComponents.ChanceToApply c -> row.chance = MagnitudeRow.of(c.chance());
+            case EffectComponents.Knockback c -> row.knockback = MagnitudeRow.of(c.strength());
+            case EffectComponents.Knockup c -> row.knockup = MagnitudeRow.of(c.height());
             case EffectComponents.AdditionalEffects c -> {
                 row.copyDataFromOriginalSpec = c.onApplicationCopyDataFromOriginalSpec();
                 for (ConditionalEffect conditional : c.onApplication()) {
@@ -216,6 +224,8 @@ public class EffectComponentRow {
             case EffectComponents.Immunity.KIND -> new EffectComponents.Immunity(builtQueries());
             case EffectComponents.RemoveOtherEffects.KIND -> new EffectComponents.RemoveOtherEffects(builtQueries());
             case EffectComponents.ChanceToApply.KIND -> new EffectComponents.ChanceToApply(chance.toMagnitude());
+            case EffectComponents.Knockback.KIND -> new EffectComponents.Knockback(knockback.toMagnitude());
+            case EffectComponents.Knockup.KIND -> new EffectComponents.Knockup(knockup.toMagnitude());
             case EffectComponents.AdditionalEffects.KIND ->
                 new EffectComponents.AdditionalEffects(
                         copyDataFromOriginalSpec,
@@ -272,6 +282,8 @@ public class EffectComponentRow {
             case EffectComponents.Immunity.KIND -> "es.effect.component_kind.immunity";
             case EffectComponents.RemoveOtherEffects.KIND -> "es.effect.component_kind.remove_others";
             case EffectComponents.ChanceToApply.KIND -> "es.effect.component_kind.chance";
+            case EffectComponents.Knockback.KIND -> "es.effect.component_kind.knockback";
+            case EffectComponents.Knockup.KIND -> "es.effect.component_kind.knockup";
             case EffectComponents.AdditionalEffects.KIND -> "es.effect.component_kind.additional_effects";
             case EffectComponents.GrantAbilities.KIND -> "es.effect.component_kind.grant_abilities";
             case EffectComponents.UIData.KIND -> "es.effect.component_kind.ui";
@@ -363,6 +375,20 @@ public class EffectComponentRow {
                         () -> get.get().chance,
                         () -> set.accept(get.get()),
                         "es_effect_chance"));
+            case EffectComponents.Knockback.KIND ->
+                rows.addConfigurator(MagnitudeRow.configurator(
+                        "es.effect.knockback_strength",
+                        "es.effect.knockback_strength.tips",
+                        () -> get.get().knockback,
+                        () -> set.accept(get.get()),
+                        "es_effect_knockback"));
+            case EffectComponents.Knockup.KIND ->
+                rows.addConfigurator(MagnitudeRow.configurator(
+                        "es.effect.knockup_height",
+                        "es.effect.knockup_height.tips",
+                        () -> get.get().knockup,
+                        () -> set.accept(get.get()),
+                        "es_effect_knockup"));
             case EffectComponents.AdditionalEffects.KIND -> additionalEffects(rows, get, set);
             case EffectComponents.GrantAbilities.KIND -> rows.addConfigurator(grantList(get, set));
             case EffectComponents.UIData.KIND -> {

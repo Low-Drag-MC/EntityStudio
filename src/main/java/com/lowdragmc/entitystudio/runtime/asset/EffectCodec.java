@@ -451,6 +451,8 @@ public final class EffectCodec {
             case EffectComponents.Immunity c -> tag.put("queries", writeEffectQueries(c.queries()));
             case EffectComponents.RemoveOtherEffects c -> tag.put("queries", writeEffectQueries(c.queries()));
             case EffectComponents.ChanceToApply c -> tag.put("chance", writeMagnitude(c.chance()));
+            case EffectComponents.Knockback c -> tag.put("strength", writeMagnitude(c.strength()));
+            case EffectComponents.Knockup c -> tag.put("height", writeMagnitude(c.height()));
             case EffectComponents.AdditionalEffects c -> {
                 if (c.onApplicationCopyDataFromOriginalSpec()) {
                     tag.putBoolean("copyDataFromOriginalSpec", true);
@@ -512,6 +514,10 @@ public final class EffectCodec {
                 new EffectComponents.RemoveOtherEffects(readEffectQueries(tag, "queries"));
             case EffectComponents.ChanceToApply.KIND ->
                 new EffectComponents.ChanceToApply(readMagnitude(tag.getCompound("chance")));
+            case EffectComponents.Knockback.KIND ->
+                new EffectComponents.Knockback(readMagnitude(tag.getCompound("strength")));
+            case EffectComponents.Knockup.KIND ->
+                new EffectComponents.Knockup(readMagnitude(tag.getCompound("height")));
             case EffectComponents.AdditionalEffects.KIND ->
                 new EffectComponents.AdditionalEffects(
                         tag.getBoolean("copyDataFromOriginalSpec"),

@@ -257,32 +257,19 @@ public interface EffectComponent {
         }
 
         /**
-         * How far this hit shoves — see {@link AttributeSets#KNOCKBACK}.
+         * Shoves the body away from the effect's instigator — {@link EffectComponents.Knockback}. The only shove an
+         * effect gives: its damage is dealt unshoved. A target with no world does nothing with it.
          *
-         * <p>It replaces Minecraft's, it does not add to it, which is why it arrives before the damage:
-         * {@code hurt()} applies vanilla's own on the way through, so the body has to already know the author has an
-         * opinion. A target with no world does nothing with it.
-         *
-         * @param amount in Minecraft's knockback units; its melee is 0.4, and 0 means "do not move them"
+         * @param amount in Minecraft's knockback units; its melee is 0.4
          */
         default void knockback(float amount, EffectSpec spec) {}
 
         /**
-         * How high this hit throws — see {@link AttributeSets#KNOCKUP}. A target that cannot be moved does nothing.
+         * Throws the body straight up — {@link EffectComponents.Knockup}. A target that cannot be moved does nothing.
          *
          * @param height in blocks, more than 0
          */
         default void knockup(float height, EffectSpec spec) {}
-
-        /**
-         * The meta pass is over — called once after every meta attribute of one execution has been consumed, set or
-         * not.
-         *
-         * <p>The body holds "the author said what the shove is" ({@link #knockback}) across the damage that
-         * follows, so that {@code hurt()}'s own knockback can be refused; this puts it down again. Left set, it would
-         * suppress the next unrelated shove.
-         */
-        default void finishMetaPass() {}
 
         /** What {@link #damage} and {@link #heal} come to when nothing knows better. */
         private void moveHealth(float delta) {

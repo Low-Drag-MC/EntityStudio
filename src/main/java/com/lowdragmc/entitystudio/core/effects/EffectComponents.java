@@ -339,6 +339,73 @@ public final class EffectComponents {
     }
 
     /**
+     * Shoves the receiver away from whoever applied it, as the effect lands — ours: an Unreal effect moves no body (a
+     * knockback there is an ability's root motion task, or a launch on the mover), and a component is what lets one
+     * effect asset do it. The only shove an effect gives: its damage is dealt unshoved ({@code EsDamageSource#is}), so
+     * a blow that should push lists this beside its damage. Once per application, whatever the effect's duration; on
+     * the authority, as an instant effect only executes there. Refused by a body in {@code state.invulnerable}.
+     *
+     * @param strength how hard, in Minecraft's knockback units (its melee is 0.4) — a parameter ({@code data.knockback}),
+     *                 a number, anything a magnitude can be. The receiver's knockback resistance and
+     *                 {@code es:vanilla_knockback} apply, as they do to Minecraft's own
+     */
+    public record Knockback(EffectMagnitude strength) implements EffectComponent {
+        public static final String KIND = "knockback";
+
+        public Knockback {
+            strength = strength == null ? EffectMagnitude.constant(0.4f) : strength;
+        }
+
+        @Override
+        public String kind() {
+            return KIND;
+        }
+
+        @Override
+        public void onApplied(EffectTarget target, EffectSpec spec) {
+            if (!target.hasAuthority()) {
+                return;
+            }
+            float amount = spec.magnitudeOf(strength, target.attributes());
+            if (amount > 0f) {
+                target.knockback(amount, spec);
+            }
+        }
+    }
+
+    /**
+     * Throws the receiver straight up, as the effect lands — ours, for the same reason as {@link Knockback}: it lands
+     * where it rose from, its own movement held for the flight, a body Minecraft moves lent a mover for it. Once per
+     * application, on the authority. Refused by a body in {@code state.invulnerable}.
+     *
+     * @param height how high, in blocks — a parameter ({@code data.knockup}), a number, anything a magnitude can be; zero
+     *               or less throws nothing
+     */
+    public record Knockup(EffectMagnitude height) implements EffectComponent {
+        public static final String KIND = "knockup";
+
+        public Knockup {
+            height = height == null ? EffectMagnitude.constant(1.5f) : height;
+        }
+
+        @Override
+        public String kind() {
+            return KIND;
+        }
+
+        @Override
+        public void onApplied(EffectTarget target, EffectSpec spec) {
+            if (!target.hasAuthority()) {
+                return;
+            }
+            float lift = spec.magnitudeOf(height, target.attributes());
+            if (lift > 0f) {
+                target.knockup(lift, spec);
+            }
+        }
+    }
+
+    /**
      * More effects, applied with this one and as it comes off — Unreal 5.8's
      * {@code UAdditionalEffectsGameplayEffectComponent}: a fire attack that also applies a burn; "when the freeze wears
      * off they are slowed, but a freeze broken early shatters".

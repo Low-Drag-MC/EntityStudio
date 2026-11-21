@@ -216,11 +216,6 @@ public final class VanillaDamageBridge {
         if (system == null || !system.isAuthority()) {
             return;
         }
-        // an effect has said what this hit's shove is, so Minecraft's own does not also happen (the two would add)
-        if (system.hasAuthoredKnockback()) {
-            event.setCanceled(true);
-            return;
-        }
         float factor = system.vanillaFactor(VanillaRule.KNOCKBACK);
         if (factor <= 0f) {
             event.setCanceled(true);

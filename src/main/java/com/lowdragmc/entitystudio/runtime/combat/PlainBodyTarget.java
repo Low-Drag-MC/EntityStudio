@@ -56,8 +56,6 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
      */
     @Nullable
     private final Entity attacker;
-    /** Whether the effect being applied has said what its shove is, for the rest of its pass — {@link #knockback}. */
-    private boolean shoveSaid;
 
     private PlainBodyTarget(LivingEntity body, @Nullable Entity attacker, boolean parked) {
         this.body = body;
@@ -308,7 +306,7 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
         body.invulnerableTime = 0;
         // the spec's instigator first: a parked body is shared by everything that has poisoned it, so the attacker
         // field names whoever landed the FIRST bite and the kill credit would go to them for ever
-        EsDamage.deal(body, amount, EsDamage.effectSource(body, spec, attacker, shoveSaid));
+        EsDamage.deal(body, amount, EsDamage.effectSource(body, spec, attacker));
         seed(AttributeSets.HEALTH, body.getHealth());
     }
 
@@ -319,19 +317,15 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
     }
 
     /**
-     * A plain body gets the author's shove, and only the author's: the damage that follows in the same pass is dealt
-     * with a source that says so ({@link EsDamageSource#shoveSaid()}), which Minecraft reads as {@code no_knockback}
-     * and leaves unshoved.
-     *
-     * <p>It used to land on top of Minecraft's 0.4 — the replace rule was kept by an ability system's knockback
-     * handler, and this body has none — so zero was not zero on any mob in the game: a beam that strikes five times a
-     * second pushed what it struck out of its own far end.
+     * The only shove a plain body gets from an effect: an effect's damage is dealt unshoved
+     * ({@link EsDamageSource#is}). That rule lives on the source rather than in a knockback handler because this body
+     * has no ability system to keep one — when it did, a beam that strikes five times a second pushed what it struck
+     * out of its own far end. Not a body Minecraft keeps from harm ({@link Knockups#keptFromHarm}).
      */
     @Override
     public void knockback(float amount, EffectSpec spec) {
         Level level = body.level();
-        shoveSaid = true;
-        if (level == null || amount <= 0f) {
+        if (level == null || amount <= 0f || Knockups.keptFromHarm(body)) {
             return;
         }
         Entity from = spec == null ? null : spec.context().instigator(level);
@@ -342,12 +336,9 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
 
     @Override
     public void knockup(float height, EffectSpec spec) {
-        Knockups.launch(body, height);
-    }
-
-    @Override
-    public void finishMetaPass() {
-        shoveSaid = false;
+        if (!Knockups.keptFromHarm(body)) {
+            Knockups.launch(body, height);
+        }
     }
 
     /** Writing {@code es:health} writes the health bar, as it does for one of ours. */

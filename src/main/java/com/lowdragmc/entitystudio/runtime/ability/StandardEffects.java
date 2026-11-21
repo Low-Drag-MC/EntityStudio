@@ -4,7 +4,6 @@ import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.attributes.AttributeContainer;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
-import com.lowdragmc.entitystudio.core.effects.ConditionalEffect;
 import com.lowdragmc.entitystudio.core.effects.CustomMagnitudes;
 import com.lowdragmc.entitystudio.core.effects.DamageExecution;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
@@ -50,9 +49,6 @@ public final class StandardEffects {
     public static final String STAGGER = "es:stagger";
     public static final String KNOCKDOWN = "es:knockdown";
     public static final String KNOCKUP = "es:knockup";
-    /** The throw a knock-up applies as it lands: an instant effect, handed the knock-up's numbers. */
-    public static final String KNOCKUP_LAUNCH = "es:knockup_launch";
-
     public static final String KNOCKBACK = "es:knockback";
     public static final String ROOT = "es:root";
     public static final String SILENCE = "es:silence";
@@ -69,6 +65,9 @@ public final class StandardEffects {
 
     /** A knock-up given no height: a blow that lifts, not one that launches. */
     public static final float DEFAULT_KNOCKUP_HEIGHT = 1.5f;
+
+    /** A knockback given no strength: Minecraft's own melee shove. */
+    public static final float DEFAULT_KNOCKBACK = 0.4f;
 
     /** What a crowd control blocks and cancels — the actions, not the reactions. */
     private static final GameplayTagContainer ACTIONS = GameplayTagContainer.of(
@@ -126,23 +125,12 @@ public final class StandardEffects {
                 // not on at all rather than airborne on the ground: the throw it brings is refused
                 // (refusesDisplacement)
                 .component(unlessTargetHas(EsGameplayTags.STATE_INVULNERABLE))
-                // the throw as its own instant effect, handed this one's numbers: a lasting effect's modifiers hold a
-                // value while it lasts, and a throw is a thing that happens once
-                .component(new EffectComponents.AdditionalEffects(
-                        true, List.of(ConditionalEffect.of(KNOCKUP_LAUNCH)), List.of(), List.of(), List.of()))
-                .build());
-        GameplayEffects.define(EffectDef.builder(KNOCKUP_LAUNCH)
-                .modifier(EffectModifier.of(
-                        AttributeSets.KNOCKUP,
-                        ModOp.ADD_BASE,
+                .component(new EffectComponents.Knockup(
                         EffectMagnitude.setByCaller(EsGameplayTags.DATA_KNOCKUP).withWhenUnset(DEFAULT_KNOCKUP_HEIGHT)))
                 .build());
         GameplayEffects.define(EffectDef.builder(KNOCKBACK)
-                .modifier(EffectModifier.of(
-                        AttributeSets.KNOCKBACK,
-                        ModOp.ADD_BASE,
-                        EffectMagnitude.setByCaller(EsGameplayTags.DATA_KNOCKBACK)
-                                .withWhenUnset(0.4f)))
+                .component(new EffectComponents.Knockback(EffectMagnitude.setByCaller(EsGameplayTags.DATA_KNOCKBACK)
+                        .withWhenUnset(DEFAULT_KNOCKBACK)))
                 .component(assetTags(EsGameplayTags.EFFECT_DEBUFF))
                 .component(unlessTargetHas(EsGameplayTags.STATE_SUPER_ARMOR, EsGameplayTags.STATE_INVULNERABLE))
                 .build());

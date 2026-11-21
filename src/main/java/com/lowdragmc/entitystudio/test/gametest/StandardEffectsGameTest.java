@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.effects.CalculationDef;
 import com.lowdragmc.entitystudio.core.effects.CalculationSettings;
+import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectEntry;
 import com.lowdragmc.entitystudio.core.effects.EffectMagnitude;
@@ -286,8 +287,8 @@ public final class StandardEffectsGameTest {
 
     /**
      * Invulnerable takes no hit, the shove and the throw in it included: the standard knockback and knock-up are
-     * refused, and an effect writing the two meta attributes itself moves an invulnerable body not at all — while the
-     * same effect throws a body that is not.
+     * refused, and an effect of its own with the two components moves an invulnerable body not at all — while the same
+     * effect throws a body that is not.
      */
     @GameTest(template = "empty", timeoutTicks = 60)
     @PrefixGameTestTemplate(false)
@@ -301,8 +302,8 @@ public final class StandardEffectsGameTest {
         assertTrue(helper, "not airborne", !guarded.system.hasTag(EsGameplayTags.STATE_CC_AIRBORNE));
 
         EffectDef raw = EffectDef.builder("estest:std_raw_shove_and_throw")
-                .modifier(EffectModifier.of(AttributeSets.KNOCKBACK, ModOp.ADD_BASE, 1.2f))
-                .modifier(EffectModifier.of(AttributeSets.KNOCKUP, ModOp.ADD_BASE, 2f))
+                .component(new EffectComponents.Knockback(EffectMagnitude.constant(1.2f)))
+                .component(new EffectComponents.Knockup(EffectMagnitude.constant(2f)))
                 .build();
         double guardedGround = guarded.entity.getY();
         double openGround = open.entity.getY();
@@ -439,8 +440,8 @@ public final class StandardEffectsGameTest {
 
     /**
      * What each effect reads, as the attack window lists it: a stun its duration, which has a default; the damage its
-     * damage, which falls back to attack power; a knock-up its height — through its flight time and the throw it hands
-     * its numbers to — and not a duration.
+     * damage, which falls back to attack power; a knock-up its height — through its flight time and its throw — and
+     * not a duration; a knockback its strength.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -461,6 +462,10 @@ public final class StandardEffectsGameTest {
                 "twice: its flight and its throw",
                 2,
                 knockup.of(EsGameplayTags.DATA_KNOCKUP).size());
+
+        EffectParameters.Reads knockback = EffectParameters.of(StandardEffects.KNOCKBACK, library);
+        assertEq(helper, "⭐ a knockback reads its strength", List.of(EsGameplayTags.DATA_KNOCKBACK), knockback.tags());
+        assertTrue(helper, "which has a default", !knockback.needs(EsGameplayTags.DATA_KNOCKBACK));
 
         EffectParameters.Reads healing = EffectParameters.of(StandardEffects.HEALING, library);
         assertTrue(
@@ -505,12 +510,31 @@ public final class StandardEffectsGameTest {
         helper.succeed();
     }
 
-    /** A meta attribute the knock-up writes exists on every fighting body. */
-    @GameTest(template = "empty")
+    /** A knockback on a lasting effect shoves once, as the effect lands — not again for as long as it stays on. */
+    @GameTest(template = "empty", timeoutTicks = 60)
     @PrefixGameTestTemplate(false)
-    public static void theKnockupMetaIsOnEveryFightingBody(GameTestHelper helper) {
-        Body body = body(helper);
-        assertTrue(helper, "es:knockup is there", body.system.attributes().has(AttributeSets.KNOCKUP));
-        helper.succeed();
+    public static void aLastingKnockbackShovesOnceAsItLands(GameTestHelper helper) {
+        Body body = body(helper, new BlockPos(3, 2, 3));
+        EffectDef lasting = EffectDef.builder("estest:std_lasting_shove")
+                .lasting(5f)
+                .component(new EffectComponents.Knockback(EffectMagnitude.constant(1f)))
+                .build();
+        int handle = body.system.applyEffect(EffectSpec.of(lasting), 0);
+        assertTrue(helper, "on", handle > 0);
+        assertEq(
+                helper,
+                "⭐ shoved as it landed",
+                1f,
+                (float) body.entity.getDeltaMovement().horizontalDistance(),
+                1e-3f);
+        body.entity.setDeltaMovement(0, 0, 0);
+        helper.runAfterDelay(10, () -> {
+            assertTrue(helper, "still on", body.system.getActiveGameplayEffectRemainingDuration(handle) > 0);
+            assertTrue(
+                    helper,
+                    "⭐ and not again while it stays: " + body.entity.getDeltaMovement(),
+                    body.entity.getDeltaMovement().horizontalDistance() < 0.05);
+            helper.succeed();
+        });
     }
 }
