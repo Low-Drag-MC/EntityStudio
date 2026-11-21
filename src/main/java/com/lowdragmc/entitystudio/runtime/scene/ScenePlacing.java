@@ -7,7 +7,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -20,6 +19,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Vec3i;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -45,6 +45,7 @@ import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.border.WorldBorder;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
@@ -63,7 +64,8 @@ import org.jetbrains.annotations.Nullable;
  * Putting a clip into a level (doc 65 §10.20): a structure or a scene pasted into a scene's edit level, a scene put into
  * a world. At most a slice of each server tick, all placements together, so a large one goes in over several ticks —
  * done as vanilla places a structure ({@code StructureTemplate.placeInWorld}): its chunks loaded first; the containers
- * it covers emptied; whole blocks, then the rest, then those with a block entity, each a {@code setBlock}; the shapes at
+ * it covers emptied — into a world each as its own cell is written, so that one stopped part-way leaves what it did not
+ * reach as it was; whole blocks, then the rest, then those with a block entity, each a {@code setBlock}; the shapes at
  * its edges joined to what is around it, and its blocks told of their neighbours; its entities last, each with a new
  * UUID.
  *
@@ -82,9 +84,14 @@ public final class ScenePlacing {
     /** Cells gone through between looks at the clock. */
     private static final int CELLS_A_LOOK = 256;
 
-    /** Held by a placement's chunks, and one round them for its edges, till it is done. */
-    private static final TicketType<ChunkPos> PLACING =
-            TicketType.create("es_scene_place", Comparator.comparingLong(ChunkPos::toLong));
+    /**
+     * Held by a placement's chunks, and one block round them for its edges, till it is done. Keyed by the placement:
+     * vanilla keeps one ticket for a chunk, type and key, so two placements keyed by the chunk alone would share one,
+     * and the first done would let the other's chunks go.
+     */
+    private static final TicketType<Long> PLACING = TicketType.create("es_scene_place", Long::compare);
+
+    private static long lastTicket;
 
     /** As vanilla's {@code /place} puts a structure: its clients told, its neighbours not — they are, once it is in. */
     private static final int FLAGS = Block.UPDATE_CLIENTS;
@@ -197,8 +204,9 @@ public final class ScenePlacing {
      * {@code scene} put into {@code level}, turned and mirrored, the box it fills starting at {@code at}: its blocks over
      * the next ticks, then its objects, as {@code options} have them. Its record is kept in the level till released
      * ({@link ScenePlacement#release}) — or, {@code options} keeping none, only handed back here. Fails with
-     * {@link Refused} when the scene cannot be read, the box leaves the level's height, or {@code level} is a scene's
-     * edit level — a scene is pasted into another as the editor pastes.
+     * {@link Refused} when the scene cannot be read or its bounds are none a scene can have, the box leaves the level's
+     * height or the world border ({@link #refusal}), or {@code level} is a scene's edit level — a scene is pasted into
+     * another as the editor pastes.
      */
     public static CompletableFuture<ScenePlacement> place(
             ServerLevel level, ResourceLocation scene, BlockPos at, Rotation rotation, Mirror mirror, Options options) {
@@ -210,9 +218,9 @@ public final class ScenePlacing {
             return CompletableFuture.failedFuture(
                     new Refused(Component.translatable("es.scene.import.unreadable", scene.toString())));
         }
-        Refused high = heightRefusal(level, clip.boxAt(at, rotation, mirror));
-        if (high != null) {
-            return CompletableFuture.failedFuture(high);
+        Refused refused = refusal(level, clip, at, rotation, mirror);
+        if (refused != null) {
+            return CompletableFuture.failedFuture(refused);
         }
         Job job = new Job(level, clip, at, rotation, mirror, options, scene, ScenePlacing::empty);
         JOBS.add(job);
@@ -247,15 +255,55 @@ public final class ScenePlacing {
         return job.done;
     }
 
+    /**
+     * Why {@code clip} cannot go into {@code level}, the box it fills starting at {@code at}, or null when it can: a cell
+     * each way at least, no wider across than a scene ({@link SceneSettings#MAX_WIDTH}), inside the level's height and
+     * its world border. Its size and {@code at} are looked at before its box is worked out: past them — a file's numbers,
+     * a script's location of Infinity — the box's corners would wrap round an int.
+     */
+    @Nullable
+    static Refused refusal(ServerLevel level, SceneClip clip, BlockPos at, Rotation rotation, Mirror mirror) {
+        Vec3i size = clip.size();
+        // a scene's bounds wider than an int can count are a span of none or less here
+        if (size.getX() <= 0 || size.getY() <= 0 || size.getZ() <= 0) {
+            return new Refused(Component.translatable("es.scene.import.empty"));
+        }
+        if (size.getX() > SceneSettings.MAX_WIDTH || size.getZ() > SceneSettings.MAX_WIDTH) {
+            return new Refused(
+                    Component.translatable("es.scene.import.too_wide", Integer.toString(SceneSettings.MAX_WIDTH)));
+        }
+        if (size.getY() > level.getHeight() || level.isOutsideBuildHeight(at)) {
+            return tooHigh(level);
+        }
+        WorldBorder border = level.getWorldBorder();
+        if (!border.isWithinBounds(at)) {
+            return pastBorder();
+        }
+        BoundingBox box = clip.boxAt(at, rotation, mirror);
+        Refused high = heightRefusal(level, box);
+        if (high != null) {
+            return high;
+        }
+        return border.isWithinBounds(new BlockPos(box.maxX(), box.maxY(), box.maxZ())) ? null : pastBorder();
+    }
+
     /** Why the box cannot go into {@code level}, or null when it fits its height. */
     @Nullable
     static Refused heightRefusal(ServerLevel level, BoundingBox box) {
         return box.minY() < level.getMinBuildHeight() || box.maxY() >= level.getMaxBuildHeight()
-                ? new Refused(Component.translatable(
-                        "es.scene.paste.height",
-                        Integer.toString(level.getMinBuildHeight()),
-                        Integer.toString(level.getMaxBuildHeight() - 1)))
+                ? tooHigh(level)
                 : null;
+    }
+
+    private static Refused tooHigh(ServerLevel level) {
+        return new Refused(Component.translatable(
+                "es.scene.paste.height",
+                Integer.toString(level.getMinBuildHeight()),
+                Integer.toString(level.getMaxBuildHeight() - 1)));
+    }
+
+    private static Refused pastBorder() {
+        return new Refused(Component.translatable("es.scene.paste.border"));
     }
 
     /** Whether a placement into {@code level} is under way. */
@@ -290,12 +338,15 @@ public final class ScenePlacing {
         all.forEach(Job::cancel);
     }
 
-    /** Each placement a slice further, oldest first, till this tick's slice is spent. */
+    /**
+     * Each placement a slice further, oldest first, till this tick's slice is spent; then the ticks the blocks of every
+     * one still putting them in schedule put off, whether it had a slice or not ({@link Job#putOffTicks}).
+     */
     static void tick(MinecraftServer server) {
         long until = System.nanoTime() + BUDGET_NANOS;
         for (Job job : List.copyOf(JOBS)) {
             if (System.nanoTime() >= until) {
-                return;
+                break;
             }
             if (!JOBS.contains(job)) {
                 // finished or given up by what an earlier one's end told
@@ -307,6 +358,12 @@ public final class ScenePlacing {
             } else if (job.step(until)) {
                 JOBS.remove(job);
                 job.complete();
+            }
+        }
+        // after all the slices: one's blocks schedule ticks in another's box too, as its neighbours
+        for (Job job : List.copyOf(JOBS)) {
+            if (JOBS.contains(job) && server.getLevel(job.level.dimension()) == job.level) {
+                job.tickDone();
             }
         }
     }
@@ -380,6 +437,9 @@ public final class ScenePlacing {
         final ResourceLocation scene;
 
         final Consumer<Collection<BlockPos>> covering;
+        /** What its chunks' tickets are its own by ({@link #PLACING}). */
+        final long ticket = ++lastTicket;
+
         final List<ChunkPos> chunks;
         /** The columns its box is in. */
         final List<ChunkPos> columns;
@@ -428,7 +488,7 @@ public final class ScenePlacing {
             this.placed = new BitSetDiscreteVoxelShape(box.getXSpan(), box.getYSpan(), box.getZSpan());
             this.chunks = SceneClips.columns(box.inflatedBy(1)).toList();
             this.columns = SceneClips.columns(box).toList();
-            chunks.forEach(pos -> level.getChunkSource().addRegionTicket(PLACING, pos, 0, pos));
+            chunks.forEach(pos -> level.getChunkSource().addRegionTicket(PLACING, pos, 0, ticket));
         }
 
         void runToEnd() {
@@ -455,9 +515,18 @@ public final class ScenePlacing {
             }
         }
 
+        /** {@link #putOffTicks} at the end of a server tick, given up as a slice is should it throw. */
+        void tickDone() {
+            try {
+                putOffTicks();
+            } catch (RuntimeException e) {
+                JOBS.remove(this);
+                fail(e);
+            }
+        }
+
         /** @return whether it is done */
         private boolean run(long until, boolean now) {
-            putOffTicks();
             while (System.nanoTime() < until) {
                 switch (phase) {
                     case LOAD -> {
@@ -520,8 +589,15 @@ public final class ScenePlacing {
             return true;
         }
 
-        /** The block entities it builds over told of, and emptied: one put over spills what it holds. */
+        /**
+         * Into an edit level, the block entities it builds over told of first, and emptied: the History keeps each whole
+         * before anything changes, and one put over spills what it holds. Into a world each is emptied only as its own
+         * cell is written ({@link #place}): a placement stopped part-way leaves those it never reached full.
+         */
         private void clear() {
+            if (scene != null) {
+                return;
+            }
             List<BlockPos> covered = new ArrayList<>();
             for (ChunkPos column : SceneClips.columns(box).toList()) {
                 for (BlockPos pos : level.getChunk(column.x, column.z).getBlockEntitiesPos()) {
@@ -660,9 +736,12 @@ public final class ScenePlacing {
 
         private void place(BlockPos pos, BlockState state, @Nullable CompoundTag entity) {
             BlockState turned = state.mirror(mirror).rotate(rotation);
+            if (entity != null || scene != null) {
+                // built over, a container spills what it holds; into an edit level the History has emptied it already
+                Clearable.tryClear(level.getBlockEntity(pos));
+            }
             if (entity != null) {
                 // as vanilla does: what is there goes, so the block entity made is a new one
-                Clearable.tryClear(level.getBlockEntity(pos));
                 level.setBlock(
                         pos, Blocks.BARRIER.defaultBlockState(), Block.UPDATE_INVISIBLE | Block.UPDATE_KNOWN_SHAPE);
             }
@@ -879,8 +958,11 @@ public final class ScenePlacing {
         /**
          * In a world, while its blocks go in — over several ticks, unlike vanilla's placement of a structure — the ticks they
          * schedule are put off: sand put in before the slab it rests on would fall, water would run out before its walls.
-         * Once all are in, each is told of its neighbours ({@link #shapes}), and what then has to fall or flow schedules
-         * its tick as it does after vanilla's. An edit level does not tick: nothing to put off there.
+         * Put off at the end of every server tick, whether it had a slice or not — the level runs its ticks before the next
+         * slice, the one a slice's scaffolding asks for the next tick among them, and one starved by older placements has
+         * no slice of its own — and once more as its last block goes in. Once all are in, each is told of its neighbours
+         * ({@link #shapes}), and what then has to fall or flow schedules its tick as it does after vanilla's. An edit level
+         * does not tick: nothing to put off there.
          *
          * <p>Only where it puts a block, or will: a cell it leaves as it is — a gap in the scene, its air left out, a
          * block where there was no room — keeps its ticks, its fire burning down and its button springing back.
@@ -895,7 +977,9 @@ public final class ScenePlacing {
         private <T> void putOff(LevelTicks<T> ticks, Function<LevelChunk, TickContainerAccess<T>> containerOf) {
             List<ScheduledTick<T>> kept = new ArrayList<>();
             for (ChunkPos column : columns) {
-                if (containerOf.apply(level.getChunk(column.x, column.z)) instanceof LevelChunkTicks<T> container) {
+                // never loaded for this: a column not loaded has no ticks scheduled
+                LevelChunk chunk = level.getChunkSource().getChunkNow(column.x, column.z);
+                if (chunk != null && containerOf.apply(chunk) instanceof LevelChunkTicks<T> container) {
                     container
                             .getAll()
                             .filter(tick -> box.isInside(tick.pos()) && keeps(tick.pos()))
@@ -934,7 +1018,7 @@ public final class ScenePlacing {
         }
 
         private void release() {
-            chunks.forEach(pos -> level.getChunkSource().removeRegionTicket(PLACING, pos, 0, pos));
+            chunks.forEach(pos -> level.getChunkSource().removeRegionTicket(PLACING, pos, 0, ticket));
         }
     }
 }

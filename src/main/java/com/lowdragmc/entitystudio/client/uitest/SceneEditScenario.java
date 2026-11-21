@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.gui.editor.scene.SceneSession;
 import com.lowdragmc.entitystudio.gui.editor.scene.SceneView;
 import com.lowdragmc.entitystudio.gui.editor.simulation.GameView;
 import com.lowdragmc.entitystudio.runtime.scene.SceneBackground;
+import com.lowdragmc.entitystudio.runtime.scene.SceneEditPayloads;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditState;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
 import com.lowdragmc.entitystudio.runtime.scene.SceneFile;
@@ -627,6 +628,207 @@ public class SceneEditScenario implements UIScenario {
                                 && Sandboxes.all(sc.server()).stream()
                                         .noneMatch(level ->
                                                 level.purpose() == SandboxPurpose.SCENE_EDIT && !level.isClosing())));
+
+        historyStartAndOtherLevels(s);
+    }
+
+    private static final String WORLD_PLANKS = "es.scene_edit.world_planks";
+    private static final String LEFT_EDITOR = "es.scene_edit.left_editor";
+    private static final String NEXT_EDITOR = "es.scene_edit.next_editor";
+    private static final String LEFT_LEVEL = "es.scene_edit.left_level";
+
+    /**
+     * Settings a scene takes on its way in — the bounds round the player of one started from the world, kept ones
+     * restored — are what its History starts from: undone to its start, they stay. A step is undone in the level it was
+     * made in only: a History left holding steps of a level gone, or a step of the level being left reaching the scene
+     * opened in its place, does nothing to the next scene's level.
+     */
+    private static void historyStartAndOtherLevels(ScenarioBuilder s) {
+        s.group("started from the world: undone to its start, the bounds stay round where they stood", g -> g.step(
+                        "File > New > Scene > From the Current World",
+                        ctx -> EsUiTest.editor(ctx).loadProject(ESSceneProject.fromWorld(), null))
+                .waitUntil("in a copy of the world", ctx -> backInLevel(ctx, ctx.get(HOME)))
+                .step("remember its settings and History", ctx -> {
+                    ctx.put(SETTINGS, session(ctx).project.settings());
+                    ctx.put(ENTRIES, undoCount(ctx));
+                })
+                .check(
+                        "the bounds round the player, not the default; nothing on the History but its start",
+                        ctx -> !bounds(ctx).equals(SceneSettings.DEFAULT.bounds())
+                                && bounds(ctx)
+                                        .isInside(Minecraft.getInstance().player.blockPosition())
+                                && ctx.<Integer>get(ENTRIES) == 1)
+                .server("planks above the player", sc -> {
+                    BlockPos at = sc.player().blockPosition().above(3);
+                    sc.put(WORLD_PLANKS, at);
+                    sc.player().level().setBlockAndUpdate(at, Blocks.OAK_PLANKS.defaultBlockState());
+                })
+                .waitUntil("a step on the History", ctx -> ESEditor.current() != null && undoCount(ctx) == 2)
+                .step(
+                        "undo, to its start",
+                        ctx -> EsUiTest.editor(ctx).historyView.undo())
+                .waitUntilServer("the planks gone", sc -> !sc.player()
+                        .level()
+                        .getBlockState(sc.get(WORLD_PLANKS))
+                        .is(Blocks.OAK_PLANKS))
+                .check(
+                        "at its start, its settings as they were: the bounds round where they stood",
+                        ctx -> undoCount(ctx) == 1
+                                && session(ctx).project.settings().equals(ctx.get(SETTINGS)))
+                .step("close it", ctx -> EsUiTest.editor(ctx).closeCurrentProject(false, null))
+                .waitUntil("home", SceneEditScenario::backHome));
+
+        s.group("kept changes restored with higher bounds: undone to its start, the bounds stay", g -> g.step(
+                        "keep changes for the scene, its bounds four blocks higher", ctx -> {
+                            CompoundTag file = SceneFile.read(SceneLoader.fileFor(SCENE));
+                            ctx.require("the scene's file is there", file != null);
+                            SceneSettings was = SceneFile.settings(file);
+                            BoundingBox box = was.bounds();
+                            SceneSettings higher = was.withBounds(new BoundingBox(
+                                    box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY() + 4, box.maxZ()));
+                            ctx.put(SETTINGS, higher);
+                            ctx.require(
+                                    "kept", SceneRecovery.write(keptKey(), higher, new CompoundTag(), new ListTag()));
+                        })
+                .step("open the scene again", ctx -> openScene(ctx))
+                .waitUntil(
+                        "asked whether to take them back",
+                        ctx -> session(ctx) != null
+                                && ctx.query().type(Dialog.class).count() > 0)
+                .click("restore", ctx -> dialogButton(ctx, 0), Keys.MOUSE_LEFT)
+                .waitUntil("in its edit level", ctx -> backInLevel(ctx, ctx.get(HOME)))
+                .check(
+                        "the higher bounds taken back; nothing on the History but its start",
+                        ctx -> session(ctx).project.settings().equals(ctx.get(SETTINGS)) && undoCount(ctx) == 1)
+                .server("planks in the bounds", sc -> sc.player()
+                        .level()
+                        .setBlockAndUpdate(sc.get(PLACED_AT), Blocks.OAK_PLANKS.defaultBlockState()))
+                .waitUntil("a step on the History", ctx -> ESEditor.current() != null && undoCount(ctx) == 2)
+                .step(
+                        "undo, to its start",
+                        ctx -> EsUiTest.editor(ctx).historyView.undo())
+                .waitUntilServer("the planks gone", sc -> !sc.player()
+                        .level()
+                        .getBlockState(sc.get(PLACED_AT))
+                        .is(Blocks.OAK_PLANKS))
+                .check(
+                        "at its start, the higher bounds kept",
+                        ctx -> undoCount(ctx) == 1
+                                && session(ctx).project.settings().equals(ctx.get(SETTINGS)))
+                .step("close it", ctx -> EsUiTest.editor(ctx).closeCurrentProject(false, null))
+                .waitUntil("home", SceneEditScenario::backHome));
+
+        s.group("a scene whose level went unclosed: its undo does nothing to the next scene's level", g -> g.step(
+                        "a new scene", ctx -> EsUiTest.editor(ctx).loadProject(new ESSceneProject(), null))
+                .waitUntil("in its edit level", ctx -> backInLevel(ctx, ctx.get(HOME)))
+                .step("remember its editor", ctx -> ctx.put(LEFT_EDITOR, EsUiTest.editor(ctx)))
+                .server("planks in the bounds", sc -> sc.player()
+                        .level()
+                        .setBlockAndUpdate(sc.get(PLACED_AT), Blocks.OAK_PLANKS.defaultBlockState()))
+                .waitUntil(
+                        "on its History",
+                        ctx -> leftEditor(ctx).historyView.getUndoStack().size() == 2)
+                .checkServer("its level's first step: id 1", sc -> SceneEditing.revision(sc.player()) == 1)
+                .server(
+                        "its level taken away under it, as leaving the world does",
+                        sc -> SceneEditing.close(sc.player()))
+                .waitUntil(
+                        "home, the scene still open and out of its level, its step still on its History",
+                        ctx -> backHome(ctx)
+                                && ESEditor.current() == leftEditor(ctx)
+                                && session(ctx) != null
+                                && !session(ctx).isClosed()
+                                && !session(ctx).inLevel()
+                                && leftEditor(ctx).historyView.getUndoStack().size() == 2)
+                .step("another new scene", ctx -> leftEditor(ctx).loadProject(new ESSceneProject(), null))
+                .waitUntil(
+                        "asked where to open it",
+                        ctx -> ctx.query().type(Dialog.class).count() > 0)
+                .click("in a new editor", ctx -> dialogButton(ctx, 0), Keys.MOUSE_LEFT)
+                .waitUntil(
+                        "in a level of its own, in a second editor",
+                        ctx -> ESEditor.current() != leftEditor(ctx) && backInLevel(ctx, ctx.get(HOME)))
+                .step("remember the second", ctx -> ctx.put(NEXT_EDITOR, ESEditor.current()))
+                .server("planks in its bounds too", sc -> sc.player()
+                        .level()
+                        .setBlockAndUpdate(sc.get(PLACED_AT), Blocks.OAK_PLANKS.defaultBlockState()))
+                .waitUntil(
+                        "on its History",
+                        ctx -> nextEditor(ctx).historyView.getUndoStack().size() == 2)
+                .checkServer("its level's first step: id 1 as well", sc -> SceneEditing.revision(sc.player()) == 1)
+                .step("in the first scene's tab, undo", ctx -> {
+                    leftEditor(ctx).getWindow().showEditor(leftEditor(ctx));
+                    leftEditor(ctx).historyView.undo();
+                })
+                .check(
+                        "its History went back a step",
+                        ctx -> leftEditor(ctx).historyView.getUndoStack().size() == 1)
+                .serverTicks(10)
+                .checkServer(
+                        "the second scene's planks still there: nothing undone in its level",
+                        sc -> sc.player()
+                                        .level()
+                                        .getBlockState(sc.get(PLACED_AT))
+                                        .is(Blocks.OAK_PLANKS)
+                                && SceneEditing.revision(sc.player()) == 1)
+                .step("in the second's tab, undo", ctx -> {
+                    nextEditor(ctx).getWindow().showEditor(nextEditor(ctx));
+                    nextEditor(ctx).historyView.undo();
+                })
+                .waitUntilServer("its own undo takes its step 1", sc -> !sc.player()
+                        .level()
+                        .getBlockState(sc.get(PLACED_AT))
+                        .is(Blocks.OAK_PLANKS))
+                .step("close both", ctx -> {
+                    nextEditor(ctx).closeCurrentProject(false, null);
+                    leftEditor(ctx).closeCurrentProject(false, null);
+                })
+                .waitUntil("home", SceneEditScenario::backHome)
+                .step("leave the second editor", ctx -> nextEditor(ctx).exit())
+                .waitUntil("the first on screen", ctx -> ESEditor.current() == leftEditor(ctx)));
+
+        s.group("a step of the level being left, reaching the scene opened in its place: not that scene's", g -> g.step(
+                        "a new scene", ctx -> EsUiTest.editor(ctx).loadProject(new ESSceneProject(), null))
+                .waitUntil("in its edit level", ctx -> backInLevel(ctx, ctx.get(HOME)))
+                .step("remember its level", ctx -> {
+                    ctx.put(LEFT_LEVEL, session(ctx).levelId());
+                    ctx.put(LEVEL, Minecraft.getInstance().level.dimension());
+                })
+                .check("it has an id", ctx -> ctx.get(LEFT_LEVEL) != null)
+                .step("another scene in its place, then a step of the level left arriving", ctx -> {
+                    ESEditor editor = EsUiTest.editor(ctx);
+                    editor.closeCurrentProject(false, null);
+                    editor.loadProject(new ESSceneProject(), null);
+                    SceneEditState.step(placedPlanks(ctx.get(LEFT_LEVEL)));
+                })
+                .waitUntil("in a level of its own", ctx -> backInLevel(ctx, ctx.get(LEVEL)))
+                .check("not on its History: only its start there", ctx -> undoCount(ctx) == 1)
+                .step(
+                        "a step of its own level arriving",
+                        ctx -> SceneEditState.step(placedPlanks(session(ctx).levelId())))
+                .waitUntil("on its History", ctx -> undoCount(ctx) == 2)
+                .step("close it", ctx -> EsUiTest.editor(ctx).closeCurrentProject(false, null))
+                .waitUntil("home", SceneEditScenario::backHome));
+    }
+
+    /** A step "Place Oak Planks" of the edit level {@code level}, as the server sends one. */
+    private static SceneEditPayloads.Step placedPlanks(UUID level) {
+        return new SceneEditPayloads.Step(
+                level, 1, 1, "es.scene.history.place", Blocks.OAK_PLANKS.getDescriptionId(), "");
+    }
+
+    private static boolean backHome(TestContext ctx) {
+        return !SceneEditState.editing()
+                && Minecraft.getInstance().level.dimension().equals(ctx.get(HOME))
+                && ESEditor.current() != null;
+    }
+
+    private static ESEditor leftEditor(TestContext ctx) {
+        return ctx.get(LEFT_EDITOR);
+    }
+
+    private static ESEditor nextEditor(TestContext ctx) {
+        return ctx.get(NEXT_EDITOR);
     }
 
     /** What the scene's blocks are kept under when the world is left with them unsaved. */

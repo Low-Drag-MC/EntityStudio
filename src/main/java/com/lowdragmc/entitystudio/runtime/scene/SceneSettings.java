@@ -55,8 +55,10 @@ public record SceneSettings(
         this(background, bounds, dayTime, Optional.empty(), Optional.empty());
     }
 
+    /** In longs: a box's span can be past an int, and {@code getXSpan} wraps one from corner to corner round to none. */
     public static boolean fitsWidth(BoundingBox bounds) {
-        return bounds.getXSpan() <= MAX_WIDTH && bounds.getZSpan() <= MAX_WIDTH;
+        return (long) bounds.maxX() - bounds.minX() + 1 <= MAX_WIDTH
+                && (long) bounds.maxZ() - bounds.minZ() + 1 <= MAX_WIDTH;
     }
 
     public SceneSettings withBounds(BoundingBox bounds) {

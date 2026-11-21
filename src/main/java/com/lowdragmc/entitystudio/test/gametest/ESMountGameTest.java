@@ -5,12 +5,14 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.ESMounts;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.movement.SimulatedBackend;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
@@ -27,6 +29,7 @@ import java.util.TreeSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
@@ -50,7 +53,7 @@ public final class ESMountGameTest {
 
     private ESMountGameTest() {}
 
-    /** {@link #reloadingRebuildsTheTreeAndKeepsTheMount}'s batch, which nothing else shares — see there. */
+    /** The reload tests' batch, which nothing else shares — see {@link #reloadingRebuildsTheTreeAndKeepsTheMount}. */
     private static final String RELOAD_ALONE = "es_level_reload";
 
     /** A prefab id for a test — none of these are installed; only the reference is under test. */
@@ -396,6 +399,52 @@ public final class ESMountGameTest {
         assertTrue(
                 helper, "the mount itself was never touched", IESEntity.of(pig).esMount(MoverPrefabs.MOUNT) != null);
         assertTrue(helper, "and the rebuilt tree drives the pig again", ESEntityRuntime.drivingMover(pig) != null);
+        helper.succeed();
+    }
+
+    /**
+     * A reloaded tree starts from its prefab (doc 63 §5.5), not from what the tree before it held: a prefab saved while
+     * it is simulated, or {@code /es reload}, shows the prefab — here, the blueprint it plays rather than the one
+     * gameplay chose on the old tree. The same batch as the reload above, for the same reason.
+     */
+    @GameTest(template = "empty", batch = RELOAD_ALONE)
+    @PrefixGameTestTemplate(false)
+    public static void aReloadedTreeStartsFromItsPrefab(GameTestHelper helper) {
+        MountOverridesGameTest.installPlayingLamps();
+        String mount = MountOverridesGameTest.MOUNT;
+        StudioEntity body = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
+        IESEntity.of(body).addESMount(new ESMount(mount, MountOverridesGameTest.PLAYING_LAMP, ESMountFlags.REPLACE));
+        ESGameTestHelpers.tick(body);
+        AnimationBlueprintComponent before = MountOverridesGameTest.blueprintOf(body);
+        assertTrue(helper, "a tree built", before != null);
+        assertEq(helper, "its prefab's blueprint", MountOverridesGameTest.LAMP_BLUEPRINT, before.blueprintRef());
+        String chosen = "estest:reload_chosen";
+        before.setBlueprintRef(chosen);
+        assertTrue(
+                helper,
+                "what the tree holds is what the body saves",
+                ESGameTestHelpers.savedState(body.saveWithoutId(new CompoundTag()))
+                        .getCompound(mount)
+                        .toString()
+                        .contains(chosen));
+
+        assertTrue(helper, "reloaded", ESLevelRuntime.reloadPrefabs(body.level()) >= 1);
+        assertTrue(helper, "its tree gone", ESEntityRuntime.instance(body, mount) == null);
+        assertTrue(
+                helper,
+                "and nothing it held kept for the next",
+                !ESGameTestHelpers.savedState(body.saveWithoutId(new CompoundTag()))
+                        .contains(mount));
+        // built, then a tick on: when what is held for a new tree is put on it
+        ESGameTestHelpers.tick(body);
+        ESGameTestHelpers.tick(body);
+        AnimationBlueprintComponent after = MountOverridesGameTest.blueprintOf(body);
+        assertTrue(helper, "a new tree", after != null && after != before);
+        assertEq(
+                helper,
+                "playing its prefab's blueprint, not the one chosen on the old tree",
+                MountOverridesGameTest.LAMP_BLUEPRINT,
+                after.blueprintRef());
         helper.succeed();
     }
 

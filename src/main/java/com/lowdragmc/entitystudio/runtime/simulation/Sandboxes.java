@@ -12,12 +12,15 @@ import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.Util;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.network.protocol.game.ClientboundTickingStatePacket;
+import net.minecraft.network.protocol.game.ClientboundTickingStepPacket;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ChunkHolder;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.TickRateManager;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.ImposterProtoChunk;
@@ -174,6 +177,31 @@ public final class Sandboxes {
     public static boolean is(ResourceKey<Level> key, SandboxPurpose purpose) {
         return key.location().getNamespace().equals(EntityStudio.MODID)
                 && key.location().getPath().startsWith(purpose.folder() + "/");
+    }
+
+    /**
+     * {@code player}'s client told {@code level}'s ticks as vanilla tells it the server's on arriving anywhere
+     * ({@code updateJoiningPlayer}): a frozen sandbox's are its own ({@link SandboxLevel#tickRateManager}), and the
+     * client goes by what it was told last.
+     */
+    public static void sendTicks(ServerPlayer player, SandboxLevel level) {
+        TickRateManager ticks = level.tickRateManager();
+        player.connection.send(ClientboundTickingStatePacket.from(ticks));
+        player.connection.send(ClientboundTickingStepPacket.from(ticks));
+    }
+
+    /**
+     * The server just told every player of its own ticks ({@code ServerTickRateManagerMixin}): whoever stands in a
+     * frozen sandbox is told its level's again, after it. Else their client runs a level that stands still — the Resume
+     * that ends a pause as a simulation stops into a scene's edit level, a Frame Skip, a {@code /tick} anyone types.
+     */
+    public static void resendFrozenTicks(MinecraftServer server) {
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            if (player.level() instanceof SandboxLevel sandbox
+                    && sandbox.purpose().frozen()) {
+                sendTicks(player, sandbox);
+            }
+        }
     }
 
     /** Closing ones included. */

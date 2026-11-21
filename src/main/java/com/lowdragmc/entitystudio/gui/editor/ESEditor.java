@@ -234,9 +234,11 @@ public class ESEditor extends Editor {
      * keeps the editor's selection (doc 65 §10.20). The new level's chunks bring them in their time.
      */
     private static final int TRIP_AGAIN_TICKS = 200;
-    /** The level the body shown was last followed in. */
-    @Nullable
-    private Level followedLevel;
+    /**
+     * The level the body shown was last followed in, weakly: an editor put away across a logout is ticked no more, and
+     * held would keep the world left's whole client level.
+     */
+    private java.lang.ref.WeakReference<Level> followedLevel = new java.lang.ref.WeakReference<>(null);
     /** Ticks left of {@link #TRIP_AGAIN_TICKS} since the level changed. */
     private int tripTicks;
     /** Ticks till the server's object shown, or missing, is looked for again — a reload rebuilds its tree there. */
@@ -552,8 +554,8 @@ public class ESEditor extends Editor {
     /** Rebuilt when its tree is (a reload) or its components change, dropped when it is gone. */
     private void followRunning() {
         Level level = Minecraft.getInstance().level;
-        if (level != followedLevel) {
-            followedLevel = level;
+        if (level != followedLevel.get()) {
+            followedLevel = new java.lang.ref.WeakReference<>(level);
             tripTicks = SceneEditState.editing() ? TRIP_AGAIN_TICKS : 0;
         } else if (tripTicks > 0) {
             tripTicks--;
@@ -753,7 +755,8 @@ public class ESEditor extends Editor {
             return;
         }
         // a scene's objects are what Runtime lists in its edit level too: what it shows is followed back into it by its
-        // UUID, as a simulation keeps the editor's selection (doc 65 §10.20)
+        // UUID, as a simulation keeps the editor's selection (doc 65 §10.20). Logging out, ClientSceneEditing lets go
+        // again once it has forgotten the editing
         if (sceneSession() != null && SceneEditState.editing()) {
             return;
         }

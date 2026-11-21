@@ -21,7 +21,13 @@ import com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.scene.SceneBackground;
+import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
+import com.lowdragmc.entitystudio.runtime.scene.SceneRecovery;
+import com.lowdragmc.entitystudio.runtime.scene.SceneSettings;
+import com.lowdragmc.entitystudio.runtime.scene.SceneTerrain;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxLevel;
+import com.lowdragmc.entitystudio.runtime.simulation.SandboxPurpose;
 import com.lowdragmc.entitystudio.runtime.simulation.Sandboxes;
 import com.lowdragmc.entitystudio.runtime.simulation.ServerWideValues;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationMode;
@@ -52,10 +58,13 @@ import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.ConnectionProtocol;
 import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
+import net.minecraft.network.protocol.game.ClientboundTickingStatePacket;
+import net.minecraft.network.protocol.game.ClientboundTickingStepPacket;
 import net.minecraft.network.protocol.game.ServerboundClientCommandPacket;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.ServerTickRateManager;
 import net.minecraft.server.level.ChunkMap;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -80,6 +89,7 @@ import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.dimension.DimensionType;
 import net.minecraft.world.level.entity.ChunkEntities;
 import net.minecraft.world.level.entity.EntityTypeTest;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.portal.DimensionTransition;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.phys.Vec3;
@@ -1875,5 +1885,169 @@ public final class SimulationGameTest {
         brain.addComponent(new AIControllerComponent());
         assertEq(helper, "a brain: a living body", SimulationMode.PLACE_LIVING, SimulationMode.recommend(brain));
         helper.succeed();
+    }
+
+    /**
+     * A start out where vanilla's {@code /tp} puts nobody, or past the border the sandbox is to have — the edit level's,
+     * for the scene being edited — is no place to start, refused before anything changes: a chunk was made out there
+     * and the player put past the border. Above the build height is one, as for {@code /tp}.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void aStartOutOfTheWorldIsRefused(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        MinecraftServer server = helper.getLevel().getServer();
+        try {
+            for (Vec3 out : List.of(
+                    new Vec3(1e9, 70, 0),
+                    new Vec3(0, 70, -1e9),
+                    new Vec3(0, 1e9, 0),
+                    new Vec3(0, -1e9, 0),
+                    new Vec3(30_000_000.5, 70, 0))) {
+                assertTrue(helper, "refused: " + out, refusedToStartAt(player, out));
+            }
+            assertTrue(helper, "nothing made for any", nothingOf(server, player));
+            assertTrue(
+                    helper,
+                    "and nobody went anywhere",
+                    !Simulations.isSimulating(player) && player.level() == helper.getLevel());
+            SceneEditing.Spot above =
+                    new SceneEditing.Spot(new Vec3(0.5, helper.getLevel().getMaxBuildHeight() + 100, 0.5), 0f, 0f);
+            assertTrue(
+                    helper,
+                    "above the build height, a place",
+                    Simulations.isStartSpot(player, SimulationStage.SCENE, above));
+            // let past the spot, it stops for want of a scene being edited: the others were refused for their spots
+            SandboxLevel started = Simulations.start(
+                    player,
+                    SimulationPayloads.NO_PREFAB,
+                    SimulationMode.PLAY,
+                    SimulationStage.SCENE,
+                    SimulationStage.Options.from(above));
+            assertTrue(helper, "a start from there let past it", started == null);
+        } catch (RuntimeException e) {
+            leave(helper, player);
+            throw e;
+        }
+        // a scene being edited: its edit level's border, which a world's may have made small
+        BoundingBox bounds =
+                new BoundingBox(-8, SceneBackground.FLAT_SURFACE_Y, -8, 7, SceneBackground.FLAT_SURFACE_Y + 8, 7);
+        SandboxLevel edit =
+                SceneGameTest.open(player, new SceneSettings(SceneBackground.FLAT, bounds, 6000), SceneTerrain.EMPTY);
+        if (edit == null) {
+            leave(helper, player);
+            helper.fail("an edit level was made");
+            return;
+        }
+        ResourceKey<Level> key = edit.dimension();
+        try {
+            edit.getWorldBorder().setCenter(0, 0);
+            edit.getWorldBorder().setSize(32);
+            double y = SceneBackground.FLAT_SURFACE_Y + 1;
+            SceneEditing.Spot inside = new SceneEditing.Spot(new Vec3(8, y, 8), 0f, 0f);
+            assertTrue(
+                    helper,
+                    "inside its border, a place",
+                    Simulations.isStartSpot(player, SimulationStage.SCENE, inside));
+            assertTrue(helper, "past it, refused", refusedToStartAt(player, new Vec3(40, y, 0)));
+            assertTrue(helper, "still editing it", SceneEditing.editLevel(player) == edit);
+            assertTrue(helper, "nothing made", nothingOf(server, player));
+        } finally {
+            leave(helper, SceneEditing.close(player));
+            SceneRecovery.delete(SceneGameTest.keptFor(player));
+        }
+        helper.succeedWhen(() -> assertGone(helper, key));
+    }
+
+    /** Whether starting {@code player}'s scene played from {@code at} is refused as no place to start. */
+    private static boolean refusedToStartAt(ServerPlayer player, Vec3 at) {
+        SceneEditing.Spot spot = new SceneEditing.Spot(at, 0f, 0f);
+        if (Simulations.isStartSpot(player, SimulationStage.SCENE, spot)) {
+            return false;
+        }
+        try {
+            Simulations.start(
+                    player,
+                    SimulationPayloads.NO_PREFAB,
+                    SimulationMode.PLAY,
+                    SimulationStage.SCENE,
+                    SimulationStage.Options.from(spot));
+            return false;
+        } catch (IllegalArgumentException expected) {
+            return true;
+        }
+    }
+
+    /** Whether no simulation sandbox of {@code player}'s is there. */
+    private static boolean nothingOf(MinecraftServer server, ServerPlayer player) {
+        return Sandboxes.all(server).stream()
+                .noneMatch(level -> level.purpose() == SandboxPurpose.SIMULATION
+                        && level.owner().equals(player.getUUID()));
+    }
+
+    /**
+     * What the server says of its ticks goes to every player — a pause, a Frame Skip, the Resume that ends one as a
+     * simulation stops into a scene's edit level, a {@code /tick} anyone types — and one in a frozen sandbox is told
+     * after it, each time, that their level stands still and steps nothing: their client goes by what it heard last.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void oneInAFrozenSandboxIsToldItStandsStillAfterTheServersTicks(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        BoundingBox bounds =
+                new BoundingBox(-8, SceneBackground.FLAT_SURFACE_Y, -8, 7, SceneBackground.FLAT_SURFACE_Y + 8, 7);
+        SandboxLevel edit =
+                SceneGameTest.open(player, new SceneSettings(SceneBackground.FLAT, bounds, 6000), SceneTerrain.EMPTY);
+        if (edit == null) {
+            leave(helper, player);
+            helper.fail("an edit level was made");
+            return;
+        }
+        ResourceKey<Level> key = edit.dimension();
+        EmbeddedChannel channel =
+                (EmbeddedChannel) player.connection.getConnection().channel();
+        ServerTickRateManager rates = helper.getLevel().getServer().tickRateManager();
+        List<ClientboundTickingStatePacket> states = new ArrayList<>();
+        List<ClientboundTickingStepPacket> steps = new ArrayList<>();
+        helper.startSequence()
+                // what arriving sent goes out at the end of its tick
+                .thenIdle(1)
+                .thenExecute(() -> {
+                    channel.outboundMessages().clear();
+                    // within the one step: a server left frozen would stop the GameTests with it
+                    try {
+                        rates.setFrozen(true);
+                        rates.stepGameIfPaused(1);
+                    } finally {
+                        rates.setFrozen(false);
+                    }
+                })
+                .thenIdle(1)
+                .thenExecute(() -> {
+                    try {
+                        for (Object sent : channel.outboundMessages()) {
+                            if (sent instanceof ClientboundTickingStatePacket state) {
+                                states.add(state);
+                            } else if (sent instanceof ClientboundTickingStepPacket step) {
+                                steps.add(step);
+                            }
+                        }
+                        assertTrue(
+                                helper,
+                                "told the server goes on",
+                                states.stream().anyMatch(state -> !state.isFrozen()));
+                        assertTrue(helper, "and steps a tick", steps.stream().anyMatch(step -> step.tickSteps() > 0));
+                        assertTrue(
+                                helper,
+                                "told last that their level stands still",
+                                states.getLast().isFrozen());
+                        assertEq(helper, "and steps nothing", 0, steps.getLast().tickSteps());
+                    } finally {
+                        leave(helper, SceneEditing.close(player));
+                        SceneRecovery.delete(SceneGameTest.keptFor(player));
+                    }
+                })
+                .thenWaitUntil(() -> assertGone(helper, key))
+                .thenSucceed();
     }
 }

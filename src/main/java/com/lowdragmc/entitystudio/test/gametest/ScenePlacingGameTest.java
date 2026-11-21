@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
 import com.lowdragmc.entitystudio.runtime.preload.PreloadHandle;
+import com.lowdragmc.entitystudio.runtime.scene.PlaceSceneTask;
 import com.lowdragmc.entitystudio.runtime.scene.SceneAnchor;
 import com.lowdragmc.entitystudio.runtime.scene.SceneBackground;
 import com.lowdragmc.entitystudio.runtime.scene.SceneClip;
@@ -32,6 +33,9 @@ import com.lowdragmc.entitystudio.runtime.scene.ScenePreviews;
 import com.lowdragmc.entitystudio.runtime.scene.SceneRecovery;
 import com.lowdragmc.entitystudio.runtime.scene.SceneSettings;
 import com.lowdragmc.entitystudio.runtime.scene.SceneTerrain;
+import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
+import com.lowdragmc.entitystudio.runtime.script.ScriptTask;
+import com.lowdragmc.entitystudio.runtime.script.ScriptTaskHost;
 import com.lowdragmc.entitystudio.runtime.simulation.PlayerTrips;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxLevel;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxPurpose;
@@ -40,6 +44,7 @@ import com.lowdragmc.entitystudio.runtime.simulation.SimulationMode;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationPayloads;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationStage;
 import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import java.io.IOException;
@@ -49,7 +54,9 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.function.Consumer;
+import net.minecraft.ResourceLocationException;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -92,6 +99,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.level.block.ScaffoldingBlock;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
@@ -107,6 +115,8 @@ import net.neoforged.neoforge.event.entity.EntityTravelToDimensionEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 /**
  * A scene put into a world, pasted into another scene, and played (doc 65 §10.20): where its blocks and objects go
@@ -1178,6 +1188,523 @@ public final class ScenePlacingGameTest {
                     server.getPlayerList().remove(owner);
                 })
                 .thenSucceed();
+    }
+
+    /** {@code bounds} of {@code level} as a scene file of its blocks alone: @return its id */
+    private static ResourceLocation blocksScene(
+            GameTestHelper helper, ServerLevel level, BoundingBox bounds, String name) {
+        return terrainScene(helper, bounds, SceneTerrain.capture(level, bounds).write(level.registryAccess()), name);
+    }
+
+    /** A scene file of {@code bounds} and {@code terrain}, as {@link SceneTerrain#write} writes it, and no objects. */
+    private static ResourceLocation terrainScene(
+            GameTestHelper helper, BoundingBox bounds, CompoundTag terrain, String name) {
+        ResourceLocation id = ResourceLocation.fromNamespaceAndPath(
+                EntityStudio.MODID,
+                "gametest/" + name + "_" + UUID.randomUUID().toString().substring(0, 8));
+        assertTrue(
+                helper,
+                "the scene written",
+                SceneFile.write(
+                        SceneLoader.fileFor(id),
+                        SceneFile.compose(SceneSettings.DEFAULT.withBounds(bounds), terrain, new ListTag())));
+        return id;
+    }
+
+    /** How many chunks from {@code min} to {@code max} each way are loaded whole: none loaded by asking. */
+    private static int chunksLoaded(ServerLevel level, int min, int max) {
+        int loaded = 0;
+        for (int x = min; x <= max; x++) {
+            for (int z = min; z <= max; z++) {
+                if (level.getChunkSource().getChunkNow(x, z) != null) {
+                    loaded++;
+                }
+            }
+        }
+        return loaded;
+    }
+
+    /** Whether each chunk from ({@code minX}, {@code minZ}) to ({@code maxX}, {@code maxZ}) ticks, its entities in. */
+    private static boolean ticking(ServerLevel level, int minX, int minZ, int maxX, int maxZ) {
+        for (int x = minX; x <= maxX; x++) {
+            for (int z = minZ; z <= maxZ; z++) {
+                long chunk = ChunkPos.asLong(x, z);
+                if (!level.getChunkSource().isPositionTicking(chunk) || !level.areEntitiesLoaded(chunk)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /** Why {@code placing} was turned down before anything went in; null when it was not — going in, or in. */
+    @Nullable
+    private static Component refusedAtOnce(CompletableFuture<?> placing) {
+        return placing.handle((done, failed) -> {
+                    Throwable why = failed instanceof CompletionException wrapped && wrapped.getCause() != null
+                            ? wrapped.getCause()
+                            : failed;
+                    return why instanceof ScenePlacing.Refused refused ? refused.reason() : null;
+                })
+                .getNow(null);
+    }
+
+    /**
+     * Two placements over the same chunks each hold them: a layer of grass, in a few ticks, and the flat ground over it,
+     * 128 across, still going in after. A few ticks after the first is done — past those a chunk read for a block
+     * stays held for — every chunk the second holds is loaded: its box's columns, and the ring round them for its
+     * edges. Keyed by the chunk alone, its tickets were the first's, and went with them. Fresh chunks nobody stands in:
+     * nothing else holds them.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void twoPlacementsOverTheSameChunksEachHoldThem(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        SandboxLevel world = Sandboxes.create(server, SimulationStage.FLAT, SimulationMode.PLAY, owner);
+        ResourceLocation ground =
+                blocksScene(helper, world, new BoundingBox(0, -64, 0, 127, -61, 127), "shared_ground");
+        ResourceLocation grass = blocksScene(helper, world, new BoundingBox(0, -61, 0, 129, -61, 129), "shared_grass");
+        // the ground's box from (1024, -30, 1024) and the grass's a block wider each way under it: both hold chunks 63
+        // to 72 each way — the ground its box's 64 to 71, and those round them for its edges
+        BlockPos groundAt = new BlockPos(1024, -30, 1024);
+        BlockPos grassAt = new BlockPos(1023, -40, 1023);
+        ScenePlacing.Options noRecord = ScenePlacing.Options.DEFAULT.withRecord(false);
+        List<CompletableFuture<ScenePlacement>> placing = new ArrayList<>();
+        helper.startSequence()
+                .thenExecute(() -> {
+                    assertEq(helper, "none of the chunks loaded yet", 0, chunksLoaded(world, 63, 72));
+                    placing.add(ScenePlacing.place(world, grass, grassAt, Rotation.NONE, Mirror.NONE, noRecord));
+                    placing.add(ScenePlacing.place(world, ground, groundAt, Rotation.NONE, Mirror.NONE, noRecord));
+                })
+                .thenWaitUntil(
+                        () -> assertTrue(helper, "the grass in", placing.get(0).isDone()))
+                .thenIdle(3)
+                .thenExecute(() -> {
+                    assertTrue(helper, "the grass in whole", !placing.get(0).isCompletedExceptionally());
+                    assertTrue(
+                            helper, "the ground still going in", !placing.get(1).isDone());
+                    assertEq(helper, "every chunk the ground holds loaded", 100, chunksLoaded(world, 63, 72));
+                })
+                .thenWaitUntil(
+                        () -> assertTrue(helper, "the ground in", placing.get(1).isDone()))
+                .thenExecute(() -> {
+                    assertEq(helper, "its far corner", Blocks.GRASS_BLOCK, block(world, 1151, -27, 1151));
+                    delete(ground);
+                    delete(grass);
+                    Sandboxes.close(world);
+                    server.getPlayerList().remove(owner);
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * Scaffolding put in a slice asks for its tick the next one: put off, it stands till what it rests on is in. A scene
+     * of the air over the ground, 128 across, a barrel every eight blocks each way and scaffolding on each, put into
+     * the ground where it ticks — nothing left where the barrels go: the scene's air clears the ground, the scaffolding
+     * goes in with the air, slices before the barrels, which have block entities, go in last. Seen standing before its
+     * barrel was in; once all is in, each stands on its barrel, and none was dropped.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void scaffoldingPutInASliceStandsTillWhatItRestsOnIsIn(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        SandboxLevel world = Sandboxes.create(server, SimulationStage.FLAT, SimulationMode.PLAY, owner);
+        // the ground it goes into, x 256 to 383, ticks as one a player stands by does
+        for (int x = 16; x <= 23; x++) {
+            for (int z = 0; z <= 7; z++) {
+                world.setChunkForced(x, z, true);
+            }
+        }
+        List<BlockPos> posts = new ArrayList<>();
+        for (int x = 3; x < 128; x += 8) {
+            for (int z = 3; z < 128; z += 8) {
+                posts.add(new BlockPos(x, 0, z));
+            }
+        }
+        BlockState scaffolding = Blocks.SCAFFOLDING
+                .defaultBlockState()
+                .setValue(ScaffoldingBlock.DISTANCE, 0)
+                .setValue(ScaffoldingBlock.BOTTOM, false);
+        int y = -64;
+        BlockPos at = new BlockPos(256, y, 0);
+        BlockPos firstOn = at.offset(posts.getFirst()).above();
+        ResourceLocation[] scene = new ResourceLocation[1];
+        boolean[] partly = {false};
+        @SuppressWarnings("unchecked")
+        CompletableFuture<ScenePlacement>[] placing = new CompletableFuture[1];
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "the ground ticking", ticking(world, 15, -1, 24, 8)))
+                .thenExecute(() -> {
+                    for (BlockPos post : posts) {
+                        world.setBlock(post.atY(-60), Blocks.BARREL.defaultBlockState(), Block.UPDATE_CLIENTS);
+                        world.setBlock(post.atY(-59), scaffolding, Block.UPDATE_CLIENTS);
+                        world.setBlock(at.offset(post), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+                    }
+                    scene[0] = blocksScene(helper, world, new BoundingBox(0, -60, 0, 127, -57, 127), "scaffolding");
+                    placing[0] = ScenePlacing.place(
+                            world,
+                            scene[0],
+                            at,
+                            Rotation.NONE,
+                            Mirror.NONE,
+                            ScenePlacing.Options.DEFAULT.withRecord(false));
+                })
+                .thenWaitUntil(() -> {
+                    partly[0] |= world.getBlockState(firstOn).is(Blocks.SCAFFOLDING)
+                            && !world.getBlockState(firstOn.below()).is(Blocks.BARREL);
+                    assertTrue(helper, "all in", placing[0].isDone());
+                })
+                // past when a tick it asked for, not put off, would have come
+                .thenIdle(3)
+                .thenExecute(() -> {
+                    assertTrue(helper, "seen standing before its barrel was in", partly[0]);
+                    long standing = posts.stream()
+                            .filter(post ->
+                                    world.getBlockState(at.offset(post).above()).is(Blocks.SCAFFOLDING))
+                            .count();
+                    assertEq(helper, "every scaffolding standing", (long) posts.size(), standing);
+                    assertTrue(helper, "each on its barrel", posts.stream().allMatch(post -> world.getBlockState(
+                                    at.offset(post))
+                            .is(Blocks.BARREL)));
+                    assertTrue(
+                            helper,
+                            "none dropped",
+                            world.getEntitiesOfClass(ItemEntity.class, new AABB(256, y, 0, 384, y + 8, 128))
+                                    .isEmpty());
+                    delete(scene[0]);
+                    Sandboxes.close(world);
+                    server.getPlayerList().remove(owner);
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * A placement starved by an older one keeps its sand up: its blocks' ticks are put off whether it had a slice that
+     * tick or not. The flat ground, 128 across, on a layer of slabs, sand in each of its layers every eight blocks along
+     * every row, on a slab of its own — whole blocks go in first, so all its sand goes in before any slab, and any slice
+     * of them some. Put in where it ticks while an older placement waits for its chunks' entities, read in the next
+     * tick: seen putting sand in one tick and none the next, the older one taking that tick's slice — and once all is
+     * in, every sand is where it was put. Its own batch: another test's placement older than both would take their
+     * slices before either.
+     */
+    @GameTest(template = "empty", batch = BATCH + "_starved", timeoutTicks = TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void aStarvedPlacementsSandStaysUp(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        SandboxLevel world = Sandboxes.create(server, SimulationStage.FLAT, SimulationMode.PLAY, owner);
+        for (int x = 0; x <= 7; x++) {
+            for (int z = 0; z <= 7; z++) {
+                world.setChunkForced(x, z, true);
+            }
+        }
+        BlockState slab = Blocks.SMOOTH_STONE_SLAB.defaultBlockState();
+        // the starved one's sand in the ground, in every row of each layer, each layer's at z of its own
+        List<BlockPos> sand = new ArrayList<>();
+        for (int layer = 1; layer <= 3; layer++) {
+            for (int x = 0; x < 128; x++) {
+                for (int z = 2 * layer - 1; z < 128; z += 8) {
+                    sand.add(new BlockPos(x, -64 + layer, z));
+                }
+            }
+        }
+        BlockPos starvedAt = new BlockPos(0, -30, 0);
+        // the older one: the ground 96 across at (2048, -30, 2048), holding chunks 127 to 134 each way
+        BlockPos olderAt = new BlockPos(2048, -30, 2048);
+        ResourceLocation[] scenes = new ResourceLocation[2];
+        List<CompletableFuture<ScenePlacement>> placing = new ArrayList<>();
+        // its sand two looks ago and one ago
+        int[] seen = {-1, -1};
+        boolean[] starvedSeen = {false};
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "the ground ticking", ticking(world, -1, -1, 8, 8)))
+                .thenExecute(() -> {
+                    scenes[0] = blocksScene(helper, world, new BoundingBox(0, -64, 0, 95, -61, 95), "older");
+                    for (int x = 0; x < 128; x++) {
+                        for (int z = 0; z < 128; z++) {
+                            world.setBlock(new BlockPos(x, -64, z), slab, Block.UPDATE_CLIENTS);
+                        }
+                    }
+                    for (BlockPos pos : sand) {
+                        world.setBlock(pos.below(), slab, Block.UPDATE_CLIENTS);
+                        world.setBlock(pos, Blocks.SAND.defaultBlockState(), Block.UPDATE_CLIENTS);
+                    }
+                    scenes[1] = blocksScene(helper, world, new BoundingBox(0, -64, 0, 127, -61, 127), "starved");
+                    // loaded now, their entities read in no sooner than the next tick: the older one waits for them
+                    for (int x = 127; x <= 134; x++) {
+                        for (int z = 127; z <= 134; z++) {
+                            world.getChunk(x, z);
+                        }
+                    }
+                    ScenePlacing.Options noRecord = ScenePlacing.Options.DEFAULT.withRecord(false);
+                    placing.add(ScenePlacing.place(world, scenes[0], olderAt, Rotation.NONE, Mirror.NONE, noRecord));
+                    placing.add(ScenePlacing.place(world, scenes[1], starvedAt, Rotation.NONE, Mirror.NONE, noRecord));
+                })
+                .thenWaitUntil(() -> {
+                    int in = sandIn(world, sand, starvedAt);
+                    // a slice of it puts sand in, a slice being 256 cells at least: sand in one tick and, its sand not
+                    // all in, none the next is a tick it had no slice, what it put in the one before unsupported
+                    if (seen[0] >= 0 && seen[1] > seen[0] && seen[1] < sand.size() && in <= seen[1]) {
+                        starvedSeen[0] = true;
+                    }
+                    seen[0] = seen[1];
+                    seen[1] = in;
+                    assertTrue(helper, "both in", placing.stream().allMatch(CompletableFuture::isDone));
+                })
+                // past when a fall scheduled as its sand went in would have come
+                .thenIdle(5)
+                .thenExecute(() -> {
+                    assertTrue(
+                            helper, "seen standing still, its sand part in, while the older went in", starvedSeen[0]);
+                    assertEq(helper, "every sand where it was put", sand.size(), sandIn(world, sand, starvedAt));
+                    delete(scenes[0]);
+                    delete(scenes[1]);
+                    Sandboxes.close(world);
+                    server.getPlayerList().remove(owner);
+                })
+                .thenSucceed();
+    }
+
+    /** How many of {@code sand}, spots of the ground from y -64, are sand where a scene of it was put at {@code at}. */
+    private static int sandIn(ServerLevel level, List<BlockPos> sand, BlockPos at) {
+        int in = 0;
+        for (BlockPos pos : sand) {
+            if (level.getBlockState(at.offset(pos.getX(), pos.getY() + 64, pos.getZ()))
+                    .is(Blocks.SAND)) {
+                in++;
+            }
+        }
+        return in;
+    }
+
+    /**
+     * A placement stopped part-way leaves the containers it did not reach full: each is emptied only as its own cell is
+     * written. A jigsaw whose save names no name a block can have — as a block entity of another mod's that throws as
+     * it is loaded — and a chest after it, put over a chest with gold: the jigsaw goes in and throws, the placement is
+     * given up, and the chest it never reached keeps its gold.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void aPlacementStoppedPartWayLeavesTheContainersItDidNotReachFull(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        SandboxLevel world = Sandboxes.create(server, SimulationStage.FLAT, SimulationMode.PLAY, owner);
+        world.setChunkForced(0, 0, true);
+        // the scene: a jigsaw, then a chest along x — block entities both, the last to go in, in that order
+        BlockPos from = new BlockPos(0, -60, 8);
+        BoundingBox bounds = BoundingBox.fromCorners(from, from.east());
+        world.setBlock(from, Blocks.JIGSAW.defaultBlockState(), Block.UPDATE_CLIENTS);
+        world.setBlock(from.east(), Blocks.CHEST.defaultBlockState(), Block.UPDATE_CLIENTS);
+        CompoundTag terrain = SceneTerrain.capture(world, bounds).write(world.registryAccess());
+        ListTag saves = terrain.getList("block_entities", Tag.TAG_COMPOUND);
+        int broken = 0;
+        for (int i = 0; i < saves.size(); i++) {
+            CompoundTag save = saves.getCompound(i).getCompound("data");
+            if (save.getString("id").equals("minecraft:jigsaw")) {
+                save.putString("name", "Not A Name");
+                broken++;
+            }
+        }
+        assertEq(helper, "the jigsaw's save broken", 1, broken);
+        ResourceLocation scene = terrainScene(helper, bounds, terrain, "stopped");
+        BlockPos jigsawAt = new BlockPos(2, -60, 2);
+        BlockPos chestAt = jigsawAt.east();
+        world.setBlock(chestAt, Blocks.CHEST.defaultBlockState(), Block.UPDATE_CLIENTS);
+        if (world.getBlockEntity(chestAt) instanceof ChestBlockEntity chest) {
+            chest.setItem(0, new ItemStack(Items.GOLD_INGOT, 3));
+        }
+        @SuppressWarnings("unchecked")
+        CompletableFuture<ScenePlacement>[] placing = new CompletableFuture[1];
+        helper.startSequence()
+                .thenExecute(() -> placing[0] = ScenePlacing.place(
+                        world,
+                        scene,
+                        jigsawAt,
+                        Rotation.NONE,
+                        Mirror.NONE,
+                        ScenePlacing.Options.DEFAULT.withRecord(false)))
+                .thenWaitUntil(() -> assertTrue(helper, "stopped", placing[0].isDone()))
+                .thenExecute(() -> {
+                    Throwable why = placing[0]
+                            .handle((done, failed) ->
+                                    failed instanceof CompletionException wrapped ? wrapped.getCause() : failed)
+                            .join();
+                    assertTrue(
+                            helper,
+                            "given up on what the jigsaw threw, not cancelled: " + why,
+                            why instanceof ResourceLocationException);
+                    assertTrue(
+                            helper,
+                            "the jigsaw went in",
+                            world.getBlockState(jigsawAt).is(Blocks.JIGSAW));
+                    assertTrue(
+                            helper,
+                            "the chest it never reached keeps its gold",
+                            world.getBlockEntity(chestAt) instanceof ChestBlockEntity chest
+                                    && chest.getItem(0).is(Items.GOLD_INGOT)
+                                    && chest.getItem(0).getCount() == 3);
+                    delete(scene);
+                    Sandboxes.close(world);
+                    server.getPlayerList().remove(owner);
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * A scene no world can hold where it is put is turned down at once, saying why, and nothing of it goes in: a scene
+     * file 600 across, which nothing it is read through stops; one whose bounds span more than an int counts, which an
+     * int has as none across; one put 30 million out, past the world border; at the last block an int has along x, and
+     * up, where its box would wrap round; a block past a border made small. A block inside that border, it goes in.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void aSceneNoWorldCanHoldWhereItIsPutIsTurnedDownAtOnce(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        ResourceLocation row = rowScene(helper);
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        SandboxLevel world = Sandboxes.create(server, SimulationStage.FLAT, SimulationMode.PLAY, owner);
+        world.setChunkForced(0, 0, true);
+        CompoundTag nothing = SceneTerrain.EMPTY.write(world.registryAccess());
+        ResourceLocation wide = terrainScene(helper, new BoundingBox(0, -60, 0, 599, -60, 0), nothing, "wide");
+        ResourceLocation endless = terrainScene(
+                helper, new BoundingBox(Integer.MIN_VALUE, -60, 0, Integer.MAX_VALUE, -60, 0), nothing, "endless");
+        Component border = Component.translatable("es.scene.paste.border");
+        @SuppressWarnings("unchecked")
+        CompletableFuture<ScenePlacement>[] inside = new CompletableFuture[1];
+        helper.startSequence()
+                .thenExecute(() -> {
+                    assertEq(
+                            helper,
+                            "600 across",
+                            Component.translatable(
+                                    "es.scene.import.too_wide", Integer.toString(SceneSettings.MAX_WIDTH)),
+                            refusedAtOnce(place(world, wide, new BlockPos(0, -60, 0))));
+                    assertEq(
+                            helper,
+                            "more than an int across",
+                            Component.translatable("es.scene.import.empty"),
+                            refusedAtOnce(place(world, endless, new BlockPos(0, -60, 0))));
+                    assertEq(
+                            helper,
+                            "30 million out",
+                            border,
+                            refusedAtOnce(place(world, row, new BlockPos(30_000_000, -60, 0))));
+                    assertEq(
+                            helper,
+                            "at the last x an int has",
+                            border,
+                            refusedAtOnce(place(world, row, new BlockPos(Integer.MAX_VALUE, -60, 0))));
+                    assertEq(
+                            helper,
+                            "at the last y an int has",
+                            Component.translatable(
+                                    "es.scene.paste.height",
+                                    Integer.toString(world.getMinBuildHeight()),
+                                    Integer.toString(world.getMaxBuildHeight() - 1)),
+                            refusedAtOnce(place(world, row, new BlockPos(0, Integer.MAX_VALUE, 0))));
+                    // 16 blocks each way of 0: the row, three across, fits from x 13 and not from 14
+                    world.getWorldBorder().setSize(32);
+                    assertEq(
+                            helper,
+                            "a block past a border made small",
+                            border,
+                            refusedAtOnce(place(world, row, new BlockPos(14, -60, 0))));
+                    assertTrue(helper, "nothing going in", !ScenePlacing.busy(world));
+                    inside[0] = place(world, row, new BlockPos(13, -60, 0));
+                    assertEq(helper, "a block inside it, not turned down", null, refusedAtOnce(inside[0]));
+                })
+                .thenWaitUntil(() -> assertTrue(helper, "in", inside[0].isDone()))
+                .thenExecute(() -> {
+                    assertTrue(helper, "in whole", !inside[0].isCompletedExceptionally());
+                    assertEq(helper, "its stone at the border", Blocks.STONE, block(world, 15, -60, 0));
+                    delete(row);
+                    delete(wide);
+                    delete(endless);
+                    Sandboxes.close(world);
+                    server.getPlayerList().remove(owner);
+                })
+                .thenSucceed();
+    }
+
+    /** {@code scene} put into {@code level} at {@code at} as it is, keeping no record. */
+    private static CompletableFuture<ScenePlacement> place(ServerLevel level, ResourceLocation scene, BlockPos at) {
+        return ScenePlacing.place(
+                level, scene, at, Rotation.NONE, Mirror.NONE, ScenePlacing.Options.DEFAULT.withRecord(false));
+    }
+
+    /**
+     * Place Scene at a location that is no number fails at once: a NaN would be the block at 0, an Infinity the last an
+     * int has, whose box would wrap round it. At a number, the same scene goes in.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void placeSceneAtALocationThatIsNoNumberFails(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        ResourceLocation scene = rowScene(helper);
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        SandboxLevel world = Sandboxes.create(server, SimulationStage.FLAT, SimulationMode.PLAY, owner);
+        world.setChunkForced(0, 0, true);
+        boolean[] placedAtANumber = {false};
+        helper.startSequence()
+                .thenExecute(() -> {
+                    for (Vector3f at : List.of(
+                            new Vector3f(Float.NaN, -60, 2),
+                            new Vector3f(Float.POSITIVE_INFINITY, -60, 2),
+                            new Vector3f(2, -60, Float.NEGATIVE_INFINITY))) {
+                        String[] heard = {"nothing"};
+                        PlaceSceneTask task = placeTask(world, scene, at);
+                        task.onFailed.add(none -> heard[0] = "failed");
+                        task.onPlaced.add(placed -> heard[0] = "placed");
+                        task.activate();
+                        assertEq(helper, "On Failed at once at " + at, "failed", heard[0]);
+                    }
+                    assertTrue(helper, "nothing going in", !ScenePlacing.busy(world));
+                    PlaceSceneTask task = placeTask(world, scene, new Vector3f(2, -60, 2));
+                    task.onPlaced.add(placed -> placedAtANumber[0] = true);
+                    task.activate();
+                })
+                .thenWaitUntil(() -> assertTrue(helper, "at a number, On Placed", placedAtANumber[0]))
+                .thenExecute(() -> {
+                    delete(scene);
+                    Sandboxes.close(world);
+                    server.getPlayerList().remove(owner);
+                })
+                .thenSucceed();
+    }
+
+    /** Place Scene of {@code scene} at {@code at} as a script in {@code level} runs it, keeping no record. */
+    private static PlaceSceneTask placeTask(ServerLevel level, ResourceLocation scene, Vector3f at) {
+        ScriptTaskHost host = new ScriptTaskHost() {
+            @Override
+            public boolean beginTask(ScriptTask task) {
+                task.activate();
+                return true;
+            }
+
+            @Override
+            public void endTask(ScriptTask task) {}
+
+            @Override
+            public boolean hasTask(ScriptTask task) {
+                return false;
+            }
+
+            @Override
+            public void fireTask(NodeModel node, Object extra) {}
+        };
+        return PlaceSceneTask.placeScene(
+                host,
+                ScriptContext.inLevel(level, null),
+                scene.toString(),
+                at,
+                Rotation.NONE,
+                Mirror.NONE,
+                ScenePlacing.BlockMode.ALL,
+                true,
+                false,
+                false);
     }
 
     /** A large clip pasted into a scene goes in over several ticks, and is one step of its History, undone whole. */

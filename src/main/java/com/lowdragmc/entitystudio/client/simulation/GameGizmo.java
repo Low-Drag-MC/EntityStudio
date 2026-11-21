@@ -174,6 +174,12 @@ public final class GameGizmo {
         return target instanceof Body;
     }
 
+    /** The object it is on, when that is this client's own copy of it; null for anything else. */
+    @Nullable
+    public ESObject objectHere() {
+        return target instanceof Piece piece && piece.side == Side.HERE ? piece.object : null;
+    }
+
     public boolean isDragging() {
         return gizmo.getDragHandle() != null || target instanceof Bounds bounds && bounds.face != null;
     }
@@ -254,10 +260,14 @@ public final class GameGizmo {
 
     /** The drag undone, as the Scene's right button does: what it moved put back where it was grabbed. */
     public void cancel() {
+        boolean dragging = gizmo.getDragHandle() != null;
         if (target instanceof Bounds bounds) {
             bounds.putBack();
         }
         gizmo.cancelDrag();
+        if (dragging && target instanceof Piece piece) {
+            piece.putBack();
+        }
         release();
     }
 
@@ -867,6 +877,10 @@ public final class GameGizmo {
         @Nullable
         private Vector3f wroteScale;
 
+        /** Where it was at the last press, as read then. */
+        @Nullable
+        private Placement grabbed;
+
         Piece(ESObject object, Side side) {
             this.object = object;
             this.side = side;
@@ -977,6 +991,27 @@ public final class GameGizmo {
             wrotePosition = null;
             wroteRotation = null;
             wroteScale = null;
+            grabbed = placement;
+        }
+
+        /**
+         * Back as it was in its parent when grabbed. The gizmo's own undoing goes by way of the level and back, which
+         * leaves it a float's last bits off — in a scene, a change of the prefab's value of its own.
+         */
+        void putBack() {
+            Placement was = grabbed;
+            if (was == null) {
+                return;
+            }
+            Vector3f position = new Vector3f(was.localPosition());
+            Quaternionf rotation = new Quaternionf(was.localRotation());
+            Vector3f scale = new Vector3f(was.localScale());
+            side.write(() -> {
+                ESTransform transform = object.transform();
+                transform.localPosition(position);
+                transform.localRotation(rotation);
+                transform.localScale(scale);
+            });
         }
     }
 

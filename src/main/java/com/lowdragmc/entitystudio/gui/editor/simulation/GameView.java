@@ -12,7 +12,9 @@ import com.lowdragmc.entitystudio.gui.editor.ESEditorActions;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.scene.ScenePaste;
 import com.lowdragmc.entitystudio.gui.editor.scene.SceneSession;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.runtime.prefab.nesting.NbtPatch;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditState;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationPayloads;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationStage;
@@ -30,6 +32,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEventListener;
@@ -54,6 +57,7 @@ import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
@@ -158,6 +162,16 @@ public final class GameView extends View {
             return true;
         }
     };
+    /**
+     * A prefab's object in a scene's edit level, dragged by the gizmo: what the drag does to it is the scene's, as a
+     * change of the Inspector's rows is (doc 65 §10.18) — said once it comes to rest. Null between such drags.
+     */
+    @Nullable
+    private ESObject authoring;
+    /** Its own properties as they were when last said to be the scene's. */
+    @Nullable
+    private CompoundTag authoredSeen;
+
     /** The body a drop put down, until it is selected or given up on. */
     private int placing = -1;
     /** By id: a drag ending anywhere else does not clear it, and a body held here would hold its whole level. */
@@ -274,6 +288,7 @@ public final class GameView extends View {
                 if (gizmo.isDragging() && e.button == 1) {
                     gizmo.cancel();
                     sendMoves();
+                    endAuthoring();
                 }
                 e.stopPropagation();
             } else if (GameViewInput.button(e.button, true)) {
@@ -288,6 +303,7 @@ public final class GameView extends View {
                         && pointer(picture, e.x, e.y)
                         && gizmo.press(pointerU, pointerV)) {
                     frame.startDrag(GIZMO_DRAG, null);
+                    authorFrom(gizmo.objectHere());
                 } else if (e.button == 0) {
                     pick(e.x, e.y);
                 }
@@ -331,6 +347,7 @@ public final class GameView extends View {
             if (dragged == GIZMO_DRAG && picture != null) {
                 pointer(picture, e.x, e.y);
                 gizmo.frame(tools(), pointerU, pointerV, 0);
+                authorDrag();
             } else if (dragged == CAMERA_DRAG && flying) {
                 FreeCamera.turn(e.deltaX, e.deltaY);
             }
@@ -340,6 +357,7 @@ public final class GameView extends View {
             if (dragged == GIZMO_DRAG) {
                 gizmo.release();
                 sendMoves();
+                endAuthoring();
             } else if (dragged == CAMERA_DRAG) {
                 flying = false;
             }
@@ -615,6 +633,7 @@ public final class GameView extends View {
         } else {
             gizmo.release();
             sendMoves();
+            endAuthoring();
             FreeCamera.exit();
         }
     }
@@ -678,6 +697,8 @@ public final class GameView extends View {
     public void letGo() {
         gizmo.forget();
         quickTools.letGo();
+        authoring = null;
+        authoredSeen = null;
     }
 
     /**
@@ -708,6 +729,12 @@ public final class GameView extends View {
         }
         gizmo.refresh();
         gizmo.frame(tools(), pointerU, pointerV, 0);
+        // a drag that ended with no event here — let go of elsewhere, or the gizmo put on another mid-drag — said too
+        if (gizmo.isDragging()) {
+            authorDrag();
+        } else {
+            endAuthoring();
+        }
         boolean onBody = gizmo.onBody();
         toolBar.setActive(gizmo.hasTarget());
         scaleTool.setActive(!onBody);
@@ -828,6 +855,58 @@ public final class GameView extends View {
         }
     }
 
+    /** A drag begun on {@code object}: followed as the scene's while its values are the scene's to set. */
+    private void authorFrom(@Nullable ESObject object) {
+        endAuthoring();
+        authoring = object != null && MountAuthoring.authors(object) ? object : null;
+        authoredSeen = authoring == null ? null : authoring.ownProperties();
+    }
+
+    /**
+     * What the drag has changed of the object since it was last looked at, the scene's — held back while the pointer
+     * is down, as a row dragged in the Inspector is ({@link MountAuthoring#changed}).
+     */
+    private void authorDrag() {
+        ESObject object = authoring;
+        CompoundTag was = authoredSeen;
+        if (object == null || was == null) {
+            return;
+        }
+        CompoundTag now = object.ownProperties();
+        authoredSeen = now;
+        List<List<String>> touched = new ArrayList<>();
+        for (NbtPatch.Change change : NbtPatch.diff(was, now)) {
+            touched.add(change.path());
+        }
+        if (touched.isEmpty()) {
+            return;
+        }
+        MountAuthoring.changed(object, null, touched, frame.getModularUI(), this::refusedInScene);
+        // said here: not the Inspector's to say again with the next change of its rows
+        if (editor.inspectorView.inspector.getInspectedConfigurable() instanceof RuntimeObjectInspector shown) {
+            shown.ownSaidElsewhere(object);
+        }
+    }
+
+    /** The drag over: what it did said at once, as a row's is once let go — an Undo straight after undoes it. */
+    private void endAuthoring() {
+        if (authoring == null) {
+            return;
+        }
+        authorDrag();
+        authoring = null;
+        authoredSeen = null;
+        MountAuthoring.sendAll();
+    }
+
+    private void refusedInScene(Component why) {
+        ModularUI ui = frame.getModularUI();
+        if (ui != null) {
+            Dialog.showNotification("es.scene.overrides.refused", why.getString(), null)
+                    .show(ui);
+        }
+    }
+
     /** A drag the screen ended without telling this view would leave it following the pointer, no button down. */
     private boolean dragging(Object what) {
         ModularUI ui = frame.getModularUI();
@@ -927,7 +1006,8 @@ public final class GameView extends View {
         toolBar.setDisplay(editing);
         mirrorTools();
         boolean running = SimulationState.active();
-        editMode.setActive(running || SceneEditState.editing());
+        // a scene's preview too: flown and clicked in, as toggleEditMode has it
+        editMode.setActive(ClientSimulation.inSandbox());
         controls.setDisplay(!running);
         // the server's own, in this process: not a server elsewhere's
         quickTools.setDisplay(running && Minecraft.getInstance().hasSingleplayerServer());

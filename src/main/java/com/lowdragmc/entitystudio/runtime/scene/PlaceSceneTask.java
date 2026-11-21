@@ -50,8 +50,8 @@ public final class PlaceSceneTask implements ScriptTask {
     public final MulticastDelegate<Placed> onPlaced = new MulticastDelegate<>();
 
     /**
-     * It could not go in: no such scene, out of the level's height, a scene's edit level, or the level going. What did
-     * go in before it stopped stays.
+     * It could not go in: no such scene, a location that is no number, out of the level's height or past the world
+     * border, a scene's edit level, or the level going. What did go in before it stopped stays.
      */
     @ScriptDelegate
     public final MulticastDelegate<Void> onFailed = new MulticastDelegate<>();
@@ -137,7 +137,12 @@ public final class PlaceSceneTask implements ScriptTask {
     @Override
     public void activate() {
         ResourceLocation id = ResourceLocation.tryParse(scene);
-        if (context == null || !(context.level() instanceof ServerLevel level) || id == null || scene.isEmpty()) {
+        // a location of NaN would be the block at 0, Infinity the last there is: neither is anywhere
+        if (context == null
+                || !(context.level() instanceof ServerLevel level)
+                || id == null
+                || scene.isEmpty()
+                || !location.isFinite()) {
             end(null);
             return;
         }

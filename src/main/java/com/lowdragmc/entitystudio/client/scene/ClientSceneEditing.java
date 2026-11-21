@@ -14,6 +14,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import java.lang.ref.WeakReference;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -45,6 +46,9 @@ public final class ClientSceneEditing {
     /** The edit level last arrived in, by its dimension; null at home. */
     @Nullable
     private static ResourceLocation level;
+    /** And by its id, which no other level has: a level made later may be given its dimension again. */
+    @Nullable
+    private static UUID levelId;
 
     private static int seen;
     /**
@@ -181,25 +185,33 @@ public final class ClientSceneEditing {
         }
     }
 
-    /** What was just set on a prefab in the scene is a step of its own before any is undone or redone. */
-    public static void undo(int step) {
-        if (canRequest()) {
+    /**
+     * {@code step} of the edit level {@code level} undone — only by the scene in it now, which made it: another
+     * scene's History, left with steps of a level gone, would undo this one's step of the same id. What was just set
+     * on a prefab in the scene is a step of its own before any is undone or redone.
+     */
+    public static void undo(SceneSession session, UUID level, int step) {
+        if (canRequest() && editing() == session && level.equals(levelId)) {
             MountAuthoring.sendAll();
-            PacketDistributor.sendToServer(SceneEditPayloads.Request.undo(step));
+            PacketDistributor.sendToServer(SceneEditPayloads.Request.undo(level, step));
         }
     }
 
-    public static void redo(int step) {
-        if (canRequest()) {
+    public static void redo(SceneSession session, UUID level, int step) {
+        if (canRequest() && editing() == session && level.equals(levelId)) {
             MountAuthoring.sendAll();
-            PacketDistributor.sendToServer(SceneEditPayloads.Request.redo(step));
+            PacketDistributor.sendToServer(SceneEditPayloads.Request.redo(level, step));
         }
     }
 
-    /** The session whose edit level the player is in, or null. */
+    /**
+     * The session whose edit level the player is in, or null: one that arrived in it. Not one still on its way from
+     * another scene's level, which is not its own.
+     */
     @Nullable
     public static SceneSession editing() {
-        return level == null ? null : editing.get();
+        SceneSession session = editing.get();
+        return session != null && levelId != null && levelId.equals(session.levelId()) ? session : null;
     }
 
     @SubscribeEvent
@@ -223,9 +235,10 @@ public final class ClientSceneEditing {
             seen = now;
             onState(SceneEditState.last());
         }
-        SceneSession session = editing.get();
+        // a step of the level being left reaches the scene asked into the next one before its state does
+        SceneSession session = editing();
         for (SceneEditPayloads.Step step : SceneEditState.takeSteps()) {
-            if (session != null && step.level().equals(level)) {
+            if (session != null && step.level().equals(levelId)) {
                 session.stepMade(step);
             }
         }
@@ -234,10 +247,11 @@ public final class ClientSceneEditing {
     private static void onState(SceneEditPayloads.State state) {
         SceneSession session = editing.get();
         if (state.refused()) {
-            // no trip made: the editor back where the player still is, the old edit level when a reopen was refused
+            // no trip made: the editor back where the player still is, the old edit level when a reopen was refused.
+            // A scene that asked from another one's level is not in it: free to ask again
             travelling = false;
             ClientSimulation.cameHome();
-            if (!state.editing()) {
+            if (!state.editing() || (session != null && !Objects.equals(session.levelId(), levelId))) {
                 editing = new WeakReference<>(null);
             }
             if (session != null) {
@@ -247,10 +261,11 @@ public final class ClientSceneEditing {
             return;
         }
         if (state.editing()) {
-            ResourceLocation now = state.level().orElse(null);
+            SceneEditPayloads.EditLevel now = state.level().orElse(null);
             travelling = false;
-            boolean arriving = !Objects.equals(now, level);
-            level = now;
+            boolean arriving = now != null && !now.id().equals(levelId);
+            level = now == null ? null : now.dimension();
+            levelId = now == null ? null : now.id();
             if (session == null || session.isClosed()) {
                 // closed on the way in: straight back out, or the player stays in a level no document has
                 if (arriving) {
@@ -261,11 +276,12 @@ public final class ClientSceneEditing {
             }
             if (arriving) {
                 ClientSimulation.arrived(session.editor);
-                session.arrived();
+                session.arrived(levelId);
             }
             session.revisionIs(state.revision());
         } else if (level != null) {
             level = null;
+            levelId = null;
             if (!travelling) {
                 ClientSimulation.cameHome();
                 editing = new WeakReference<>(null);
@@ -359,5 +375,9 @@ public final class ClientSceneEditing {
         closing = null;
         travelling = false;
         level = null;
+        levelId = null;
+        // again now the editing is forgotten: ClientSimulation's handler, in no set order with this one, may have run
+        // first and kept a scene's Runtime selection — an entity holding the whole client level of the world left
+        ESEditor.open().forEach(ESEditor::letGoOfRunning);
     }
 }

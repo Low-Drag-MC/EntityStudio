@@ -59,6 +59,37 @@ class PrefabInstanceTest {
         assertEquals(0f, b.root().childObjects().getFirst().transform().localPosition().x, 1e-6f);
     }
 
+    /** A spawn keeps a copy, not its prefab: once the library lets go of it, so does the tree (doc 66 §7.1). */
+    @Test
+    void aTreeLetsGoOfItsPrefabWithTheLibrary() {
+        library.put(id("crate"), new ESObject("crate"));
+        PrefabInstance tree = home.instantiate(id("crate"));
+        assertNotNull(tree);
+        assertNotNull(tree.template(), "made from the library's");
+
+        library.clear();
+        for (int i = 0; i < 20 && tree.template() != null; i++) {
+            System.gc();
+        }
+        assertNull(tree.template());
+    }
+
+    /** Built to keep it, as in a scene's edit level: the prefab it was made from, though the library has another now. */
+    @Test
+    void aTreeBuiltToKeepItsPrefabKeepsTheOneItWasMadeFrom() {
+        library.put(id("crate"), new ESObject("crate"));
+        PrefabInstance tree = home.keepingTemplate(true).instantiate(id("crate"));
+        assertNotNull(tree);
+
+        // re-saved: the library hands out another, and nothing but the tree holds the first
+        library.put(id("crate"), new ESObject("crate, re-saved"));
+        for (int i = 0; i < 5; i++) {
+            System.gc();
+        }
+        assertNotNull(tree.template());
+        assertEquals("crate", tree.template().name());
+    }
+
     /** Every instance keeps the template's ids, through the real instantiate path both sides take. */
     @Test
     void everyInstanceAnswersToTheTemplatesIds() {

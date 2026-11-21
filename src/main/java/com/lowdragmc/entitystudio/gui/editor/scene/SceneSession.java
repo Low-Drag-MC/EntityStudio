@@ -77,6 +77,12 @@ public final class SceneSession {
     private SceneBackground background;
 
     private boolean arrivedBefore;
+    /**
+     * The edit level last arrived in, by its id: what its History's steps undo and redo in, and the level whose steps
+     * it takes. Null before it has arrived anywhere.
+     */
+    @Nullable
+    private UUID levelId;
 
     /** The edit level it is in is a copy of the world, as a scene started from it has. */
     private boolean worldCopy;
@@ -188,6 +194,8 @@ public final class SceneSession {
                     }
                     if (restore) {
                         project.setSettings(SceneFile.settings(kept));
+                        // what the History starts from: undone to its start, it gives back these, not the file's
+                        restartHistory("es.scene.history.restored");
                         terrainChanged = true;
                         requestOpen(keptUnder);
                     } else {
@@ -247,6 +255,8 @@ public final class SceneSession {
                 Math.min(minecraft.level.getMaxBuildHeight() - 1, at.getY() + FROM_WORLD_ABOVE),
                 at.getZ() + FROM_WORLD_REACH - 1);
         project.setSettings(project.settings().withBounds(bounds));
+        // the History's "Open" was taken of the default bounds
+        restartHistory("es.scene.new.from_world");
         ClientSceneEditing.requestOpenFromWorld(this, project.settings(), recoveryKey(editor.getCurrentProjectFile()));
     }
 
@@ -352,11 +362,13 @@ public final class SceneSession {
     }
 
     /**
-     * A new edit level arrived in: its revisions count from its own start. The History starts over in any but the
-     * first: its steps named blocks of a level that went, by ids the new one counts again from 1. One made for another
-     * background takes that background.
+     * A new edit level arrived in, {@code levelId}: its revisions count from its own start. The History starts over in
+     * any but the first: its steps named blocks of a level that went, by ids the new one counts again from 1. One made
+     * for another background takes that background.
      */
-    public void arrived() {
+    public void arrived(UUID levelId) {
+        // first: the level is told the settings below as this scene's own
+        this.levelId = levelId;
         revision = -1;
         boolean again = arrivedBefore;
         arrivedBefore = true;
@@ -375,10 +387,19 @@ public final class SceneSession {
         }
     }
 
+    /**
+     * The History begun again from the document as it now is. Also for settings put on it outside the History:
+     * LDLib2's "Open" entry, a snapshot taken before the document was loaded, would put back what they replaced.
+     */
     private void restartHistory(String label) {
         editor.historyView.clearHistory();
         // the History never undoes its first entry: this one, so the first step after it can be
         editor.historyView.pushHistory(Component.translatable(label), EditAction.of(() -> {}, () -> {}), false);
+    }
+
+    @Nullable
+    public UUID levelId() {
+        return levelId;
     }
 
     /** The server said no to the last trip asked for: a background asked for stays the one it was. */
@@ -434,10 +455,12 @@ public final class SceneSession {
                         ? Component.literal(step.labelArg())
                         : Component.translatable(step.labelArg());
         int id = step.id();
+        UUID level = step.level();
         // an object changed in a row — a drag, a step a tick — is one entry, undone back to before the first
         editor.historyView.pushHistory(
                 Component.translatable(step.label(), what),
-                EditAction.of(() -> ClientSceneEditing.redo(id), () -> ClientSceneEditing.undo(id)),
+                EditAction.of(
+                        () -> ClientSceneEditing.redo(this, level, id), () -> ClientSceneEditing.undo(this, level, id)),
                 step.merge().isEmpty() ? null : "es_scene_object_" + step.merge(),
                 false);
     }
@@ -487,6 +510,8 @@ public final class SceneSession {
         }
         if (!inLevel()) {
             project.setSettings(before.withBackground(background));
+            // as in its level: nothing before it is undone, or the level made of it would have another background
+            restartHistory("es.scene.history.background");
             return;
         }
         var ui = editor.getModularUI();

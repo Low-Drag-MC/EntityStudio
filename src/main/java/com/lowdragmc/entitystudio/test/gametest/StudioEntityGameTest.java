@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
+import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.ESStateReceiver;
 import com.lowdragmc.entitystudio.runtime.entity.ESStateSync;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
@@ -19,6 +20,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
@@ -235,6 +237,73 @@ public final class StudioEntityGameTest {
                 !ESGameTestHelpers.savedState(loaded.saveWithoutId(new CompoundTag()))
                         .contains(MoverPrefabs.MOUNT));
         helper.succeed();
+    }
+
+    /**
+     * What was read for a mount goes once the mount is put on another prefab — worn over it, changed to it, or taken
+     * off and the other put on: it is the first prefab's, numbered by its slots, and was saved as the second's and put
+     * into its components where their kinds line up. Worn as it was saved, it comes back.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aMountsStateReadGoesWhenItsPrefabChanges(GameTestHelper helper) {
+        MountOverridesGameTest.installPlayingLamps();
+        String mount = MountOverridesGameTest.MOUNT;
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
+        IESEntity.of(entity).addESMount(new ESMount(mount, MountOverridesGameTest.PLAYING_LAMP, ESMountFlags.REPLACE));
+        ESGameTestHelpers.tick(entity);
+        AnimationBlueprintComponent played = MountOverridesGameTest.blueprintOf(entity);
+        assertTrue(helper, "a tree built", played != null);
+        String chosen = "estest:remount_chosen";
+        played.setBlueprintRef(chosen);
+        CompoundTag saved = entity.saveWithoutId(new CompoundTag());
+        saved.remove(Entity.UUID_TAG);
+        assertTrue(
+                helper,
+                "saved, under its mount",
+                ESGameTestHelpers.savedState(saved).contains(mount));
+
+        StudioEntity same = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(2, 2, 1));
+        same.load(saved);
+        // built, then a tick on: when what was read is put on it
+        ESGameTestHelpers.tick(same);
+        ESGameTestHelpers.tick(same);
+        assertEq(
+                helper,
+                "worn as it was saved: on its tree again",
+                chosen,
+                MountOverridesGameTest.blueprintOf(same).blueprintRef());
+
+        ESMount lantern = new ESMount(mount, MountOverridesGameTest.PLAYING_LANTERN, ESMountFlags.REPLACE);
+        readAndPutOnAnother(helper, saved, 3, "worn over it", body -> body.addESMount(lantern));
+        readAndPutOnAnother(helper, saved, 4, "changed to it", body -> body.updateESMount(lantern));
+        readAndPutOnAnother(helper, saved, 5, "taken off and put on", body -> {
+            body.removeESMount(mount);
+            body.addESMount(lantern);
+        });
+        helper.succeed();
+    }
+
+    /** A body read from {@code saved}, its mount put on the lantern {@code way}: nothing read is the lantern's. */
+    private static void readAndPutOnAnother(
+            GameTestHelper helper, CompoundTag saved, int x, String way, Consumer<IESEntity> putOn) {
+        StudioEntity loaded = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(x, 2, 1));
+        loaded.load(saved);
+        putOn.accept(IESEntity.of(loaded));
+        assertTrue(
+                helper,
+                "another prefab " + way + ": what was read not saved as its",
+                !ESGameTestHelpers.savedState(loaded.saveWithoutId(new CompoundTag()))
+                        .contains(MountOverridesGameTest.MOUNT));
+        ESGameTestHelpers.tick(loaded);
+        ESGameTestHelpers.tick(loaded);
+        AnimationBlueprintComponent lit = MountOverridesGameTest.blueprintOf(loaded);
+        assertTrue(helper, "its tree built, " + way, lit != null);
+        assertEq(
+                helper,
+                "nor put into its components, " + way,
+                MountOverridesGameTest.LANTERN_BLUEPRINT,
+                lit.blueprintRef());
     }
 
     /**

@@ -7,12 +7,18 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.DataOutputStream;
 import java.io.File;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.zip.GZIPOutputStream;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtAccounterException;
+import net.minecraft.nbt.NbtIo;
+import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -62,6 +68,53 @@ class SceneFilesTest {
                     () -> SceneLoader.checkId(ResourceLocation.fromNamespaceAndPath("es", path)),
                     path);
         }
+    }
+
+    /** {@code ..} is a namespace an id may have: as a folder, it is the one the assets are in. */
+    @Test
+    void aSceneIdsNamespaceCannotReachPastTheAssets() {
+        assertEquals(
+                ResourceLocation.fromNamespaceAndPath("..", "x"),
+                ResourceLocation.tryParse("..:x"),
+                "an id the game takes");
+        for (String namespace : new String[] {"..", "."}) {
+            ResourceLocation id = ResourceLocation.fromNamespaceAndPath(namespace, "x");
+            assertThrows(IllegalArgumentException.class, () -> SceneLoader.checkId(id), namespace);
+        }
+        assertDoesNotThrow(() -> SceneLoader.checkId(ResourceLocation.fromNamespaceAndPath("a.b-c", "x")));
+    }
+
+    /** Read with a limit, a scene whose tag takes more than it is none — whole without one. */
+    @Test
+    void aSceneTakingMoreThanItsLimitIsNotRead(@TempDir Path dir) {
+        File file = dir.resolve("large.esscene").toFile();
+        CompoundTag tag = scene(SceneFile.VERSION, "a");
+        tag.putLongArray("terrain", new long[4096]);
+        assertTrue(SceneFile.write(file, tag));
+        assertEquals(tag, SceneFile.read(file), "no limit");
+        assertEquals(tag, SceneFile.read(file, SceneClips.MAX_READ_BYTES), "a paste's");
+        assertNull(SceneFile.read(file, 1024), "past it");
+    }
+
+    /**
+     * A structure file of a few bytes saying it holds more longs than an array can is turned down by the game's count of
+     * what that would take, before any of it is made — a few bytes inflating to gigabytes no different. A small one reads.
+     */
+    @Test
+    void aStructureFileAskingForMoreThanAPasteTakesIsNotRead(@TempDir Path dir) throws IOException {
+        Path bomb = dir.resolve("bomb.nbt");
+        try (DataOutputStream out = new DataOutputStream(new GZIPOutputStream(Files.newOutputStream(bomb)))) {
+            out.writeByte(Tag.TAG_COMPOUND);
+            out.writeUTF("");
+            out.writeByte(Tag.TAG_LONG_ARRAY);
+            out.writeUTF("cells");
+            out.writeInt(Integer.MAX_VALUE);
+        }
+        assertThrows(NbtAccounterException.class, () -> SceneClips.readTag(bomb));
+        Path small = dir.resolve("small.nbt");
+        CompoundTag tag = scene(1, "a");
+        NbtIo.writeCompressed(tag, small);
+        assertEquals(tag, SceneClips.readTag(small));
     }
 
     @Test

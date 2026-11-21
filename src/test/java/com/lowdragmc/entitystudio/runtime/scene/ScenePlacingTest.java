@@ -115,6 +115,21 @@ class ScenePlacingTest {
         assertEquals(written.write(), read.write(), "the saves kept for later too");
     }
 
+    /**
+     * Bounds as wide as a scene may be fit, one more do not — nor bounds from the least an int has to the most, whose
+     * span an int has as 0, nor ones two to the thirtieth each way of 0, whose span it has as negative: each would hold
+     * every chunk column across them loaded.
+     */
+    @Test
+    void boundsWiderThanAnIntCanCountDoNotFit() {
+        int width = SceneSettings.MAX_WIDTH;
+        assertTrue(SceneSettings.fitsWidth(new BoundingBox(0, 0, 0, width - 1, 0, width - 1)));
+        assertFalse(SceneSettings.fitsWidth(new BoundingBox(0, 0, 0, width, 0, 0)));
+        assertFalse(SceneSettings.fitsWidth(new BoundingBox(0, 0, 0, 0, 0, width)));
+        assertFalse(SceneSettings.fitsWidth(new BoundingBox(Integer.MIN_VALUE, 0, 0, Integer.MAX_VALUE, 0, 0)));
+        assertFalse(SceneSettings.fitsWidth(new BoundingBox(0, 0, -(1 << 30), 0, 0, 1 << 30)));
+    }
+
     /** A scene's spawn anchor is saved with its settings; one written before it had none has none. */
     @Test
     void theSpawnAnchorIsASetting() {

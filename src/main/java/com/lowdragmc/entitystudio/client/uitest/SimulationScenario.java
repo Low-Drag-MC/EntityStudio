@@ -2168,6 +2168,7 @@ public class SimulationScenario implements UIScenario {
                 });
 
         sceneStage(s);
+        pausedStopIntoAFrozenLevel(s);
 
         // ---- worn, and what is worn moves them (doc 63 §11.21): this client predicts the player's body, the server
         // runs
@@ -2513,12 +2514,13 @@ public class SimulationScenario implements UIScenario {
                         ctx -> sameEditorBack(ctx, "Wearable Edited") && onGameView(ctx))
                 // started where Edit Mode's camera is flown to in the preview
                 .step("From Camera", ctx -> startSelector(ctx).setValue(EditorSimulation.SceneStart.CAMERA, true))
-                .step("Edit Mode on", ctx -> {
-                    if (!EsUiTest.editor(ctx).gameView.isEditing()) {
-                        EsUiTest.editor(ctx).gameView.toggleEditMode();
-                    }
-                })
-                .waitUntil("its camera on", ctx -> FreeCamera.active())
+                // its button, not toggleEditMode: greyed out in a preview, the button did nothing there
+                .waitUntil(
+                        "Edit Mode off, its button there to press in the preview",
+                        ctx -> !selecting(ctx)
+                                && element(ctx, "#es_game_select").isActive())
+                .step("Edit Mode on, from its button", ctx -> press(ctx, "#es_game_select"))
+                .waitUntil("on, its camera on", ctx -> selecting(ctx) && FreeCamera.active())
                 .step("the camera turned off the way it looked, noted", ctx -> {
                     FreeCamera.turn(60, -10);
                     ctx.put(CAMERA_FROM, FreeCamera.position());
@@ -2563,6 +2565,76 @@ public class SimulationScenario implements UIScenario {
                 .waitUntil(
                         "the editor back, home",
                         ctx -> sameEditorBack(ctx, "Wearable Edited") && ESEditor.current() != null);
+    }
+
+    /**
+     * Paused, then stopped back into a frozen level — the scene's preview: the stop's Resume lets the server go on, and
+     * goes to everyone, the player already back in the preview; their level stands still here all the same, its
+     * entities and the frame driver with it (doc 65 §10.3). Then home, by another stage.
+     */
+    private static void pausedStopIntoAFrozenLevel(ScenarioBuilder s) {
+        // in front first: with the scene still picked, choosing Scene puts the editor away for the trip at once
+        s.step("the Game view in front", ctx -> ESEditor.bringForward(EsUiTest.editor(ctx).gameView))
+                .step("choose Scene again, the scene still picked", ctx -> stage(ctx)
+                        .setValue(SimulationStage.SCENE_FILE, true));
+        s.timeoutMs(30_000)
+                .waitUntil("in its preview again", ctx -> inPreview(ctx))
+                .timeoutMs(30_000)
+                .waitUntil(
+                        "the editor back on the Game view",
+                        ctx -> sameEditorBack(ctx, "Wearable Edited") && onGameView(ctx))
+                .waitUntil("the preview standing still", SimulationScenario::standsStill)
+                .step("press Play", ctx -> press(ctx, "#es_game_play"));
+        s.timeoutMs(30_000)
+                .waitUntil("in a sandbox", ctx -> inSandbox(ctx))
+                .timeoutMs(30_000)
+                .waitUntil(
+                        "the editor back on the Game view, Pause on its bar",
+                        ctx -> sameEditorBack(ctx, "Wearable Edited")
+                                && onGameView(ctx)
+                                && displayed(ctx, "#es_game_pause"))
+                .step("Pause", ctx -> press(ctx, "#es_game_pause"))
+                .waitUntil("paused", ctx -> ClientSimulation.paused())
+                .step("stop, paused, from the Game view", ctx -> press(ctx, "#es_game_play"));
+        s.timeoutMs(30_000)
+                .waitUntil(
+                        "stopped: back in the preview",
+                        ctx -> !SimulationState.active() && !inSandbox(ctx) && inPreview(ctx))
+                .step("ask the server whether it goes on", ctx -> ctx.state().remove(ANSWER))
+                .timeoutMs(10_000)
+                .waitUntil("the pause let go with the last simulation", ctx -> {
+                    var server = ctx.mc().getSingleplayerServer();
+                    return serverSays(ctx, () -> !server.tickRateManager().isFrozen());
+                })
+                .timeoutMs(5_000)
+                .waitUntil("the preview standing still here all the same", SimulationScenario::standsStill);
+        holdsFor(s, "and standing still", SimulationScenario::standsStill);
+        s.timeoutMs(30_000)
+                .waitUntil("the editor back", ctx -> sameEditorBack(ctx, "Wearable Edited"))
+                .step("This World again, as it was", ctx -> stage(ctx).setValue(SimulationStage.WORLD, true));
+        backHome(s, "the preview left after the paused stop");
+        s.step("ask the server what is left", ctx -> ctx.state().remove(ANSWER))
+                .timeoutMs(20_000)
+                .waitUntil("no sandbox is left after the paused stop", ctx -> {
+                    var server = ctx.mc().getSingleplayerServer();
+                    return serverSays(
+                            ctx,
+                            () -> Sandboxes.all(server).isEmpty()
+                                    && !server.tickRateManager().isFrozen());
+                })
+                .timeoutMs(30_000)
+                .waitUntil(
+                        "the editor back, home, after the paused stop",
+                        ctx -> sameEditorBack(ctx, "Wearable Edited") && ESEditor.current() != null);
+    }
+
+    /** This client's level frozen as a frozen sandbox is: nothing in it ticked here, the frame driver stood still. */
+    private static boolean standsStill(TestContext ctx) {
+        var level = ctx.mc().level;
+        return level != null
+                && level.tickRateManager().isFrozen()
+                && !level.tickRateManager().isSteppingForward()
+                && !level.tickRateManager().runsNormally();
     }
 
     private static boolean inPreview(TestContext ctx) {

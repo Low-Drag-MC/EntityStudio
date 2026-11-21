@@ -81,6 +81,12 @@ public final class RuntimeEntityInspector implements IConfigurable {
     @Nullable
     private String nameSent;
 
+    /**
+     * Its own name as the server's data last read had it. Not the data an Apply sent, which stands in for the server's
+     * till read back: a name there may be no JSON, which the server would not have taken.
+     */
+    private String nameRead = "";
+
     public RuntimeEntityInspector(DebugHierarchyNode row, RuntimeCopy copy, Entity entity) {
         this.row = row;
         this.copy = copy;
@@ -144,8 +150,10 @@ public final class RuntimeEntityInspector implements IConfigurable {
                                 this::pitch,
                                 pitch -> move(entity().getX(), entity().getY(), entity().getZ(), yaw(), (float) pitch))
                         .setRange(-90, 90));
-        // a player's is not changed, as /data does not change it
-        if (!(entity instanceof Player) && ClientSimulation.editsWorld()) {
+        // a player's is not changed, as /data does not change it; read and written on a server in this process alone
+        if (!(entity instanceof Player)
+                && ClientSimulation.editsWorld()
+                && Minecraft.getInstance().getSingleplayerServer() != null) {
             SceneSession scene = ClientSceneEditing.editing();
             if (scene != null && !SimulationState.active()) {
                 father.addConfigurators(sceneRows(scene));
@@ -285,14 +293,22 @@ public final class RuntimeEntityInspector implements IConfigurable {
 
     /** Its own name, as last read or sent; blank for none. */
     private String shownName() {
-        if (nameSent != null) {
-            return nameSent;
-        }
-        String json = data.getString("CustomName");
+        return nameSent != null ? nameSent : nameRead;
+    }
+
+    /** The name {@code read} gives it: its text as written when that is no component's JSON. */
+    private static String nameIn(CompoundTag read) {
+        String json = read.getString("CustomName");
         var level = Minecraft.getInstance().level;
-        Component name =
-                json.isEmpty() || level == null ? null : Component.Serializer.fromJson(json, level.registryAccess());
-        return name == null ? "" : name.getString();
+        if (json.isEmpty() || level == null) {
+            return "";
+        }
+        try {
+            Component name = Component.Serializer.fromJson(json, level.registryAccess());
+            return name == null ? "" : name.getString();
+        } catch (RuntimeException notJson) {
+            return json;
+        }
     }
 
     private void rename(String typed) {
@@ -393,6 +409,7 @@ public final class RuntimeEntityInspector implements IConfigurable {
             if (sent == appliesSent && dataEditor != null && !drafted()) {
                 read.ifPresent(now -> {
                     data = now;
+                    nameRead = nameIn(now);
                     dataEditor.setValue(now, false);
                     tagsSent = null;
                     nameSent = null;

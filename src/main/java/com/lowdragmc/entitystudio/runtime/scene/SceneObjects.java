@@ -6,9 +6,11 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiConsumer;
 import net.minecraft.core.BlockPos;
@@ -110,14 +112,58 @@ public final class SceneObjects {
         return byId.size();
     }
 
-    /** What the level's loaded entities are now, over what was noted of them. */
+    /**
+     * What the level's loaded entities are now, over what was noted of them — riding changed too, as a command changes
+     * it unheard: each saved once, on its own or inside what it rides. One riding a player, whom no save carries, is
+     * kept as it was last noted.
+     */
     public void refresh(ServerLevel level) {
-        for (UUID id : List.copyOf(byId.keySet())) {
-            Entity entity = level.getEntity(id);
-            CompoundTag now = entity == null || entity.isRemoved() ? null : save(entity);
-            if (now != null) {
-                byId.put(id, now);
+        // what rode the objects as noted: one let off since is an object of its own
+        Map<UUID, CompoundTag> carried = new LinkedHashMap<>();
+        Map<UUID, CompoundTag> roots = new LinkedHashMap<>();
+        Set<UUID> riding = new HashSet<>();
+        for (Map.Entry<UUID, CompoundTag> noted : byId.entrySet()) {
+            Entity entity = level.getEntity(noted.getKey());
+            if (entity == null || entity.isRemoved()) {
+                continue;
             }
+            Entity root = entity.getRootVehicle();
+            CompoundTag now = roots.containsKey(root.getUUID()) ? roots.get(root.getUUID()) : save(root);
+            if (now == null) {
+                continue;
+            }
+            ridersIn(noted.getValue(), carried);
+            roots.put(root.getUUID(), now);
+            if (root != entity) {
+                riding.add(noted.getKey());
+            }
+        }
+        riding.forEach(byId::remove);
+        byId.putAll(roots);
+        carried.forEach((id, last) -> {
+            Entity rider = level.getEntity(id);
+            Entity root = rider == null || rider.isRemoved() ? null : rider.getRootVehicle();
+            if (root == null || byId.containsKey(root.getUUID())) {
+                return;
+            }
+            CompoundTag now = save(root);
+            if (now != null) {
+                byId.put(root.getUUID(), now);
+            } else {
+                byId.putIfAbsent(id, last);
+            }
+        });
+    }
+
+    /** Every rider in {@code save}, riders' riders too, by id: each as it was saved. */
+    private static void ridersIn(CompoundTag save, Map<UUID, CompoundTag> into) {
+        ListTag riders = save.getList("Passengers", Tag.TAG_COMPOUND);
+        for (int i = 0; i < riders.size(); i++) {
+            CompoundTag rider = riders.getCompound(i);
+            if (rider.hasUUID(Entity.UUID_TAG)) {
+                into.put(rider.getUUID(Entity.UUID_TAG), rider);
+            }
+            ridersIn(rider, into);
         }
     }
 

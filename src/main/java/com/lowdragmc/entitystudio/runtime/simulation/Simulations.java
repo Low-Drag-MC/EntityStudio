@@ -137,9 +137,9 @@ public final class Simulations {
             throw new IllegalArgumentException(
                     "the server has no scene " + scene.map(Object::toString).orElse(""));
         }
-        if (options.from().filter(spot -> !spot.finite()).isPresent()) {
-            throw new IllegalArgumentException(
-                    "not a place to start at: " + options.from().get());
+        SceneEditing.Spot from = options.from().orElse(null);
+        if (from != null && !isStartSpot(player, stage, from)) {
+            throw new IllegalArgumentException("not a place to start at: " + from);
         }
         if (edited ? SceneEditing.editLevel(player) == null : SceneEditing.isEditing(player)) {
             return null;
@@ -401,6 +401,22 @@ public final class Simulations {
 
     public static boolean isMountId(String id) {
         return !id.isBlank() && id.length() <= MOUNT_ID_MAX && id.equals(id.strip());
+    }
+
+    /**
+     * Whether {@code player}'s simulation on {@code stage} may start them at {@code spot}
+     * ({@link SimulationStage.Options#from()}): its numbers all numbers, where vanilla's {@code /tp} puts a player
+     * ({@link Level#isInSpawnableBounds}), and inside the border its sandbox is to have — for the scene being edited,
+     * the edit level's, which it is copied with (one made from a world has the world's); a level of its own has the
+     * game's, which reaches all but as far. Past it, a chunk was made out there and the player put past the border.
+     * Not the build height: a camera flown above a scene is a place to drop in from, as it is for {@code /tp}.
+     */
+    public static boolean isStartSpot(ServerPlayer player, SimulationStage stage, SceneEditing.Spot spot) {
+        if (!spot.finite() || !Level.isInSpawnableBounds(BlockPos.containing(spot.pos()))) {
+            return false;
+        }
+        SandboxLevel copied = stage == SimulationStage.SCENE ? SceneEditing.editLevel(player) : null;
+        return copied == null || copied.getWorldBorder().isWithinBounds(spot.pos());
     }
 
     /**

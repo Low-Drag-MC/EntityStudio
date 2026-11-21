@@ -312,4 +312,46 @@ class SchematicFormatsTest {
         tag.putInt("z", z);
         return tag;
     }
+
+    private static CompoundTag litematica(CompoundTag regions) {
+        CompoundTag file = new CompoundTag();
+        file.put("Regions", regions);
+        return file;
+    }
+
+    private static CompoundTag region(CompoundTag position, CompoundTag size) {
+        CompoundTag region = new CompoundTag();
+        region.put("Position", position);
+        region.put("Size", size);
+        return region;
+    }
+
+    /**
+     * Two regions of a cell each, from the least an int has to near the most along x and z: their box is past an int
+     * each way, and comes back as the most an int has — not wrapped round to nine across and nine deep, each the other
+     * way, whose volume is a positive 81. A region selected {@code Integer.MIN_VALUE} long, made positive, is past an
+     * int too. Near ones are as they were.
+     */
+    @Test
+    void aLitematicaBoxPastAnIntIsNotWrappedRound() {
+        CompoundTag apart = new CompoundTag();
+        apart.put("near", region(xyz(Integer.MIN_VALUE, 0, Integer.MIN_VALUE), xyz(1, 1, 1)));
+        apart.put("far", region(xyz(Integer.MAX_VALUE - 9, 0, Integer.MAX_VALUE - 9), xyz(1, 1, 1)));
+        SchematicFormats.Size size = SchematicFormats.litematicaSize(litematica(apart));
+        assertEquals(Integer.MAX_VALUE, size.x());
+        assertEquals(1, size.y());
+        assertEquals(Integer.MAX_VALUE, size.z());
+
+        CompoundTag longest = new CompoundTag();
+        longest.put("main", region(xyz(0, 0, 0), xyz(Integer.MIN_VALUE, 1, 1)));
+        assertEquals(
+                Integer.MAX_VALUE,
+                SchematicFormats.litematicaSize(litematica(longest)).x());
+
+        CompoundTag near = new CompoundTag();
+        near.put("a", region(xyz(-5, 0, 0), xyz(2, 1, 1)));
+        near.put("b", region(xyz(4, 2, 0), xyz(-3, 1, 1)));
+        SchematicFormats.Size together = SchematicFormats.litematicaSize(litematica(near));
+        assertEquals(new SchematicFormats.Size(10, 3, 1), together, "-5 to 4 across, 0 to 2 up");
+    }
 }

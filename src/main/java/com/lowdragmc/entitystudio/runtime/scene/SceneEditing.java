@@ -25,7 +25,6 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.network.protocol.game.ClientboundTickingStatePacket;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -182,11 +181,15 @@ public final class SceneEditing {
                 : null;
     }
 
-    /** The scene as its file has it; empty for a scene never saved, or one that cannot be read. */
+    /**
+     * The scene as its file has it; empty for a scene never saved. Null for one whose file cannot be read, or is
+     * gone: a level of nothing opened as it would be saved over that file.
+     */
+    @Nullable
     public static Contents readContents(MinecraftServer server, Optional<ResourceLocation> scene) {
-        Contents read = scene.map(id -> Contents.of(SceneFile.read(SceneLoader.fileFor(id)), server))
-                .orElse(null);
-        return read != null ? read : Contents.empty();
+        return scene.isEmpty()
+                ? Contents.empty()
+                : Contents.of(SceneFile.read(SceneLoader.fileFor(scene.get())), server);
     }
 
     /** What was kept under {@code key} ({@link SceneRecovery}); null when nothing is kept there, or it cannot be read. */
@@ -388,7 +391,9 @@ public final class SceneEditing {
     }
 
     /**
-     * Out of the edit level as the player was, the level closed. A dead player is respawned first.
+     * Out of the edit level as the player was, the level closed. A dead player is respawned first. Put back as they
+     * were once home, not before: one whose move home is refused stays in the edit level as it has them, not with their
+     * own game mode and inventory in it.
      *
      * @return the player as they now are — a new object when they had to be respawned; still editing when the move
      *         home was refused
@@ -406,11 +411,14 @@ public final class SceneEditing {
         if (!player.isAlive()) {
             player = PlayerTrips.respawn(player);
         }
-        PlayerTrips.restore(player, snapshot.player(), snapshot.transientModifiers());
         if (!PlayerTrips.move(
                 player, home(player.server, snapshot), snapshot.position(), snapshot.yRot(), snapshot.xRot())) {
             return player;
         }
+        PlayerTrips.restore(player, snapshot.player(), snapshot.transientModifiers());
+        // what a dimension change sends its client — abilities, the slot held — went before the save was read back
+        player.onUpdateAbilities();
+        player.server.getPlayerList().sendAllPlayerInfo(player);
         player.removeData(ESAttachments.SCENE_EDIT);
         closeLevel(player.server, snapshot);
         // a level's tick state is the server's again: frozen or not, as the world is
@@ -553,6 +561,16 @@ public final class SceneEditing {
     }
 
     /**
+     * The id of the edit level the player is editing, which no other level has: a level made later may be given its
+     * dimension again. What its history steps' ids are counted in. Null when not editing.
+     */
+    @Nullable
+    public static UUID levelId(ServerPlayer player) {
+        SceneEditHistory history = history(player);
+        return history == null ? null : history.id();
+    }
+
+    /**
      * Puts back what a history step changed. What is being pasted goes all in first, its step made: the editor's History
      * moved past what it knew of, and the paste is on top of that.
      *
@@ -576,6 +594,18 @@ public final class SceneEditing {
             tell(player);
         }
         return done;
+    }
+
+    /**
+     * {@link #undo(ServerPlayer, int)} of a step of the edit level {@code level} ({@link #levelId}): false, and nothing
+     * done, for a step of any other — ids count from 1 in each level, and an editor can be left holding another's.
+     */
+    public static boolean undo(ServerPlayer player, UUID level, int step) {
+        return level.equals(levelId(player)) && undo(player, step);
+    }
+
+    public static boolean redo(ServerPlayer player, UUID level, int step) {
+        return level.equals(levelId(player)) && redo(player, step);
     }
 
     /** Each edit level's changes made since the last, sent to its owner as steps. */
@@ -666,9 +696,10 @@ public final class SceneEditing {
             return CompletableFuture.completedFuture(Component.translatable(
                     "es.scene.import.too_big", Long.toString(clip.volume()), Long.toString(SceneClip.MAX_VOLUME)));
         }
-        ScenePlacing.Refused high = ScenePlacing.heightRefusal(level, clip.boxAt(anchor, rotation, mirror));
-        if (high != null) {
-            return CompletableFuture.completedFuture(high.reason());
+        // held to what a placement into a world is: the anchor is what was typed, the clip what a file said
+        ScenePlacing.Refused refused = ScenePlacing.refusal(level, clip, anchor, rotation, mirror);
+        if (refused != null) {
+            return CompletableFuture.completedFuture(refused.reason());
         }
         // one already going in is its own step, as what was done before it is
         ScenePlacing.finish(level);
@@ -883,7 +914,7 @@ public final class SceneEditing {
         player.setGameMode(GameType.CREATIVE);
         player.getAbilities().flying = true;
         player.onUpdateAbilities();
-        player.connection.send(ClientboundTickingStatePacket.from(level.tickRateManager()));
+        Sandboxes.sendTicks(player, level);
     }
 
     private static ServerLevel home(MinecraftServer server, SceneEditSnapshot snapshot) {
@@ -913,9 +944,14 @@ public final class SceneEditing {
 
     static SceneEditPayloads.State state(ServerPlayer player) {
         SceneEditSnapshot snapshot = snapshot(player);
-        return snapshot == null
-                ? SceneEditPayloads.State.IDLE
-                : new SceneEditPayloads.State(
-                        true, snapshot.scene(), Optional.of(snapshot.level().location()), revision(player), "", "");
+        if (snapshot == null) {
+            return SceneEditPayloads.State.IDLE;
+        }
+        UUID id = levelId(player);
+        // none for a level gone while its snapshot stays, as a move home refused at logging out leaves it
+        Optional<SceneEditPayloads.EditLevel> level = id == null
+                ? Optional.empty()
+                : Optional.of(new SceneEditPayloads.EditLevel(snapshot.level().location(), id));
+        return new SceneEditPayloads.State(true, snapshot.scene(), level, revision(player), "", "");
     }
 }

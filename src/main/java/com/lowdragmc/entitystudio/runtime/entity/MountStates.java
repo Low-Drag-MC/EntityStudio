@@ -25,9 +25,9 @@ import org.jetbrains.annotations.Nullable;
  * ticking, would otherwise save its prefab's defaults, or nothing. What then finds no component of its kind (the prefab
  * re-authored since) is dropped, not tried again: again would be every tick, putting back what the game changed since.
  *
- * <p>State is numbered by slot, the mount's components in order. So a mount whose parts change — components or
- * objects added or taken off for a scene — lets go of what was read for it, and a tree made for other changes of its
- * prefab than the mount's now is not saved from.
+ * <p>State is numbered by slot, the mount's components in order. So a mount put on another prefab or taken off, or
+ * whose parts change — components or objects added or taken off for a scene — lets go of what was read for it, and a
+ * tree made for another prefab, or other changes of it, than the mount's now is not saved from.
  */
 public final class MountStates {
 
@@ -151,6 +151,21 @@ public final class MountStates {
                     states.pending.put(mount.id(), state);
                 }
             }
+        }
+    }
+
+    /**
+     * {@code entity} wears {@code now} under {@code mountId}, where it wore {@code was} — either null for none: what
+     * was read for a mount taken off, put on another prefab or given other parts goes. Kept for another prefab, it would
+     * be saved as that one's, and put into its components wherever their kinds line up. A mount put on where there was
+     * none keeps what was read for its id.
+     */
+    static void remounted(Entity entity, String mountId, @Nullable ESMount was, @Nullable ESMount now) {
+        if (was != null
+                && (now == null
+                        || !was.prefab().equals(now.prefab())
+                        || !was.overrides().sameParts(now.overrides()))) {
+            restructured(entity, mountId);
         }
     }
 

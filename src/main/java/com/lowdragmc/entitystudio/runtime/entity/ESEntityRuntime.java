@@ -13,6 +13,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESUpdateList;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
+import com.lowdragmc.entitystudio.runtime.simulation.SandboxPurpose;
+import com.lowdragmc.entitystudio.runtime.simulation.Sandboxes;
 import java.util.*;
 import java.util.function.Predicate;
 import net.minecraft.gametest.framework.GameTestServer;
@@ -640,6 +642,8 @@ public final class ESEntityRuntime {
             }
             PrefabInstance built = PrefabInstance.forEntity(entity, () -> controls(mount.id()))
                     .fittedToHost(() -> fitsHost(mount.id()))
+                    // a scene's edit level tells the values changed on a tree apart from its prefab's (MountAuthoring)
+                    .keepingTemplate(Sandboxes.is(entity.level().dimension(), SandboxPurpose.SCENE_EDIT))
                     .instantiate(mount.prefab(), mount.overrides());
             if (built == null) {
                 retries.put(mount.id(), RETRY_TICKS);
@@ -789,6 +793,19 @@ public final class ESEntityRuntime {
             // the body may still be saved, or copied onto a respawn, once its trees are gone
             MountStates.holdAsTheyAre(entity, this);
         }
+        releaseTrees();
+    }
+
+    /**
+     * Every tree dropped for the next tick to build again from its prefab as the library has it now — a reload. What
+     * they hold goes with them, unlike {@link #releaseAll}: put back on the new trees, it would stand over the prefab's
+     * values, and a prefab saved while it is simulated would show no change (doc 63 §5.5).
+     */
+    void releaseForReload() {
+        releaseTrees();
+    }
+
+    private void releaseTrees() {
         for (String id : instances.keySet().toArray(EMPTY_IDS)) {
             release(id);
         }

@@ -21,7 +21,9 @@ import com.lowdragmc.entitystudio.runtime.scene.SceneClip;
 import com.lowdragmc.entitystudio.runtime.scene.SceneClips;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
 import com.lowdragmc.entitystudio.runtime.scene.SceneFile;
+import com.lowdragmc.entitystudio.runtime.scene.SceneLoader;
 import com.lowdragmc.entitystudio.runtime.scene.SceneObjects;
+import com.lowdragmc.entitystudio.runtime.scene.ScenePlacing;
 import com.lowdragmc.entitystudio.runtime.scene.SceneRecovery;
 import com.lowdragmc.entitystudio.runtime.scene.SceneSettings;
 import com.lowdragmc.entitystudio.runtime.scene.SceneTerrain;
@@ -34,16 +36,20 @@ import com.lowdragmc.entitystudio.runtime.simulation.SimulationNetwork;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationPayloads;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationStage;
 import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
+import net.minecraft.core.Vec3i;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -92,6 +98,8 @@ import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.storage.LevelResource;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.EntityTravelToDimensionEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.network.payload.SyncAttachmentsPayload;
@@ -1836,6 +1844,212 @@ public final class SceneGameTest {
         }
     }
 
+    /**
+     * Files no clip can be made of are turned down before their cells are, saying why (doc 65 §10.10): a {@code .nbt}
+     * two million across — no more cells than a paste takes, and a paste of it would hold a quarter of a million chunk
+     * columns loaded; one whose two negative sides make a positive volume; a {@code .schem} a thousand across; a
+     * {@code .litematic} whose two regions lie an int apart, their box wrapping round to nine by nine the other way.
+     * A small {@code .schem} reads.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void filesNoClipCanBeMadeOfAreTurnedDown(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        Component tooWide =
+                Component.translatable("es.scene.import.too_wide", Integer.toString(SceneSettings.MAX_WIDTH));
+        try {
+            Path dir = Files.createTempDirectory("es_scene_sizes");
+            assertEq(
+                    helper,
+                    "a small one read",
+                    null,
+                    refusalOf(server, written(dir, "small.schem", spongeOf(2, 1, 2))));
+            assertEq(
+                    helper,
+                    "two million across",
+                    tooWide,
+                    refusalOf(server, written(dir, "long.nbt", structureOfSize(2_000_000, 1, 1))));
+            assertEq(
+                    helper,
+                    "two sides negative",
+                    Component.translatable("es.scene.import.empty"),
+                    refusalOf(server, written(dir, "inside_out.nbt", structureOfSize(-10, 1, -10))));
+            assertEq(
+                    helper,
+                    "a thousand across",
+                    tooWide,
+                    refusalOf(server, written(dir, "wide.schem", spongeOf(1000, 1, 1))));
+            assertEq(
+                    helper,
+                    "two regions an int apart",
+                    tooWide,
+                    refusalOf(server, written(dir, "apart.litematic", regionsAnIntApart())));
+        } catch (IOException e) {
+            helper.fail("writing the files: " + e);
+            return;
+        }
+        helper.succeed();
+    }
+
+    /** Why {@code file} is turned down, or null when a clip is read from it. */
+    @Nullable
+    private static Component refusalOf(MinecraftServer server, Path file) {
+        try {
+            SceneClips.read(server, file);
+            return null;
+        } catch (SceneClips.Refused refused) {
+            return refused.reason();
+        }
+    }
+
+    private static Path written(Path dir, String name, CompoundTag tag) throws IOException {
+        Path file = dir.resolve(name);
+        NbtIo.writeCompressed(tag, file);
+        return file;
+    }
+
+    /** Vanilla's structure NBT of no blocks, saying it is {@code x} by {@code y} by {@code z}. */
+    private static CompoundTag structureOfSize(int x, int y, int z) {
+        CompoundTag structure = new CompoundTag();
+        NbtUtils.addCurrentDataVersion(structure);
+        structure.put("size", ints(x, y, z));
+        structure.put("palette", new ListTag());
+        structure.put("blocks", new ListTag());
+        structure.put("entities", new ListTag());
+        return structure;
+    }
+
+    /** A Sponge version 3 file of stone, {@code width} by {@code height} by {@code length}. */
+    private static CompoundTag spongeOf(int width, int height, int length) {
+        CompoundTag palette = new CompoundTag();
+        palette.putInt("minecraft:stone", 0);
+        CompoundTag blocks = new CompoundTag();
+        blocks.put("Palette", palette);
+        // entry 0 each, a varint of a byte
+        blocks.putByteArray("Data", new byte[width * height * length]);
+        CompoundTag body = new CompoundTag();
+        body.putInt("Version", 3);
+        NbtUtils.addCurrentDataVersion(body);
+        body.putShort("Width", (short) width);
+        body.putShort("Height", (short) height);
+        body.putShort("Length", (short) length);
+        body.put("Blocks", blocks);
+        CompoundTag file = new CompoundTag();
+        file.put("Schematic", body);
+        return file;
+    }
+
+    /** A Litematica file of two regions a cell each, one at the least x and z an int has, one near the most. */
+    private static CompoundTag regionsAnIntApart() {
+        CompoundTag regions = new CompoundTag();
+        regions.put("near", litematicaRegion(Integer.MIN_VALUE, Integer.MIN_VALUE));
+        regions.put("far", litematicaRegion(Integer.MAX_VALUE - 9, Integer.MAX_VALUE - 9));
+        CompoundTag file = new CompoundTag();
+        file.put("Regions", regions);
+        return file;
+    }
+
+    private static CompoundTag litematicaRegion(int x, int z) {
+        CompoundTag position = new CompoundTag();
+        position.putInt("x", x);
+        position.putInt("y", 0);
+        position.putInt("z", z);
+        CompoundTag size = new CompoundTag();
+        size.putInt("x", 1);
+        size.putInt("y", 1);
+        size.putInt("z", 1);
+        CompoundTag region = new CompoundTag();
+        region.put("Position", position);
+        region.put("Size", size);
+        return region;
+    }
+
+    /**
+     * A paste no scene could hold is turned down at once, saying why, nothing of it going in (doc 65 §10.10, §10.20):
+     * a clip 600 across, no more cells than a paste takes; one whose two negative sides make a positive volume, which
+     * went in throwing part-way; one put at the last block an int has, whose box would wrap round it; one past the
+     * world border. A small one goes in.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void aPasteNoSceneCouldHoldIsTurnedDownAtOnce(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        SandboxLevel level = open(player, new SceneSettings(SceneBackground.FLAT, SMALL, 6000), SceneTerrain.EMPTY);
+        if (level == null) {
+            leave(helper, player);
+            helper.fail("an edit level was made");
+            return;
+        }
+        ResourceKey<Level> key = level.dimension();
+        int y = SceneBackground.FLAT_SURFACE_Y + 1;
+        Component border = Component.translatable("es.scene.paste.border");
+        helper.startSequence()
+                .thenIdle(1)
+                .thenExecute(() -> {
+                    assertEq(
+                            helper,
+                            "a small one goes in",
+                            null,
+                            pasteNow(
+                                    player,
+                                    stones(2, 1, 2),
+                                    new BlockPos(0, y, 0),
+                                    Rotation.NONE,
+                                    Mirror.NONE,
+                                    true,
+                                    true));
+                    assertEq(
+                            helper,
+                            "its stone",
+                            Blocks.STONE,
+                            level.getBlockState(new BlockPos(1, y, 1)).getBlock());
+                    assertEq(
+                            helper,
+                            "600 across",
+                            Component.translatable(
+                                    "es.scene.import.too_wide", Integer.toString(SceneSettings.MAX_WIDTH)),
+                            pasteTurnedDown(player, stones(600, 1, 1), new BlockPos(0, y, 0)));
+                    assertEq(
+                            helper,
+                            "two sides negative",
+                            Component.translatable("es.scene.import.empty"),
+                            pasteTurnedDown(player, stones(-10, 1, -10), new BlockPos(0, y, 0)));
+                    assertEq(
+                            helper,
+                            "at the last x an int has",
+                            border,
+                            pasteTurnedDown(player, stones(2, 1, 2), new BlockPos(Integer.MAX_VALUE, y, 0)));
+                    assertEq(
+                            helper,
+                            "past the world border",
+                            border,
+                            pasteTurnedDown(player, stones(2, 1, 2), new BlockPos(30_000_000, y, 0)));
+                    assertTrue(helper, "nothing going in", !ScenePlacing.busy(level));
+                })
+                .thenExecute(() -> leave(helper, player))
+                .thenExecute(() -> SceneRecovery.delete(keptFor(player)))
+                .thenWaitUntil(() -> assertGone(helper, key))
+                .thenSucceed();
+    }
+
+    /** A clip of stone {@code x} by {@code y} by {@code z}: sides of none or less too, as a file may say. */
+    private static SceneClip stones(int x, int y, int z) {
+        return SceneClip.of(
+                "stones",
+                new Vec3i(x, y, z),
+                new BlockState[] {Blocks.STONE.defaultBlockState()},
+                new int[Math.max(0, x * y * z)],
+                Map.of(),
+                List.of());
+    }
+
+    /** Why {@code clip} pasted at {@code at} is turned down there and then; null when it is not — going in, or in. */
+    @Nullable
+    private static Component pasteTurnedDown(ServerPlayer player, SceneClip clip, BlockPos at) {
+        return SceneEditing.paste(player, clip, at, Rotation.NONE, Mirror.NONE, true, true)
+                .getNow(null);
+    }
+
     private static ChestBlockEntity chestWith(SandboxLevel level, BlockPos at, ItemStack item) {
         level.setBlockAndUpdate(at, Blocks.CHEST.defaultBlockState());
         ChestBlockEntity chest = (ChestBlockEntity) level.getBlockEntity(at);
@@ -2089,6 +2303,257 @@ public final class SceneGameTest {
                     stand.discard();
                 })
                 .thenWaitUntil(() -> assertGone(helper, key))
+                .thenSucceed();
+    }
+
+    /**
+     * Closing, the trip home refused — another mod cancelling the dimension change: still editing, and in the edit
+     * level as it has them, in creative with what they took up there — not their own game mode and inventory in it.
+     * Nothing refusing, the next close takes them home and puts them back.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void aCloseRefusedItsTripHomeLeavesThemAsTheLevelHasThem(GameTestHelper helper) {
+        ServerLevel home = helper.getLevel();
+        ServerPlayer player = player(helper);
+        player.setGameMode(GameType.SURVIVAL);
+        player.getInventory().setItem(0, new ItemStack(Items.EMERALD, 2));
+        SandboxLevel level = open(player, new SceneSettings(SceneBackground.FLAT, SMALL, 6000), SceneTerrain.EMPTY);
+        if (level == null) {
+            leave(helper, player);
+            helper.fail("an edit level was made");
+            return;
+        }
+        ResourceKey<Level> key = level.dimension();
+        player.getInventory().setItem(1, new ItemStack(Items.STICK));
+        int[] asked = new int[1];
+        Consumer<EntityTravelToDimensionEvent> veto = event -> {
+            if (event.getEntity() == player) {
+                asked[0]++;
+                event.setCanceled(true);
+            }
+        };
+        NeoForge.EVENT_BUS.addListener(veto);
+        ServerPlayer refused;
+        try {
+            refused = SceneEditing.close(player);
+        } finally {
+            NeoForge.EVENT_BUS.unregister(veto);
+        }
+        ServerPlayer back;
+        try {
+            assertTrue(helper, "the trip home was asked for, and refused", asked[0] > 0);
+            assertTrue(helper, "still editing", SceneEditing.isEditing(refused));
+            assertTrue(helper, "in the edit level", refused.level() == level);
+            assertEq(helper, "in creative still", GameType.CREATIVE, refused.gameMode.getGameModeForPlayer());
+            assertTrue(
+                    helper,
+                    "holding what they took up there",
+                    refused.getInventory().getItem(1).is(Items.STICK));
+            back = SceneEditing.close(refused);
+            assertTrue(helper, "nothing refusing: home", !SceneEditing.isEditing(back) && back.level() == home);
+            assertEq(helper, "in their own game mode", GameType.SURVIVAL, back.gameMode.getGameModeForPlayer());
+            assertTrue(
+                    helper,
+                    "with their emeralds",
+                    back.getInventory().getItem(0).is(Items.EMERALD));
+            assertTrue(
+                    helper,
+                    "and not the edit level's stick",
+                    back.getInventory().getItem(1).isEmpty());
+        } catch (RuntimeException e) {
+            leave(helper, refused);
+            throw e;
+        }
+        leave(helper, back);
+        helper.succeedWhen(() -> assertGone(helper, key));
+    }
+
+    /**
+     * Riding changed by a command, which the History does not hear of ({@code /ride}): a save has each entity once —
+     * a rider inside what it rides, not on its own as well, and one let off on its own again.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void ridingChangedByACommandIsSavedOnce(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        SandboxLevel edit = open(player, new SceneSettings(SceneBackground.FLAT, SMALL, 6000), SceneTerrain.EMPTY);
+        if (edit == null) {
+            leave(helper, player);
+            helper.fail("an edit level was made");
+            return;
+        }
+        ResourceKey<Level> key = edit.dimension();
+        Pig pig = EntityType.PIG.create(edit);
+        pig.moveTo(2.5, SceneBackground.FLAT_SURFACE_Y + 1, 2.5, 0f, 0f);
+        Zombie zombie = EntityType.ZOMBIE.create(edit);
+        zombie.moveTo(-2.5, SceneBackground.FLAT_SURFACE_Y + 1, -2.5, 0f, 0f);
+        UUID pigId = pig.getUUID();
+        UUID zombieId = zombie.getUUID();
+        helper.startSequence()
+                .thenExecute(() -> {
+                    edit.addFreshEntity(pig);
+                    edit.addFreshEntity(zombie);
+                })
+                .thenIdle(1)
+                .thenWaitUntil(() -> assertTrue(helper, "the pig shown", edit.getEntity(pigId) != null))
+                .thenWaitUntil(() -> assertTrue(helper, "the zombie shown", edit.getEntity(zombieId) != null))
+                .thenExecute(() -> {
+                    ListTag saved = SceneEditing.captureTerrain(player, SMALL).objects();
+                    assertEq(helper, "two objects to begin with", 2, saved.size());
+                    assertTrue(
+                            helper,
+                            "/ride the zombie mount the pig",
+                            edit.getEntity(zombieId).startRiding(edit.getEntity(pigId), true));
+                    assertTrue(helper, "riding it", ridesThePig(edit, zombieId, pigId));
+                    saved = SceneEditing.captureTerrain(player, SMALL).objects();
+                    assertEq(helper, "one object: the pig", 1, saved.size());
+                    assertEq(helper, "the zombie saved once", 1, timesSaved(saved, zombieId));
+                    ListTag riders = saved.getCompound(0).getList("Passengers", Tag.TAG_COMPOUND);
+                    assertTrue(
+                            helper,
+                            "inside the pig's save",
+                            riders.size() == 1
+                                    && riders.getCompound(0)
+                                            .getUUID(Entity.UUID_TAG)
+                                            .equals(zombieId));
+                    edit.getEntity(zombieId).stopRiding();
+                    assertTrue(
+                            helper,
+                            "/ride the zombie dismount",
+                            edit.getEntity(zombieId).getVehicle() == null);
+                    saved = SceneEditing.captureTerrain(player, SMALL).objects();
+                    assertEq(helper, "two objects again", 2, saved.size());
+                    assertEq(helper, "the zombie saved once, on its own", 1, timesSaved(saved, zombieId));
+                    assertEq(helper, "the pig once", 1, timesSaved(saved, pigId));
+                })
+                .thenExecute(() -> leave(helper, player))
+                .thenExecute(() -> SceneRecovery.delete(keptFor(player)))
+                .thenWaitUntil(() -> assertGone(helper, key))
+                .thenSucceed();
+    }
+
+    /** How many times {@code id} is in {@code saves}, the riders inside them counted too. */
+    private static int timesSaved(ListTag saves, UUID id) {
+        int times = 0;
+        for (int i = 0; i < saves.size(); i++) {
+            CompoundTag save = saves.getCompound(i);
+            if (save.hasUUID(Entity.UUID_TAG) && save.getUUID(Entity.UUID_TAG).equals(id)) {
+                times++;
+            }
+            times += timesSaved(save.getList("Passengers", Tag.TAG_COMPOUND), id);
+        }
+        return times;
+    }
+
+    /**
+     * A scene whose file cannot be read — damaged, or written by a newer build — or is gone has no contents to open:
+     * made a level of nothing, the next save would write that over the file. One never saved is a level of nothing.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aSceneWhoseFileCannotBeReadHasNoContents(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        MinecraftServer server = level.getServer();
+        BlockPos stone = helper.absolutePos(new BlockPos(1, 1, 1));
+        level.setBlockAndUpdate(stone, Blocks.STONE.defaultBlockState());
+        ResourceLocation id = ResourceLocation.fromNamespaceAndPath(
+                EntityStudio.MODID,
+                "gametest/unreadable_" + UUID.randomUUID().toString().substring(0, 8));
+        Path file = SceneLoader.fileFor(id).toPath();
+        try {
+            assertTrue(
+                    helper,
+                    "a scene never saved: a level of nothing",
+                    SceneEditing.readContents(server, Optional.empty()) != null);
+            CompoundTag scene = SceneFile.compose(
+                    SceneSettings.DEFAULT,
+                    SceneTerrain.capture(level, new BoundingBox(stone)).write(level.registryAccess()),
+                    new ListTag());
+            assertTrue(helper, "the scene written", SceneFile.write(file.toFile(), scene));
+            SceneEditing.Contents read = SceneEditing.readContents(server, Optional.of(id));
+            assertTrue(
+                    helper,
+                    "read as written",
+                    read != null && read.terrain().blockAt(stone).is(Blocks.STONE));
+            Files.write(file, new byte[] {1, 2, 3, 4});
+            assertTrue(helper, "damaged: nothing", SceneEditing.readContents(server, Optional.of(id)) == null);
+            CompoundTag newer = scene.copy();
+            newer.putInt(SceneFile.VERSION_KEY, SceneFile.VERSION + 1);
+            assertTrue(helper, "a newer build's written", SceneFile.write(file.toFile(), newer));
+            assertTrue(helper, "a newer build's: nothing", SceneEditing.readContents(server, Optional.of(id)) == null);
+            Files.delete(file);
+            assertTrue(helper, "gone: nothing", SceneEditing.readContents(server, Optional.of(id)) == null);
+        } catch (IOException e) {
+            helper.fail("the scene's file could not be changed: " + e);
+        } finally {
+            try {
+                Files.deleteIfExists(file);
+            } catch (IOException e) {
+                EntityStudio.LOGGER.warn("[es] a test's scene was left behind: {}", id, e);
+            }
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A step's id counts in its own edit level, 1 the first of every level: asked by the id of the level it was made
+     * in, a step of a level gone — what an editor left holding its old History asks — is refused, the level the player
+     * is in untouched. That level's own step of the same id is not.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void aStepIsUndoneOnlyInTheLevelItWasMadeIn(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        SceneSettings settings = new SceneSettings(SceneBackground.FLAT, SMALL, 6000);
+        SandboxLevel first = open(player, settings, SceneTerrain.EMPTY);
+        if (first == null) {
+            leave(helper, player);
+            helper.fail("an edit level was made");
+            return;
+        }
+        ResourceKey<Level> firstKey = first.dimension();
+        UUID firstId = SceneEditing.levelId(player);
+        BlockPos at = new BlockPos(0, SceneBackground.FLAT_SURFACE_Y + 1, 0);
+        SandboxLevel[] second = new SandboxLevel[1];
+        UUID[] secondId = new UUID[1];
+        helper.startSequence()
+                .thenExecute(() -> first.setBlockAndUpdate(at, Blocks.OAK_PLANKS.defaultBlockState()))
+                .thenIdle(1)
+                .thenExecute(() -> {
+                    assertTrue(helper, "the first level has an id", firstId != null);
+                    assertEq(helper, "its step 1 made", 1, SceneEditing.revision(player));
+                    second[0] = open(player, settings, SceneTerrain.EMPTY);
+                    assertTrue(
+                            helper,
+                            "straight into a second level",
+                            second[0] != null && second[0] != first && player.level() == second[0]);
+                    secondId[0] = SceneEditing.levelId(player);
+                    assertTrue(helper, "of another id", secondId[0] != null && !secondId[0].equals(firstId));
+                    second[0].setBlockAndUpdate(at, Blocks.GLASS.defaultBlockState());
+                })
+                .thenIdle(1)
+                .thenExecute(() -> {
+                    assertEq(helper, "its own step 1 made", 1, SceneEditing.revision(player));
+                    assertTrue(helper, "the first level's step 1 refused", !SceneEditing.undo(player, firstId, 1));
+                    assertTrue(helper, "and not redone either", !SceneEditing.redo(player, firstId, 1));
+                    assertEq(helper, "nothing counted", 1, SceneEditing.revision(player));
+                    assertTrue(
+                            helper,
+                            "the glass still there",
+                            second[0].getBlockState(at).is(Blocks.GLASS));
+                    assertTrue(helper, "its own step 1 undone", SceneEditing.undo(player, secondId[0], 1));
+                    assertTrue(
+                            helper,
+                            "the glass gone",
+                            second[0].getBlockState(at).isAir());
+                })
+                .thenExecute(() -> leave(helper, player))
+                .thenExecute(() -> SceneRecovery.delete(keptFor(player)))
+                .thenWaitUntil(() -> {
+                    assertGone(helper, firstKey);
+                    assertGone(helper, second[0].dimension());
+                })
                 .thenSucceed();
     }
 }

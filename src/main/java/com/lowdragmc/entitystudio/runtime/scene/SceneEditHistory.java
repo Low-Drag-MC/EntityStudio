@@ -73,6 +73,9 @@ public final class SceneEditHistory implements SandboxLevel.BlockChanges {
     record Step(int id, List<Change> changes, List<ObjectChange> objects, @Nullable Label label) {}
 
     private final SandboxLevel level;
+    /** Its level's, among all edit levels ever made: a level's dimension is given again to one made later. */
+    private final UUID id = UUID.randomUUID();
+
     private final SceneObjects objects;
     private final Map<BlockPos, Before> pending = new LinkedHashMap<>();
     /** Each object as it was before this tick's changes; empty for one that was not there. */
@@ -116,6 +119,11 @@ public final class SceneEditHistory implements SandboxLevel.BlockChanges {
 
     int revision() {
         return revision;
+    }
+
+    /** What its steps' ids are counted in: 1 is the first step of every level. */
+    UUID id() {
+        return id;
     }
 
     @Override
@@ -231,7 +239,7 @@ public final class SceneEditHistory implements SandboxLevel.BlockChanges {
         forgetOldest();
         revision++;
         if (owner != null) {
-            ESPackets.sendTo(owner, SceneEditPayloads.Step.of(level.dimension().location(), step, revision));
+            ESPackets.sendTo(owner, SceneEditPayloads.Step.of(id, step, revision));
         }
     }
 

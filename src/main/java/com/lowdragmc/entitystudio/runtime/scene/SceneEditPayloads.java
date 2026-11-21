@@ -3,11 +3,14 @@ package com.lowdragmc.entitystudio.runtime.scene;
 import com.lowdragmc.entitystudio.EntityStudio;
 import io.netty.buffer.ByteBuf;
 import java.util.Optional;
+import java.util.UUID;
+import net.minecraft.core.UUIDUtil;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
+import net.neoforged.neoforge.network.codec.NeoForgeStreamCodecs;
 
 /** The editor asking for a scene's edit level, and the server saying where it stands (doc 65 §10.3). */
 public final class SceneEditPayloads {
@@ -42,6 +45,20 @@ public final class SceneEditPayloads {
     }
 
     /**
+     * An edit level as the client knows it: its dimension, which a level made later may be given again, and an id no
+     * other level has.
+     */
+    public record EditLevel(ResourceLocation dimension, UUID id) {
+
+        public static final StreamCodec<ByteBuf, EditLevel> STREAM_CODEC = StreamCodec.composite(
+                ResourceLocation.STREAM_CODEC,
+                EditLevel::dimension,
+                UUIDUtil.STREAM_CODEC,
+                EditLevel::id,
+                EditLevel::new);
+    }
+
+    /**
      * @param settings    {@link SceneSettings#write}, for {@link Action#OPEN}, {@link Action#REOPEN} and {@link
      *                    Action#SETTINGS}
      * @param step        a history step's id, for {@link Action#UNDO} and {@link Action#REDO}
@@ -49,6 +66,7 @@ public final class SceneEditPayloads {
      *                    under ({@link SceneRecovery}) — a scene first saved, or saved as another, is kept by its id
      * @param restoreKey  for {@link Action#OPEN}: the kept blocks to make the level of instead of the scene's file; empty
      *                    for none
+     * @param level       for {@link Action#UNDO} and {@link Action#REDO}: the id of the edit level the step was made in
      */
     public record Request(
             Action action,
@@ -56,13 +74,14 @@ public final class SceneEditPayloads {
             CompoundTag settings,
             int step,
             String recoveryKey,
-            String restoreKey)
+            String restoreKey,
+            Optional<UUID> level)
             implements CustomPacketPayload {
 
         public static final Type<Request> TYPE =
                 new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "scene_edit_request"));
 
-        public static final StreamCodec<ByteBuf, Request> STREAM_CODEC = StreamCodec.composite(
+        public static final StreamCodec<ByteBuf, Request> STREAM_CODEC = NeoForgeStreamCodecs.composite(
                 Action.STREAM_CODEC,
                 Request::action,
                 ByteBufCodecs.optional(ResourceLocation.STREAM_CODEC),
@@ -75,15 +94,18 @@ public final class SceneEditPayloads {
                 Request::recoveryKey,
                 ByteBufCodecs.STRING_UTF8,
                 Request::restoreKey,
+                ByteBufCodecs.optional(UUIDUtil.STREAM_CODEC),
+                Request::level,
                 Request::new);
 
         public static Request open(
                 Optional<ResourceLocation> scene, SceneSettings settings, String recoveryKey, String restoreKey) {
-            return new Request(Action.OPEN, scene, settings.write(), 0, recoveryKey, restoreKey);
+            return new Request(Action.OPEN, scene, settings.write(), 0, recoveryKey, restoreKey, Optional.empty());
         }
 
         public static Request openFromWorld(SceneSettings settings, String recoveryKey) {
-            return new Request(Action.OPEN_FROM_WORLD, Optional.empty(), settings.write(), 0, recoveryKey, "");
+            return new Request(
+                    Action.OPEN_FROM_WORLD, Optional.empty(), settings.write(), 0, recoveryKey, "", Optional.empty());
         }
 
         public static Request reopen(SceneSettings settings) {
@@ -91,28 +113,29 @@ public final class SceneEditPayloads {
         }
 
         public static Request settings(SceneSettings settings, String recoveryKey) {
-            return new Request(Action.SETTINGS, Optional.empty(), settings.write(), 0, recoveryKey, "");
+            return new Request(
+                    Action.SETTINGS, Optional.empty(), settings.write(), 0, recoveryKey, "", Optional.empty());
         }
 
         public static Request saved(
                 Optional<ResourceLocation> scene, int revision, SceneSettings settings, String recoveryKey) {
-            return new Request(Action.SAVED, scene, settings.write(), revision, recoveryKey, "");
+            return new Request(Action.SAVED, scene, settings.write(), revision, recoveryKey, "", Optional.empty());
         }
 
         public static Request close() {
             return of(Action.CLOSE, new CompoundTag(), 0);
         }
 
-        public static Request undo(int step) {
-            return of(Action.UNDO, new CompoundTag(), step);
+        public static Request undo(UUID level, int step) {
+            return new Request(Action.UNDO, Optional.empty(), new CompoundTag(), step, "", "", Optional.of(level));
         }
 
-        public static Request redo(int step) {
-            return of(Action.REDO, new CompoundTag(), step);
+        public static Request redo(UUID level, int step) {
+            return new Request(Action.REDO, Optional.empty(), new CompoundTag(), step, "", "", Optional.of(level));
         }
 
         private static Request of(Action action, CompoundTag settings, int step) {
-            return new Request(action, Optional.empty(), settings, step, "", "");
+            return new Request(action, Optional.empty(), settings, step, "", "", Optional.empty());
         }
 
         @Override
@@ -122,7 +145,7 @@ public final class SceneEditPayloads {
     }
 
     /**
-     * @param level    the edit level's dimension, while editing
+     * @param level    the edit level, while editing
      * @param revision how many times its blocks have changed: the editor's terrain is unsaved while this is not what it
      *                 was at the last save
      * @param refusal  a translation key, empty unless the last request was refused
@@ -130,7 +153,7 @@ public final class SceneEditPayloads {
     public record State(
             boolean editing,
             Optional<ResourceLocation> scene,
-            Optional<ResourceLocation> level,
+            Optional<EditLevel> level,
             int revision,
             String refusal,
             String refusalArg)
@@ -146,7 +169,7 @@ public final class SceneEditPayloads {
                 State::editing,
                 ByteBufCodecs.optional(ResourceLocation.STREAM_CODEC),
                 State::scene,
-                ByteBufCodecs.optional(ResourceLocation.STREAM_CODEC),
+                ByteBufCodecs.optional(EditLevel.STREAM_CODEC),
                 State::level,
                 ByteBufCodecs.VAR_INT,
                 State::revision,
@@ -173,8 +196,8 @@ public final class SceneEditPayloads {
     /**
      * A history step made in the edit level, for the editor's History.
      *
-     * @param level    the edit level it was made in: ids count from 1 in each, so one arriving after the next level's
-     *                 state is not that level's
+     * @param level    the id of the edit level it was made in ({@link EditLevel#id}): ids count from 1 in each, so a
+     *                 step is undone and redone in that level alone
      * @param label    a translation key, with {@code labelArg} — a block's description id, or a count
      * @param revision the level's, with this step made
      */
@@ -182,14 +205,14 @@ public final class SceneEditPayloads {
      * @param merge the object a step only changed, which the editor's History makes one entry of with the steps before it
      *     that did the same — a drag is a step a tick; empty for any other step
      */
-    public record Step(ResourceLocation level, int id, int revision, String label, String labelArg, String merge)
+    public record Step(UUID level, int id, int revision, String label, String labelArg, String merge)
             implements CustomPacketPayload {
 
         public static final Type<Step> TYPE =
                 new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "scene_edit_step"));
 
         public static final StreamCodec<ByteBuf, Step> STREAM_CODEC = StreamCodec.composite(
-                ResourceLocation.STREAM_CODEC,
+                UUIDUtil.STREAM_CODEC,
                 Step::level,
                 ByteBufCodecs.VAR_INT,
                 Step::id,
@@ -203,12 +226,12 @@ public final class SceneEditPayloads {
                 Step::merge,
                 Step::new);
 
-        Step(ResourceLocation level, int id, int revision, String label, String labelArg) {
+        Step(UUID level, int id, int revision, String label, String labelArg) {
             this(level, id, revision, label, labelArg, "");
         }
 
         /** Named for what it did: one block or object placed, broken or changed, or how many changed. */
-        static Step of(ResourceLocation level, SceneEditHistory.Step step, int revision) {
+        static Step of(UUID level, SceneEditHistory.Step step, int revision) {
             if (step.label() != null) {
                 return new Step(
                         level,

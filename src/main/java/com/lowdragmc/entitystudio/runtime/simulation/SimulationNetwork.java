@@ -217,9 +217,13 @@ public final class SimulationNetwork {
             case START -> {
                 boolean edited = request.stage() == SimulationStage.SCENE;
                 boolean file = request.stage() == SimulationStage.SCENE_FILE;
-                // a spot a client names that is not one — a number that is no number — as if it named none
+                // a spot a client names that is not one — a number that is no number, past the border — as if it named
+                // none
                 SimulationStage.Options options = new SimulationStage.Options(
-                        request.options().scene(), request.options().from().filter(SceneEditing.Spot::finite));
+                        request.options().scene(),
+                        request.options()
+                                .from()
+                                .filter(spot -> Simulations.isStartSpot(player, request.stage(), spot)));
                 String scene = options.scene().map(ResourceLocation::toString).orElse("");
                 // the scene's own player prefab, worn when it is played
                 ResourceLocation playedAs = edited && request.mode() == SimulationMode.PLAY

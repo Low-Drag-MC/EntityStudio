@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderCache;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
+import com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenBoss;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioBodied;
@@ -62,6 +63,13 @@ public class PreloadUnloadScenario implements UIScenario {
         });
         s.teardown("unloaded", ctx -> ESPreload.client().unload(BOSS));
         s.teardownServer("unloaded on the server", sc -> ESPreload.server().unload(BOSS));
+
+        // built here: the boss is an example's, and a shard seeded with dev-assets holds models only — this run's
+        // shard may not have run the boss's own scenario first
+        EsUiTest.openEditorWithProject(s);
+        EsUiTest.reimportSources(s);
+        s.timeoutMs(120_000).step("build the boss", ctx -> AresWitherQueenBoss.install());
+        s.step("close the editor", ctx -> ctx.mc().setScreen(null));
 
         s.setGameMode(GameType.CREATIVE).server("open ground", sc -> {
             var player = sc.player();

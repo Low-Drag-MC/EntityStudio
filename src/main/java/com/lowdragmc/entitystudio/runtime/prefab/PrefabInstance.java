@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.MountOverrides;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabBaker;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
@@ -88,9 +89,16 @@ public final class PrefabInstance {
     /** Set by {@link #destroy()}; see there for why once really has to mean once. */
     private boolean destroyed;
 
-    /** See {@link #template()}. */
+    /**
+     * See {@link #template()}. Weakly held: a spawn keeps a copy, not its prefab, so a prefab let go of by its preload
+     * can be collected while what was spawned from it lives on (doc 66 §7.1).
+     */
     @Nullable
-    private ESObject template;
+    private WeakReference<ESObject> template;
+
+    /** The template held for as long as the tree lives, where it was built to keep it ({@link Builder#keepingTemplate}). */
+    @Nullable
+    private ESObject keptTemplate;
 
     private PrefabInstance(@Nullable ResourceLocation prefabRef, ESObject root, Builder env) {
         this.prefabRef = prefabRef;
@@ -206,6 +214,7 @@ public final class PrefabInstance {
         private BooleanSupplier fitsHost = () -> false;
         private boolean editor;
         private boolean beingEdited;
+        private boolean keepsTemplate;
 
         private Builder(ESAssets assets) {
             this.assets = assets;
@@ -240,6 +249,16 @@ public final class PrefabInstance {
         }
 
         /**
+         * Whether the tree holds the prefab it is made from ({@link PrefabInstance#template()}) for as long as it lives,
+         * not only while the library does: where the editor tells its values apart from the prefab's, which neither a
+         * re-save of the prefab nor its preload letting go of it may take away.
+         */
+        public Builder keepingTemplate(boolean keepsTemplate) {
+            this.keepsTemplate = keepsTemplate;
+            return this;
+        }
+
+        /**
          * A fresh tree of the named prefab: a built-in built anew ({@link BuiltInPrefabs}, which shadows a
          * file of the same id), else a copy of this environment's template. Null when neither has it.
          */
@@ -255,7 +274,7 @@ public final class PrefabInstance {
                 return null;
             }
             PrefabInstance instance = new PrefabInstance(ref, tree, this);
-            instance.template = template;
+            instance.madeFrom(template, keepsTemplate);
             return instance;
         }
 
@@ -276,7 +295,7 @@ public final class PrefabInstance {
                 return null;
             }
             PrefabInstance instance = new PrefabInstance(ref, tree, this);
-            instance.template = template;
+            instance.madeFrom(template, keepsTemplate);
             return instance;
         }
 
@@ -309,14 +328,27 @@ public final class PrefabInstance {
 
     /**
      * What this tree was made from — its prefab as the library had it then, a built-in made anew alike — which a value
-     * changed on the tree is told apart from (doc 65 §10.18). Null for a tree adopted, made from nothing named.
+     * changed on the tree is told apart from (doc 65 §10.18). Null for a tree adopted, made from nothing named; and,
+     * unless it was built to keep it ({@link Builder#keepingTemplate}), once the library no longer holds that prefab —
+     * let go of by its preload, or re-saved since.
      */
     @Nullable
     public ESObject template() {
-        if (template == null && prefabRef != null && BuiltInPrefabs.has(prefabRef)) {
-            template = BuiltInPrefabs.instantiate(prefabRef);
+        if (keptTemplate != null) {
+            return keptTemplate;
         }
-        return template;
+        ESObject held = template == null ? null : template.get();
+        if (held == null && prefabRef != null && BuiltInPrefabs.has(prefabRef)) {
+            // made anew, the tree's own: nothing anyone else would let go of
+            keptTemplate = BuiltInPrefabs.instantiate(prefabRef);
+            return keptTemplate;
+        }
+        return held;
+    }
+
+    private void madeFrom(@Nullable ESObject template, boolean keep) {
+        this.template = template == null ? null : new WeakReference<>(template);
+        this.keptTemplate = keep ? template : null;
     }
 
     /**

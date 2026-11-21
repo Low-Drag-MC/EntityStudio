@@ -36,9 +36,11 @@ import com.lowdragmc.entitystudio.runtime.simulation.Sandboxes;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationStage;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationState;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
+import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.TransformGizmo;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
@@ -61,6 +63,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.core.SectionPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -78,6 +81,8 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 import org.lwjgl.glfw.GLFW;
 
 /**
@@ -118,6 +123,9 @@ public class SceneObjectsScenario implements UIScenario {
     private static final String HERO = "es.scene_objects.hero";
     private static final String CAMERA_FROM = "es.scene_objects.camera_from";
     private static final String CAMERA_YAW = "es.scene_objects.camera_yaw";
+    private static final String SHADE_ID = "es.scene_objects.shade_id";
+    private static final String SHADE_AT = "es.scene_objects.shade_at";
+    private static final String DRAGGED_TO = "es.scene_objects.dragged_to";
     private static final String SHADE = "Shade";
 
     @Override
@@ -454,6 +462,71 @@ public class SceneObjectsScenario implements UIScenario {
                                         == ctx.<Integer>get(ENTRIES) + 1)
                 .step("undo once", ctx -> EsUiTest.editor(ctx).historyView.undo())
                 .waitUntil("back where it stood", ctx -> Math.abs(serverX() - ctx.<Double>get(PIG_X)) < 1e-6));
+
+        // the data an Apply sent stands in for the server's till read back — kept so while a newer draft is typed. Its
+        // name was read from it every tick, and one that is no JSON threw: the screen's tick, a crash
+        s.group("a name in its data that is no JSON: the server keeps its own, the name row says that", g -> g.step(
+                        "the pig selected in Runtime",
+                        ctx -> EsUiTest.editor(ctx).runtime.select(pig()))
+                .timeoutMs(5_000)
+                .waitUntil(
+                        "the Inspector on it, its data read, its name row drawn",
+                        ctx -> shownData(ctx) != null
+                                && inspected(ctx).entity() == pig()
+                                && !applyButton(ctx).isActive()
+                                && laidOut(ctx, "#es_runtime_entity_scene_name_field"))
+                .step("Babe typed as its name, the field left", ctx -> {
+                    TextField field = nameField(ctx);
+                    field.focus();
+                    field.setText("Babe", false);
+                    field.blur();
+                })
+                .waitUntil(
+                        "the server's pig named Babe, read back: its CustomName row drawn, the name row says it",
+                        ctx -> serverPigNamed("Babe")
+                                && dataField(ctx, "CustomName") != null
+                                && !applyButton(ctx).isActive()
+                                && nameRowSays(ctx, "Babe"))
+                .step("My Pig typed into its CustomName — no JSON — and 3 into its Health", ctx -> {
+                    TextField name = dataField(ctx, "CustomName");
+                    name.focus();
+                    name.setText("My Pig", true);
+                    TextField health = dataField(ctx, "Health");
+                    health.focus();
+                    health.setText("3.0", true);
+                })
+                .waitUntil("a draft to apply", ctx -> applyButton(ctx).isActive())
+                .step("Apply, and 4 typed into its Health before the server has answered", ctx -> {
+                    press(ctx, "#es_runtime_entity_data_apply");
+                    TextField health = dataField(ctx, "Health");
+                    health.focus();
+                    health.setText("4.0", true);
+                })
+                .waitUntil("the Apply taken: the server's pig at 3", ctx -> serverHealth() == 3f)
+                .waitMs(500)
+                .check(
+                        "the server kept its own name, as vanilla's load does one that is no JSON",
+                        ctx -> serverPigNamed("Babe"))
+                .check(
+                        "nothing thrown these ticks: the name row says the server's, Babe",
+                        ctx -> nameRowSays(ctx, "Babe"))
+                // shown again by Revert, before it reads: the data applied, not read back
+                .step("Revert: the editor shows what it held as the server's", ctx -> {
+                    press(ctx, "#es_runtime_entity_data_revert");
+                    CompoundTag held = draft(ctx);
+                    ctx.require(
+                            "the data applied, its name no JSON",
+                            "My Pig".equals(held.getString("CustomName")) && held.getFloat("Health") == 3f);
+                })
+                .waitUntil(
+                        "read again: the server's name and Health, nothing to apply",
+                        ctx -> shownData(ctx) != null
+                                && shownData(ctx).getString("CustomName").contains("Babe")
+                                && shownData(ctx).getFloat("Health") == 3f
+                                && !applyButton(ctx).isActive())
+                .check("the name row says Babe still", ctx -> nameRowSays(ctx, "Babe"))
+                .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                .waitUntil("the server's pig whole again", ctx -> serverHealth() == 10f));
 
         s.group("a body's row double-clicked in Runtime: the Game view's camera onto it, its fold left", g -> g.step(
                         "Edit Mode off, the Runtime pane forward", ctx -> {
@@ -882,6 +955,113 @@ public class SceneObjectsScenario implements UIScenario {
                 .check("the walk added for the scene there too", ctx -> walksOnLamp(ctx) == 2)
                 .check("and nothing unsaved", ctx -> !EsUiTest.editor(ctx).isCurrentProjectDirty()));
 
+        // the Game view's gizmo writes the object itself, past the Inspector's rows: once it was the client's copy
+        // alone, put back by the next build and swept into the next change of a row
+        s.group("a prefab's object dragged by the gizmo: the scene's, one step once let go, built so again", g -> {
+            float[] start = new float[2];
+            float[] end = new float[2];
+            g.step("the Runtime pane forward, the shade selected in it", ctx -> {
+                        ESEditor.bringForward(EsUiTest.editor(ctx).runtimeView);
+                        EsUiTest.editor(ctx).runtime.select(objectNode(shade(ctx)));
+                    })
+                    .timeoutMs(5_000)
+                    .waitUntil(
+                            "the shade in the Inspector, this client's copy, its Position row drawn",
+                            ctx -> running(ctx) != null
+                                    && running(ctx).copy() == RuntimeCopy.CLIENT
+                                    && running(ctx).object() == shade(ctx)
+                                    && positionRow(ctx) != null)
+                    .step("note it", ctx -> {
+                        ctx.put(SHADE_ID, shade(ctx).uuid());
+                        ctx.put(SHADE_AT, new Vector3f(shade(ctx).transform().localPosition()));
+                    })
+                    .check(
+                            "where the prefab has it: its row not marked, the server's mount not placing it",
+                            ctx -> !positionRow(ctx).isOverridden() && Boolean.FALSE.equals(serverPlacesShade(ctx)))
+                    .step("the move tool; Edit Mode on, the camera onto the lamp's body", ctx -> {
+                        EsUiTest.editor(ctx).gizmoTools().setMode(TransformGizmo.Mode.TRANSLATE);
+                        EsUiTest.editor(ctx).gameView.frame(carrying(ctx));
+                    })
+                    .waitUntil(
+                            "come to rest, the gizmo on the shade, an arrow along the ground drawn",
+                            ctx -> EsUiTest.editor(ctx).gameView.isEditing()
+                                    && FreeCamera.active()
+                                    && !FreeCamera.gliding()
+                                    && EsUiTest.editor(ctx).gameView.gizmo().objectHere() == shade(ctx)
+                                    && longerArrow(ctx) >= 0)
+                    .step("note the History, the server's steps and the tree; the pointer on the longer arrow", ctx -> {
+                        ctx.put(ENTRIES, undoCount(ctx));
+                        ctx.put(STEPS, serverSteps());
+                        ctx.put(TREE, tree(ctx));
+                        // from well out along its shaft, twice its length on: the gizmo is one size on screen
+                        int axis = longerArrow(ctx);
+                        ctx.require("an arrow to drag", axis >= 0);
+                        float[] arrow = EsUiTest.editor(ctx).gameView.arrowForTests(axis, 0.7);
+                        ctx.require("its shaft on screen", arrow != null);
+                        float out = (float) arrowLength(ctx, axis) * 2;
+                        start[0] = arrow[0];
+                        start[1] = arrow[1];
+                        end[0] = arrow[0] + arrow[2] * out;
+                        end[1] = arrow[1] + arrow[3] * out;
+                        ctx.input().moveTo(start[0], start[1]);
+                    })
+                    .step("press on it", ctx -> ctx.input().mouseDown(start[0], start[1], Keys.MOUSE_LEFT))
+                    .waitUntil(
+                            "held", ctx -> EsUiTest.editor(ctx).gameView.gizmo().isDragging())
+                    .step("nudge", ctx -> ctx.input().dragTo(start[0] + 1, start[1] + 1, Keys.MOUSE_LEFT))
+                    .step("out along itself", ctx -> ctx.input().dragTo(end[0], end[1], Keys.MOUSE_LEFT))
+                    .waitMs(500)
+                    .check("the shade out along it here at once", ctx -> shadeMoved(ctx) > 0.1)
+                    .check(
+                            "not said while held: the server's mount not placing it, no step",
+                            ctx -> Boolean.FALSE.equals(serverPlacesShade(ctx))
+                                    && serverSteps() == ctx.<Integer>get(STEPS))
+                    .step("let go", ctx -> ctx.input().mouseUp(end[0], end[1], Keys.MOUSE_LEFT))
+                    .waitUntil(
+                            "said once let go: the server's mount places the shade",
+                            ctx -> Boolean.TRUE.equals(serverPlacesShade(ctx)))
+                    .waitUntil("one step for the drag", ctx -> serverSteps() == ctx.<Integer>get(STEPS) + 1)
+                    .waitUntil(
+                            "its Position row marked",
+                            ctx -> positionRow(ctx) != null && positionRow(ctx).isOverridden())
+                    .check(
+                            "this client's tree not made again for it: the shade where the drag left it",
+                            ctx -> tree(ctx) == ctx.get(TREE) && shadeMoved(ctx) > 0.1)
+                    .waitUntil(
+                            "one entry of the History, a change of the lamp",
+                            ctx -> undoCount(ctx) == ctx.<Integer>get(ENTRIES) + 1
+                                    && historyIs(ctx, "es.scene.history.change", "uitest_scene_lamp"))
+                    .step(
+                            "note where the drag left it",
+                            ctx -> ctx.put(
+                                    DRAGGED_TO,
+                                    new Vector3f(shade(ctx).transform().localPosition())))
+                    .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                    .waitUntil(
+                            "the server's mount places it no more", ctx -> Boolean.FALSE.equals(serverPlacesShade(ctx)))
+                    .waitUntil(
+                            "this client's lamp made again, the shade where the prefab has it",
+                            ctx -> tree(ctx) != null && tree(ctx) != ctx.get(TREE) && shadeMoved(ctx) < 1e-5)
+                    .step("note this tree", ctx -> ctx.put(TREE, tree(ctx)))
+                    .step("redo", ctx -> EsUiTest.editor(ctx).historyView.redo())
+                    .waitUntil("the server's mount places it again", ctx -> Boolean.TRUE.equals(serverPlacesShade(ctx)))
+                    .waitUntil(
+                            "this client's lamp made again, the shade where the drag left it",
+                            ctx -> tree(ctx) != null
+                                    && tree(ctx) != ctx.get(TREE)
+                                    && shade(ctx) != null
+                                    && shade(ctx).transform().localPosition().distance(ctx.<Vector3f>get(DRAGGED_TO))
+                                            < 1e-5)
+                    .waitUntil(
+                            "the Inspector on it there, its Position row marked",
+                            ctx -> running(ctx) != null
+                                    && running(ctx).object() == shade(ctx)
+                                    && positionRow(ctx) != null
+                                    && positionRow(ctx).isOverridden())
+                    .step("Edit Mode off", ctx -> EsUiTest.editor(ctx).gameView.toggleEditMode())
+                    .waitUntil("off", ctx -> !EsUiTest.editor(ctx).gameView.isEditing() && !FreeCamera.active());
+        });
+
         s.group("an anchor added from Runtime's +: named and marked in the Inspector, the scene's spawn", g -> {
             g.step("the Runtime pane forward", ctx -> ESEditor.bringForward(EsUiTest.editor(ctx).runtimeView))
                     .waitUntil("its + drawn", ctx -> laidOut(ctx, "#es_runtime_add_entity"))
@@ -1153,6 +1333,42 @@ public class SceneObjectsScenario implements UIScenario {
                 .step("From Spawn again, as it was", ctx -> startSelector(ctx)
                         .setValue(EditorSimulation.SceneStart.SPAWN, true)));
 
+        // doc 65 §10.20 rule 12. The scene's edit session lasts through its simulation: that alone once drew them there
+        s.group("its anchor drawn in the edit level; in its simulation only with Edit Mode on", g -> g.step(
+                        "the Game view forward", ctx -> ESEditor.bringForward(EsUiTest.editor(ctx).gameView))
+                .waitUntil(
+                        "Edit Mode off, the anchor here",
+                        ctx -> !EsUiTest.editor(ctx).gameView.isEditing()
+                                && !FreeCamera.active()
+                                && clientAnchor(ctx) != null)
+                .check("drawn", ctx -> anchorDrawn(ctx))
+                .step("Play", ctx -> EsUiTest.editor(ctx).simulation.playOrStop())
+                .timeoutMs(15_000)
+                .waitUntil(
+                        "simulating the scene, its anchor in the copy",
+                        ctx -> SimulationState.active()
+                                && SimulationState.last().stage() == SimulationStage.SCENE
+                                && Sandboxes.is(level(), SandboxPurpose.SIMULATION)
+                                && clientAnchor(ctx) != null)
+                .waitUntil("the editor back", ctx -> ESEditor.current() != null)
+                .check("Edit Mode off", ctx -> !EsUiTest.editor(ctx).gameView.isEditing() && !FreeCamera.active())
+                .check("not drawn", ctx -> !anchorDrawn(ctx))
+                .step("Edit Mode on", ctx -> EsUiTest.editor(ctx).gameView.toggleEditMode())
+                .waitUntil("its camera on", ctx -> FreeCamera.active())
+                .check("drawn", ctx -> anchorDrawn(ctx))
+                .step("Edit Mode off", ctx -> EsUiTest.editor(ctx).gameView.toggleEditMode())
+                .waitUntil("its camera off", ctx -> !FreeCamera.active())
+                .check("not drawn again", ctx -> !anchorDrawn(ctx))
+                .step("Stop", ctx -> EsUiTest.editor(ctx).simulation.playOrStop())
+                .timeoutMs(15_000)
+                .waitUntil(
+                        "back in the edit level, its anchor there",
+                        ctx -> !SimulationState.active()
+                                && level().equals(ctx.get(LEVEL))
+                                && inLevel(ctx)
+                                && clientAnchor(ctx) != null)
+                .check("drawn there again", ctx -> anchorDrawn(ctx)));
+
         s.group("the scene saved before imported into it: a copy of all of it, one step", g -> g.step(
                         "the scene's settings forward", ctx -> ESEditor.bringForward(session(ctx).view))
                 .waitUntil("its Import Scene drawn", ctx -> laidOut(ctx, "#es_scene_view_import_scene"))
@@ -1195,6 +1411,31 @@ public class SceneObjectsScenario implements UIScenario {
         SceneSession session = EsUiTest.editor(ctx).sceneSession();
         ctx.require("a scene is open", session != null);
         return session;
+    }
+
+    /** The anchor remembered, on this client; null while it has none. */
+    @Nullable
+    private static Entity clientAnchor(TestContext ctx) {
+        UUID id = ctx.get(ANCHOR);
+        for (Entity entity : Minecraft.getInstance().level.entitiesForRendering()) {
+            if (entity instanceof SceneAnchor && entity.getUUID().equals(id)) {
+                return entity;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Whether the anchor remembered is drawn here: its renderer asked as the level's renderer asks it, from beside it
+     * and nothing culled — what the camera happens to look at is not what is asked.
+     */
+    private static boolean anchorDrawn(TestContext ctx) {
+        Entity anchor = clientAnchor(ctx);
+        ctx.require("the anchor here", anchor != null);
+        Vec3 eye = anchor.position().add(0, 1, 0);
+        Frustum everything = new Frustum(new Matrix4f(), new Matrix4f().setOrtho(-64, 64, -64, 64, -64, 64));
+        everything.prepare(eye.x, eye.y, eye.z);
+        return ctx.mc().getEntityRenderDispatcher().shouldRender(anchor, everything, eye.x, eye.y, eye.z);
     }
 
     /** The anchor remembered, as the server has it; null when it has none. */
@@ -1423,6 +1664,23 @@ public class SceneObjectsScenario implements UIScenario {
         return there == null ? Float.NaN : there.getHealth();
     }
 
+    /** Whether the server's pig is named {@code name}; false too when it did not answer. */
+    private static boolean serverPigNamed(String name) {
+        Pig there = serverPig();
+        return there != null
+                && there.getCustomName() != null
+                && name.equals(there.getCustomName().getString());
+    }
+
+    /** The scene group's name field in the Inspector. */
+    private static TextField nameField(TestContext ctx) {
+        return (TextField) element(ctx, "#es_runtime_entity_scene_name_field");
+    }
+
+    private static boolean nameRowSays(TestContext ctx, String name) {
+        return name.equals(nameField(ctx).getValue());
+    }
+
     /** The server's pig's X; NaN when it has none, or did not answer. */
     private static double serverX() {
         Pig pig = pig();
@@ -1622,6 +1880,54 @@ public class SceneObjectsScenario implements UIScenario {
     private static ESObject shade(TestContext ctx) {
         PrefabInstance tree = tree(ctx);
         return tree == null ? null : childNamed(tree.root(), SHADE);
+    }
+
+    /** How far the shade is from where it was noted, in its parent; NaN while it is not there. */
+    private static float shadeMoved(TestContext ctx) {
+        ESObject shade = shade(ctx);
+        return shade == null ? Float.NaN : shade.transform().localPosition().distance(ctx.<Vector3f>get(SHADE_AT));
+    }
+
+    /** Whether the server's lamp's mount sets where the shade is; null when the server did not answer. */
+    @Nullable
+    private static Boolean serverPlacesShade(TestContext ctx) {
+        MountOverrides overrides = serverOverrides(ctx);
+        return overrides == null ? null : overrides.isOverridden(ctx.get(SHADE_ID), null, List.of("t"));
+    }
+
+    /** The Position row of the object the Inspector shows; null while none is drawn. */
+    @Nullable
+    private static Configurator positionRow(TestContext ctx) {
+        return running(ctx) == null ? null : rowOf(EsUiTest.editor(ctx).inspectorView, "localPosition");
+    }
+
+    @Nullable
+    private static Configurator rowOf(UIElement at, String field) {
+        if (at instanceof Configurator row
+                && row.getSourceField() != null
+                && row.getSourceField().getName().equals(field)) {
+            return row;
+        }
+        for (UIElement child : at.getChildren()) {
+            Configurator found = rowOf(child, field);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    /** Of the gizmo's two level arrows, X and Z, the one longer on screen; -1 while neither is drawn long enough. */
+    private static int longerArrow(TestContext ctx) {
+        double x = arrowLength(ctx, 0);
+        double z = arrowLength(ctx, 2);
+        return Math.max(x, z) < 10 ? -1 : x >= z ? 0 : 2;
+    }
+
+    private static double arrowLength(TestContext ctx, int axis) {
+        float[] base = EsUiTest.editor(ctx).gameView.arrowForTests(axis, 0);
+        float[] tip = EsUiTest.editor(ctx).gameView.arrowForTests(axis, 1);
+        return base == null || tip == null ? 0 : Math.hypot(tip[0] - base[0], tip[1] - base[1]);
     }
 
     @Nullable

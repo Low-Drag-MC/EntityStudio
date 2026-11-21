@@ -12,7 +12,6 @@ import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.network.protocol.game.ClientboundTickingStatePacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -211,7 +210,7 @@ public final class ScenePreviews {
     /** A spectator, nothing in the level changed by them; its clock and everything in it standing still for them too. */
     private static void arrived(ServerPlayer player, SandboxLevel level) {
         player.setGameMode(GameType.SPECTATOR);
-        player.connection.send(ClientboundTickingStatePacket.from(level.tickRateManager()));
+        Sandboxes.sendTicks(player, level);
     }
 
     private static ServerLevel home(MinecraftServer server, SceneEditSnapshot snapshot) {

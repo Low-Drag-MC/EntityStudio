@@ -1,9 +1,10 @@
 package com.lowdragmc.entitystudio.client.scene;
 
+import com.lowdragmc.entitystudio.client.simulation.ClientSimulation;
 import com.lowdragmc.entitystudio.client.simulation.FreeCamera;
 import com.lowdragmc.entitystudio.gui.editor.scene.SceneSession;
 import com.lowdragmc.entitystudio.runtime.scene.SceneAnchor;
-import com.lowdragmc.entitystudio.runtime.scene.SceneEditState;
+import com.lowdragmc.entitystudio.runtime.simulation.SimulationState;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.LevelRenderer;
@@ -17,8 +18,9 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 
 /**
- * A scene's anchor, drawn for whoever edits the scene — in its edit level, and in a simulation of it with Edit Mode on —
- * and for nobody else (doc 65 §10.20): a post, the way it faces, its name. The scene's spawn anchor green, the rest amber.
+ * A scene's anchor, drawn in the scene's edit level and, with Edit Mode on, in a simulation or a preview of it — and
+ * nowhere else (doc 65 §10.20, §10.25): a post, the way it faces, its name. The scene's spawn anchor green, the rest
+ * amber.
  */
 public final class SceneAnchorRenderer extends EntityRenderer<SceneAnchor> {
 
@@ -31,7 +33,9 @@ public final class SceneAnchorRenderer extends EntityRenderer<SceneAnchor> {
 
     /** Whether anchors are drawn at all. */
     static boolean shown() {
-        return ClientSceneEditing.editing() != null || SceneEditState.editing() && FreeCamera.active();
+        // the scene's edit session lasts through a simulation of it, which is no edit level
+        boolean inEditLevel = ClientSceneEditing.editing() != null && !SimulationState.active();
+        return inEditLevel || FreeCamera.active() && ClientSimulation.inSandbox();
     }
 
     @Override

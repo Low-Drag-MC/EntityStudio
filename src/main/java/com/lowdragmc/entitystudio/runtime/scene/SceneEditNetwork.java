@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESPackets;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxLevel;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationNetwork;
 import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -68,16 +69,18 @@ public final class SceneEditNetwork {
                         : SceneEditing.readKept(player.server, SceneRecovery.checkKey(request.restoreKey()));
                 if (Simulations.isSimulating(player)) {
                     refuse(player, "es.scene.refused.simulating", "");
-                } else if (fits(player, settings)
-                        && SceneEditing.open(
-                                        player,
-                                        request.scene(),
-                                        settings,
-                                        kept != null ? kept : SceneEditing.readContents(player.server, request.scene()),
-                                        recoveryKey,
-                                        kept != null)
-                                == null) {
-                    refuse(player, "es.scene.refused.travel", "");
+                } else if (fits(player, settings)) {
+                    SceneEditing.Contents contents =
+                            kept != null ? kept : SceneEditing.readContents(player.server, request.scene());
+                    if (contents == null) {
+                        refuse(
+                                player,
+                                "es.scene.refused.unreadable",
+                                request.scene().map(ResourceLocation::toString).orElse(""));
+                    } else if (SceneEditing.open(player, request.scene(), settings, contents, recoveryKey, kept != null)
+                            == null) {
+                        refuse(player, "es.scene.refused.travel", "");
+                    }
                 }
             }
             case OPEN_FROM_WORLD -> {
@@ -98,9 +101,15 @@ public final class SceneEditNetwork {
                     refuse(player, "es.scene.refused.travel", "");
                 }
             }
-            case CLOSE -> SceneEditing.close(player);
-            case UNDO -> SceneEditing.undo(player, request.step());
-            case REDO -> SceneEditing.redo(player, request.step());
+            case CLOSE -> {
+                ServerPlayer after = SceneEditing.close(player);
+                if (SceneEditing.isEditing(after)) {
+                    // the trip home refused: the editor, put away for it, comes back
+                    refuse(after, "es.scene.refused.home", "");
+                }
+            }
+            case UNDO -> request.level().ifPresent(level -> SceneEditing.undo(player, level, request.step()));
+            case REDO -> request.level().ifPresent(level -> SceneEditing.redo(player, level, request.step()));
             case SETTINGS ->
                 SceneEditing.settingsChanged(
                         player, SceneSettings.read(request.settings()), SceneRecovery.checkKey(request.recoveryKey()));

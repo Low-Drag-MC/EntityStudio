@@ -388,6 +388,7 @@ public final class ESLevelRuntime {
      * Drops every tree in this level so the next tick builds them again — the authoring loop's reload, see
      * {@link ESReloadPrefabsPayload}. Dropping is all of it: {@code ESEntityRuntime.sync} rebuilds every tick any mount
      * it has no tree for. The mounts are entity data and stay, so a reload keeps the character on the player's back.
+     * What the trees held goes: the new ones start from their prefabs ({@code ESEntityRuntime.releaseForReload}).
      *
      * @return how many carrying entities were reloaded
      */
@@ -396,7 +397,7 @@ public final class ESLevelRuntime {
         // over a copy, unlike the frame pass: releasing ends overlaps, and an End handler that discards an entity
         // takes it out of the live map
         for (ESEntityRuntime runtime : List.copyOf(tracked(level))) {
-            runtime.releaseAll();
+            runtime.releaseForReload();
             reloaded++;
         }
         return reloaded;

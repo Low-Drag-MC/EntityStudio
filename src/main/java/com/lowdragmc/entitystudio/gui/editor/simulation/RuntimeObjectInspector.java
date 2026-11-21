@@ -350,6 +350,16 @@ public final class RuntimeObjectInspector implements IConfigurable {
         }
     }
 
+    /**
+     * {@code changed}'s own properties said to be the scene's by other means than its rows — the Game view's gizmo: what
+     * the next change of its rows is told by, so that change is all its step holds.
+     */
+    public void ownSaidElsewhere(ESObject changed) {
+        if (changed == object && seenOwn != null) {
+            seenOwn = object.ownProperties();
+        }
+    }
+
     /** What of the object a row shows: its own properties when {@code component} is null. */
     private record Part(@Nullable ESComponent component, List<String> path) {}
 

@@ -61,6 +61,14 @@ public final class SceneClips {
     /** How long a region's chunks are waited for to bring their entities in, ticks: past it, it is read as it is. */
     private static final int LOAD_TICKS = 200;
 
+    /**
+     * The most a file read to be pasted may take, by the game's own count of a tag's size: what one of
+     * {@link SceneClip#MAX_VOLUME} cells takes written as vanilla writes a structure — a tag a cell, some 250 bytes each —
+     * with room for what its block entities and entities hold. A file asking for more, a few bytes that inflate to
+     * gigabytes, is turned down as it is read, not once it is.
+     */
+    static final long MAX_READ_BYTES = 512L << 20;
+
     /** Held by a region being read till its chunks have their entities; taken off once it is. */
     private static final TicketType<ChunkPos> REGION =
             TicketType.create("es_scene_import", Comparator.comparingLong(ChunkPos::toLong));
@@ -106,7 +114,7 @@ public final class SceneClips {
         String name = file.getFileName().toString();
         String lower = name.toLowerCase(Locale.ROOT);
         if (lower.endsWith(SceneFile.EXTENSION)) {
-            CompoundTag scene = SceneFile.read(file.toFile());
+            CompoundTag scene = SceneFile.read(file.toFile(), MAX_READ_BYTES);
             if (scene == null) {
                 throw new Refused(Component.translatable("es.scene.import.unreadable", name));
             }
@@ -117,22 +125,30 @@ public final class SceneClips {
         }
         CompoundTag tag;
         try {
-            tag = NbtIo.readCompressed(file, NbtAccounter.unlimitedHeap());
+            tag = readTag(file);
         } catch (IOException | RuntimeException e) {
             throw new Refused(Component.translatable("es.scene.import.unreadable", name));
         }
         if (lower.endsWith(SCHEM)) {
-            checkVolume(SchematicFormats.spongeSize(tag).volume());
+            checkSize(SchematicFormats.spongeSize(tag));
             return clip(server, stem(name, SCHEM), SchematicFormats.fromSponge(tag));
         }
         if (lower.endsWith(LITEMATIC)) {
-            checkVolume(SchematicFormats.litematicaSize(tag).volume());
+            checkSize(SchematicFormats.litematicaSize(tag));
             return clip(server, stem(name, LITEMATIC), SchematicFormats.fromLitematica(tag));
         }
         ListTag size = tag.getList("size", Tag.TAG_INT);
-        checkVolume(size.size() == 3 ? (long) size.getInt(0) * size.getInt(1) * size.getInt(2) : 0);
+        if (size.size() != 3) {
+            throw new Refused(Component.translatable("es.scene.import.empty"));
+        }
+        checkSize(size.getInt(0), size.getInt(1), size.getInt(2));
         // vanilla's own: read, and brought up from the version it was written at, as vanilla reads it
         return SceneClip.of(stem(name, NBT), server.getStructureManager().readStructure(tag), null);
+    }
+
+    /** A structure file's tag, read no further than {@link #MAX_READ_BYTES} take it. */
+    static CompoundTag readTag(Path file) throws IOException {
+        return NbtIo.readCompressed(file, NbtAccounter.create(MAX_READ_BYTES));
     }
 
     /**
@@ -140,7 +156,7 @@ public final class SceneClips {
      * server's thread, as a file is.
      */
     public static SceneClip scene(MinecraftServer server, ResourceLocation id) throws Refused {
-        CompoundTag scene = SceneFile.read(SceneLoader.fileFor(SceneLoader.checkId(id)));
+        CompoundTag scene = SceneFile.read(SceneLoader.fileFor(SceneLoader.checkId(id)), MAX_READ_BYTES);
         if (scene == null) {
             throw new Refused(Component.translatable("es.scene.import.unreadable", id.toString()));
         }
@@ -153,7 +169,7 @@ public final class SceneClips {
         if (template == null) {
             throw new Refused(Component.translatable("es.scene.import.no_structure", id.toString()));
         }
-        checkVolume(SceneClip.volume(template.getSize()));
+        checkSize(template.getSize());
         return SceneClip.of(id.getPath(), template, server.overworld());
     }
 
@@ -224,11 +240,7 @@ public final class SceneClips {
         if (level instanceof SandboxLevel) {
             throw new Refused(Component.translatable("es.scene.import.sandbox"));
         }
-        if (!SceneSettings.fitsWidth(box)) {
-            throw new Refused(
-                    Component.translatable("es.scene.import.too_wide", Integer.toString(SceneSettings.MAX_WIDTH)));
-        }
-        checkVolume(SceneClip.volume(new Vec3i(box.getXSpan(), box.getYSpan(), box.getZSpan())));
+        checkSize(box);
     }
 
     /**
@@ -242,7 +254,7 @@ public final class SceneClips {
             throw new Refused(Component.translatable("es.scene.export.unknown", name));
         }
         Vec3i size = new Vec3i(bounds.getXSpan(), bounds.getYSpan(), bounds.getZSpan());
-        checkVolume(SceneClip.volume(size));
+        checkSize(bounds);
         StructureTemplate template = new StructureTemplate();
         template.fillFromWorld(
                 level, new BlockPos(bounds.minX(), bounds.minY(), bounds.minZ()), size, true, Blocks.STRUCTURE_VOID);
@@ -269,7 +281,7 @@ public final class SceneClips {
      */
     private static SceneClip fromScene(MinecraftServer server, String name, CompoundTag scene) throws Refused {
         BoundingBox bounds = SceneFile.settings(scene).bounds();
-        checkVolume(SceneClip.volume(new Vec3i(bounds.getXSpan(), bounds.getYSpan(), bounds.getZSpan())));
+        checkSize(bounds);
         return SceneClip.ofScene(
                 name,
                 SceneTerrain.read(SceneFile.terrain(scene), server.registryAccess()),
@@ -335,14 +347,39 @@ public final class SceneClips {
                 new ChunkPos(SectionPos.blockToSectionCoord(box.maxX()), SectionPos.blockToSectionCoord(box.maxZ())));
     }
 
-    private static void checkVolume(long volume) throws Refused {
-        if (volume <= 0) {
+    /**
+     * Cells a clip can be: at least one each way — a file's two negative numbers make a positive volume — no wider across
+     * than a scene, whose every column a paste holds loaded, and no more than a paste takes. In longs: a span, or a
+     * product, of a file's numbers can be past an int.
+     */
+    private static void checkSize(long x, long y, long z) throws Refused {
+        if (x <= 0 || y <= 0 || z <= 0) {
             throw new Refused(Component.translatable("es.scene.import.empty"));
         }
+        if (x > SceneSettings.MAX_WIDTH || z > SceneSettings.MAX_WIDTH) {
+            throw new Refused(
+                    Component.translatable("es.scene.import.too_wide", Integer.toString(SceneSettings.MAX_WIDTH)));
+        }
+        long volume = x * y * z;
         if (volume > SceneClip.MAX_VOLUME) {
             throw new Refused(Component.translatable(
                     "es.scene.import.too_big", Long.toString(volume), Long.toString(SceneClip.MAX_VOLUME)));
         }
+    }
+
+    private static void checkSize(Vec3i size) throws Refused {
+        checkSize(size.getX(), size.getY(), size.getZ());
+    }
+
+    private static void checkSize(SchematicFormats.Size size) throws Refused {
+        checkSize(size.x(), size.y(), size.z());
+    }
+
+    private static void checkSize(BoundingBox box) throws Refused {
+        checkSize(
+                (long) box.maxX() - box.minX() + 1,
+                (long) box.maxY() - box.minY() + 1,
+                (long) box.maxZ() - box.minZ() + 1);
     }
 
     private static String stem(String name, String extension) {

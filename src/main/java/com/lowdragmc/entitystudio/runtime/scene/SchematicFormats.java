@@ -287,8 +287,11 @@ public final class SchematicFormats {
 
     // ---- Litematica (.litematic)
 
-    /** A sub-region: where it starts, and how far — negative when it was selected towards the smaller corner. */
-    private record Region(String name, CompoundTag tag, int[] origin, int[] min, int[] size) {}
+    /**
+     * A sub-region: where it starts, and how far — negative when it was selected towards the smaller corner. In longs: a
+     * file's position and size summed, or {@code Integer.MIN_VALUE} made positive, are past an int.
+     */
+    private record Region(String name, CompoundTag tag, int[] origin, long[] min, long[] size) {}
 
     private static List<Region> regions(CompoundTag file) {
         CompoundTag regionsTag = file.getCompound("Regions");
@@ -297,11 +300,11 @@ public final class SchematicFormats {
             CompoundTag region = regionsTag.getCompound(name);
             int[] origin = xyz(region.getCompound("Position"));
             int[] signed = xyz(region.getCompound("Size"));
-            int[] min = new int[3];
-            int[] size = new int[3];
+            long[] min = new long[3];
+            long[] size = new long[3];
             for (int axis = 0; axis < 3; axis++) {
-                min[axis] = origin[axis] + (signed[axis] < 0 ? signed[axis] + 1 : 0);
-                size[axis] = Math.abs(signed[axis]);
+                min[axis] = (long) origin[axis] + (signed[axis] < 0 ? signed[axis] + 1L : 0L);
+                size[axis] = Math.abs((long) signed[axis]);
             }
             regions.add(new Region(name, region, origin, min, size));
         }
@@ -309,27 +312,36 @@ public final class SchematicFormats {
     }
 
     /** Every region's cells, together: the box they share. */
-    private static int[][] enclosing(List<Region> regions) {
-        int[] min = {Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE};
-        int[] max = {Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE};
+    private static long[][] enclosing(List<Region> regions) {
+        long[] min = {Long.MAX_VALUE, Long.MAX_VALUE, Long.MAX_VALUE};
+        long[] max = {Long.MIN_VALUE, Long.MIN_VALUE, Long.MIN_VALUE};
         for (Region region : regions) {
             for (int axis = 0; axis < 3; axis++) {
                 min[axis] = Math.min(min[axis], region.min()[axis]);
                 max[axis] = Math.max(max[axis], region.min()[axis] + region.size()[axis] - 1);
             }
         }
-        return new int[][] {min, max};
+        return new long[][] {min, max};
     }
 
+    /**
+     * The box every region shares. A way past an int's range is {@code Integer.MAX_VALUE} cells, and one of none is 0:
+     * what the caller turns down, the file's cells never made.
+     */
     public static Size litematicaSize(CompoundTag file) {
         List<Region> regions = regions(file);
         if (regions.isEmpty()) {
             return new Size(0, 0, 0);
         }
-        int[][] box = enclosing(regions);
-        return new Size(box[1][0] - box[0][0] + 1, box[1][1] - box[0][1] + 1, box[1][2] - box[0][2] + 1);
+        long[][] box = enclosing(regions);
+        return new Size(span(box, 0), span(box, 1), span(box, 2));
     }
 
+    private static int span(long[][] box, int axis) {
+        return (int) Math.max(0, Math.min(box[1][axis] - box[0][axis] + 1, Integer.MAX_VALUE));
+    }
+
+    /** Its cells, once the caller has held its {@link #litematicaSize} to what it can read. */
     public static Cells fromLitematica(CompoundTag file) {
         List<Region> regions = regions(file);
         Size size = litematicaSize(file);
@@ -339,15 +351,16 @@ public final class SchematicFormats {
         Map<CompoundTag, Integer> palette = new LinkedHashMap<>();
         Map<Integer, CompoundTag> blockEntities = new HashMap<>();
         List<Cells.EntityAt> entities = new ArrayList<>();
-        int[] min = regions.isEmpty() ? new int[3] : enclosing(regions)[0];
+        long[] min = regions.isEmpty() ? new long[3] : enclosing(regions)[0];
         for (Region region : regions) {
             CompoundTag tag = region.tag();
-            int ox = region.min()[0] - min[0];
-            int oy = region.min()[1] - min[1];
-            int oz = region.min()[2] - min[2];
-            int sx = region.size()[0];
-            int sy = region.size()[1];
-            int sz = region.size()[2];
+            // within the box taken: each fits an int
+            int ox = (int) (region.min()[0] - min[0]);
+            int oy = (int) (region.min()[1] - min[1]);
+            int oz = (int) (region.min()[2] - min[2]);
+            int sx = (int) region.size()[0];
+            int sy = (int) region.size()[1];
+            int sz = (int) region.size()[2];
 
             ListTag regionPalette = tag.getList("BlockStatePalette", Tag.TAG_COMPOUND);
             int[] entryOf = new int[regionPalette.size()];

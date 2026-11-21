@@ -72,16 +72,14 @@ public interface IESEntity {
                 && mount.overrides().isEmpty()) {
             mount = mount.withOverrides(worn.overrides());
         }
+        MountStates.remounted(self, mount.id(), worn, mount);
         self.setData(ESAttachments.MOUNTS, current.with(mount));
     }
 
     /** The mount with {@code mount}'s id changed where it stands among the others ({@link ESMounts#updated}). */
     default void updateESMount(ESMount mount) {
         Entity self = esSelf();
-        ESMount was = current(self).find(mount.id());
-        if (was != null && !was.overrides().sameParts(mount.overrides())) {
-            MountStates.restructured(self, mount.id());
-        }
+        MountStates.remounted(self, mount.id(), current(self).find(mount.id()), mount);
         self.setData(ESAttachments.MOUNTS, current(self).updated(mount));
     }
 
@@ -93,6 +91,7 @@ public interface IESEntity {
         if (next == current) {
             return false;
         }
+        MountStates.remounted(self, id, current.find(id), null);
         self.setData(ESAttachments.MOUNTS, next);
         return true;
     }

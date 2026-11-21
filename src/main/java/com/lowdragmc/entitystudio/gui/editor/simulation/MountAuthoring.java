@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.runtime.scene.SceneEditState;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxPurpose;
 import com.lowdragmc.entitystudio.runtime.simulation.Sandboxes;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
@@ -25,6 +26,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import net.minecraft.client.Minecraft;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -477,7 +479,7 @@ public final class MountAuthoring {
     /**
      * Where a change of {@code object} goes: its body, its mount — as this client has it, ahead of what the server has
      * said back while a change is on its way — and what its tree was made from. Null unless it is the prefab's own, or
-     * a part the scene added to it.
+     * a part the scene added to it, in the edit level of the scene this client edits.
      */
     @Nullable
     private static Target target(ESObject object) {
@@ -487,7 +489,8 @@ public final class MountAuthoring {
         if (body == null
                 || body instanceof Player
                 || !body.level().isClientSide()
-                || !Sandboxes.is(body.level().dimension(), SandboxPurpose.SCENE_EDIT)) {
+                || !Sandboxes.is(body.level().dimension(), SandboxPurpose.SCENE_EDIT)
+                || !editsScene()) {
             return null;
         }
         ESEntityRuntime runtime = ESEntityRuntime.of(body);
@@ -501,6 +504,14 @@ public final class MountAuthoring {
         return ours
                 ? new Target(body, runtime, mount, template, ESEntityRuntime.instance(body, object.mountId()) == tree)
                 : null;
+    }
+
+    /**
+     * Whether this client edits a scene, on the server in this process — the one it tells ({@link ServerSide}). An edit
+     * level is then its own: a LAN guest standing in the host's would change their own copy alone.
+     */
+    private static boolean editsScene() {
+        return SceneEditState.editing() && Minecraft.getInstance().getSingleplayerServer() != null;
     }
 
     /** @param current whether the object's tree is the one its body has now, not one made again since */

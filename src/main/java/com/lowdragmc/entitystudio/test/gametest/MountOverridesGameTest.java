@@ -16,6 +16,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESMounts;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.MountOverrides;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
@@ -62,6 +63,29 @@ public final class MountOverridesGameTest {
         return Lamp.SHADED;
     }
 
+    static final ResourceLocation PLAYING_LAMP =
+            ResourceLocation.fromNamespaceAndPath("estest", "override_lamp_playing");
+    static final ResourceLocation PLAYING_LANTERN =
+            ResourceLocation.fromNamespaceAndPath("estest", "override_lantern_playing");
+    static final String LAMP_BLUEPRINT = "estest:override_lamp_glow";
+    static final String LANTERN_BLUEPRINT = "estest:override_lantern_flicker";
+
+    /**
+     * {@link #installLamp}'s library, for its two prefabs whose state is saved, in the same slots:
+     * {@link #PLAYING_LAMP} and {@link #PLAYING_LANTERN}, a blueprint component on each that saves which blueprint it
+     * plays — {@link #LAMP_BLUEPRINT}, {@link #LANTERN_BLUEPRINT}; neither is served, as a server plays none.
+     */
+    static void installPlayingLamps() {
+        ESAssets.installServer(Lamp.LIBRARY);
+    }
+
+    /** The blueprint component on {@code body}'s {@link #MOUNT}; null without a tree. */
+    @Nullable
+    static AnimationBlueprintComponent blueprintOf(Entity body) {
+        PrefabInstance tree = ESEntityRuntime.instance(body, MOUNT);
+        return tree == null ? null : tree.root().getComponent(AnimationBlueprintComponent.class);
+    }
+
     /**
      * The same lamps, in the same library, for every test that installs one: tests run side by side, and a lamp made
      * for each — or one changed by one test — would put another template, other ids, under the changes another test is
@@ -71,11 +95,31 @@ public final class MountOverridesGameTest {
 
         static final ESObject PLAIN = make(false);
         static final ESObject SHADED = make(true);
-        static final ESAssets LIBRARY = ESAssets.of(AssetSource.of(
-                ESAssetKinds.PREFAB,
-                ref -> LAMP.toString().equals(ref)
-                        ? PLAIN
-                        : SHADED_LAMP.toString().equals(ref) ? SHADED : null));
+        static final ESObject PLAYING = playing("Lamp", LAMP_BLUEPRINT);
+        static final ESObject LANTERN = playing("Lantern", LANTERN_BLUEPRINT);
+        static final ESAssets LIBRARY = ESAssets.of(AssetSource.of(ESAssetKinds.PREFAB, Lamp::template));
+
+        @Nullable
+        private static ESObject template(String ref) {
+            if (LAMP.toString().equals(ref)) {
+                return PLAIN;
+            }
+            if (SHADED_LAMP.toString().equals(ref)) {
+                return SHADED;
+            }
+            if (PLAYING_LAMP.toString().equals(ref)) {
+                return PLAYING;
+            }
+            return PLAYING_LANTERN.toString().equals(ref) ? LANTERN : null;
+        }
+
+        private static ESObject playing(String name, String blueprint) {
+            ESObject root = new ESObject(name);
+            AnimationBlueprintComponent player = new AnimationBlueprintComponent();
+            player.setBlueprintRef(blueprint);
+            root.addComponent(player);
+            return root;
+        }
 
         private static ESObject make(boolean shaded) {
             ESObject root = new ESObject("Lamp");

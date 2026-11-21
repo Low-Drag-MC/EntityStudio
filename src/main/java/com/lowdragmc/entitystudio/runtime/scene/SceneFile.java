@@ -55,11 +55,20 @@ public final class SceneFile {
     /** Null when missing, unreadable, or written by a newer build — whose keys the next save would drop. */
     @Nullable
     public static CompoundTag read(File file) {
+        return read(file, Long.MAX_VALUE);
+    }
+
+    /**
+     * {@link #read(File)}, unreadable too when its tag would take more than {@code maxBytes} by the game's own count:
+     * stopped there, not inflated whole first.
+     */
+    @Nullable
+    public static CompoundTag read(File file, long maxBytes) {
         if (!file.isFile()) {
             return null;
         }
         try {
-            CompoundTag tag = NbtIo.readCompressed(file.toPath(), NbtAccounter.unlimitedHeap());
+            CompoundTag tag = NbtIo.readCompressed(file.toPath(), NbtAccounter.create(maxBytes));
             if (tag.getInt(VERSION_KEY) > VERSION) {
                 EntityStudio.LOGGER.error(
                         "[es] scene {} is version {} but this build understands {}",
