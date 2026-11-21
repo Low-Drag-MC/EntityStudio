@@ -5327,6 +5327,7 @@
   "es.debugger.section.character_mover": "角色 Mover",
   "es.debugger.section.pose_source": "姿势源",
   "es.debugger.section.animation_blueprint": "动画蓝图",
+  "es.debugger.section.control_rig": "控制绑定",
   "es.debugger.section.animation": "动画",
   "es.debugger.section.collider": "碰撞体",
   "es.debugger.section.player_input": "玩家输入",

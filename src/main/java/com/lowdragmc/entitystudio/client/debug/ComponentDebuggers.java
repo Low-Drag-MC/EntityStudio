@@ -100,6 +100,8 @@ public final class ComponentDebuggers {
         register(RigidBodyComponent.class, RigidBodyDebugger.INSTANCE);
         register(PhysicsConstraintComponent.class, PhysicsConstraintDebugger.INSTANCE);
         register(AnimationBlueprintComponent.class, AnimationBlueprintDebugger.INSTANCE);
+        // after the blueprint's own: the rigs its Control Rig nodes run
+        register(AnimationBlueprintComponent.class, ControlRigDebugger.INSTANCE);
         register(AnimationComponent.class, AnimationDebugger.INSTANCE);
         register(ColliderComponent.class, ColliderDebugger.INSTANCE);
         register(PlayerInputComponent.class, PlayerInputDebugger.INSTANCE);

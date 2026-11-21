@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.animgraph.control.ControlRigBindings;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.ControlRigNode;
 import com.lowdragmc.entitystudio.core.controlrig.ControlRig;
 import com.lowdragmc.entitystudio.core.controlrig.RigContext;
+import com.lowdragmc.entitystudio.core.controlrig.RigDrawing;
 import com.lowdragmc.entitystudio.core.controlrig.RigEvents;
 import com.lowdragmc.entitystudio.core.controlrig.RigShapeLibrary;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigBoneElement;
@@ -524,6 +525,18 @@ public class RigPreviewPanel extends UIElement {
         // two passes, the second buffer asked for only when the first is finished with: see PreviewSkeletonLines
         VertexConsumer thin = buffers.getBuffer(LDLibRenderTypes.noDepthLines());
         drawElements(thin, pose, h, context, selected, false);
+        // what the rig's own nodes asked to have drawn this frame: a marker at a foot, a line to an aim
+        RigDrawing.drawn(rig, new RigDrawing.Sink() {
+            @Override
+            public void segment(Vector3f from, Vector3f to, int argb) {
+                PreviewSkeletonLines.segment(thin, pose, from, to, argb);
+            }
+
+            @Override
+            public void point(Vector3f at, float size, int argb) {
+                PreviewSkeletonLines.marker(thin, pose, at, argb);
+            }
+        });
         VertexConsumer thick = buffers.getBuffer(ESRenderTypes.thickNoDepthLines());
         drawElements(thick, pose, h, context, selected, true);
     }

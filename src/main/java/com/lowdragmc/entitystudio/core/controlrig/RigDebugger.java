@@ -529,6 +529,54 @@ public final class RigDebugger {
         return (double) most / historyLength;
     }
 
+    /**
+     * A node that time goes on.
+     *
+     * @param label what its work is called: the instruction of it that takes longest, which for a node of the
+     *              library is the library's name for it
+     */
+    public record Hot(Node node, String label, long runs, double averageNanos) {}
+
+    /**
+     * The nodes the graph's time goes on, slowest first, {@code count} of them at most: for saying where a rig's
+     * time goes without a graph to show it on. Nodes that call a function are left out, being as slow as what is
+     * inside them, which is listed.
+     */
+    public List<Hot> hottest(int count) {
+        List<Hot> hot = new ArrayList<>();
+        RigGraphLogic graph = logic();
+        if (graph == null || historyLength == 0) {
+            return hot;
+        }
+        boolean[] taken = new boolean[ownNodes];
+        for (int k = 0; k < count; k++) {
+            int best = -1;
+            for (int index = 0; index < ownNodes; index++) {
+                if (!taken[index]
+                        && nodeHistorySum[index] > 0
+                        && (best < 0 || nodeHistorySum[index] > nodeHistorySum[best])) {
+                    best = index;
+                }
+            }
+            if (best < 0) {
+                break;
+            }
+            taken[best] = true;
+            int longest = firstInstruction[best];
+            for (int pc = 0; pc < nodeOf.length; pc++) {
+                if (nodeOf[pc] == best && historySum[pc] > historySum[longest]) {
+                    longest = pc;
+                }
+            }
+            hot.add(new Hot(
+                    nodes.get(best),
+                    graph.program().instructionLabel(longest),
+                    nodeRuns[best],
+                    (double) nodeHistorySum[best] / historyLength));
+        }
+        return hot;
+    }
+
     /** How long the whole graph takes a frame on average. */
     public double totalAverageNanos() {
         if (historyLength == 0) {

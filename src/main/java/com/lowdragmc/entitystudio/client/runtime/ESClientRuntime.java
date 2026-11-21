@@ -240,6 +240,17 @@ public final class ESClientRuntime {
      */
     @SubscribeEvent
     public static void onRenderLevelStage(RenderLevelStageEvent event) {
+        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL
+                && event.getCamera() == Minecraft.getInstance().gameRenderer.getMainCamera()) {
+            // The Control Rigs the debugger is looking at: their controls, and what their nodes asked to have
+            // drawn (doc 70). Over the whole world and not with the outlines below: a body's meshes are drawn
+            // after the entities' stage, and a rig is inside its body.
+            ControlRigDebugRenderer.render(
+                    event.getModelViewMatrix(),
+                    Minecraft.getInstance().renderBuffers().bufferSource(),
+                    event.getCamera());
+            return;
+        }
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
             return;
         }

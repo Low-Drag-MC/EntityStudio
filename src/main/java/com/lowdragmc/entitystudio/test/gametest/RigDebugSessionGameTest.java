@@ -47,8 +47,8 @@ public class RigDebugSessionGameTest {
     private static ControlRigAsset sums() {
         ControlRigAsset asset = new ControlRigAsset();
         asset.variables().add(new RigVariables.Variable("In", RigType.FLOAT, true, false, 3f));
-        asset.variables().add(new RigVariables.Variable("Out", RigType.FLOAT, false, true, 0f));
-        asset.variables().add(new RigVariables.Variable("Late", RigType.FLOAT, false, true, 0f));
+        asset.variables().add(new RigVariables.Variable("Out", RigType.FLOAT, true, true, 0f));
+        asset.variables().add(new RigVariables.Variable("Late", RigType.FLOAT, true, true, 0f));
 
         RigGraphBuilder g = new RigGraphBuilder();
         var twice = g.function("twice", true).input("value", RigType.FLOAT).output("result", RigType.FLOAT);

@@ -1,14 +1,20 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.client.debug.DebugLinesView;
+import com.lowdragmc.entitystudio.client.debug.DebugSection;
+import com.lowdragmc.entitystudio.client.debug.DebuggerWindow;
+import com.lowdragmc.entitystudio.client.render.ControlRigDebugRenderer;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.ControlRigNode;
 import com.lowdragmc.entitystudio.core.controlrig.ControlRig;
+import com.lowdragmc.entitystudio.core.controlrig.RigDrawing;
 import com.lowdragmc.entitystudio.core.controlrig.RigGraphLogic;
 import com.lowdragmc.entitystudio.core.controlrig.locomotion.RigLocomotor;
 import com.lowdragmc.entitystudio.core.controlrig.locomotion.RigWalkUnits;
 import com.lowdragmc.entitystudio.core.controlrig.locomotion.WalkingRig;
 import com.lowdragmc.entitystudio.gui.editor.example.SpiderExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SpiderRigExample;
+import com.lowdragmc.entitystudio.runtime.debug.ComponentAddress;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.test.DevAssets;
@@ -56,6 +62,7 @@ public class SpiderRigScenario implements UIScenario {
     private static final String NPC_STATS = "es.spider_rig.npc_stats";
     private static final String GRAPH_PREFAB = "es.spider_rig.graph_prefab";
     private static final String GRAPH_STATS = "es.spider_rig.graph_stats";
+    private static final String MARKS_BEFORE = "es.spider_rig.marks_before";
     private static final int LEGS = 6;
 
     @Override
@@ -293,7 +300,108 @@ public class SpiderRigScenario implements UIScenario {
                 return !rig.hasFailed() && rig.context().messages().isEmpty();
             });
         });
+        // ---- the same rig, looked at in the debugger
+        s.group("the rig in the debugger", g -> {
+            g.check("nobody watches the rig, and it is drawn for nobody", ctx -> {
+                ControlRig rig = rig(EsUiTest.studioBlueprint(ctx));
+                return rig != null
+                        && rig.logic() instanceof RigGraphLogic logic
+                        && logic.debug() == null
+                        && !ControlRigDebugRenderer.isShown(rig);
+            });
+            frame(g, 0, 5.5, 2.0, 16f);
+            g.settleMs(600).step("count what is on the screen in the markers' colours, unwatched", ctx -> {});
+            g.step("counted", ctx -> ctx.put(MARKS_BEFORE, marksOnScreen()));
+            g.step("open the debugger window", ctx -> ctx.log("opened " + DebuggerWindow.open()));
+            g.teardown("close any debugger window", ctx -> DebuggerWindow.closeAll());
+            EsUiTest.openInDebugger(g, "the spider's blueprint", EsUiTest::studioBlueprint);
+            g.timeoutMs(8_000)
+                    .waitUntil("its Control Rig section says what the rig is and what a frame of it costs", ctx -> {
+                        String said = rigSection(ctx);
+                        return said.contains(" elements: ")
+                                && said.contains(" instructions · ")
+                                && said.contains("µs a frame")
+                                && said.contains("Variables");
+                    });
+            g.step("say what it says", ctx -> ctx.log(rigSection(ctx)));
+            g.check("looked at, the rig is watched and is drawn in the world", ctx -> {
+                ControlRig rig = rig(EsUiTest.studioBlueprint(ctx));
+                return rig != null
+                        && rig.logic() instanceof RigGraphLogic logic
+                        && logic.debug() != null
+                        && ControlRigDebugRenderer.isShown(rig);
+            });
+            frame(g, 0, 5.5, 2.0, 16f);
+            g.settleMs(600).step("let it draw", ctx -> rigSection(ctx));
+            g.check("what is drawn of it is a marker at each of its six feet, near the body", ctx -> {
+                ControlRig rig = rig(EsUiTest.studioBlueprint(ctx));
+                Entity body = EsUiTest.studioEntity(ctx);
+                int[] points = new int[1];
+                float[] furthest = new float[1];
+                RigDrawing.drawn(rig, new RigDrawing.Sink() {
+                    @Override
+                    public void segment(Vector3f from, Vector3f to, int argb) {}
+
+                    @Override
+                    public void point(Vector3f at, float size, int argb) {
+                        points[0]++;
+                        furthest[0] = Math.max(furthest[0], (float)
+                                body.position().distanceTo(new net.minecraft.world.phys.Vec3(at.x, at.y, at.z)));
+                    }
+                });
+                ctx.log(points[0] + " points, the furthest " + furthest[0] + " from the body");
+                return points[0] == LEGS && furthest[0] > 1f && furthest[0] < 6f;
+            });
+            g.check("and the markers are on the screen, over the body they are inside", ctx -> {
+                rigSection(ctx);
+                int before = ctx.<Integer>get(MARKS_BEFORE);
+                int now = marksOnScreen();
+                ctx.log("pixels in the markers' colours: " + now + " (unwatched " + before + ")");
+                // six markers of a dozen GUI pixels each, most of each over a foot or the body
+                return now > before + 500;
+            });
+            g.screenshot("71_graph_rig_drawn_for_the_debugger");
+            g.step("close the debugger", ctx -> DebuggerWindow.closeAll());
+            g.timeoutMs(5_000).waitUntil("closed, nobody watches the rig and it is drawn for nobody", ctx -> {
+                ControlRig rig = rig(EsUiTest.studioBlueprint(ctx));
+                return rig != null
+                        && rig.logic() instanceof RigGraphLogic logic
+                        && logic.debug() == null
+                        && !ControlRigDebugRenderer.isShown(rig);
+            });
+            g.check("and it walks on unwatched", ctx -> !rig(EsUiTest.studioBlueprint(ctx))
+                    .hasFailed());
+        });
         EsUiTest.clearSubjects(s);
+    }
+
+    /**
+     * How much of the screen is in the two colours the walk marks its feet with (one for a foot on the ground, one
+     * for a foot in the air): what the rig draws, when anything draws it.
+     */
+    private static int marksOnScreen() {
+        return EsUiTest.countPixelsOnScreen(0xFF40FF80, 40) + EsUiTest.countPixelsOnScreen(0xFFFFC040, 40);
+    }
+
+    /**
+     * What the debugger's Control Rig section says of the spawned spider, or nothing while there is no such
+     * section. The window is ticked by hand: a second window is never presented in a run with no screen, and it is
+     * presenting that ticks it.
+     */
+    private static String rigSection(TestContext ctx) {
+        AnimationBlueprintComponent blueprint = EsUiTest.studioBlueprint(ctx);
+        if (blueprint == null || DebuggerWindow.openDebuggers().isEmpty()) {
+            return "";
+        }
+        DebuggerWindow window = DebuggerWindow.openDebuggers().getFirst();
+        window.refreshForTests();
+        for (DebugSection section : window.sectionsForTests(ComponentAddress.of(blueprint))) {
+            if (section.element() instanceof DebugLinesView lines
+                    && lines.text().contains(" elements: ")) {
+                return lines.text();
+            }
+        }
+        return "";
     }
 
     /** Stands the camera beside, behind and above the spawned spider, looking at it. */

@@ -5343,6 +5343,7 @@
   "es.debugger.section.character_mover": "Character Mover",
   "es.debugger.section.pose_source": "Pose Source",
   "es.debugger.section.animation_blueprint": "Animation Blueprint",
+  "es.debugger.section.control_rig": "Control Rig",
   "es.debugger.section.animation": "Animation",
   "es.debugger.section.collider": "Collider",
   "es.debugger.section.player_input": "Player Input",
