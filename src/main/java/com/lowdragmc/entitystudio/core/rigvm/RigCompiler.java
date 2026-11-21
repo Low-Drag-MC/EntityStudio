@@ -109,8 +109,12 @@ public final class RigCompiler {
         } catch (RuntimeException | StackOverflowError | LinkageError broken) {
             // A graph comes out of a file or an editor and may be anything. Whatever it is, compiling it says
             // something about it and hands nothing back; it does not take down whoever asked.
+            Inst at = compiler.current;
+            String text = "the graph could not be compiled: " + broken;
             compiler.messages.add(
-                    new Message(true, compiler.currentOrigin, "the graph could not be compiled: " + broken));
+                    at == null
+                            ? new Message(true, -1, text)
+                            : new Message(true, at.origin, text, at.function, at.inner));
         }
         boolean failed = compiler.messages.stream().anyMatch(Message::error);
         return new Result(failed ? null : program, List.copyOf(compiler.messages));
@@ -242,6 +246,8 @@ public final class RigCompiler {
     private final List<RigOp> ops = new ArrayList<>();
     private final List<int[]> args = new ArrayList<>();
     private final List<Integer> instructionNodes = new ArrayList<>();
+    private final List<String> instructionFunctions = new ArrayList<>();
+    private final List<Integer> instructionInners = new ArrayList<>();
     private final List<String> instructionLabels = new ArrayList<>();
     private final Map<String, Integer> entries = new LinkedHashMap<>();
     private final List<int[]> invokes = new ArrayList<>();
@@ -269,7 +275,12 @@ public final class RigCompiler {
     private final Set<Integer> onPath = new HashSet<>();
     private final Set<Integer> reached = new HashSet<>();
     private final Map<String, RigOp> copyOps = new HashMap<>();
-    private int currentOrigin = -1;
+    /** The node being compiled: whose the instructions written now are. */
+    @Nullable
+    private Inst current;
+
+    /** For whoever watches the program run: each value a node gave, and the register it is in. */
+    private final List<RigProgram.Value> values = new ArrayList<>();
 
     private RigCompiler(RigGraph graph, Settings settings) {
         this.graph = graph;
@@ -318,7 +329,7 @@ public final class RigCompiler {
             } catch (Stop stop) {
                 // said already; the other events are still looked at, for whatever else is wrong with them
             }
-            emit(RigProgram.RETURN, null, new int[0], inst.origin, "return");
+            emit(RigProgram.RETURN, null, new int[0], inst, "return");
         }
         for (int k = 0; k < invokes.size(); k++) {
             Integer at = entries.get(invokeNames.get(k));
@@ -357,7 +368,11 @@ public final class RigCompiler {
                 nodes,
                 instructionLabels.toArray(String[]::new),
                 settings.backJumpLimit(),
-                settings.contextClass());
+                settings.contextClass(),
+                new RigProgram.Symbols(
+                        instructionFunctions.toArray(String[]::new),
+                        instructionInners.stream().mapToInt(Integer::intValue).toArray(),
+                        List.copyOf(values)));
     }
 
     /**
@@ -653,8 +668,7 @@ public final class RigCompiler {
         Class<?> needs = unit.contextClass();
         if (needs != null && (settings.contextClass() == null || !needs.isAssignableFrom(settings.contextClass()))) {
             throw error(
-                    inst.origin,
-                    inst.ref + " needs a " + needs.getSimpleName() + " to run in, which this graph is not given");
+                    inst, inst.ref + " needs a " + needs.getSimpleName() + " to run in, which this graph is not given");
         }
         return unit;
     }
@@ -775,18 +789,32 @@ public final class RigCompiler {
 
     // -------------------------------------------------------------------------------------------- instructions
 
-    private int emit(byte opcode, @Nullable RigOp op, int[] arguments, int origin, String label) {
+    /**
+     * @param from the node the instruction is written for, or null for one that is nobody's
+     */
+    private int emit(byte opcode, @Nullable RigOp op, int[] arguments, @Nullable Inst from, String label) {
         opcodes.add(opcode);
         ops.add(op);
         args.add(arguments);
-        instructionNodes.add(origin);
+        instructionNodes.add(from == null ? -1 : from.origin);
+        instructionFunctions.add(from == null ? "" : from.function);
+        instructionInners.add(from == null ? -1 : from.inner);
         instructionLabels.add(label);
         return opcodes.size() - 1;
     }
 
+    /**
+     * Writes down where a node's values are, for whoever watches the program run. The instruction is the last one
+     * written for the node: a value is what the node gave only on a run that reached it.
+     */
+    private void noteValues(Inst inst, Map<String, Reg> regs) {
+        int written = here() - 1;
+        regs.forEach((pin, reg) -> values.add(new RigProgram.Value(
+                inst.origin, inst.function, inst.inner, pin, reg.type, reg.index, reg.constant ? -1 : written)));
+    }
+
     private int emitJump(byte opcode, int[] arguments) {
-        return emit(
-                opcode, null, arguments, currentOrigin, RigProgram.opcodeNames().get(opcode));
+        return emit(opcode, null, arguments, current, RigProgram.opcodeNames().get(opcode));
     }
 
     private int here() {
@@ -804,20 +832,20 @@ public final class RigCompiler {
             return;
         }
         switch (to.type.lane()) {
-            case FLOAT -> emit(RigProgram.COPY_F, null, new int[] {to.index, from.index}, currentOrigin, "copy_f");
-            case INT -> emit(RigProgram.COPY_I, null, new int[] {to.index, from.index}, currentOrigin, "copy_i");
+            case FLOAT -> emit(RigProgram.COPY_F, null, new int[] {to.index, from.index}, current, "copy_f");
+            case INT -> emit(RigProgram.COPY_I, null, new int[] {to.index, from.index}, current, "copy_i");
             case OBJECT ->
                 emit(
                         RigProgram.CALL,
                         copyOps.computeIfAbsent(to.type.id(), id -> RigBuiltinOps.copyObject(to.type)),
                         new int[] {to.index, from.index},
-                        currentOrigin,
+                        current,
                         "copy " + to.type.id());
         }
     }
 
     private void call(RigOp op, String label, int... arguments) {
-        emit(RigProgram.CALL, op, arguments, currentOrigin, label);
+        emit(RigProgram.CALL, op, arguments, current, label);
     }
 
     // ------------------------------------------------------------------------------------------------- values
@@ -903,6 +931,9 @@ public final class RigCompiler {
             default -> {}
         }
         stepOutputs.put(inst.id, regs);
+        // a step's values are in the same registers wherever they are read, written whenever the step runs
+        regs.forEach((pin, reg) -> values.add(new RigProgram.Value(
+                inst.origin, inst.function, inst.inner, pin, reg.type, reg.index, RigProgram.Value.WHEN_ITS_NODE_RAN)));
         return regs;
     }
 
@@ -918,8 +949,8 @@ public final class RigCompiler {
         if (!evaluating.add(inst.id)) {
             throw error(inst, "this node's value depends on itself");
         }
-        int before = currentOrigin;
-        currentOrigin = inst.origin;
+        Inst before = current;
+        current = inst;
         try {
             Map<String, Reg> regs = new HashMap<>();
             boolean constant =
@@ -943,9 +974,10 @@ public final class RigCompiler {
             } else {
                 scope.pure.put(inst.id, regs);
             }
+            noteValues(inst, regs);
             return regs;
         } finally {
-            currentOrigin = before;
+            current = before;
             evaluating.remove(inst.id);
         }
     }
@@ -1187,7 +1219,7 @@ public final class RigCompiler {
                 }
                 entered.add(inst.id);
                 reached.add(inst.id);
-                currentOrigin = inst.origin;
+                current = inst;
                 inst = step(inst, scope);
             }
         } finally {
@@ -1210,7 +1242,7 @@ public final class RigCompiler {
                 chain(next(inst, RigNodeKinds.THEN), scope);
                 Inst returns = insts.get(inst.returns);
                 reached.add(returns.id);
-                currentOrigin = inst.origin;
+                current = inst;
                 return next(returns, RigNodeKinds.THEN);
             }
             case RigNodeKinds.UNIT -> {
@@ -1277,7 +1309,7 @@ public final class RigCompiler {
                 Reg count = input(inst, RigNodeKinds.COUNT, RigType.INT, null, scope);
                 // kept: what the count comes from may change while the loop runs
                 int turns = freshInt();
-                emit(RigProgram.COPY_I, null, new int[] {turns, count.index}, inst.origin, "copy_i");
+                emit(RigProgram.COPY_I, null, new int[] {turns, count.index}, inst, "copy_i");
                 loop(inst, scope, turns, outputs, null, null);
                 return next(inst, RigNodeKinds.COMPLETED);
             }
@@ -1324,7 +1356,7 @@ public final class RigCompiler {
                 invokeNames.add(inst.ref);
                 invokeFrom.add(currentEvent);
                 invokeOrigins.add(inst.origin);
-                emit(RigProgram.INVOKE, null, target, inst.origin, "invoke " + inst.ref);
+                emit(RigProgram.INVOKE, null, target, inst, "invoke " + inst.ref);
                 return next(inst, RigNodeKinds.THEN);
             }
             case RigNodeKinds.EVENT -> throw error(inst, "an event starts execution and cannot be run into");
@@ -1413,7 +1445,7 @@ public final class RigCompiler {
                 case STATE -> arguments[k] = state(inst, pin, scope);
             }
         }
-        currentOrigin = inst.origin;
+        current = inst;
         call(unit.op(), unit.id(), arguments);
     }
 
@@ -1431,7 +1463,7 @@ public final class RigCompiler {
             @Nullable RigType<?> element) {
         int index = outputs.get(RigNodeKinds.INDEX).index;
         int ratio = outputs.get(RigNodeKinds.RATIO).index;
-        emit(RigProgram.INT_SET, null, new int[] {index, 0}, inst.origin, "int_set");
+        emit(RigProgram.INT_SET, null, new int[] {index, 0}, inst, "int_set");
         // Which turn it is, for the nodes inside that remember something for each turn. For a loop with no loop
         // around it, the turn's own number. For a loop inside another, its turns are numbered on from where the
         // last time this loop ran left off, since the outermost loop started: turn after turn in the order they
@@ -1442,7 +1474,7 @@ public final class RigCompiler {
         int used = -1;
         if (scope.loop == null) {
             loop = new Loop(index, freshInt());
-            emit(RigProgram.INT_INC, null, new int[] {loop.startsReg}, inst.origin, "int_inc");
+            emit(RigProgram.INT_INC, null, new int[] {loop.startsReg}, inst, "int_inc");
         } else {
             used = freshInt();
             loop = new Loop(freshInt(), scope.loop.startsReg);
@@ -1460,13 +1492,13 @@ public final class RigCompiler {
         }
         call(RigBuiltinOps.RATIO, "ratio", ratio, index, turns);
         chain(next(inst, RigNodeKinds.BODY), new Scope(loop));
-        currentOrigin = inst.origin;
+        current = inst;
         loop.continues.forEach(this::aim);
-        emit(RigProgram.INT_INC, null, new int[] {index}, inst.origin, "int_inc");
+        emit(RigProgram.INT_INC, null, new int[] {index}, inst, "int_inc");
         if (used >= 0) {
-            emit(RigProgram.INT_INC, null, new int[] {loop.sliceReg}, inst.origin, "int_inc");
+            emit(RigProgram.INT_INC, null, new int[] {loop.sliceReg}, inst, "int_inc");
         }
-        emit(RigProgram.JUMP_BACK, null, new int[] {head}, inst.origin, "jump_back");
+        emit(RigProgram.JUMP_BACK, null, new int[] {head}, inst, "jump_back");
         aim(toEnd);
         loop.breaks.forEach(this::aim);
         if (used >= 0) {

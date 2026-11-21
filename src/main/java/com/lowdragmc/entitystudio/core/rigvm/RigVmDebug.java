@@ -30,9 +30,20 @@ public final class RigVmDebug {
      */
     public int haltAfterVisits;
 
+    /**
+     * How many instructions to run in a frame before stopping, or -1 for no such count: the way to stop one
+     * instruction further than last time. A frame's events are counted through as one (see {@link #beginFrame}),
+     * and a frame that runs the same instructions as the last stops at the same place for the same number.
+     */
+    public long haltAfterInstructions = -1;
+
     int haltVisits;
     boolean halted;
     int haltedAt = -1;
+    /** Instructions run since {@link #beginFrame}. */
+    long executed;
+    /** The instruction whose node is running now: where whatever that node says is said from. */
+    int at = -1;
 
     public RigVmDebug(RigProgram program) {
         visits = new long[program.instructionCount()];
@@ -46,6 +57,27 @@ public final class RigVmDebug {
 
     public int haltedAt() {
         return haltedAt;
+    }
+
+    /**
+     * Starts the count {@link #haltAfterInstructions} goes by. Whoever runs several events in a frame says so once
+     * before the first of them.
+     */
+    public void beginFrame() {
+        executed = 0;
+        halted = false;
+        haltedAt = -1;
+        at = -1;
+    }
+
+    /** How many instructions have run since {@link #beginFrame}: where a run that stopped had got to. */
+    public long executed() {
+        return executed;
+    }
+
+    /** The instruction of the node that is running now, or that ran last; -1 before any has. */
+    public int runningInstruction() {
+        return at;
     }
 
     /** Forgets the counts and the times. */

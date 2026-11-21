@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigHierarchy;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigHierarchyController;
 import com.lowdragmc.entitystudio.core.ik.Trs;
 import com.lowdragmc.entitystudio.core.rigvm.RigClock;
+import com.lowdragmc.entitystudio.core.rigvm.RigVmDebug;
 import com.lowdragmc.entitystudio.core.rigvm.RigVmHost;
 import java.util.ArrayList;
 import java.util.List;
@@ -28,8 +29,23 @@ public final class RigContext implements RigVmHost, RigClock {
         ERROR
     }
 
-    /** One thing a rig said while it ran. */
-    public record Message(Severity severity, String event, String text) {}
+    /**
+     * One thing a rig said while it ran.
+     *
+     * @param instruction the instruction of the rig's program it was said from, or -1 when that is not known: a rig
+     *                    whose logic is Java has none, and a graph's is only known while the rig is being watched
+     *                    or when it is the instruction the run broke at
+     */
+    public record Message(Severity severity, String event, String text, int instruction) {
+
+        public Message(Severity severity, String event, String text) {
+            this(severity, event, text, -1);
+        }
+    }
+
+    /** Set by a graph's logic for as long as a watched run of it lasts; see {@link #report}. */
+    @Nullable
+    RigVmDebug watching;
 
     private static final int MAX_MESSAGES = 64;
 
@@ -175,6 +191,11 @@ public final class RigContext implements RigVmHost, RigClock {
      * looking at the rig (the editor, the debugger); the same text is kept once however often it is said.
      */
     public void report(Severity severity, String text) {
+        report(severity, text, saidFrom());
+    }
+
+    /** {@link #report(Severity, String)} for something known to be about one instruction of the rig's program. */
+    public void report(Severity severity, String text, int instruction) {
         for (int i = 0, n = messages.size(); i < n; i++) {
             Message known = messages.get(i);
             if (known.severity() == severity && known.text().equals(text)) {
@@ -182,8 +203,14 @@ public final class RigContext implements RigVmHost, RigClock {
             }
         }
         if (messages.size() < MAX_MESSAGES) {
-            messages.add(new Message(severity, event, text));
+            messages.add(new Message(severity, event, text, instruction));
         }
+    }
+
+    /** The instruction whose node is running, while the rig is being watched; -1 otherwise. */
+    private int saidFrom() {
+        RigVmDebug from = watching;
+        return from == null ? -1 : from.runningInstruction();
     }
 
     /**
@@ -204,7 +231,7 @@ public final class RigContext implements RigVmHost, RigClock {
                     if (previous.severity() == severity && previous.text().equals(text)) {
                         return previous;
                     }
-                    Message now = new Message(severity, event, text);
+                    Message now = new Message(severity, event, text, saidFrom());
                     messages.set(i, now);
                     return now;
                 }
@@ -213,7 +240,7 @@ public final class RigContext implements RigVmHost, RigClock {
         if (messages.size() >= MAX_MESSAGES) {
             return null;
         }
-        Message now = new Message(severity, event, text);
+        Message now = new Message(severity, event, text, saidFrom());
         messages.add(now);
         return now;
     }

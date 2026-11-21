@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.core.rigvm;
 
 import java.util.Arrays;
 import java.util.function.Supplier;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * One instance's values: what a program's instructions read and write. Three arrays, one a lane ({@link RigType.Lane}),
@@ -75,6 +76,36 @@ public final class RigMemory {
      *
      * @param index which turn, counted across every loop around the node
      */
+    /**
+     * What a register of a type holds now, for a debugger to show: a number boxed, a flag, an enum's constant, or
+     * the register's own object, which is not to be changed or kept (it is what the next run writes over).
+     */
+    @Nullable
+    public Object read(RigType<?> type, int register) {
+        switch (type.lane()) {
+            case FLOAT -> {
+                return register >= 0 && register < f.length ? f[register] : null;
+            }
+            case INT -> {
+                if (register < 0 || register >= i.length) {
+                    return null;
+                }
+                int raw = i[register];
+                if (type == RigType.BOOL) {
+                    return raw != 0;
+                }
+                if (type.isEnum()) {
+                    Object[] constants = type.constants();
+                    return raw >= 0 && raw < constants.length ? constants[raw] : null;
+                }
+                return raw;
+            }
+            default -> {
+                return register >= 0 && register < o.length ? o[register] : null;
+            }
+        }
+    }
+
     public Object slice(int slot, int index, Supplier<?> factory) {
         if (index < 0 || index >= MAX_SLICES) {
             throw new IllegalStateException("a node that remembers something for each turn of a loop ran in more than "

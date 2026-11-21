@@ -94,7 +94,8 @@ public final class RigProgram {
             int[] instructionNodes,
             String[] instructionLabels,
             int backJumpLimit,
-            @Nullable Class<?> contextClass) {
+            @Nullable Class<?> contextClass,
+            Symbols symbols) {
         this.opcodes = opcodes;
         this.ops = ops;
         this.args = args;
@@ -107,6 +108,56 @@ public final class RigProgram {
         this.instructionLabels = instructionLabels;
         this.backJumpLimit = backJumpLimit;
         this.contextClass = contextClass;
+        this.symbols = symbols;
+    }
+
+    /**
+     * A value a node of the graph gave, and where it is while the program runs: what whoever watches a run reads
+     * to show the value beside the node.
+     *
+     * @param node        the graph's node; for a node inside a function, the node of the graph that calls it
+     * @param function    the function whose body the node is in, by name; empty for the graph itself
+     * @param inner       the node within that function's body; the same as {@code node} for the graph itself
+     * @param pin         which of the node's outputs
+     * @param register    its register, in the lane of its type
+     * @param instruction when the register holds it: after this instruction has run, or one of
+     *                    {@link #CONSTANT} and {@link #WHEN_ITS_NODE_RAN}. A node that only gives values is worked
+     *                    out again in each block that reads it, into another register each time, and has a value
+     *                    here for each.
+     */
+    public record Value(
+            int node, String function, int inner, String pin, RigType<?> type, int register, int instruction) {
+
+        /** Worked out when the graph was compiled: there whether anything runs or not. */
+        public static final int CONSTANT = -1;
+        /** A step's: written whenever the step itself runs, by whichever of its instructions. */
+        public static final int WHEN_ITS_NODE_RAN = -2;
+    }
+
+    /**
+     * What the compiler knew about the program beyond what it takes to run it: which node of which graph each
+     * instruction is for, and where each node's values are. Read by debuggers; nothing that runs a rig looks here.
+     */
+    public record Symbols(String[] instructionFunctions, int[] instructionInners, List<Value> values) {}
+
+    private final Symbols symbols;
+
+    /**
+     * The function whose body the node an instruction came from is in, by name; empty for a node of the graph
+     * itself and for an instruction that is nobody's.
+     */
+    public String instructionFunction(int instruction) {
+        return symbols.instructionFunctions[instruction];
+    }
+
+    /** The node an instruction came from within {@link #instructionFunction its function's} body, or -1. */
+    public int instructionInner(int instruction) {
+        return symbols.instructionInners[instruction];
+    }
+
+    /** Every value a node of the graph gave; see {@link Value}. */
+    public List<Value> values() {
+        return symbols.values;
     }
 
     /** A memory for one instance, with every constant in place and every object made. */

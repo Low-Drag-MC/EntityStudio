@@ -123,15 +123,18 @@ public final class RigVm {
         int pc = entry;
         try {
             for (; ; ) {
-                if (pc == debug.haltAt && ++debug.haltVisits > debug.haltAfterVisits) {
+                if ((pc == debug.haltAt && ++debug.haltVisits > debug.haltAfterVisits)
+                        || debug.executed == debug.haltAfterInstructions) {
                     debug.halted = true;
                     debug.haltedAt = pc;
                     return true;
                 }
+                debug.executed++;
                 debug.visits[pc]++;
                 final int[] a = args[pc];
                 switch (opcodes[pc]) {
                     case RigProgram.CALL -> {
+                        debug.at = pc;
                         long started = System.nanoTime();
                         ops[pc].run(m, a, context);
                         debug.nanos[pc] += System.nanoTime() - started;

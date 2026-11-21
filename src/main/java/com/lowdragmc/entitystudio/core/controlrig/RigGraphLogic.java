@@ -70,6 +70,11 @@ public final class RigGraphLogic implements RigLogic {
     @Override
     public void beginEvaluation() {
         halted = false;
+        RigVmDebug watching = debug;
+        if (watching != null) {
+            // an evaluation's events are stepped through as one run
+            watching.beginFrame();
+        }
     }
 
     @Override
@@ -85,7 +90,13 @@ public final class RigGraphLogic implements RigLogic {
         if (watching == null) {
             RigVm.run(program, memory, entry, context);
         } else {
-            halted = RigVm.runDebug(program, memory, entry, context, watching);
+            // while it is watched, what a node says is said with the instruction it was said from
+            context.watching = watching;
+            try {
+                halted = RigVm.runDebug(program, memory, entry, context, watching);
+            } finally {
+                context.watching = null;
+            }
         }
     }
 

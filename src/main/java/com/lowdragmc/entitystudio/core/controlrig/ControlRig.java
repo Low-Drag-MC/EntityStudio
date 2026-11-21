@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementType;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigHierarchy;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigTransformType;
 import com.lowdragmc.entitystudio.core.ik.Trs;
+import com.lowdragmc.entitystudio.core.rigvm.RigVmException;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import java.util.ArrayList;
@@ -351,7 +352,17 @@ public final class ControlRig {
         failed = false;
         absoluteTime = 0f;
         variables.resetLocals();
+        RigLogic before = logic;
         logic = definition.newLogic();
+        // Whoever was watching the logic there was goes on watching the one there is: the two are of the same
+        // definition, and a rig starts over the first time it is evaluated, which is after anyone has had the
+        // chance to start watching it.
+        if (before instanceof RigGraphLogic watched
+                && logic instanceof RigGraphLogic fresh
+                && watched.debug() != null
+                && watched.program() == fresh.program()) {
+            fresh.setDebug(watched.debug());
+        }
         context.clearMessages();
     }
 
@@ -410,7 +421,11 @@ public final class ControlRig {
         } catch (RuntimeException thrown) {
             // one broken rig must not take the frame down with it, nor say so sixty times a second
             failed = true;
-            context.report(RigContext.Severity.ERROR, event + " threw " + thrown);
+            // a graph's run that broke knows the instruction it broke at, watched or not
+            context.report(
+                    RigContext.Severity.ERROR,
+                    event + " threw " + thrown,
+                    thrown instanceof RigVmException broke ? broke.instruction() : -1);
             return false;
         }
     }
