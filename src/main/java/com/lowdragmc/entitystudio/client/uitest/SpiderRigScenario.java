@@ -71,6 +71,8 @@ public class SpiderRigScenario implements UIScenario {
     private static final String GRAPH_STATS = "es.spider_rig.graph_stats";
     private static final String MARKS_BEFORE = "es.spider_rig.marks_before";
     private static final int LEGS = 6;
+    /** The height the player stands at on the course: the top of its floor. Set when the course is laid. */
+    private static final int[] FLOOR_Y = {0};
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -105,19 +107,21 @@ public class SpiderRigScenario implements UIScenario {
             player.connection.teleport(x, y, z, 180f, 0f);
             player.setDeltaMovement(0, 0, 0);
         });
-        // A floor to walk on that is flat under the left legs and a block up under the right ones, the whole way:
-        // on flat ground alone a foot dropped onto the ground and a foot left at the height it started at are the
-        // same foot.
-        s.server("lay a floor with a ledge along the right-hand side", sc -> {
+        // A floor to walk on that is a block up under the right legs and a ditch two deep under the left ones, the
+        // whole way: on flat ground alone a foot dropped onto the ground and a foot left at the height it started at
+        // are the same foot, and a foot that looks for ground only a block down hangs over the ditch.
+        s.server("lay a floor with a ledge along the right-hand side and a ditch along the left", sc -> {
             var player = sc.player();
             int px = (int) Math.floor(player.getX());
             int pz = (int) Math.floor(player.getZ());
             int py = (int) Math.floor(player.getY());
+            FLOOR_Y[0] = py;
             // the player faces north (yaw 180) and walks toward −Z; its right hand is −X
             for (int dz = -34; dz <= 6; dz++) {
                 for (int dx = -9; dx <= 9; dx++) {
-                    for (int up = 0; up <= 5; up++) {
-                        boolean solid = up == 0 || (up == 1 && dx <= -2);
+                    for (int up = -3; up <= 5; up++) {
+                        boolean ditch = dx >= 2;
+                        boolean solid = ditch ? up <= -2 : up <= 0 || (up == 1 && dx <= -2);
                         sc.level()
                                 .setBlock(
                                         new BlockPos(px + dx, py + up - 1, pz + dz),
@@ -187,7 +191,19 @@ public class SpiderRigScenario implements UIScenario {
                     return false;
                 }
                 ctx.log("feet planted between y " + stats.plantedYMin + " and y " + stats.plantedYMax);
-                return stats.plantedYMax - stats.plantedYMin > 0.8f;
+                return stats.plantedYMax > FLOOR_Y[0] + 0.8f;
+            });
+            // two blocks down, which the legs are long enough for: a foot that looked for ground only a block down
+            // was planted in the air at the height of the floor beside the ditch
+            g.check("and the feet over the ditch came down to its floor, two blocks below", ctx -> {
+                Stats stats = ctx.get(STATS);
+                return stats != null && stats.plantedYMin < FLOOR_Y[0] - 1.7f;
+            });
+            // Measured: these legs end about a third of a block above the floor of a ditch that starts two blocks
+            // from the middle of the body. Reached as near as they reach, and not left hanging at the floor's height.
+            g.check("and the legs went down as far as they are long", ctx -> {
+                Stats stats = ctx.get(STATS);
+                return stats != null && stats.reachMissDitchMax > 0f && stats.reachMissDitchMax < 0.4f;
             });
             // Planted, a foot is never further from its home than the ground the body covers in a stride and the
             // little it comes down ahead by; a foot left behind (a walker slower than the body, a speed that was
@@ -493,8 +509,10 @@ public class SpiderRigScenario implements UIScenario {
         final Vector3f[] plantedAt = new Vector3f[LEGS];
         /** The furthest a foot moved between the frame it was planted and the frame it lifted. */
         float plantedDriftMax;
-        /** The furthest the end of a leg was from its foot while that foot was planted. */
+        /** The furthest the end of a leg was from its foot while that foot was planted, on the floor or the ledge. */
         float reachMissPlantedMax;
+        /** The same for a foot planted in the ditch. */
+        float reachMissDitchMax;
         /** The same, in the air included. */
         float reachMissMax;
 
@@ -530,13 +548,21 @@ public class SpiderRigScenario implements UIScenario {
                     continue;
                 }
                 plantedFrames++;
-                float fromHome = at.distance(foot.homeWorld().translation);
+                // across the ground: a home is put down on the ground under it, which at the ditch's edge is two
+                // blocks below a foot planted a hand's breadth away on the floor
+                Vector3f home = foot.homeWorld().translation;
+                float fromHome = (float) Math.hypot(at.x - home.x, at.z - home.z);
                 if (fromHome > homeDistanceMax) {
                     homeDistanceMax = fromHome;
                     furthest = "foot " + i + " on frame " + frames + " at " + at + ", home "
                             + foot.homeWorld().translation + ", phase " + foot.phase() + ", body " + entity.position();
                 }
-                reachMissPlantedMax = Math.max(reachMissPlantedMax, miss);
+                if (at.y < FLOOR_Y[0] - 1f) {
+                    // in the ditch, two blocks below the floor right beside the body: further than these legs go
+                    reachMissDitchMax = Math.max(reachMissDitchMax, miss);
+                } else {
+                    reachMissPlantedMax = Math.max(reachMissPlantedMax, miss);
+                }
                 plantedYMin = Math.min(plantedYMin, at.y);
                 plantedYMax = Math.max(plantedYMax, at.y);
                 if (wasPlanted[i]) {
@@ -562,7 +588,8 @@ public class SpiderRigScenario implements UIScenario {
         @Override
         public String toString() {
             return "frames " + frames + ", planted " + plantedFrames + ", steps " + Arrays.toString(steps)
-                    + ", planted drift " + plantedDriftMax + ", reach miss planted " + reachMissPlantedMax + " / any "
+                    + ", planted drift " + plantedDriftMax + ", reach miss planted " + reachMissPlantedMax
+                    + " / in the ditch " + reachMissDitchMax + " / any "
                     + reachMissMax + ", planted y " + plantedYMin + "…" + plantedYMax + ", furthest from home "
                     + homeDistanceMax + " (" + furthest + "), body speed " + bodySpeedMax + " believed "
                     + believedSpeedMax;

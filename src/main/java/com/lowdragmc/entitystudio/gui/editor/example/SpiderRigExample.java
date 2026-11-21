@@ -117,8 +117,9 @@ public final class SpiderRigExample {
         stepping.percentOfStrideInAir = 0.4f;
         stepping.airExtensionAtMaxSpeed = 0.15f;
         stepping.stepHeight = 0.55f;
-        // a block up or down under each foot: it steps over what a player climbs
-        stepping.maxCollisionHeight = 1.25f;
+        // Two blocks and a bit up or down under each foot: its legs are long enough to stand with some feet in a
+        // ditch two deep, or on a wall two high, beside it, and a foot looks for ground no further than this.
+        stepping.maxCollisionHeight = 2.5f;
 
         RigLocomotor.PelvisSettings pelvis = config.settings.pelvis;
         pelvis.bobOffset = -0.06f;
