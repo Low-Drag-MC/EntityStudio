@@ -2477,7 +2477,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         boolean shareable = liveIr == null && rootMotionOverride == null;
         resolvedSkeletonKey = skeleton.ref();
         AnimGraphBinding binding = shareable
-                ? SharedBindings.get(effectiveBlueprintRef(), resolvedSkeletonKey, () -> buildBinding(irTag, rig))
+                ? SharedBindings.get(
+                        effectiveBlueprintRef(), resolvedSkeletonKey, irTag, () -> buildBinding(irTag, rig))
                 : buildBinding(irTag, rig);
         if (binding == null) {
             return; // keep the last good instance (Stale); the failure was logged once
@@ -2508,7 +2509,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         // As on the asset path, a root-motion override compiles a different graph and is never shared.
         boolean shareable = rootMotionOverride == null && explicitSource == null;
         AnimGraphBinding binding = shareable
-                ? SharedBindings.get(effectiveBlueprintRef(), resolvedSkeletonKey, () -> bindSource(source, rig))
+                ? SharedBindings.get(
+                        effectiveBlueprintRef(), resolvedSkeletonKey, source, () -> bindSource(source, rig))
                 : bindSource(source, rig);
         if (binding == null) {
             return; // keep the last good instance; the source logged its own reason
@@ -2798,7 +2800,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         // private settings, as for the base: the in-place override is baked into the binding, so a shared one would
         // send the overlay travelling across the viewport while the blueprint's own implementation stays put.
         AnimGraphBinding binding = rootMotionOverride == null && liveIr == null
-                ? SharedBindings.get(ref, resolvedSkeletonKey, () -> buildLayerBinding(ref, irTag, skeleton))
+                ? SharedBindings.get(ref, resolvedSkeletonKey, irTag, () -> buildLayerBinding(ref, irTag, skeleton))
                 : buildLayerBinding(ref, irTag, skeleton);
         if (binding == null) {
             return null;
@@ -2890,7 +2892,12 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             SharedEventGraphs.get(eventTag, binding.graph().params());
         }
         context.onGameThread(() -> {
-            if (SharedBindings.get(blueprintRef, skeletonRef, () -> binding) == binding) {
+            // saved again while this was being built: what was built is of a blueprint the reference no longer
+            // names, and handing it over would take the place of a binding somebody has built from the new one
+            if (library.get(ESAssetKinds.BLUEPRINT_IR, blueprintRef) != irTag) {
+                return;
+            }
+            if (SharedBindings.get(blueprintRef, skeletonRef, irTag, () -> binding) == binding) {
                 for (String diagnostic : binding.diagnostics()) {
                     EntityStudio.LOGGER.warn("blueprint '{}': {}", blueprintRef, diagnostic);
                 }

@@ -19,6 +19,8 @@ import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EventGraphExecution;
 import com.lowdragmc.entitystudio.runtime.eventgraph.SharedEventGraphs;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -479,6 +481,68 @@ public final class EventGraphGameTest {
         EsEventGraph after = SharedEventGraphs.get(eventOf(helper, second), compiled.params());
         assertTrue(helper, "a re-save yields a different Event Graph object", before != after);
         helper.succeed();
+    }
+
+    /**
+     * An entity made after its blueprint was saved again plays the blueprint as it is now.
+     *
+     * <p>The entity made before the save is still there and has not noticed yet (it looks every few seconds), so the
+     * shared binding in the cache is still the old save's. The entity made after it was handed that binding and
+     * recorded the new save as what it had resolved, so it never noticed either: an example's blueprint written again
+     * by its command while a world was open, and the body then mounted, went on running the blueprint from before
+     * (here, naming a Control Rig the new one no longer names) until the world was left.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anEntityMadeAfterItsBlueprintWasSavedAgainPlaysTheNewOne(GameTestHelper helper) {
+        String ref = "test:saved_again";
+        SharedBindings.invalidateAll();
+        AnimationBlueprint blueprint = blendBlueprint();
+        CompoundTag[] saved = {AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint)};
+        ESAssets clips = ESGameTestHelpers.clipLibrary();
+        ESAssets library = ESGameTestHelpers.clipAssets(
+                        clip -> clips.get(ESAssetKinds.CLIP, clip), script -> null, montage -> null)
+                .source(AssetSource.of(ESAssetKinds.BLUEPRINT, asked -> ref.equals(asked) ? saved[0] : null))
+                .build();
+
+        AnimationBlueprintComponent before = adoptPlaying(library, ref);
+        assertTrue(helper, "the blueprint resolved from the library", before.instance() != null);
+        assertEq(helper, "as first saved", -1, before.instance().paramIndex("Added"));
+
+        declare(blueprint, VarType.FLOAT, "Added");
+        saved[0] = AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint);
+        AnimationBlueprintComponent after = adoptPlaying(library, ref);
+        assertTrue(helper, "the one made after the save resolved too", after.instance() != null);
+        assertTrue(
+                helper,
+                "and plays the blueprint as saved again, not the binding the first one left in the cache",
+                after.instance().paramIndex("Added") >= 0);
+        assertTrue(
+                helper,
+                "the one made before still has its own, until it looks",
+                before.instance().binding() != after.instance().binding());
+
+        // and one more made now shares the new one
+        AnimationBlueprintComponent third = adoptPlaying(library, ref);
+        assertTrue(
+                helper,
+                "a third shares the second's binding",
+                third.instance() != null
+                        && third.instance().binding() == after.instance().binding());
+        SharedBindings.invalidateAll();
+        helper.succeed();
+    }
+
+    /** A component playing the blueprint a reference names in a library, on the fixture's skeleton. */
+    private static AnimationBlueprintComponent adoptPlaying(ESAssets library, String blueprintRef) {
+        ESObject root = new ESObject();
+        AnimationBlueprintComponent abp = new AnimationBlueprintComponent();
+        abp.setSkeletonRef("s");
+        abp.setBlueprintRef(blueprintRef);
+        root.addComponent(abp);
+        PrefabInstance.in(library).adopt(root);
+        abp.resolveNow();
+        return abp;
     }
 
     private static CompoundTag eventOf(GameTestHelper helper, CompoundTag asset) {

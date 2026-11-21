@@ -27,9 +27,22 @@ public final class SharedBindings {
 
     private SharedBindings() {}
 
+    /**
+     * The pair's binding as built from {@code source}, building it when the cache has none that was.
+     *
+     * <p>A binding is of the blueprint it was built from, and a reference goes on naming the blueprint after it is
+     * saved again. So whoever asks says what they would build from, and a binding built from anything else is dropped
+     * first. Without that, only an entity already playing the blueprint ever found out it had changed (it compares
+     * what it resolved with what the library holds now); an entity made after the save, or a preload done before it,
+     * had nothing to compare and went on being handed the old binding for as long as the world was open.
+     *
+     * @param source what the builder builds from, compared by identity: the blueprint's compiled graph as the
+     *               library holds it now, or the Java source
+     */
     @Nullable
     public static AnimGraphBinding get(
-            String blueprintRef, String skeletonRef, Supplier<@Nullable AnimGraphBinding> builder) {
+            String blueprintRef, String skeletonRef, Object source, Supplier<@Nullable AnimGraphBinding> builder) {
+        invalidateIfChanged(blueprintRef, skeletonRef, source);
         return CACHE.get(blueprintRef, skeletonRef, builder);
     }
 
