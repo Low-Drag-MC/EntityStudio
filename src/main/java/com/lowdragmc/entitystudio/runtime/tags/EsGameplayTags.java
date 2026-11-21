@@ -295,13 +295,18 @@ public final class EsGameplayTags {
 
     // ---- sides ----
 
-    /**
-     * Declared names only: nothing puts a player or a monster on these yet — doing so would change who vanilla mobs and
-     * players count as allies, and is the user's call (doc 71).
+    /*
+     * Three sides, and nobody put on any of them by default — a developer puts a body on one (Set Team) where they want
+     * it (doc 71). Friendly and the monsters take each other as two teams do, hostile; the neutral side is neutral to
+     * both, both ways, as Teams.registerStandard declares.
      */
-    public static final GameplayTag TEAM_PLAYERS = tag("team.players", "The players' side");
+
+    public static final GameplayTag TEAM_FRIENDLY =
+            tag("team.friendly", "The friendly side — the players' and their allies'");
 
     public static final GameplayTag TEAM_MONSTERS = tag("team.monsters", "The monsters' side");
+
+    public static final GameplayTag TEAM_NEUTRAL = tag("team.neutral", "Neutral to both other sides, both ways");
 
     // ---- looks ----
 

@@ -22,6 +22,8 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
+import com.lowdragmc.entitystudio.runtime.ai.perception.TeamAttitude;
+import com.lowdragmc.entitystudio.runtime.ai.perception.Teams;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
@@ -288,6 +290,41 @@ public final class StandardTagsGameTest {
                 helper,
                 "⭐ the tag gone, the press starts it",
                 system.ability(handle).isActive());
+        helper.succeed();
+    }
+
+    // ---- the standard sides ----
+
+    /**
+     * The three standard sides take each other as they say (doc 71): friendly and the monsters hostile, as two teams
+     * are; the neutral side neutral to both, both ways; each side friendly to itself. Declared in Java's table, which
+     * the editor lists.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theStandardSidesTakeEachOtherAsTheySay(GameTestHelper helper) {
+        GameplayTag friendly = EsGameplayTags.TEAM_FRIENDLY;
+        GameplayTag monsters = EsGameplayTags.TEAM_MONSTERS;
+        GameplayTag neutral = EsGameplayTags.TEAM_NEUTRAL;
+        assertEq(
+                helper,
+                "⭐ friendly takes the monsters as hostile",
+                TeamAttitude.HOSTILE,
+                Teams.solve(friendly, monsters));
+        assertEq(helper, "and the monsters friendly as hostile", TeamAttitude.HOSTILE, Teams.solve(monsters, friendly));
+        for (GameplayTag other : List.of(friendly, monsters)) {
+            assertEq(
+                    helper,
+                    "⭐ neutral takes " + other + " as neutral",
+                    TeamAttitude.NEUTRAL,
+                    Teams.solve(neutral, other));
+            assertEq(helper, other + " takes neutral as neutral", TeamAttitude.NEUTRAL, Teams.solve(other, neutral));
+        }
+        assertEq(helper, "a side is friendly to itself", TeamAttitude.FRIENDLY, Teams.solve(neutral, neutral));
+        assertTrue(
+                helper,
+                "Java's table lists them",
+                Teams.javaDefined().teams().stream().anyMatch(team -> team.team() == neutral));
         helper.succeed();
     }
 

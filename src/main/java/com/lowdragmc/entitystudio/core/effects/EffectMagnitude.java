@@ -17,7 +17,10 @@ import org.jetbrains.annotations.Nullable;
  *
  * @param type        which of the four
  * @param value       the constant, for {@link MagnitudeType#SCALABLE_FLOAT}; the coefficient for
- *                    {@link MagnitudeType#ATTRIBUTE_BASED}
+ *                    {@link MagnitudeType#ATTRIBUTE_BASED}; and, ours, for {@link MagnitudeType#SET_BY_CALLER}, what the
+ *                    caller's number is multiplied by — 1 as it came, -1 to take it off: a cost reads
+ *                    {@code data.cost}, a positive amount, and takes it away (doc 71). Unreal's
+ *                    {@code FSetByCallerFloat} has none, so a project there passes negative numbers
  * @param curve       optional: {@code value × curve(level)} — the constant's level curve, or the coefficient's, which
  *                    is a scalable float in Unreal too ({@code FAttributeBasedFloat::Coefficient})
  * @param capture     {@link MagnitudeType#ATTRIBUTE_BASED} only: whose attribute, read how and when
@@ -108,14 +111,19 @@ public record EffectMagnitude(
 
     /** The number the caller passes under {@code dataTag} — Unreal's Set By Caller with a {@code DataTag}. */
     public static EffectMagnitude setByCaller(GameplayTag dataTag) {
+        return setByCaller(dataTag, 1f);
+    }
+
+    /** The same, times {@code coefficient} — -1 to take the number off (ours, see {@code value}). */
+    public static EffectMagnitude setByCaller(GameplayTag dataTag, float coefficient) {
         return new EffectMagnitude(
-                MagnitudeType.SET_BY_CALLER, 0f, null, null, 0f, null, 0f, null, dataTag, null, null, null);
+                MagnitudeType.SET_BY_CALLER, coefficient, null, null, 0f, null, 0f, null, dataTag, null, null, null);
     }
 
     /** The same under a plain name — Unreal's {@code DataName}, which "the tag version should normally be used" over. */
     public static EffectMagnitude setByCallerName(String dataName) {
         return new EffectMagnitude(
-                MagnitudeType.SET_BY_CALLER, 0f, null, null, 0f, null, 0f, null, null, dataName, null, null);
+                MagnitudeType.SET_BY_CALLER, 1f, null, null, 0f, null, 0f, null, null, dataName, null, null);
     }
 
     public static EffectMagnitude custom(String calculationId) {
@@ -232,7 +240,8 @@ public record EffectMagnitude(
                             key);
                     yield 0f;
                 }
-                yield set;
+                // ours: times the coefficient, so a positive amount can be taken off
+                yield set * value;
             }
             case CUSTOM -> CustomMagnitudes.compute(calculation, level, source, target, caller);
         };

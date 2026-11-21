@@ -232,10 +232,13 @@ public final class MagnitudeRow {
     public static MagnitudeRow of(EffectMagnitude magnitude) {
         MagnitudeRow row = new MagnitudeRow();
         row.type = magnitude.type();
-        // the number and its curve are the coefficient's for an attribute-based magnitude, and held apart as such
+        // the number and its curve are the coefficient's for an attribute-based magnitude, and held apart as such; a
+        // Set By Caller's number is its coefficient too (ours)
         if (magnitude.type() == MagnitudeType.ATTRIBUTE_BASED) {
             row.coefficient = magnitude.value();
             row.coefficientCurve.read(magnitude.curve());
+        } else if (magnitude.type() == MagnitudeType.SET_BY_CALLER) {
+            row.coefficient = magnitude.value();
         } else {
             row.value = magnitude.value();
             row.curve.read(magnitude.curve());
@@ -260,7 +263,7 @@ public final class MagnitudeRow {
         boolean attributeBased = type == MagnitudeType.ATTRIBUTE_BASED;
         return new EffectMagnitude(
                 type,
-                attributeBased ? coefficient : value,
+                attributeBased || type == MagnitudeType.SET_BY_CALLER ? coefficient : value,
                 attributeBased ? coefficientCurve.toCurve() : curve.toCurve(),
                 new AttributeCapture(AttributeRef.of(captureAttribute), captureSide, captureCalculation, snapshot),
                 preAdd,
@@ -423,6 +426,14 @@ public final class MagnitudeRow {
                             new ReadoutConfigurator("es.effect.set_by_caller_name", () -> get.get().dataName)
                                     .setTips("es.effect.set_by_caller_name.tips"));
                 }
+                // ours: what the number is multiplied by, so a positive amount (data.cost) can be taken off
+                rows.addConfigurator(number(
+                                "es.effect.set_by_caller_coefficient",
+                                get,
+                                changed,
+                                r -> r.coefficient,
+                                (r, v) -> r.coefficient = v)
+                        .setTips("es.effect.set_by_caller_coefficient.tips"));
             }
             case CUSTOM -> {
                 // the registered calculations, and the one this row already names even when nothing registers it now

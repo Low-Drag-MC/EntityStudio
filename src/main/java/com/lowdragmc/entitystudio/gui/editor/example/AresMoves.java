@@ -1188,8 +1188,11 @@ public final class AresMoves {
     public static final float GUARD_RECOVERY_PERIOD = 0.25f;
 
     public static final float GUARD_RECOVERY_STEP = 1f;
-    /** The number a blocked blow costs the guard is read under — its damage, as it arrived. */
-    public static final String GUARD_COST = "data.ares.guard_cost";
+    /**
+     * The number a blocked blow costs the guard is read under — its damage, as it arrived: the standard
+     * {@code data.cost}, a positive amount, which the cost effect takes off.
+     */
+    public static final String GUARD_COST = EsGameplayTags.DATA_COST.name();
 
     /** A blow her block took: the block's own reaction ({@link #BLOCKED_ABILITY}). */
     public static final String BLOCKED_EVENT = EsGameplayTags.EVENT_GUARD_BLOCKED.name();
@@ -1305,7 +1308,6 @@ public final class AresMoves {
         row.accept(DODGE, "The dodge; its magnitude is the way: 0 forward, 1 back, 2 left, 3 right");
         row.accept(PARRY_EVENT, "The block key with a side held: a parry that way; its magnitude is 2 left, 3 right");
         row.accept(ULTIMATE_AT, "The ultimate, at the point its target data ends at: no circle, nobody aiming it");
-        row.accept(GUARD_COST, "What a blocked blow costs her guard: the blow's damage, set on the cost effect");
 
         row.accept(FLYING, "A move that leaves the ground is playing; the last to let go of it lands her");
         row.accept(COMMITTED, "Something is in the part nothing may cut into; the ultimate waits for all of it");

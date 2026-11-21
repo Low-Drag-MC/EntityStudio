@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.clip.ClipCurve;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import com.lowdragmc.entitystudio.runtime.asset.EffectCodec;
@@ -22,6 +23,31 @@ import org.junit.jupiter.api.Test;
 class EffectCodecTest {
 
     private static final float EPS = 1e-5f;
+
+    /**
+     * A Set By Caller's coefficient (ours, doc 71) survives a save and scales the caller's number: -1 takes a positive
+     * {@code data.cost} off. One with no coefficient written — 1, or a file saved before there was one — reads as 1.
+     */
+    @Test
+    void aSetByCallerCoefficientSurvivesTheRoundTripAndScalesTheNumber() {
+        GameplayTag cost = GameplayTag.of("data.cost");
+        EffectDef written = EffectDef.instant(
+                "es:coefficient",
+                EffectModifier.of(AttributeSets.STAMINA, ModOp.ADD_BASE, EffectMagnitude.setByCaller(cost, -1f)),
+                EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, EffectMagnitude.setByCaller(cost)));
+
+        CompoundTag saved = EffectCodec.write(written);
+        EffectDef read = EffectCodec.read("es:coefficient", saved);
+
+        assertEquals(written.modifiers(), read.modifiers(), "both come back as they were");
+        SetByCallerMagnitudes caller = new SetByCallerMagnitudes().set(cost, 3f);
+        assertEquals(-3f, read.modifiers().get(0).magnitude().compute(1, null, null, caller), EPS, "-1 takes it off");
+        assertEquals(
+                3f, read.modifiers().get(1).magnitude().compute(1, null, null, caller), EPS, "1 takes it as it came");
+        assertFalse(
+                saved.toString().contains("value:0.0f"),
+                "a Set By Caller writes no value of 0 that would read back as a coefficient of nothing");
+    }
 
     @Test
     void anEffectSurvivesTheRoundTrip() {

@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.core.script.ScriptSide;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -159,6 +160,28 @@ public final class Teams {
         attitudes.addAll(more.attitudes());
         SOURCES.put(source, new TeamSettings(teams, attitudes));
         fold();
+    }
+
+    /**
+     * The three standard sides (doc 71) — {@code team.friendly}, {@code team.monsters}, {@code team.neutral} — into Java's
+     * table: the neutral side neutral to the other two, both ways; friendly and the monsters hostile as two teams are
+     * by default. Nobody is put on any of them: a developer does that where they want it.
+     */
+    public static void registerStandard() {
+        register(new TeamSettings(
+                List.of(
+                        new TeamSettings.TeamDef(
+                                EsGameplayTags.TEAM_FRIENDLY, false, "The players' side and its allies"),
+                        new TeamSettings.TeamDef(EsGameplayTags.TEAM_MONSTERS, false, "The monsters' side"),
+                        new TeamSettings.TeamDef(EsGameplayTags.TEAM_NEUTRAL, false, "Neutral to both other sides")),
+                List.of(
+                        new TeamSettings.AttitudeDef(
+                                EsGameplayTags.TEAM_NEUTRAL, EsGameplayTags.TEAM_FRIENDLY, TeamAttitude.NEUTRAL, true),
+                        new TeamSettings.AttitudeDef(
+                                EsGameplayTags.TEAM_NEUTRAL,
+                                EsGameplayTags.TEAM_MONSTERS,
+                                TeamAttitude.NEUTRAL,
+                                true))));
     }
 
     /** What Java declared, as a table — the editor's read-only {@code java} table. */

@@ -178,7 +178,6 @@ import com.lowdragmc.kilagraph.blueprint.nodes.math.DivideNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.MaxNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.MinNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.MultiplyNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.math.NegateNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.mc.geometry.BlockPosNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.optional.NotNullNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.string.MatchesNode;
@@ -2796,7 +2795,8 @@ public final class AresWitherQueenExample {
 
     /**
      * What a blow her block took costs her guard: its damage, as it arrived — a Set By Caller magnitude
-     * under {@link AresMoves#GUARD_COST}, which the guard script fills in with the blow, taken off.
+     * under {@link AresMoves#GUARD_COST} ({@code data.cost}), which the guard script fills in with the blow, and the
+     * coefficient of -1 takes off.
      */
     static EffectDocument guardCost() {
         EffectDocument document = new EffectDocument();
@@ -2805,6 +2805,7 @@ public final class AresWitherQueenExample {
         row.op = ModOp.ADD_BASE;
         row.magnitude.type = MagnitudeType.SET_BY_CALLER;
         row.magnitude.dataTag = GameplayTag.of(AresMoves.GUARD_COST);
+        row.magnitude.coefficient = -1f;
         document.rows().add(row);
         return document;
     }
@@ -2835,7 +2836,7 @@ public final class AresWitherQueenExample {
      *        ├ yes ─► Cancel Damage ─► Knock Back(causer, 1.0) ─► Play Sound(a ring)
      *        └ no ──► Branch(Get Float Attribute(stamina) &gt; 0)
      *                   ├ yes ─► Cancel Damage ─► Knock Back(causer, 0.5) ─► Make Outgoing Spec(GuardCost)
-     *                   │        ─► Assign Set By Caller Magnitude(guard cost, −amount)
+     *                   │        ─► Assign Set By Caller Magnitude(data.cost, amount)
      *                   │        ─► Apply Gameplay Effect Spec To Self ─► Apply Gameplay Effect To Self(GuardShaken)
      *                   │        ─► Branch(Get Float Attribute(stamina) &gt; 0)
      *                   │             ├ yes ─► Play Sound(shield block) ─► Send Gameplay Event To Actor(blocked)
@@ -2919,11 +2920,10 @@ public final class AresWitherQueenExample {
         wire(model, holding, "trueExec", refuse, "trigger");
         NodeModel pushBack = knockBack(model, incoming, AresMoves.BLOCK_PUSH, 1300, 700);
         wire(model, refuse, "next", pushBack, "trigger");
-        NodeModel taken = addNode(model, NegateNode.class, new Vector2f(1560, 900));
-        wire(model, incoming, "amount", taken, "in");
+        // the blow as it arrived, a positive amount: the cost effect takes it off
         NodeModel[] cost = specToSelf(model, costRef, AresMoves.GUARD_COST, 1560, 700);
         wire(model, pushBack, "next", cost[0], "trigger");
-        wire(model, taken, "out", cost[0], "magnitude");
+        wire(model, incoming, "amount", cost[0], "magnitude");
         NodeModel pay = cost[1];
         NodeModel shake = applyToSelf(model, shakenRef, 2340, 700);
         wire(model, pay, "next", shake, "trigger");

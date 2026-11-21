@@ -328,7 +328,13 @@ public final class EffectCodec {
         if (magnitude.type() != MagnitudeType.SCALABLE_FLOAT) {
             tag.putString("type", magnitude.type().name());
         }
-        if (magnitude.value() != 0f) {
+        if (magnitude.type() == MagnitudeType.SET_BY_CALLER) {
+            // a Set By Caller's number is its coefficient, 1 unless it says so — under its own key, so one saved before
+            // it had a coefficient reads as 1 rather than as the 0 an absent value would be
+            if (magnitude.value() != 1f) {
+                tag.putFloat("coefficient", magnitude.value());
+            }
+        } else if (magnitude.value() != 0f) {
             tag.putFloat("value", magnitude.value());
         }
         if (magnitude.curve() != null) {
@@ -373,9 +379,12 @@ public final class EffectCodec {
                         AttributeRef.EMPTY, AttributeCapture.Side.TARGET, AttributeCapture.Calculation.MAGNITUDE, true);
         // a tag a file names that is not well formed is read as none, and the magnitude says so when it is asked
         GameplayTag dataTag = GameplayTag.tryOf(tag.getString("dataTag"));
+        float value = type == MagnitudeType.SET_BY_CALLER
+                ? (tag.contains("coefficient") ? tag.getFloat("coefficient") : 1f)
+                : tag.getFloat("value");
         return new EffectMagnitude(
                 type,
-                tag.getFloat("value"),
+                value,
                 curveIn(tag, "curve"),
                 capture,
                 tag.getFloat("preAdd"),

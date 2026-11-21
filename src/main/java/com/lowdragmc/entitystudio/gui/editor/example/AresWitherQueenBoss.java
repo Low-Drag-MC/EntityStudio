@@ -124,7 +124,6 @@ import com.lowdragmc.kilagraph.blueprint.nodes.exec.ForEachNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.logic.OrNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.logic.XorNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.math.DivideNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.math.NegateNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.mc.action.EntityActionNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.EntityCastNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.mc.entity.EntityInfoBlocks;
@@ -302,10 +301,10 @@ public final class AresWitherQueenBoss {
 
     public static final float MAX_POISE = 80f;
     /**
-     * Hers, not the standard {@code data.poise_damage}: her script passes the change to her poise, a negative number
-     * (the effect adds it), where the standard name means how much a blow wears away — a positive one.
+     * How much a blow wears away, the standard {@code data.poise_damage}: a positive amount her script passes, which
+     * the effect takes off (a coefficient of -1).
      */
-    public static final String POISE_COST = "data.ares.boss.poise_cost";
+    public static final String POISE_COST = EsGameplayTags.DATA_POISE_DAMAGE.name();
     /** Her poise's effects and the script that keeps it, by asset suffix. */
     public static final String UNFLINCHING = "Unflinching";
 
@@ -637,9 +636,6 @@ public final class AresWitherQueenBoss {
                                 "The boss has turned to phase two: she summons once, and wakes "
                                         + "into phase two after"),
                         new GameplayTagTable.Entry(
-                                POISE_COST,
-                                "What a blow costs the boss's poise: the damage that got " + "through, taken off"),
-                        new GameplayTagTable.Entry(
                                 BREAK_ABILITY,
                                 "The boss's poise broken: her moves cut, down five seconds, "
                                         + "her poise whole as she is up"),
@@ -698,7 +694,8 @@ public final class AresWitherQueenBoss {
 
     /**
      * What a blow costs her poise: a Set By Caller magnitude under {@link #POISE_COST}, which her toughness script
-     * fills in with the blow, taken off — and nothing while she is down (its application tag requirement).
+     * fills in with the blow and the coefficient of -1 takes off — and nothing while she is down (its application tag
+     * requirement).
      */
     public static EffectDocument poiseDamage() {
         EffectDocument document = new EffectDocument();
@@ -707,6 +704,7 @@ public final class AresWitherQueenBoss {
         row.op = ModOp.ADD_BASE;
         row.magnitude.type = MagnitudeType.SET_BY_CALLER;
         row.magnitude.dataTag = GameplayTag.of(POISE_COST);
+        row.magnitude.coefficient = -1f;
         document.rows().add(row);
         EffectComponentRow standing = new EffectComponentRow();
         standing.kind = EffectComponents.TargetTagRequirements.KIND;
@@ -732,9 +730,9 @@ public final class AresWitherQueenBoss {
      * <pre>
      * Begin Play ─► Switch Has Authority ─► Apply Gameplay Effect To Self(Unflinching)
      * On Any Damage ─► Branch(Not Null(attacker)) ─► Make Outgoing Spec(PoiseDamage)
-     *   ─► Assign Set By Caller Magnitude(poise cost, −amount) ─► Apply Gameplay Effect Spec To Self
-     *   ─► Branch(Get Float Attribute(poise) &gt; 0) ─ no ─► Send Gameplay Event To Actor(break)
-     * On Damage Incoming ─► Branch(Has Matching Gameplay Tag(entering)) ─► Cancel Damage
+     *   ─► Assign Set By Caller Magnitude(data.poise_damage, amount) ─► Apply Gameplay Effect Spec To Self
+     *   ─► Branch(Get Float Attribute(poise) &gt; 0) ─ no ─► Send Gameplay Event To Actor(event.poise.broken)
+     * On Damage Incoming ─► Branch(Has Matching Gameplay Tag(state.invulnerable)) ─► Cancel Damage
      * </pre>
      *
      * <p>Every blow somebody struck, by what got through — whether or not it staggers her, which is her guard's to say;
@@ -759,11 +757,10 @@ public final class AresWitherQueenBoss {
         NodeModel bySomebody = addNode(model, BranchNode.class, at(260, 400));
         wire(model, damaged, "next", bySomebody, "in");
         wire(model, struck, "out", bySomebody, "cond");
-        NodeModel toll = addNode(model, NegateNode.class, at(520, 800));
-        wire(model, damaged, "amount", toll, "in");
+        // what got through, a positive amount: the poise effect takes it off
         NodeModel[] cost = ComboGraphs.specToSelf(model, poiseDamageRef, POISE_COST, 520, 400);
         wire(model, bySomebody, "trueExec", cost[0], "trigger");
-        wire(model, toll, "out", cost[0], "magnitude");
+        wire(model, damaged, "amount", cost[0], "magnitude");
         NodeModel poise = ComboGraphs.attribute(model, POISE, 1300, 600);
         NodeModel left = addNode(model, GreaterThanNode.class, at(1560, 600));
         wire(model, poise, MemberNodes.RESULT, left, "a");
