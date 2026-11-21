@@ -40,6 +40,9 @@ public final class SequenceDocument implements TimelineDocument {
         public boolean clientOnly;
         public boolean keep;
 
+        /** Left out of every playing, the preview's too ({@code SequenceBinding.disabled}). */
+        public boolean disabled;
+
         /** A light's own settings ({@code SequenceBinding.settings}); replaced whole, never changed in place. */
         public CompoundTag settings = new CompoundTag();
 
@@ -242,6 +245,7 @@ public final class SequenceDocument implements TimelineDocument {
                     binding.prefab(),
                     binding.clientOnly(),
                     binding.keep());
+            slot.disabled = binding.disabled();
             slot.settings = binding.settings().copy();
             for (SequenceTrack track : binding.tracks()) {
                 slot.rows.add(SequenceRowTypes.rowOf(track));
@@ -291,6 +295,7 @@ public final class SequenceDocument implements TimelineDocument {
                     slot.prefab,
                     slot.clientOnly,
                     slot.keep,
+                    slot.disabled,
                     slot.settings,
                     tracksOf(slot.rows)));
         }
@@ -429,6 +434,14 @@ public final class SequenceDocument implements TimelineDocument {
             }
         }
         version++;
+    }
+
+    /** Has {@code slot} left out of every playing, or back in. */
+    public void setDisabled(Slot slot, boolean disabled) {
+        if (slot.disabled != disabled) {
+            slot.disabled = disabled;
+            version++;
+        }
     }
 
     /** False, changing nothing, for an empty name or one another slot has. */

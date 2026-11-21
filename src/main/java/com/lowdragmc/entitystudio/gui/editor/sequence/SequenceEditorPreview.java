@@ -580,10 +580,12 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
 
     /**
      * The server could not find the cast body (dead, or not loaded) and plays the slot as if nobody were cast. False
-     * with the preview off, or until the server has answered for the current cast.
+     * with the preview off, or until the server has answered for the current cast; and for a disabled slot, whose
+     * body the preview is not to take at all.
      */
     public boolean isCastMissing(SequenceDocument.Slot slot) {
         return on
+                && !slot.disabled
                 && awaiting < 0
                 && sentCast == castVersion
                 && cast.containsKey(slot.id)
@@ -629,12 +631,13 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
 
     /**
      * Comma-separated names of roles nobody plays: no prefab to stand in and no cast body the server could take. Empty
-     * when every role has somebody.
+     * when every role has somebody. A disabled role is not one: nobody is meant to play it.
      */
     public String rolesWithNobody() {
         StringBuilder names = new StringBuilder();
         for (SequenceDocument.Slot slot : state.document.slots()) {
             if (slot.kind == SequenceBinding.Kind.ROLE
+                    && !slot.disabled
                     && slot.prefab.isEmpty()
                     && (!cast.containsKey(slot.id) || isCastMissing(slot))) {
                 names.append(names.isEmpty() ? "" : ", ").append(slot.name);

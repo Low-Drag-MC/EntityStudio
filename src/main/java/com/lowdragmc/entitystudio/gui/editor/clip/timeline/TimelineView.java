@@ -571,15 +571,26 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
             expandedLeft.setDisplay(rowState.expanded);
             expandedRight.setDisplay(rowState.expanded);
         }
-        headersContainer.addChild(buildHeaderRow(track, rowState, expandedLeft, expandedRight));
+        UIElement header = buildHeaderRow(track, rowState, expandedLeft, expandedRight);
+        headersContainer.addChild(header);
         UIElement lane = editor.buildLane(this, track, rowState);
         laneViews.put(track, lane);
         lanesContainer.addChild(lane);
+        decorateRow(track, header);
+        decorateRow(track, lane);
         if (expandedLeft != null) {
             headersContainer.addChild(expandedLeft);
             lanesContainer.addChild(expandedRight);
+            decorateRow(track, expandedLeft);
+            decorateRow(track, expandedRight);
         }
     }
+
+    /**
+     * Handed each element a row is made of, once it is built: its header, its lane and the two halves of its expanded
+     * pair. For a timeline that marks rows whole, over whatever each kind of row draws.
+     */
+    protected void decorateRow(ClipTrack track, UIElement part) {}
 
     private UIElement expandedWrapper(String id, ClipTrackUIState rowState) {
         UIElement wrapper = new UIElement();
@@ -1110,6 +1121,16 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
             return;
         }
         editor.historyView.pushHistory(Component.translatable(nameKey), EditAction.of(redo, undo), null, false);
+    }
+
+    @Override
+    public void pushApplied(String nameKey, Object source, Runnable redo, Runnable undo) {
+        var editor = host.getEditor();
+        if (editor == null) {
+            return;
+        }
+        // the History view merges an entry into the one before it by source and name
+        editor.historyView.pushHistory(Component.translatable(nameKey), EditAction.of(redo, undo), source, false);
     }
 
     @Override

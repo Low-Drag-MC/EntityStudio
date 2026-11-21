@@ -106,7 +106,8 @@ public final class SequencePlayer {
 
     SequencePlayer(int id, Sequence sequence, String ref, Level level, SequenceOrigin origin, boolean viewer) {
         this.id = id;
-        this.sequence = sequence;
+        // a disabled binding is not in what is played, on either side
+        this.sequence = sequence.played();
         this.ref = ref;
         this.level = level;
         this.origin = origin;

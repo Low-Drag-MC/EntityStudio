@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.JsonObject;
@@ -23,6 +25,7 @@ import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Point;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Row;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Slot;
 import com.lowdragmc.entitystudio.runtime.camera.CameraShake;
+import com.lowdragmc.entitystudio.runtime.camera.ShakeValue;
 import com.lowdragmc.entitystudio.runtime.light.LightComponent;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
@@ -34,6 +37,7 @@ import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AttachTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.CameraCutTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ColorTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.EventTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.FxTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.PostEffectTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.PropertyTrack;
@@ -679,7 +683,12 @@ class SequenceDocumentTest {
         assertNotNull(shakes, "taken apart as a row under its camera");
         assertTrue(document.rows().stream().noneMatch(row -> row.type == SequenceRowTypes.SHAKE));
         assertEquals(written, document.toSequence());
-        shakes.points.get(0).values.put("scale", 3f);
+        // each amount is a number or a function over the section; a function is kept as it was saved
+        CompoundTag drawn = new CompoundTag();
+        drawn.putString("type", "curve");
+        assertEquals(ShakeValue.of(2f), shakes.points.get(0).values.get("scale"), "a number until it is made one");
+        shakes.points.get(0).values.put("scale", ShakeValue.of(3f));
+        shakes.points.get(0).values.put("right", ShakeValue.function(drawn));
         document.touch();
         Sequence edited = SequenceCodec.read(SequenceCodec.write(document.toSequence()));
         ShakeTrack track = null;
@@ -689,8 +698,89 @@ class SequenceDocumentTest {
             }
         }
         assertNotNull(track, "⭐ and saved under it");
-        assertEquals(3f, track.sections().get(0).scale());
+        assertEquals(ShakeValue.of(3f), track.sections().get(0).scale());
+        assertEquals(ShakeValue.function(drawn), track.sections().get(0).shake().right(), "⭐ a function with it");
+        assertEquals(CameraShake.IMPACT.up(), track.sections().get(0).shake().up(), "the rest as they were");
         assertTrue(edited.tracks().stream().noneMatch(each -> each instanceof ShakeTrack));
+        // and opened again it is that function still
+        Row again = null;
+        for (Row row : SequenceDocument.of(edited).slot("wide").rows) {
+            if (row.type == SequenceRowTypes.SHAKE) {
+                again = row;
+            }
+        }
+        assertEquals(ShakeValue.function(drawn), again.points.get(0).values.get("right"));
+    }
+
+    /**
+     * A disabled object stays in the sequence as it is edited and saved, and is not in the sequence as it is played;
+     * what follows it follows nothing meanwhile.
+     */
+    @Test
+    void anObjectDisabledIsKeptInTheFileAndLeftOutOfWhatIsPlayed() {
+        Sequence written = Sequence.builder()
+                .duration(2f)
+                .role("actor", tracks -> tracks.transform(keys -> keys.at(0f, 0f, 0f, 0f)))
+                .camera("wide", tracks -> tracks.attach(AttachTrack.Section.of(0f, 2f, "actor")))
+                .cameraCut(shots -> shots.shot("wide", 0f, 2f))
+                .build();
+        assertSame(written, written.played(), "with nothing disabled, what is played is the sequence itself");
+        SequenceDocument document = SequenceDocument.of(written);
+        Slot actor = document.slot("actor");
+        int before = document.version();
+        document.setDisabled(actor, true);
+        assertTrue(document.version() > before, "a change to save and to undo");
+        document.setDisabled(actor, true);
+        assertEquals(before + 1, document.version(), "once");
+
+        Sequence saved = SequenceCodec.read(SequenceCodec.write(document.toSequence()));
+        assertTrue(saved.binding("actor").disabled(), "⭐ saved so");
+        assertFalse(saved.binding("wide").disabled());
+        assertTrue(SequenceDocument.of(saved).slot("actor").disabled, "and opened so");
+        assertEquals(1, saved.binding("actor").tracks().size(), "with its tracks, to be switched back on");
+
+        Sequence played = saved.played();
+        assertNull(played.binding("actor"), "⭐ not in what is played");
+        assertNotNull(played.binding("wide"));
+        assertNotNull(played.cameraCut(), "the sequence's own tracks are as they were");
+        assertNull(
+                AttachTrack.followedAt(saved, saved.binding("wide"), 1f),
+                "⭐ what follows it follows nothing, asked of the sequence as the editor holds it");
+        assertNull(AttachTrack.followedAt(played, played.binding("wide"), 1f), "and as it is played");
+
+        document.setDisabled(document.slot("actor"), false);
+        assertEquals(written, document.toSequence(), "switched back on, it is the sequence it was");
+    }
+
+    @Test
+    void whatAnEventCarriesIsItsOwnDataAndIsSavedAsItIsSet() {
+        CompoundTag hurt = new CompoundTag();
+        hurt.putInt("damage", 4);
+        Sequence written = Sequence.builder()
+                .duration(2f)
+                .role("actor", tracks -> tracks.event(1f, "hit", hurt).event(1.5f, "done"))
+                .build();
+        SequenceDocument document = SequenceDocument.of(written);
+        Row events = document.slot("actor").rows.get(0);
+        assertEquals(SequenceRowTypes.EVENT, events.type);
+        assertEquals(hurt, events.points.get(0).values.get("payload"), "as data, not as text to be read again");
+        assertEquals(new CompoundTag(), events.points.get(1).values.get("payload"), "none is an empty one");
+        assertEquals(written, document.toSequence());
+
+        CompoundTag more = hurt.copy();
+        more.putString("with", "blade");
+        events.points.get(0).values.put("payload", more);
+        document.touch();
+        EventTrack saved = (EventTrack) SequenceCodec.read(SequenceCodec.write(document.toSequence()))
+                .binding("actor")
+                .tracks()
+                .get(0);
+        assertEquals(more, saved.keys().get(0).payload(), "⭐ saved as set");
+        // what is played is not the editor's own: changing either leaves the other
+        EventTrack built =
+                (EventTrack) document.toSequence().binding("actor").tracks().get(0);
+        built.keys().get(0).payload().putInt("damage", 99);
+        assertEquals(4, ((CompoundTag) events.points.get(0).values.get("payload")).getInt("damage"));
     }
 
     @Test

@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Row;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceRowType.Field;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceRowType.Where;
 import com.lowdragmc.entitystudio.runtime.camera.CameraShake;
+import com.lowdragmc.entitystudio.runtime.camera.ShakeValue;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrack.WhenFinished;
@@ -30,7 +31,6 @@ import com.lowdragmc.entitystudio.runtime.sequence.track.PropertyTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ShakeTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.SoundTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.TransformTrack;
-import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -38,7 +38,6 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.TagParser;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
@@ -588,8 +587,7 @@ public final class SequenceRowTypes {
                     return List.of(
                             Field.text("name", "event")
                                     .named("es.sequence.field.event_name", "es.sequence.tip.event.name"),
-                            Field.text("payload", "")
-                                    .named("es.sequence.field.payload", "es.sequence.tip.event.payload"));
+                            Field.tag("payload").named("es.sequence.field.payload", "es.sequence.tip.event.payload"));
                 }
 
                 @Override
@@ -607,9 +605,7 @@ public final class SequenceRowTypes {
                     for (EventTrack.Key key : events.keys()) {
                         Point point = new Point(key.time());
                         point.values.put("name", key.name());
-                        point.values.put(
-                                "payload",
-                                key.payload().isEmpty() ? "" : key.payload().toString());
+                        point.values.put("payload", key.payload().copy());
                         row.points.add(point);
                     }
                     return row;
@@ -619,23 +615,14 @@ public final class SequenceRowTypes {
                 public @Nullable SequenceTrack toTrack(Row row, SequenceDocument document) {
                     List<EventTrack.Key> keys = new ArrayList<>();
                     for (Point point : row.points) {
-                        keys.add(new EventTrack.Key(point.time, point.text("name"), payload(point.text("payload"))));
+                        // a copy: the point's own is the editor's, and a key's is the playing sequence's
+                        CompoundTag payload =
+                                point.values.get("payload") instanceof CompoundTag tag ? tag.copy() : new CompoundTag();
+                        keys.add(new EventTrack.Key(point.time, point.text("name"), payload));
                     }
                     return new EventTrack(keys, row.flag("cosmetic"));
                 }
             };
-
-    /** Empty for text that does not parse as a compound. */
-    private static CompoundTag payload(String text) {
-        if (text.isBlank()) {
-            return new CompoundTag();
-        }
-        try {
-            return TagParser.parseTag(text);
-        } catch (CommandSyntaxException e) {
-            return new CompoundTag();
-        }
-    }
 
     /**
      * Photon effects on a slot's body: a section for an effect that lasts a length, or a zero-length point (set in
@@ -919,9 +906,11 @@ public final class SequenceRowTypes {
                 public List<Field> values() {
                     CameraShake impact = CameraShake.IMPACT;
                     return List.of(
-                            Field.number("scale", 1f, 0f, 100f)
+                            // each amount is a number or a function over the section; the two numbers after it are
+                            // only where a curve of it is first drawn
+                            Field.shakeValue("scale", 1f, 0f, 1f)
                                     .named("es.sequence.field.shake_scale", "es.sequence.tip.shake.scale"),
-                            Field.number("frequency", impact.frequency(), 0f, 200f)
+                            Field.shakeValue("frequency", impact.frequency().constant(), 0f, 40f)
                                     .named("es.sequence.field.frequency", "es.sequence.tip.shake.frequency"),
                             Field.choice(
                                             "pattern",
@@ -932,19 +921,19 @@ public final class SequenceRowTypes {
                                     .named("es.sequence.field.blend_in", "es.sequence.tip.shake.blend_in"),
                             Field.number("blendOut", impact.blendOut(), 0f, 60f)
                                     .named("es.sequence.field.blend_out", "es.sequence.tip.shake.blend_out"),
-                            Field.number("right", impact.right())
+                            Field.shakeValue("right", impact.right().constant(), 0f, 0.2f)
                                     .named("es.sequence.field.shake_right", "es.sequence.tip.shake.right"),
-                            Field.number("up", impact.up())
+                            Field.shakeValue("up", impact.up().constant(), 0f, 0.2f)
                                     .named("es.sequence.field.shake_up", "es.sequence.tip.shake.up"),
-                            Field.number("forward", impact.forward())
+                            Field.shakeValue("forward", impact.forward().constant(), 0f, 0.2f)
                                     .named("es.sequence.field.shake_forward", "es.sequence.tip.shake.forward"),
-                            Field.number("pitch", impact.pitch())
+                            Field.shakeValue("pitch", impact.pitch().constant(), 0f, 5f)
                                     .named("es.sequence.field.shake_pitch", "es.sequence.tip.shake.pitch"),
-                            Field.number("yaw", impact.yaw())
+                            Field.shakeValue("yaw", impact.yaw().constant(), 0f, 5f)
                                     .named("es.sequence.field.shake_yaw", "es.sequence.tip.shake.yaw"),
-                            Field.number("roll", impact.roll())
+                            Field.shakeValue("roll", impact.roll().constant(), 0f, 5f)
                                     .named("es.sequence.field.shake_roll", "es.sequence.tip.shake.roll"),
-                            Field.number("fov", impact.fov())
+                            Field.shakeValue("fov", impact.fov().constant(), 0f, 10f)
                                     .named("es.sequence.field.shake_fov", "es.sequence.tip.shake.fov"));
                 }
 
@@ -994,22 +983,30 @@ public final class SequenceRowTypes {
                                 point.duration,
                                 point.number("blendIn"),
                                 point.number("blendOut"),
-                                point.number("frequency"),
+                                amount(point, "frequency"),
                                 CameraShake.Pattern.WAVE.name().equals(point.text("pattern"))
                                         ? CameraShake.Pattern.WAVE
                                         : CameraShake.Pattern.NOISE,
-                                point.number("right"),
-                                point.number("up"),
-                                point.number("forward"),
-                                point.number("pitch"),
-                                point.number("yaw"),
-                                point.number("roll"),
-                                point.number("fov"));
-                        sections.add(new ShakeTrack.Section(point.time, 0f, shake, point.number("scale")));
+                                amount(point, "right"),
+                                amount(point, "up"),
+                                amount(point, "forward"),
+                                amount(point, "pitch"),
+                                amount(point, "yaw"),
+                                amount(point, "roll"),
+                                amount(point, "fov"));
+                        sections.add(new ShakeTrack.Section(point.time, 0f, shake, amount(point, "scale")));
                     }
                     return new ShakeTrack(sections);
                 }
             };
+
+    private static ShakeValue amount(Point point, String key) {
+        Object value = point.values.get(key);
+        if (value instanceof ShakeValue shake) {
+            return shake;
+        }
+        return value instanceof Number number ? ShakeValue.of(number.floatValue()) : ShakeValue.ZERO;
+    }
 
     public static final SequenceRowType FADE =
             new SequenceRowType("fade", "es.sequence.row.fade", "es.sequence.row.fade.tips", Where.SEQUENCE, GREY) {

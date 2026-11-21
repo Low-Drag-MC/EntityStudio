@@ -122,7 +122,7 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                 ctx.idPrefix() + "_group_header_" + ClipTimelineContext.safeKey(track),
                 "es-clip-track-group",
                 () -> slot == null ? track.displayName() : nameOf(slot, preview),
-                ColorPattern.WHITE.color);
+                slot != null && slot.disabled ? OFF_NAME : ColorPattern.WHITE.color);
         if (slot == null) {
             SequenceIcons.lead(
                     row,
@@ -184,8 +184,56 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                 row.addChild(key);
             }
             row.addChild(add);
+            if (slot != null) {
+                // last, so the signs of every object are in one column
+                row.addChild(
+                        disableButton(ctx, ctx.idPrefix() + "_disable_" + ClipTimelineContext.safeKey(track), slot));
+            }
         }
         return row;
+    }
+
+    /** The no-entry sign of a disabled object, and the red its rows are veiled in. */
+    private static final int OFF = 0xFFE53935;
+
+    /** A disabled object's name: lighter, to be read through the veil. */
+    private static final int OFF_NAME = 0xFFFF8A80;
+
+    /**
+     * The button that leaves {@code slot} out of every playing, or has it back; its sign is red while it is left out.
+     * Made again with the row on every change, so it shows the slot as it is.
+     */
+    private static Button disableButton(ClipTimelineContext ctx, String id, Slot slot) {
+        UIElement sign = new UIElement();
+        sign.layout(l -> l.heightPercent(100).setAspectRatio(1f));
+        sign.style(style ->
+                style.backgroundTexture(SequenceIcons.disabled(slot.disabled ? OFF : ColorPattern.BLACK.color)));
+        Button disable = new Button();
+        disable.noText().setOnClick(e -> toggleDisabled(ctx, slot)).setId(id).layout(l -> {
+            l.width(11);
+            l.height(11);
+            l.paddingAll(0);
+        });
+        disable.addChildAt(sign, 0);
+        disable.style(style -> style.tooltips(Component.translatable(
+                slot.disabled ? "es.sequence.timeline.enable" : "es.sequence.timeline.disable")));
+        return disable;
+    }
+
+    /**
+     * One step of History. On the slot as the document has it now: a menu left open over an undo still holds the slot
+     * of before, which is in no document.
+     */
+    private static void toggleDisabled(ClipTimelineContext ctx, Slot slot) {
+        SequenceDocument document = SequenceEditorState.documentOf(ctx);
+        Slot now = document.slot(slot.id);
+        if (now == null) {
+            return;
+        }
+        SequenceSettingsRowEditor.edit(
+                ctx,
+                now.disabled ? "es.sequence.edit.enable" : "es.sequence.edit.disable",
+                () -> document.setDisabled(now, !now.disabled));
     }
 
     /** Drawn on the button while its camera is the one flown: the red of something being recorded. */
@@ -325,6 +373,9 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
         if (slot != null) {
             SequenceDocument document = SequenceEditorState.documentOf(ctx);
             menu.leaf(
+                    Component.translatable(slot.disabled ? "es.sequence.menu.enable" : "es.sequence.menu.disable"),
+                    () -> toggleDisabled(ctx, slot));
+            menu.leaf(
                     Component.translatable("es.sequence.menu.remove_slot"),
                     () -> SequenceSettingsRowEditor.edit(ctx, "es.sequence.edit.remove_slot", () -> {
                         ctx.dropSelections();
@@ -454,6 +505,19 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                     true);
             keep.setTips(Component.translatable("es.sequence.slot.keep.tips"));
             group.addConfigurators(clientOnly, keep);
+            BooleanConfigurator disabled = new BooleanConfigurator(
+                    "es.sequence.slot.disabled",
+                    () -> slot.disabled,
+                    value -> {
+                        if (value != slot.disabled) {
+                            toggleDisabled(ctx, slot);
+                        }
+                    },
+                    false,
+                    true);
+            disabled.setId("es_sequence_slot_disabled");
+            disabled.setTips(Component.translatable("es.sequence.slot.disabled.tips"));
+            group.addConfigurator(disabled);
             ConfiguratorGroup light = lightSettings(ctx, slot, document);
             group.addConfigurator(light);
             // cameras and lights name no prefab, and only a spawn can be made per client or left behind; checked every

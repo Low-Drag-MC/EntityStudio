@@ -68,6 +68,11 @@ final class SequenceIcons {
         return mark("pilot", colour);
     }
 
+    /** On the button that leaves an object out of every playing. */
+    static IGuiTexture disabled(int colour) {
+        return mark("disabled", colour);
+    }
+
     static IGuiTexture sequence() {
         return MARKS.computeIfAbsent(
                 "sequence", key -> Icons.icon(EntityStudio.MODID, "sequence").copy());

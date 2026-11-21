@@ -111,7 +111,10 @@ public record AttachTrack(List<Section> sections) implements SequenceTrack {
         AttachTrack attach = of(binding);
         Section section = attach == null ? null : attach.sectionAt(sequence.within(time));
         SequenceBinding followed = section == null ? null : sequence.binding(section.target());
-        return followed == null || followed.id().equals(binding.id()) || followed.isLocal() && !binding.isLocal()
+        return followed == null
+                        || followed.disabled()
+                        || followed.id().equals(binding.id())
+                        || followed.isLocal() && !binding.isLocal()
                 ? null
                 : section;
     }
@@ -121,7 +124,8 @@ public record AttachTrack(List<Section> sections) implements SequenceTrack {
      * can have it follow nothing:
      *
      * <ul>
-     *   <li>one naming the binding itself, or a binding the sequence has not got;
+     *   <li>one naming the binding itself, or a binding the sequence has not got or has disabled (asked of a sequence
+     *       as an editor holds it; as it is played, a disabled binding is not in it);
      *   <li>a body the server moves named to follow what each client makes for itself (a camera, a light): the server
      *       has nothing there to measure from;
      *   <li>one of a circle, two bindings following each other at the same moment: each would be put from where the

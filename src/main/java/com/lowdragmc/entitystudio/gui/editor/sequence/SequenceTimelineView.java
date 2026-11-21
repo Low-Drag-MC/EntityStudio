@@ -5,6 +5,9 @@ import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineView;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Point;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Row;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
+import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import dev.vfyjxf.taffy.style.TaffyPosition;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -33,6 +36,32 @@ public class SequenceTimelineView extends TimelineView {
     @Override
     protected List<ClipTrack> buildRoots() {
         return SequenceTracks.of(sequenceState.document);
+    }
+
+    /** Laid over every row of a disabled object, its own and its tracks': {@code 0xAARRGGBB}. */
+    static final int DISABLED_VEIL = 0x55E53935;
+
+    /** A disabled object's rows are red all over: the header, each track, their lanes and curves. */
+    @Override
+    protected void decorateRow(ClipTrack track, UIElement part) {
+        UUID id = slotOf(track);
+        SequenceDocument.Slot slot = id == null ? null : sequenceState.document.slot(id);
+        if (slot == null || !slot.disabled) {
+            return;
+        }
+        UIElement veil = new UIElement();
+        veil.addClass("es-sequence-disabled");
+        veil.layout(l -> {
+            l.positionType(TaffyPosition.ABSOLUTE);
+            l.left(0);
+            l.top(0);
+            l.widthPercent(100);
+            l.heightPercent(100);
+        });
+        veil.style(style -> style.backgroundTexture(new ColorRectTexture(DISABLED_VEIL)));
+        // seen through and clicked through: the row under it works as ever
+        veil.setAllowHitTest(false);
+        part.addChild(veil);
     }
 
     /**

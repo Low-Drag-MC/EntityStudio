@@ -96,7 +96,8 @@ public final class SequenceCommands {
         SequencePlayback playback = Sequences.play(level, ref);
         int next = 0;
         List<String> filled = new ArrayList<>();
-        for (SequenceBinding binding : sequence.bindings()) {
+        // the roles that are played: a body handed to a disabled one would go to nobody
+        for (SequenceBinding binding : sequence.played().bindings()) {
             if (binding.kind() == SequenceBinding.Kind.ROLE && next < targets.size()) {
                 playback.bind(binding.name(), targets.get(next));
                 filled.add(binding.name() + " = #" + targets.get(next).getId());

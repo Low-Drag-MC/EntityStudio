@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.runtime.camera.CameraView;
 import com.lowdragmc.entitystudio.runtime.camera.ViewOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
@@ -66,9 +67,11 @@ public final class ViewOverlays {
             return;
         }
         double began = now();
+        // each playing picks its random ranges afresh
+        int seed = ThreadLocalRandom.current().nextInt();
         add((partialTicks, dest) -> {
             float time = (float) ((now() - began) / 20.0);
-            shake.sample(time, scale, dest);
+            shake.sample(time, scale, seed, dest);
             return time <= shake.duration();
         });
     }

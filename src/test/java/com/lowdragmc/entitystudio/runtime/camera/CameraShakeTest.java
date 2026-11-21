@@ -4,6 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.HashSet;
+import java.util.Set;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
@@ -96,6 +100,132 @@ class CameraShakeTest {
                 .rotation(0f, 0f, 3f)
                 .build();
         assertEquals(wave, CameraShake.read(wave.write()));
+    }
+
+    // Values over the shake's length. Photon's functions cannot be made without a game, so these are worked out by a
+    // stand-in that knows two shapes: a line from one number to another, and a range picked by chance. That Photon's
+    // own are read and worked out on a client is es_sequence's to say.
+
+    private static ShakeValue line(float from, float to) {
+        CompoundTag tag = new CompoundTag();
+        tag.putFloat("from", from);
+        tag.putFloat("to", to);
+        return ShakeValue.function(tag);
+    }
+
+    private static ShakeValue range(float low, float high) {
+        CompoundTag tag = new CompoundTag();
+        tag.putFloat("low", low);
+        tag.putFloat("high", high);
+        return ShakeValue.function(tag);
+    }
+
+    private static void workedOut(Runnable test) {
+        ShakeValue.install((function, progress, chance) -> function.contains("from")
+                ? function.getFloat("from") + (function.getFloat("to") - function.getFloat("from")) * progress
+                : function.getFloat("low") + (function.getFloat("high") - function.getFloat("low")) * chance);
+        try {
+            test.run();
+        } finally {
+            ShakeValue.install(null);
+        }
+    }
+
+    /** One swing a second, sideways alone, at full strength from start to end. */
+    private static CameraShake.Builder swing() {
+        return CameraShake.builder().duration(2f).blend(0f, 0f).frequency(1f).pattern(CameraShake.Pattern.WAVE);
+    }
+
+    @Test
+    void aValueDrawnOverTheShakeIsReadWhereTheShakeHasGot() {
+        workedOut(() -> {
+            CameraShake shake = swing().position(line(0f, 1f), ShakeValue.ZERO, ShakeValue.ZERO)
+                    .build();
+            // a quarter of a second into each swing the wave is at its top, so what is read is the amount alone
+            assertEquals(0.125f, at(shake, 0.25f, 1f).position.x, 1e-4f, "an eighth of the way through");
+            assertEquals(0.625f, at(shake, 1.25f, 1f).position.x, 1e-4f, "five eighths");
+            assertEquals(0f, at(shake, 0.25f, 1f).position.y, "what is not shaken stays");
+        });
+    }
+
+    @Test
+    void aRandomRangeIsPickedOnceForAPlayingAndAgainForTheNext() {
+        workedOut(() -> {
+            CameraShake shake = swing().position(range(1f, 3f), ShakeValue.ZERO, ShakeValue.ZERO)
+                    .build();
+            Set<Float> picked = new HashSet<>();
+            for (int seed = 1; seed <= 20; seed++) {
+                ViewOffset early = new ViewOffset();
+                shake.sample(0.25f, 1f, seed, early);
+                ViewOffset late = new ViewOffset();
+                shake.sample(1.25f, 1f, seed, late);
+                assertEquals(early.position.x, late.position.x, 1e-4f, "the same all through playing " + seed);
+                assertTrue(early.position.x >= 1f && early.position.x <= 3f, "within the range: " + early.position.x);
+                picked.add(early.position.x);
+            }
+            assertTrue(picked.size() > 10, "⭐ another playing picks again: " + picked);
+        });
+    }
+
+    /**
+     * The cycles gone by are the frequency summed so far. Taken as the time times the frequency now, a shake that
+     * slows would run its waves backwards: at a second and a half, twenty a second slowing to none over two seconds
+     * has swung 18.75 times, not 7.5.
+     */
+    @Test
+    void aFrequencyThatSlowsStillRunsItsWavesForward() {
+        workedOut(() -> {
+            CameraShake shake =
+                    swing().frequency(line(20f, 0f)).position(1f, 0f, 0f).build();
+            for (float time : new float[] {0.1f, 0.5f, 1f, 1.5f, 1.93f}) {
+                double cycles = 20.0 * time - 5.0 * time * time;
+                assertEquals(
+                        Math.sin(cycles * Math.PI * 2.0), at(shake, time, 1f).position.x, 2e-2, "at " + time + " s");
+            }
+            assertEquals(-1f, at(shake, 1.5f, 1f).position.x, 2e-2f, "⭐ 18.75 swings in, not 7.5");
+        });
+    }
+
+    @Test
+    void aShakeWithNoLengthOfItsOwnHasEachValueAsItStarts() {
+        workedOut(() -> {
+            CameraShake held = swing().duration(0f)
+                    .position(line(0.3f, 1f), ShakeValue.ZERO, ShakeValue.ZERO)
+                    .build();
+            assertEquals(0.3f, at(held, 0.25f, 1f).position.x, 1e-4f);
+            assertEquals(0.3f, at(held, 7.25f, 1f).position.x, 1e-4f, "however long it is held");
+            // and given a length (a section's), it is drawn over that
+            assertEquals(0.3f + 0.7f * 0.125f, at(held.lasting(2f), 0.25f, 1f).position.x, 1e-4f);
+        });
+    }
+
+    @Test
+    void withNobodyToWorkItOutAFunctionComesToNothing() {
+        CameraShake shake =
+                swing().position(line(1f, 1f), ShakeValue.ZERO, ShakeValue.ZERO).build();
+        assertTrue(at(shake, 0.25f, 1f).isNothing(), "a server has no Photon to ask");
+        assertEquals(0f, line(1f, 1f).at(0.5f, 0f));
+        assertEquals(2f, ShakeValue.of(2f).at(0.5f, 0f), "a plain number asks nobody");
+    }
+
+    @Test
+    void aValueIsSavedAsThePlainNumberItIsOrAsItsFunction() {
+        CameraShake shake = swing().frequency(line(20f, 5f))
+                .position(ShakeValue.of(0.5f), range(0f, 1f), ShakeValue.ZERO)
+                .build();
+        CompoundTag saved = shake.write();
+        assertTrue(saved.contains("right", Tag.TAG_FLOAT), "a number as shakes always saved it");
+        assertEquals(0.5f, saved.getFloat("right"));
+        assertTrue(saved.contains("up", Tag.TAG_COMPOUND), "a function as Photon saved it");
+        assertEquals(shake, CameraShake.read(saved));
+        // the saved function is the value's own: changing what was handed in or out changes neither
+        CompoundTag mine = new CompoundTag();
+        mine.putFloat("from", 1f);
+        ShakeValue value = ShakeValue.function(mine);
+        mine.putFloat("from", 9f);
+        assertEquals(1f, value.function().getFloat("from"));
+        assertEquals(0f, ShakeValue.function(mine).constant(), "a function has no number beside it");
+        assertEquals(0f, ShakeValue.of(Float.NaN).constant(), "and a number is a number");
     }
 
     @Test

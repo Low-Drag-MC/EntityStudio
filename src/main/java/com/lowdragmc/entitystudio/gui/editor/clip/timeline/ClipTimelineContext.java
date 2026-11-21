@@ -155,6 +155,13 @@ public interface ClipTimelineContext {
      */
     void pushApplied(String nameKey, Runnable redo, Runnable undo);
 
+    /**
+     * As {@link #pushApplied(String, Runnable, Runnable)}, made one entry with the entry before it when that one was
+     * pushed with the same {@code source} under the same name: for a control that reports every mouse move of one
+     * drag.
+     */
+    void pushApplied(String nameKey, Object source, Runnable redo, Runnable undo);
+
     /** Re-pose the preview from the current document (a drag that changed a curve must show). */
     void refreshPreview();
 

@@ -380,11 +380,13 @@ public final class SequencePreviews {
     @Nullable
     public static SequencePlayer show(
             ServerPlayer player,
-            Sequence sequence,
+            Sequence shown,
             float time,
             boolean playing,
             Map<UUID, UUID> cast,
             @Nullable Placed place) {
+        // a disabled object has no stand-in and holds no cast body: to the preview it is not there
+        Sequence sequence = shown.played();
         ServerLevel level = player.serverLevel();
         Session session = SESSIONS.get(player.getUUID());
         if (session != null && session.level != level) {

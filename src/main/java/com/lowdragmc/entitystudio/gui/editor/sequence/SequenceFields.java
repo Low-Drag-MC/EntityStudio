@@ -22,6 +22,7 @@ import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.TagConfigurator;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
@@ -67,12 +68,22 @@ final class SequenceFields {
             SequenceDocument document,
             @Nullable Slot slot,
             Consumer<Runnable> edit) {
-        add(group, fields, values, document, slot, edit, (before, after) -> {});
+        add(
+                group,
+                fields,
+                values,
+                document,
+                slot,
+                edit,
+                (before, after) -> {},
+                (source, change) -> edit.accept(change));
     }
 
     /**
      * @param applied records a change already made in place, from snapshots before and after: Photon's colour control
      *                edits the colour it was built on
+     * @param merged  runs a change as {@code edit} does, as one step of History with the step before it when that
+     *                came from the same source: Photon's number rows report every mouse move of a drag
      */
     static void add(
             ConfiguratorGroup group,
@@ -81,7 +92,8 @@ final class SequenceFields {
             SequenceDocument document,
             @Nullable Slot slot,
             Consumer<Runnable> edit,
-            BiConsumer<CompoundTag, CompoundTag> applied) {
+            BiConsumer<CompoundTag, CompoundTag> applied,
+            BiConsumer<Object, Runnable> merged) {
         for (Field field : fields) {
             String key = field.key();
             switch (field.kind()) {
@@ -216,6 +228,29 @@ final class SequenceFields {
                             ids,
                             id -> slotName(document, id));
                     row.selector.layout(l -> l.widthPercent(100));
+                    said(group, field, row);
+                }
+                case SHAKE_VALUE -> {
+                    Configurator row = ShakeValueRow.of(field, values, document, merged);
+                    row.setId("es_sequence_shake_" + key);
+                    said(group, field, row);
+                }
+                case TAG -> {
+                    // LDLib2's NBT row: coloured as it is typed, with a tree editor behind its button
+                    TagConfigurator row = new TagConfigurator(
+                            field.label(),
+                            () -> values.get(key) instanceof CompoundTag tag ? tag : (CompoundTag) field.initial(),
+                            tag -> set(
+                                    values,
+                                    key,
+                                    tag instanceof CompoundTag compound ? compound.copy() : new CompoundTag(),
+                                    document,
+                                    edit),
+                            (CompoundTag) field.initial(),
+                            true);
+                    row.tagField.setCompoundTagOnly();
+                    row.setId("es_sequence_tag_" + key);
+                    row.tagField.textField.setId("es_sequence_tag_" + key + "_text");
                     said(group, field, row);
                 }
                 case COMPONENT -> said(group, field, componentRow(field, fields, values, document, slot, edit));

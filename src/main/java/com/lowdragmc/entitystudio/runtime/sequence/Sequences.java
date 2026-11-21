@@ -150,6 +150,9 @@ public final class Sequences {
                         "[es] sequence '{}' has no binding '{}' to bind",
                         playback.ref,
                         name);
+            } else if (binding.disabled()) {
+                // left out of the playing: its body is nobody's to hold
+                return;
             } else if (entity.level() != level) {
                 // its marks are places in this level; a body of another level would be put at them there
                 WarnOnce.warn(

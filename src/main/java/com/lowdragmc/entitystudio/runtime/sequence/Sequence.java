@@ -102,6 +102,21 @@ public record Sequence(float duration, float frameRate, List<SequenceBinding> bi
         return Math.min(time, Math.max(0f, duration - 4f * Math.ulp(duration)));
     }
 
+    /**
+     * The sequence as it is played: without its {@link SequenceBinding#disabled disabled} bindings. This very sequence
+     * when it has none.
+     */
+    public Sequence played() {
+        for (SequenceBinding binding : bindings) {
+            if (binding.disabled()) {
+                List<SequenceBinding> kept = new ArrayList<>(bindings);
+                kept.removeIf(SequenceBinding::disabled);
+                return new Sequence(duration, frameRate, kept, tracks);
+            }
+        }
+        return this;
+    }
+
     @Nullable
     public SequenceBinding binding(String name) {
         for (SequenceBinding binding : bindings) {
@@ -225,6 +240,7 @@ public record Sequence(float duration, float frameRate, List<SequenceBinding> bi
                     prefab,
                     clientOnly,
                     keep,
+                    builder.disabled,
                     settings,
                     builder.tracks.build()));
             return this;
@@ -312,8 +328,15 @@ public record Sequence(float duration, float frameRate, List<SequenceBinding> bi
     public static final class BindingBuilder {
 
         private final TrackList tracks = new TrackList();
+        private boolean disabled;
 
         private BindingBuilder() {}
+
+        /** Leaves it out of every playing, with its tracks ({@link SequenceBinding#disabled}). */
+        public BindingBuilder disabled() {
+            this.disabled = true;
+            return this;
+        }
 
         /** Where it is and which way it faces, from the sequence's origin. */
         public BindingBuilder transform(Consumer<TransformTrack.Builder> keys) {

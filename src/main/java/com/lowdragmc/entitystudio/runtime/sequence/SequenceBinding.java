@@ -17,12 +17,17 @@ import net.minecraft.nbt.CompoundTag;
  * @param clientOnly for {@link Kind#SPAWN}: spawned by each client that plays the sequence, for itself, with no
  *                   entity under it — a camera, a prop nobody collides with. Never on a server
  * @param keep       for {@link Kind#SPAWN} on a server: left standing when the sequence ends rather than taken away
+ * @param disabled   left out of every playing ({@link Sequence#played}): nothing is spawned or bound for it and none
+ *                   of its tracks plays. What names it (a shot through it, a look-at at it) finds nobody, as with a
+ *                   role nobody fills. Kept in the file, to be switched back on
  * @param settings   for {@link Kind#LIGHT}: its light component's fields as the component saves them — what is set
  *                   once rather than keyed (its type, its cone, its shadows). Empty for a light as it is made. Not to
  *                   be changed: copy it
  * @implNote Unreal's object binding: {@link Kind#ROLE} is a replaceable binding resolved by the player's binding
  *     overrides ({@code ALevelSequenceActor::SetBinding}), {@link Kind#SPAWN} a spawnable, {@link Kind#CAMERA} a
- *     spawnable camera actor; {@code settings} is what a spawnable's template holds.
+ *     spawnable camera actor; {@code settings} is what a spawnable's template holds. {@code disabled} is Sequencer's
+ *     Deactivate ({@code UMovieSceneTrack::bIsEvalDisabled} on every track under the binding, saved with the asset),
+ *     not its Mute, which lasts only the editor's session.
  */
 public record SequenceBinding(
         UUID id,
@@ -31,6 +36,7 @@ public record SequenceBinding(
         String prefab,
         boolean clientOnly,
         boolean keep,
+        boolean disabled,
         CompoundTag settings,
         List<SequenceTrack> tracks) {
 

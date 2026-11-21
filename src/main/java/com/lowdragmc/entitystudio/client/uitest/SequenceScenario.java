@@ -70,6 +70,7 @@ import org.joml.Vector3f;
 public class SequenceScenario implements UIScenario {
 
     private static final String TYPE_BEFORE = "es.sequence_type_before";
+    private static final String WARMED = "es.sequence_warmed";
     private static final String CAMERA_TREE = "es.sequence_camera_tree";
     private static final String VICTIM = "es.sequence_victim";
 
@@ -120,6 +121,20 @@ public class SequenceScenario implements UIScenario {
         // the bars and the fade are a layer of the GUI, which the harness hides
         s.step("show the GUI, where the bars are drawn", ctx -> ctx.mc().options.hideGui = false);
         s.teardown("hide it again for everybody else", ctx -> ctx.mc().options.hideGui = true);
+        // Played through once before the playing that is looked at. The first sequence a client plays loads its
+        // classes and builds Photon's post effects; on a cold start that has held this client's frames up for longer
+        // than the three seconds the demo lasts, and the server, whose time it is, had played it out before the
+        // pause asked for below was ever sent.
+        EsUiTest.esCommand(s, "sequence demo");
+        s.timeoutMs(40_000).waitUntil("played through once, and its victim gone", ctx -> {
+            if (playing(ctx) != null) {
+                ctx.put(WARMED, true);
+                return false;
+            }
+            // or long past its end: a playing begun and ended between two held-up frames is never seen
+            boolean over = Boolean.TRUE.equals(ctx.<Boolean>get(WARMED)) || ctx.elapsedMs() > 6_000;
+            return over && villager(ctx) == null;
+        });
         EsUiTest.esCommand(s, "sequence demo");
         s.timeoutMs(20_000).waitUntil("this client is told of the playback", ctx -> {
             SequencePlayer playing = playing(ctx);

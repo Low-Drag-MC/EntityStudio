@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.core.montage.DynamicMontage;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.CameraShake;
+import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -41,6 +42,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -837,6 +839,75 @@ public final class SequenceGameTest {
             assertTrue(helper, "⭐ and its spawn gone with it", again != null && again.isRemoved());
             assertTrue(helper, "the one to keep still there", keptAgain != null && keptAgain.isAlive());
             keptAgain.discard();
+            helper.succeed();
+        });
+    }
+
+    /**
+     * A disabled object is left out of the playing: its prefab is not spawned, the body handed in for its role is
+     * nobody's to hold or move, its events are not said. The rest plays, and what was to follow it is keyed from the
+     * origin as though it followed nothing.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aDisabledObjectIsLeftOutOfThePlaying(GameTestHelper helper) {
+        BuiltInPrefabs.register(PROP, () -> new ESObject("Prop"));
+        Pig on = pig(helper, new BlockPos(0, 2, 0));
+        Pig follower = pig(helper, new BlockPos(0, 2, 0));
+        // away from the origin: keyed from it and keyed from the origin are then two different places
+        Pig off = pig(helper, new BlockPos(2, 2, 2));
+        Vec3 from = on.position();
+        Vec3 stood = off.position();
+        Sequence sequence = Sequence.builder()
+                .duration(2f)
+                .role("off", tracks -> tracks.disabled()
+                        .transform(keys -> keys.at(0f, 0f, 0f, -2f))
+                        .event(0f, "said by the one left out"))
+                .role("on", tracks -> tracks.transform(keys -> keys.at(0f, 2f, 0f, 0f))
+                        .event(0f, "said"))
+                .role("follower", tracks -> tracks.transform(keys -> keys.at(0f, 1f, 0f, 0f))
+                        .attach(AttachTrack.Section.of(0f, 2f, "off").placeOnly()))
+                .spawn("left", PROP.toString(), tracks -> tracks.disabled().transform(keys -> keys.at(0f, 0f, 0f, 1f)))
+                .spawn("made", PROP.toString(), tracks -> tracks.transform(keys -> keys.at(0f, -1f, 0f, 0f)))
+                .build();
+        List<String> said = new ArrayList<>();
+        SequencePlayer playing = Sequences.play(helper.getLevel(), sequence)
+                .bind("off", off)
+                .bind("on", on)
+                .bind("follower", follower)
+                .origin(from, 0f)
+                .onEvent(event -> said.add(event.name()))
+                .start();
+        assertTrue(helper, "it plays", playing != null && playing.isPlaying());
+        // counted in the level, not asked of the playback: a playback has no slot to ask a left-out object by. Both
+        // are keyed a block from the origin, and the box is no wider than that: a neighbouring test's are outside it
+        Entity made = playing.entity("made");
+        List<StudioEntity> spawned =
+                helper.getLevel().getEntitiesOfClass(StudioEntity.class, new AABB(from, from).inflate(1.5));
+        assertTrue(
+                helper,
+                "⭐ of the two it was to spawn only the one that is on is there: " + spawned.size(),
+                made != null && spawned.size() == 1 && spawned.get(0) == made);
+        assertTrue(helper, "the body handed in for the other is not the sequence's", !Sequences.holds(off));
+        assertTrue(
+                helper,
+                "⭐ and stands where it stood, not where its keys would have had it",
+                off.position().distanceTo(stood) < NEAR);
+        assertTrue(helper, "the rest plays", playing.holds(on) && on.position().distanceTo(from.add(2, 0, 0)) < NEAR);
+        assertEq(helper, "⭐ its events are not said, the others are", List.of("said"), said);
+        assertTrue(
+                helper,
+                "⭐ what was to follow it is keyed from the origin, not from where it stands: "
+                        + follower.position().subtract(from),
+                follower.position().distanceTo(from.add(1, 0, 0)) < NEAR);
+        helper.runAfterDelay(3, () -> {
+            // over the ground only: nobody holds it, so it may have settled onto the floor
+            assertTrue(
+                    helper,
+                    "⭐ nor moved a few ticks in",
+                    off.position().subtract(stood).horizontalDistance() < NEAR);
+            assertTrue(helper, "while the rest is still held where it is keyed", playing.holds(on));
+            playing.stop();
             helper.succeed();
         });
     }

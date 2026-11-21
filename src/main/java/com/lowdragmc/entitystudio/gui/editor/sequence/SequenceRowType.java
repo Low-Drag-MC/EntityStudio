@@ -3,8 +3,10 @@ package com.lowdragmc.entitystudio.gui.editor.sequence;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Point;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Row;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Slot;
+import com.lowdragmc.entitystudio.runtime.camera.ShakeValue;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrack;
 import java.util.List;
+import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
@@ -49,7 +51,11 @@ public abstract class SequenceRowType {
         /** A {@code Vector3f} (offset, rotation, scale), never changed in place. */
         VECTOR,
         /** A list of {@code FxDrive}s over a point's length, for the effect named by the point's {@code fx} field. */
-        FX_DRIVES
+        FX_DRIVES,
+        /** A {@code ShakeValue}: a number, or one of Photon's number functions over the point's length. */
+        SHAKE_VALUE,
+        /** A {@code CompoundTag} written as NBT, never changed in place. */
+        TAG
     }
 
     /**
@@ -150,6 +156,20 @@ public abstract class SequenceRowType {
 
         public static Field fxDrives(String key) {
             return of(key, FieldKind.FX_DRIVES, List.of(), 0f, 0f, List.of());
+        }
+
+        /**
+         * A number, or a function over the point's length.
+         *
+         * @param low  where a curve of it is first drawn from, in {@code min}
+         * @param high and to, in {@code max}; the author widens either in the curve's own box
+         */
+        public static Field shakeValue(String key, float initial, float low, float high) {
+            return of(key, FieldKind.SHAKE_VALUE, ShakeValue.of(initial), low, high, List.of());
+        }
+
+        public static Field tag(String key) {
+            return of(key, FieldKind.TAG, new CompoundTag(), 0f, 0f, List.of());
         }
     }
 

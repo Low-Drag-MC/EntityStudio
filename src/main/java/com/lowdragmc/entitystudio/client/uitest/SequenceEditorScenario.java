@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.client.camera.ShakeFunctions;
+import com.lowdragmc.entitystudio.client.camera.ViewOverlays;
 import com.lowdragmc.entitystudio.client.fx.FxPickers;
 import com.lowdragmc.entitystudio.client.fx.FxProperties;
 import com.lowdragmc.entitystudio.client.notify.FxDrive;
@@ -25,6 +27,8 @@ import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceRowTypes;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceScenePanel;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceTracks;
 import com.lowdragmc.entitystudio.gui.editor.simulation.GamePicture;
+import com.lowdragmc.entitystudio.runtime.camera.CameraShake;
+import com.lowdragmc.entitystudio.runtime.camera.ShakeValue;
 import com.lowdragmc.entitystudio.runtime.light.LightComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
@@ -39,6 +43,7 @@ import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
 import com.lowdragmc.entitystudio.runtime.sequence.track.FxTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.LookAtTrack;
+import com.lowdragmc.lowdraglib2.configurator.ui.TagConfigurator;
 import com.lowdragmc.lowdraglib2.editor.resource.BuiltinPath;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
@@ -54,9 +59,14 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.lowdragmc.lowdraglib2.uitest.input.Keys;
+import com.lowdragmc.photon.client.gameobject.emitter.data.number.NumberFunction;
+import com.lowdragmc.photon.client.gameobject.emitter.data.number.configurator.NumberFunctionConfigurator;
+import com.lowdragmc.photon.client.gameobject.emitter.data.number.curve.Curve;
+import com.lowdragmc.photon.client.gameobject.emitter.data.number.curve.ECBCurves;
 import com.lowdragmc.photon.gui.editor.resource.RenderGraphResource;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import net.minecraft.client.CameraType;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
@@ -66,6 +76,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 import org.lwjgl.glfw.GLFW;
 
 /**
@@ -107,6 +118,7 @@ public class SequenceEditorScenario implements UIScenario {
     private static final String PLACED_ON = "es.sequence_editor_placed_on";
     private static final String FLEW_TO = "es.sequence_editor_flew_to";
     private static final String LAST_STOOD = "es.sequence_editor_last_stood";
+    private static final String THROWN = "es.sequence_editor_thrown";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -1714,6 +1726,276 @@ public class SequenceEditorScenario implements UIScenario {
             g.timeoutMs(20_000).waitUntil("nothing is shown", ctx -> shown(ctx) == null && !SequenceEye.isHeld());
         });
 
+        s.group("an object disabled is red in the timeline, and is not in what is previewed", g -> {
+            g.step("unfold the victim's rows, and preview", ctx -> {
+                var timeline = view(ctx).timeline();
+                timeline.stateOf(header(ctx, SequenceDemo.VICTIM)).expanded = true;
+                timeline.requestRebuild();
+                view(ctx).state().setPlayhead(0.5f);
+                view(ctx).preview().setOn(true);
+            });
+            g.timeoutMs(20_000).waitUntil("the victim is in the preview, and no row is veiled", ctx -> {
+                SequencePlayer shown = shown(ctx);
+                return shown != null
+                        && shown.entity(SequenceDemo.VICTIM) != null
+                        && veils(ctx) == 0
+                        && shownAt(ctx, "#" + headerId(ctx, "_disable_", SequenceDemo.VICTIM)) != null;
+            });
+            EsUiTest.clickPoint(
+                    g,
+                    "the no-entry sign on the victim's row",
+                    ctx -> shownAt(ctx, "#" + headerId(ctx, "_disable_", SequenceDemo.VICTIM)));
+            g.timeoutMs(20_000)
+                    .waitUntil("⭐ disabled: the preview shown again has nobody in its place, and the rest", ctx -> {
+                        SequencePlayer shown = shown(ctx);
+                        return victim(ctx).disabled
+                                && shown != null
+                                && shown.sequence().binding(SequenceDemo.VICTIM) == null
+                                && shown.entity(SequenceDemo.VICTIM) == null
+                                && shown.entity(SequenceDemo.ATTACKER) != null
+                                && shown.target(SequenceDemo.CAMERA) != null;
+                    })
+                    // the armour stand cast in the role earlier is still asked for, and the server leaves it be
+                    .check(
+                            "⭐ the body cast in it is not called a body the server could not find",
+                            ctx -> view(ctx).preview().isCast(victim(ctx))
+                                    && !view(ctx).preview().isCastMissing(victim(ctx)))
+                    .check(
+                            "⭐ its header and every row under it is veiled red, name and lane, and no other row",
+                            ctx -> {
+                                // a veil on each row's name and on its lane, and on both halves of a row's curve box
+                                int own = 0;
+                                int wanted = 0;
+                                for (ClipTrack row : view(ctx).timeline().rows()) {
+                                    if (victim(ctx).id.equals(slotOf(row))) {
+                                        own++;
+                                        wanted += row.editor().isExpandable() ? 4 : 2;
+                                    }
+                                }
+                                ctx.log(own + " rows of the victim's, " + wanted + " veils wanted, " + veils(ctx)
+                                        + " there");
+                                return own >= 3 && veils(ctx) == wanted;
+                            })
+                    .check("⭐ and each veil lies over the whole of what it is on", ctx -> {
+                        for (var ref : ctx.query().withClass(VEIL).list()) {
+                            UIElement veil = ref.element();
+                            UIElement under = veil.getParent();
+                            if (under == null
+                                    || Math.abs(veil.getSizeWidth() - under.getSizeWidth()) > 1f
+                                    || Math.abs(veil.getSizeHeight() - under.getSizeHeight()) > 1f) {
+                                ctx.log("a veil of " + veil.getSizeWidth() + " x " + veil.getSizeHeight());
+                                return false;
+                            }
+                        }
+                        return true;
+                    })
+                    .check("and it is something to save", ctx -> view(ctx).isDirty())
+                    .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo());
+            g.timeoutMs(20_000)
+                    .waitUntil("⭐ an undo has it back: no veil, and the victim in the preview again", ctx -> {
+                        SequencePlayer shown = shown(ctx);
+                        return !victim(ctx).disabled
+                                && veils(ctx) == 0
+                                && shown != null
+                                && shown.entity(SequenceDemo.VICTIM) != null;
+                    })
+                    .step("switch the preview off, and fold the victim's rows away again", ctx -> {
+                        view(ctx).preview().setOn(false);
+                        // the groups after this one click rows of the camera's, which are below the pane otherwise
+                        view(ctx).timeline().stateOf(header(ctx, SequenceDemo.VICTIM)).expanded = false;
+                        view(ctx).timeline().requestRebuild();
+                    });
+            g.timeoutMs(20_000).waitUntil("nothing is shown", ctx -> shown(ctx) == null && !SequenceEye.isHeld());
+        });
+
+        // A shake's amounts are Photon's number functions, set in Photon's own row. One read back and worked out by
+        // the client is seen in the view itself: the same shake at the same moment, thrown as far as the curve says.
+        s.group("a shake's amount is a number or a curve over its section, set in Photon's own row", g -> {
+            float at = SequenceDemo.KILL_TIME + 0.2f;
+            g.step("preview held inside the shake", ctx -> {
+                var timeline = view(ctx).timeline();
+                timeline.stateOf(header(ctx, SequenceDemo.CAMERA)).expanded = true;
+                timeline.requestRebuild();
+                view(ctx).state().setPlayhead(at);
+                view(ctx).preview().setOn(true);
+            });
+            g.timeoutMs(20_000).waitUntil("the view is the shot's and is shaken", ctx -> {
+                SequencePlayer shown = shown(ctx);
+                if (shown == null
+                        || Math.abs(shown.time() - at) > 1e-3f
+                        || !SequenceEye.isHeld()
+                        || ViewOverlays.last().position.length() < 1e-4f) {
+                    return false;
+                }
+                ctx.put(THROWN, new Vector3f(ViewOverlays.last().position));
+                return true;
+            });
+            g.step("pick the shake", ctx -> pickShake(ctx, at));
+            g.timeoutMs(10_000)
+                    .waitUntil("⭐ each of its amounts has Photon's row, with its switch between kinds", ctx -> {
+                        for (String amount : List.of(
+                                "scale", "frequency", "right", "up", "forward", "pitch", "yaw", "roll", "fov")) {
+                            if (!ctx.exists("#es_sequence_shake_" + amount)
+                                    || shownAt(ctx, "#es_sequence_shake_" + amount) == null) {
+                                return false;
+                            }
+                        }
+                        return kindSwitch(ctx).isDisplayed();
+                    });
+            // Photon's row reports every mouse move of a drag, and each report is written at once: nothing waits
+            // unwritten for an undo to overtake, and the reports of one row are one step of History
+            g.step("two changes to Sideways one after the other, as a drag reports them", ctx -> {
+                        NumberFunctionConfigurator sideways =
+                                ctx.el("#es_sequence_shake_right").as(NumberFunctionConfigurator.class);
+                        sideways.updateValue(NumberFunction.constant(0.1f));
+                        sideways.updateValue(NumberFunction.constant(0.15f));
+                    })
+                    .check("⭐ each written to the sequence as it is made", ctx -> ShakeValue.of(0.15f)
+                            .equals(shakePoint(ctx).values.get("right")))
+                    .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo());
+            g.timeoutMs(10_000)
+                    .waitUntil(
+                            "⭐ the two are one step of History: an undo, and it is what it was before either", ctx -> {
+                                SequenceDocument.Point shake = shakePoint(ctx);
+                                return shake != null
+                                        && CameraShake.IMPACT.right().equals(shake.values.get("right"));
+                            })
+                    .step("pick the shake again", ctx -> pickShake(ctx, at));
+            g.timeoutMs(10_000)
+                    .waitUntil(
+                            "its rows are back",
+                            ctx -> ctx.exists("#es_sequence_shake_scale")
+                                    && shownAt(ctx, "#es_sequence_shake_scale") != null
+                                    && kindSwitch(ctx).isDisplayed());
+            EsUiTest.clickPoint(g, "the switch beside Strength", ctx -> {
+                var bounds = ElementBounds.of(kindSwitch(ctx));
+                return new float[] {bounds.centerX(), bounds.centerY()};
+            });
+            g.waitUntil("⭐ offers a constant, a random range, a curve and a random pair of curves", ctx -> {
+                // by the names Photon's own menu gives them; its curve is the one it has a word for
+                List<String> kinds = menuSays(ctx, ".__menu_leaf-node__");
+                ctx.log("offered " + kinds);
+                return kinds.size() == 4 && kinds.containsAll(PLAIN_KINDS);
+            });
+            EsUiTest.clickPoint(g, "the curve", ctx -> {
+                for (var ref : ctx.query().select(".__menu_leaf-node__").list()) {
+                    if (!PLAIN_KINDS.contains(EsUiTest.textOf(ref.element()))) {
+                        UIElement entry = ref.element();
+                        return new float[] {
+                            entry.getPositionX() + entry.getSizeWidth() / 2f,
+                            entry.getPositionY() + entry.getSizeHeight() / 2f
+                        };
+                    }
+                }
+                throw new IllegalStateException("the menu has no curve to pick");
+            });
+            g.timeoutMs(20_000)
+                    .waitUntil("⭐ the section's strength is a curve, saved as Photon saves one", ctx -> {
+                        ShakeValue scale = shakeScale(ctx);
+                        if (scale == null || scale.isConstant()) {
+                            return false;
+                        }
+                        ctx.log("saved as " + scale.function());
+                        return scale.function().toString().contains("curve");
+                    })
+                    .waitUntil("flat at 1 as Photon first draws it, it throws the view as the number did", ctx -> {
+                        SequencePlayer shown = shown(ctx);
+                        Vector3f was = ctx.get(THROWN);
+                        double off = ViewOverlays.last().position.distance(was);
+                        ctx.log("thrown " + ViewOverlays.last().position + ", was " + was);
+                        return shown != null && Math.abs(shown.time() - at) < 1e-3f && off < was.length() * 0.02;
+                    });
+            g.step("a curve drawn from nothing up to 1 over the section", ctx -> view(ctx)
+                    .edit("es.sequence.edit.value", () -> {
+                        Curve rising = new Curve(
+                                -10000f,
+                                10000f,
+                                0f,
+                                1f,
+                                "duration",
+                                "scale",
+                                new ECBCurves(0f, 0f, 1f / 3f, 1f / 3f, 2f / 3f, 2f / 3f, 1f, 1f));
+                        shakePoint(ctx).values.put("scale", ShakeFunctions.of(rising));
+                        view(ctx).state().document.touch();
+                    }));
+            g.timeoutMs(20_000)
+                    .waitUntil("⭐ the view is thrown as far as the curve has risen where the shake is", ctx -> {
+                        SequencePlayer shown = shown(ctx);
+                        SequenceDocument.Point shake = shakePoint(ctx);
+                        if (shown == null || shake == null || Math.abs(shown.time() - at) > 1e-3f) {
+                            return false;
+                        }
+                        float risen = (at - shake.time) / shake.duration;
+                        Vector3f was = ctx.get(THROWN);
+                        Vector3f wanted = new Vector3f(was).mul(risen);
+                        double off = ViewOverlays.last().position.distance(wanted);
+                        ctx.log("thrown " + ViewOverlays.last().position + ", " + risen + " of the way through; was "
+                                + was);
+                        return risen > 0.2f && risen < 0.8f && off < was.length() * 0.02;
+                    })
+                    .step("undo both", ctx -> {
+                        EsUiTest.editor(ctx).historyView.undo();
+                        EsUiTest.editor(ctx).historyView.undo();
+                    });
+            g.timeoutMs(20_000)
+                    .waitUntil("⭐ picking the curve was one step: two undos, and it is the number it was", ctx -> {
+                        ShakeValue scale = shakeScale(ctx);
+                        return scale != null && scale.equals(ShakeValue.of(1f));
+                    })
+                    .step("switch the preview off", ctx -> view(ctx).preview().setOn(false));
+            g.timeoutMs(20_000).waitUntil("nothing is shown", ctx -> shown(ctx) == null && !SequenceEye.isHeld());
+        });
+
+        s.group("what an event carries is typed as NBT, in the row LDLib2 has for it", g -> {
+            g.step("pick the victim's event", ctx -> {
+                var timeline = view(ctx).timeline();
+                timeline.stateOf(header(ctx, SequenceDemo.VICTIM)).expanded = true;
+                timeline.requestRebuild();
+            });
+            g.settleMs(300).step("pick it", ctx -> {
+                var timeline = view(ctx).timeline();
+                timeline.dropSelections();
+                for (ClipTrack row : timeline.rows()) {
+                    if (row instanceof SequenceTracks.TrackRow track
+                            && track.row().type == SequenceRowTypes.EVENT
+                            && track.slot() != null
+                            && track.slot().name.equals(SequenceDemo.VICTIM)) {
+                        float x = timeline.timeToScreenX(SequenceDemo.KILL_TIME);
+                        row.editor().selectInRange(timeline, row, timeline.stateOf(row), x - 3f, x + 3f, false);
+                        timeline.inspectSelection();
+                    }
+                }
+            });
+            g.timeoutMs(10_000)
+                    .waitUntil(
+                            "⭐ its data has the NBT row, with the button that opens it as a tree",
+                            ctx -> shownAt(ctx, "#es_sequence_tag_payload_text") != null
+                                    && ctx.el("#es_sequence_tag_payload")
+                                            .as(TagConfigurator.class)
+                                            .tagField
+                                            .editButton
+                                            .isDisplayed());
+            g.typeInto("#es_sequence_tag_payload_text", "{damage:4,with:\"blade\"}");
+            g.timeoutMs(10_000)
+                    .waitUntil("⭐ typed, it is the event's data", ctx -> {
+                        CompoundTag carried = eventData(ctx);
+                        ctx.log("the event carries " + carried);
+                        return carried != null
+                                && carried.getInt("damage") == 4
+                                && "blade".equals(carried.getString("with"));
+                    })
+                    .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo());
+            g.timeoutMs(10_000)
+                    .waitUntil("⭐ one step: an undo, and it carries what it did", ctx -> {
+                        CompoundTag carried = eventData(ctx);
+                        return carried != null && !carried.contains("damage");
+                    })
+                    .step("fold the victim's rows away again", ctx -> {
+                        view(ctx).timeline().stateOf(header(ctx, SequenceDemo.VICTIM)).expanded = false;
+                        view(ctx).timeline().requestRebuild();
+                    });
+        });
+
         // The view flown as a camera is the camera's own: where a flight takes it the camera is keyed at the playhead,
         // the whole flight one step of History, and wherever the playhead goes the view is put where its keys have it.
         s.group(
@@ -2164,6 +2446,83 @@ public class SequenceEditorScenario implements UIScenario {
 
     private static SequenceDocument.Slot victim(TestContext ctx) {
         return view(ctx).state().document.slot(SequenceDemo.VICTIM);
+    }
+
+    /**
+     * The kinds of number function Photon's menu lists by their bare names; the fourth, a curve, it lists by a word
+     * of its own.
+     */
+    private static final List<String> PLAIN_KINDS = List.of("constant", "random_constant", "random_curve");
+
+    /** The class of what is laid over a disabled object's rows. */
+    private static final String VEIL = "es-sequence-disabled";
+
+    private static int veils(TestContext ctx) {
+        return ctx.query().withClass(VEIL).count();
+    }
+
+    /** The object a row is a row of; null for one of the sequence's own. */
+    @Nullable
+    private static UUID slotOf(ClipTrack row) {
+        SequenceDocument.Slot slot = null;
+        if (row instanceof SequenceTracks.Header header) {
+            slot = header.slot();
+        } else if (row instanceof SequenceTracks.TrackRow track) {
+            slot = track.slot();
+        } else if (row instanceof SequenceTracks.CurveRow curves) {
+            slot = curves.slot();
+        } else if (row instanceof SequenceTracks.DriveRow drive) {
+            slot = drive.slot();
+        }
+        return slot == null ? null : slot.id;
+    }
+
+    /** Picks the shake section under {@code at} seconds, so Details shows it. */
+    private static void pickShake(TestContext ctx, float at) {
+        var timeline = view(ctx).timeline();
+        timeline.dropSelections();
+        for (ClipTrack row : timeline.rows()) {
+            if (row instanceof SequenceTracks.TrackRow track && track.row().type == SequenceRowTypes.SHAKE) {
+                float x = timeline.timeToScreenX(at);
+                row.editor().selectInRange(timeline, row, timeline.stateOf(row), x - 3f, x + 3f, false);
+                timeline.inspectSelection();
+            }
+        }
+    }
+
+    /** The camera's one shake section. */
+    @Nullable
+    private static SequenceDocument.Point shakePoint(TestContext ctx) {
+        for (SequenceDocument.Row row : view(ctx).state().document.slot(SequenceDemo.CAMERA).rows) {
+            if (row.type == SequenceRowTypes.SHAKE && !row.points.isEmpty()) {
+                return row.points.get(0);
+            }
+        }
+        return null;
+    }
+
+    @Nullable
+    private static ShakeValue shakeScale(TestContext ctx) {
+        SequenceDocument.Point shake = shakePoint(ctx);
+        return shake != null && shake.values.get("scale") instanceof ShakeValue scale ? scale : null;
+    }
+
+    /** The button of the Strength row that switches what kind of number function it is. */
+    private static UIElement kindSwitch(TestContext ctx) {
+        return ctx.el("#es_sequence_shake_scale").as(NumberFunctionConfigurator.class).numberFunctionButton;
+    }
+
+    /** What the victim's one event carries. */
+    @Nullable
+    private static CompoundTag eventData(TestContext ctx) {
+        for (SequenceDocument.Row row : victim(ctx).rows) {
+            if (row.type == SequenceRowTypes.EVENT
+                    && !row.points.isEmpty()
+                    && row.points.get(0).values.get("payload") instanceof CompoundTag carried) {
+                return carried;
+            }
+        }
+        return null;
     }
 
     /** The header row of {@code slot}, or of the sequence's own tracks when null. */

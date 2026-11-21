@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.gui.editor.clip.timeline.PointLaneEditor;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineDocument;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Point;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Row;
+import com.lowdragmc.entitystudio.runtime.camera.ShakeValue;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
@@ -271,7 +272,28 @@ public final class SequenceRowEditor extends PointLaneEditor<Point> {
                                 () -> SequenceSettingsRowEditor.restore(ctx, document, before));
                         ctx.refreshPreview();
                     }
-                });
+                },
+                (source, change) -> editMerged(ctx, "es.sequence.edit.value", source, change));
+    }
+
+    /**
+     * As {@link #edit}, one step of History with the step before it when that came from the same {@code source}: a
+     * control that reports every mouse move of a drag makes one step of the drag.
+     */
+    private void editMerged(ClipTimelineContext ctx, String key, Object source, Runnable mutation) {
+        if (!ctx.writable()) {
+            return;
+        }
+        SequenceDocument document = SequenceEditorState.documentOf(ctx);
+        Object before = snapshot(document);
+        int version = document.version();
+        mutation.run();
+        if (document.version() == version) {
+            return;
+        }
+        Object after = snapshot(document);
+        ctx.pushApplied(key, source, () -> undoRestore(ctx, document, after), () -> undoRestore(ctx, document, before));
+        ctx.refreshPreview();
     }
 
     @Override
@@ -351,6 +373,10 @@ public final class SequenceRowEditor extends PointLaneEditor<Point> {
                 numbers.add(FloatTag.valueOf(vector.y));
                 numbers.add(FloatTag.valueOf(vector.z));
                 values.put(key, numbers);
+            } else if (value instanceof ShakeValue shake) {
+                shake.write(values, key);
+            } else if (value instanceof CompoundTag data) {
+                values.put(key, data.copy());
             }
         });
         if (!SequenceRowTypes.drivesOf(point).isEmpty()) {
@@ -394,6 +420,10 @@ public final class SequenceRowEditor extends PointLaneEditor<Point> {
                 if (numbers.size() == 3) {
                     point.values.put(key, new Vector3f(numbers.getFloat(0), numbers.getFloat(1), numbers.getFloat(2)));
                 }
+            } else if (had instanceof ShakeValue) {
+                point.values.put(key, ShakeValue.read(values, key));
+            } else if (had instanceof CompoundTag) {
+                point.values.put(key, values.getCompound(key).copy());
             } else if (key.equals(SequenceRowTypes.DRIVES)) {
                 // read again rather than shared: a colour among them is changed in place by its control
                 point.values.put(key, List.copyOf(FxDrive.loadAll(values.getList(key, Tag.TAG_COMPOUND))));

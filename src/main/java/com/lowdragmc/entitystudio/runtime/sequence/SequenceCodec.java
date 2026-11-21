@@ -42,6 +42,9 @@ public final class SequenceCodec {
             if (binding.keep()) {
                 each.putBoolean("keep", true);
             }
+            if (binding.disabled()) {
+                each.putBoolean("disabled", true);
+            }
             if (!binding.settings().isEmpty()) {
                 each.put("settings", binding.settings().copy());
             }
@@ -68,6 +71,7 @@ public final class SequenceCodec {
                     each.getString("prefab"),
                     each.getBoolean("clientOnly"),
                     each.getBoolean("keep"),
+                    each.getBoolean("disabled"),
                     each.getCompound("settings"),
                     readTracks(each.getList("tracks", Tag.TAG_COMPOUND))));
         }

@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.sequence;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.camera.ShakeFunctions;
 import com.lowdragmc.entitystudio.client.camera.ViewOverlays;
 import com.lowdragmc.entitystudio.client.camera.ViewScreen;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
@@ -53,6 +54,7 @@ public final class ClientSequences {
         // a body a sequence has taken is not client-predicted: its position is the server's to say
         MovementHolds.register(Sequences::holds);
         CameraShakes.installClient(ViewOverlays::shake);
+        ShakeFunctions.install();
     }
 
     /**
@@ -186,9 +188,19 @@ public final class ClientSequences {
         private final TrackContext context;
         private float time;
 
+        /**
+         * What this track's random ranges are picked by. Of the playback's number, the same for everybody watching
+         * it, so all see the same shake and the next playing picks afresh; and of whose track it is, so two cameras'
+         * shakes do not pick alike.
+         */
+        private final int seed;
+
         private Shake(ShakeTrack track, TrackContext context) {
             this.track = track;
             this.context = context;
+            SequenceBinding camera = context.binding();
+            this.seed = context.player().id() * 31
+                    + (camera == null ? 0 : camera.id().hashCode());
             ViewOverlays.add(this);
         }
 
@@ -204,7 +216,7 @@ public final class ClientSequences {
 
         @Override
         public boolean add(float partialTicks, ViewOffset dest) {
-            track.sample(time, share(), dest);
+            track.sample(time, share(), seed, dest);
             return true;
         }
 

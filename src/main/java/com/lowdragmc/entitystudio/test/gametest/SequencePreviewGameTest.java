@@ -321,6 +321,63 @@ public final class SequencePreviewGameTest {
         helper.succeed();
     }
 
+    /**
+     * A disabled role is not there to the preview: it gets no stand-in, and a body cast in it is put back where it
+     * stood. Switched back on, it is stood in for again.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aDisabledRoleHasNeitherStandInNorCastBody(GameTestHelper helper) {
+        BuiltInPrefabs.register(STAND_IN, () -> new ESObject("StandIn"));
+        ServerPlayer player = player(helper);
+        Pig body = pig(helper, 1, 1);
+        Vec3 stood = body.position();
+        Sequence on = Sequence.builder()
+                .duration(2f)
+                .role("body", STAND_IN.toString(), tracks -> tracks.transform(keys -> at(keys, 2f)))
+                .build();
+        Sequence off = Sequence.builder()
+                .duration(2f)
+                .role("body", STAND_IN.toString(), tracks -> tracks.disabled().transform(keys -> at(keys, 2f)))
+                .build();
+        UUID slot = on.binding("body").id();
+
+        // stood in for first, with nobody cast: the stand-in is what disabling has to take away
+        SequencePlayer plain = SequencePreviews.show(player, on, 0.5f, false, Map.of());
+        Entity standIn = plain == null ? null : plain.entity("body");
+        assertTrue(helper, "stood in for while it is on", standIn != null && standIn.isAlive());
+        SequencePlayer disabled = SequencePreviews.show(player, off, 0.5f, false, Map.of());
+        assertTrue(helper, "the preview goes on without it", disabled != null && disabled.isPaused());
+        assertTrue(
+                helper,
+                "⭐ disabled, its stand-in is taken away and no other made",
+                standIn.isRemoved() && SequencePreviews.standInsOf(player).isEmpty());
+
+        // and with a body cast in it: the body is let go of and put back
+        SequencePlayer cast = SequencePreviews.show(player, on, 0.5f, false, Map.of(slot, body.getUUID()));
+        assertTrue(helper, "cast while it is on", cast != null && cast.entity("body") == body);
+        assertTrue(helper, "and moved by the preview", body.position().distanceTo(stood) > 0.5);
+        SequencePreviews.show(player, off, 0.5f, false, Map.of(slot, body.getUUID()));
+        assertTrue(
+                helper,
+                "⭐ disabled, nobody is cast",
+                SequencePreviews.castOf(player).isEmpty());
+        assertTrue(
+                helper, "⭐ and the body is back where it stood", body.position().distanceTo(stood) < NEAR);
+        assertTrue(
+                helper,
+                "with no stand-in in its place",
+                SequencePreviews.standInsOf(player).isEmpty());
+
+        SequencePlayer again = SequencePreviews.show(player, on, 0.5f, false, Map.of());
+        Entity back = again == null ? null : again.entity("body");
+        assertTrue(helper, "⭐ switched back on, it is stood in for", back != null && back.isAlive());
+
+        SequencePreviews.close(player);
+        leave(helper, player, body);
+        helper.succeed();
+    }
+
     /** Covers logging out and changing dimension; a respawn in the preview's own level keeps the preview. */
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
