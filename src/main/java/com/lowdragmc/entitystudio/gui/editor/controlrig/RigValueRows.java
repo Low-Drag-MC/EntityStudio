@@ -1,9 +1,12 @@
 package com.lowdragmc.entitystudio.gui.editor.controlrig;
 
+import com.lowdragmc.entitystudio.core.ik.Trs;
+import com.lowdragmc.entitystudio.core.rigvm.RigColor;
 import com.lowdragmc.entitystudio.core.rigvm.RigType;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorAccessors;
 import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.configurator.accessors.IConfiguratorAccessor;
+import com.lowdragmc.lowdraglib2.configurator.ui.ColorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import java.util.Arrays;
@@ -40,6 +43,18 @@ public final class RigValueRows {
                     Arrays.stream(type.constants()).map(Enum.class::cast).toList();
             return EnumAccessor.<Enum>create(
                     name, constants, () -> (Enum) value.get(), setter::accept, constants.getFirst(), true);
+        }
+        if (type == RigType.TRANSFORM) {
+            // where, turned how, how big: not ten numbers in a row
+            return RigTransformRows.folded(name, () -> (Trs) value.get(), setter::accept);
+        }
+        if (type == RigType.COLOR) {
+            return new ColorConfigurator(
+                    name,
+                    () -> ((RigColor) value.get()).argb(),
+                    argb -> setter.accept(new RigColor().setArgb(argb)),
+                    ((RigColor) type.defaultValue()).argb(),
+                    true);
         }
         IConfiguratorAccessor accessor = ConfiguratorAccessors.findByType(type.valueClass());
         if (accessor != IConfiguratorAccessor.DEFAULT) {

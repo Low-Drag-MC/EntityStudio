@@ -623,6 +623,13 @@ public final class RigUnitProcessor extends AbstractProcessor {
                         return;
                     }
                 }
+                // the list the pin's text is picked from, said of the pin just declared
+                String choices = text(pin, "choices");
+                if (!choices.isEmpty()) {
+                    declare.append("                .choices(")
+                            .append(quote(choices))
+                            .append(")\n");
+                }
             }
 
             String call =

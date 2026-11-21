@@ -129,5 +129,13 @@ public @interface RigUnit {
 
         /** For a {@link RigArray} pin, what it is an array of: {@code float.class}, {@code Vector3f.class}. */
         Class<?> elements() default void.class;
+
+        /**
+         * For an input that is text naming one of a set of things (one of the rig's controls, one of its curves,
+         * a shape of the shape library): the name of that set, for an editor to offer the names from in place of a
+         * box to type in. What sets there are is the host's to say; a name it has no set for is typed as before.
+         * Empty for text that is the author's own.
+         */
+        String choices() default "";
     }
 }

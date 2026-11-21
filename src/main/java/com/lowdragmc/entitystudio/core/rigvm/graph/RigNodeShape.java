@@ -30,6 +30,8 @@ public final class RigNodeShape {
      * @param type         what it carries; null for the order of execution
      * @param defaultValue what an input holds with nothing wired or typed; null for the type's own nothing
      * @param constant     whether an input is typed and never wired
+     * @param choices      for an input that is text naming one of a set of things, the name of that set
+     *                     ({@link com.lowdragmc.entitystudio.core.rigvm.RigUnit.Pin#choices}); empty otherwise
      */
     public record Pin(
             String name,
@@ -37,7 +39,18 @@ public final class RigNodeShape {
             boolean input,
             @Nullable Object defaultValue,
             boolean constant,
-            String doc) {
+            String doc,
+            String choices) {
+
+        public Pin(
+                String name,
+                @Nullable RigType<?> type,
+                boolean input,
+                @Nullable Object defaultValue,
+                boolean constant,
+                String doc) {
+            this(name, type, input, defaultValue, constant, doc, "");
+        }
 
         public boolean isExecution() {
             return type == null;
@@ -280,7 +293,8 @@ public final class RigNodeShape {
         }
         for (RigUnitInfo.Pin pin : unit.pins()) {
             if (pin.isInput()) {
-                pins.add(new Pin(pin.name(), pin.type(), true, pin.defaultValue(), pin.constant(), pin.doc()));
+                pins.add(new Pin(
+                        pin.name(), pin.type(), true, pin.defaultValue(), pin.constant(), pin.doc(), pin.choices()));
             }
         }
         if (!unit.isPure()) {

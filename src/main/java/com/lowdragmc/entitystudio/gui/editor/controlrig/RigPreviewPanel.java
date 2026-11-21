@@ -72,23 +72,40 @@ import org.joml.Vector3f;
  * ({@link AnimationBlueprintComponent#setLiveControlRigs}). So what is seen is what the game does with the rig, and
  * framing, the ground and the model's building are the ones every other viewport has.
  *
- * <p>Two ways of looking, chosen on the viewport's bar:
+ * <p>Four ways of running it, chosen on the viewport's bar:
  * <ul>
  *   <li><b>Run</b>: the rig solves every frame. A control dragged is posed, for trying the rig out; nothing of it is
  *       kept.
  *   <li><b>Setup</b>: the rig is only put together, every frame anew, and stands as it is authored. An element
  *       dragged is moved in the rig itself: a bone, a null or a socket to where it rests, a control to where it
  *       rests with its value untouched. One drag is one undo.
+ *   <li><b>Backwards</b>: only the rig's backwards solve runs, the one that works the controls out from where the
+ *       bones are: for seeing that the controls land where the pose has the bones.
+ *   <li><b>Backwards, then forwards</b>: both, one after the other, every frame: a rig whose two solves agree
+ *       stands as the pose that came in does, and where they disagree it shows.
  * </ul>
  *
  * <p>A click picks the element under the cursor, a control's shape before anything else; a click on nothing lets go.
+ *
+ * @implNote The four event queues of Unreal's rig editor ({@code ControlRigEditor.cpp:144-147}): forwards solve,
+ *     construction, backwards solve, and backwards and forwards.
  */
 public class RigPreviewPanel extends UIElement {
 
-    /** How the viewport runs the rig. */
+    /** How the viewport runs the rig: which of its events, every frame. */
     public enum Mode {
-        RUN,
-        SETUP
+        /** The solve: what a blueprint's node runs when it is told nothing. */
+        RUN(List.of()),
+        SETUP(List.of(RigEvents.CONSTRUCTION)),
+        BACKWARDS(List.of(RigEvents.BACKWARDS_SOLVE)),
+        BACKWARDS_AND_FORWARDS(List.of(RigEvents.BACKWARDS_SOLVE, RigEvents.FORWARDS_SOLVE));
+
+        /** The events the preview's node is told to run; none for its own default. */
+        private final List<String> queue;
+
+        Mode(List<String> queue) {
+            this.queue = queue;
+        }
     }
 
     public static final String MODE_ID = "es_rig_preview_mode";
@@ -215,8 +232,8 @@ public class RigPreviewPanel extends UIElement {
     }
 
     /**
-     * Runs the rig, or only puts it together. The preview's node is told through its event queue, as a blueprint's
-     * would be: the rig is not run any other way here than it is in the game.
+     * Runs the rig another way. The preview's node is told through its event queue, as a blueprint's would be: the
+     * rig is not run any other way here than it is in the game.
      */
     public void setMode(Mode mode) {
         if (mode == this.mode || rigNode == null) {
@@ -230,7 +247,7 @@ public class RigPreviewPanel extends UIElement {
         GraphAuthoring.setOption(
                 rigNode,
                 ControlRigBindings.OPTION_EVENT_QUEUE,
-                mode == Mode.SETUP ? ControlRigBindings.writeEventQueue(List.of(RigEvents.CONSTRUCTION)) : "");
+                mode.queue.isEmpty() ? "" : ControlRigBindings.writeEventQueue(mode.queue));
     }
 
     private UIElement modeSelector() {
@@ -248,7 +265,7 @@ public class RigPreviewPanel extends UIElement {
                                         : "es.control_rig.preview.mode."
                                                 + candidate.name().toLowerCase(Locale.ROOT)))
                 .setId(MODE_ID)
-                .layout(l -> l.width(48).height(14))
+                .layout(l -> l.width(78).height(14))
                 .style(style -> style.tooltips(Component.translatable("es.control_rig.preview.mode.tips")))
                 .moveInlineAsDefault();
     }
@@ -287,15 +304,20 @@ public class RigPreviewPanel extends UIElement {
         if (key == null) {
             return false;
         }
-        if (mode == Mode.RUN) {
-            ControlRig rig = liveRig();
-            return rig != null
-                    && rig.hierarchy().find(key) instanceof RigControlElement control
-                    && !control.isAnimationChannel();
+        if (mode == Mode.SETUP) {
+            return document.writable()
+                    && document.asset().hierarchy().find(key) instanceof RigTransformElement element
+                    && !(element instanceof RigControlElement control && control.isAnimationChannel());
         }
-        return document.writable()
-                && document.asset().hierarchy().find(key) instanceof RigTransformElement element
-                && !(element instanceof RigControlElement control && control.isAnimationChannel());
+        if (mode != Mode.RUN) {
+            // a backwards solve works every control out from the bones each frame: one dragged would be put back
+            // before it was seen to move
+            return false;
+        }
+        ControlRig rig = liveRig();
+        return rig != null
+                && rig.hierarchy().find(key) instanceof RigControlElement control
+                && !control.isAnimationChannel();
     }
 
     private void followGizmo() {
@@ -362,7 +384,7 @@ public class RigPreviewPanel extends UIElement {
 
         @Nullable
         private RigHierarchy hierarchy() {
-            if (mode == Mode.RUN) {
+            if (mode != Mode.SETUP) {
                 ControlRig rig = liveRig();
                 return rig == null ? null : rig.hierarchy();
             }
@@ -397,8 +419,8 @@ public class RigPreviewPanel extends UIElement {
                 return;
             }
             Trs inRig = rig.context().toRig(inWorld, new Trs());
-            if (mode == Mode.RUN) {
-                if (element instanceof RigControlElement control) {
+            if (mode != Mode.SETUP) {
+                if (mode == Mode.RUN && element instanceof RigControlElement control) {
                     rig.setControlGlobalTransform(control, inRig, null);
                 }
                 return;

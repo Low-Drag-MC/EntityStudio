@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.controlrig.graph;
 
+import com.lowdragmc.entitystudio.core.controlrig.RigNameSets;
 import com.lowdragmc.entitystudio.core.controlrig.RigVariables;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigHierarchy;
 import com.lowdragmc.entitystudio.core.rigvm.graph.RigGraph;
@@ -57,6 +58,16 @@ public interface RigGraphHost {
     @Nullable
     default NodeMessage messageOf(UUID node) {
         return null;
+    }
+
+    /**
+     * The names a text pin is picked from, for a pin that says its text is one of a set
+     * ({@link com.lowdragmc.entitystudio.core.rigvm.RigUnit.Pin#choices}): the rig's controls, its curves. Null for
+     * a set this host does not know, whose pin is then typed as text.
+     */
+    @Nullable
+    default List<String> names(String set) {
+        return RigNameSets.of(set, hierarchy());
     }
 
     /** The rig's graphs as the rig is running them, for the canvas to draw; null where nothing runs them. */

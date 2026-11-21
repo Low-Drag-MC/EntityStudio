@@ -26,6 +26,8 @@ public final class RigUnitInfo {
      * @param defaultValue what an input holds with nothing wired or typed; null for the type's own nothing
      * @param constant     whether an input is typed and never wired
      * @param stateFactory for a {@link Direction#STATE} pin, what makes the state
+     * @param choices      for an input that is text naming one of a set of things, the name of that set
+     *                     ({@link RigUnit.Pin#choices}); empty for any other pin
      */
     public record Pin(
             String name,
@@ -34,7 +36,19 @@ public final class RigUnitInfo {
             @Nullable Object defaultValue,
             boolean constant,
             String doc,
-            @Nullable Supplier<?> stateFactory) {
+            @Nullable Supplier<?> stateFactory,
+            String choices) {
+
+        public Pin(
+                String name,
+                RigType<?> type,
+                Direction direction,
+                @Nullable Object defaultValue,
+                boolean constant,
+                String doc,
+                @Nullable Supplier<?> stateFactory) {
+            this(name, type, direction, defaultValue, constant, doc, stateFactory, "");
+        }
 
         public boolean isInput() {
             return direction == Direction.INPUT || direction == Direction.IN_OUT;
@@ -249,6 +263,33 @@ public final class RigUnitInfo {
         public Builder in(String pin, RigType<?> type, String defaultText, boolean constant, String pinDoc) {
             Object value = defaultText.isEmpty() ? null : type.parse(defaultText);
             pins.add(new Pin(pin, type, Direction.INPUT, value, constant, pinDoc, null));
+            return this;
+        }
+
+        /**
+         * Says of the input just declared that its text names one of a set of things, and which set
+         * ({@link RigUnit.Pin#choices}).
+         */
+        public Builder choices(String set) {
+            if (pins.isEmpty()) {
+                throw new IllegalStateException(id + ": choices are said of a pin, after it");
+            }
+            Pin last = pins.get(pins.size() - 1);
+            if (last.direction() != Direction.INPUT || last.type() != RigType.STRING) {
+                throw new IllegalStateException(
+                        id + ": the pin " + last.name() + " is not a text input, and names nothing to choose from");
+            }
+            pins.set(
+                    pins.size() - 1,
+                    new Pin(
+                            last.name(),
+                            last.type(),
+                            last.direction(),
+                            last.defaultValue(),
+                            last.constant(),
+                            last.doc(),
+                            last.stateFactory(),
+                            set));
             return this;
         }
 

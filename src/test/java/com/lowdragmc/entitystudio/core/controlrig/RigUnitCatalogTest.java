@@ -88,4 +88,88 @@ class RigUnitCatalogTest {
         assertEquals(List.of(), wrong);
         assertTrue(library > 80, "the library registered: " + library + " nodes");
     }
+
+    /**
+     * A text pin that names one of the rig's own things says which set of names it is from, so that an editor
+     * offers the names and nobody types one. Every pin that says so is a text input, of a set that is known; and
+     * no node of the library takes a control's or a curve's name as text it does not say that of.
+     */
+    @Test
+    void aTextPinThatNamesAControlACurveOrAShapeSaysSo() {
+        ControlRigUnits.ensureRegistered();
+        assertEquals(RigNameSets.CONTROL, pin("control.get_float", "control").choices());
+        assertEquals(RigNameSets.CONTROL, pin("control.set_vector", "control").choices());
+        assertEquals(
+                RigNameSets.CURVE, pin("hierarchy.get_curve_value", "curve").choices());
+        assertEquals(RigNameSets.CURVE, pin("pose.get_curve", "curve").choices());
+        assertEquals("", pin("debug.report", "text").choices(), "text that is the author's own names nothing");
+
+        List<String> wrong = new ArrayList<>();
+        int saying = 0;
+        for (RigUnitInfo unit : RigUnits.all()) {
+            for (RigUnitInfo.Pin pin : unit.pins()) {
+                if (!pin.choices().isEmpty()) {
+                    saying++;
+                    if (pin.type() != RigType.STRING || pin.direction() != RigUnitInfo.Direction.INPUT) {
+                        wrong.add(unit.id() + "." + pin.name() + ": only a text input names something to choose");
+                    }
+                    if (RigNameSets.of(
+                                    pin.choices(),
+                                    new com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigHierarchy())
+                            == null) {
+                        wrong.add(unit.id() + "." + pin.name() + ": no set of names is called " + pin.choices());
+                    }
+                } else if (pin.type() == RigType.STRING
+                        && pin.direction() == RigUnitInfo.Direction.INPUT
+                        && (pin.name().equals("control") || pin.name().equals("curve"))) {
+                    wrong.add(
+                            unit.id() + "." + pin.name() + ": names one of the rig's own, and does not say which set");
+                }
+            }
+        }
+        assertEquals(List.of(), wrong);
+        assertTrue(saying >= 30, "the pins that say so: " + saying);
+    }
+
+    private static RigUnitInfo.Pin pin(String unit, String name) {
+        RigUnitInfo info = RigUnits.get(unit);
+        assertNotNull(info, unit);
+        for (RigUnitInfo.Pin pin : info.pins()) {
+            if (pin.name().equals(name)) {
+                return pin;
+            }
+        }
+        throw new AssertionError(unit + " has no pin called " + name);
+    }
+
+    @Test
+    void aSetOfNamesIsTheRigsOwnThingsOfThatKind() {
+        var hierarchy = new com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigHierarchy();
+        hierarchy.setControllerEnabled(true);
+        var controller = hierarchy.controller();
+        controller.addBone("root", null, null);
+        controller.addControl(
+                "dial",
+                null,
+                new com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlSettings(
+                        com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlType.FLOAT),
+                null,
+                null,
+                null);
+        controller.addControl(
+                "aim",
+                null,
+                new com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlSettings(
+                        com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlType.POSITION),
+                null,
+                null,
+                null);
+        controller.addCurve("Reach", 0f);
+        assertEquals(List.of("dial", "aim"), RigNameSets.of(RigNameSets.CONTROL, hierarchy));
+        assertEquals(List.of("Reach"), RigNameSets.of(RigNameSets.CURVE, hierarchy));
+        assertTrue(RigNameSets.of(RigNameSets.SHAPE, null).contains("Circle"), "the shapes are the library's");
+        // a rig's own things need a rig; a set nobody knows is no list at all, and its pin is typed
+        assertNull(RigNameSets.of(RigNameSets.CONTROL, null));
+        assertNull(RigNameSets.of("no such set", hierarchy));
+    }
 }

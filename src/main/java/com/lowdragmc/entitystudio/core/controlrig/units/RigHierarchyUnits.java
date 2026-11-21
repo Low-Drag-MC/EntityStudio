@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.controlrig.units;
 
 import com.lowdragmc.entitystudio.core.controlrig.RigContext;
+import com.lowdragmc.entitystudio.core.controlrig.RigNameSets;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.CachedRigElement;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlElement;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlValue;
@@ -736,7 +737,7 @@ public final class RigHierarchyUnits {
      */
     @RigUnit(id = "hierarchy.get_curve_value", name = "Get Curve Value", category = "Hierarchy|Curves", pure = true)
     public static void getCurveValue(
-            String curve,
+            @RigUnit.Pin(choices = RigNameSets.CURVE) String curve,
             @RigUnit.Out FloatRef value,
             @RigUnit.Out BoolRef valid,
             @RigUnit.State Item state,
@@ -758,7 +759,10 @@ public final class RigHierarchyUnits {
      */
     @RigUnit(id = "hierarchy.set_curve_value", name = "Set Curve Value", category = "Hierarchy|Curves")
     public static void setCurveValue(
-            String curve, float value, @RigUnit.State Item state, @RigUnit.Context RigContext context) {
+            @RigUnit.Pin(choices = RigNameSets.CURVE) String curve,
+            float value,
+            @RigUnit.State Item state,
+            @RigUnit.Context RigContext context) {
         RigCurveElement element = curve(state, context, curve, "Set Curve Value");
         if (element != null) {
             context.hierarchy().setCurveValue(element, value);
@@ -776,7 +780,10 @@ public final class RigHierarchyUnits {
             name = "Unset Curve Value",
             category = "Hierarchy|Curves",
             keywords = "clear,remove")
-    public static void unsetCurveValue(String curve, @RigUnit.State Item state, @RigUnit.Context RigContext context) {
+    public static void unsetCurveValue(
+            @RigUnit.Pin(choices = RigNameSets.CURVE) String curve,
+            @RigUnit.State Item state,
+            @RigUnit.Context RigContext context) {
         RigCurveElement element = curve(state, context, curve, "Unset Curve Value");
         if (element != null) {
             context.hierarchy().unsetCurveValue(element);
@@ -795,7 +802,9 @@ public final class RigHierarchyUnits {
             pure = true,
             result = "exists")
     public static boolean curveExists(
-            String curve, @RigUnit.State CachedRigElement state, @RigUnit.Context RigContext context) {
+            @RigUnit.Pin(choices = RigNameSets.CURVE) String curve,
+            @RigUnit.State CachedRigElement state,
+            @RigUnit.Context RigContext context) {
         if (state.key() == null || !state.key().name().equals(curve)) {
             state.setKey(RigElementKey.curve(curve));
         }

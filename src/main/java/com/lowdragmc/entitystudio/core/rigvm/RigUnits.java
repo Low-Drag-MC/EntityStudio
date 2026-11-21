@@ -210,6 +210,12 @@ public final class RigUnits {
         }
 
         @Override
+        public RigUnitTable.Unit choices(String set) {
+            builder.choices(set);
+            return this;
+        }
+
+        @Override
         public RigUnitTable.Unit out(String pin, Class<?> valueClass, Class<?> elementOf, String doc) {
             RigType<?> type = type(pin, valueClass, elementOf);
             if (type.lane() == RigType.Lane.OBJECT && type.isImmutable()) {

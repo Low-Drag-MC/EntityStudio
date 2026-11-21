@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.controlrig.units;
 
 import com.lowdragmc.entitystudio.core.controlrig.RigContext;
+import com.lowdragmc.entitystudio.core.controlrig.RigNameSets;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigBoneElement;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigBoneType;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlElement;
@@ -797,7 +798,7 @@ public final class RigDynamicHierarchyUnits {
     public static void setShapeSettings(
             RigElementKey item,
             @RigUnit.Pin(value = "true") boolean visible,
-            @RigUnit.Pin(value = RigControlSettings.DEFAULT_SHAPE) String name,
+            @RigUnit.Pin(value = RigControlSettings.DEFAULT_SHAPE, choices = RigNameSets.SHAPE) String name,
             @RigUnit.Pin(value = "1, 0, 0, 1") RigColor color,
             Trs transform,
             @RigUnit.Context RigContext context) {

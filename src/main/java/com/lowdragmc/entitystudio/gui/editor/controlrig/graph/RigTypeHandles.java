@@ -4,8 +4,10 @@ import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlSettings;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementKey;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigPose;
 import com.lowdragmc.entitystudio.core.rigvm.RigType;
+import com.lowdragmc.entitystudio.gui.editor.controlrig.RigValueRows;
 import com.lowdragmc.entitystudio.runtime.animation.EsTypeHandles;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.ITypeConfigurable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
@@ -196,6 +198,19 @@ public final class RigTypeHandles {
         }
         if (!type.hasText()) {
             return ITypeConfigurable.NOP;
+        }
+        if (type == RigType.TRANSFORM || type == RigType.COLOR) {
+            // the rows these have wherever else they are typed: where, turned how and how big; a colour to pick
+            return (value, handle) -> IConfigurable.create(group -> {
+                Configurator row = RigValueRows.row(
+                        type == RigType.TRANSFORM ? "es.rig.type.transform" : "",
+                        type,
+                        value::getValue,
+                        value::setValue);
+                if (row != null) {
+                    group.addConfigurator(row);
+                }
+            });
         }
         return (value, handle) -> IConfigurable.create(group -> group.addConfigurator(new StringConfigurator(
                 "",

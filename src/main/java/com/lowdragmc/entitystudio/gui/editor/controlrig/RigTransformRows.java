@@ -33,6 +33,22 @@ final class RigTransformRows {
     static ConfiguratorGroup group(String key, Supplier<Trs> get, Consumer<Trs> set, boolean scaled) {
         ConfiguratorGroup group = new ConfiguratorGroup(key, false);
         group.setTips(key + ".tips");
+        return fill(group, get, set, scaled);
+    }
+
+    /**
+     * The same three rows for a transform that is a value somewhere and not a thing of its own (typed on a pin, a
+     * variable's starting value): folded away under the name it is given until it is opened, since three rows of
+     * three numbers are a lot to have open on every node that takes a transform.
+     *
+     * @param name what the value is called where it is; shown as it is, not translated
+     */
+    static ConfiguratorGroup folded(String name, Supplier<Trs> get, Consumer<Trs> set) {
+        return fill(new ConfiguratorGroup(name, true), get, set, true);
+    }
+
+    private static ConfiguratorGroup fill(
+            ConfiguratorGroup group, Supplier<Trs> get, Consumer<Trs> set, boolean scaled) {
         @SuppressWarnings("unchecked")
         var vector = (IConfiguratorAccessor<Vector3f>) ConfiguratorAccessors.findByType(Vector3f.class);
         Vector3f draft = new Vector3f();

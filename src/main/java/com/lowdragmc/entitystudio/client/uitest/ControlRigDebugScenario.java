@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.rigvm.graph.RigNodeKinds;
 import com.lowdragmc.entitystudio.gui.editor.controlrig.ControlRigDocument;
 import com.lowdragmc.entitystudio.gui.editor.controlrig.ControlRigEditorView;
 import com.lowdragmc.entitystudio.gui.editor.controlrig.RigDebugSession;
+import com.lowdragmc.entitystudio.gui.editor.controlrig.RigPreviewPanel;
 import com.lowdragmc.entitystudio.gui.editor.controlrig.graph.RigGraphAuthoring;
 import com.lowdragmc.entitystudio.gui.editor.controlrig.graph.RigGraphNode;
 import com.lowdragmc.entitystudio.gui.editor.controlrig.graph.RigGraphView;
@@ -241,6 +242,27 @@ public class ControlRigDebugScenario implements UIScenario {
                     && graphView(ctx).getSelected().isEmpty();
         });
         shot(s, "06_watched");
+
+        // ---- the other ways the viewport runs the rig: which events run is seen on the nodes
+        s.step("run only the backwards solve", ctx -> view(ctx).preview().setMode(RigPreviewPanel.Mode.BACKWARDS));
+        s.timeoutMs(8_000)
+                .waitUntil(
+                        "this rig has no backwards solve: nothing of its solve runs, and the nodes say so",
+                        ctx -> debug(ctx).isShown()
+                                && !debug(ctx).ran(uid(ctx, REACH))
+                                && !debug(ctx).ran(uid(ctx, MARK)));
+        shot(s, "06b_backwards");
+        s.step(
+                "backwards, then forwards",
+                ctx -> view(ctx).preview().setMode(RigPreviewPanel.Mode.BACKWARDS_AND_FORWARDS));
+        s.timeoutMs(8_000)
+                .waitUntil(
+                        "the forwards solve runs again",
+                        ctx -> debug(ctx).isShown() && debug(ctx).ran(uid(ctx, REACH)));
+        s.step("run it as it was", ctx -> view(ctx).preview().setMode(RigPreviewPanel.Mode.RUN));
+        s.timeoutMs(8_000)
+                .waitUntil(
+                        "and it runs", ctx -> debug(ctx).isShown() && debug(ctx).ran(uid(ctx, MARK)));
 
         // ---- what the rig says as it runs
         UUID[] says = new UUID[1];

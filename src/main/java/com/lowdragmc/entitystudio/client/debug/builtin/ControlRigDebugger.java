@@ -342,6 +342,8 @@ public final class ControlRigDebugger implements ComponentDebugger<AnimationBlue
 
         @Override
         public void update() {
+            // a rig is told who watches it between its runs, and read after one: not while the workers are in it
+            ESAnimParallel.await();
             Map<ControlRig, String> rigs = rigsOf(context.local());
             // a rig that is gone (its blueprint rebuilt, another rig chosen) is let go of; one that is new is watched
             watching.entrySet().removeIf(entry -> {

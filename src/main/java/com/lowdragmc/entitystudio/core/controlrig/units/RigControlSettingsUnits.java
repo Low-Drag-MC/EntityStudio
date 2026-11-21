@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.controlrig.units;
 
+import com.lowdragmc.entitystudio.core.controlrig.RigNameSets;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlAnimationType;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlAxis;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlLimit;
@@ -93,7 +94,7 @@ public final class RigControlSettingsUnits {
     public static void shape(
             RigControlSettings settings,
             @RigUnit.Pin(value = "true") boolean visible,
-            @RigUnit.Pin(value = RigControlSettings.DEFAULT_SHAPE) String name,
+            @RigUnit.Pin(value = RigControlSettings.DEFAULT_SHAPE, choices = RigNameSets.SHAPE) String name,
             @RigUnit.Pin(value = "1, 0, 0, 1") RigColor color,
             @RigUnit.Out RigControlSettings result) {
         result.set(settings);

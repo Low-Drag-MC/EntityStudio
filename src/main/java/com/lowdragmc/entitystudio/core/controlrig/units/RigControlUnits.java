@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.controlrig.units;
 
 import com.lowdragmc.entitystudio.core.controlrig.RigContext;
+import com.lowdragmc.entitystudio.core.controlrig.RigNameSets;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.CachedRigElement;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlElement;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlSettings;
@@ -155,7 +156,10 @@ public final class RigControlUnits {
      * @param control the control's name
      */
     @RigUnit(id = "control.get_bool", name = "Get Control Bool", category = CATEGORY, pure = true, result = "value")
-    public static boolean getBool(String control, @RigUnit.State Control state, @RigUnit.Context RigContext context) {
+    public static boolean getBool(
+            @RigUnit.Pin(choices = RigNameSets.CONTROL) String control,
+            @RigUnit.State Control state,
+            @RigUnit.Context RigContext context) {
         RigControlElement element = state.find(context, control, "Get Control Bool");
         return element != null
                 && context.hierarchy()
@@ -170,7 +174,7 @@ public final class RigControlUnits {
      */
     @RigUnit(id = "control.get_float", name = "Get Control Float", category = CATEGORY, pure = true)
     public static void getFloat(
-            String control,
+            @RigUnit.Pin(choices = RigNameSets.CONTROL) String control,
             @RigUnit.Out FloatRef value,
             @RigUnit.Out FloatRef minimum,
             @RigUnit.Out FloatRef maximum,
@@ -195,7 +199,7 @@ public final class RigControlUnits {
      */
     @RigUnit(id = "control.get_integer", name = "Get Control Integer", category = CATEGORY, pure = true)
     public static void getInteger(
-            String control,
+            @RigUnit.Pin(choices = RigNameSets.CONTROL) String control,
             @RigUnit.Out IntRef value,
             @RigUnit.Out IntRef minimum,
             @RigUnit.Out IntRef maximum,
@@ -220,7 +224,7 @@ public final class RigControlUnits {
      */
     @RigUnit(id = "control.get_vector2d", name = "Get Control Vector2D", category = CATEGORY, pure = true)
     public static void getVector2D(
-            String control,
+            @RigUnit.Pin(choices = RigNameSets.CONTROL) String control,
             @RigUnit.Out Vector2f value,
             @RigUnit.Out Vector2f minimum,
             @RigUnit.Out Vector2f maximum,
@@ -249,7 +253,7 @@ public final class RigControlUnits {
      */
     @RigUnit(id = "control.get_vector", name = "Get Control Vector", category = CATEGORY, pure = true)
     public static void getVector(
-            String control,
+            @RigUnit.Pin(choices = RigNameSets.CONTROL) String control,
             RigSpace space,
             @RigUnit.Out Vector3f value,
             @RigUnit.Out Vector3f minimum,
@@ -296,7 +300,7 @@ public final class RigControlUnits {
             keywords = "euler,angles,rotation",
             pure = true)
     public static void getRotator(
-            String control,
+            @RigUnit.Pin(choices = RigNameSets.CONTROL) String control,
             RigSpace space,
             @RigUnit.Out Vector3f value,
             @RigUnit.Out Vector3f minimum,
@@ -350,7 +354,7 @@ public final class RigControlUnits {
             pure = true,
             result = "rotationOrder")
     public static EulerRotationOrder getEulerAngles(
-            String control,
+            @RigUnit.Pin(choices = RigNameSets.CONTROL) String control,
             @RigUnit.Out Vector3f angles,
             @RigUnit.State Control state,
             @RigUnit.Context RigContext context) {
@@ -375,7 +379,7 @@ public final class RigControlUnits {
      */
     @RigUnit(id = "control.get_transform", name = "Get Control Transform", category = CATEGORY, pure = true)
     public static void getTransform(
-            String control,
+            @RigUnit.Pin(choices = RigNameSets.CONTROL) String control,
             RigSpace space,
             @RigUnit.Out Trs transform,
             @RigUnit.Out Trs minimum,
@@ -410,7 +414,10 @@ public final class RigControlUnits {
      */
     @RigUnit(id = "control.set_bool", name = "Set Control Bool", category = CATEGORY)
     public static void setBool(
-            String control, boolean value, @RigUnit.State Control state, @RigUnit.Context RigContext context) {
+            @RigUnit.Pin(choices = RigNameSets.CONTROL) String control,
+            boolean value,
+            @RigUnit.State Control state,
+            @RigUnit.Context RigContext context) {
         RigControlElement element = state.find(context, control, "Set Control Bool");
         if (element != null) {
             state.value.setIdentity(element.settings().controlType).setBool(value);
@@ -426,7 +433,7 @@ public final class RigControlUnits {
      */
     @RigUnit(id = "control.set_float", name = "Set Control Float", category = CATEGORY)
     public static void setFloat(
-            String control,
+            @RigUnit.Pin(choices = RigNameSets.CONTROL) String control,
             @RigUnit.Pin(value = "1") float weight,
             float value,
             @RigUnit.State Control state,
@@ -454,7 +461,7 @@ public final class RigControlUnits {
      */
     @RigUnit(id = "control.set_integer", name = "Set Control Integer", category = CATEGORY)
     public static void setInteger(
-            String control,
+            @RigUnit.Pin(choices = RigNameSets.CONTROL) String control,
             @RigUnit.Pin(value = "1") float weight,
             int value,
             @RigUnit.State Control state,
@@ -482,7 +489,7 @@ public final class RigControlUnits {
      */
     @RigUnit(id = "control.set_vector2d", name = "Set Control Vector2D", category = CATEGORY)
     public static void setVector2D(
-            String control,
+            @RigUnit.Pin(choices = RigNameSets.CONTROL) String control,
             @RigUnit.Pin(value = "1") float weight,
             Vector2fc value,
             @RigUnit.State Control state,
@@ -513,7 +520,7 @@ public final class RigControlUnits {
      */
     @RigUnit(id = "control.set_vector", name = "Set Control Vector", category = CATEGORY, keywords = "position,scale")
     public static void setVector(
-            String control,
+            @RigUnit.Pin(choices = RigNameSets.CONTROL) String control,
             @RigUnit.Pin(value = "1") float weight,
             Vector3fc value,
             RigSpace space,
@@ -560,7 +567,7 @@ public final class RigControlUnits {
             category = CATEGORY,
             keywords = "euler,angles,rotation")
     public static void setRotator(
-            String control,
+            @RigUnit.Pin(choices = RigNameSets.CONTROL) String control,
             @RigUnit.Pin(value = "1") float weight,
             Vector3fc value,
             RigSpace space,
@@ -729,7 +736,7 @@ public final class RigControlUnits {
      */
     @RigUnit(id = "control.get_offset", name = "Get Control Offset", category = CATEGORY, pure = true)
     public static void getOffset(
-            String control,
+            @RigUnit.Pin(choices = RigNameSets.CONTROL) String control,
             RigSpace space,
             @RigUnit.Out Trs offsetTransform,
             @RigUnit.State Control state,
@@ -756,7 +763,7 @@ public final class RigControlUnits {
      */
     @RigUnit(id = "control.set_offset", name = "Set Control Offset", category = CATEGORY)
     public static void setOffset(
-            String control,
+            @RigUnit.Pin(choices = RigNameSets.CONTROL) String control,
             Trs offset,
             RigSpace space,
             @RigUnit.State Control state,
@@ -776,7 +783,7 @@ public final class RigControlUnits {
      */
     @RigUnit(id = "control.set_translation_offset", name = "Set Control Translation Offset", category = CATEGORY)
     public static void setTranslationOffset(
-            String control,
+            @RigUnit.Pin(choices = RigNameSets.CONTROL) String control,
             Vector3fc offset,
             RigSpace space,
             @RigUnit.State Control state,
@@ -799,7 +806,7 @@ public final class RigControlUnits {
      */
     @RigUnit(id = "control.set_rotation_offset", name = "Set Control Rotation Offset", category = CATEGORY)
     public static void setRotationOffset(
-            String control,
+            @RigUnit.Pin(choices = RigNameSets.CONTROL) String control,
             Quaternionfc offset,
             RigSpace space,
             @RigUnit.State Control state,
@@ -822,7 +829,7 @@ public final class RigControlUnits {
      */
     @RigUnit(id = "control.set_scale_offset", name = "Set Control Scale Offset", category = CATEGORY)
     public static void setScaleOffset(
-            String control,
+            @RigUnit.Pin(choices = RigNameSets.CONTROL) String control,
             @RigUnit.Pin(value = "1, 1, 1") Vector3fc scale,
             RigSpace space,
             @RigUnit.State Control state,
@@ -845,7 +852,7 @@ public final class RigControlUnits {
      */
     @RigUnit(id = "control.get_shape_transform", name = "Get Shape Transform", category = CATEGORY, pure = true)
     public static void getShapeTransform(
-            String control,
+            @RigUnit.Pin(choices = RigNameSets.CONTROL) String control,
             @RigUnit.Out Trs transform,
             @RigUnit.State Control state,
             @RigUnit.Context RigContext context) {
@@ -866,7 +873,10 @@ public final class RigControlUnits {
      */
     @RigUnit(id = "control.set_shape_transform", name = "Set Shape Transform", category = CATEGORY)
     public static void setShapeTransform(
-            String control, Trs transform, @RigUnit.State Control state, @RigUnit.Context RigContext context) {
+            @RigUnit.Pin(choices = RigNameSets.CONTROL) String control,
+            Trs transform,
+            @RigUnit.State Control state,
+            @RigUnit.Context RigContext context) {
         RigControlElement element = state.find(context, control, "Set Shape Transform");
         if (element != null) {
             context.hierarchy().setControlShapeTransform(element, RigTransformType.INITIAL_LOCAL, transform);
@@ -880,7 +890,7 @@ public final class RigControlUnits {
      */
     @RigUnit(id = "control.get_color", name = "Get Control Color", category = CATEGORY, pure = true)
     public static void getColor(
-            String control,
+            @RigUnit.Pin(choices = RigNameSets.CONTROL) String control,
             @RigUnit.Out RigColor color,
             @RigUnit.State Control state,
             @RigUnit.Context RigContext context) {
@@ -899,7 +909,10 @@ public final class RigControlUnits {
      */
     @RigUnit(id = "control.set_color", name = "Set Control Color", category = CATEGORY)
     public static void setColor(
-            String control, RigColor color, @RigUnit.State Control state, @RigUnit.Context RigContext context) {
+            @RigUnit.Pin(choices = RigNameSets.CONTROL) String control,
+            RigColor color,
+            @RigUnit.State Control state,
+            @RigUnit.Context RigContext context) {
         RigControlElement element = state.find(context, control, "Set Control Color");
         if (element != null) {
             context.hierarchy().setControlShapeColor(element, color.argb());
@@ -975,7 +988,7 @@ public final class RigControlUnits {
             keywords = "proxy",
             pure = true)
     public static void getDriven(
-            String control,
+            @RigUnit.Pin(choices = RigNameSets.CONTROL) String control,
             @RigUnit.Out @RigUnit.Pin(elements = RigElementKey.class) RigArray driven,
             @RigUnit.State Control state,
             @RigUnit.Context RigContext context) {
@@ -997,7 +1010,7 @@ public final class RigControlUnits {
      */
     @RigUnit(id = "control.set_driven", name = "Set Driven Controls", category = CATEGORY, keywords = "proxy")
     public static void setDriven(
-            String control,
+            @RigUnit.Pin(choices = RigNameSets.CONTROL) String control,
             @RigUnit.Pin(elements = RigElementKey.class) RigArray driven,
             @RigUnit.State Control state,
             @RigUnit.Context RigContext context) {

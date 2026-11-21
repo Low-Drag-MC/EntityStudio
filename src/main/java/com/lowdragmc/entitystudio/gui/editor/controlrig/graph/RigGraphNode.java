@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.core.rigvm.graph.RigNodeShape;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.ChoiceOptions;
 import com.lowdragmc.entitystudio.gui.editor.controlrig.RigElementRefConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Tooltips;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.IFieldValueConfigurable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
@@ -29,6 +30,7 @@ import com.mojang.serialization.Codec;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Supplier;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
@@ -151,14 +153,12 @@ public class RigGraphNode extends Node {
         }
         switch (kind) {
             case RigNodeKinds.GET_VARIABLE, RigNodeKinds.SET_VARIABLE ->
-                ref.withConfigurable((value, type) -> ChoiceOptions.build(value, this::variableNames));
-            case RigNodeKinds.CALL ->
-                ref.withConfigurable((value, type) -> ChoiceOptions.build(value, this::functionNames));
+                ref.withConfigurable((value, type) -> nameList(value, this::variableNames));
+            case RigNodeKinds.CALL -> ref.withConfigurable((value, type) -> nameList(value, this::functionNames));
             case RigNodeKinds.EVENT -> {
                 // a name: an event of the author's own is named here (see below for the rig's own)
             }
-            case RigNodeKinds.INVOKE ->
-                ref.withConfigurable((value, type) -> ChoiceOptions.build(value, this::eventNames));
+            case RigNodeKinds.INVOKE -> ref.withConfigurable((value, type) -> nameList(value, this::eventNames));
             default -> ref.withoutConfigurator();
         }
         var refOption = ref.build();
@@ -207,6 +207,8 @@ public class RigGraphNode extends Node {
                 }
                 if (pin.type() == RigElementKey.TYPE) {
                     option.withConfigurable((value, type) -> elementRow(value));
+                } else if (isPicked(pin)) {
+                    option.withConfigurable((value, type) -> nameRow(value, pin.choices()));
                 }
                 option.build();
             }
@@ -257,6 +259,81 @@ public class RigGraphNode extends Node {
                     RigEditorGraph graph = graph();
                     return graph == null ? null : graph.host().hierarchy();
                 })));
+    }
+
+    /**
+     * Whether a pin's text is picked from a list here rather than typed: the pin says which set of names it is one
+     * of ({@code RigUnit.Pin#choices}), and the rig this graph belongs to has that set.
+     */
+    private boolean isPicked(RigNodeShape.Pin pin) {
+        RigEditorGraph graph = graph();
+        return pin.type() == RigType.STRING
+                && !pin.choices().isEmpty()
+                && graph != null
+                && graph.host().names(pin.choices()) != null;
+    }
+
+    /**
+     * The row such a pin is set by: the names of its set, as a list. What the pin names now is in the list whether
+     * or not anything is called that: a name that is gone, or not there yet, is still what the node asks for.
+     */
+    private IConfigurable nameRow(IFieldValueConfigurable value, String set) {
+        return nameList(value, () -> {
+            List<String> names = new ArrayList<>();
+            RigEditorGraph graph = graph();
+            List<String> known = graph == null ? null : graph.host().names(set);
+            if (known != null) {
+                names.addAll(known);
+            }
+            String current = value.getValue() instanceof String text ? text : "";
+            if (!names.contains(current)) {
+                names.add(0, current);
+            }
+            return names;
+        });
+    }
+
+    /**
+     * A list to pick one of some names from, on a node: as wide as the longest of the names, up to a point. The
+     * stock list is as narrow as its row leaves it, which on a node is a few letters, and a name cut to
+     * {@code Con} is not one that can be read.
+     */
+    private static IConfigurable nameList(IFieldValueConfigurable value, Supplier<List<String>> names) {
+        List<String> resolved = names.get();
+        String fallback = resolved.isEmpty() ? "" : resolved.getFirst();
+        return IConfigurable.create(group -> {
+            SelectorConfigurator<String> row = new SelectorConfigurator<>(
+                    "",
+                    () -> value.getValue() instanceof String text ? text : fallback,
+                    value::setValue,
+                    fallback,
+                    value.forceUpdate(),
+                    resolved,
+                    name -> name);
+            // the words, and the arrow beside them
+            int width = Math.max(MIN_LIST_WIDTH, Math.min(MAX_LIST_WIDTH, Words.widest(resolved) + 26));
+            row.selector.layout(l -> l.minWidth(width));
+            group.addConfigurator(row);
+        });
+    }
+
+    private static final int MIN_LIST_WIDTH = 44;
+    private static final int MAX_LIST_WIDTH = 150;
+
+    /**
+     * How wide words are drawn. A class of its own, loaded only when a row is built: this node's class is loaded
+     * where there is no client (a server compiles rig graphs too), and must not name the client's classes itself.
+     */
+    private static final class Words {
+
+        static int widest(List<String> words) {
+            var font = net.minecraft.client.Minecraft.getInstance().font;
+            int widest = 0;
+            for (String word : words) {
+                widest = Math.max(widest, font.width(word));
+            }
+            return widest;
+        }
     }
 
     private List<String> functionNames() {
@@ -374,6 +451,8 @@ public class RigGraphNode extends Node {
                 }
                 if (pin.type() == RigElementKey.TYPE) {
                     port.withConfigurable((value, type) -> elementRow(value));
+                } else if (isPicked(pin)) {
+                    port.withConfigurable((value, type) -> nameRow(value, pin.choices()));
                 }
             }
             port.build();

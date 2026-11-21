@@ -50,6 +50,9 @@ public interface RigUnitTable {
          */
         Unit in(String pin, Class<?> valueClass, Class<?> elementOf, String defaultText, boolean constant, String doc);
 
+        /** Of the input just declared: the set its text names one of ({@link RigUnit.Pin#choices}). */
+        Unit choices(String set);
+
         Unit out(String pin, Class<?> valueClass, Class<?> elementOf, String doc);
 
         /**

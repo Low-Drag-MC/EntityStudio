@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.controlrig.units;
 
 import com.lowdragmc.entitystudio.core.controlrig.RigContext;
+import com.lowdragmc.entitystudio.core.controlrig.RigNameSets;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementFilter;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementKey;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementType;
@@ -186,7 +187,7 @@ public final class RigPoseUnits {
     @RigUnit(id = "pose.get_curve", name = "Get Pose Cache Curve", category = CATEGORY, pure = true)
     public static void getCurve(
             RigPose pose,
-            String curve,
+            @RigUnit.Pin(choices = RigNameSets.CURVE) String curve,
             @RigUnit.Out BoolRef valid,
             @RigUnit.Out FloatRef curveValue,
             @RigUnit.State Named state) {
