@@ -605,6 +605,15 @@ public final class RigHierarchy {
         notify(RigHierarchyListener.Change.CONTROL_SETTINGS_CHANGED, control);
     }
 
+    /** Changes which shape of the rig's shape library is drawn for a control. */
+    public void setControlShapeName(RigControlElement control, String name) {
+        if (control.settings.shapeName.equals(name)) {
+            return;
+        }
+        control.settings.shapeName = name;
+        notify(RigHierarchyListener.Change.CONTROL_SETTINGS_CHANGED, control);
+    }
+
     /** Replaces the list of controls a proxy control drives. */
     public void setControlDrivenControls(RigControlElement control, List<RigElementKey> driven) {
         if (control.settings.drivenControls.equals(driven)) {

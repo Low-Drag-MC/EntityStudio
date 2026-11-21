@@ -8,7 +8,6 @@ import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigCurveElement;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElement;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementKey;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigHierarchy;
-import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigNullElement;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigTransformElement;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigTransformType;
 import com.lowdragmc.entitystudio.core.ik.Trs;
@@ -725,41 +724,6 @@ public final class RigHierarchyUnits {
     }
 
     private static final RigElementKey NONE = RigElementKey.NONE;
-
-    // ------------------------------------------------------------------------------------------------ making
-
-    /**
-     * Makes a null: an element with a transform and nothing else, to aim at or to hang things under. Only while the
-     * rig is being constructed; anywhere else it makes nothing and says so.
-     *
-     * @param name      what to call it; an element of that name already there is given back instead
-     * @param parent    what it hangs under, or nothing for the top
-     * @param transform where it starts out
-     * @param space     whether {@code transform} is in the rig's own space or from {@code parent}
-     * @return the null's key
-     */
-    @RigUnit(id = "hierarchy.spawn_null", name = "Spawn Null", category = "Hierarchy|Construction", result = "item")
-    public static RigElementKey spawnNull(
-            String name, RigElementKey parent, Trs transform, RigSpace space, @RigUnit.Context RigContext context) {
-        if (!context.isConstruction()) {
-            context.report(
-                    RigContext.Severity.WARNING, "Spawn Null: elements are only made while the rig is constructed");
-            return NONE;
-        }
-        RigHierarchy h = context.hierarchy();
-        RigNullElement existing = h.findNull(name);
-        if (existing != null) {
-            return existing.key();
-        }
-        RigElement under = parent.isValid() ? h.find(parent) : null;
-        if (parent.isValid() && !(under instanceof RigTransformElement)) {
-            context.report(RigContext.Severity.WARNING, "Spawn Null: the rig has no " + parent + " to hang it under");
-            return NONE;
-        }
-        return context.controller()
-                .addNull(name, (RigTransformElement) under, transform, space == RigSpace.GLOBAL)
-                .key();
-    }
 
     // ------------------------------------------------------------------------------------------------ curves
 

@@ -148,6 +148,24 @@ public final class RigHierarchyController {
         return addControl(name, host, channel, null, null, null);
     }
 
+    /**
+     * Lists an animation channel under one more control besides the one it hangs under, so that it is shown and
+     * found with either. Its value stays the one value.
+     *
+     * @return false when {@code channel} is no animation channel, when {@code host} is one, and when the channel is
+     *     under that control already
+     */
+    public boolean addChannelHost(RigControlElement channel, RigControlElement host) {
+        checkEnabled();
+        if (!channel.isAnimationChannel() || host.isAnimationChannel() || channel.indexOfParent(host) >= 0) {
+            return false;
+        }
+        // counted for nothing: a channel is a number and has no place for a second parent to move
+        link(channel, host, 0f);
+        changedParents(channel);
+        return true;
+    }
+
     public RigCurveElement addCurve(String name, float value) {
         checkEnabled();
         RigCurveElement curve = (RigCurveElement) hierarchy.newElement(key(RigElementType.CURVE, name), null);

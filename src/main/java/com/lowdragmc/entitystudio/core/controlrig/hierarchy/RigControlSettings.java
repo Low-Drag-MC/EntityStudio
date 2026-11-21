@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.controlrig.hierarchy;
 
 import com.lowdragmc.entitystudio.core.rigvm.EulerRotationOrder;
+import com.lowdragmc.entitystudio.core.rigvm.RigType;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -15,6 +16,14 @@ import java.util.List;
  *     shape-transform override its editor keeps there.
  */
 public final class RigControlSettings {
+
+    /**
+     * Settings as a value of rig graphs, for the nodes that make a control: wired from the nodes that fill them in
+     * and never typed. Declared here, by the class itself, so that it is registered by the time anything has
+     * settings in its hands.
+     */
+    public static final RigType<RigControlSettings> TYPE = RigType.object(
+            "rig_control_settings", RigControlSettings.class, RigControlSettings::new, RigControlSettings::set);
 
     /** A space a control may switch to, and what it is called in the list. */
     public record Space(RigElementKey key, String label) {}
@@ -124,9 +133,18 @@ public final class RigControlSettings {
         controlType = other.controlType;
         displayName = other.displayName;
         primaryAxis = other.primaryAxis;
-        limitEnabled = new RigControlLimit[other.limitEnabled.length];
+        if (other == this) {
+            return this;
+        }
+        // its own limits, kept when there are as many: settings handed from node to node are copied often
+        if (limitEnabled.length != other.limitEnabled.length) {
+            limitEnabled = new RigControlLimit[other.limitEnabled.length];
+            for (int i = 0; i < limitEnabled.length; i++) {
+                limitEnabled[i] = new RigControlLimit();
+            }
+        }
         for (int i = 0; i < limitEnabled.length; i++) {
-            limitEnabled[i] = new RigControlLimit(other.limitEnabled[i].minimum, other.limitEnabled[i].maximum);
+            limitEnabled[i].set(other.limitEnabled[i].minimum, other.limitEnabled[i].maximum);
         }
         drawLimits = other.drawLimits;
         minimumValue.set(other.minimumValue);

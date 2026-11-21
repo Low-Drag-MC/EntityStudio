@@ -54,6 +54,9 @@ public final class ControlRig {
     @Nullable
     private RigHierarchy baseHierarchy;
 
+    @Nullable
+    private Skeleton skeleton;
+
     private RigLogic logic;
     private final RigVariables variables;
     private final RigContext context;
@@ -118,6 +121,7 @@ public final class ControlRig {
      * next evaluation constructs again.
      */
     public void bind(Skeleton skeleton) {
+        this.skeleton = skeleton;
         if (definition.importBonesOnBind()) {
             RigHierarchy base = privateBase();
             base.controller().importBones(skeleton, true);
@@ -150,6 +154,35 @@ public final class ControlRig {
             base.setLocalTransform(bone, local, true);
         }
         requestConstruction();
+    }
+
+    /** The skeleton the rig was last told it is working on ({@link #bind}), or null. */
+    @Nullable
+    public Skeleton skeleton() {
+        return skeleton;
+    }
+
+    /**
+     * Puts the rig's elements back as its construction found them: whatever the construction has made or changed
+     * since is gone, and every element held from before is no longer the rig's. For a construction to call.
+     *
+     * @implNote Unreal's {@code URigHierarchy::ResetToDefault}, the Reset Hierarchy node.
+     */
+    public void resetHierarchy() {
+        boolean enabled = hierarchy.isControllerEnabled();
+        hierarchy.copyFrom(constructionBase());
+        hierarchy.resetPoseToInitial(RigElementType.ALL);
+        hierarchy.updateReferences();
+        hierarchy.setControllerEnabled(enabled);
+    }
+
+    /** How many more elements the construction may make ({@link ControlRigDefinition#proceduralElementLimit}). */
+    public int proceduralElementsLeft() {
+        return constructionBase().size() + definition.proceduralElementLimit() - hierarchy.size();
+    }
+
+    private RigHierarchy constructionBase() {
+        return baseHierarchy != null ? baseHierarchy : definition.hierarchy();
     }
 
     private RigHierarchy privateBase() {
@@ -330,7 +363,7 @@ public final class ControlRig {
             }
             keptPose.copyFrom(hierarchy);
         }
-        RigHierarchy base = baseHierarchy != null ? baseHierarchy : definition.hierarchy();
+        RigHierarchy base = constructionBase();
         hierarchy.copyFrom(base);
         hierarchy.resetPoseToInitial(RigElementType.ALL);
         hierarchy.updateReferences();

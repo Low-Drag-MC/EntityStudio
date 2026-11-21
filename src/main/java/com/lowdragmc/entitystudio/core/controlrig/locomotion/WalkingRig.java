@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementKey;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementType;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigHierarchy;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigTransformElement;
+import com.lowdragmc.entitystudio.core.controlrig.units.RigDynamicHierarchyUnits;
 import com.lowdragmc.entitystudio.core.controlrig.units.RigHierarchyUnits;
 import com.lowdragmc.entitystudio.core.controlrig.units.RigItemUnits;
 import com.lowdragmc.entitystudio.core.controlrig.units.RigSolveUnits;
@@ -252,7 +253,8 @@ public final class WalkingRig implements RigLogic {
                         g.unit("hierarchy.spawn_null")
                                 .in("name", at(g, RigType.STRING, names, build))
                                 .in("parent", lastAt)
-                                .in("transform", rest.out("transform")))
+                                .in("transform", rest.out("transform"))
+                                .set("space", RigSpace.GLOBAL))
                 .then(keep)
                 .then(g.setVariable(MARKERS).in("value", keep.out("array")))
                 .then(g.setVariable(LEGS)
@@ -527,7 +529,8 @@ public final class WalkingRig implements RigLogic {
                 continue;
             }
             RigHierarchyUnits.getTransform(marker, RigSpace.GLOBAL, true, scratch, readMarker, context);
-            RigElementKey foot = RigHierarchyUnits.spawnNull(footName(leg), last, scratch, RigSpace.GLOBAL, context);
+            RigElementKey foot =
+                    RigDynamicHierarchyUnits.spawnNull(last, footName(leg), scratch, RigSpace.GLOBAL, context);
             state.items.add(foot);
             state.end = (RigTransformElement) h.find(foot);
             markers.add(marker);

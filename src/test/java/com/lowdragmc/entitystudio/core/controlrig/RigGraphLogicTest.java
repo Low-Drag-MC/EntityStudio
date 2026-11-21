@@ -92,6 +92,7 @@ class RigGraphLogicTest {
         var spawn = g.unit("hierarchy.spawn_null")
                 .set("name", "goal")
                 .set("parent", RigElementKey.bone("root"))
+                .set("space", RigSpace.GLOBAL)
                 .in("transform", hand.out("transform"));
         g.event(RigEvents.CONSTRUCTION).then(spawn);
         // and every frame the arm's chain reaches for that null, wherever the root has carried it

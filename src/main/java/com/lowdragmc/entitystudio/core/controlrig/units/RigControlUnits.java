@@ -1109,15 +1109,7 @@ public final class RigControlUnits {
     }
 
     private static RigUnitInfo.Builder channel(String id, RigType<?> type, boolean byName, boolean set) {
-        if (type != RigType.BOOL
-                && type != RigType.FLOAT
-                && type != RigType.INT
-                && type != RigType.VECTOR2
-                && type != RigType.VECTOR3
-                && type != RigType.TRANSFORM) {
-            throw new IllegalArgumentException("a channel is a yes or no, a number, a whole number, two numbers, a"
-                    + " vector or a transform, and not a " + type);
-        }
+        requireValueType(type, "a channel");
         RigUnitInfo.Builder builder =
                 RigUnitInfo.builder(id).keywords("control,attribute").context(RigContext.class);
         if (byName) {
@@ -1169,7 +1161,7 @@ public final class RigControlUnits {
             int value = a[first + 1];
             if (set) {
                 if (control != null) {
-                    write(type, control, state.value, m, value);
+                    write(type, control.settings(), state.value, m, value);
                     h.setControlValue(control, state.value, which);
                 }
             } else if (control != null) {
@@ -1180,7 +1172,25 @@ public final class RigControlUnits {
         });
     }
 
-    private static boolean fits(RigType<?> type, RigControlType kind) {
+    /**
+     * Refuses a type that no control's value is of.
+     *
+     * @param what what the value is of, for the refusal to say
+     */
+    static void requireValueType(RigType<?> type, String what) {
+        if (type != RigType.BOOL
+                && type != RigType.FLOAT
+                && type != RigType.INT
+                && type != RigType.VECTOR2
+                && type != RigType.VECTOR3
+                && type != RigType.TRANSFORM) {
+            throw new IllegalArgumentException(what + " is a yes or no, a number, a whole number, two numbers, a"
+                    + " vector or a transform, and not a " + type);
+        }
+    }
+
+    /** Whether a control of a kind has a value of a type. */
+    static boolean fits(RigType<?> type, RigControlType kind) {
         return switch (kind) {
             case BOOL -> type == RigType.BOOL;
             case FLOAT, SCALE_FLOAT -> type == RigType.FLOAT;
@@ -1209,8 +1219,8 @@ public final class RigControlUnits {
         }
     }
 
-    private static void write(RigType<?> type, RigControlElement control, RigControlValue value, RigMemory m, int at) {
-        RigControlSettings settings = control.settings();
+    /** Makes a value of a control of those settings what a register of the type has. */
+    static void write(RigType<?> type, RigControlSettings settings, RigControlValue value, RigMemory m, int at) {
         value.setIdentity(settings.controlType);
         if (type == RigType.FLOAT) {
             value.setFloat(m.f[at]);
