@@ -76,7 +76,9 @@ public class ControlRigDocumentGameTest {
                 asset.define().graphMessages());
 
         ControlRigDocument made = ControlRigDocument.fromPayload(ControlRigCodec.write(asset), true);
+        assertEq(helper, "no animation under it to begin with", "", made.previewAnimation());
         made.setPreviewSubject(PreviewSubject.source("models/spider.es_source"));
+        made.setPreviewAnimation("cache(spider/animation/idle.es_animation.nbt)");
         CompoundTag file = made.toPayload();
         RigGraph saved = ControlRigCodec.readAsset(file).graph();
         assertEq(
@@ -102,6 +104,18 @@ public class ControlRigDocumentGameTest {
                 "and names the model it is tried on",
                 "models/spider.es_source",
                 opened.previewSubject().sourceRef());
+        assertEq(
+                helper,
+                "and the animation it plays under the rig there",
+                "cache(spider/animation/idle.es_animation.nbt)",
+                opened.previewAnimation());
+        assertTrue(
+                helper,
+                "which is the editor's alone: the rig the game reads has nothing of it",
+                ControlRigCodec.readAsset(file).define().graph() != null
+                        && !ControlRigCodec.write(ControlRigCodec.readAsset(file))
+                                .toString()
+                                .contains("idle.es_animation"));
         assertTrue(helper, "and is the file it was opened from", file.equals(opened.toPayload()));
         // twice: a file that differs from itself on the second asking is unsaved for ever
         assertTrue(helper, "however often it is asked", file.equals(opened.toPayload()));

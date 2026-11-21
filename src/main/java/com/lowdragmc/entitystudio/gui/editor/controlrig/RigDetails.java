@@ -8,6 +8,8 @@ import com.lowdragmc.entitystudio.core.rigvm.graph.RigGraph;
 import com.lowdragmc.entitystudio.gui.editor.configurator.CommitTextRow;
 import com.lowdragmc.entitystudio.gui.editor.controlrig.graph.RigTypeRow;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRows;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
@@ -68,6 +70,15 @@ final class RigDetails {
                             .setPreviewSubject(subject)));
             preview.setTips("es.preview.subject.tips");
             rows.addConfigurator(preview);
+            // and what it plays under the rig there: picked from the library, or none for the reference pose
+            rows.addConfigurator(tipped(
+                    InspectorFields.assetRef(
+                            KEY + "settings.preview_animation",
+                            ESAssetKinds.CLIP,
+                            host.document()::previewAnimation,
+                            ref -> host.edit(EDIT + "settings", "settings.preview_animation", () -> host.document()
+                                    .setPreviewAnimation(ref))),
+                    "settings.preview_animation"));
             rows.addConfigurator(tipped(
                     new BooleanConfigurator(
                             KEY + "settings.import_bones",

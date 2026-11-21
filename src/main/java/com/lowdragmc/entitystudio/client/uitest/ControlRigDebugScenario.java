@@ -3,6 +3,11 @@ package com.lowdragmc.entitystudio.client.uitest;
 import com.lowdragmc.entitystudio.core.controlrig.ControlRig;
 import com.lowdragmc.entitystudio.core.controlrig.RigDebugger;
 import com.lowdragmc.entitystudio.core.controlrig.RigEvents;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElement;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementType;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigHierarchy;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigTransformElement;
+import com.lowdragmc.entitystudio.core.ik.Trs;
 import com.lowdragmc.entitystudio.core.rigvm.graph.RigNodeKinds;
 import com.lowdragmc.entitystudio.gui.editor.controlrig.ControlRigDocument;
 import com.lowdragmc.entitystudio.gui.editor.controlrig.ControlRigEditorView;
@@ -30,6 +35,7 @@ import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import java.util.List;
 import java.util.UUID;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
 import org.joml.Vector2f;
 import org.joml.Vector3f;
 
@@ -319,6 +325,23 @@ public class ControlRigDebugScenario implements UIScenario {
         });
         shot(s, "08_node_described");
 
+        // ---- the animation under the rig: the example's rig is tried on its idle, as its blueprint plays it
+        s.check(
+                "the example's rig names its idle as the viewport's animation",
+                ctx -> view(ctx).document().previewAnimation().contains("idle"));
+        s.timeoutMs(8_000).waitUntil("an arm the rig leaves alone is posed by the idle, not left at rest", ctx -> {
+            float off = armOffRest(ctx);
+            ctx.log("arm off its rest pose by " + off);
+            return off > 1e-3f;
+        });
+        s.step("play nothing under it", ctx -> {
+            ctx.put(IDLE, view(ctx).document().previewAnimation());
+            view(ctx).document().setPreviewAnimation("");
+        });
+        s.timeoutMs(8_000).waitUntil("the arm is at its rest pose", ctx -> armOffRest(ctx) < 1e-4f);
+        s.step("and the idle again", ctx -> view(ctx).document().setPreviewAnimation(ctx.get(IDLE)));
+        s.timeoutMs(8_000).waitUntil("posed by it again", ctx -> armOffRest(ctx) > 1e-3f);
+
         // ---- the body walked about in the viewport, for a rig that steps after it
         s.step("walk the body forwards", ctx -> {
             RigPreviewPanel preview = view(ctx).preview();
@@ -344,6 +367,38 @@ public class ControlRigDebugScenario implements UIScenario {
     }
 
     private static final String START = "start";
+    private static final String IDLE = "idle";
+
+    /**
+     * How far the spider's arms (its first pair of legs, which the walk leaves to the animation) are from their rest
+     * pose in the viewport's rig, as the largest angle any of their bones is turned off it, in radians: nothing on
+     * the reference pose, something while an animation moves them.
+     */
+    private static float armOffRest(TestContext ctx) {
+        ControlRig rig = view(ctx).preview().liveRig();
+        if (rig == null) {
+            return -1f;
+        }
+        RigHierarchy h = rig.hierarchy();
+        Trs now = new Trs();
+        Trs rest = new Trs();
+        float most = 0f;
+        for (RigElement element : h.elementsOfType(RigElementType.BONE)) {
+            if (element instanceof RigTransformElement bone
+                    && bone.key().name().startsWith("leg_1_")
+                    && !bone.key().name().contains("ik")) {
+                h.getLocalTransform(bone, now);
+                h.getInitialLocalTransform(bone, rest);
+                // the turn from one to the other: rest's inverse, then now
+                float turned = new Quaternionf(rest.rotation)
+                        .conjugate()
+                        .mul(now.rotation)
+                        .angle();
+                most = Math.max(most, Math.min(turned, (float) (2 * Math.PI) - turned));
+            }
+        }
+        return most;
+    }
 
     /** A picture of how things stand once they have had time to: what is written on the canvas is made anew a few
      * times a second, and a wait asked for with a picture is a wait after it. */

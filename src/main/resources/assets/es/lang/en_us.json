@@ -1302,6 +1302,8 @@
   "es.control_rig.debug.run_to_here": "Stop After This Node",
   "es.control_rig.debug.watch": "Watch Value",
   "es.control_rig.settings": "Rig Settings",
+  "es.control_rig.settings.preview_animation": "Preview Animation",
+  "es.control_rig.settings.preview_animation.tips": "The animation the viewport plays under the rig, so that the rig is seen working on a pose as it would in a character: a walking rig on the idle its blueprint plays, say. None for the model's reference pose. The editor's alone: in the game the rig is given the pose its blueprint gives it.",
   "es.control_rig.settings.import_bones": "Take Bones from the Character",
   "es.control_rig.settings.import_bones.tips": "The rig takes its bones from whatever character it is put on, by name, each time it is set up. Off, it works only on the bones listed in its own hierarchy.",
   "es.control_rig.settings.element_limit": "Spawned Element Limit",

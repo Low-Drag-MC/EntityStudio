@@ -113,6 +113,11 @@ public final class ControlRigDocument implements RigGraphHost {
     private final boolean writable;
     private PreviewSubject previewSubject = PreviewSubject.NONE;
 
+    /** The animation the viewport plays under the rig, by reference; empty for the model's reference pose. */
+    private String previewAnimation = "";
+
+    private static final String PREVIEW_ANIMATION = "preview_animation";
+
     private List<Message> messages = List.of();
     private Map<UUID, NodeMessage> byNode = Map.of();
     private Map<UUID, RigDebugger.Node> runNames = Map.of();
@@ -181,6 +186,7 @@ public final class ControlRigDocument implements RigGraphHost {
     private void readGraphs(CompoundTag tag, RigGraph saved, @Nullable CompoundTag otherEnd) {
         CompoundTag editor = tag.getCompound(EDITOR);
         previewSubject = PreviewSubject.read(editor);
+        previewAnimation = editor.getString(PREVIEW_ANIMATION);
         // what each function takes and gives first: a call anywhere draws its pins from them
         List<FunctionDocument> kept = new ArrayList<>();
         Set<FunctionDocument> made = new HashSet<>();
@@ -254,6 +260,9 @@ public final class ControlRigDocument implements RigGraphHost {
         }
         editor.put("functions", functionTags);
         previewSubject.write(editor);
+        if (!previewAnimation.isEmpty()) {
+            editor.putString(PREVIEW_ANIMATION, previewAnimation);
+        }
         tag.put(EDITOR, editor);
         return tag;
     }
@@ -455,6 +464,19 @@ public final class ControlRigDocument implements RigGraphHost {
 
     public void setPreviewSubject(@Nullable PreviewSubject subject) {
         previewSubject = subject == null ? PreviewSubject.NONE : subject;
+    }
+
+    /**
+     * The animation the editor's viewport plays under the rig, so that the rig is seen working on a pose as it would
+     * in a character rather than on the model's reference pose; by reference, empty for none. The editor's alone: the
+     * rig that runs in the game is given the pose its blueprint gives it, and nothing of this.
+     */
+    public String previewAnimation() {
+        return previewAnimation;
+    }
+
+    public void setPreviewAnimation(@Nullable String ref) {
+        previewAnimation = ref == null ? "" : ref;
     }
 
     /**

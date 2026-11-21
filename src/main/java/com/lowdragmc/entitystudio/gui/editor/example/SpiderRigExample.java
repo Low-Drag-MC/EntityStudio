@@ -159,6 +159,9 @@ public final class SpiderRigExample {
         ControlRigDocument document =
                 ControlRigDocument.fromPayload(ControlRigCodec.write(WalkingRig.graphAsset(config())), true);
         document.setPreviewSubject(PreviewSubject.source(sourceRef));
+        // and its idle clip under the rig there, as the blueprint has it: the legs bent as they stand, not the
+        // model's reference pose, and with the viewport walking the body, the same walk the game shows
+        document.setPreviewAnimation(CharacterExample.clipIn(source.uuid(), IDLE));
         String rigRef =
                 CharacterExample.writeAsset(ControlRigResource.INSTANCE, name + RIG_ASSET_SUFFIX, document.toPayload());
         return install(name, source, sourceRef, rigRef);

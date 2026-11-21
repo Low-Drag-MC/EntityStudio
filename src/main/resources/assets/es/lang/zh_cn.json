@@ -1290,6 +1290,8 @@
   "es.control_rig.debug.run_to_here": "运行完这个节点后停下",
   "es.control_rig.debug.watch": "监视数值",
   "es.control_rig.settings": "绑定设置",
+  "es.control_rig.settings.preview_animation": "预览动画",
+  "es.control_rig.settings.preview_animation.tips": "预览里在绑定下面播放的动画，让你看到绑定作用在一个姿势上的样子，和放进角色里一样：比如行走绑定配上它的蓝图播的待机动画。不选就用模型的参考姿势。只在编辑器里有效：游戏里绑定拿到的是它所在蓝图给的姿势。",
   "es.control_rig.settings.import_bones": "骨骼取自角色",
   "es.control_rig.settings.import_bones.tips": "绑定每次初始化时，按名字从它所在的角色身上取骨骼。关闭后只对自己层级里列出的骨骼起作用。",
   "es.control_rig.settings.element_limit": "生成元素上限",

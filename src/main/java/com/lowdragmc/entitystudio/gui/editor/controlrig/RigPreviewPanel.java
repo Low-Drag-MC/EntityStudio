@@ -27,6 +27,7 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimPreviewPanel;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ControlRigEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineHost;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.gui.editor.view.GizmoDragBracket;
@@ -326,9 +327,53 @@ public class RigPreviewPanel extends UIElement {
             GraphAuthoring.wire(model, node, "pose", output, "result");
         }
         rigNode = node;
+        previewGraph = model;
         AnimationBlueprint blueprint = new AnimationBlueprint(graph);
         blueprint.setPreviewSubject(document.previewSubject());
         return blueprint;
+    }
+
+    // ------------------------------------------------------------------------------- the animation under the rig
+
+    @Nullable
+    private CustomGraphModelImpl previewGraph;
+
+    /** The node that plays the preview animation into the rig node, or null while there is none. */
+    @Nullable
+    private NodeModel animationNode;
+
+    /** The animation the viewport last put under the rig, by reference; empty for none. */
+    private String appliedAnimation = "";
+
+    /**
+     * Plays the document's preview animation under the rig: a clip player into the rig node's pose, as a blueprint
+     * would have one, put in, changed or taken out as the setting changes. With none the rig works on the model's
+     * reference pose.
+     *
+     * @implNote Unreal's rig editor plays its preview scene's animation into the rig the same way: the preview mesh's
+     *     anim instance is a layer whose source is the Persona preview instance ({@code ControlRigEditor.cpp:3363}),
+     *     set to Reference Pose or a specific animation ({@code PersonaPreviewSceneAnimationController.h:12}).
+     */
+    private void followPreviewAnimation() {
+        String wanted = document.previewAnimation();
+        CustomGraphModelImpl model = previewGraph;
+        if (wanted.equals(appliedAnimation) || model == null || rigNode == null) {
+            return;
+        }
+        appliedAnimation = wanted;
+        if (wanted.isEmpty()) {
+            if (animationNode != null) {
+                model.deleteElements(List.of(animationNode));
+                animationNode = null;
+            }
+            return;
+        }
+        if (animationNode == null) {
+            animationNode = GraphAuthoring.addNode(model, SequencePlayerEditorNode.class, new Vector2f(-520f, 0f));
+            GraphAuthoring.setOption(animationNode, "loop", SequencePlayerEditorNode.LOOP_FORCED);
+            GraphAuthoring.wire(model, animationNode, "pose", rigNode, "source");
+        }
+        GraphAuthoring.setOption(animationNode, "clip", wanted);
     }
 
     private void attach(AnimationBlueprintComponent driver) {
@@ -339,6 +384,7 @@ public class RigPreviewPanel extends UIElement {
     }
 
     private void tick() {
+        followPreviewAnimation();
         PreviewSubject subject = document.previewSubject();
         if (!subject.equals(previewBlueprint.previewSubject())) {
             previewBlueprint.setPreviewSubject(subject); // the preview polls this
