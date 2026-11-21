@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.collision.ChannelName;
 import com.lowdragmc.entitystudio.core.collision.ChannelRule;
 import com.lowdragmc.entitystudio.core.collision.ProfileName;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementKey;
 import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.curve.RichCurveCodec;
 import com.lowdragmc.entitystudio.core.movement.turn.TurnGenerator;
@@ -12,6 +13,8 @@ import com.lowdragmc.entitystudio.core.movement.turn.TurnGenerators;
 import com.lowdragmc.entitystudio.core.navigation.NavAreaName;
 import com.lowdragmc.entitystudio.core.navigation.NavCapabilitySet;
 import com.lowdragmc.entitystudio.core.navigation.NavFilterName;
+import com.lowdragmc.entitystudio.core.rigvm.RigAxisFilter;
+import com.lowdragmc.entitystudio.core.rigvm.RigType;
 import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.entitystudio.core.statetree.*;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
@@ -27,6 +30,7 @@ import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayerComponent;
 import com.lowdragmc.lowdraglib2.syncdata.AccessorRegistries;
 import com.lowdragmc.lowdraglib2.syncdata.accessor.direct.CustomDirectAccessor;
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import io.netty.buffer.ByteBuf;
 import java.util.List;
@@ -394,6 +398,43 @@ public final class ESAccessors {
                         .copyMark(config -> config == null ? null : config.copy())
                         .build(),
                 100);
+
+        // What is typed on a rig graph's pins (doc 70), for the kinds of value that are classes of ours: each as
+        // its rig type's own text, which is how the graph the game runs holds it too. Without these the graph
+        // editor has no way to save such a pin.
+        rigValue(RigType.TRANSFORM);
+        rigValue(RigType.COLOR);
+        rigValue(RigType.BOX);
+        rigValue(RigType.RAY);
+        rigValue(RigElementKey.TYPE);
+        rigValue(RigAxisFilter.TYPE);
+    }
+
+    /** A rig value as its type's text; one that is changed in place is copied by making another. */
+    private static <T> void rigValue(RigType<T> type) {
+        Codec<T> codec = Codec.STRING.comapFlatMap(
+                text -> {
+                    try {
+                        return DataResult.success(type.parse(text));
+                    } catch (IllegalArgumentException e) {
+                        return DataResult.error(e::getMessage);
+                    }
+                },
+                type::format);
+        var accessor = CustomDirectAccessor.builder(type.valueClass())
+                .codec(codec)
+                .streamCodec(ByteBufCodecs.STRING_UTF8.map(type::parse, type::format));
+        if (!type.isImmutable()) {
+            accessor.copyMark(value -> {
+                if (value == null) {
+                    return null;
+                }
+                T copy = type.create();
+                type.copy(copy, value);
+                return copy;
+            });
+        }
+        AccessorRegistries.registerAccessor(accessor.build(), 100);
     }
 
     private static StateTreeTransform transform(Quaternionf rotation, Vec3 translation, Vec3 scale) {

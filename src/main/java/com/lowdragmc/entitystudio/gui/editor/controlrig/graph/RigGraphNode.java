@@ -1,0 +1,400 @@
+package com.lowdragmc.entitystudio.gui.editor.controlrig.graph;
+
+import com.lowdragmc.entitystudio.core.controlrig.RigVariables;
+import com.lowdragmc.entitystudio.core.rigvm.RigType;
+import com.lowdragmc.entitystudio.core.rigvm.RigUnitFactory;
+import com.lowdragmc.entitystudio.core.rigvm.RigUnitInfo;
+import com.lowdragmc.entitystudio.core.rigvm.RigUnits;
+import com.lowdragmc.entitystudio.core.rigvm.graph.RigGraph;
+import com.lowdragmc.entitystudio.core.rigvm.graph.RigNodeKinds;
+import com.lowdragmc.entitystudio.core.rigvm.graph.RigNodeShape;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.ChoiceOptions;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Tooltips;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.port.PortConnectorUI;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.AbstractNodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
+import com.mojang.serialization.Codec;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * A node of a rig graph in the editor: any node. It holds what a node of the graph the game runs holds
+ * ({@code RigGraph.Node}: what sort of node, what it is a node of, the types and the count it is used with), and
+ * draws the pins that sort of node has ({@link RigNodeShape}). So there is one node class for the whole node
+ * library and the graph's own machinery, and a node registered in Java by anybody is in the editor without anything
+ * being written for it.
+ *
+ * <p>The four are options of the node, hidden unless they are the node's to choose: a variable's node shows which
+ * variable, a node over any type shows the type, a sequence shows how many steps. Changing one draws the node again
+ * with the pins it then has; a wire on a pin that is still there stays.
+ *
+ * <p>A value typed on a pin is the pin's own (kept as the type's text, {@link RigTypeHandles#codec}). A pin that is
+ * typed and never wired ({@code RigUnit.Pin#constant}) is an option and has no connector.
+ */
+@NodeAttribute(name = "es.rig_node", group = "es_rig", graphTypes = RigEditorGraph.class)
+public class RigGraphNode extends Node {
+
+    public static final String KIND = "node_kind";
+    public static final String REF = "node_ref";
+    public static final String TYPES = "node_types";
+    public static final String COUNT = "node_count";
+
+    /**
+     * What the output of a pin a node changes in place is called, after the pin's name. The editor tells a pasted
+     * wire's ends by id alone, inputs first: an output with its input's id would be pasted as a wire from the input.
+     */
+    public static final String OUT_SUFFIX = "#out";
+
+    public RigGraphNode() {}
+
+    // ---------------------------------------------------------------------------------------------- what it is
+
+    public String kind() {
+        return text(KIND);
+    }
+
+    public String ref() {
+        return text(REF);
+    }
+
+    /** The ids of the types the node is used with. */
+    public List<String> types() {
+        String joined = text(TYPES);
+        return joined.isEmpty() ? List.of() : List.of(joined.split(","));
+    }
+
+    public int count() {
+        var option = getNodeOptionById(COUNT);
+        Object value = option == null
+                ? null
+                : option.tryGetValue(Object.class).result().orElse(null);
+        return value instanceof Number number ? Math.max(0, number.intValue()) : 0;
+    }
+
+    private String text(String optionId) {
+        var option = getNodeOptionById(optionId);
+        Object value = option == null
+                ? null
+                : option.tryGetValue(Object.class).result().orElse(null);
+        return value instanceof String string ? string : "";
+    }
+
+    /** The graph this node is in, or null for a node not in a rig graph (one being made for a menu). */
+    @Nullable
+    private RigEditorGraph graph() {
+        var model = getNodeModel();
+        var graphModel = model == null ? null : model.getGraphModel();
+        return graphModel instanceof CustomGraphModelImpl custom && custom.getGraph() instanceof RigEditorGraph graph
+                ? graph
+                : null;
+    }
+
+    /** The pins this node has, as what it is and the graph it is in say. */
+    public List<RigNodeShape.Pin> shape() {
+        RigEditorGraph graph = graph();
+        return RigNodeShape.of(
+                kind(), ref(), types(), count(), graph == null ? RigNodeShape.Context.NONE : graph.shapeContext());
+    }
+
+    /** The id of the port a pin of the shape is drawn as. */
+    public static String portId(List<RigNodeShape.Pin> shape, RigNodeShape.Pin pin) {
+        if (pin.input()) {
+            return pin.name();
+        }
+        for (RigNodeShape.Pin other : shape) {
+            if (other.input() && other.name().equals(pin.name())) {
+                return pin.name() + OUT_SUFFIX;
+            }
+        }
+        return pin.name();
+    }
+
+    /** The pin a port's id names: an output's without what tells it from an input of the same name. */
+    public static String pinName(String portId) {
+        return portId.endsWith(OUT_SUFFIX) ? portId.substring(0, portId.length() - OUT_SUFFIX.length()) : portId;
+    }
+
+    // -------------------------------------------------------------------------------------------------- options
+
+    @Override
+    public void onDefineOptions(IOptionDefinitionContext context) {
+        context.addOption(KIND, TypeHandles.STRING)
+                .withDefaultValue("")
+                .withoutConfigurator()
+                .build();
+        String kind = kind();
+        var ref = context.addOption(REF, TypeHandles.STRING)
+                .withDefaultValue("")
+                .withDisplayName(Component.translatable("es.rig.option.ref." + (kind.isEmpty() ? "none" : kind)));
+        switch (kind) {
+            case RigNodeKinds.GET_VARIABLE, RigNodeKinds.SET_VARIABLE ->
+                ref.withConfigurable((value, type) -> ChoiceOptions.build(value, this::variableNames));
+            case RigNodeKinds.CALL ->
+                ref.withConfigurable((value, type) -> ChoiceOptions.build(value, this::functionNames));
+            case RigNodeKinds.EVENT, RigNodeKinds.INVOKE -> {
+                // a name: the built-in events are in the menu, and an event of the author's own is named here
+            }
+            default -> ref.withoutConfigurator();
+        }
+        ref.build();
+        var types = context.addOption(TYPES, TypeHandles.STRING)
+                .withDefaultValue("")
+                .withDisplayName(Component.translatable("es.rig.option.type"));
+        List<String> offered = offeredTypes(kind);
+        if (offered.isEmpty()) {
+            types.withoutConfigurator();
+        } else {
+            types.withConfigurable((value, type) -> ChoiceOptions.build(value, () -> offered, RigGraphNode::typeLabel));
+        }
+        types.build();
+        var count = context.addOption(COUNT, TypeHandles.INT)
+                .withDefaultValue(0)
+                .withDisplayName(Component.translatable("es.rig.option.count." + (kind.isEmpty() ? "none" : kind)));
+        if (!counted(kind)) {
+            count.withoutConfigurator();
+        }
+        count.build();
+        // the pins that are typed and never wired are options too, each of its pin's type
+        for (RigNodeShape.Pin pin : shape()) {
+            if (pin.input() && pin.constant() && !pin.isExecution()) {
+                var option = context.addOption(pin.name(), RigTypeHandles.of(pin.type()))
+                        .withDisplayName(pinLabel(pin));
+                if (!pin.doc().isEmpty()) {
+                    option.withTooltips(Tooltips.of(Component.literal(pin.doc())));
+                }
+                if (RigTypeHandles.typed(pin.type())) {
+                    Codec<Object> codec = RigTypeHandles.codec(pin.type());
+                    if (codec != null) {
+                        option.withCodec(codec);
+                    }
+                    Object start = fresh(pin.type(), pin.defaultValue());
+                    if (start != null) {
+                        option.withDefaultValue(start);
+                    }
+                }
+                option.build();
+            }
+        }
+    }
+
+    private List<String> variableNames() {
+        List<String> names = new ArrayList<>();
+        RigEditorGraph graph = graph();
+        if (graph != null) {
+            for (RigVariables.Variable variable : graph.host().variables()) {
+                // an output is the host's to read and the rig's to set: nothing to keep it from being read here too
+                names.add(variable.name());
+            }
+        }
+        String current = ref();
+        if (!current.isEmpty() && !names.contains(current)) {
+            // one that is gone: still shown, so the node says what it wants
+            names.add(current);
+        }
+        return names;
+    }
+
+    private List<String> functionNames() {
+        List<String> names = new ArrayList<>();
+        RigEditorGraph graph = graph();
+        if (graph != null) {
+            for (RigGraph.Function function : graph.host().functions()) {
+                if (!function.name().equals(graph.function())) {
+                    names.add(function.name());
+                }
+            }
+        }
+        String current = ref();
+        if (!current.isEmpty() && !names.contains(current)) {
+            names.add(current);
+        }
+        return names;
+    }
+
+    /** Whether a node of that kind has a number of pins the author chooses. */
+    private boolean counted(String kind) {
+        return switch (kind) {
+            case RigNodeKinds.SEQUENCE, RigNodeKinds.SELECT, RigNodeKinds.MAKE_ARRAY -> true;
+            // by an enum its ways out are the enum's
+            case RigNodeKinds.SWITCH -> types().isEmpty();
+            default -> false;
+        };
+    }
+
+    /**
+     * The types a node of that kind may be told it is used with, by id; empty for a kind that takes none. For a
+     * family of the node library, those it has a member for.
+     */
+    private List<String> offeredTypes(String kind) {
+        List<String> offered = new ArrayList<>();
+        switch (kind) {
+            case RigNodeKinds.IF, RigNodeKinds.SELECT, RigNodeKinds.MAKE_ARRAY, RigNodeKinds.FOR_EACH -> {
+                for (RigType<?> type : RigType.all()) {
+                    if (!type.isArray()) {
+                        offered.add(type.id());
+                    }
+                }
+            }
+            case RigNodeKinds.SWITCH -> {
+                // by a whole number, or by one of the enums
+                offered.add("");
+                for (RigType<?> type : RigType.all()) {
+                    if (type.isEnum()) {
+                        offered.add(type.id());
+                    }
+                }
+            }
+            case RigNodeKinds.UNIT -> {
+                RigUnitFactory family = RigUnits.get(ref()) == null ? RigUnits.factory(ref()) : null;
+                if (family != null && family.typeParameters() == 1) {
+                    for (RigType<?> type : RigType.all()) {
+                        try {
+                            family.instantiate(List.of(type));
+                            offered.add(type.id());
+                        } catch (IllegalArgumentException e) {
+                            // the family has no member for it
+                        }
+                    }
+                }
+            }
+            default -> {}
+        }
+        offered.sort(null);
+        return offered;
+    }
+
+    static String typeLabel(String id) {
+        if (id.isEmpty()) {
+            return "es.rig.type.whole_number";
+        }
+        RigType<?> type = RigType.byId(id);
+        if (type != null && type.isEnum()) {
+            return type.valueClass().getSimpleName();
+        }
+        return id;
+    }
+
+    // ---------------------------------------------------------------------------------------------------- ports
+
+    @Override
+    public void onDefinePorts(IPortDefinitionContext context) {
+        List<RigNodeShape.Pin> shape = shape();
+        for (RigNodeShape.Pin pin : shape) {
+            if (pin.isExecution()) {
+                (pin.input()
+                                ? context.addInputPort(pin.name(), TypeHandles.EXECUTION_FLOW)
+                                : context.addOutputPort(pin.name(), TypeHandles.EXECUTION_FLOW))
+                        .withConnectorUI(PortConnectorUI.FLOW)
+                        .withDisplayName(pinLabel(pin))
+                        .build();
+                continue;
+            }
+            TypeHandle handle = RigTypeHandles.of(pin.type());
+            if (!pin.input()) {
+                var port = context.addOutputPort(portId(shape, pin), handle).withDisplayName(pinLabel(pin));
+                if (!pin.doc().isEmpty()) {
+                    port.withTooltips(Tooltips.of(Component.literal(pin.doc())));
+                }
+                port.build();
+                continue;
+            }
+            if (pin.constant()) {
+                // an option
+                continue;
+            }
+            var port = context.addInputPort(pin.name(), handle).withDisplayName(pinLabel(pin));
+            if (!pin.doc().isEmpty()) {
+                port.withTooltips(Tooltips.of(Component.literal(pin.doc())));
+            }
+            if (!RigTypeHandles.typed(pin.type())) {
+                // nothing to type: an array, a pose
+                port.withoutConfigurator().withoutSerialization();
+            } else {
+                Codec<Object> codec = RigTypeHandles.codec(pin.type());
+                if (codec != null) {
+                    port.withCodec(codec);
+                }
+                Object start = fresh(pin.type(), pin.defaultValue());
+                if (start != null) {
+                    port.withDefaultValue(start);
+                }
+            }
+            port.build();
+        }
+        // the title is taken once when the node is made, before it is told what it is: handed over again each
+        // time it is drawn
+        var model = getNodeModel();
+        if (model instanceof AbstractNodeModel node) {
+            node.setTitle(getDisplayName());
+        }
+    }
+
+    /**
+     * A value for a pin to start at that is the pin's own: what a node of the library gives for a default is one
+     * object every node of that sort would otherwise share and change.
+     */
+    @Nullable
+    static Object fresh(RigType<?> type, @Nullable Object value) {
+        if (value == null) {
+            return type.hasText() ? type.parse(type.format(type.defaultValue())) : null;
+        }
+        return type.hasText() ? type.parse(type.format(value)) : null;
+    }
+
+    // ---------------------------------------------------------------------------------------------------- names
+
+    @Override
+    public Component getDisplayName() {
+        String kind = kind();
+        String ref = ref();
+        return switch (kind) {
+            case "" -> Component.translatable("es.rig_node");
+            case RigNodeKinds.UNIT -> unitName(ref);
+            case RigNodeKinds.EVENT -> Component.literal(ref.isEmpty() ? "Event" : ref);
+            case RigNodeKinds.GET_VARIABLE -> Component.translatable("es.rig.node.get_variable.named", ref);
+            case RigNodeKinds.SET_VARIABLE -> Component.translatable("es.rig.node.set_variable.named", ref);
+            case RigNodeKinds.INVOKE -> Component.translatable("es.rig.node.invoke.named", ref);
+            case RigNodeKinds.CALL -> Component.literal(ref);
+            default -> Component.translatable("es.rig.node." + kind);
+        };
+    }
+
+    /** A node of the library's name: its own, or in the language being read when somebody has written it there. */
+    public static Component unitName(String id) {
+        RigUnitInfo unit = RigUnits.get(id);
+        RigUnitFactory family = unit == null ? RigUnits.factory(id) : null;
+        String name = unit != null ? unit.name() : family != null ? family.name() : id;
+        return Component.translatableWithFallback("es.rig.unit." + id, name);
+    }
+
+    /** What a pin is called: its name in words, or in the language being read when somebody has written it there. */
+    static Component pinLabel(RigNodeShape.Pin pin) {
+        return Component.translatableWithFallback("es.pin." + pin.name(), words(pin.name()));
+    }
+
+    /** {@code primaryAxis} as {@code Primary Axis}, {@code just_started} as {@code Just Started}. */
+    static String words(String name) {
+        StringBuilder words = new StringBuilder();
+        for (int i = 0; i < name.length(); i++) {
+            char c = name.charAt(i);
+            if (c == '_') {
+                words.append(' ');
+            } else if (i == 0 || name.charAt(i - 1) == '_') {
+                words.append(Character.toUpperCase(c));
+            } else if (Character.isUpperCase(c) && !Character.isUpperCase(name.charAt(i - 1))) {
+                words.append(' ').append(c);
+            } else {
+                words.append(c);
+            }
+        }
+        return words.toString();
+    }
+}
