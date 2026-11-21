@@ -47,6 +47,11 @@ class RigUnitCatalogTest {
                         && !pin.type().hasText()) {
                     wrong.add(unit.id() + "." + pin.name() + ": typed and never wired, of a type that cannot be typed");
                 }
+                // nobody can type it back in an editor, and a saved number that is one is not equal to itself, so
+                // a rig with the node in it would count as changed for ever
+                if (pin.defaultValue() instanceof Float number && number.isNaN()) {
+                    wrong.add(unit.id() + "." + pin.name() + ": starts as not a number; say it with a switch");
+                }
             }
         }
         for (RigUnitFactory factory : RigUnits.factories()) {

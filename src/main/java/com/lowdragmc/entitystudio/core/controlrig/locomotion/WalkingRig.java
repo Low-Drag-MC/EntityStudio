@@ -87,12 +87,16 @@ public final class WalkingRig implements RigLogic {
         /** The radius a foot is cast at the ground with, in world units. */
         public float footRadius = 0.05f;
         /**
-         * How high over the ground a planted foot's marker rides, in world units. Not a number, the default, takes
-         * the height each marker has over where the rig stands in the pose it starts from: an ankle's, in a pose that
-         * stands on the ground. A number is for a pose whose feet are not all on it, and zero for a leg ending in a
-         * point.
+         * On, the default: a planted foot's marker rides as high over the ground as it is over where the rig stands
+         * in the pose it starts from, an ankle's height in a pose that stands on the ground. Off, every one rides at
+         * {@link #footHeight}.
          */
-        public float footHeight = Float.NaN;
+        public boolean markerFootHeight = true;
+        /**
+         * How high over the ground a planted foot's marker rides with {@link #markerFootHeight} off, in world units:
+         * for a pose whose feet are not all on the ground, and zero for a leg ending in a point.
+         */
+        public float footHeight = 0f;
         /**
          * How far in front of its home a foot comes down, as a part of the ground the body covers while that foot
          * is planted. A half spreads a planted foot's travel evenly before and behind its home; nothing has every
@@ -333,6 +337,7 @@ public final class WalkingRig implements RigLogic {
                 .in("stepping", stepping.out("settings"))
                 .in("pelvisSettings", body.out("settings"))
                 .set("footRadius", config.footRadius)
+                .set("markerFootHeight", config.markerFootHeight)
                 .set("footHeight", config.footHeight)
                 .set("stepAhead", config.stepAhead)
                 .set("teleportDistance", config.teleportDistance)
@@ -578,6 +583,7 @@ public final class WalkingRig implements RigLogic {
                 settings.stepping,
                 settings.pelvis,
                 config.footRadius,
+                config.markerFootHeight,
                 config.footHeight,
                 config.stepAhead,
                 config.teleportDistance,

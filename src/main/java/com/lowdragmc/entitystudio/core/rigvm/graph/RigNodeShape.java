@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.core.rigvm.graph;
 import com.lowdragmc.entitystudio.core.rigvm.RigType;
 import com.lowdragmc.entitystudio.core.rigvm.RigUnitInfo;
 import com.lowdragmc.entitystudio.core.rigvm.RigUnits;
+import com.lowdragmc.entitystudio.core.rigvm.units.RigCoreUnits;
 import java.util.ArrayList;
 import java.util.List;
 import org.jetbrains.annotations.Nullable;
@@ -86,6 +87,9 @@ public final class RigNodeShape {
      * @param types the ids of the types the node is used with; one that is no type is as if it were not given
      */
     public static List<Pin> of(String kind, String ref, List<String> types, int count, Context context) {
+        // as the compiler does before it looks a node up: asked before anything was compiled, the library would
+        // be empty and every node of it pinless
+        RigCoreUnits.ensureRegistered();
         List<Pin> pins = new ArrayList<>();
         RigType<?> type = types.isEmpty() ? null : RigType.byId(types.get(0));
         switch (kind) {

@@ -256,7 +256,12 @@ public final class RigWalkUnits {
 
         /** Takes the pose the rig holds now, the one that came in, as how the character stands. */
         private void start(
-                RigContext context, RigArray footSets, RigArray setPhaseOffsets, float footRadius, float footHeight) {
+                RigContext context,
+                RigArray footSets,
+                RigArray setPhaseOffsets,
+                float footRadius,
+                boolean markerFootHeight,
+                float footHeight) {
             RigHierarchy h = context.hierarchy();
             if (pelvis != null) {
                 h.getGlobalTransform(pelvis, pelvisRest);
@@ -279,7 +284,7 @@ public final class RigWalkUnits {
                 }
                 h.getGlobalTransform(markers[i], scratch);
                 context.toWorld(scratch, target);
-                if (!Float.isNaN(footHeight)) {
+                if (!markerFootHeight) {
                     target.translation.y = rootGoal.translation.y + footHeight;
                 }
                 int set = i < footSets.size() ? footSets.getInt(i) : 0;
@@ -303,7 +308,9 @@ public final class RigWalkUnits {
      * @param footSets         for each foot, which set it steps with; feet of a set take turns
      * @param setPhaseOffsets  for each set, how far through a stride it starts, from 0 to 1
      * @param footRadius       how big a foot is, for finding the ground and keeping feet apart
-     * @param footHeight       how far above where the rig stands a foot rests; not a number to take each marker's own
+     * @param markerFootHeight each foot rests as high above where the rig stands as its marker is in the pose
+     *                         that came in; off, every foot rests at {@code footHeight}
+     * @param footHeight       how far above where the rig stands a foot rests, with {@code markerFootHeight} off
      * @param stepAhead        how much of the ground covered while a foot is planted it steps ahead by, 0 to 1
      * @param teleportDistance the rig moved further than this in a frame was put there, and the feet go with it
      * @param stepHeight       how high a foot lifts; below zero for what the step settings say
@@ -323,7 +330,8 @@ public final class RigWalkUnits {
             RigLocomotor.StepSettings stepping,
             RigLocomotor.PelvisSettings pelvisSettings,
             @RigUnit.Pin(value = "0.1") float footRadius,
-            @RigUnit.Pin(value = "NaN") float footHeight,
+            @RigUnit.Pin(value = "true") boolean markerFootHeight,
+            float footHeight,
             @RigUnit.Pin(value = "0.5") float stepAhead,
             @RigUnit.Pin(value = "8") float teleportDistance,
             @RigUnit.Pin(value = "-1") float stepHeight,
@@ -358,7 +366,7 @@ public final class RigWalkUnits {
         rootGoal.set(context.toWorldTransform());
         rootGoal.scale.set(1f, 1f, 1f);
         if (!walk.started) {
-            walk.start(context, footSets, setPhaseOffsets, footRadius, footHeight);
+            walk.start(context, footSets, setPhaseOffsets, footRadius, markerFootHeight, footHeight);
         }
         Trs lastRootGoal = walk.lastRootGoal;
         Vector3f velocity = walk.velocity;

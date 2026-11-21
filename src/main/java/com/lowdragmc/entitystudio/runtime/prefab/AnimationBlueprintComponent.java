@@ -873,6 +873,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     /** Non-null answers blend space lookups from an unsaved editor document. */
     @Nullable
     private transient Function<String, BlendSpace> liveBlendSpaces;
+    /** Non-null answers control rig lookups from an unsaved editor document. */
+    @Nullable
+    private transient Function<String, ControlRigDefinition> liveControlRigs;
     /**
      * Whether root motion moves the owner. The blueprint editor's preview turns this off and compiles in-place instead
      * (Unreal Persona's "Process Root Motion"), so authoring a walk cycle does not mean chasing the model across the
@@ -1649,6 +1652,16 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     public void setLiveBlendSpaces(@Nullable Function<String, BlendSpace> resolver) {
         this.liveBlendSpaces = resolver;
         invalidate();
+    }
+
+    /**
+     * Control rigs normally come from the asset library, but the rig editor previews an unsaved document — the same
+     * reason {@link #setLiveBlendSpaces} exists. Asked for each Control Rig node before every frame, on the game
+     * thread; null from it falls back to the library. A definition other than the one handed over last makes the
+     * node a new rig, so nothing has to be invalidated here.
+     */
+    public void setLiveControlRigs(@Nullable Function<String, ControlRigDefinition> resolver) {
+        this.liveControlRigs = resolver;
     }
 
     /** Drives this component off an open editor document's IR instead of the saved asset. */
@@ -3622,7 +3635,11 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         for (int i = 0, n = nodes.size(); i < n; i++) {
             ControlRigNode node = nodes.get(i);
             String ref = node.rigRef(instance);
-            ControlRigDefinition definition = ref.isEmpty() ? null : assets().get(ESAssetKinds.CONTROL_RIG, ref);
+            Function<String, ControlRigDefinition> live = liveControlRigs;
+            ControlRigDefinition definition = ref.isEmpty() || live == null ? null : live.apply(ref);
+            if (definition == null && !ref.isEmpty()) {
+                definition = assets().get(ESAssetKinds.CONTROL_RIG, ref);
+            }
             if (definition == null && !ref.isEmpty() && !ref.equals(controlRigMissing)) {
                 // once per name: the node passes its pose through, which looks like a rig that does nothing
                 controlRigMissing = ref;
