@@ -146,6 +146,13 @@ public final class RigCompiler {
 
     private record PinKey(int inst, String pin) {}
 
+    /**
+     * A node's state inside a loop. The loop is part of it: a node worked out once a turn may be read in several
+     * loops, each numbers its turns from nothing, and what the node remembers of one loop's turns is not what it
+     * remembers of another's.
+     */
+    private record SliceKey(int inst, String pin, Loop loop) {}
+
     /** A node worked out once a run, and the loop it is read in: inside a loop it is another node, once a turn. */
     private record OnceKey(int inst, @Nullable Loop loop) {}
 
@@ -236,7 +243,7 @@ public final class RigCompiler {
     private final Map<Integer, Map<String, Reg>> stepOutputs = new HashMap<>();
     private final Map<Integer, Map<String, Reg>> folded = new HashMap<>();
     private final Map<PinKey, Reg> states = new HashMap<>();
-    private final Map<PinKey, Integer> sliceSlotOf = new HashMap<>();
+    private final Map<SliceKey, Integer> sliceSlotOf = new HashMap<>();
     private final Map<OnceKey, Once> onces = new HashMap<>();
     private final Set<Integer> evaluating = new HashSet<>();
     private final Set<Integer> onPath = new HashSet<>();
@@ -1031,8 +1038,8 @@ public final class RigCompiler {
     }
 
     private int state(Inst inst, String name, Supplier<?> factory, Scope scope) {
-        PinKey key = new PinKey(inst.id, name);
         if (scope.loop == null) {
+            PinKey key = new PinKey(inst.id, name);
             Reg reg = states.get(key);
             if (reg == null) {
                 objectImage.add(new RigProgram.ObjectInit(null, null, factory));
@@ -1044,7 +1051,7 @@ public final class RigCompiler {
         // one state a turn: picked into a register of its own just before the node runs
         objectImage.add(new RigProgram.ObjectInit(null, null, null));
         int reg = objectImage.size() - 1;
-        int slot = sliceSlotOf.computeIfAbsent(key, k -> sliceSlots++);
+        int slot = sliceSlotOf.computeIfAbsent(new SliceKey(inst.id, name, scope.loop), k -> sliceSlots++);
         call(RigBuiltinOps.selectSlice(factory), "state", reg, slot, scope.loop.sliceReg);
         return reg;
     }

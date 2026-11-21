@@ -90,7 +90,7 @@ public final class RigAnimationUnits {
             @RigUnit.Out FloatRef seconds,
             @RigUnit.Out FloatRef overallSeconds) {
         long millis = System.currentTimeMillis();
-        long local = millis + java.util.TimeZone.getDefault().getOffset(millis);
+        long local = millis + ZONE.getOffset(millis);
         long days = Math.floorDiv(local, 86_400_000L);
         long ofDay = Math.floorMod(local, 86_400_000L);
         // the calendar date of a count of days since 1970, by the usual arithmetic of 400-year eras
@@ -113,4 +113,10 @@ public final class RigAnimationUnits {
     }
 
     private static final long STARTED = System.nanoTime();
+
+    /**
+     * The machine's time zone, asked for once: asking for it hands out a copy each time, and Now is read every
+     * frame. Summer time is still followed, which is the zone's own to work out from the moment asked about.
+     */
+    private static final java.util.TimeZone ZONE = java.util.TimeZone.getDefault();
 }

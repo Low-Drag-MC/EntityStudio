@@ -389,6 +389,40 @@ class RigSimulationUnitsTest {
         near(1.5f, 0f, 0f, t.translation);
     }
 
+    @Test
+    void whatAValueWasAWhileAgoGoesByTheTimeTheFramesTook() {
+        // the numbers of Unreal's own test: a second a frame, the value two more each frame, asked half a second back
+        Clock clock = new Clock(1f);
+        RigSimulationUnits.FloatHistoryState state = new RigSimulationUnits.FloatHistoryState();
+        float[] expected = {2f, 3f, 5f, 7f, 9f, 11f};
+        for (int frame = 0; frame < expected.length; frame++) {
+            assertEquals(
+                    expected[frame],
+                    RigSimulationUnits.valueOverTime(2f * (frame + 1), 0.5f, 16, 5f, state, clock),
+                    EPS,
+                    "frame " + frame);
+        }
+        // no time going by: the newest it remembers is now, and each one before it a second further back
+        clock.delta = 0f;
+        assertEquals(9f, RigSimulationUnits.valueOverTime(12f, 1.5f, 16, 5f, state, clock), EPS);
+        assertEquals(7f, RigSimulationUnits.valueOverTime(12f, 2.5f, 16, 5f, state, clock), EPS);
+        assertEquals(5f, RigSimulationUnits.valueOverTime(12f, 3.5f, 16, 5f, state, clock), EPS);
+        // a frame of three seconds, in which the value went from 12 to 18: a second ago is two thirds of the way
+        clock.delta = 3f;
+        assertEquals(16f, RigSimulationUnits.valueOverTime(18f, 1f, 16, 5f, state, clock), EPS);
+        // and what was a second and a half back before that frame is four and a half back after it
+        clock.delta = 0f;
+        assertEquals(9f, RigSimulationUnits.valueOverTime(18f, 4.5f, 16, 5f, state, clock), EPS);
+
+        // fewer values remembered than there are frames: one every third frame here, and the times still hold
+        Clock fine = new Clock(0.1f);
+        RigSimulationUnits.FloatHistoryState few = new RigSimulationUnits.FloatHistoryState();
+        for (int frame = 0; frame < 8; frame++) {
+            RigSimulationUnits.valueOverTime(frame, 0.35f, 4, 0.9f, few, fine);
+        }
+        assertEquals(4.5f, RigSimulationUnits.valueOverTime(8f, 0.35f, 4, 0.9f, few, fine), EPS);
+    }
+
     // --------------------------------------------------------------------------------------------------- clocks
 
     @Test

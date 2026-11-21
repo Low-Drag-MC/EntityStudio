@@ -7,6 +7,9 @@ import com.lowdragmc.entitystudio.core.rigvm.units.RigCoreUnits;
 import com.lowdragmc.entitystudio.core.rigvm.units.RigGenericUnits;
 import java.util.ArrayList;
 import java.util.List;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector2f;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -320,6 +323,81 @@ class RigFamilyUnitsTest {
         assertEquals(1, m.i[0]);
         run(RigGenericUnits.NOT_EQUALS, RigType.STRING, m, 6, 8, 0);
         assertEquals(1, m.i[0]);
+    }
+
+    @Test
+    void vectorsRotationsTransformsAndColoursAreTheSameWhenNearEnough() {
+        Quaternionf turn = new Quaternionf().rotationY(1f);
+        com.lowdragmc.entitystudio.core.ik.Trs here = new com.lowdragmc.entitystudio.core.ik.Trs();
+        com.lowdragmc.entitystudio.core.ik.Trs there = new com.lowdragmc.entitystudio.core.ik.Trs();
+        here.rotation.set(turn);
+        there.rotation.set(-turn.x, -turn.y, -turn.z, -turn.w);
+        there.translation.set(0.00005f, 0f, 0f);
+        RigMemory m = memory(
+                new Vector3f(0f, 0f, 0f),
+                new Vector3f(-0f, -0f, -0f),
+                new Vector3f(0.00009f, 0f, 0f),
+                new Vector3f(0.00011f, 0f, 0f),
+                turn,
+                new Quaternionf(-turn.x, -turn.y, -turn.z, -turn.w),
+                new Quaternionf().rotationY(1.001f),
+                here,
+                there,
+                new RigColor(1f, 0f, 0f, 1f),
+                new RigColor(1f, 0.00005f, 0f, 1f),
+                new RigColor(1f, 0.0002f, 0f, 1f),
+                new Vector2f(1f, 2f),
+                new Vector2f(1.00005f, 2f),
+                new Vector2f(1f, 2.001f));
+        // nothing and minus nothing are one number
+        run(RigGenericUnits.EQUALS, RigType.VECTOR3, m, 0, 1, 0);
+        assertEquals(1, m.i[0]);
+        run(RigGenericUnits.EQUALS, RigType.VECTOR3, m, 0, 2, 0);
+        assertEquals(1, m.i[0], "within a ten-thousandth");
+        run(RigGenericUnits.EQUALS, RigType.VECTOR3, m, 0, 3, 0);
+        assertEquals(0, m.i[0], "and not beyond it");
+        run(RigGenericUnits.NOT_EQUALS, RigType.VECTOR3, m, 0, 2, 0);
+        assertEquals(0, m.i[0]);
+        // a rotation and the same with every number the other way turn the same
+        run(RigGenericUnits.EQUALS, RigType.QUAT, m, 4, 5, 0);
+        assertEquals(1, m.i[0]);
+        run(RigGenericUnits.EQUALS, RigType.QUAT, m, 4, 6, 0);
+        assertEquals(0, m.i[0]);
+        run(RigGenericUnits.EQUALS, RigType.TRANSFORM, m, 7, 8, 0);
+        assertEquals(1, m.i[0]);
+        run(RigGenericUnits.EQUALS, RigType.COLOR, m, 9, 10, 0);
+        assertEquals(1, m.i[0]);
+        run(RigGenericUnits.EQUALS, RigType.COLOR, m, 9, 11, 0);
+        assertEquals(0, m.i[0]);
+        run(RigGenericUnits.EQUALS, RigType.VECTOR2, m, 12, 13, 0);
+        assertEquals(1, m.i[0]);
+        run(RigGenericUnits.EQUALS, RigType.VECTOR2, m, 12, 14, 0);
+        assertEquals(0, m.i[0]);
+
+        // looked for in an array, a value is found only as exactly itself, nothing and minus nothing still being one
+        RigArray places = new RigArray(RigType.VECTOR3);
+        places.add(new Vector3f(1f, 0f, 0f));
+        places.add(new Vector3f(-1f, -0f, -0f));
+        RigMemory find = memory(places, new Vector3f(-1f, 0f, 0f), new Vector3f(1.00005f, 0f, 0f));
+        run(RigArrayUnits.FIND, RigType.VECTOR3, find, 0, 1, 0, 1);
+        assertEquals(1, find.i[0]);
+        run(RigArrayUnits.FIND, RigType.VECTOR3, find, 0, 2, 0, 1);
+        assertEquals(-1, find.i[0], "near is not found");
+        assertTrue(RigType.MATRIX.same(new Matrix4f().m30(0f), new Matrix4f().m30(-0f)));
+        assertFalse(RigType.MATRIX.same(new Matrix4f(), new Matrix4f().m30(1f)));
+        RigBox box = new RigBox();
+        RigBox other = new RigBox();
+        other.min.set(-0f, 0f, 0f);
+        assertTrue(RigType.BOX.same(box, other));
+        other.valid = true;
+        assertFalse(RigType.BOX.same(box, other));
+        RigRay ray = new RigRay();
+        RigRay beside = new RigRay();
+        beside.origin.set(-0f, 0f, 0f);
+        assertTrue(RigType.RAY.same(ray, beside));
+        beside.direction.set(0f, 0f, 2f);
+        ray.direction.set(0f, 0f, 1f);
+        assertFalse(RigType.RAY.same(ray, beside));
     }
 
     @Test

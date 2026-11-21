@@ -1037,7 +1037,11 @@ public final class RigSimulationUnits {
 
     /** Where in what a Value Over Time node remembers the value some seconds ago lies. */
     public static class HistoryState {
-        float[] deltaTimes = new float[0];
+        /** For each remembered value, how long after the one remembered before it it was. */
+        float[] gaps = new float[0];
+        /** How long ago the newest of them was when the last frame ended. */
+        float sinceNewest;
+
         int last;
         int upperBound;
         /** The entry the answer is at when {@link #t} is 1; the current value when -1. */
@@ -1048,37 +1052,48 @@ public final class RigSimulationUnits {
         float t;
 
         /**
-         * Finds the two remembered values the one asked for lies between. The current value is now; the newest
-         * remembered is its time back from now, the one before it that one's time further back, and so on.
+         * Finds the two remembered values the one asked for lies between. The current value is now. The newest
+         * remembered was as its frame ended: this frame's time ago, and whatever went by since without another
+         * being remembered. Each one before it is its gap further back. So the times are what they were however
+         * the frames' lengths change.
          *
-         * @return whether there is anything remembered to look in
+         * @param deltaTime this frame's time
+         * @return whether the answer is anything other than the current value
          */
-        boolean find(float secondsAgo) {
+        boolean find(float secondsAgo, float deltaTime) {
             newer = -1;
             older = -1;
             t = 0f;
-            if (upperBound == 0) {
+            if (upperBound == 0 || secondsAgo <= 0f) {
                 return false;
             }
-            float back = 0f;
+            float back = sinceNewest + Math.max(deltaTime, 0f);
+            older = last;
+            if (secondsAgo < back) {
+                t = secondsAgo / back;
+                return true;
+            }
             int index = last;
-            for (int k = 0; k < upperBound; k++) {
-                float span = deltaTimes[index];
+            for (int k = 1; k < upperBound; k++) {
+                float span = gaps[index];
+                newer = index;
+                index = (index - 1 + upperBound) % upperBound;
                 older = index;
                 if (secondsAgo < back + span) {
-                    t = span <= SMALL ? 0f : Math.max(0f, (secondsAgo - back) / span);
+                    t = span <= SMALL ? 0f : (secondsAgo - back) / span;
                     return true;
                 }
                 back += span;
-                newer = index;
-                index = (index - 1 + upperBound) % upperBound;
             }
             // further back than anything remembered: the oldest there is
-            t = 0f;
+            newer = older;
             return true;
         }
 
-        /** @return the entry this frame's value goes in, or -1 when the frame only adds to the newest entry's time */
+        /**
+         * @return the entry this frame's value goes in, or -1 when the frame only adds to how long ago the newest
+         *     was
+         */
         int record(float deltaTime, float timeRange, int size) {
             if (deltaTime <= SMALL) {
                 return -1;
@@ -1086,28 +1101,32 @@ public final class RigSimulationUnits {
             if (upperBound == 0) {
                 last = 0;
                 upperBound = 1;
-                deltaTimes[0] = deltaTime;
+                gaps[0] = 0f;
+                sinceNewest = 0f;
                 return 0;
             }
+            float elapsed = sinceNewest + deltaTime;
             float secondsPerEntry = timeRange / (size - 1);
-            if (deltaTimes[last] > secondsPerEntry - deltaTime * 0.5f) {
+            if (elapsed > secondsPerEntry - deltaTime * 0.5f) {
                 if (upperBound < size) {
                     last = upperBound++;
                 } else {
                     last = (last + 1) % upperBound;
                 }
-                deltaTimes[last] = deltaTime;
+                gaps[last] = elapsed;
+                sinceNewest = 0f;
                 return last;
             }
-            deltaTimes[last] += deltaTime;
+            sinceNewest = elapsed;
             return -1;
         }
 
         boolean resize(int size) {
-            if (deltaTimes.length == size) {
+            if (gaps.length == size) {
                 return false;
             }
-            deltaTimes = new float[size];
+            gaps = new float[size];
+            sinceNewest = 0f;
             last = 0;
             upperBound = 0;
             return true;
@@ -1148,7 +1167,7 @@ public final class RigSimulationUnits {
             state.buffer = new float[size];
         }
         float result = value;
-        if (state.find(secondsAgo)) {
+        if (state.find(secondsAgo, clock.deltaTime())) {
             float newer = state.newer < 0 ? value : state.buffer[state.newer];
             float older = state.buffer[state.older];
             result = newer + (older - newer) * state.t;
@@ -1199,7 +1218,7 @@ public final class RigSimulationUnits {
             }
         }
         float vx = value.x(), vy = value.y(), vz = value.z();
-        if (state.find(secondsAgo)) {
+        if (state.find(secondsAgo, clock.deltaTime())) {
             Vector3f older = state.buffer[state.older];
             if (state.newer < 0) {
                 result.set(vx, vy, vz).lerp(older, state.t);
@@ -1255,7 +1274,7 @@ public final class RigSimulationUnits {
             }
         }
         state.current.set(value);
-        if (state.find(secondsAgo)) {
+        if (state.find(secondsAgo, clock.deltaTime())) {
             Trs newer = state.newer < 0 ? state.current : state.buffer[state.newer];
             RigTransformUnits.lerpTransforms(newer, state.buffer[state.older], state.t, result);
         } else {

@@ -18,7 +18,16 @@ import org.joml.Vector3fc;
  *
  * @implNote Unreal's {@code RigVMFunction_MathVector}, node for node, without the two Bezier nodes it has given up
  *     and without From Double. Unreal also warns where it gives nothing for want of an answer. Its Clamp Spatially
- *     can draw the shape it clamps to; this one, which asks for no context, does not.
+ *     can draw the shape it clamps to; this one, which asks for no context, does not. Two more places where this
+ *     departs from it:
+ *     <ul>
+ *       <li>Parallel and Orthogonal go by the angle between the two vectors whatever their lengths. Unreal hands
+ *           them as they are to a test written for vectors of length one, so that two long vectors well apart
+ *           count as parallel and two long ones nearly at right angles do not count as orthogonal.
+ *       <li>Clamp Spatially with a capsule only ever pushes a point out of it. Unreal's, for a point beyond one
+ *           end, also pulls it in to within the capsule's length of that end's centre, which it does nowhere else
+ *           on the capsule.
+ *     </ul>
  */
 public final class RigVectorUnits {
 

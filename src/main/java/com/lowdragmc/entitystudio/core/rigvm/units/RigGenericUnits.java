@@ -1,11 +1,16 @@
 package com.lowdragmc.entitystudio.core.rigvm.units;
 
+import com.lowdragmc.entitystudio.core.ik.Trs;
+import com.lowdragmc.entitystudio.core.rigvm.RigColor;
 import com.lowdragmc.entitystudio.core.rigvm.RigOp;
 import com.lowdragmc.entitystudio.core.rigvm.RigType;
 import com.lowdragmc.entitystudio.core.rigvm.RigUnitFactory;
 import com.lowdragmc.entitystudio.core.rigvm.RigUnitInfo;
 import com.lowdragmc.entitystudio.core.rigvm.RigUnits;
 import java.util.function.Function;
+import org.joml.Quaternionf;
+import org.joml.Vector2f;
+import org.joml.Vector3f;
 
 /**
  * The nodes that are the same for a value of any type: whether two are the same, a value held to be handed to
@@ -14,8 +19,11 @@ import java.util.function.Function;
  *
  * @implNote Unreal's {@code FRigVMDispatch_CoreEquals}, {@code _CoreNotEquals}, {@code _Constant},
  *     {@code _CastEnumToInt}, {@code _CastIntToEnum}, and {@code FRigDispatch_ToString} and {@code _FromString}.
- *     Unreal reports an error for a number that is none of an enum's; here it gives the enum's first, as a pin with
- *     nothing typed on it has.
+ *     Equals follows Unreal's: numbers, text and arrays exactly, and the six kinds Unreal compares with
+ *     {@code Equals(Other, Tolerance)} (here vectors, rotations, transforms and colours; a rotator is a vector
+ *     here) to within its tolerance. For a number that is none of an enum's, Unreal stores the number as it is
+ *     (its check for it compares an unsigned byte with -1 and never fires); here it gives the enum's first, as a
+ *     pin with nothing typed on it has.
  */
 public final class RigGenericUnits {
 
@@ -35,8 +43,11 @@ public final class RigGenericUnits {
                 "Equals",
                 "Core",
                 "Whether two values are the same. Two numbers when they are the same number to the last digit: for"
-                        + " near enough, there is Is Nearly Equal. Two arrays when they have the same elements in"
-                        + " the same order.",
+                        + " near enough, there is Is Nearly Equal. Two vectors, rotations, transforms or colours"
+                        + " when no number in one is a ten-thousandth from the other's, since they seldom come out"
+                        + " of a sum the same to the last digit; and a rotation is the same as the one with all"
+                        + " four of its numbers the other way, which turns the same. Two arrays when they have the"
+                        + " same elements in the same order.",
                 type -> RigUnitInfo.builder(EQUALS)
                         .keywords("==,same,compare")
                         .pure()
@@ -145,10 +156,66 @@ public final class RigGenericUnits {
             case FLOAT -> (m, a, c) -> m.i[a[2]] = m.f[a[0]] == m.f[a[1]] ? whenSame : otherwise;
             case INT -> (m, a, c) -> m.i[a[2]] = m.i[a[0]] == m.i[a[1]] ? whenSame : otherwise;
             case OBJECT -> {
+                if (type == RigType.VECTOR3) {
+                    yield (m, a, c) ->
+                            m.i[a[2]] = near((Vector3f) m.o[a[0]], (Vector3f) m.o[a[1]]) ? whenSame : otherwise;
+                }
+                if (type == RigType.VECTOR2) {
+                    yield (m, a, c) -> {
+                        Vector2f x = (Vector2f) m.o[a[0]];
+                        Vector2f y = (Vector2f) m.o[a[1]];
+                        m.i[a[2]] = near(x.x, y.x) && near(x.y, y.y) ? whenSame : otherwise;
+                    };
+                }
+                if (type == RigType.QUAT) {
+                    yield (m, a, c) ->
+                            m.i[a[2]] = near((Quaternionf) m.o[a[0]], (Quaternionf) m.o[a[1]]) ? whenSame : otherwise;
+                }
+                if (type == RigType.TRANSFORM) {
+                    yield (m, a, c) -> {
+                        Trs x = (Trs) m.o[a[0]];
+                        Trs y = (Trs) m.o[a[1]];
+                        m.i[a[2]] = near(x.translation, y.translation)
+                                        && near(x.rotation, y.rotation)
+                                        && near(x.scale, y.scale)
+                                ? whenSame
+                                : otherwise;
+                    };
+                }
+                if (type == RigType.COLOR) {
+                    yield (m, a, c) -> {
+                        RigColor x = (RigColor) m.o[a[0]];
+                        RigColor y = (RigColor) m.o[a[1]];
+                        // short of the tolerance, where the others are up to it: as Unreal's colours are
+                        m.i[a[2]] = Math.abs(x.r - y.r) < NEARLY
+                                        && Math.abs(x.g - y.g) < NEARLY
+                                        && Math.abs(x.b - y.b) < NEARLY
+                                        && Math.abs(x.a - y.a) < NEARLY
+                                ? whenSame
+                                : otherwise;
+                    };
+                }
                 RigType raw = type;
                 yield (m, a, c) -> m.i[a[2]] = raw.same(m.o[a[0]], m.o[a[1]]) ? whenSame : otherwise;
             }
         };
+    }
+
+    /** How far apart two numbers of a vector, a rotation, a transform or a colour may be and Equals call them one. */
+    private static final float NEARLY = 1e-4f;
+
+    private static boolean near(float a, float b) {
+        return Math.abs(a - b) <= NEARLY;
+    }
+
+    private static boolean near(Vector3f a, Vector3f b) {
+        return near(a.x, b.x) && near(a.y, b.y) && near(a.z, b.z);
+    }
+
+    /** A rotation and the one with every number the other way turn the same, and are the same here. */
+    private static boolean near(Quaternionf a, Quaternionf b) {
+        return (near(a.x, b.x) && near(a.y, b.y) && near(a.z, b.z) && near(a.w, b.w))
+                || (near(a.x, -b.x) && near(a.y, -b.y) && near(a.z, -b.z) && near(a.w, -b.w));
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})

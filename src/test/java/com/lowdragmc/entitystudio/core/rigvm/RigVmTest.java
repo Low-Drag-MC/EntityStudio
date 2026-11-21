@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.core.rigvm.units.RigArrayUnits;
 import com.lowdragmc.entitystudio.core.rigvm.units.RigGenericUnits;
 import java.lang.management.ManagementFactory;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Assumptions;
@@ -666,6 +667,51 @@ class RigVmTest {
                 floats(host.variables.get(LAYOUT.index("Numbers"))),
                 EPS,
                 "each turn's tally went on from its own");
+    }
+
+    /**
+     * Read in several loops, it is a tally of its own in each loop's each turn: two loops one after the other, and
+     * a loop with another inside it, all number their turns from nothing, and none moves another's tally on.
+     */
+    @Test
+    void aNodeThatMovesOnReadInSeveralLoopsIsItsOwnInEach() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        var tally = g.unit("test.tally").set("by", 1f);
+        var one = g.forLoop().set("count", 2);
+        var other = g.forLoop().set("count", 2);
+        var outer = g.forLoop().set("count", 2);
+        var inner = g.forLoop().set("count", 2);
+        g.event("Run")
+                .then(g.setVariable("Numbers")
+                        .in("value", g.makeArray(RigType.FLOAT, 0).out("array")))
+                .then(one);
+        one.on("body", appended(g, tally.out("total"))[0]);
+        one.on("completed", other);
+        other.on("body", appended(g, tally.out("total"))[0]);
+        other.on("completed", outer);
+        var inOuter = appended(g, tally.out("total"));
+        outer.on("body", inOuter[0]);
+        inOuter[1].then(inner);
+        inner.on("body", appended(g, tally.out("total"))[0]);
+        RigProgram program = compile(g);
+        RigMemory memory = program.newMemory();
+        Host host = new Host();
+        for (int run = 1; run <= 3; run++) {
+            RigVm.run(program, memory, program.entry("Run"), host);
+            float[] expected = new float[10];
+            Arrays.fill(expected, run);
+            assertArrayEquals(expected, floats(host.variables.get(LAYOUT.index("Numbers"))), EPS, "run " + run);
+        }
+    }
+
+    /** Steps that put a value on the end of the numbers: the first of them, to be run, and the last, to go on from. */
+    private static RigGraphBuilder.Node[] appended(RigGraphBuilder g, RigGraphBuilder.Pin value) {
+        var add = g.unit(RigArrayUnits.ADD, RigType.FLOAT)
+                .in("array", g.getVariable("Numbers").out("value"))
+                .in("element", value);
+        var store = g.setVariable("Numbers").in("value", add.out("array"));
+        add.then(store);
+        return new RigGraphBuilder.Node[] {add, store};
     }
 
     private static float[] floats(RigArray array) {
