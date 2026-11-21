@@ -234,7 +234,20 @@ public final class SequencePlayback {
 
     /** Starts held where it begins, until {@link SequencePlayer#resume}. */
     public SequencePlayback paused() {
-        this.paused = true;
+        return startPaused(true);
+    }
+
+    /**
+     * Starts it held on its first moment — its bodies on their marks, its camera taken — until Resume Sequence lets it
+     * go on: a cutscene that waits for a line of dialogue, or for the player to be ready.
+     *
+     * @param paused held as it begins; off, it plays at once
+     * @return the same playback
+     * @implNote Unreal's {@code FMovieSceneSequencePlaybackSettings.bAutoPlay} turned the other way.
+     */
+    @ScriptCallable(name = "setSequenceStartPaused")
+    public SequencePlayback startPaused(@ScriptPin(defaultValue = "true") boolean paused) {
+        this.paused = paused;
         return this;
     }
 

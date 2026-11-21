@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -80,14 +81,44 @@ public final class Sequences {
         return sequence;
     }
 
-    /** One registered from code first, else an asset; null for none. */
+    /**
+     * One registered from code first, else an asset; null for none. A registered one may be named as the editor's
+     * picker names it ({@link #pickerRef}: {@code built-in(registered:mymod:finisher)}), the asset library's
+     * "registered" folder being where it is picked from.
+     */
     @Nullable
     public static Sequence find(@Nullable String ref, boolean clientSide) {
         if (ref == null || ref.isEmpty()) {
             return null;
         }
-        Sequence defined = DEFINED.get(ref.toLowerCase(Locale.ROOT));
+        Sequence defined = DEFINED.get(registryId(ref).toLowerCase(Locale.ROOT));
         return defined != null ? defined : ESAssets.installed(clientSide).get(ESAssetKinds.SEQUENCE, ref);
+    }
+
+    /** The asset library's folder of sequences registered in Java ({@code SequenceResource}). */
+    public static final String REGISTERED = "registered";
+
+    /**
+     * How the resource browser spells a built-in's path: {@code built-in(registered:id)}, its folder then its name
+     * ({@code BuiltinResourceProvider.createSubPath}, {@code IResourcePath.getPathWithType}); spelled out because the
+     * browser is an editor class and this runs on a dedicated server.
+     */
+    private static final String BUILTIN_PREFIX = "built-in(" + REGISTERED + ":";
+
+    /** {@code id} as the asset library's picker names a sequence registered under it. */
+    public static String pickerRef(String id) {
+        return BUILTIN_PREFIX + id + ")";
+    }
+
+    private static String registryId(String ref) {
+        return ref.startsWith(BUILTIN_PREFIX) && ref.endsWith(")")
+                ? ref.substring(BUILTIN_PREFIX.length(), ref.length() - 1)
+                : ref;
+    }
+
+    /** Every sequence registered from code ({@link #define}), by its name: what the asset library lists. */
+    public static Map<String, Sequence> defined() {
+        return Collections.unmodifiableMap(DEFINED);
     }
 
     /** Sets up a playing of the sequence {@code ref} names; nothing happens until {@link SequencePlayback#start}. */
@@ -110,6 +141,37 @@ public final class Sequences {
             List<SequencePlayer> players = PLAYING.get(level);
             return players == null ? List.of() : List.copyOf(players);
         }
+    }
+
+    /**
+     * Every sequence playing in the script's level, each a playback to pause, stop or ask about. On a server, what it
+     * plays; on a client, the copies it was told of.
+     *
+     * @return what plays now, in the order it began
+     * @implNote Unreal has no list of every sequence player; a level keeps its {@code ALevelSequenceActor}s, found with
+     *     Get All Actors Of Class.
+     */
+    @ScriptCallable(
+            name = "getPlayingSequences",
+            pure = true,
+            keywords = {"cutscene", "all", "list", "sequence"})
+    public static List<SequencePlayer> playingIn(ScriptContext run) {
+        Level level = run.level();
+        return level == null ? List.of() : playing(level);
+    }
+
+    /**
+     * Stops every sequence playing in the script's level: what each put is put back, what each spawned is taken away,
+     * the bodies each held are their own again. A level changing over (a boss phase, a reset) is the use.
+     *
+     * @return how many were stopped
+     */
+    @ScriptCallable(
+            name = "stopAllSequences",
+            side = ScriptSide.AUTHORITY_ONLY,
+            keywords = {"cutscene", "all", "stop", "sequence"})
+    public static int stopAllIn(ScriptContext run) {
+        return run.level() instanceof ServerLevel level ? stopAll(level) : 0;
     }
 
     /** Stops everything playing in {@code level}; how many there were. */

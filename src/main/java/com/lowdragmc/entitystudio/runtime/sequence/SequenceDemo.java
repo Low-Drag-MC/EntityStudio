@@ -45,6 +45,13 @@ public final class SequenceDemo {
     /** The same, with a stand-in prefab for each role in an editor's preview (empty for none). */
     public static Sequence build(
             String attackerAnimation, String victimAnimation, String attackerStandIn, String victimStandIn) {
+        return builder(attackerAnimation, victimAnimation, attackerStandIn, victimStandIn)
+                .build();
+    }
+
+    /** The same, not built yet: for an example that adds to it. */
+    public static Sequence.Builder builder(
+            String attackerAnimation, String victimAnimation, String attackerStandIn, String victimStandIn) {
         return Sequence.builder()
                 .duration(DURATION)
                 .role(ATTACKER, attackerStandIn, attacker -> {
@@ -109,8 +116,7 @@ public final class SequenceDemo {
                         .param("Darkness", 1.3f))
                 .sound(KILL_TIME, "minecraft:entity.player.attack.crit")
                 .cameraCut(shots ->
-                        shots.shot(CAMERA, 0f, DURATION).blendIn(BLEND_IN).blendOut(BLEND_OUT))
-                .build();
+                        shots.shot(CAMERA, 0f, DURATION).blendIn(BLEND_IN).blendOut(BLEND_OUT));
     }
 
     /** Millimetres: 2.39 × the default 14 mm film height, so most windows get bars above and below. */

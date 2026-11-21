@@ -665,10 +665,21 @@ public class ClientCommands {
                                 + "{n:Is Held By Sequence} first",
                         "the finisher is the sequence {n:Finisher}: open it from the {n:Resources} panel, under "
                                 + "{n:Animation → Sequence}",
+                        "its {n:blade} is a {n:Spawned Prefab} ({n:FinisherBlade}): its {n:Lifetime} row is when it is "
+                                + "there, its {n:Attach} row keeps it on the attacker, and its {n:Tip} light is keyed "
+                                + "by where it is on the blade (+ on its row lists the blade's own components)",
+                        "the blow says {n:hit} carrying {n:damage: 4} (the event key on the sequence's own row): its "
+                                + "{n:Director Script} {n:FinisherDirector} has a {n:Custom Script Event} {n:hit} whose "
+                                + "{n:damage} parameter takes it, and whose {n:attacker} and {n:victim} body parameters "
+                                + "take those objects' bodies; it hurts the victim and plays the camera move "
+                                + "{n:" + SequenceExample.LURCH + "}, a sequence built in Java (under "
+                                + "{n:Sequence → registered}). This command registers it: a mod would in its common "
+                                + "setup, so after a restart run the command again or the blow plays no camera move",
                         "what plays it is {n:FinisherScript}, under {n:Scripts → Script}: {n:On Any Damage} → "
                                 + "{n:Create Sequence Playback} → {n:Lay Out Sequence Between} → "
                                 + "{n:Add Sequence Viewer} → {n:Play Sequence}",
-                        "⚠ each hit takes its health as any hit does: an empty hand gives the most tries");
+                        "⚠ each hit takes its health as any hit does, and so does the blow: an empty hand gives the "
+                                + "most tries");
             } else if (which == Which.FIRST_PERSON) {
                 FirstPersonExample.Built built = FirstPersonExample.install("McManFirstPerson");
                 prefab = built.prefabRef().toString();

@@ -802,6 +802,7 @@ public final class ScriptMembersGameTest {
             com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer.class,
             com.lowdragmc.entitystudio.runtime.sequence.PlaySequenceTask.class,
             com.lowdragmc.entitystudio.runtime.sequence.PlaySequenceTask.SequenceNotice.class,
+            com.lowdragmc.entitystudio.runtime.sequence.PlaySequenceTask.EventData.class,
             com.lowdragmc.entitystudio.runtime.navigation.MoveRequestResult.class,
             com.lowdragmc.entitystudio.runtime.navigation.NavigationLibrary.class,
             com.lowdragmc.entitystudio.runtime.navigation.NavigationLibrary.ProjectedPoint.class,

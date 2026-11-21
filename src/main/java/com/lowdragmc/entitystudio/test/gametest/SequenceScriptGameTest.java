@@ -149,6 +149,232 @@ public final class SequenceScriptGameTest {
                 .thenSucceed();
     }
 
+    /**
+     * A sequence registered in Java, named as the library's picker names it ({@code built-in(…)}), is played from a
+     * script; its event's data and the body of the object whose track said it come out of On Event.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aScriptPlaysASequenceDefinedInJavaAndReadsWhatItsEventCarries(GameTestHelper helper) {
+        String ref = "estest:defined_in_java";
+        CompoundTag payload = new CompoundTag();
+        payload.putInt("damage", 7);
+        payload.putString("label", "heavy");
+        Sequences.undefine(ref);
+        Sequences.define(
+                ref,
+                Sequence.builder()
+                        .duration(0.5f)
+                        .role(SLOT, tracks -> tracks.transform(keys -> keys.at(0f, 0f, 0f, 2f))
+                                .event(0.2f, STRUCK, payload))
+                        .build());
+        Body player = Body.at(helper, readingScript(Sequences.pickerRef(ref)));
+        Body victim = Body.at(helper, playScript("estest:unused", true));
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "not running yet", player.script.runner() != null))
+                .thenExecute(() -> player.script.callCustomScriptEvent(GO, victim.entity))
+                .thenWaitUntil(() -> assertEq(helper, "⭐ played, and its event heard", STRUCK, player.var("event")))
+                .thenExecute(() -> {
+                    assertEq(helper, "⭐ a number of its data, by name", 7f, player.var("damage"));
+                    assertEq(helper, "⭐ a text of its data, by name", "heavy", player.var("label"));
+                    assertEq(helper, "⭐ an entry it has is there", true, player.var("hasDamage"));
+                    assertEq(helper, "and an entry it has not got is not", false, player.var("has"));
+                    assertTrue(
+                            helper,
+                            "⭐ with the body of the object whose track said it",
+                            player.var("body") == victim.entity);
+                    Sequences.undefine(ref);
+                    player.entity.discard();
+                    victim.entity.discard();
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * Set Sequence Start Paused holds a playing on its first moment; Get Playing Sequences lists it; Stop All Sequences
+     * stops every playing of the level. Its own batch: stopping everything would stop the other tests' playings.
+     */
+    @GameTest(template = "empty", batch = "sequence_stop_all", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aScriptStartsAPlayingHeldListsWhatPlaysAndStopsItAll(GameTestHelper helper) {
+        String ref = "estest:held_and_stopped";
+        Sequences.undefine(ref);
+        Sequences.define(ref, Sequence.builder().duration(5f).build());
+        Body body = Body.at(helper, heldScript(ref));
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "not running yet", body.script.runner() != null))
+                .thenExecute(() -> {
+                    body.script.callCustomScriptEvent(GO, body.entity);
+                    assertTrue(
+                            helper,
+                            "⭐ begun held on its first moment",
+                            body.var("playing") instanceof SequencePlayer playing && playing.isPaused());
+                    body.script.callCustomScriptEvent(ALL);
+                    assertTrue(
+                            helper,
+                            "⭐ listed among what plays in the level: " + body.var("listed"),
+                            body.var("listed") instanceof List<?> listed && listed.contains(body.var("playing")));
+                    // at least: a playing another batch left may still be going, and is stopped with it
+                    assertTrue(
+                            helper,
+                            "⭐ and stopped with all the rest: " + body.var("stoppedAll"),
+                            body.var("stoppedAll") instanceof Integer stopped && stopped >= 1);
+                    assertTrue(
+                            helper,
+                            "over",
+                            ((SequencePlayer) body.var("playing")).isFinished()
+                                    && Sequences.playing(helper.getLevel()).isEmpty());
+                    Sequences.undefine(ref);
+                    body.entity.discard();
+                })
+                .thenSucceed();
+    }
+
+    private static final String ALL = "all";
+
+    /**
+     * The example's finisher ({@link SequenceExample#sequence}) on two pigs: its blade is there for its lifetime only,
+     * by the attacker; at the blow its director hurts the victim by the event's damage and plays the camera move
+     * registered in Java, by the name the library's picker gives it.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void theExampleFinisherSpawnsItsBladeForItsLifetimeAndItsDirectorStrikes(GameTestHelper helper) {
+        installDirector();
+        if (!Sequences.defined().containsKey(SequenceExample.LURCH)) {
+            Sequences.define(SequenceExample.LURCH, SequenceDemo.clip());
+        }
+        LivingEntity attacker = helper.spawn(net.minecraft.world.entity.EntityType.PIG, new BlockPos(0, 2, 0));
+        LivingEntity victim = helper.spawn(net.minecraft.world.entity.EntityType.PIG, new BlockPos(0, 2, 2));
+        float before = victim.getHealth();
+        SequencePlayer playing = Sequences.playPaired(
+                        helper.getLevel(),
+                        SequenceExample.sequence("", ResourceLocation.parse(BLADE), EXAMPLE_DIRECTOR_REF),
+                        SequenceDemo.ATTACKER,
+                        attacker,
+                        SequenceDemo.VICTIM,
+                        victim)
+                .start();
+        assertTrue(helper, "it plays", playing != null && playing.isPlaying());
+        helper.runAfterDelay(
+                8,
+                () -> assertTrue(
+                        helper, "⭐ no blade before its lifetime", playing.entity(SequenceExample.BLADE) == null));
+        helper.runAfterDelay(34, () -> {
+            Entity blade = playing.entity(SequenceExample.BLADE);
+            // its key, measured from the attacker it is attached to: not from where the sequence is laid out
+            Vec3 hand = SequenceOrigin.of(attacker).toLevel(0.45f, 1.0f, 0.3f);
+            assertTrue(
+                    helper,
+                    "⭐ the blade there, in the attacker's hand: "
+                            + (blade == null ? "none" : blade.position().subtract(hand)),
+                    blade != null && blade.position().distanceTo(hand) < 0.1);
+            assertTrue(
+                    helper,
+                    "⭐ the victim hurt by the blow's damage: " + before + " → " + victim.getHealth(),
+                    Math.abs(before - SequenceExample.HIT_DAMAGE - victim.getHealth()) < 1e-3);
+            assertTrue(
+                    helper,
+                    "⭐ and the camera move registered in Java played by its picker's name",
+                    Sequences.playing(helper.getLevel()).stream()
+                            .anyMatch(each -> each.ref().equals(Sequences.pickerRef(SequenceExample.LURCH))));
+        });
+        helper.runAfterDelay(54, () -> {
+            assertTrue(helper, "⭐ the blade gone after its lifetime", playing.entity(SequenceExample.BLADE) == null);
+            playing.stop();
+            attacker.discard();
+            victim.discard();
+            helper.succeed();
+        });
+    }
+
+    private static final String EXAMPLE_DIRECTOR_REF = "estest:sequence_example_director";
+    private static final String BLADE = "estest:sequence_example_blade";
+
+    /**
+     * <pre>
+     * go(who) → Create Sequence Playback(ref) → Bind Sequence Slot("victim", who) → Play Sequence
+     *         → On Event: event, damage = Get Sequence Event Number(data, "damage"),
+     *                     label = Get Sequence Event Text(data, "label"), has = Has Sequence Event Entry(data, "none"),
+     *                     body
+     * </pre>
+     */
+    private static CompoundTag readingScript(String ref) {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel go = go(model);
+        NodeModel create = create(model, ref);
+        NodeModel bind =
+                GraphAuthoring.addFunction(model, SequencePlayback.class, "bindSequenceRole", new Vector2f(600, 0));
+        GraphAuthoring.setInputConstant(bind, "binding", SLOT);
+        GraphAuthoring.wire(model, go, EventParams.portId(0), bind, "entity");
+        // laid out from the script's own body: unset, it would be the level's zero, far outside the test
+        NodeModel origin =
+                GraphAuthoring.addFunction(model, SequencePlayback.class, "setSequenceOrigin", new Vector2f(750, 0));
+        NodeModel play =
+                GraphAuthoring.addFunction(model, PlaySequenceTask.class, "playSequence", new Vector2f(900, 0));
+        chain(model, go, create, bind, origin, play);
+        GraphAuthoring.wire(model, create, MemberNodes.RESULT, bind, ScriptTargets.PORT);
+        GraphAuthoring.wire(model, bind, MemberNodes.RESULT, origin, ScriptTargets.PORT);
+        GraphAuthoring.wire(model, origin, MemberNodes.RESULT, play, "playback");
+        NodeModel number = reader(model, "getSequenceEventNumber", play, "damage", 1200, 800);
+        NodeModel text = reader(model, "getSequenceEventText", play, "label", 1500, 800);
+        NodeModel has = reader(model, "hasSequenceEventEntry", play, "none", 1800, 800);
+        NodeModel hasDamage = reader(model, "hasSequenceEventEntry", play, "damage", 2100, 800);
+        NodeModel event = ESGameTestHelpers.setFrom(model, "event", play, "eventName", 1200, 600);
+        NodeModel damage = ESGameTestHelpers.setFrom(model, "damage", number, MemberNodes.RESULT, 1500, 600);
+        NodeModel label = ESGameTestHelpers.setFrom(model, "label", text, MemberNodes.RESULT, 1800, 600);
+        NodeModel hasIt = ESGameTestHelpers.setFrom(model, "has", has, MemberNodes.RESULT, 2100, 600);
+        NodeModel hasDamageIt = ESGameTestHelpers.setFrom(model, "hasDamage", hasDamage, MemberNodes.RESULT, 2400, 600);
+        NodeModel body = ESGameTestHelpers.setFrom(model, "body", play, "body", 2700, 600);
+        GraphAuthoring.wire(model, play, "onEvent", event, "trigger");
+        chain(model, event, damage, label, hasIt, hasDamageIt, body);
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /** One of the readers of an event's data, given On Event's Data and an entry's name. */
+    private static NodeModel reader(
+            CustomGraphModelImpl model, String function, NodeModel play, String name, float x, float y) {
+        NodeModel read =
+                GraphAuthoring.addFunction(model, PlaySequenceTask.EventData.class, function, new Vector2f(x, y));
+        GraphAuthoring.wire(model, play, "data", read, "data");
+        GraphAuthoring.setInputConstant(read, "name", name);
+        return read;
+    }
+
+    /**
+     * <pre>
+     * go(who) → Create Sequence Playback(ref) → Set Sequence Start Paused(true) → Play Sequence → playing
+     * all → listed = Get Playing Sequences() → stopped = Stop All Sequences()
+     * </pre>
+     */
+    private static CompoundTag heldScript(String ref) {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel go = go(model);
+        NodeModel create = create(model, ref);
+        NodeModel held = GraphAuthoring.addFunction(
+                model, SequencePlayback.class, "setSequenceStartPaused", new Vector2f(600, 0));
+        NodeModel play =
+                GraphAuthoring.addFunction(model, PlaySequenceTask.class, "playSequence", new Vector2f(900, 0));
+        chain(model, go, create, held, play);
+        GraphAuthoring.wire(model, create, MemberNodes.RESULT, held, ScriptTargets.PORT);
+        GraphAuthoring.wire(model, held, MemberNodes.RESULT, play, "playback");
+        outcomes(model, play);
+
+        NodeModel all = GraphAuthoring.addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 1200));
+        GraphAuthoring.setOption(all, "name", ALL);
+        NodeModel playing =
+                GraphAuthoring.addFunction(model, Sequences.class, "getPlayingSequences", new Vector2f(300, 1400));
+        NodeModel listed = ESGameTestHelpers.setFrom(model, "listed", playing, MemberNodes.RESULT, 300, 1200);
+        NodeModel stopAll =
+                GraphAuthoring.addFunction(model, Sequences.class, "stopAllSequences", new Vector2f(600, 1200));
+        // not "stopped": that is On Stopped's, which stopping it all says too
+        NodeModel stopped = ESGameTestHelpers.setFrom(model, "stoppedAll", stopAll, MemberNodes.RESULT, 900, 1200);
+        chain(model, all, listed, stopAll, stopped);
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
     /** Then still runs, with no playback; On Stopped comes a moment later, not inside the node; On Finished never. */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
@@ -576,9 +802,17 @@ public final class SequenceScriptGameTest {
         if (!directorInstalled) {
             directorInstalled = true;
             java.util.Map<String, CompoundTag> scripts = java.util.Map.of(
-                    DIRECTOR_REF, directorScript(), HOLDING_REF, holdingScript(), QUITTING_REF, quittingScript());
+                    DIRECTOR_REF,
+                    directorScript(),
+                    HOLDING_REF,
+                    holdingScript(),
+                    QUITTING_REF,
+                    quittingScript(),
+                    EXAMPLE_DIRECTOR_REF,
+                    SequenceExample.director());
             ESAssets.registerSource(AssetSource.of(ESAssetKinds.SCRIPT, scripts::get));
             BuiltInPrefabs.register(ResourceLocation.parse(PROP), () -> new ESObject("Prop"));
+            BuiltInPrefabs.register(ResourceLocation.parse(BLADE), () -> SequenceExample.blade("Blade"));
         }
     }
 

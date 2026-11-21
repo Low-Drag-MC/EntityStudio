@@ -349,19 +349,25 @@ public record TransformTrack(
     }
 
     /**
-     * A client's copy of an entity its server moves. While playing, the copy follows the server like any entity; where
-     * the sequence jumps (its start, a seek, being put back in step) the copy is put there at once. Left to the server,
-     * Minecraft would ease it across over three ticks, and a body brought to its mark at the start would be seen
-     * sliding there.
+     * A client's copy of an entity its server moves, put where the keys have it on every evaluation — each frame, on the
+     * client's clock, as the sequence's camera is. The server still moves the entity itself (what collides, what is hit,
+     * what other systems see), and the two agree to within the client's drift from its server.
      *
      * <p>Not for a body its mover drives (the mover's own correction places it), nor a player.
+     *
+     * @implNote Unreal evaluates a sequence on every machine, and each puts its own copy of the actors.
      */
     private static final class Copy implements TrackRuntime {
 
         private final TransformTrack track;
         private final TrackContext context;
         private boolean placed;
-        private float last = Float.NaN;
+
+        /** Where it stood when first seen here: what an approach eases it from, as the server's track does. */
+        private Vec3 stood = Vec3.ZERO;
+
+        private float stoodYaw;
+        private float stoodPitch;
 
         @Nullable
         private Entity restoring;
@@ -373,11 +379,6 @@ public record TransformTrack(
 
         @Override
         public void evaluate(float time, float previous, boolean played) {
-            boolean jumped = !played && time != last;
-            last = time;
-            if (placed && !jumped) {
-                return;
-            }
             SequenceTarget target = context.target();
             Entity entity = target == null ? null : target.entity();
             if (entity == null) {
@@ -388,6 +389,9 @@ public record TransformTrack(
                 placed = true;
                 return;
             }
+            // Every frame, on this client's own clock, as the camera is: what the server sends comes a tick at a time
+            // and a few ticks late (a living body eases three ticks towards each; one of ours is put there at once),
+            // so a body followed from the server stepped, or trailed the camera filming it (doc 69 §22.3).
             TrackContext.Frame frame = context.frameAt(time);
             if (frame.awaited()) {
                 // what it follows has not arrived either: placed when that has
@@ -395,44 +399,71 @@ public record TransformTrack(
             }
             if (!placed) {
                 placed = true;
+                stood = entity.position();
+                stoodYaw = entity.getYRot();
+                stoodPitch = entity.getXRot();
                 if (track.whenFinished == WhenFinished.RESTORE) {
                     restoring = entity;
                     SequenceRestores.capture(entity, STOOD, () -> Stood.of(entity));
                 }
             }
-            if (time < context.player().approach()) {
-                // the server is easing it onto its mark: followed as any move is
+            SequenceOrigin origin = frame.from();
+            boolean positioned = track.hasPosition() || frame.following();
+            // what is not keyed is the server's: a look-at turns it there, and the turn arrives as any turn does
+            boolean turned = (track.hasRotation() || frame.turned()) && !lookedElsewhere();
+            if (!positioned && !turned) {
                 return;
             }
-            SequenceOrigin origin = frame.from();
-            boolean following = frame.following();
-            Vec3 position = entity.position();
-            if (track.hasPosition() || following) {
-                Vector3f at = track.position.eval(time, new Vector3f());
-                position = origin.toLevel(at.x, at.y, at.z);
-            }
-            float yaw = entity.getYRot();
-            float pitch = entity.getXRot();
-            boolean turned = (track.hasRotation() || frame.turned()) && !lookedElsewhere();
+            float yaw = 0f;
+            float pitch = 0f;
             if (turned) {
                 Quaternionf keyed = Orientation.toQuaternion(
                         track.yaw.eval(time, 0f), track.pitch.eval(time, 0f), 0f, new Quaternionf());
                 Vector3f angles = Orientation.yawPitchRollOf(origin.toLevel(keyed, keyed), new Vector3f());
                 yaw = angles.x;
                 pitch = Mth.clamp(angles.y, -90f, 90f);
+                float w = approached(time);
+                if (w < 1f) {
+                    yaw = stoodYaw + Mth.wrapDegrees(yaw - stoodYaw) * w;
+                    pitch = Mth.lerp(w, stoodPitch, pitch);
+                }
             }
-            put(entity, position, yaw, pitch, turned);
+            // A living body is eased towards a target each tick. Aimed where the keys have it a tick on, it walks the
+            // way the keys go and its legs swing; the next frame puts it exact again. Reached in the one tick: aimed
+            // anew every frame, an ease over more would start over each time and never arrive, the server's turns
+            // (which share the target) included
+            Vec3 position = positioned ? keyedAt(origin, time) : null;
+            Vec3 ahead = positioned ? keyedAt(origin, time + context.player().rate() / 20f) : null;
+            put(entity, position, ahead, yaw, pitch, turned);
+        }
+
+        /** Where the keys have it at {@code time}, eased from where it stood over an approach. */
+        private Vec3 keyedAt(SequenceOrigin origin, float time) {
+            Vector3f at = track.position.eval(time, new Vector3f());
+            Vec3 keyed = origin.toLevel(at.x, at.y, at.z);
+            float w = approached(time);
+            return w < 1f ? stood.lerp(keyed, w) : keyed;
+        }
+
+        /** How far onto its mark an approach has brought it: the server track's smoothstep, on this clock. */
+        private float approached(float time) {
+            float approach = context.player().approach();
+            if (approach <= 0f || time >= approach) {
+                return 1f;
+            }
+            float w = Math.max(0f, time / approach);
+            return w * w * (3f - 2f * w);
         }
 
         /** Snapped back too, where the server's track restores its body. */
         @Override
         public void finish() {
-            Stood stood = restoring == null ? null : SequenceRestores.release(restoring, STOOD);
+            Stood back = restoring == null ? null : SequenceRestores.release(restoring, STOOD);
             restoring = null;
             SequenceTarget target = context.target();
             Entity entity = target == null ? null : target.entity();
-            if (stood != null && entity != null) {
-                put(entity, stood.position, stood.yaw, stood.pitch, true);
+            if (back != null && entity != null) {
+                put(entity, back.position, back.position, back.yaw, back.pitch, true);
             }
         }
 
@@ -456,15 +487,43 @@ public record TransformTrack(
             return false;
         }
 
-        private static void put(Entity entity, Vec3 position, float yaw, float pitch, boolean turned) {
-            entity.moveTo(position.x, position.y, position.z, yaw, pitch);
-            // its lerp target too, or the next tick eases it back towards the server's last position
-            entity.lerpTo(position.x, position.y, position.z, yaw, pitch, 1);
-            if (turned && entity instanceof LivingEntity living) {
-                living.yBodyRot = yaw;
-                living.yBodyRotO = yaw;
-                living.yHeadRot = yaw;
-                living.yHeadRotO = yaw;
+        /**
+         * Puts what is keyed — the place when {@code position} is given, the facing when {@code turned} — and leaves the
+         * rest as the server last said it.
+         *
+         * @param ahead where a living body's next tick puts it
+         */
+        private static void put(
+                Entity entity, @Nullable Vec3 position, @Nullable Vec3 ahead, float yaw, float pitch, boolean turned) {
+            if (position != null) {
+                entity.setPos(position.x, position.y, position.z);
+                // drawn exactly there this frame, not eased from where the last tick left it
+                entity.xo = entity.xOld = position.x;
+                entity.yo = entity.yOld = position.y;
+                entity.zo = entity.zOld = position.z;
+            }
+            if (turned) {
+                entity.setYRot(yaw);
+                entity.setXRot(pitch);
+                entity.yRotO = yaw;
+                entity.xRotO = pitch;
+            }
+            if (entity instanceof LivingEntity living) {
+                // its lerp target, which is where the server's moves and turns land: what is keyed from here, the rest
+                // as the server sent it. A body of no life is put where a packet says at once, before this each frame
+                living.lerpTo(
+                        ahead != null ? ahead.x : living.lerpTargetX(),
+                        ahead != null ? ahead.y : living.lerpTargetY(),
+                        ahead != null ? ahead.z : living.lerpTargetZ(),
+                        turned ? yaw : living.lerpTargetYRot(),
+                        turned ? pitch : living.lerpTargetXRot(),
+                        1);
+                if (turned) {
+                    living.yBodyRot = yaw;
+                    living.yBodyRotO = yaw;
+                    living.yHeadRot = yaw;
+                    living.yHeadRotO = yaw;
+                }
             }
         }
     }

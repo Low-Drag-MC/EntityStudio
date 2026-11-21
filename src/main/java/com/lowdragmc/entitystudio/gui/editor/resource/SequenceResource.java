@@ -5,10 +5,13 @@ import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceProviderContainer;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceCodec;
+import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
+import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
+import java.util.LinkedHashMap;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -34,6 +37,19 @@ public class SequenceResource extends Resource<Sequence> {
     @Override
     public String getName() {
         return SequenceCodec.TYPE;
+    }
+
+    /**
+     * The sequences registered in Java ({@code Sequences.define}), offered as built-ins, so a field naming a sequence
+     * (Create Sequence Playback's) picks them as it picks a file. Kept in step with the registry, which a mod fills
+     * during loading and may add to afterwards ({@link RegistryBuiltinProvider}). Opened, one is read-only: its source
+     * is the code.
+     */
+    @Override
+    public void buildBuiltin(ResourceInstance<Sequence> instance) {
+        super.buildBuiltin(instance);
+        instance.addBuiltinProvider(new RegistryBuiltinProvider<>(
+                Sequences.REGISTERED, instance, () -> new LinkedHashMap<>(Sequences.defined())));
     }
 
     @Override

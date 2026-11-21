@@ -15,6 +15,8 @@ import com.lowdragmc.entitystudio.core.clip.ClipCurve;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.gui.editor.example.SequenceExample;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
+import com.lowdragmc.entitystudio.gui.editor.resource.SequenceResource;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.CameraView;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
@@ -23,6 +25,7 @@ import com.lowdragmc.entitystudio.runtime.light.LightComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
+import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceDemo;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTarget;
@@ -48,8 +51,12 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.GraphicsStatus;
 import net.minecraft.client.Minecraft;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Marker;
+import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
@@ -418,6 +425,7 @@ public class SequenceScenario implements UIScenario {
                 .waitUntil("and nothing is laid over the view", ctx -> ViewOverlays.last()
                         .isNothing());
 
+        followedEveryFrame(s);
         effects(s);
         throughAnObjectWithNoCamera(s);
         throughPhoton(s);
@@ -429,6 +437,115 @@ public class SequenceScenario implements UIScenario {
                         .isNothing())
                 .waitUntil("and dies away", ctx -> ViewOverlays.last().isNothing());
     }
+
+    private static final String FARTHEST_OFF = "es.sequence_farthest_off";
+    private static final String FRAMES_SEEN = "es.sequence_frames_seen";
+
+    /**
+     * A body the server moves is drawn where its keys have it on this client's own clock, every frame, as the camera
+     * filming it is — not a tick at a time and a few ticks late, as positions from the server arrive (doc 69 §22.3: a
+     * villager trailed by 0.3 of a block, one of ours stepped).
+     */
+    private static void followedEveryFrame(ScenarioBuilder s) {
+        EsUiTest.esCommand(s, "sequence demo");
+        s.timeoutMs(20_000).waitUntil("a fresh playing, before the lunge", ctx -> {
+            SequencePlayer playing = playing(ctx);
+            ctx.put(FARTHEST_OFF, 0.0);
+            ctx.put(FRAMES_SEEN, 0);
+            return playing != null && playing.time() < 1.1f;
+        });
+        s.timeoutMs(20_000).waitUntil("through the lunge, frame by frame", ctx -> {
+            SequencePlayer playing = playing(ctx);
+            if (playing == null) {
+                return true; // over: the check below says what was seen
+            }
+            float time = playing.time();
+            if (time < 1.2f) {
+                return false;
+            }
+            Entity attacker = playing.entity(SequenceDemo.ATTACKER);
+            SequenceBinding binding = playing.sequence().binding(SequenceDemo.ATTACKER);
+            TransformTrack keys = null;
+            for (SequenceTrack track : binding.tracks()) {
+                if (track instanceof TransformTrack transform) {
+                    keys = transform;
+                }
+            }
+            if (attacker != null && keys != null) {
+                Vector3f at = keys.position().eval(time, new Vector3f());
+                Vec3 keyed = playing.origin().toLevel(at.x, at.y, at.z);
+                double off = attacker.getPosition(ctx.mc().getTimer().getGameTimeDeltaPartialTick(false))
+                        .distanceTo(keyed);
+                ctx.put(FARTHEST_OFF, Math.max(ctx.<Double>get(FARTHEST_OFF), off));
+                ctx.put(FRAMES_SEEN, ctx.<Integer>get(FRAMES_SEEN) + 1);
+            }
+            return time > 1.5f;
+        });
+        s.check("⭐ the attacker drawn on its keys at this client's moment, each frame it lunged", ctx -> {
+            double off = ctx.get(FARTHEST_OFF);
+            int frames = ctx.get(FRAMES_SEEN);
+            ctx.log(frames + " frames, at most " + off + " off its keys");
+            return frames >= 4 && off < 0.02;
+        });
+        EsUiTest.esCommand(s, "sequence stop");
+        s.timeoutMs(20_000).waitUntil("over here too", ctx -> playing(ctx) == null);
+        // what the keys do not say stays the server's: walked here on this clock, turned there by a look-at
+        s.server("a villager walked by its keys and turned by a look-at towards a pig off to its side", sc -> {
+            ServerLevel level = sc.level();
+            Vec3 at = sc.player().position().add(3, 0, 0);
+            Villager looker = EntityType.VILLAGER.create(level);
+            Pig target = EntityType.PIG.create(level);
+            looker.moveTo(at.x, at.y, at.z, 0f, 0f);
+            target.moveTo(at.x + 4, at.y, at.z + 1, 0f, 0f);
+            looker.setNoAi(true);
+            target.setNoAi(true);
+            level.addFreshEntity(looker);
+            level.addFreshEntity(target);
+            Sequences.play(
+                            level,
+                            Sequence.builder()
+                                    .duration(6f)
+                                    .role("looker", tracks -> tracks.transform(keys ->
+                                                    keys.at(0f, 0f, 0f, 0f).at(6f, 0f, 0f, 1.5f))
+                                            .lookAt("target"))
+                                    .role("target", tracks -> {})
+                                    .build())
+                    .bind("looker", looker)
+                    .bind("target", target)
+                    .origin(at, 0f)
+                    .start();
+            sc.put(LOOKER, looker.getId());
+            sc.put(LOOKED_AT, target.getId());
+        });
+        s.timeoutMs(20_000).waitUntil("⭐ the villager drawn here faces the way the server turns it", ctx -> {
+            var server = ctx.mc().getSingleplayerServer();
+            Integer id = ctx.get(LOOKER);
+            if (server == null || id == null || ctx.mc().level == null) {
+                return false;
+            }
+            Entity here = ctx.mc().level.getEntity(id);
+            Entity there = server.overworld().getEntity(id);
+            if (here == null || there == null || Math.abs(Mth.wrapDegrees(there.getYRot())) < 30f) {
+                return false; // not turned away from where it faced yet
+            }
+            float apart = Math.abs(Mth.wrapDegrees(here.getYRot() - there.getYRot()));
+            ctx.log("faces " + here.getYRot() + " here, " + there.getYRot() + " on the server");
+            return apart < 5f;
+        });
+        s.server("and taken away", sc -> {
+            Sequences.stopAll(sc.level());
+            for (String key : List.of(LOOKER, LOOKED_AT)) {
+                Integer id = sc.get(key);
+                Entity body = id == null ? null : sc.level().getEntity(id);
+                if (body != null) {
+                    body.discard();
+                }
+            }
+        });
+    }
+
+    private static final String LOOKER = "es.sequence_looker";
+    private static final String LOOKED_AT = "es.sequence_looked_at";
 
     private static final String LAMP = "lamp";
 
@@ -624,6 +741,12 @@ public class SequenceScenario implements UIScenario {
                                 SequenceExample.install(EXAMPLE_NAME)
                                         .prefabRef()
                                         .toString()));
+        s.timeoutMs(10_000)
+                .waitUntil(
+                        "⭐ the camera move it registers in Java is in the library's registered folder, as a picker"
+                                + " names it",
+                        ctx -> AssetLookup.listRefs(SequenceResource.INSTANCE).stream()
+                                .anyMatch(ref -> ref.getKey().equals(Sequences.pickerRef(SequenceExample.LURCH))));
         s.step("close the editor", ctx -> ctx.mc().setScreen(null));
         s.teardown("take the dummy away", ctx -> {
             var server = ctx.mc().getSingleplayerServer();
