@@ -24,6 +24,8 @@ public final class ControlRigUnits {
         RigUnits.register(RigItemUnits.class);
         RigUnits.register(RigMetadataUnits.class);
         RigMetadataUnits.register();
+        RigUnits.register(RigControlUnits.class);
+        RigControlUnits.register();
         RigUnits.register(RigSolveUnits.class);
         RigUnits.register(com.lowdragmc.entitystudio.core.controlrig.locomotion.RigWalkUnits.class);
     }

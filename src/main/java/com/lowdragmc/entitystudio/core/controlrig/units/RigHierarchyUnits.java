@@ -761,52 +761,6 @@ public final class RigHierarchyUnits {
                 .key();
     }
 
-    // ---------------------------------------------------------------------------------------------- controls
-
-    /**
-     * A control's value, for a control that is a number.
-     *
-     * @param control the control's name
-     */
-    @RigUnit(
-            id = "hierarchy.get_control_float",
-            name = "Get Control Float",
-            category = "Hierarchy|Controls",
-            pure = true,
-            result = "value")
-    public static float getControlFloat(
-            String control, @RigUnit.State Item state, @RigUnit.Context RigContext context) {
-        RigControlElement element = control(state, context, control, "Get Control Float");
-        if (element == null) {
-            return 0f;
-        }
-        context.rig().getControlValue(element, state.value);
-        return state.value.getFloat();
-    }
-
-    /**
-     * Sets a control that is a number, within the control's limits.
-     *
-     * @param control the control's name
-     */
-    @RigUnit(id = "hierarchy.set_control_float", name = "Set Control Float", category = "Hierarchy|Controls")
-    public static void setControlFloat(
-            String control, float value, @RigUnit.State Item state, @RigUnit.Context RigContext context) {
-        RigControlElement element = control(state, context, control, "Set Control Float");
-        if (element != null) {
-            state.value.setIdentity(element.settings().controlType).setFloat(value);
-            context.rig().setControlValue(element, state.value, null);
-        }
-    }
-
-    @Nullable
-    private static RigControlElement control(Item state, RigContext context, String name, String node) {
-        if (state.cached.key() == null || !state.cached.key().name().equals(name)) {
-            state.cached.setKey(RigElementKey.control(name));
-        }
-        return state.find(context, state.cached.key(), node) instanceof RigControlElement control ? control : null;
-    }
-
     // ------------------------------------------------------------------------------------------------ curves
 
     /**

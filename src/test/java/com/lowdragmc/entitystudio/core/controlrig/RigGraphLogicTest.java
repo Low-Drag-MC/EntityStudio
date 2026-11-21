@@ -169,9 +169,7 @@ class RigGraphLogicTest {
                 .in("true", doubled.out("result"))
                 .set("false", -1f);
         g.event(RigEvents.FORWARDS_SOLVE)
-                .then(g.unit("hierarchy.set_control_float")
-                        .set("control", "dial")
-                        .in("value", result.out("result")))
+                .then(g.unit("control.set_float").set("control", "dial").in("value", result.out("result")))
                 .then(g.unit("hierarchy.set_curve_value").set("curve", "Reach").in("value", result.out("result")));
         ControlRig rig = rig(arm().hierarchy(h -> h.addControl(
                         "dial",

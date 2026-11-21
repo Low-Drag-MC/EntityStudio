@@ -596,6 +596,25 @@ public final class RigHierarchy {
         notify(RigHierarchyListener.Change.CONTROL_VISIBILITY_CHANGED, control);
     }
 
+    /** Changes the colour a control's shape is drawn in, as {@code 0xAARRGGBB}. */
+    public void setControlShapeColor(RigControlElement control, int argb) {
+        if (control.settings.shapeColor == argb) {
+            return;
+        }
+        control.settings.shapeColor = argb;
+        notify(RigHierarchyListener.Change.CONTROL_SETTINGS_CHANGED, control);
+    }
+
+    /** Replaces the list of controls a proxy control drives. */
+    public void setControlDrivenControls(RigControlElement control, List<RigElementKey> driven) {
+        if (control.settings.drivenControls.equals(driven)) {
+            return;
+        }
+        control.settings.drivenControls.clear();
+        control.settings.drivenControls.addAll(driven);
+        notify(RigHierarchyListener.Change.CONTROL_SETTINGS_CHANGED, control);
+    }
+
     /**
      * Whether the hierarchy keeps a control's Euler angles as they were set, winding and all. On unless a rig layered
      * on another turns it off: there the angles are differences and have no winding of their own.
