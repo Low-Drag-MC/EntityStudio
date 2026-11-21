@@ -57,6 +57,31 @@ public final class ControlRigDefinition {
     }
 
     /** The compiled graph this rig runs, or null for a rig whose logic is written in Java or did not compile. */
+    private ControlRigDefinition(ControlRigDefinition from, RigHierarchy elements) {
+        userEvents = from.userEvents;
+        hierarchy = new RigHierarchy();
+        hierarchy.copyFrom(elements);
+        hierarchy.setControllerEnabled(false);
+        variables = from.variables;
+        logic = from.logic;
+        importBonesOnBind = from.importBonesOnBind;
+        proceduralElementLimit = from.proceduralElementLimit;
+        program = from.program;
+        graphMessages = from.graphMessages;
+    }
+
+    /**
+     * A definition that is this one with other elements: the same variables and the same logic, which are shared
+     * and not made again. A rig's logic is compiled from its graph and its variables and from nothing of its
+     * elements (a node finds an element by name when it runs), so an editor that has only moved or added elements
+     * has a new rig without compiling anything.
+     *
+     * @param elements copied
+     */
+    public ControlRigDefinition withHierarchy(RigHierarchy elements) {
+        return new ControlRigDefinition(this, elements);
+    }
+
     @Nullable
     public RigProgram program() {
         return program;

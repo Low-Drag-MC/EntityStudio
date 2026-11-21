@@ -123,6 +123,47 @@ public final class RigNodeLibrary {
                 "",
                 0);
 
+        addOwn(root, graph);
+        library.nodeTree.setRoot(root);
+    }
+
+    /**
+     * Makes the entries that are the rig's own, a node to read and one to set each variable and one to call each
+     * function, what the rig has now. The rest of the menu is the node library's and does not change while the game
+     * runs; these change whenever the author adds, renames or removes one.
+     */
+    public static void refresh(ItemLibrary library, RigEditorGraph graph) {
+        TreeNode<ItemLibraryItem, Void> root = library.nodeTree.getRoot();
+        if (root == null) {
+            return;
+        }
+        for (String own : List.of(VARIABLES, FUNCTIONS)) {
+            TreeNode<ItemLibraryItem, Void> folder = folder(root, own);
+            for (TreeNode<ItemLibraryItem, Void> child : List.copyOf(folder.getChildren())) {
+                folder.removeChild(child);
+            }
+        }
+        addOwn(root, graph);
+        library.nodeTree.setRoot(root);
+    }
+
+    /**
+     * What the rig's own entries depend on, as something to compare: a menu made for one is the menu for another
+     * that is equal to it.
+     */
+    public static Object ownEntries(RigEditorGraph graph) {
+        List<String> functions = new ArrayList<>();
+        for (RigGraph.Function function : graph.host().functions()) {
+            functions.add(function.name());
+        }
+        List<String> variables = new ArrayList<>();
+        for (RigVariables.Variable variable : graph.host().variables()) {
+            variables.add(variable.name());
+        }
+        return List.of(variables, functions, graph.function());
+    }
+
+    private static void addOwn(TreeNode<ItemLibraryItem, Void> root, RigEditorGraph graph) {
         TreeNode<ItemLibraryItem, Void> variables = folder(root, VARIABLES);
         for (RigVariables.Variable variable : graph.host().variables()) {
             entry(
@@ -157,7 +198,6 @@ public final class RigNodeLibrary {
                         0);
             }
         }
-        library.nodeTree.setRoot(root);
     }
 
     private static void own(TreeNode<ItemLibraryItem, Void> folder, String kind, int count, String keywords) {

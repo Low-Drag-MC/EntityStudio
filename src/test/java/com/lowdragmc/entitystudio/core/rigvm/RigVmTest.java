@@ -1353,6 +1353,42 @@ class RigVmTest {
         assertNull(RigType.byId("enum:no.such.Class"));
     }
 
+    /**
+     * Something wrong inside a function is said of the node it is wrong at, in the function's own body, as well as
+     * of the node of the graph that calls the function: an editor shows a function's body as a graph of its own,
+     * and a complaint that only names the call leaves the author looking for it.
+     */
+    @Test
+    void whatIsWrongInsideAFunctionIsSaidOfTheNodeInTheFunction() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        var inner = g.function("inner", true).input("value", RigType.FLOAT).output("result", RigType.FLOAT);
+        var misnamed = inner.body.unit("math.float.negate").in("number", inner.entry.out("value"));
+        inner.result.in("result", misnamed.out("result"));
+        inner.end();
+        var outer = g.function("outer", true).input("value", RigType.FLOAT).output("result", RigType.FLOAT);
+        outer.result.in(
+                "result",
+                outer.body.call("inner").in("value", outer.entry.out("value")).out("result"));
+        outer.end();
+        var call = g.call("outer").in("value", g.getVariable("In").out("value"));
+        g.event("Run").then(setOut(g, call.out("result")));
+
+        RigCompiler.Message said = errors(g).get(0);
+        assertTrue(said.text().contains("number"), said.toString());
+        assertEquals(call.id(), said.node(), "of the node of the graph itself that leads to it");
+        assertEquals("inner", said.function(), "and of the function it is in, the innermost");
+        assertEquals(misnamed.id(), said.inner(), "at the node it is, in that function's body");
+
+        // in the graph itself there is no function, and the two nodes are the one
+        g = new RigGraphBuilder();
+        var plain = g.unit("math.float.negate").in("number", g.getVariable("In").out("value"));
+        g.event("Run").then(setOut(g, plain.out("result")));
+        said = errors(g).get(0);
+        assertEquals("", said.function());
+        assertEquals(plain.id(), said.node());
+        assertEquals(plain.id(), said.inner());
+    }
+
     private static boolean notAnEnumWasRun;
 
     static final class NotAnEnum {

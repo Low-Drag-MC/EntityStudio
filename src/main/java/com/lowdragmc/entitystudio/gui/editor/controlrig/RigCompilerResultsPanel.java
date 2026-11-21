@@ -79,7 +79,7 @@ final class RigCompilerResultsPanel extends UIElement {
         severity.textStyle(style -> style.adaptiveWidth(true));
         line.addChild(StateTreeWidgets.rigid(severity));
         Label text = StateTreeWidgets.wrap(new Label());
-        if (message.node() != null) {
+        if (message.node() != null || message.graph() != null) {
             text.setText(Component.literal(message.text()).withStyle(ChatFormatting.UNDERLINE));
             text.addEventListener(UIEvents.CLICK, e -> host.reveal(message));
         } else {

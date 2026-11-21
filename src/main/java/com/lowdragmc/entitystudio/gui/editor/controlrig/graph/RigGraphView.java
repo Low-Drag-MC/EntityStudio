@@ -23,6 +23,10 @@ import org.jetbrains.annotations.Nullable;
  */
 public class RigGraphView extends GraphView {
 
+    /** What the menu's entries for the rig's own variables and functions were last made for. */
+    @Nullable
+    private Object ownEntries;
+
     @Override
     protected void initPanels() {
         var inspectorPanel = new GraphPanel(this, inspector);
@@ -38,8 +42,26 @@ public class RigGraphView extends GraphView {
         // after the load: the menu is built again for each graph loaded
         if (graph instanceof RigEditorGraph rig) {
             RigNodeLibrary.addTo(itemLibrary, rig);
+            ownEntries = RigNodeLibrary.ownEntries(rig);
         }
         return this;
+    }
+
+    /**
+     * The menu's entries for the rig's own variables and functions are made when the graph is loaded, and the menu
+     * is not made again when it is opened: they are kept in step here, whenever the rig has other variables or
+     * functions than the menu was last made for.
+     */
+    @Override
+    public void screenTick() {
+        super.screenTick();
+        if (getGraph() instanceof RigEditorGraph rig) {
+            Object now = RigNodeLibrary.ownEntries(rig);
+            if (!now.equals(ownEntries)) {
+                ownEntries = now;
+                RigNodeLibrary.refresh(itemLibrary, rig);
+            }
+        }
     }
 
     /**

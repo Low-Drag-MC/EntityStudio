@@ -49,8 +49,21 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class RigCompiler {
 
-    /** One thing said about a graph. {@code node} is the graph's node it is about, or -1. */
-    public record Message(boolean error, int node, String text) {
+    /**
+     * One thing said about a graph.
+     *
+     * @param node     the graph's node it is about, or -1: for something wrong inside a function, the node that
+     *                 calls it (the outermost call, when functions call functions)
+     * @param function the function whose body the thing is in, by name; empty for the graph itself
+     * @param inner    the node it is about within that function's body; the same as {@code node} for the graph
+     *                 itself
+     */
+    public record Message(boolean error, int node, String text, String function, int inner) {
+
+        public Message(boolean error, int node, String text) {
+            this(error, node, text, "", node);
+        }
+
         @Override
         public String toString() {
             return (error ? "error" : "warning") + (node >= 0 ? " at node " + node : "") + ": " + text;
@@ -118,6 +131,12 @@ public final class RigCompiler {
         /** The graph's node this came from, for messages: the call's, for a node inside a function. */
         final int origin;
 
+        /** The function whose body this is a node of, by name; empty for a node of the graph itself. */
+        String function = "";
+
+        /** The node this is within that function's body; the graph's own node for one of the graph itself. */
+        int inner;
+
         final String kind;
         final String ref;
         final List<String> types;
@@ -136,6 +155,7 @@ public final class RigCompiler {
         Inst(int id, int origin, String kind, String ref, List<String> types, int count, Map<String, String> values) {
             this.id = id;
             this.origin = origin;
+            this.inner = origin;
             this.kind = kind;
             this.ref = ref;
             this.types = types;
@@ -265,6 +285,16 @@ public final class RigCompiler {
         messages.add(new Message(false, origin, text));
     }
 
+    /** About a node as it is compiled: said of the node it is in its own graph, a function's body included. */
+    private Stop error(Inst inst, String text) {
+        messages.add(new Message(true, inst.origin, text, inst.function, inst.inner));
+        return new Stop();
+    }
+
+    private void warn(Inst inst, String text) {
+        messages.add(new Message(false, inst.origin, text, inst.function, inst.inner));
+    }
+
     private RigProgram run() {
         flatten(graph, -1, new ArrayDeque<>());
         checkPins();
@@ -273,11 +303,11 @@ public final class RigCompiler {
                 continue;
             }
             if (inst.ref.isEmpty()) {
-                error(inst.origin, "an event needs a name");
+                error(inst, "an event needs a name");
                 continue;
             }
             if (entries.containsKey(inst.ref)) {
-                error(inst.origin, "there are two events called " + inst.ref);
+                error(inst, "there are two events called " + inst.ref);
                 continue;
             }
             entries.put(inst.ref, opcodes.size());
@@ -305,7 +335,7 @@ public final class RigCompiler {
         }
         for (Inst inst : insts.values()) {
             if (!reached.contains(inst.id) && isStep(inst)) {
-                warn(inst.origin, "this node is on no event's execution wire, and never runs");
+                warn(inst, "this node is on no event's execution wire, and never runs");
             }
         }
         int size = opcodes.size();
@@ -344,7 +374,7 @@ public final class RigCompiler {
             }
             Set<String> pins = known.computeIfAbsent(inst.id, id -> inputPins(inst));
             if (pins != null && !pins.contains(to.pin())) {
-                error(inst.origin, "a wire goes to the pin " + to.pin() + ", which this node has not got");
+                error(inst, "a wire goes to the pin " + to.pin() + ", which this node has not got");
             }
         }
         for (Inst inst : insts.values()) {
@@ -357,7 +387,7 @@ public final class RigCompiler {
             }
             for (String pin : inst.values.keySet()) {
                 if (!pins.contains(pin)) {
-                    error(inst.origin, "a value is typed on the pin " + pin + ", which this node has not got");
+                    error(inst, "a value is typed on the pin " + pin + ", which this node has not got");
                 }
             }
         }
@@ -460,6 +490,11 @@ public final class RigCompiler {
             if (!node.kind().equals(RigNodeKinds.CALL)) {
                 String kind = node.kind();
                 Inst inst = new Inst(nextInst++, from, kind, node.ref(), node.types(), node.count(), node.values());
+                if (!calling.isEmpty()) {
+                    // of the innermost function being put in: that is the graph the node is drawn in
+                    inst.function = calling.peek();
+                }
+                inst.inner = node.id();
                 insts.put(inst.id, inst);
                 placed.put(node.id(), new int[] {inst.id});
                 continue;
@@ -517,12 +552,12 @@ public final class RigCompiler {
             if (execution) {
                 Integer before = execTarget.put(new PinKey(source, link.fromPin()), target);
                 if (before != null && before != target) {
-                    error(insts.get(source).origin, "the execution pin " + link.fromPin() + " goes to two nodes");
+                    error(insts.get(source), "the execution pin " + link.fromPin() + " goes to two nodes");
                 }
             } else {
                 PinKey before = dataSource.put(new PinKey(target, link.toPin()), new PinKey(source, link.fromPin()));
                 if (before != null) {
-                    error(insts.get(target).origin, "the pin " + link.toPin() + " has two wires into it");
+                    error(insts.get(target), "the pin " + link.toPin() + " has two wires into it");
                 }
             }
         }
@@ -532,6 +567,8 @@ public final class RigCompiler {
     private Inst pass(int id, List<RigGraph.Parameter> parameters, Map<String, String> values) {
         Inst old = insts.get(id);
         Inst inst = new Inst(id, old.origin, PASS, "", List.of(), 0, values);
+        inst.function = old.function;
+        inst.inner = old.inner;
         inst.passes = parameters;
         insts.put(id, inst);
         return inst;
@@ -608,10 +645,10 @@ public final class RigCompiler {
         try {
             unit = RigUnits.resolve(inst.ref, types);
         } catch (IllegalArgumentException e) {
-            throw error(inst.origin, e.getMessage());
+            throw error(inst, e.getMessage());
         }
         if (unit == null) {
-            throw error(inst.origin, "there is no node called " + inst.ref);
+            throw error(inst, "there is no node called " + inst.ref);
         }
         Class<?> needs = unit.contextClass();
         if (needs != null && (settings.contextClass() == null || !needs.isAssignableFrom(settings.contextClass()))) {
@@ -645,7 +682,7 @@ public final class RigCompiler {
     private RigType<?> type(Inst inst, String id) {
         RigType<?> type = RigType.byId(id);
         if (type == null) {
-            throw error(inst.origin, "there is no type called " + id);
+            throw error(inst, "there is no type called " + id);
         }
         return type;
     }
@@ -653,7 +690,7 @@ public final class RigCompiler {
     /** The one type a node over any type is used with. */
     private RigType<?> typeArgument(Inst inst) {
         if (inst.types.size() != 1) {
-            throw error(inst.origin, "this node needs to be told the one type it is of");
+            throw error(inst, "this node needs to be told the one type it is of");
         }
         return type(inst, inst.types.get(0));
     }
@@ -662,10 +699,10 @@ public final class RigCompiler {
         RigVmHost.VariableLayout variables = settings.variables();
         int index = variables == null ? -1 : variables.index(inst.ref);
         if (index < 0) {
-            throw error(inst.origin, "there is no variable called " + inst.ref);
+            throw error(inst, "there is no variable called " + inst.ref);
         }
         if (settings.contextClass() == null || !RigVmHost.class.isAssignableFrom(settings.contextClass())) {
-            throw error(inst.origin, "this graph is not run in anything that has variables");
+            throw error(inst, "this graph is not run in anything that has variables");
         }
         return index;
     }
@@ -793,7 +830,7 @@ public final class RigCompiler {
         }
         Reg reg = output(insts.get(source.inst()), source.pin(), scope);
         if (reg.type != type) {
-            throw error(inst.origin, "a " + reg.type + " cannot be wired to the pin " + pin + ", which is a " + type);
+            throw error(inst, "a " + reg.type + " cannot be wired to the pin " + pin + ", which is a " + type);
         }
         return reg;
     }
@@ -806,7 +843,7 @@ public final class RigCompiler {
         try {
             return constant(type, type.parse(text));
         } catch (IllegalArgumentException e) {
-            throw error(inst.origin, "what is typed on the pin " + pin + " is no " + type + ": " + text);
+            throw error(inst, "what is typed on the pin " + pin + " is no " + type + ": " + text);
         }
     }
 
@@ -819,7 +856,7 @@ public final class RigCompiler {
                     return input(inst, pin, type(inst, parameter.type()), null, scope);
                 }
             }
-            throw error(inst.origin, "the function has no pin called " + pin);
+            throw error(inst, "the function has no pin called " + pin);
         }
         if (isStep(inst) || inst.kind.equals(RigNodeKinds.EVENT)) {
             regs = stepOutputs(inst);
@@ -828,7 +865,7 @@ public final class RigCompiler {
         }
         Reg reg = regs.get(pin);
         if (reg == null) {
-            throw error(inst.origin, "this node has no output called " + pin);
+            throw error(inst, "this node has no output called " + pin);
         }
         return reg;
     }
@@ -879,7 +916,7 @@ public final class RigCompiler {
             return known;
         }
         if (!evaluating.add(inst.id)) {
-            throw error(inst.origin, "this node's value depends on itself");
+            throw error(inst, "this node's value depends on itself");
         }
         int before = currentOrigin;
         currentOrigin = inst.origin;
@@ -899,7 +936,7 @@ public final class RigCompiler {
                             regs.put(RigNodeKinds.VALUE, reg);
                             yield false;
                         }
-                        default -> throw error(inst.origin, "a " + inst.kind + " gives no value");
+                        default -> throw error(inst, "a " + inst.kind + " gives no value");
                     };
             if (constant) {
                 folded.put(inst.id, regs);
@@ -917,7 +954,7 @@ public final class RigCompiler {
     private boolean pureUnit(Inst inst, Scope scope, Map<String, Reg> regs) {
         RigUnitInfo unit = unit(inst);
         if (!unit.isPure()) {
-            throw error(inst.origin, "this node is a step and has not run where its value is read");
+            throw error(inst, "this node is a step and has not run where its value is read");
         }
         if (unit.isVarying()) {
             regs.putAll(onceARun(inst, unit, scope));
@@ -941,8 +978,7 @@ public final class RigCompiler {
                     outputs.add(reg);
                     arguments[k] = reg.index;
                 }
-                case IN_OUT ->
-                    throw error(inst.origin, "a node that only gives values cannot have a pin it changes in place");
+                case IN_OUT -> throw error(inst, "a node that only gives values cannot have a pin it changes in place");
                 case STATE -> {
                     allConstant = false;
                     arguments[k] = state(inst, pin, scope);
@@ -996,8 +1032,7 @@ public final class RigCompiler {
             arguments[k] = switch (pin.direction()) {
                 case INPUT -> input(inst, pin.name(), pin.type(), pin.defaultValue(), own).index;
                 case OUTPUT -> once.regs.get(pin.name()).index;
-                case IN_OUT ->
-                    throw error(inst.origin, "a node that only gives values cannot have a pin it changes in place");
+                case IN_OUT -> throw error(inst, "a node that only gives values cannot have a pin it changes in place");
                 case STATE -> state(inst, pin, scope);
             };
         }
@@ -1019,7 +1054,7 @@ public final class RigCompiler {
         try {
             unit.op().run(memory, arguments, null);
         } catch (RuntimeException e) {
-            throw error(inst.origin, unit.id() + " could not be worked out from its constants: " + e);
+            throw error(inst, unit.id() + " could not be worked out from its constants: " + e);
         }
         for (Reg reg : outputs) {
             reg.constant = true;
@@ -1080,7 +1115,7 @@ public final class RigCompiler {
     private boolean select(Inst inst, Scope scope, Map<String, Reg> regs) {
         RigType<?> type = typeArgument(inst);
         if (inst.count < 1) {
-            throw error(inst.origin, "a choice needs at least one value to choose from");
+            throw error(inst, "a choice needs at least one value to choose from");
         }
         Reg index = input(inst, RigNodeKinds.INDEX, RigType.INT, null, scope);
         if (index.constant) {
@@ -1108,7 +1143,7 @@ public final class RigCompiler {
         RigType<?> element = typeArgument(inst);
         RigType<RigArray> type = RigType.arrayOf(element);
         if (inst.count > RigArray.MAX_SIZE) {
-            throw error(inst.origin, "an array is no longer than " + RigArray.MAX_SIZE);
+            throw error(inst, "an array is no longer than " + RigArray.MAX_SIZE);
         }
         List<Reg> elements = new ArrayList<>();
         boolean allConstant = true;
@@ -1148,7 +1183,7 @@ public final class RigCompiler {
         try {
             for (Inst inst = first; inst != null; ) {
                 if (!onPath.add(inst.id)) {
-                    throw error(inst.origin, "the execution wire comes back round to this node");
+                    throw error(inst, "the execution wire comes back round to this node");
                 }
                 entered.add(inst.id);
                 reached.add(inst.id);
@@ -1206,7 +1241,7 @@ public final class RigCompiler {
                 if (!inst.types.isEmpty()) {
                     by = typeArgument(inst);
                     if (!by.isEnum()) {
-                        throw error(inst.origin, "a switch goes by a whole number or an enum, not a " + by);
+                        throw error(inst, "a switch goes by a whole number or an enum, not a " + by);
                     }
                     constants = by.constants();
                 }
@@ -1257,14 +1292,14 @@ public final class RigCompiler {
             }
             case RigNodeKinds.BREAK -> {
                 if (scope.loop == null) {
-                    throw error(inst.origin, "there is no loop here to leave");
+                    throw error(inst, "there is no loop here to leave");
                 }
                 scope.loop.breaks.add(emitJump(RigProgram.JUMP, new int[] {0}));
                 return null;
             }
             case RigNodeKinds.CONTINUE -> {
                 if (scope.loop == null) {
-                    throw error(inst.origin, "there is no loop here to go on with");
+                    throw error(inst, "there is no loop here to go on with");
                 }
                 scope.loop.continues.add(emitJump(RigProgram.JUMP, new int[] {0}));
                 return null;
@@ -1282,7 +1317,7 @@ public final class RigCompiler {
                     known |= other.kind.equals(RigNodeKinds.EVENT) && other.ref.equals(inst.ref);
                 }
                 if (!known) {
-                    throw error(inst.origin, "there is no event called " + inst.ref);
+                    throw error(inst, "there is no event called " + inst.ref);
                 }
                 int[] target = {0};
                 invokes.add(target);
@@ -1292,8 +1327,8 @@ public final class RigCompiler {
                 emit(RigProgram.INVOKE, null, target, inst.origin, "invoke " + inst.ref);
                 return next(inst, RigNodeKinds.THEN);
             }
-            case RigNodeKinds.EVENT -> throw error(inst.origin, "an event starts execution and cannot be run into");
-            default -> throw error(inst.origin, "a " + inst.kind + " has no place on an execution wire");
+            case RigNodeKinds.EVENT -> throw error(inst, "an event starts execution and cannot be run into");
+            default -> throw error(inst, "a " + inst.kind + " has no place on an execution wire");
         }
     }
 
@@ -1308,11 +1343,11 @@ public final class RigCompiler {
     private void timer(Inst inst, Scope scope) {
         RigUnitInfo value = RigUnits.get(TIMER_VALUE);
         if (value == null) {
-            throw error(inst.origin, "the node library has no " + TIMER_VALUE + " for a timer to count with");
+            throw error(inst, "the node library has no " + TIMER_VALUE + " for a timer to count with");
         }
         Class<?> needs = value.contextClass();
         if (needs != null && (settings.contextClass() == null || !needs.isAssignableFrom(settings.contextClass()))) {
-            throw error(inst.origin, "a timer needs a clock to run by, and what this graph runs in has none");
+            throw error(inst, "a timer needs a clock to run by, and what this graph runs in has none");
         }
         Map<String, Reg> outputs = stepOutputs(inst);
         int started = freshInt();
@@ -1357,7 +1392,7 @@ public final class RigCompiler {
     private void stepUnit(Inst inst, Scope scope) {
         RigUnitInfo unit = unit(inst);
         if (unit.isPure()) {
-            throw error(inst.origin, inst.ref + " only gives values and has no place on an execution wire");
+            throw error(inst, inst.ref + " only gives values and has no place on an execution wire");
         }
         Map<String, Reg> outputs = stepOutputs(inst);
         int[] arguments = new int[unit.pins().size()];

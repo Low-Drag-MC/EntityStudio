@@ -23,6 +23,7 @@ import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Tooltips;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
@@ -305,12 +306,8 @@ public class RigHierarchyPanel extends UIElement {
                 .style(style -> style.backgroundTexture(RigElements.icon(key.type())));
         // dimmer for an element that is not the rig's own to change: the model's bone, something the rig makes
         // when it is put together
-        boolean authored = document.isAuthored(key);
         TextElement label = new TextElement();
-        label.textStyle(style -> {
-                    style.textWrap(TextWrap.HOVER_ROLL).textAlignVertical(Vertical.CENTER);
-                    style.textColor(authored ? ColorPattern.LIGHT_GRAY.color : NOT_AUTHORED_COLOR);
-                })
+        label.textStyle(style -> style.textWrap(TextWrap.HOVER_ROLL).textAlignVertical(Vertical.CENTER))
                 .setText(Component.literal(key.name()))
                 .layout(l -> {
                     l.heightPercent(100);
@@ -318,9 +315,23 @@ public class RigHierarchyPanel extends UIElement {
                     l.minWidth(0);
                 })
                 .setOverflowVisible(false);
-        if (!authored) {
-            row.style(style -> style.tooltips(Component.translatable("es.control_rig.hierarchy.not_authored.tips")));
-        }
+        // Kept in step and not said once: a row stays as long as its element has its name, and whose the element
+        // is changes under it (Import Bones makes the model's bones the rig's own).
+        boolean[] shownAs = {!document.isAuthored(key)};
+        Runnable show = () -> {
+            boolean authored = document.isAuthored(key);
+            if (authored == shownAs[0]) {
+                return;
+            }
+            shownAs[0] = authored;
+            label.textStyle(style -> style.textColor(authored ? ColorPattern.LIGHT_GRAY.color : NOT_AUTHORED_COLOR));
+            row.style(style -> style.tooltips(
+                    authored
+                            ? Tooltips.empty()
+                            : Tooltips.of(Component.translatable("es.control_rig.hierarchy.not_authored.tips"))));
+        };
+        show.run();
+        label.addEventListener(UIEvents.TICK, e -> show.run());
         row.addChildren(icon, label);
         return row;
     }
@@ -352,7 +363,11 @@ public class RigHierarchyPanel extends UIElement {
         }
         if (dragged instanceof RigTransformElement child && target instanceof RigTransformElement beside) {
             RigTransformElement parent = beside.firstParent();
-            return parent == null || (!h.isParentedTo(parent, child) && parent != child && mayHangUnder(child, parent));
+            if (parent == null) {
+                // the top level: anything but an animation channel, which hangs under a control
+                return !(child instanceof RigControlElement control && control.isAnimationChannel());
+            }
+            return !h.isParentedTo(parent, child) && parent != child && mayHangUnder(child, parent);
         }
         return true;
     }
@@ -490,7 +505,10 @@ public class RigHierarchyPanel extends UIElement {
         }
         if (element != null) {
             menu.crossLine();
-            menu.leaf(Icons.COPY, "es.control_rig.hierarchy.duplicate", () -> duplicate(at));
+            if (element.type() != RigElementType.REFERENCE && element.type() != RigElementType.CONNECTOR) {
+                // the kinds a copy can be made of here
+                menu.leaf(Icons.COPY, "es.control_rig.hierarchy.duplicate", () -> duplicate(at));
+            }
             if (parent != null && parent.firstParent() != null && !(underChannel)) {
                 menu.leaf("es.control_rig.hierarchy.unparent", () -> unparent(at));
             }

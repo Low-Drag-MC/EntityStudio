@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.core.rigvm.graph;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.jetbrains.annotations.Nullable;
@@ -73,7 +75,9 @@ public final class RigGraph {
     public RigGraph(List<Node> nodes, List<Link> links, Map<String, Function> functions) {
         this.nodes = List.copyOf(nodes);
         this.links = List.copyOf(links);
-        this.functions = Map.copyOf(functions);
+        // in the order given: it is the order an author made them in and lists them by, and a graph saved and read
+        // back has to be the graph it was
+        this.functions = Collections.unmodifiableMap(new LinkedHashMap<>(functions));
     }
 
     public List<Node> nodes() {

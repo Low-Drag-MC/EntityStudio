@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.controlrig;
 
 import com.lowdragmc.entitystudio.core.controlrig.ControlRigAsset;
 import com.lowdragmc.entitystudio.core.controlrig.RigVariables;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementKey;
 import com.lowdragmc.entitystudio.core.rigvm.RigType;
 import com.lowdragmc.entitystudio.core.rigvm.graph.RigGraph;
 import com.lowdragmc.entitystudio.gui.editor.configurator.CommitTextRow;
@@ -15,7 +16,6 @@ import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
-import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -61,11 +61,13 @@ final class RigDetails {
         return IConfigurable.create(group -> {
             ConfiguratorGroup rows = new ConfiguratorGroup(KEY + "settings", false);
             // what the viewport runs the rig on: the same row every animation editor has for it
-            rows.addConfigurator(PreviewRows.subjectRow(
+            Configurator preview = PreviewRows.subjectRow(
                     "es.preview.subject",
                     host.document()::previewSubject,
                     subject -> host.edit(EDIT + "settings", "settings.preview", () -> host.document()
-                            .setPreviewSubject(subject))));
+                            .setPreviewSubject(subject)));
+            preview.setTips("es.preview.subject.tips");
+            rows.addConfigurator(preview);
             rows.addConfigurator(tipped(
                     new BooleanConfigurator(
                             KEY + "settings.import_bones",
@@ -176,11 +178,22 @@ final class RigDetails {
                             List.of(VariableUse.values()),
                             use -> KEY + "variable.use." + use.name().toLowerCase(java.util.Locale.ROOT)),
                     "variable.use"));
-            Configurator start = RigValueRows.row(
-                    KEY + "variable.default", now.get().type(), () -> now.get().defaultValue(), value -> {
-                        RigVariables.Variable v = now.get();
-                        change.accept(new RigVariables.Variable(v.name(), v.type(), v.isPublic(), v.readOnly(), value));
-                    });
+            Consumer<Object> start0 = value -> {
+                RigVariables.Variable v = now.get();
+                change.accept(new RigVariables.Variable(v.name(), v.type(), v.isPublic(), v.readOnly(), value));
+            };
+            // an element is picked from the rig, as it is on a pin: its name is not something to type
+            Configurator start = now.get().type() == RigElementKey.TYPE
+                    ? new RigElementRefConfigurator(
+                            KEY + "variable.default",
+                            () -> now.get().defaultValue() instanceof RigElementKey key ? key : RigElementKey.NONE,
+                            start0::accept,
+                            document::hierarchy)
+                    : RigValueRows.row(
+                            KEY + "variable.default",
+                            now.get().type(),
+                            () -> now.get().defaultValue(),
+                            start0);
             if (start != null) {
                 rows.addConfigurator(tipped(start, "variable.default"));
             }
@@ -224,28 +237,31 @@ final class RigDetails {
                             false,
                             true),
                     "function.pure"));
-            rows.addConfigurator(parameters(host, KEY + "function.inputs", function.inputs()));
-            rows.addConfigurator(parameters(host, KEY + "function.outputs", function.outputs()));
+            rows.addConfigurator(parameters(host, function, true));
+            rows.addConfigurator(parameters(host, function, false));
             group.addConfigurator(rows);
         });
     }
 
     /** What a function takes or gives: a list of names and types, added to, taken from and put in order. */
-    private static Configurator parameters(ControlRigEditorView host, String title, List<RigGraph.Parameter> list) {
+    private static Configurator parameters(
+            ControlRigEditorView host, ControlRigDocument.FunctionDocument function, boolean input) {
+        List<RigGraph.Parameter> list = input ? function.inputs() : function.outputs();
+        String title = KEY + (input ? "function.inputs" : "function.outputs");
         ArrayConfiguratorGroup<RigGraph.Parameter> rows = new ArrayConfiguratorGroup<>(
                 title,
                 false,
                 () -> list,
                 (get, set) -> {
                     ConfiguratorGroup row = new ConfiguratorGroup(get.get().name(), false);
+                    // Renamed when the name is done, and by the document: a pin is found by its name, so the wires
+                    // on it have to be carried over to the new one, and a name another pin has is refused.
                     row.addConfigurator(tipped(
-                            new StringConfigurator(
+                            CommitTextRow.row(
                                     KEY + "function.parameter.name",
                                     () -> get.get().name(),
-                                    name -> set.accept(new RigGraph.Parameter(
-                                            name.strip(), get.get().type())),
-                                    "",
-                                    true),
+                                    name -> host.edit(EDIT + "function", null, () -> host.document()
+                                            .renameParameter(function, input, list.indexOf(get.get()), name))),
                             "function.parameter.name"));
                     row.addConfigurator(tipped(
                             new SelectorConfigurator<>(
@@ -261,12 +277,12 @@ final class RigDetails {
                     return row;
                 },
                 true);
-        rows.setAddDefault(() -> new RigGraph.Parameter(unused(list), RigType.FLOAT.id()));
+        rows.setAddDefault(() -> new RigGraph.Parameter(unused(host.document(), function), RigType.FLOAT.id()));
         rows.setCanAdd(true);
         rows.setCanRemove(row -> true);
         rows.setCanReorder(true);
         // written back, or a row added here is gone on the next tick: the list is read again every tick
-        rows.setOnUpdate(changed -> host.edit(EDIT + "function", title, () -> {
+        rows.setOnUpdate(changed -> host.edit(EDIT + "function", function.name() + "/" + title, () -> {
             if (changed != list) {
                 List<RigGraph.Parameter> copy = List.copyOf(changed);
                 list.clear();
@@ -277,20 +293,12 @@ final class RigDetails {
         return tipped(rows, title.substring(KEY.length()));
     }
 
-    private static String unused(List<RigGraph.Parameter> list) {
+    /** A name for a new pin of a function that none of its pins has. */
+    private static String unused(ControlRigDocument document, ControlRigDocument.FunctionDocument function) {
         String name = "value";
-        for (int n = 2; has(list, name); n++) {
+        for (int n = 2; !document.isFreePinName(function, name); n++) {
             name = "value" + n;
         }
         return name;
-    }
-
-    private static boolean has(List<RigGraph.Parameter> list, String name) {
-        for (RigGraph.Parameter parameter : list) {
-            if (parameter.name().equals(name)) {
-                return true;
-            }
-        }
-        return false;
     }
 }

@@ -392,6 +392,75 @@ class ControlRigCodecTest {
         assertEquals(3f, rig.variables().getFloat(rig.variables().index("Out")));
     }
 
+    /**
+     * The order an author made a rig's functions in is the order they are listed in, and part of the rig: read back
+     * in another order, a rig that was only opened is another file than the one it was opened from.
+     */
+    @Test
+    void functionsAreReadBackInTheOrderTheyWereWrittenIn() {
+        List<String> names = List.of("zeta", "alpha", "mid", "b", "Aa", "BB", "0", "last");
+        RigGraphBuilder g = new RigGraphBuilder();
+        for (String name : names) {
+            var function = g.function(name, false);
+            function.entry.then(function.result);
+            function.end();
+        }
+        RigGraph written = g.build();
+        assertEquals(names, List.copyOf(written.functions().keySet()), "a graph keeps the order it was built in");
+        CompoundTag tag = ControlRigCodec.writeGraph(written);
+        RigGraph read = ControlRigCodec.readGraph(tag);
+        assertEquals(names, List.copyOf(read.functions().keySet()));
+        assertEquals(tag, ControlRigCodec.writeGraph(read));
+    }
+
+    /**
+     * A rig with other elements and the same graph is made without compiling the graph again: an editor says so
+     * for every frame of a handle being dragged.
+     */
+    @Test
+    void aDefinitionWithOtherElementsSharesWhatItsGraphCompiledTo() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        g.event(RigEvents.FORWARDS_SOLVE)
+                .then(g.setVariable("Out")
+                        .in(
+                                "value",
+                                g.unit("math.float.add")
+                                        .set("a", 1f)
+                                        .set("b", 2f)
+                                        .out("result")));
+        ControlRigAsset asset = new ControlRigAsset().setGraph(g.build());
+        asset.variables()
+                .addAll(new RigVariables.Builder()
+                        .output("Out", RigType.FLOAT)
+                        .build()
+                        .variables());
+        asset.hierarchy().controller().addBone("spine", null, new Trs());
+        ControlRigDefinition first = asset.define();
+        assertEquals(List.of(), first.graphMessages());
+
+        Trs moved = new Trs();
+        moved.translation.set(0f, 1.5f, 0f);
+        asset.hierarchy().controller().addBone("head", asset.hierarchy().findBone("spine"), moved);
+        ControlRigDefinition second = first.withHierarchy(asset.hierarchy());
+
+        assertSame(first.program(), second.program(), "nothing was compiled again");
+        assertNotSame(first.hierarchy(), second.hierarchy());
+        assertNull(first.hierarchy().findBone("head"), "the first is the rig it was");
+        assertNotNull(second.hierarchy().findBone("head"));
+        // its own copy: what the editor does to its elements afterwards is not the rig's
+        asset.hierarchy().controller().addBone("hat", asset.hierarchy().findBone("head"), new Trs());
+        assertNull(second.hierarchy().findBone("hat"));
+
+        ControlRig rig = new ControlRig(second);
+        rig.evaluate();
+        assertFalse(rig.hasFailed());
+        assertEquals(3f, rig.variables().getFloat(rig.variables().index("Out")));
+        assertEquals(
+                1.5f,
+                rig.hierarchy().getGlobalTransform(rig.hierarchy().findBone("head"), new Trs()).translation.y,
+                1e-6f);
+    }
+
     @Test
     void aRigKeepsItsSettingsAndAnEditorsOwnKeysAreLeftAlone() {
         ControlRigAsset asset = new ControlRigAsset().setImportBonesOnBind(true).setProceduralElementLimit(64);

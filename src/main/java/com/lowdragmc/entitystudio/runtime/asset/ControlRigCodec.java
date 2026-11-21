@@ -56,7 +56,7 @@ import org.jetbrains.annotations.Nullable;
  *                connector   description, primary, optional, array
  *              and metadata [ name, type, value | values ] ]
  * ir         the graph: nodes [ id, kind, ref, types, count, values { pin: text } ],
- *            links [ from, fromPin, to, toPin ], functions { name: inputs, outputs, pure, body }
+ *            links [ from, fromPin, to, toPin ], functions [ name, inputs, outputs, pure, body ]
  * </pre>
  *
  * <p>Those four are what the game reads. An editor keeps what else it needs to draw the rig's graph (where each
@@ -648,14 +648,17 @@ public final class ControlRigCodec {
         }
         tag.put("links", links);
         if (!graph.functions().isEmpty()) {
-            CompoundTag functions = new CompoundTag();
-            new TreeMap<>(graph.functions()).forEach((name, function) -> {
+            // a list, in the graph's own order: the keys of a compound come back in no order at all, and the order
+            // an author's functions are listed in is part of the rig
+            ListTag functions = new ListTag();
+            graph.functions().forEach((name, function) -> {
                 CompoundTag entry = new CompoundTag();
+                entry.putString("name", name);
                 entry.put("inputs", writeParameters(function.inputs()));
                 entry.put("outputs", writeParameters(function.outputs()));
                 entry.putBoolean("pure", function.pure());
                 entry.put("body", writeGraph(function.body()));
-                functions.put(name, entry);
+                functions.add(entry);
             });
             tag.put("functions", functions);
         }
@@ -693,9 +696,10 @@ public final class ControlRigCodec {
                     entry.getInt("from"), entry.getString("fromPin"), entry.getInt("to"), entry.getString("toPin")));
         }
         Map<String, RigGraph.Function> functions = new LinkedHashMap<>();
-        CompoundTag functionTag = tag.getCompound("functions");
-        for (String name : functionTag.getAllKeys()) {
-            CompoundTag entry = functionTag.getCompound(name);
+        ListTag functionList = tag.getList("functions", Tag.TAG_COMPOUND);
+        for (int i = 0; i < functionList.size(); i++) {
+            CompoundTag entry = functionList.getCompound(i);
+            String name = entry.getString("name");
             functions.put(
                     name,
                     new RigGraph.Function(

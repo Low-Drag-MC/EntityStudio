@@ -442,7 +442,7 @@ public class ControlRigEditorView extends View {
 
     /** Brings the node a message is about into view, in its graph's tab, selected. */
     public void reveal(ControlRigDocument.Message message) {
-        if (message.node() == null || message.graph() == null) {
+        if (message.graph() == null) {
             return;
         }
         RigEditorGraph graph = message.graph();
@@ -456,7 +456,10 @@ public class ControlRigEditorView extends View {
             }
         }
         RigGraphEditorView editor = editorOf(graph);
-        if (editor == null || !(graph.graphModel.getModel(message.node()) instanceof AbstractNodeModel node)) {
+        // something said of a graph and of no node in it: its tab brought forward is all there is to show
+        if (editor == null
+                || message.node() == null
+                || !(graph.graphModel.getModel(message.node()) instanceof AbstractNodeModel node)) {
             return;
         }
         var view = editor.getCurrentView();

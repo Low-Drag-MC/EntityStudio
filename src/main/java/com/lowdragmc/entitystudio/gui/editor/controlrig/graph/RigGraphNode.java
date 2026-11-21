@@ -141,6 +141,14 @@ public class RigGraphNode extends Node {
         var ref = context.addOption(REF, TypeHandles.STRING)
                 .withDefaultValue("")
                 .withDisplayName(Component.translatable("es.rig.option.ref." + (kind.isEmpty() ? "none" : kind)));
+        if (kind.equals(RigNodeKinds.GET_VARIABLE)
+                || kind.equals(RigNodeKinds.SET_VARIABLE)
+                || kind.equals(RigNodeKinds.CALL)
+                || kind.equals(RigNodeKinds.EVENT)
+                || kind.equals(RigNodeKinds.INVOKE)) {
+            // the kinds whose reference is the author's to choose, and so is shown
+            ref.withTooltips(Tooltips.of(Component.translatable("es.rig.option.ref." + kind + ".tips")));
+        }
         switch (kind) {
             case RigNodeKinds.GET_VARIABLE, RigNodeKinds.SET_VARIABLE ->
                 ref.withConfigurable((value, type) -> ChoiceOptions.build(value, this::variableNames));
@@ -166,8 +174,8 @@ public class RigGraphNode extends Node {
         if (offered.isEmpty()) {
             types.withoutConfigurator();
         } else {
-            types.withConfigurable(
-                    (value, type) -> ChoiceOptions.build(value, () -> offered, RigTypeHandles::labelKey));
+            types.withConfigurable((value, type) -> ChoiceOptions.build(value, () -> offered, RigTypeHandles::labelKey))
+                    .withTooltips(Tooltips.of(Component.translatable("es.rig.option.type.tips")));
         }
         types.build();
         var count = context.addOption(COUNT, TypeHandles.INT)
@@ -175,6 +183,8 @@ public class RigGraphNode extends Node {
                 .withDisplayName(Component.translatable("es.rig.option.count." + (kind.isEmpty() ? "none" : kind)));
         if (!counted(kind)) {
             count.withoutConfigurator();
+        } else {
+            count.withTooltips(Tooltips.of(Component.translatable("es.rig.option.count." + kind + ".tips")));
         }
         count.build();
         // the pins that are typed and never wired are options too, each of its pin's type

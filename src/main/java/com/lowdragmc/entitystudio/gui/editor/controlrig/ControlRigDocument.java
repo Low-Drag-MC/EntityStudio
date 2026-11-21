@@ -19,18 +19,23 @@ import com.lowdragmc.entitystudio.gui.editor.controlrig.graph.RigGraphHost;
 import com.lowdragmc.entitystudio.gui.editor.controlrig.graph.RigGraphNode;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.runtime.asset.ControlRigCodec;
+import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.configurator.EditAction;
 import com.lowdragmc.lowdraglib2.gui.ui.utils.HistoryStack;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.GraphLogger;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.constant.Constant;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.wire.WireModel;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import net.minecraft.nbt.CompoundTag;
@@ -152,7 +157,7 @@ public final class ControlRigDocument implements RigGraphHost {
         CompoundTag tag = payload == null ? new CompoundTag() : payload;
         ControlRigAsset asset = ControlRigCodec.readAsset(tag);
         ControlRigDocument document = new ControlRigDocument(asset, writable);
-        document.readGraphs(tag, asset.graph());
+        document.readGraphs(tag, asset.graph(), null);
         document.compile();
         return document;
     }
@@ -160,17 +165,24 @@ public final class ControlRigDocument implements RigGraphHost {
     /**
      * Makes the functions and the drawn graphs what a file says: a function the document already has of a name the
      * file has stays the same object with what the file says of it, so a tab open on it stays open on it.
+     *
+     * @param otherEnd for an undo or a redo, the rig at the other end of the edit: a graph that is drawn the same at
+     *                 both ends is one the edit never touched, and it is left as it is now. Each graph's tab keeps
+     *                 its own undo, and what was done in one since is not this edit's to take back. Null to read
+     *                 every graph, as opening a file does.
      */
-    private void readGraphs(CompoundTag tag, RigGraph saved) {
+    private void readGraphs(CompoundTag tag, RigGraph saved, @Nullable CompoundTag otherEnd) {
         CompoundTag editor = tag.getCompound(EDITOR);
         previewSubject = PreviewSubject.read(editor);
         // what each function takes and gives first: a call anywhere draws its pins from them
         List<FunctionDocument> kept = new ArrayList<>();
+        Set<FunctionDocument> made = new HashSet<>();
         for (RigGraph.Function function : saved.functions().values()) {
             FunctionDocument entry = function(function.name());
             if (entry == null) {
                 entry = new FunctionDocument(function.name(), function.pure());
                 entry.graph.attach(this, function.name());
+                made.add(entry);
             }
             entry.pure = function.pure();
             entry.inputs.clear();
@@ -181,6 +193,24 @@ public final class ControlRigDocument implements RigGraphHost {
         }
         functions.clear();
         functions.addAll(kept);
+        Map<String, CompoundTag> drawn = drawnFunctions(editor);
+        CompoundTag other = otherEnd == null ? null : otherEnd.getCompound(EDITOR);
+        Map<String, CompoundTag> otherDrawn = other == null ? Map.of() : drawnFunctions(other);
+        for (FunctionDocument entry : functions) {
+            CompoundTag body = drawn.get(entry.name);
+            if (other != null && !made.contains(entry) && body != null && body.equals(otherDrawn.get(entry.name))) {
+                continue;
+            }
+            load(entry.graph, body, saved.functions().get(entry.name).body());
+        }
+        CompoundTag top = editor.contains("main") ? editor.getCompound("main") : null;
+        if (other == null || top == null || !top.equals(other.getCompound("main"))) {
+            load(main, top, saved);
+        }
+    }
+
+    /** Each function's graph as a file has it drawn, by the function's name. */
+    private static Map<String, CompoundTag> drawnFunctions(CompoundTag editor) {
         Map<String, CompoundTag> drawn = new HashMap<>();
         ListTag functionTags = editor.getList("functions", Tag.TAG_COMPOUND);
         for (int i = 0; i < functionTags.size(); i++) {
@@ -188,13 +218,7 @@ public final class ControlRigDocument implements RigGraphHost {
                     functionTags.getCompound(i).getString("name"),
                     functionTags.getCompound(i).getCompound("graph"));
         }
-        for (FunctionDocument entry : functions) {
-            load(
-                    entry.graph,
-                    drawn.get(entry.name),
-                    saved.functions().get(entry.name).body());
-        }
-        load(main, editor.contains("main") ? editor.getCompound("main") : null, saved);
+        return drawn;
     }
 
     /** A graph as it was drawn, or with no drawing of it, drawn now from the graph the game runs. */
@@ -252,12 +276,12 @@ public final class ControlRigDocument implements RigGraphHost {
 
         @Override
         public void execute() {
-            restore(after);
+            restore(after, before);
         }
 
         @Override
         public void undo() {
-            restore(before);
+            restore(before, after);
         }
     }
 
@@ -342,30 +366,48 @@ public final class ControlRigDocument implements RigGraphHost {
         stack.pushHistory(Component.translatable(name), edit, null, false);
     }
 
-    /** Says the rig was changed directly, inside {@link #beginEdit}: it is compiled again when next looked at. */
+    /**
+     * Says an element of the rig was moved directly, inside {@link #beginEdit}: the rig is made anew from its
+     * elements as they now are when it is next looked at.
+     */
     public void touch() {
         touched = true;
     }
 
-    /** Compiles the rig if it was {@linkplain #touch touched} since it last was. */
+    /**
+     * Makes the rig anew if an element was {@linkplain #touch moved} since it last was. Nothing is compiled: a
+     * handle being dragged says so every frame, and what it changes is no part of what the graphs compile to
+     * ({@link ControlRigDefinition#withHierarchy}).
+     */
     public void compileIfTouched() {
-        if (touched) {
-            touched = false;
-            compile();
-            revision++;
+        if (!touched) {
+            return;
         }
+        touched = false;
+        ControlRigDefinition before = definition;
+        if (before == null) {
+            compile();
+        } else {
+            definition = before.withHierarchy(asset.hierarchy());
+        }
+        revision++;
     }
 
-    /** Puts the whole rig back as a file of it says, keeping the objects the editor's panes hold. */
-    private void restore(CompoundTag payload) {
+    /**
+     * Puts the rig back as one end of an edit has it, keeping the objects the editor's panes hold: its elements,
+     * variables and settings always, and of its graphs those the edit changed ({@link #readGraphs}).
+     */
+    private void restore(CompoundTag payload, CompoundTag otherEnd) {
         ControlRigAsset read = ControlRigCodec.readAsset(payload);
         asset.hierarchy().copyFrom(read.hierarchy());
         asset.variables().clear();
         asset.variables().addAll(read.variables());
         asset.setImportBonesOnBind(read.importBonesOnBind());
         asset.setProceduralElementLimit(read.proceduralElementLimit());
-        readGraphs(payload, read.graph());
-        compile();
+        readGraphs(payload, read.graph(), otherEnd);
+        // every node drawn again, and the rig compiled: a graph left as it was may have nodes whose pins come
+        // from what was just put back (a variable's type, a function's pins)
+        redefineNodes();
         revision++;
         if (onRestored != null) {
             onRestored.run();
@@ -473,9 +515,11 @@ public final class ControlRigDocument implements RigGraphHost {
     public FunctionDocument addFunction(String name, boolean pure) {
         FunctionDocument function = new FunctionDocument(uniqueFunctionName(name), pure);
         function.graph.attach(this, function.name);
+        // one of the rig's functions before its two nodes are made: they draw their pins from the function they
+        // are the entry and the return of, and made before it is one they have none until the rig is opened again
+        functions.add(function);
         RigGraphAuthoring.add(function.graph, RigNodeKinds.FUNCTION_ENTRY, "", List.of(), 0, new Vector2f(0f, 0f));
         RigGraphAuthoring.add(function.graph, RigNodeKinds.FUNCTION_RETURN, "", List.of(), 0, new Vector2f(420f, 0f));
-        functions.add(function);
         return function;
     }
 
@@ -509,6 +553,123 @@ public final class ControlRigDocument implements RigGraphHost {
         function.graph.attach(this, name);
         renameReferences(RigNodeKinds.CALL, before, name);
         return name;
+    }
+
+    /**
+     * Renames one of a function's pins. A pin is found by its name, on the nodes that call the function and on its
+     * body's entry or return, so the wires on it and what is typed on it are taken off the pin of the old name and
+     * put on the pin of the new one.
+     *
+     * @param input whether it is one of what the function takes, rather than of what it gives
+     * @return false when refused: no name, the name of another pin of the function, or of one of the execution pins
+     *     its nodes have
+     */
+    public boolean renameParameter(FunctionDocument function, boolean input, int index, String wanted) {
+        List<RigGraph.Parameter> list = input ? function.inputs : function.outputs;
+        if (index < 0 || index >= list.size()) {
+            return false;
+        }
+        String before = list.get(index).name();
+        String name = wanted == null ? "" : wanted.strip();
+        if (name.isEmpty() || name.equals(before) || !isFreePinName(function, name)) {
+            return false;
+        }
+        // every wire on the pin, as the two nodes it joins and the ports' names once the pin is renamed
+        record Held(CustomGraphModelImpl model, NodeModel from, String fromPort, NodeModel to, String toPort) {}
+        List<Held> wires = new ArrayList<>();
+        List<WireModel> taken = new ArrayList<>();
+        Map<NodeModel, Object> typed = new HashMap<>();
+        for (RigEditorGraph graph : graphs()) {
+            CustomGraphModelImpl model = (CustomGraphModelImpl) graph.graphModel;
+            // a copy, since wires are taken out below; not List.copyOf, which will not take the gaps the list has
+            for (WireModel wire : new ArrayList<>(model.getWireModels())) {
+                var from = wire == null ? null : wire.getFromPort();
+                var to = wire == null ? null : wire.getToPort();
+                if (from == null
+                        || to == null
+                        || !(from.getNodeModel() instanceof NodeModel source)
+                        || !(to.getNodeModel() instanceof NodeModel target)) {
+                    continue;
+                }
+                boolean out = RigGraphNode.pinName(from.getPortId()).equals(before)
+                        && isPinOf(source, graph, function, input ? RigNodeKinds.FUNCTION_ENTRY : RigNodeKinds.CALL)
+                        && (input ? graph == function.graph : true);
+                boolean in = to.getPortId().equals(before)
+                        && isPinOf(target, graph, function, input ? RigNodeKinds.CALL : RigNodeKinds.FUNCTION_RETURN)
+                        && (input ? true : graph == function.graph);
+                if (out || in) {
+                    wires.add(
+                            new Held(model, source, out ? name : from.getPortId(), target, in ? name : to.getPortId()));
+                    taken.add(wire);
+                }
+            }
+            // and what is typed on it where nothing is wired: on a call for a pin taken, on the return for one given
+            for (var each : model.getNodeModels()) {
+                if (each instanceof NodeModel node
+                        && isPinOf(node, graph, function, input ? RigNodeKinds.CALL : RigNodeKinds.FUNCTION_RETURN)) {
+                    Constant constant = node.getInputConstantsById().get(before);
+                    Object value = null;
+                    try {
+                        value = constant == null
+                                ? null
+                                : constant.tryGetValue(Object.class).result().orElse(null);
+                    } catch (RuntimeException e) {
+                        // a pin that holds nothing
+                    }
+                    if (value != null) {
+                        typed.put(node, value);
+                    }
+                }
+            }
+            model.deleteWires(taken);
+            taken.clear();
+        }
+        list.set(index, new RigGraph.Parameter(name, list.get(index).type()));
+        redefineNodes();
+        typed.forEach((node, value) -> {
+            Constant constant = node.getInputConstantsById().get(name);
+            if (constant != null) {
+                constant.trySetValue(value);
+            }
+        });
+        for (Held held : wires) {
+            try {
+                GraphAuthoring.wire(held.model, held.from, held.fromPort, held.to, held.toPort);
+            } catch (RuntimeException e) {
+                // the other end was on a pin its node had lost already: there was nothing to keep
+            }
+        }
+        compile();
+        return true;
+    }
+
+    /** Whether a node is one that has the pins of {@code function}: a call of it, or its body's entry or return. */
+    private static boolean isPinOf(NodeModel node, RigEditorGraph graph, FunctionDocument function, String kind) {
+        if (!(node instanceof ICustomNodeModel custom) || !(custom.getNode() instanceof RigGraphNode rig)) {
+            return false;
+        }
+        if (!rig.kind().equals(kind)) {
+            return false;
+        }
+        return kind.equals(RigNodeKinds.CALL) ? rig.ref().equals(function.name) : graph == function.graph;
+    }
+
+    /**
+     * Whether a name is free for a pin of a function: not another of its pins, taken or given (a call draws both
+     * on one node), and not one of the execution pins a call or the function's own entry and return have.
+     */
+    public boolean isFreePinName(FunctionDocument function, String name) {
+        for (RigGraph.Parameter other : function.inputs) {
+            if (other.name().equals(name)) {
+                return false;
+            }
+        }
+        for (RigGraph.Parameter other : function.outputs) {
+            if (other.name().equals(name)) {
+                return false;
+            }
+        }
+        return !name.equals(RigNodeKinds.EXECUTE) && !name.equals(RigNodeKinds.THEN) && !name.contains(".");
     }
 
     /** Whether a function only works values out, and so has no execution pins. Draws its calls and body again. */
@@ -582,6 +743,21 @@ public final class ControlRigDocument implements RigGraphHost {
         RigElementKey after = asset.hierarchy().controller().renameElement(element, wanted);
         if (after == null || after.equals(before)) {
             return before;
+        }
+        // a variable that starts out naming it
+        for (int i = 0; i < asset.variables().size(); i++) {
+            RigVariables.Variable variable = asset.variables().get(i);
+            if (before.equals(variable.defaultValue())) {
+                asset.variables()
+                        .set(
+                                i,
+                                new RigVariables.Variable(
+                                        variable.name(),
+                                        variable.type(),
+                                        variable.isPublic(),
+                                        variable.readOnly(),
+                                        after));
+            }
         }
         for (RigEditorGraph graph : graphs()) {
             for (var each : graph.graphModel.getNodeModels()) {
@@ -667,11 +843,12 @@ public final class ControlRigDocument implements RigGraphHost {
      */
     public void compile() {
         Map<String, RigGraph.Function> bodies = new LinkedHashMap<>();
+        // where each function's nodes are drawn: something said of one is shown on it, in the function's own graph
+        Map<String, RigGraphFrontend.Result> drawn = new HashMap<>();
         for (FunctionDocument function : functions) {
-            bodies.put(
-                    function.name,
-                    function.declared(
-                            RigGraphFrontend.translate(function.graph, Map.of()).graph()));
+            RigGraphFrontend.Result body = RigGraphFrontend.translate(function.graph, Map.of());
+            drawn.put(function.name, body);
+            bodies.put(function.name, function.declared(body.graph()));
         }
         RigGraphFrontend.Result top = RigGraphFrontend.translate(main, bodies);
         asset.setGraph(top.graph());
@@ -680,25 +857,71 @@ public final class ControlRigDocument implements RigGraphHost {
         ControlRigDefinition made = null;
         try {
             made = asset.define();
+            Set<String> saidInside = new HashSet<>();
             for (RigCompiler.Message message : made.graphMessages()) {
-                // the compiler names a node of the main graph: for something wrong inside a function, the call
-                UUID node = top.nodes().get(message.node());
-                said.add(new Message(message.error(), message.text(), node, node == null ? null : main));
-                if (node != null) {
-                    NodeMessage before = marks.get(node);
-                    if (before == null || (message.error() && !before.error())) {
-                        marks.put(node, new NodeMessage(message.error(), message.text()));
-                    }
+                UUID call = top.nodes().get(message.node());
+                FunctionDocument inside = message.function().isEmpty() ? null : function(message.function());
+                RigGraphFrontend.Result body = inside == null ? null : drawn.get(inside.name);
+                UUID inner = body == null ? null : body.nodes().get(message.inner());
+                if (inner == null) {
+                    said.add(new Message(message.error(), message.text(), call, call == null ? null : main));
+                    mark(marks, call, message);
+                    continue;
+                }
+                // Inside a function: said of the node in the function's own graph, and once, however many
+                // places call the function. The node that calls it is marked as well, so that it is seen from
+                // where the function is used.
+                mark(marks, inner, message);
+                mark(marks, call, message);
+                if (saidInside.add(inside.name + '\n' + message.inner() + '\n' + message.text())) {
+                    said.add(new Message(message.error(), message.text(), inner, inside.graph));
                 }
             }
         } catch (RuntimeException e) {
             // two variables of one name, say: the rig cannot be made at all
             said.add(new Message(true, String.valueOf(e.getMessage()), null, null));
         }
+        // A function is compiled where it is called: one nothing calls has had nothing looked at, and silence
+        // about it would read as "nothing wrong".
+        for (FunctionDocument function : functions) {
+            if (!isCalled(function.name)) {
+                said.add(new Message(
+                        false,
+                        Component.translatable("es.control_rig.function.not_called", function.name)
+                                .getString(),
+                        null,
+                        function.graph));
+            }
+        }
         definition = made;
         messages = List.copyOf(said);
         byNode = marks;
         compiled++;
+    }
+
+    private static void mark(Map<UUID, NodeMessage> marks, @Nullable UUID node, RigCompiler.Message message) {
+        if (node == null) {
+            return;
+        }
+        NodeMessage before = marks.get(node);
+        if (before == null || (message.error() && !before.error())) {
+            marks.put(node, new NodeMessage(message.error(), message.text()));
+        }
+    }
+
+    /** Whether any node of any graph of the rig calls a function. */
+    private boolean isCalled(String function) {
+        for (RigEditorGraph graph : graphs()) {
+            for (var each : graph.graphModel.getNodeModels()) {
+                if (each instanceof ICustomNodeModel custom
+                        && custom.getNode() instanceof RigGraphNode node
+                        && node.kind().equals(RigNodeKinds.CALL)
+                        && node.ref().equals(function)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /** What the last compile said, errors and warnings in the compiler's order. */
