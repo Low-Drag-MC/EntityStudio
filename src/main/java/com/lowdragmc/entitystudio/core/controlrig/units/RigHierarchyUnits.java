@@ -7,7 +7,6 @@ import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlValue;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigCurveElement;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElement;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementKey;
-import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementType;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigHierarchy;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigNullElement;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigTransformElement;
@@ -725,90 +724,9 @@ public final class RigHierarchyUnits {
         return nearest;
     }
 
-    // ---------------------------------------------------------------------------------------- what there is
+    private static final RigElementKey NONE = RigElementKey.NONE;
 
-    /** Whether the rig has an element of that key. */
-    @RigUnit(id = "hierarchy.item_exists", name = "Item Exists", category = "Hierarchy", pure = true, result = "exists")
-    public static boolean itemExists(
-            RigElementKey item, @RigUnit.State CachedRigElement state, @RigUnit.Context RigContext context) {
-        return state.setKey(item).resolve(context.hierarchy()) != null;
-    }
-
-    /** The element another hangs under; a key that names nothing for an element at the top. */
-    @RigUnit(id = "hierarchy.get_parent", name = "Get Parent", category = "Hierarchy", pure = true, result = "parent")
-    public static RigElementKey getParent(
-            RigElementKey child, @RigUnit.State Item state, @RigUnit.Context RigContext context) {
-        RigTransformElement element = state.transform(context, child, "Get Parent");
-        RigTransformElement parent = element == null ? null : element.firstParent();
-        return parent == null ? NONE : parent.key();
-    }
-
-    private static final RigElementKey NONE = new RigElementKey(RigElementType.BONE, "");
-
-    /**
-     * The elements from one down to another that hangs under it, both included, the upper one first: the bones of a
-     * limb, to hand to a solver. Empty when the second does not hang under the first.
-     *
-     * @param first the upper end
-     * @param last  the lower end
-     */
-    @RigUnit(id = "hierarchy.get_chain", name = "Get Chain", category = "Hierarchy", pure = true)
-    public static void getChain(
-            RigElementKey first,
-            RigElementKey last,
-            @RigUnit.Out @RigUnit.Pin(elements = RigElementKey.class) RigArray items,
-            @RigUnit.State ChainState state,
-            @RigUnit.Context RigContext context) {
-        RigHierarchy h = context.hierarchy();
-        if (state.hierarchy != h
-                || state.topology != h.topologyVersion()
-                || !first.equals(state.first)
-                || !last.equals(state.last)) {
-            state.hierarchy = h;
-            state.topology = h.topologyVersion();
-            state.first = first;
-            state.last = last;
-            state.found.clear();
-            RigElement top = h.find(first);
-            RigElement at = h.find(last);
-            int length = 0;
-            for (RigElement up = at; up instanceof RigTransformElement transform; up = transform.firstParent()) {
-                length++;
-                if (up == top) {
-                    // counted from the bottom, written from the top
-                    state.found.resize(length);
-                    int index = length;
-                    for (RigElement element = at; index > 0; element = ((RigTransformElement) element).firstParent()) {
-                        state.found.set(--index, element.key());
-                    }
-                    break;
-                }
-            }
-            if (state.found.isEmpty() && first.isValid() && last.isValid()) {
-                String why = top == null
-                        ? first + " is not in the rig"
-                        : at == null ? last + " is not in the rig" : last + " does not hang under " + first;
-                context.report(RigContext.Severity.WARNING, "Get Chain: " + why);
-            }
-        }
-        items.set(state.found);
-    }
-
-    /** What {@link #getChain} remembers: the chain it found, and what it found it for. */
-    public static final class ChainState {
-        @Nullable
-        RigHierarchy hierarchy;
-
-        int topology = -1;
-
-        @Nullable
-        RigElementKey first;
-
-        @Nullable
-        RigElementKey last;
-
-        final RigArray found = new RigArray(RigElementKey.TYPE);
-    }
+    // ------------------------------------------------------------------------------------------------ making
 
     /**
      * Makes a null: an element with a transform and nothing else, to aim at or to hang things under. Only while the
@@ -927,6 +845,43 @@ public final class RigHierarchyUnits {
         if (element != null) {
             context.hierarchy().setCurveValue(element, value);
         }
+    }
+
+    /**
+     * Takes a curve's value away for this frame, so that the rig sends none on for it and whatever the animation
+     * played stays as it was. Not the same as setting it to nothing, which sends a nothing on.
+     *
+     * @param curve the curve's name
+     */
+    @RigUnit(
+            id = "hierarchy.unset_curve_value",
+            name = "Unset Curve Value",
+            category = "Hierarchy|Curves",
+            keywords = "clear,remove")
+    public static void unsetCurveValue(String curve, @RigUnit.State Item state, @RigUnit.Context RigContext context) {
+        RigCurveElement element = curve(state, context, curve, "Unset Curve Value");
+        if (element != null) {
+            context.hierarchy().unsetCurveValue(element);
+        }
+    }
+
+    /**
+     * Whether the rig has a curve of that name, with a value this frame or without.
+     *
+     * @param curve the curve's name
+     */
+    @RigUnit(
+            id = "hierarchy.curve_exists",
+            name = "Curve Exists",
+            category = "Hierarchy|Curves",
+            pure = true,
+            result = "exists")
+    public static boolean curveExists(
+            String curve, @RigUnit.State CachedRigElement state, @RigUnit.Context RigContext context) {
+        if (state.key() == null || !state.key().name().equals(curve)) {
+            state.setKey(RigElementKey.curve(curve));
+        }
+        return state.resolve(context.hierarchy()) != null;
     }
 
     @Nullable

@@ -260,6 +260,19 @@ public final class RigArray {
         return -1;
     }
 
+    /** Where the first element is that is the same value as an object of the element type, or {@code -1}. */
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    public int indexOf(Object value) {
+        if (lane == RigType.Lane.OBJECT) {
+            for (int i = 0; i < size; i++) {
+                if (((RigType) elementType).same(objects[i], value)) {
+                    return i;
+                }
+            }
+        }
+        return -1;
+    }
+
     /**
      * Adds a copy of an element of another array of the same element type.
      *

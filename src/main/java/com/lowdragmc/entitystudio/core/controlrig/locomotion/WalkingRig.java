@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementType;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigHierarchy;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigTransformElement;
 import com.lowdragmc.entitystudio.core.controlrig.units.RigHierarchyUnits;
+import com.lowdragmc.entitystudio.core.controlrig.units.RigItemUnits;
 import com.lowdragmc.entitystudio.core.controlrig.units.RigSolveUnits;
 import com.lowdragmc.entitystudio.core.ik.Trs;
 import com.lowdragmc.entitystudio.core.rigvm.FloatRef;
@@ -510,13 +511,16 @@ public final class WalkingRig implements RigLogic {
             RigElementKey last = RigElementKey.bone(leg.lastBone());
             RigElementKey marker = RigElementKey.bone(leg.footMarker());
             LegState state = new LegState();
-            RigHierarchyUnits.getChain(
+            RigItemUnits.getChain(
                     RigElementKey.bone(leg.firstBone()),
                     last,
+                    true,
+                    true,
+                    false,
                     state.items,
-                    new RigHierarchyUnits.ChainState(),
+                    new RigItemUnits.Listed(),
                     context);
-            boolean hasMarker = RigHierarchyUnits.itemExists(marker, new CachedRigElement(), context);
+            boolean hasMarker = RigItemUnits.itemExists(marker, new CachedRigElement(), context);
             if (state.items.isEmpty() || !hasMarker) {
                 // where it is the chain, the node has said what is wrong with it
                 RigSolveUnits.report(leftOut(leg), RigContext.Severity.WARNING, context);

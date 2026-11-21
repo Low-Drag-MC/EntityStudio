@@ -76,6 +76,11 @@ public final class RigHierarchy {
     @SuppressWarnings("unchecked")
     private final List<RigElement>[] byTypeView = new List[RigElementType.count()];
 
+    /** See {@link #traversed}. */
+    private List<RigElement> traversed = List.of();
+
+    private int traversedTopology = -1;
+
     // ---- transform storage, indexed [type][slot * STRIDE] and [type][slot]
     private final float[][] transforms = new float[RigTransformType.COUNT][STRIDE * 32];
     private final boolean[][] dirty = new boolean[RigTransformType.COUNT][32];
@@ -206,6 +211,41 @@ public final class RigHierarchy {
     }
 
     /**
+     * Every element, each after what it hangs under: the elements with no parent in the order they were made, and
+     * under each, depth first, everything that names it as a parent. An element with several parents comes under
+     * the first of them the walk reaches. Worked out again only when the elements change. Read-only.
+     *
+     * @implNote The order of Unreal's {@code URigHierarchy::Traverse} towards children, each element once.
+     */
+    public List<RigElement> traversed() {
+        if (traversedTopology != topologyVersion) {
+            ArrayList<RigElement> order = new ArrayList<>(size);
+            boolean[] reached = new boolean[size];
+            for (int i = 0; i < size; i++) {
+                if (!(elements[i] instanceof RigTransformElement transform) || transform.parentCount() == 0) {
+                    traverse(elements[i], reached, order);
+                }
+            }
+            traversed = Collections.unmodifiableList(order);
+            traversedTopology = topologyVersion;
+        }
+        return traversed;
+    }
+
+    private static void traverse(RigElement element, boolean[] reached, ArrayList<RigElement> order) {
+        if (reached[element.index]) {
+            return;
+        }
+        reached[element.index] = true;
+        order.add(element);
+        if (element instanceof RigTransformElement transform) {
+            for (int i = 0; i < transform.dependentCount; i++) {
+                traverse(transform.dependents[i], reached, order);
+            }
+        }
+    }
+
+    /**
      * Changes whenever an element is added, removed, renamed, reordered or reparented: what anything that remembers
      * elements compares to know it must look again.
      */
@@ -218,7 +258,10 @@ public final class RigHierarchy {
         return parentWeightVersion;
     }
 
-    /** Changes whenever a metadata entry is made or removed, or changes type. Not when its value changes. */
+    /**
+     * Changes whenever a metadata entry is made or removed or changes type, and whenever the tags are written. Not
+     * when any other entry's value changes.
+     */
     public int metadataVersion() {
         return metadataVersion;
     }
@@ -1295,14 +1338,16 @@ public final class RigHierarchy {
      * Stores a named value on an element: a number, a name, a vector, a key, or a list of one of those. What a
      * construction leaves for the solve to find, and what tags are kept as.
      *
-     * @return whether an entry was made or changed type, which is what {@link #metadataVersion} counts
+     * @return whether an entry was made or changed type or the tags were written, which is what
+     *     {@link #metadataVersion} counts
      */
     public boolean setMetadata(RigElement element, String name, Object value) {
         if (element.metadata == null) {
             element.metadata = new LinkedHashMap<>();
         }
         Object before = element.metadata.put(name, value);
-        if (before == null || before.getClass() != value.getClass()) {
+        // which elements have a tag is something lists are kept of, so the tags count though they are a value
+        if (before == null || before.getClass() != value.getClass() || TAGS_METADATA.equals(name)) {
             metadataVersion++;
             return true;
         }
@@ -1329,6 +1374,16 @@ public final class RigHierarchy {
         return false;
     }
 
+    /** Removes everything stored on an element, its tags with the rest. */
+    public boolean removeAllMetadata(RigElement element) {
+        if (element.metadata == null || element.metadata.isEmpty()) {
+            return false;
+        }
+        element.metadata.clear();
+        metadataVersion++;
+        return true;
+    }
+
     /** The names of everything stored on an element. */
     public List<String> metadataNames(RigElement element) {
         return element.metadata == null ? List.of() : List.copyOf(element.metadata.keySet());
@@ -1350,7 +1405,6 @@ public final class RigHierarchy {
         }
         tags.add(tag);
         setMetadata(element, TAGS_METADATA, Collections.unmodifiableList(tags));
-        metadataVersion++;
         return true;
     }
 
@@ -1360,7 +1414,6 @@ public final class RigHierarchy {
             return false;
         }
         setMetadata(element, TAGS_METADATA, Collections.unmodifiableList(tags));
-        metadataVersion++;
         return true;
     }
 

@@ -11,14 +11,17 @@ import org.jetbrains.annotations.Nullable;
  */
 public record RigElementKey(RigElementType type, String name) implements Comparable<RigElementKey> {
 
+    /** The key that names nothing, since no element is named nothing: what an answer of "none" is. */
+    public static final RigElementKey NONE = new RigElementKey(RigElementType.BONE, "");
+
     /**
      * A key as a value of rig graphs. Declared here, by the class itself, so that it is registered by the time
-     * anything has a key in its hands; the default finds nothing, since no element is named nothing.
+     * anything has a key in its hands; the default finds nothing.
      */
     public static final RigType<RigElementKey> TYPE = RigType.immutable(
             "rig_element_key",
             RigElementKey.class,
-            new RigElementKey(RigElementType.BONE, ""),
+            NONE,
             text -> {
                 RigElementKey key = parse(text.trim());
                 if (key == null) {
