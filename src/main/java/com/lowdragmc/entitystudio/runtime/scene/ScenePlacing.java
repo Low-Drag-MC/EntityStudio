@@ -95,41 +95,50 @@ public final class ScenePlacing {
     public record Placed(BoundingBox box, int blocks, int entities, @Nullable ScenePlacement placement) {}
 
     /**
-     * How a scene goes in over what is in its box, and what is kept of it (doc 65 §10.26, §10.27).
+     * How a scene goes in over what is in its box, and what is kept of it (doc 65 §10.26–§10.28).
      *
      * @param blocks        which of its blocks go in
      * @param entities      whether its objects come in as entities, now and kept for later; into a world its anchors
      *                      are points of the placement either way, into an edit level entities like the rest
      * @param clearEntities into a world, whether the entities already in its box go first — every one standing in it
-     *                      but a player and what carries or rides one, nothing they hold spilled: once before its
-     *                      blocks go in, and once more before its own objects do, for what came in meanwhile
+     *                      but a player, the one spared, and what carries or rides with either, nothing they hold
+     *                      spilled: once before its blocks go in, and once more before its own objects do, for what
+     *                      came in meanwhile
      * @param record        into a world, whether its record is kept in the level ({@link ScenePlacements}) — found
      *                      by where it is and by its entities, saved, till released; without, the placement is only
      *                      handed back, and nothing of it is noted
+     * @param spared        clearing its box, an entity left standing in it as a player is, with what it rides with:
+     *                      the one putting the scene in, which is to hear that it is in — Place Scene's script's own.
+     *                      None by default
      */
-    public record Options(BlockMode blocks, boolean entities, boolean clearEntities, boolean record) {
+    public record Options(
+            BlockMode blocks, boolean entities, boolean clearEntities, boolean record, @Nullable Entity spared) {
 
         /** Every block and every object, over what is there, its record kept: the box as the scene has it. */
-        public static final Options DEFAULT = new Options(BlockMode.ALL, true, false, true);
+        public static final Options DEFAULT = new Options(BlockMode.ALL, true, false, true, null);
 
         public Options {
             Objects.requireNonNull(blocks, "blocks");
         }
 
         public Options withBlocks(BlockMode blocks) {
-            return new Options(blocks, entities, clearEntities, record);
+            return new Options(blocks, entities, clearEntities, record, spared);
         }
 
         public Options withEntities(boolean entities) {
-            return new Options(blocks, entities, clearEntities, record);
+            return new Options(blocks, entities, clearEntities, record, spared);
         }
 
         public Options withClearEntities(boolean clearEntities) {
-            return new Options(blocks, entities, clearEntities, record);
+            return new Options(blocks, entities, clearEntities, record, spared);
         }
 
         public Options withRecord(boolean record) {
-            return new Options(blocks, entities, clearEntities, record);
+            return new Options(blocks, entities, clearEntities, record, spared);
+        }
+
+        public Options withSpared(@Nullable Entity spared) {
+            return new Options(blocks, entities, clearEntities, record, spared);
         }
     }
 
@@ -531,11 +540,11 @@ public final class ScenePlacing {
         }
 
         /**
-         * The entities standing in its box removed — every one but a player and what it rides with — as its blocks
-         * make room for the scene's: nothing they hold spilled, as nothing a container it builds over holds is, a
-         * minecart's chest emptied first, a boat's lead let go of, and the leads they held — a fence post's, a
-         * trader's — let go of at the other end too. Only those loaded: what a chunk is still reading in comes when it
-         * comes, as vanilla's {@code /kill} finds none of it either.
+         * The entities standing in its box removed — every one but a player, the one spared, and what either rides
+         * with — as its blocks make room for the scene's: nothing they hold spilled, as nothing a container it builds
+         * over holds is, a minecart's chest emptied first, a boat's lead let go of, and the leads they held — a fence
+         * post's, a trader's — let go of at the other end too. Only those loaded: what a chunk is still reading in
+         * comes when it comes, as vanilla's {@code /kill} finds none of it either.
          */
         private void clearEntities() {
             // a marker, which has no size, on the box's face is in no lookup of the box itself
@@ -575,13 +584,16 @@ public final class ScenePlacing {
         }
 
         /**
-         * Whether {@code entity} stands in the box and goes: not a player, nor what carries one or rides with one; not
-         * a part of another, which goes with it.
+         * Whether {@code entity} stands in the box and goes: not a player nor the one spared, nor what carries or rides
+         * with either; not a part of another, which goes with it.
          */
         private boolean clears(Entity entity) {
+            Entity spared = options.spared();
             return !(entity instanceof PartEntity<?>)
                     && box.isInside(entity.blockPosition())
-                    && entity.getRootVehicle().getSelfAndPassengers().noneMatch(Player.class::isInstance);
+                    && entity.getRootVehicle()
+                            .getSelfAndPassengers()
+                            .noneMatch(rider -> rider instanceof Player || rider == spared);
         }
 
         /** Whether it puts a block at {@code pos}, inside its box. */

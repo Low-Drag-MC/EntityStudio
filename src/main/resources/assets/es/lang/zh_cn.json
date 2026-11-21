@@ -13354,7 +13354,7 @@
   "es.pin.entities": "实体",
   "es.member.com.lowdragmc.entitystudio.runtime.scene.PlaceSceneTask.placeScene.in.entities": "它的对象是否作为实体进来，包括现在就进来的和留到之后再生成的；锚点不论开关都记成放置里的点",
   "es.pin.clearEntities": "清除实体",
-  "es.member.com.lowdragmc.entitystudio.runtime.scene.PlaceSceneTask.placeScene.in.clearEntities": "是否先把范围框里原有的实体清除掉：除了玩家、载着玩家或和玩家同乘的东西，全部移除，它们装着的东西不会掉出来",
+  "es.member.com.lowdragmc.entitystudio.runtime.scene.PlaceSceneTask.placeScene.in.clearEntities": "是否先把范围框里原有的实体清除掉：玩家、这个脚本自己的实体，以及载着它们或和它们同乘的东西都留下，其余全部移除，移除的实体装着的东西不会掉出来",
   "es.pin.keepRecord": "保留记录",
   "es.member.com.lowdragmc.entitystudio.runtime.scene.PlaceSceneTask.placeScene.in.keepRecord": "是否在世界里保留这次放置的记录——能按位置、按它带来的实体找到，随世界一起保存，直到释放；不保留时，只有「放置完成时」交出来的这一个",
   "es.member.com.lowdragmc.entitystudio.runtime.scene.PlaceSceneTask.placeScene.out.returnValue": "任务",

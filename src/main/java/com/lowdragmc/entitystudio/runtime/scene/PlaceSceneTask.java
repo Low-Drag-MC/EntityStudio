@@ -23,13 +23,15 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * Place Scene (doc 65 §10.26, §10.27): a scene put into the script's level, as {@code /es scene place} puts one, and a
+ * Place Scene (doc 65 §10.26–§10.28): a scene put into the script's level, as {@code /es scene place} puts one, and a
  * wait till it is all in — a large one goes in over several ticks. On Placed with the placement, which its anchors, its
  * objects and the ones it kept for later are read from ({@link ScenePlacementLibrary}); On Failed when it could not go
  * in. Its record is kept till released — or, asked to keep none, the placement is the one On Placed hands over alone.
  *
- * <p>The server's alone: on a client's copy only Then goes on. A script that stops waiting — its entity gone — leaves
- * the placement going on, its record kept for whoever finds it; one keeping no record is then found by nobody.
+ * <p>The server's alone: on a client's copy only Then goes on. The placement goes in on the server's tick, not the
+ * entity's; what waits for it is the entity's script. A script that stops waiting — its entity gone — leaves the
+ * placement going on, its record kept for whoever finds it; one keeping no record is then found by nobody. So the box
+ * cleared leaves the script's own entity standing, and what it rides with: cleared, it would take the wait with it.
  */
 @ScriptClass(category = "es_scene")
 public final class PlaceSceneTask implements ScriptTask {
@@ -96,8 +98,8 @@ public final class PlaceSceneTask implements ScriptTask {
      *                      there is room
      * @param entities      whether its objects come in as entities, now and kept for later; its anchors are points of
      *                      the placement either way
-     * @param clearEntities whether the entities already in its box go first: every one but a player and what carries
-     *                      or rides one, nothing they hold spilled
+     * @param clearEntities whether the entities already in its box go first: every one but a player, this script's
+     *                      own entity, and what carries or rides with either; nothing they hold spilled
      * @param keepRecord    whether its record is kept in the level — found by where it is and by its entities, saved
      *                      with the level, till released; without, the placement On Placed hands over is the only one
      * @return the task
@@ -125,7 +127,11 @@ public final class PlaceSceneTask implements ScriptTask {
                 rotation == null ? Rotation.NONE : rotation,
                 mirror == null ? Mirror.NONE : mirror,
                 new ScenePlacing.Options(
-                        blocks == null ? ScenePlacing.BlockMode.ALL : blocks, entities, clearEntities, keepRecord));
+                        blocks == null ? ScenePlacing.BlockMode.ALL : blocks,
+                        entities,
+                        clearEntities,
+                        keepRecord,
+                        context == null ? null : context.hostEntity()));
     }
 
     @Override

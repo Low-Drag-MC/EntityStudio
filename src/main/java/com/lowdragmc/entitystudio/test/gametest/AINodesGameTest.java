@@ -1943,10 +1943,12 @@ public final class AINodesGameTest {
     }
 
     /**
-     * <b>A script puts a scene in keeping no record, over what it clears</b> (doc 65 §10.27): Place Scene, Clear
-     * Entities on and Keep Record off, where a cow stands → On Placed with the placement all the same — its info says
-     * it keeps no record, its anchor is read, the pig it kept for later is brought in from it — and Release Scene
-     * Placement has nothing to let go of. The cow is gone; the placement is in no lookup of the level's.
+     * <b>A script puts a scene in keeping no record, over what it clears, standing in it itself</b> (doc 65 §10.27,
+     * §10.28): Place Scene, Clear Entities on and Keep Record off, where a cow stands and the script's own body does →
+     * On Placed with the placement all the same — its info says it keeps no record, its anchor is read, the pig it kept
+     * for later is brought in from it — and Release Scene Placement has nothing to let go of. The cow is gone, the body
+     * stays: cleared, it would have taken the wait with it, and On Placed with it. The placement is in no lookup of the
+     * level's.
      */
     @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 600)
     @PrefixGameTestTemplate(false)
@@ -1993,12 +1995,14 @@ public final class AINodesGameTest {
         GraphAuthoring.wire(model, spawned, "next", release, "trigger");
         NodeModel released = ESGameTestHelpers.setFrom(model, "released", release, MemberNodes.RESULT, 2400, 0);
         GraphAuthoring.wire(model, release, "next", released, "trigger");
-        Body body = Body.at(helper, 4, 5, model.serializeNBT(Platform.getFrozenRegistry()), false);
+        // in the scene's box, by the cow
+        Body body = Body.at(helper, 21, 3, model.serializeNBT(Platform.getFrozenRegistry()), false);
         helper.startSequence()
                 .thenWaitUntil(() -> body.ready(helper))
                 .thenExecute(() -> body.script.callCustomScriptEvent(GO))
                 .thenWaitUntil(() -> helper.assertTrue(body.var("released") != null, "not placed yet"))
                 .thenExecute(() -> {
+                    helper.assertTrue(!body.entity.isRemoved(), "the script's own body in its box stays");
                     ScenePlacement placement = body.var("placement") instanceof ScenePlacement handed ? handed : null;
                     helper.assertTrue(
                             placement != null && !placement.recorded() && placement.id() == 0,

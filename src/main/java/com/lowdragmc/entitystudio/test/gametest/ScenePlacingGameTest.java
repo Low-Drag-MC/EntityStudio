@@ -70,6 +70,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.village.poi.PoiTypes;
+import net.minecraft.world.entity.animal.Chicken;
 import net.minecraft.world.entity.animal.Cow;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.decoration.ArmorStand;
@@ -78,6 +79,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.entity.vehicle.Boat;
+import net.minecraft.world.entity.vehicle.Minecart;
 import net.minecraft.world.entity.vehicle.MinecartChest;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -740,8 +742,9 @@ public final class ScenePlacingGameTest {
      * diamond, the gold lying there, a boat tied to a fence post outside, the knot on a post inside go — and not an item
      * comes of any of them while it goes in or just after: not the diamond, not the boat's lead, not the lead of the pig
      * outside tied to that knot, which is let go of. The villager in it goes, its bed outside free again. The player in
-     * its box stays, and the boat it sits in; a pig a block outside stays. The same scene put in unasked leaves the pig
-     * in its box as it was. Each brings its own pig in all the same. In the test's own level, where a player can be.
+     * its box stays, and the boat it sits in; the pig it was told to spare stays (§10.28), and the minecart it sits in,
+     * and the chicken on its back; a pig a block outside stays. The same scene put in unasked leaves the pig in its box
+     * as it was. Each brings its own pig in all the same. In the test's own level, where a player can be.
      */
     @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = TICKS)
     @PrefixGameTestTemplate(false)
@@ -759,8 +762,8 @@ public final class ScenePlacingGameTest {
         // each box five cells along x, three along z: x 8 to 12 and z 8 to 10, cleared; z 14 to 16, not
         BlockPos cleared = helper.absolutePos(new BlockPos(8, 10, 8));
         BlockPos left = helper.absolutePos(new BlockPos(8, 10, 14));
-        AABB around = AABB.of(BoundingBox.fromCorners(cleared, cleared.offset(4, 1, 2)))
-                .inflate(4);
+        BoundingBox clearedBox = BoundingBox.fromCorners(cleared, cleared.offset(4, 1, 2));
+        AABB around = AABB.of(clearedBox).inflate(4);
         Pig standing = stillPig(helper, 8.5, 10, 8.5);
         Vec3 goldAt = helper.absoluteVec(new Vec3(9.5, 10.2, 8.5));
         ItemEntity gold = new ItemEntity(level, goldAt.x, goldAt.y, goldAt.z, new ItemStack(Items.GOLD_INGOT));
@@ -773,6 +776,12 @@ public final class ScenePlacingGameTest {
         Vec3 aboard = helper.absoluteVec(new Vec3(10.5, 10, 10.5));
         player.moveTo(aboard.x, aboard.y, aboard.z);
         assertTrue(helper, "the player aboard", player.startRiding(carrying, true));
+        Minecart sparedIn = helper.spawn(EntityType.MINECART, new Vec3(12.5, 10, 8.5));
+        Pig spared = stillPig(helper, 12.5, 10, 8.5);
+        assertTrue(helper, "the spared pig in its minecart", spared.startRiding(sparedIn, true));
+        Chicken sparedOn = helper.spawn(EntityType.CHICKEN, new Vec3(12.5, 10, 8.5));
+        sparedOn.setNoAi(true);
+        assertTrue(helper, "a chicken on its back", sparedOn.startRiding(spared, true));
         // a boat in the box tied to a post outside it, a pig outside tied to a post in it
         helper.setBlock(8, 10, 12, Blocks.OAK_FENCE);
         LeashFenceKnotEntity knotOut =
@@ -815,6 +824,12 @@ public final class ScenePlacingGameTest {
                                     .take(home -> home.is(PoiTypes.HOME), (home, at) -> at.equals(bed), bed, 1)
                                     .isPresent());
                     villager.getBrain().setMemory(MemoryModuleType.HOME, GlobalPos.of(level.dimension(), bed));
+                    // set on what carries them by now, and in the box: only being spared keeps them
+                    assertTrue(
+                            helper,
+                            "the spared pig, and the chicken on its back, in the box",
+                            clearedBox.isInside(spared.blockPosition())
+                                    && clearedBox.isInside(sparedOn.blockPosition()));
                     NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, EntityJoinLevelEvent.class, spilling);
                     placing.add(ScenePlacing.place(
                             level,
@@ -822,7 +837,7 @@ public final class ScenePlacingGameTest {
                             cleared,
                             Rotation.NONE,
                             Mirror.NONE,
-                            ScenePlacing.Options.DEFAULT.withClearEntities(true)));
+                            ScenePlacing.Options.DEFAULT.withClearEntities(true).withSpared(spared)));
                     placing.add(ScenePlacing.place(level, scene, left, Rotation.NONE, Mirror.NONE));
                 })
                 .thenWaitUntil(
@@ -849,6 +864,14 @@ public final class ScenePlacingGameTest {
                     assertTrue(
                             helper, "the player stays, aboard", !player.isRemoved() && player.getVehicle() == carrying);
                     assertTrue(helper, "and the boat", !carrying.isRemoved());
+                    assertTrue(
+                            helper,
+                            "the spared pig stays, in its minecart",
+                            !spared.isRemoved() && spared.getVehicle() == sparedIn && !sparedIn.isRemoved());
+                    assertTrue(
+                            helper,
+                            "and the chicken on its back",
+                            !sparedOn.isRemoved() && sparedOn.getVehicle() == spared);
                     assertTrue(helper, "a pig a block outside stays", !outside.isRemoved());
                     assertTrue(helper, "unasked, the pig in its box stays", !stays.isRemoved());
                     for (ScenePlacement placement : List.of(clearing, leaving)) {
@@ -869,7 +892,8 @@ public final class ScenePlacingGameTest {
                     }
                     player.stopRiding();
                     level.getServer().getPlayerList().remove(player);
-                    for (Entity entity : List.<Entity>of(carrying, outside, stays, tiedOut, knotOut)) {
+                    for (Entity entity :
+                            List.<Entity>of(carrying, sparedOn, spared, sparedIn, outside, stays, tiedOut, knotOut)) {
                         entity.discard();
                     }
                     delete(scene);

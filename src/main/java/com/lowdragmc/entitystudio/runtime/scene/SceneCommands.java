@@ -146,7 +146,11 @@ public final class SceneCommands {
                         at,
                         rotation,
                         mirror,
-                        new ScenePlacing.Options(blocks, entities, clearEntities, record))
+                        ScenePlacing.Options.DEFAULT
+                                .withBlocks(blocks)
+                                .withEntities(entities)
+                                .withClearEntities(clearEntities)
+                                .withRecord(record))
                 .whenComplete((placed, failed) -> {
                     Throwable why = failed instanceof CompletionException && failed.getCause() != null
                             ? failed.getCause()
