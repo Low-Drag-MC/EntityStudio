@@ -1210,7 +1210,10 @@ class RigVmTest {
         Assumptions.assumeTrue(threads instanceof com.sun.management.ThreadMXBean);
         var bean = (com.sun.management.ThreadMXBean) threads;
         Assumptions.assumeTrue(bean.isThreadAllocatedMemorySupported());
-        for (int i = 0; i < 20; i++) {
+        // Long enough for the loop to have been compiled as far as it will be: the thread is charged a few
+        // kilobytes once, the first time some of it is, and run on its own this test comes to that inside the
+        // runs that are measured.
+        for (int i = 0; i < 4000; i++) {
             RigVm.run(program, memory, entry, host);
         }
         long id = Thread.currentThread().getId();
@@ -1219,7 +1222,7 @@ class RigVmTest {
             RigVm.run(program, memory, entry, host);
         }
         long allocated = bean.getThreadAllocatedBytes(id) - before;
-        assertTrue(allocated < 4_000, "allocated " + allocated + " bytes over 2000 runs, from the twenty-first on");
+        assertTrue(allocated < 4_000, "allocated " + allocated + " bytes over 2000 runs, once warmed up");
 
         for (int i = 0; i < 30_000; i++) {
             RigVm.run(program, memory, entry, host);

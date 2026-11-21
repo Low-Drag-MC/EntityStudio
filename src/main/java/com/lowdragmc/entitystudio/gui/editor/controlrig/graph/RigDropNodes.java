@@ -92,13 +92,15 @@ public final class RigDropNodes {
     }
 
     /** What the nodes that read and set a control of a type are called after {@code control.get_}. */
-    private static String valueOf(RigControlType type) {
+    static String valueOf(RigControlType type) {
         return switch (type) {
             case BOOL -> "bool";
             case FLOAT, SCALE_FLOAT -> "float";
             case INTEGER -> "integer";
             case VECTOR2D -> "vector2d";
-            case POSITION, SCALE, ROTATOR -> "vector";
+            case POSITION, SCALE -> "vector";
+            // angles, which the nodes for a vector would read as a place
+            case ROTATOR -> "rotator";
             case TRANSFORM, TRANSFORM_NO_SCALE, EULER_TRANSFORM -> "transform";
         };
     }

@@ -135,6 +135,13 @@ final class RigExecutionPanel extends UIElement {
             int at = debugger.haltedInstruction();
             RigDebugger.Node node = debugger.haltedNode();
             StringBuilder where = new StringBuilder();
+            if (at < 0) {
+                // stopped where an event begins, with nothing run yet: named by what would run next
+                int next = debugger.nextInstruction();
+                String name = next >= 0 && next < instructions.size() ? nodeName(next) : "";
+                return Component.translatable(
+                        "es.control_rig.execution.stopped_before", name.isEmpty() ? "#" + next : name);
+            }
             for (RigDebugger.Node caller : debugger.callStack(at)) {
                 where.append(nameOf(caller)).append(" › ");
             }
@@ -208,8 +215,7 @@ final class RigExecutionPanel extends UIElement {
             } else if (hovered) {
                 graphics.fill(left, top, right, top + ROW, HOVER_ROW);
             }
-            // the line the rig is stopped at has not run, and is the one line that has to be read
-            boolean ran = each.runs() > 0 || row == haltedInstruction;
+            boolean ran = each.runs() > 0;
             int color = ran ? TEXT : DIM;
             String index = Integer.toString(each.index());
             graphics.drawString(font, index, left + 26 - font.width(index), top + 1, DIM, false);

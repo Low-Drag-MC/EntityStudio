@@ -26,9 +26,10 @@ import org.joml.Vector3f;
  * drawn a moment after they stop: the debugger's surfaces say so every frame they describe it, and have no other
  * moment to say they have stopped (a card on {@code F3 + E} has no closing).
  *
- * @implNote Unreal draws a rig's draw interface in the game only under {@code ControlRig.EnableDrawInterfaceInGame}
- *     ({@code ControlRig.cpp:70, 1049}), off by default; here it is whoever is looking at the rig that switches it
- *     on.
+ * @implNote Unreal keeps a rig's draw interface in the game only under {@code ControlRig.EnableDrawInterfaceInGame}
+ *     ({@code ControlRig.cpp:70, 1068-1075}), off by default, and a rig there records nothing otherwise. Here a rig
+ *     records what its nodes draw whether or not anybody looks (into arrays it keeps, so nothing is allocated), and
+ *     it is only the drawing of it that waits for somebody to look.
  */
 public final class ControlRigDebugRenderer {
 

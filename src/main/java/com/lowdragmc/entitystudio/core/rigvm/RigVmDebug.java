@@ -12,15 +12,17 @@ import org.jetbrains.annotations.Nullable;
  * for a step. So what the instance's memory shows after a stop is the values as they were when the instruction had
  * just run.
  *
- * <p>Three ways of saying where, each for what it is good at: after an instruction on one of its passes
+ * <p>Four ways of saying where, each for what it is good at: after an instruction on one of its passes
  * ({@link #haltAfter}), which is the same place every frame whatever ran before it; on leaving a set of instructions
- * ({@link #haltLeaving}), for stopping after a node whichever way execution goes out of it; and after a count of
+ * ({@link #haltLeaving}), for stopping after a node whichever way execution goes out of it; before an instruction
+ * ({@link #haltBefore}), for stopping where an event or the inside of a function begins; and after a count of
  * instructions ({@link #haltAfterInstructions}), for going one further than last time.
  *
- * @implNote Unreal's step condition ({@code FRigVMDebugInfo::ShouldStop}, {@code RigVMDebugInfo.cpp:8-141}), which
+ * @implNote Unreal's step condition ({@code FRigVMDebugInfo::ShouldStop}, {@code RigVMDebugInfo.cpp:8-143}), which
  *     is asked as execution moves off an instruction ({@code URigVM::SetInstructionIndex}, {@code RigVM.h:869-881}):
  *     Unreal's run-to stops after its instruction too. Its breakpoints went in 5.7 for the same
- *     halt-and-run-again. The per-instruction visit counts and durations are its {@code FRigVMProfilingInfo}.
+ *     halt-and-run-again. The per-instruction visit counts are its {@code FRigVMInstructionVisitInfo}
+ *     ({@code RigVMProfilingInfo.h:15}), the durations its {@code FRigVMProfilingInfo}.
  */
 public final class RigVmDebug {
 
@@ -54,9 +56,19 @@ public final class RigVmDebug {
      */
     public long haltAfterInstructions = -1;
 
+    /**
+     * The instructions to stop before, one flag an instruction, or null for none: the run stops the first time it
+     * comes to one of them, which then has not run. For stopping where something begins that has no instruction of
+     * its own to stop after: an event, the inside of a function.
+     */
+    @Nullable
+    public boolean[] haltBefore;
+
     boolean halted;
     int haltedAfter = -1;
     int next = -1;
+    /** The instruction that ran last in this frame, or -1 before any has. */
+    int last = -1;
     /** Instructions run since {@link #beginFrame}. */
     long executed;
     /** The instruction whose node is running now: where whatever that node says is said from. */
@@ -71,7 +83,10 @@ public final class RigVmDebug {
 
     /** Whether execution is to stop now, having just run {@code ran} with {@code next} to run after it. */
     boolean stopsAfter(int ran, int next) {
-        if ((ran == haltAfter && visits[ran] > haltAfterVisits) || executed == haltAfterInstructions) {
+        // At the count or past it: an instruction that runs an event is counted before the event's own are, and
+        // is done with only after them, by when the count has gone past.
+        if ((ran == haltAfter && visits[ran] > haltAfterVisits)
+                || (haltAfterInstructions >= 0 && executed >= haltAfterInstructions)) {
             return true;
         }
         boolean[] leaving = haltLeaving;
@@ -83,7 +98,10 @@ public final class RigVmDebug {
         return halted;
     }
 
-    /** The instruction the last run stopped after: the last it ran. -1 when it did not stop. */
+    /**
+     * The instruction the last run stopped after: the last it ran. -1 when it did not stop, and when it stopped
+     * before anything had run.
+     */
     public int haltedAfter() {
         return haltedAfter;
     }
@@ -105,6 +123,7 @@ public final class RigVmDebug {
         halted = false;
         haltedAfter = -1;
         next = -1;
+        last = -1;
         at = -1;
         frames++;
         reset();

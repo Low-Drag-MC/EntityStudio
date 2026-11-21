@@ -200,7 +200,8 @@ public final class ControlRigDebugger implements ComponentDebugger<AnimationBlue
         }
         if (brief) {
             if (!messages.isEmpty()) {
-                into.add(new DebugLine("  it has said " + messages.size() + " things", worst(messages)));
+                into.add(new DebugLine(
+                        "  " + messages.size() + (messages.size() == 1 ? " message" : " messages"), worst(messages)));
             }
             return;
         }

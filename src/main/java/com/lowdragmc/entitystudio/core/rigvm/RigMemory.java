@@ -71,12 +71,6 @@ public final class RigMemory {
     }
 
     /**
-     * The state of the stateful node in {@code slot} for one turn of the loops around it, made the first time that
-     * turn is reached.
-     *
-     * @param index which turn, counted across every loop around the node
-     */
-    /**
      * What a register of a type holds now, for a debugger to show: a number boxed, a flag, an enum's constant, or
      * the register's own object, which is not to be changed or kept (it is what the next run writes over).
      */
@@ -106,6 +100,12 @@ public final class RigMemory {
         }
     }
 
+    /**
+     * The state of the stateful node in {@code slot} for one turn of the loops around it, made the first time that
+     * turn is reached.
+     *
+     * @param index which turn, counted across every loop around the node
+     */
     public Object slice(int slot, int index, Supplier<?> factory) {
         if (index < 0 || index >= MAX_SLICES) {
             throw new IllegalStateException("a node that remembers something for each turn of a loop ran in more than "

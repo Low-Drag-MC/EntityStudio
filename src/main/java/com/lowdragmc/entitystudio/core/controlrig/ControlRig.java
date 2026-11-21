@@ -367,6 +367,11 @@ public final class ControlRig {
     }
 
     private void construct() {
+        if (logic.isHalted()) {
+            // stopped by whoever is watching, earlier in this evaluation: nothing more runs, and what the rig has
+            // of itself so far is what is to be looked at, not taken down to be put up again
+            return;
+        }
         constructionRequired = false;
         if (keepCurrentTransformsThroughConstruction) {
             if (keptPose == null) {
@@ -393,6 +398,12 @@ public final class ControlRig {
         }
         if (keepCurrentTransformsThroughConstruction && keptPose != null) {
             hierarchy.restoreCurrentValues(keptPose, KEPT_THROUGH_CONSTRUCTION);
+        }
+        if (logic.isHalted()) {
+            // Somebody watching stopped the rig partway through putting itself together. It is put together again
+            // on every evaluation for as long as it is stopped there: a stop is the rig run from the top and
+            // stopped at the same place each time, and a rig left half built would be solved as if it were whole.
+            constructionRequired = true;
         }
     }
 

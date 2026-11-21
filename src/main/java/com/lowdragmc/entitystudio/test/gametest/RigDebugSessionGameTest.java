@@ -306,6 +306,18 @@ public class RigDebugSessionGameTest {
         assertTrue(helper, "let go, nothing stops it", !session.isStopping() && !session.isHalted());
         assertEq(helper, "and it runs to the end", 15f, variable(viewport.rig(), "Late"));
 
+        // an event's node is somewhere to stop too: where the event begins, with nothing of it run
+        UUID event = node(helper, main, RigNodeKinds.EVENT, RigEvents.FORWARDS_SOLVE);
+        assertTrue(helper, "an event can be stopped at", session.canRunTo(event));
+        session.runTo(event);
+        viewport.frame(session);
+        assertTrue(helper, "stopped at the event", session.isHalted() && session.isHaltedAt(event));
+        assertTrue(helper, "which has begun, and is not drawn as something that did not run", session.ran(event));
+        assertTrue(helper, "and none of its nodes has run", !session.ran(setOut) && !session.ran(setLate));
+        session.resume();
+        viewport.frame(session);
+        assertTrue(helper, "let go again", !session.isStopping() && !session.isHalted() && session.ran(setLate));
+
         session.dispose();
 
         // A rig of the graphs as they were says nothing of the graphs as they are: the viewport's rig is made anew

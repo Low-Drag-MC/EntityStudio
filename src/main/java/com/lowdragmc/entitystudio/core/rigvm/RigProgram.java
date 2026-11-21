@@ -120,19 +120,44 @@ public final class RigProgram {
      * @param inner       the node within that function's body; the same as {@code node} for the graph itself
      * @param pin         which of the node's outputs
      * @param register    its register, in the lane of its type
-     * @param instruction when the register holds it: after this instruction has run, or one of
-     *                    {@link #CONSTANT} and {@link #WHEN_ITS_NODE_RAN}. A node that only gives values is worked
-     *                    out again in each block that reads it, into another register each time, and has a value
-     *                    here for each.
+     * @param instruction when the register holds it, where neither {@code copy} nor {@code frame} says: after this
+     *                    instruction has run, or one of {@link #CONSTANT} and {@link #WHEN_ITS_NODE_RAN}
+     * @param copy        the compiling of the node that writes it ({@link #instructionCopy}), or -1: the register
+     *                    holds it on a frame in which that compiling ran. A node that only gives values is worked
+     *                    out again in each block that reads it, into another register each time, and a function's
+     *                    node once for each call; each has a value here, and the one to show is the one that ran.
+     * @param frame       for a value that goes through one end of a call (what a function was given, what it gave
+     *                    back), the call ({@link #frames}), or -1: the register holds it on a frame in which that
+     *                    call ran
      */
     public record Value(
-            int node, String function, int inner, String pin, RigType<?> type, int register, int instruction) {
+            int node,
+            String function,
+            int inner,
+            String pin,
+            RigType<?> type,
+            int register,
+            int instruction,
+            int copy,
+            int frame) {
 
         /** Worked out when the graph was compiled: there whether anything runs or not. */
         public static final int CONSTANT = -1;
         /** A step's: written whenever the step itself runs, by whichever of its instructions. */
         public static final int WHEN_ITS_NODE_RAN = -2;
+
+        public Value(int node, String function, int inner, String pin, RigType<?> type, int register, int instruction) {
+            this(node, function, inner, pin, type, register, instruction, -1, -1);
+        }
     }
+
+    /**
+     * An event of the graph, as the program has it.
+     *
+     * @param node  the event's node, in the graph itself
+     * @param entry the instruction the event starts at
+     */
+    public record Event(String name, int node, int entry) {}
 
     /**
      * What the compiler knew about the program beyond what it takes to run it: which node of which graph each
@@ -143,8 +168,24 @@ public final class RigProgram {
             int[] instructionInners,
             int[] instructionFrames,
             int[] instructionCopies,
+            boolean[] instructionSteps,
             List<Frame> frames,
+            List<Event> events,
             List<Value> values) {}
+
+    /**
+     * Whether an instruction is one of a step's own: of a node on the execution wire, rather than of a node that
+     * only gives a value, worked out where it is read. A step's instructions run together; a value's may have
+     * what it reads worked out in among them (the two sides of an If).
+     */
+    public boolean instructionOfStep(int instruction) {
+        return symbols.instructionSteps[instruction];
+    }
+
+    /** The graph's events as its nodes: each with its node and where it starts. See {@link #events} for the names. */
+    public List<Event> eventNodes() {
+        return symbols.events;
+    }
 
     /**
      * One call of a function, as the compiler put it in: the node that calls, and the function's own two ends. A

@@ -131,10 +131,16 @@ public final class RigVm {
         int pc = entry;
         try {
             for (; ; ) {
+                final boolean[] before = debug.haltBefore;
+                if (before != null && before[pc]) {
+                    // a stop where something begins: what begins here has not run
+                    return halt(debug, debug.last, pc);
+                }
                 // the instruction this turn runs: a stop is after it, once it has run
                 final int ran = pc;
                 debug.executed++;
                 debug.visits[pc]++;
+                debug.last = pc;
                 final int[] a = args[pc];
                 switch (opcodes[pc]) {
                     case RigProgram.CALL -> {

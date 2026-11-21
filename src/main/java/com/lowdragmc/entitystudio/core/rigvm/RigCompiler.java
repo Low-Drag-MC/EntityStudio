@@ -144,6 +144,9 @@ public final class RigCompiler {
         /** The call this is a node of, among {@link RigCompiler#frames}; -1 for a node of the graph itself. */
         int frame = -1;
 
+        /** For a step, which compiling its instructions are of ({@link RigCompiler#copy}); -1 before it is one. */
+        int compiled = -1;
+
         final String kind;
         final String ref;
         final List<String> types;
@@ -291,6 +294,8 @@ public final class RigCompiler {
 
     private int nextCopy = 1;
     private final List<Integer> instructionCopies = new ArrayList<>();
+    private final List<Boolean> instructionSteps = new ArrayList<>();
+    private final List<RigProgram.Event> events = new ArrayList<>();
 
     /** For whoever watches the program run: each value a node gave, and the register it is in. */
     private final List<RigProgram.Value> values = new ArrayList<>();
@@ -344,6 +349,7 @@ public final class RigCompiler {
                 continue;
             }
             entries.put(inst.ref, opcodes.size());
+            events.add(new RigProgram.Event(inst.ref, inst.origin, opcodes.size()));
             currentEvent = inst.ref;
             try {
                 reached.add(inst.id);
@@ -374,9 +380,11 @@ public final class RigCompiler {
         int size = opcodes.size();
         byte[] code = new byte[size];
         int[] nodes = new int[size];
+        boolean[] steps = new boolean[size];
         for (int k = 0; k < size; k++) {
             code[k] = opcodes.get(k);
             nodes[k] = instructionNodes.get(k);
+            steps[k] = instructionSteps.get(k);
         }
         return new RigProgram(
                 code,
@@ -396,7 +404,9 @@ public final class RigCompiler {
                         instructionInners.stream().mapToInt(Integer::intValue).toArray(),
                         instructionFrames.stream().mapToInt(Integer::intValue).toArray(),
                         instructionCopies.stream().mapToInt(Integer::intValue).toArray(),
+                        steps,
                         List.copyOf(frames),
+                        List.copyOf(events),
                         List.copyOf(values)));
     }
 
@@ -843,6 +853,7 @@ public final class RigCompiler {
         instructionInners.add(from == null ? -1 : from.inner);
         instructionFrames.add(from == null ? -1 : from.frame);
         instructionCopies.add(copy);
+        instructionSteps.add(from != null && (isStep(from) || from.kind.equals(RigNodeKinds.EVENT)));
         instructionLabels.add(label);
         return opcodes.size() - 1;
     }
@@ -853,8 +864,19 @@ public final class RigCompiler {
      */
     private void noteValues(Inst inst, Map<String, Reg> regs) {
         int written = here() - 1;
+        // of this compiling of the node: a node whose value is worked out in several blocks has one of these for
+        // each, and which of them the register of holds a value is which of them ran
+        int compiling = copy;
         regs.forEach((pin, reg) -> values.add(new RigProgram.Value(
-                inst.origin, inst.function, inst.inner, pin, reg.type, reg.index, reg.constant ? -1 : written)));
+                inst.origin,
+                inst.function,
+                inst.inner,
+                pin,
+                reg.type,
+                reg.index,
+                reg.constant ? RigProgram.Value.CONSTANT : written,
+                reg.constant ? -1 : compiling,
+                -1)));
     }
 
     /**
@@ -868,11 +890,15 @@ public final class RigCompiler {
             return;
         }
         int when = reg.constant ? RigProgram.Value.CONSTANT : RigProgram.Value.WHEN_ITS_NODE_RAN;
+        // of this call, which is one of however many the function has: the value is there when this one ran
+        int call = reg.constant ? -1 : inst.frame;
         if (!inst.isReturn) {
-            values.add(new RigProgram.Value(inst.origin, inst.function, inst.inner, pin, reg.type, reg.index, when));
+            values.add(new RigProgram.Value(
+                    inst.origin, inst.function, inst.inner, pin, reg.type, reg.index, when, -1, call));
         } else if (inst.frame >= 0) {
-            RigProgram.Frame call = frames.get(inst.frame);
-            values.add(new RigProgram.Value(inst.origin, call.function(), call.node(), pin, reg.type, reg.index, when));
+            RigProgram.Frame from = frames.get(inst.frame);
+            values.add(new RigProgram.Value(
+                    inst.origin, from.function(), from.node(), pin, reg.type, reg.index, when, -1, call));
         }
     }
 
@@ -996,9 +1022,19 @@ public final class RigCompiler {
             default -> {}
         }
         stepOutputs.put(inst.id, regs);
-        // a step's values are in the same registers wherever they are read, written whenever the step runs
+        // A step's values are in the same registers wherever they are read, written whenever the step runs: this
+        // compiling of it, where it has been compiled by now (a function's step is compiled once for each call).
+        int compiling = inst.compiled;
         regs.forEach((pin, reg) -> values.add(new RigProgram.Value(
-                inst.origin, inst.function, inst.inner, pin, reg.type, reg.index, RigProgram.Value.WHEN_ITS_NODE_RAN)));
+                inst.origin,
+                inst.function,
+                inst.inner,
+                pin,
+                reg.type,
+                reg.index,
+                RigProgram.Value.WHEN_ITS_NODE_RAN,
+                compiling,
+                -1)));
         return regs;
     }
 
@@ -1063,15 +1099,19 @@ public final class RigCompiler {
         int[] arguments = new int[unit.pins().size()];
         boolean allConstant = unit.isFoldable();
         List<Reg> outputs = new ArrayList<>();
-        Runnable before = null;
+        // what it reads first, as for a step: the node's own instructions then run together
+        for (int k = 0; k < arguments.length; k++) {
+            RigUnitInfo.Pin pin = unit.pins().get(k);
+            if (pin.direction() == RigUnitInfo.Direction.INPUT) {
+                Reg reg = input(inst, pin.name(), pin.type(), pin.defaultValue(), scope);
+                allConstant &= reg.constant;
+                arguments[k] = reg.index;
+            }
+        }
         for (int k = 0; k < arguments.length; k++) {
             RigUnitInfo.Pin pin = unit.pins().get(k);
             switch (pin.direction()) {
-                case INPUT -> {
-                    Reg reg = input(inst, pin.name(), pin.type(), pin.defaultValue(), scope);
-                    allConstant &= reg.constant;
-                    arguments[k] = reg.index;
-                }
+                case INPUT -> {}
                 case OUTPUT -> {
                     Reg reg = fresh(pin.type());
                     regs.put(pin.name(), reg);
@@ -1293,12 +1333,15 @@ public final class RigCompiler {
                 reached.add(inst.id);
                 current = inst;
                 copy = nextCopy++;
+                inst.compiled = copy;
                 inst = step(inst, scope);
             }
-        } finally {
-            entered.forEach(onPath::remove);
+            // Only when the block was compiled: when something threw, the node it threw at is left where whoever
+            // catches it finds out which it was.
             current = currentBefore;
             copy = copyBefore;
+        } finally {
+            entered.forEach(onPath::remove);
         }
     }
 
@@ -1503,10 +1546,22 @@ public final class RigCompiler {
         }
         Map<String, Reg> outputs = stepOutputs(inst);
         int[] arguments = new int[unit.pins().size()];
+        Reg[] read = new Reg[arguments.length];
+        // First everything the node reads, which may be nodes worked out here and now: all of their instructions
+        // before any of the node's own, so that the node's own run together and "after this node" is one place.
         for (int k = 0; k < arguments.length; k++) {
             RigUnitInfo.Pin pin = unit.pins().get(k);
             switch (pin.direction()) {
-                case INPUT -> arguments[k] = input(inst, pin.name(), pin.type(), pin.defaultValue(), scope).index;
+                case INPUT -> read[k] = input(inst, pin.name(), pin.type(), pin.defaultValue(), scope);
+                case IN_OUT -> read[k] = input(inst, pin.name(), pin.type(), null, scope);
+                default -> {}
+            }
+        }
+        current = inst;
+        for (int k = 0; k < arguments.length; k++) {
+            RigUnitInfo.Pin pin = unit.pins().get(k);
+            switch (pin.direction()) {
+                case INPUT -> arguments[k] = read[k].index;
                 case OUTPUT -> arguments[k] = outputs.get(pin.name()).index;
                 case IN_OUT -> {
                     // The node changes a value of its own, copied each time it runs from what is wired or typed, and
@@ -1514,13 +1569,12 @@ public final class RigCompiler {
                     // them would have each seeing whatever the order of things happened to leave. To change a
                     // variable, the result is wired into setting it.
                     Reg own = outputs.get(pin.name());
-                    copy(own, input(inst, pin.name(), pin.type(), null, scope));
+                    copy(own, read[k]);
                     arguments[k] = own.index;
                 }
                 case STATE -> arguments[k] = state(inst, pin, scope);
             }
         }
-        current = inst;
         call(unit.op(), unit.id(), arguments);
     }
 

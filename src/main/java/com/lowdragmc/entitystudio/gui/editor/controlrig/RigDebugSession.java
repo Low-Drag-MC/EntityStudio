@@ -293,12 +293,14 @@ public final class RigDebugSession implements RigGraphRun {
     @Override
     public boolean canRunTo(UUID node) {
         RigDebugger.Node name = name(node);
-        return name != null && debugger.knows(name);
+        return name != null && debugger.canRunTo(name);
     }
 
     @Override
     public void runTo(UUID node) {
         stopAt = node;
+        // a step still under way is given up for the stop asked for now, and is not told of as having landed
+        stepTaken = false;
         applyStop();
     }
 
@@ -442,8 +444,13 @@ public final class RigDebugSession implements RigGraphRun {
         List<RigContext.Message> messages = rig.context().messages();
         int signature = 31 * System.identityHashCode(rig) + messages.size();
         for (int i = 0, n = messages.size(); i < n; i++) {
-            // by identity: a message said again in another's place is another object
-            signature = 31 * signature + System.identityHashCode(messages.get(i));
+            // By what is said and not by which object says it: a node that says the same thing every frame says it
+            // with another object each time, and whoever lists the messages has nothing new to list.
+            RigContext.Message message = messages.get(i);
+            signature = 31 * signature + message.severity().ordinal();
+            signature = 31 * signature + message.event().hashCode();
+            signature = 31 * signature + message.text().hashCode();
+            signature = 31 * signature + message.instruction();
         }
         if (signature == saidSignature) {
             return;

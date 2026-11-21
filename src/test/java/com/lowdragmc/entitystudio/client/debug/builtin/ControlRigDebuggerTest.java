@@ -85,7 +85,7 @@ class ControlRigDebuggerTest {
         String said = text(lines);
         line(lines, "3 elements");
         assertEquals(DebugLine.MODIFIED, line(lines, "weight 0.50").colour(), "a rig half blended in stands out");
-        line(lines, "it has said 1 things");
+        line(lines, "1 message");
         assertEquals(0, count(lines, "Lift"), "no variables on the overlay:\n" + said);
         assertEquals(0, count(lines, "dial ="), said);
     }
@@ -141,8 +141,7 @@ class ControlRigDebuggerTest {
         assertEquals(DebugLine.BAD, line(lines, "error · ").colour(), "and why is among what it said");
         lines.clear();
         ControlRigDebugger.describe(rig, "Broken", 1f, null, true, lines);
-        assertEquals(
-                DebugLine.BAD, line(lines, "it has said 1 things").colour(), "which the overlay shows the worst of");
+        assertEquals(DebugLine.BAD, line(lines, "1 message").colour(), "which the overlay shows the worst of");
         assertEquals("SpiderWalk", ControlRigDebugger.shortName("file(./ldlib2/assets/es/rigs/SpiderWalk.es_rig.nbt)"));
         assertEquals("(no rig chosen)", ControlRigDebugger.shortName(""));
         assertEquals("walk", ControlRigDebugger.shortName("walk"));
