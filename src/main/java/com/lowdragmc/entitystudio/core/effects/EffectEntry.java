@@ -65,9 +65,12 @@ public record EffectEntry(String effect, List<Parameter> parameters) {
         return effect.isEmpty();
     }
 
-    /** The tags it is given numbers under. */
+    /** The tags it is given numbers under; a row with no tag yet gives nothing, as {@link #giveTo} says. */
     public List<GameplayTag> tags() {
-        return parameters.stream().map(Parameter::tag).toList();
+        return parameters.stream()
+                .map(Parameter::tag)
+                .filter(GameplayTag::isValid)
+                .toList();
     }
 
     /** Gives a spec of the effect its numbers; a row with no tag gives nothing. */

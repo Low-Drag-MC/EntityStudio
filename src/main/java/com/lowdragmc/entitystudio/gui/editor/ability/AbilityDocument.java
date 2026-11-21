@@ -346,18 +346,19 @@ public class AbilityDocument implements IConfigurable {
         costs.addConfigurators(
                 // the cost and the numbers handed it — its amount — in the rows every field naming an effect has
                 EffectEntryRows.entry("es.ability.cost", () -> cost, changed(value -> cost = value), "es_ability_cost"),
-                AssetPickers.row(
-                                "es.ability.cooldown",
-                                ESAssetKinds.EFFECT,
-                                () -> cooldownEffect,
-                                changed(value -> cooldownEffect = value))
-                        .setTips("es.ability.cooldown.tips"),
-                // the cooldown — its own, or the built-in one the two rows below put it on — and the seconds passed
-                new EffectParameterReadout(
-                        () -> EditorEffectLibrary.readsOf(toSettings().cooldownEffectRef()),
-                        () -> cooldownSeconds > 0f ? List.of(EsGameplayTags.DATA_DURATION) : List.of(),
-                        null));
-        // ours: one shared cooldown effect, each ability its own seconds and tags (doc 71)
+                // beyond Unreal's single cost effect: each extra cost is an effect with its own numbers, checked and
+                // spent by the same loops
+                EffectEntryRows.list(
+                        "es.ability.additional_costs",
+                        "es.ability.additional_cost",
+                        () -> additionalCosts,
+                        changed(list -> {
+                            additionalCosts.clear();
+                            additionalCosts.addAll(list);
+                        }),
+                        "es_ability_additional_cost"));
+        // the cooldown: its seconds and tags first, what nearly every ability fills in (doc 71); an effect of its own
+        // tucked under them, for what those cannot say
         NumberConfigurator seconds = new NumberConfigurator(
                 "es.ability.cooldown_seconds",
                 () -> cooldownSeconds,
@@ -367,19 +368,25 @@ public class AbilityDocument implements IConfigurable {
         seconds.setRange(0, Float.MAX_VALUE).setWheel(0.1f);
         seconds.setTips("es.ability.cooldown_seconds.tips");
         seconds.setId("es_ability_cooldown_seconds");
+        ConfiguratorGroup ownCooldown = new ConfiguratorGroup("es.ability.cooldown_custom", cooldownEffect.isEmpty());
+        ownCooldown.setTips("es.ability.cooldown_custom.tips");
+        ownCooldown.setId("es_ability_cooldown_custom");
+        ownCooldown.addConfigurators(
+                AssetPickers.row(
+                                "es.ability.cooldown",
+                                ESAssetKinds.EFFECT,
+                                () -> cooldownEffect,
+                                changed(value -> cooldownEffect = value))
+                        .setTips("es.ability.cooldown.tips"),
+                // the cooldown — its own, or the built-in one the seconds and tags put it on — and the seconds passed
+                new EffectParameterReadout(
+                        () -> EditorEffectLibrary.readsOf(toSettings().cooldownEffectRef()),
+                        () -> cooldownSeconds > 0f ? List.of(EsGameplayTags.DATA_DURATION) : List.of(),
+                        null));
         costs.addConfigurators(
-                seconds, tagRow("es.ability.cooldown_tags", "es.ability.cooldown_tags.tips", cooldownTags));
-        // beyond Unreal's single cost effect: each extra cost is an effect with its own numbers, checked and spent by
-        // the same loops
-        costs.addConfigurators(EffectEntryRows.list(
-                "es.ability.additional_costs",
-                "es.ability.additional_cost",
-                () -> additionalCosts,
-                changed(list -> {
-                    additionalCosts.clear();
-                    additionalCosts.addAll(list);
-                }),
-                "es_ability_additional_cost"));
+                seconds,
+                tagRow("es.ability.cooldown_tags", "es.ability.cooldown_tags.tips", cooldownTags),
+                ownCooldown);
         father.addConfigurators(costs);
 
         // Unreal files these under Advanced, collapsed: most abilities keep the defaults

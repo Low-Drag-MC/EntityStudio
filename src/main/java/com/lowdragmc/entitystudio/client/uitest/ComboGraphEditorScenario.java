@@ -19,6 +19,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
 import com.lowdragmc.entitystudio.runtime.notify.ComboCancelPointNotify;
 import com.lowdragmc.entitystudio.runtime.notify.ComboWindowNotify;
 import com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
@@ -55,6 +56,7 @@ import org.lwjgl.glfw.GLFW;
         environment = RegistrationEnvironment.DEV_ONLY)
 public class ComboGraphEditorScenario implements UIScenario {
 
+    private static final String COOLDOWN_CUSTOM = "#es_combo_move_cooldown_custom";
     private static final String START_EFFECT_ADD = "#es_combo_move_start_effect_add";
     private static final String START_EFFECT_PARAMETER_ADD = "#es_combo_move_start_effect_parameters_add";
     private static final String NAME = "ScenarioCombo";
@@ -174,6 +176,14 @@ public class ComboGraphEditorScenario implements UIScenario {
                                 return move.cooldownSeconds() == 1.5f
                                         && AbilitySettings.BUILT_IN_COOLDOWN.equals(move.cooldownEffectRef());
                             })
+                            .check("its own cooldown effect is tucked away: none named", ctx -> ctx.el(COOLDOWN_CUSTOM)
+                                    .as(ConfiguratorGroup.class)
+                                    .isCollapse())
+                            .step("bring it into view", ctx -> reveal(ctx, COOLDOWN_CUSTOM));
+                    EsUiTest.clickPoint(g, "open Custom Cooldown Effect", EsUiTest.at(COOLDOWN_CUSTOM));
+                    g.waitUntil("opened", ctx -> !ctx.el(COOLDOWN_CUSTOM)
+                                    .as(ConfiguratorGroup.class)
+                                    .isCollapse())
                             // shown though there was nothing to show as the pane was made: a readout hidden itself was
                             // never ticked again
                             .waitUntil(
