@@ -30,6 +30,18 @@ import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
+import com.lowdragmc.entitystudio.runtime.scene.PlaceSceneTask;
+import com.lowdragmc.entitystudio.runtime.scene.SceneAnchor;
+import com.lowdragmc.entitystudio.runtime.scene.SceneFile;
+import com.lowdragmc.entitystudio.runtime.scene.SceneLoader;
+import com.lowdragmc.entitystudio.runtime.scene.SceneObjects;
+import com.lowdragmc.entitystudio.runtime.scene.ScenePlacement;
+import com.lowdragmc.entitystudio.runtime.scene.ScenePlacementLibrary;
+import com.lowdragmc.entitystudio.runtime.scene.ScenePlacements;
+import com.lowdragmc.entitystudio.runtime.scene.ScenePlacing;
+import com.lowdragmc.entitystudio.runtime.scene.SceneSettings;
+import com.lowdragmc.entitystudio.runtime.scene.SceneTerrain;
 import com.lowdragmc.entitystudio.runtime.script.EsDelegateNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
@@ -39,21 +51,31 @@ import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
+import com.lowdragmc.kilagraph.blueprint.nodes.logic.NotNode;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -1777,6 +1799,180 @@ public final class AINodesGameTest {
                     body.entity.discard();
                 })
                 .thenSucceed();
+    }
+
+    // ---- a placed scene's anchors ----
+
+    /**
+     * <b>A script puts a scene in, walks to its anchor, brings in what it kept, and lets the record go</b> (doc 65
+     * §10.26): Place Scene, all but its air, over the deck → On Placed → Spawn Scene Objects tagged {@code wave} → AI
+     * MoveTo where Get Scene Anchor finds {@code goal} → On Success; then, handed the placement's number, Release Scene
+     * Placement. The anchor faces west, and its Rotation is the level's turn that faces west — as Get World Rotation
+     * gives an entity's, which is Minecraft's yaw the other way round. A scene that is not there says On Failed.
+     */
+    @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 600)
+    @PrefixGameTestTemplate(false)
+    public static void aScriptWalksToAPlacedScenesAnchor(GameTestHelper helper) {
+        deck(helper, 2, 2, 26, 8);
+        ResourceLocation scene = anchorScene(helper);
+        BlockPos corner = helper.absolutePos(new BlockPos(20, DECK + 1, 2));
+        Vec3 goal = at(helper, 21.5, DECK + 1, 3.5);
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel go = go(model, null);
+        NodeModel missing = GraphAuthoring.addFunction(model, PlaceSceneTask.class, "placeScene", new Vector2f(300, 0));
+        GraphAuthoring.setInputConstant(missing, "scene", "estest:no_such_scene");
+        GraphAuthoring.wire(model, go, "next", missing, "trigger");
+        // true written as Not(false): Set Var's value takes no constant of its own
+        NodeModel yes = GraphAuthoring.addNode(model, NotNode.class, new Vector2f(600, -400));
+        GraphAuthoring.setInputConstant(yes, "in", false);
+        NodeModel failed = GraphAuthoring.addNode(model, SetVarNode.class, new Vector2f(600, -200));
+        GraphAuthoring.setOption(failed, "varName", "failed");
+        GraphAuthoring.wire(model, yes, "out", failed, "value");
+        GraphAuthoring.wire(model, missing, "onFailed", failed, "trigger");
+        NodeModel place = GraphAuthoring.addFunction(model, PlaceSceneTask.class, "placeScene", new Vector2f(600, 0));
+        GraphAuthoring.setInputConstant(place, "scene", scene.toString());
+        GraphAuthoring.setInputConstant(place, "location", new Vector3f(corner.getX(), corner.getY(), corner.getZ()));
+        GraphAuthoring.setInputConstant(place, "blocks", ScenePlacing.BlockMode.SKIP_AIR);
+        GraphAuthoring.wire(model, missing, "next", place, "trigger");
+        NodeModel placed = ESGameTestHelpers.setFrom(model, "placement", place, "placement", 900, 0);
+        GraphAuthoring.wire(model, place, "onPlaced", placed, "trigger");
+        NodeModel spawn = GraphAuthoring.addFunction(
+                model, ScenePlacementLibrary.class, "spawnSceneObjects", new Vector2f(1200, 0));
+        GraphAuthoring.wire(model, place, "placement", spawn, "placement");
+        GraphAuthoring.setInputConstant(spawn, "tag", "wave");
+        GraphAuthoring.wire(model, placed, "next", spawn, "trigger");
+        NodeModel spawned = ESGameTestHelpers.setFrom(model, "spawned", spawn, MemberNodes.RESULT, 1500, 0);
+        GraphAuthoring.wire(model, spawn, "next", spawned, "trigger");
+        NodeModel anchor = GraphAuthoring.addFunction(
+                model, ScenePlacementLibrary.class, "getSceneAnchor", new Vector2f(1500, 300));
+        GraphAuthoring.wire(model, place, "placement", anchor, "placement");
+        GraphAuthoring.setInputConstant(anchor, "name", "goal");
+        NodeModel facing = ESGameTestHelpers.setFrom(model, "anchorRotation", anchor, "rotation", 1800, 300);
+        GraphAuthoring.wire(model, spawned, "next", facing, "trigger");
+        NodeModel move = GraphAuthoring.addFunction(model, AIMoveToTask.class, "aiMoveTo", new Vector2f(1800, 0));
+        GraphAuthoring.wire(model, anchor, "location", move, "destination");
+        GraphAuthoring.wire(model, facing, "next", move, "trigger");
+        GraphAuthoring.wire(
+                model,
+                move,
+                "onSuccess",
+                ESGameTestHelpers.setFrom(model, "success", move, "movementResult", 2100, 0),
+                "trigger");
+        GraphAuthoring.wire(
+                model,
+                move,
+                "onFail",
+                ESGameTestHelpers.setFrom(model, "fail", move, "movementResult", 2100, 200),
+                "trigger");
+        // done(placement) → Release Scene Placement → released
+        NodeModel done = GraphAuthoring.addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 800));
+        GraphAuthoring.setOption(done, "name", "done");
+        GraphAuthoring.setOption(
+                done,
+                EventParams.OPTION,
+                EventParams.write(List.of(new EventParams.Param("placement", TypeHandles.INT))));
+        NodeModel release = GraphAuthoring.addFunction(
+                model, ScenePlacementLibrary.class, "releaseScenePlacement", new Vector2f(300, 800));
+        GraphAuthoring.wire(model, done, EventParams.portId(0), release, "placement");
+        GraphAuthoring.wire(model, done, "next", release, "trigger");
+        NodeModel released = ESGameTestHelpers.setFrom(model, "released", release, MemberNodes.RESULT, 600, 800);
+        GraphAuthoring.wire(model, release, "next", released, "trigger");
+        Body body = Body.at(helper, 4, 5, model.serializeNBT(Platform.getFrozenRegistry()), true);
+        helper.startSequence()
+                .thenWaitUntil(() -> body.ready(helper))
+                .thenExecute(() -> {
+                    body.script.callCustomScriptEvent(GO);
+                    helper.assertTrue(Boolean.TRUE.equals(body.var("failed")), "no such scene: On Failed");
+                })
+                .thenWaitUntil(() ->
+                        helper.assertTrue(body.var("success") != null || body.var("fail") != null, "not there yet"))
+                .thenExecute(() -> {
+                    helper.assertTrue(
+                            "SUCCESS".equals(String.valueOf(body.var("success"))),
+                            "it walked to the anchor: " + body.var("success") + " / " + body.var("fail"));
+                    // near enough as AI MoveTo has it: Stop On Overlap counts the body's own radius in
+                    helper.assertTrue(
+                            body.entity.position().distanceTo(goal) < 1.5,
+                            "at the anchor: " + body.entity.position() + ", not " + goal);
+                    helper.assertTrue(
+                            body.var("anchorRotation") instanceof Vector3f rotation
+                                    && Math.abs(rotation.y() + 90f) < 1e-3f
+                                    && Math.abs(rotation.x()) < 1e-3f,
+                            "the anchor's rotation, the level's turn: " + body.var("anchorRotation"));
+                    Vector3f forward = ESTransform.fromDegrees((Vector3f) body.var("anchorRotation"))
+                            .transform(new Vector3f(0f, 0f, 1f));
+                    helper.assertTrue(
+                            forward.distance(new Vector3f(-1f, 0f, 0f)) < 1e-3f,
+                            "turned by it, forward faces west, as the anchor does: " + forward);
+                    int id = body.var("placement") instanceof Integer number ? number : 0;
+                    ScenePlacement placement =
+                            ScenePlacements.of(helper.getLevel()).get(id).orElse(null);
+                    helper.assertTrue(placement != null, "the placement kept: " + body.var("placement"));
+                    helper.assertTrue(
+                            body.var("spawned") instanceof List<?> list
+                                    && list.size() == 1
+                                    && list.getFirst() instanceof Pig pig
+                                    && ScenePlacements.of(helper.getLevel())
+                                                    .placementOf(pig)
+                                                    .orElse(null)
+                                            == placement,
+                            "the pig kept for later brought in, one of the placement's: " + body.var("spawned"));
+                    helper.assertTrue(placement.later().isEmpty(), "and kept no more");
+                    body.script.callCustomScriptEvent("done", id);
+                    helper.assertTrue(Boolean.TRUE.equals(body.var("released")), "released");
+                    helper.assertTrue(
+                            ScenePlacements.of(helper.getLevel()).get(id).isEmpty(), "the record let go of");
+                    body.entity.discard();
+                    if (body.var("spawned") instanceof List<?> list) {
+                        list.forEach(entity -> ((Entity) entity).discard());
+                    }
+                    deleteScene(scene);
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * A scene of the air over the deck from (20, 2) to (22, 4): an anchor {@code goal} at (21.5, 3.5) facing west, and a
+     * pig kept for later, tagged {@code wave}, still — it would wander into the walker's way — written as a scene file.
+     */
+    private static ResourceLocation anchorScene(GameTestHelper helper) {
+        BlockPos min = helper.absolutePos(new BlockPos(20, DECK + 1, 2));
+        BoundingBox bounds = BoundingBox.fromCorners(min, min.offset(2, 1, 2));
+        SceneAnchor anchor = ESEntities.SCENE_ANCHOR.get().create(helper.getLevel());
+        Vec3 goal = at(helper, 21.5, DECK + 1, 3.5);
+        anchor.moveTo(goal.x, goal.y, goal.z, 90f, 0f);
+        anchor.setCustomName(Component.literal("goal"));
+        Pig pig = EntityType.PIG.create(helper.getLevel());
+        Vec3 pen = at(helper, 22.5, DECK + 1, 2.5);
+        pig.moveTo(pen.x, pen.y, pen.z, 0f, 0f);
+        pig.setNoAi(true);
+        pig.addTag(SceneObjects.SPAWN_LATER);
+        pig.addTag("wave");
+        ListTag objects = new ListTag();
+        objects.add(SceneObjects.save(anchor));
+        objects.add(SceneObjects.save(pig));
+        ResourceLocation id = ResourceLocation.fromNamespaceAndPath(
+                EntityStudio.MODID,
+                "gametest/ai_anchor_" + UUID.randomUUID().toString().substring(0, 8));
+        helper.assertTrue(
+                SceneFile.write(
+                        SceneLoader.fileFor(id),
+                        SceneFile.compose(
+                                SceneSettings.DEFAULT.withBounds(bounds),
+                                SceneTerrain.capture(helper.getLevel(), bounds)
+                                        .write(helper.getLevel().registryAccess()),
+                                objects)),
+                "the scene written");
+        return id;
+    }
+
+    private static void deleteScene(ResourceLocation id) {
+        try {
+            Files.deleteIfExists(SceneLoader.fileFor(id).toPath());
+        } catch (IOException e) {
+            EntityStudio.LOGGER.warn("[es] a test's scene was left behind: {}", id, e);
+        }
     }
 
     // ---- the fixture ----

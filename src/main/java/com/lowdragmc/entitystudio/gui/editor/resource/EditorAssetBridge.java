@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagQueryConfig
 import com.lowdragmc.entitystudio.gui.editor.configurator.MoveGraphRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ObjectRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.PrefabRefRow;
+import com.lowdragmc.entitystudio.gui.editor.configurator.SceneRefRow;
 import com.lowdragmc.entitystudio.gui.editor.configurator.UIRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.effects.EffectDocument;
 import com.lowdragmc.entitystudio.gui.editor.effects.GameplayCueDocument;
@@ -294,8 +295,9 @@ public final class EditorAssetBridge {
         AISenses.addSenseSource(() -> AssetLookup.listRefs(SenseResource.INSTANCE).stream()
                 .map(Map.Entry::getKey)
                 .toList());
-        // a prefab is an id, not a library resource: its row searches the installed ones (PrefabRefRow)
+        // a prefab is an id, not a library resource: its row searches the installed ones (PrefabRefRow); a scene too
         AssetPickers.registerRow(ESAssetKinds.PREFAB, PrefabRefRow::row);
+        AssetPickers.registerRow(ESAssetKinds.SCENE, SceneRefRow::row);
     }
 
     private static IGuiTexture materialPreview(String materialName) {

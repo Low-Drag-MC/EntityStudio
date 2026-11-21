@@ -8,13 +8,15 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.IdentityHashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -37,11 +39,16 @@ import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.BitSetDiscreteVoxelShape;
 import net.minecraft.world.phys.shapes.DiscreteVoxelShape;
+import net.minecraft.world.ticks.LevelChunkTicks;
+import net.minecraft.world.ticks.LevelTicks;
+import net.minecraft.world.ticks.ScheduledTick;
+import net.minecraft.world.ticks.TickContainerAccess;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -78,6 +85,59 @@ public final class ScenePlacing {
     /** What a placement put where; its record when it was into a world. */
     public record Placed(BoundingBox box, int blocks, int entities, @Nullable ScenePlacement placement) {}
 
+    /**
+     * How a scene goes in over what is in its box (doc 65 §10.26).
+     *
+     * @param blocks   which of its blocks go in
+     * @param entities whether its objects come in as entities, now and kept for later; into a world its anchors are
+     *                 points of the placement either way, into an edit level entities like the rest
+     */
+    public record Options(BlockMode blocks, boolean entities) {
+
+        /** Every block and every object: the box as the scene has it. */
+        public static final Options DEFAULT = new Options(BlockMode.ALL, true);
+
+        public Options {
+            Objects.requireNonNull(blocks, "blocks");
+        }
+
+        public Options withBlocks(BlockMode blocks) {
+            return new Options(blocks, entities);
+        }
+
+        public Options withEntities(boolean entities) {
+            return new Options(blocks, entities);
+        }
+    }
+
+    /** Which of a scene's blocks go in over what is there. A cell the scene leaves empty keeps what is there in each. */
+    public enum BlockMode {
+        /** Every one, its air too: the box becomes the scene's. */
+        ALL,
+        /** All but its air: where the scene has air, what is there stays. */
+        SKIP_AIR,
+        /**
+         * Only where there is room — air, water, grass, a thin snow layer: what a block put there by hand would
+         * replace. Everything else there stays; the scene's air goes nowhere.
+         */
+        KEEP_EXISTING;
+
+        /** Its name as the command takes it. */
+        public String argument() {
+            return name().toLowerCase(Locale.ROOT);
+        }
+
+        @Nullable
+        public static BlockMode byArgument(String argument) {
+            for (BlockMode blocks : values()) {
+                if (blocks.argument().equals(argument)) {
+                    return blocks;
+                }
+            }
+            return null;
+        }
+    }
+
     /** Turned down before anything was put in, with what to tell whoever asked. */
     public static final class Refused extends RuntimeException {
 
@@ -95,13 +155,20 @@ public final class ScenePlacing {
 
     private ScenePlacing() {}
 
+    /** {@link #place(ServerLevel, ResourceLocation, BlockPos, Rotation, Mirror, Options)}, every block and object. */
+    public static CompletableFuture<ScenePlacement> place(
+            ServerLevel level, ResourceLocation scene, BlockPos at, Rotation rotation, Mirror mirror) {
+        return place(level, scene, at, rotation, mirror, Options.DEFAULT);
+    }
+
     /**
      * {@code scene} put into {@code level}, turned and mirrored, the box it fills starting at {@code at}: its blocks over
-     * the next ticks, then its objects. Fails with {@link Refused} when the scene cannot be read, the box leaves the
+     * the next ticks, then its objects, as {@code options} have them. Its record is kept in the level till released
+     * ({@link ScenePlacements#release}). Fails with {@link Refused} when the scene cannot be read, the box leaves the
      * level's height, or {@code level} is a scene's edit level — a scene is pasted into another as the editor pastes.
      */
     public static CompletableFuture<ScenePlacement> place(
-            ServerLevel level, ResourceLocation scene, BlockPos at, Rotation rotation, Mirror mirror) {
+            ServerLevel level, ResourceLocation scene, BlockPos at, Rotation rotation, Mirror mirror, Options options) {
         if (SceneEditing.isEditLevel(level)) {
             return CompletableFuture.failedFuture(new Refused(Component.translatable("es.scene.place.edit_level")));
         }
@@ -114,7 +181,7 @@ public final class ScenePlacing {
         if (high != null) {
             return CompletableFuture.failedFuture(high);
         }
-        Job job = new Job(level, clip, at, rotation, mirror, true, true, scene, ScenePlacing::empty);
+        Job job = new Job(level, clip, at, rotation, mirror, options, scene, ScenePlacing::empty);
         JOBS.add(job);
         return job.done.thenApply(Placed::placement);
     }
@@ -132,7 +199,15 @@ public final class ScenePlacing {
             boolean air,
             boolean entities,
             Consumer<Collection<BlockPos>> covering) {
-        Job job = new Job(level, clip, at, rotation, mirror, air, entities, null, covering);
+        Job job = new Job(
+                level,
+                clip,
+                at,
+                rotation,
+                mirror,
+                new Options(air ? BlockMode.ALL : BlockMode.SKIP_AIR, entities),
+                null,
+                covering);
         JOBS.add(job);
         return job.done;
     }
@@ -231,6 +306,12 @@ public final class ScenePlacing {
 
     private static void empty(Collection<BlockPos> positions) {}
 
+    /** Its own name, as the Runtime pane and a name tag have it; blank for none. */
+    static String nameOf(Entity entity) {
+        Component name = entity.getCustomName();
+        return name == null ? "" : name.getString();
+    }
+
     private enum Phase {
         LOAD,
         CLEAR,
@@ -250,14 +331,16 @@ public final class ScenePlacing {
         final BlockPos origin;
 
         final BoundingBox box;
-        final boolean air;
-        final boolean entities;
+        final Options options;
         /** Into a world, the scene's id; null into an edit level. */
         @Nullable
         final ResourceLocation scene;
 
         final Consumer<Collection<BlockPos>> covering;
         final List<ChunkPos> chunks;
+        /** The columns its box is in. */
+        final List<ChunkPos> columns;
+
         final CompletableFuture<Placed> done = new CompletableFuture<>();
 
         /** The cells put in, from the box's smallest corner. */
@@ -276,9 +359,9 @@ public final class ScenePlacing {
         int blocks;
         int made;
 
-        final Map<UUID, UUID> objects = new LinkedHashMap<>();
-        final List<ScenePlacement.Anchor> anchors = new ArrayList<>();
-        final Map<UUID, CompoundTag> later = new LinkedHashMap<>();
+        /** Into a world, its record: kept in the level from before its first object goes in. */
+        @Nullable
+        ScenePlacement placement;
 
         Job(
                 ServerLevel level,
@@ -286,8 +369,7 @@ public final class ScenePlacing {
                 BlockPos at,
                 Rotation rotation,
                 Mirror mirror,
-                boolean air,
-                boolean entities,
+                Options options,
                 @Nullable ResourceLocation scene,
                 Consumer<Collection<BlockPos>> covering) {
             this.level = level;
@@ -296,13 +378,13 @@ public final class ScenePlacing {
             this.mirror = mirror;
             this.origin = clip.origin(at, rotation, mirror);
             this.box = clip.boxAt(at, rotation, mirror);
-            this.air = air;
-            this.entities = entities;
+            this.options = options;
             this.scene = scene;
             this.covering = covering;
             this.volume = clip.volume();
             this.placed = new BitSetDiscreteVoxelShape(box.getXSpan(), box.getYSpan(), box.getZSpan());
             this.chunks = SceneClips.columns(box.inflatedBy(1)).toList();
+            this.columns = SceneClips.columns(box).toList();
             chunks.forEach(pos -> level.getChunkSource().addRegionTicket(PLACING, pos, 0, pos));
         }
 
@@ -410,7 +492,16 @@ public final class ScenePlacing {
         private boolean covers(BlockPos pos) {
             BlockPos cell = toCell(pos);
             BlockState state = clip.cells().at(cell.getX(), cell.getY(), cell.getZ());
-            return state != null && (air || !state.isAir());
+            return state != null && writes(state, pos);
+        }
+
+        /** Whether the scene's {@code state} goes in at the level's {@code pos}, as its options have it. */
+        private boolean writes(BlockState state, BlockPos pos) {
+            return switch (options.blocks()) {
+                case ALL -> true;
+                case SKIP_AIR -> !state.isAir();
+                case KEEP_EXISTING -> !state.isAir() && level.getBlockState(pos).canBeReplaced();
+            };
         }
 
         /** This pass's blocks, from where it was: @return whether the pass is done */
@@ -430,7 +521,7 @@ public final class ScenePlacing {
                 int z = inLayer % sizeZ;
                 cursor++;
                 BlockState state = cells.at(x, y, z);
-                if (state == null || !air && state.isAir()) {
+                if (state == null || options.blocks() != BlockMode.ALL && state.isAir()) {
                     continue;
                 }
                 CompoundTag entity = state.hasBlockEntity() && clip.hasBlockEntities()
@@ -439,7 +530,10 @@ public final class ScenePlacing {
                 if (passOf(state, entity) != pass) {
                     continue;
                 }
-                place(x, y, z, state, entity);
+                BlockPos pos = toWorld(x, y, z);
+                if (writes(state, pos)) {
+                    place(pos, state, entity);
+                }
             }
             return true;
         }
@@ -456,8 +550,7 @@ public final class ScenePlacing {
                     : 1;
         }
 
-        private void place(int x, int y, int z, BlockState state, @Nullable CompoundTag entity) {
-            BlockPos pos = toWorld(x, y, z);
+        private void place(BlockPos pos, BlockState state, @Nullable CompoundTag entity) {
             BlockState turned = state.mirror(mirror).rotate(rotation);
             if (entity != null) {
                 // as vanilla does: what is there goes, so the block entity made is a new one
@@ -530,8 +623,17 @@ public final class ScenePlacing {
 
         /** Its objects, from where it was: @return whether they are all in */
         private boolean entities(long until) {
+            if (scene != null && placement == null) {
+                // its record first: an object that goes in this slice ticks before the next, and asks for it
+                ScenePlacements placements = ScenePlacements.of(level);
+                placement = new ScenePlacement(
+                        placements.takeId(), scene, box, rotation, mirror, Map.of(), List.of(), List.of());
+                placements.add(placement);
+            }
             List<SceneClip.EntityAt> all = clip.entities();
-            while (entities && cursor < all.size()) {
+            // into a world an anchor is a point of the placement, kept without the rest too
+            boolean any = options.entities() || scene != null;
+            while (any && cursor < all.size()) {
                 if (System.nanoTime() >= until) {
                     return false;
                 }
@@ -553,6 +655,9 @@ public final class ScenePlacing {
                 return;
             }
             boolean anchor = world && SceneObjects.isAnchor(save);
+            if (!anchor && !options.entities()) {
+                return;
+            }
             boolean kept = world && SceneObjects.isMarked(save, SceneObjects.SPAWN_LATER);
             if (world) {
                 SceneObjects.unmarked(save);
@@ -563,11 +668,9 @@ public final class ScenePlacing {
             }
             if (anchor) {
                 if (object != null) {
-                    anchors.add(new ScenePlacement.Anchor(
+                    placement.addAnchor(new ScenePlacement.Anchor(
                             object,
-                            entity.getCustomName() == null
-                                    ? ""
-                                    : entity.getCustomName().getString(),
+                            nameOf(entity),
                             List.copyOf(entity.getTags()),
                             entity.position(),
                             entity.getYRot(),
@@ -576,24 +679,33 @@ public final class ScenePlacing {
                 return;
             }
             if (kept) {
-                if (object != null) {
+                if (object != null && !placement.released()) {
                     CompoundTag placedSave = new CompoundTag();
                     if (entity.save(placedSave)) {
-                        later.put(object, placedSave);
+                        placement.keep(new ScenePlacement.Later(
+                                new ScenePlacement.Kept(object, nameOf(entity), List.copyOf(entity.getTags())),
+                                placedSave));
                     }
                 }
                 return;
             }
+            // noted before it is in: a mod hearing it join, or its own first tick, finds what brought it in
+            boolean noted = world && object != null && !placement.released();
+            if (noted) {
+                placement.placed(object, entity.getUUID());
+                ScenePlacements.of(level).noteEntity(placement, entity.getUUID());
+            }
             if (!level.tryAddFreshEntityWithPassengers(entity)) {
+                if (noted) {
+                    placement.unplaced(object);
+                    ScenePlacements.of(level).forgetEntity(placement, entity.getUUID());
+                }
                 EntityStudio.LOGGER.warn("[es] an object of {} could not be put in: {}", clip.name(), save);
                 return;
             }
             made++;
             if (world) {
                 played(entity);
-                if (object != null) {
-                    objects.put(object, entity.getUUID());
-                }
             } else {
                 entity.getSelfAndPassengers().forEach(MountStates::placedFromOutside);
             }
@@ -649,28 +761,39 @@ public final class ScenePlacing {
          * schedule are put off: sand put in before the slab it rests on would fall, water would run out before its walls.
          * Once all are in, each is told of its neighbours ({@link #shapes}), and what then has to fall or flow schedules
          * its tick as it does after vanilla's. An edit level does not tick: nothing to put off there.
+         *
+         * <p>Only where it puts a block, or will: a cell it leaves as it is — a gap in the scene, its air left out, a
+         * block where there was no room — keeps its ticks, its fire burning down and its button springing back.
          */
         private void putOffTicks() {
             if (scene != null && (phase == Phase.CLEAR || phase == Phase.BLOCKS)) {
-                level.getBlockTicks().clearArea(box);
-                level.getFluidTicks().clearArea(box);
+                putOff(level.getBlockTicks(), LevelChunk::getBlockTicks);
+                putOff(level.getFluidTicks(), LevelChunk::getFluidTicks);
             }
+        }
+
+        private <T> void putOff(LevelTicks<T> ticks, Function<LevelChunk, TickContainerAccess<T>> containerOf) {
+            List<ScheduledTick<T>> kept = new ArrayList<>();
+            for (ChunkPos column : columns) {
+                if (containerOf.apply(level.getChunk(column.x, column.z)) instanceof LevelChunkTicks<T> container) {
+                    container
+                            .getAll()
+                            .filter(tick -> box.isInside(tick.pos()) && keeps(tick.pos()))
+                            .forEach(kept::add);
+                }
+            }
+            ticks.clearArea(box);
+            kept.forEach(ticks::schedule);
+        }
+
+        /** Whether it leaves what is at {@code pos}, inside its box, as it is: not put a block there, and will not. */
+        private boolean keeps(BlockPos pos) {
+            return !placed.isFull(pos.getX() - box.minX(), pos.getY() - box.minY(), pos.getZ() - box.minZ())
+                    && !covers(pos);
         }
 
         void complete() {
             release();
-            ScenePlacement placement = null;
-            try {
-                if (scene != null) {
-                    ScenePlacements placements = ScenePlacements.of(level);
-                    placement = new ScenePlacement(
-                            placements.takeId(), scene, box, rotation, mirror, objects, anchors, later);
-                    placements.add(placement);
-                }
-            } catch (RuntimeException e) {
-                fail(e);
-                return;
-            }
             done.complete(new Placed(box, blocks, made, placement));
         }
 

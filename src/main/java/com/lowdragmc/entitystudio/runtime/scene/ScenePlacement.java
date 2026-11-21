@@ -6,8 +6,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.DoubleTag;
@@ -26,15 +26,34 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * One time a scene was put into a level (doc 65 §8.3, §10.20): which scene, the box it filled, turned and mirrored how,
- * and what became of its objects — the entity each is now, by the object's id, its UUID in the scene; its anchors, as
- * points; the objects kept to be brought in later. What plays the scene finds its people and places by it: this arena's
- * boss, whichever of the arenas it is.
+ * One time a scene was put into a level (doc 65 §8.3, §10.20, §10.26): which scene, the box it filled, turned and
+ * mirrored how, and what became of its objects — the entity each is now, by the object's id, its UUID in the scene; its
+ * anchors, as points; the objects kept to be brought in later. What plays the scene finds its people and places by it:
+ * this arena's boss, whichever of the arenas it is.
+ *
+ * <p>Kept with its level till released ({@link ScenePlacements#release}). A released one is still read — its anchors,
+ * the entities its objects became — but brings nothing more in.
  */
 public final class ScenePlacement {
 
     /** An anchor of the scene, where the placement put it. */
-    public record Anchor(UUID id, String name, List<String> tags, Vec3 pos, float yaw, float pitch) {}
+    public record Anchor(UUID id, String name, List<String> tags, Vec3 pos, float yaw, float pitch) {
+
+        public Anchor {
+            tags = List.copyOf(tags);
+        }
+    }
+
+    /** An object kept to be brought in later ({@link SceneObjects#SPAWN_LATER}), by its id and its own name and tags. */
+    public record Kept(UUID id, String name, List<String> tags) {
+
+        public Kept {
+            tags = List.copyOf(tags);
+        }
+    }
+
+    /** A kept object and its save, where the placement put it. */
+    record Later(Kept kept, CompoundTag save) {}
 
     private final int id;
     private final ResourceLocation scene;
@@ -43,7 +62,8 @@ public final class ScenePlacement {
     private final Mirror mirror;
     private final Map<UUID, UUID> objects;
     private final List<Anchor> anchors;
-    private final Map<UUID, CompoundTag> later;
+    private final Map<UUID, Later> later = new LinkedHashMap<>();
+    private boolean released;
 
     ScenePlacement(
             int id,
@@ -53,15 +73,15 @@ public final class ScenePlacement {
             Mirror mirror,
             Map<UUID, UUID> objects,
             List<Anchor> anchors,
-            Map<UUID, CompoundTag> later) {
+            List<Later> later) {
         this.id = id;
         this.scene = scene;
         this.box = box;
         this.rotation = rotation;
         this.mirror = mirror;
         this.objects = new LinkedHashMap<>(objects);
-        this.anchors = List.copyOf(anchors);
-        this.later = new LinkedHashMap<>(later);
+        this.anchors = new ArrayList<>(anchors);
+        later.forEach(this::keep);
     }
 
     /**
@@ -73,15 +93,18 @@ public final class ScenePlacement {
             int id, ResourceLocation scene, BoundingBox bounds, SceneObjects of, HolderLookup.Provider registries) {
         Map<UUID, UUID> objects = new LinkedHashMap<>();
         List<Anchor> anchors = new ArrayList<>();
-        Map<UUID, CompoundTag> later = new LinkedHashMap<>();
+        List<Later> later = new ArrayList<>();
         of.forEach((object, save) -> {
             if (SceneObjects.isMarked(save, SceneObjects.EDITOR_ONLY)) {
                 return;
             }
             if (SceneObjects.isAnchor(save)) {
-                anchors.add(SceneObjects.anchorOf(object, save, registries));
+                anchors.add(SceneObjects.anchorOf(object, SceneObjects.unmarked(save.copy()), registries));
             } else if (SceneObjects.isMarked(save, SceneObjects.SPAWN_LATER)) {
-                later.put(object, SceneObjects.unmarked(save.copy()));
+                CompoundTag unmarked = SceneObjects.unmarked(save.copy());
+                later.add(new Later(
+                        new Kept(object, SceneObjects.nameOf(unmarked, registries), SceneObjects.tagsOf(unmarked)),
+                        unmarked));
             } else {
                 objects.put(object, object);
             }
@@ -110,6 +133,11 @@ public final class ScenePlacement {
         return mirror;
     }
 
+    /** Whether its record was let go of: still read, it brings nothing more in. */
+    public boolean released() {
+        return released;
+    }
+
     /** The entity each placed object is, by the object's id. */
     public Map<UUID, UUID> objects() {
         return Collections.unmodifiableMap(objects);
@@ -123,12 +151,20 @@ public final class ScenePlacement {
 
     /** The placed objects that are loaded now, named {@code name} — their own name, as the Runtime pane shows it. */
     public List<Entity> named(ServerLevel level, String name) {
+        return loaded(level, there -> name.equals(ScenePlacing.nameOf(there)));
+    }
+
+    /** The placed objects that are loaded now, tagged {@code tag} — an entity's own tags, as {@code /tag} has them. */
+    public List<Entity> tagged(ServerLevel level, String tag) {
+        return loaded(level, there -> there.getTags().contains(tag));
+    }
+
+    /** The placed objects that are loaded now and {@code match}, in the order they were placed. */
+    public List<Entity> loaded(ServerLevel level, Predicate<Entity> match) {
         List<Entity> found = new ArrayList<>();
         for (UUID entity : objects.values()) {
             Entity there = level.getEntity(entity);
-            if (there != null
-                    && there.getCustomName() != null
-                    && name.equals(there.getCustomName().getString())) {
+            if (there != null && match.test(there)) {
                 found.add(there);
             }
         }
@@ -136,7 +172,7 @@ public final class ScenePlacement {
     }
 
     public List<Anchor> anchors() {
-        return anchors;
+        return Collections.unmodifiableList(anchors);
     }
 
     /** The first anchor named {@code name}. */
@@ -144,19 +180,70 @@ public final class ScenePlacement {
         return anchors.stream().filter(anchor -> anchor.name().equals(name)).findFirst();
     }
 
-    /** The objects kept to be brought in later ({@link SceneObjects#SPAWN_LATER}), by id. */
-    public Set<UUID> later() {
-        return Collections.unmodifiableSet(later.keySet());
+    /** The anchors tagged {@code tag}, in the scene's order. */
+    public List<Anchor> anchorsTagged(String tag) {
+        return anchors.stream().filter(anchor -> anchor.tags().contains(tag)).toList();
     }
 
-    /** The save of an object kept for later, placed — taken: it is brought in once. */
-    @Nullable
-    CompoundTag takeLater(UUID object) {
-        return later.remove(object);
+    /** The objects kept to be brought in later ({@link SceneObjects#SPAWN_LATER}), and not brought in yet. */
+    public List<Kept> later() {
+        return later.values().stream().map(Later::kept).toList();
+    }
+
+    /**
+     * The object kept for later {@code object} brought into {@code level} — the one it was put into — now, where the
+     * placement put it, with a UUID of its own: once, and from then on it is one of the placed objects. Empty when it
+     * is not kept (or not any more), the record was released, or it could not be made.
+     */
+    public Optional<Entity> spawn(ServerLevel level, UUID object) {
+        ScenePlacements placements = ScenePlacements.of(level);
+        if (released || placements.get(id).orElse(null) != this || !later.containsKey(object)) {
+            return Optional.empty();
+        }
+        Later kept = later.remove(object);
+        placements.setDirty();
+        Entity made = ScenePlacing.bringIn(level, kept.save());
+        if (made == null) {
+            return Optional.empty();
+        }
+        objects.put(object, made.getUUID());
+        placements.noteEntity(this, made.getUUID());
+        return Optional.of(made);
+    }
+
+    /** Each object kept for later that {@code which} picks brought in ({@link #spawn(ServerLevel, UUID)}), in order. */
+    public List<Entity> spawn(ServerLevel level, Predicate<Kept> which) {
+        List<Entity> made = new ArrayList<>();
+        for (Kept kept : later()) {
+            if (which.test(kept)) {
+                spawn(level, kept.id()).ifPresent(made::add);
+            }
+        }
+        return made;
+    }
+
+    /** Let go of by its level: what was kept for later goes with it. */
+    void release() {
+        released = true;
+        later.clear();
+    }
+
+    // what its placement notes as each object goes in: the record is kept from before the first one does
+
+    void addAnchor(Anchor anchor) {
+        anchors.add(anchor);
+    }
+
+    void keep(Later kept) {
+        later.put(kept.kept().id(), kept);
     }
 
     void placed(UUID object, UUID entity) {
         objects.put(object, entity);
+    }
+
+    void unplaced(UUID object) {
+        objects.remove(object);
     }
 
     CompoundTag write() {
@@ -180,9 +267,7 @@ public final class ScenePlacement {
             CompoundTag one = new CompoundTag();
             one.putUUID("id", anchor.id());
             one.putString("name", anchor.name());
-            ListTag tags = new ListTag();
-            anchor.tags().forEach(name -> tags.add(StringTag.valueOf(name)));
-            one.put("tags", tags);
+            one.put("tags", writeTags(anchor.tags()));
             ListTag pos = new ListTag();
             pos.add(DoubleTag.valueOf(anchor.pos().x));
             pos.add(DoubleTag.valueOf(anchor.pos().y));
@@ -194,11 +279,13 @@ public final class ScenePlacement {
         }
         tag.put("anchors", anchorList);
         ListTag laterList = new ListTag();
-        later.forEach((object, save) -> {
-            CompoundTag one = new CompoundTag();
-            one.putUUID("object", object);
-            one.put("save", save.copy());
-            laterList.add(one);
+        later.values().forEach(one -> {
+            CompoundTag entry = new CompoundTag();
+            entry.putUUID("object", one.kept().id());
+            entry.putString("name", one.kept().name());
+            entry.put("tags", writeTags(one.kept().tags()));
+            entry.put("save", one.save().copy());
+            laterList.add(entry);
         });
         tag.put("later", laterList);
         return tag;
@@ -228,25 +315,22 @@ public final class ScenePlacement {
             if (!one.hasUUID("id") || pos.size() != 3) {
                 continue;
             }
-            List<String> tags = new ArrayList<>();
-            ListTag tagList = one.getList("tags", Tag.TAG_STRING);
-            for (int t = 0; t < tagList.size(); t++) {
-                tags.add(tagList.getString(t));
-            }
             anchors.add(new Anchor(
                     one.getUUID("id"),
                     one.getString("name"),
-                    tags,
+                    readTags(one),
                     new Vec3(pos.getDouble(0), pos.getDouble(1), pos.getDouble(2)),
                     one.getFloat("yaw"),
                     one.getFloat("pitch")));
         }
-        Map<UUID, CompoundTag> later = new LinkedHashMap<>();
+        List<Later> later = new ArrayList<>();
         ListTag laterList = tag.getList("later", Tag.TAG_COMPOUND);
         for (int i = 0; i < laterList.size(); i++) {
             CompoundTag one = laterList.getCompound(i);
             if (one.hasUUID("object")) {
-                later.put(one.getUUID("object"), one.getCompound("save"));
+                later.add(new Later(
+                        new Kept(one.getUUID("object"), one.getString("name"), readTags(one)),
+                        one.getCompound("save")));
             }
         }
         return new ScenePlacement(
@@ -258,6 +342,21 @@ public final class ScenePlacement {
                 objects,
                 anchors,
                 later);
+    }
+
+    private static ListTag writeTags(List<String> tags) {
+        ListTag list = new ListTag();
+        tags.forEach(name -> list.add(StringTag.valueOf(name)));
+        return list;
+    }
+
+    private static List<String> readTags(CompoundTag one) {
+        List<String> tags = new ArrayList<>();
+        ListTag list = one.getList("tags", Tag.TAG_STRING);
+        for (int t = 0; t < list.size(); t++) {
+            tags.add(list.getString(t));
+        }
+        return tags;
     }
 
     private static <T extends Enum<T> & StringRepresentable> T byName(T[] values, String name, T fallback) {

@@ -48,7 +48,7 @@ public final class SceneObjects {
 
     /**
      * An object a world the scene is put into does not get at once: kept with the placement for what plays the scene to
-     * bring in ({@link ScenePlacements#spawn}) — a boss after its cutscene. Not in a simulation of the scene either.
+     * bring in ({@link ScenePlacement#spawn}) — a boss after its cutscene. Not in a simulation of the scene either.
      */
     public static final String SPAWN_LATER = "es.spawn_later";
 
@@ -214,25 +214,40 @@ public final class SceneObjects {
         return EntityType.getKey(ESEntities.SCENE_ANCHOR.get()).toString().equals(save.getString(Entity.ID_TAG));
     }
 
-    /** An anchor's save as a placement's point, where it stands in the scene. */
+    /** An anchor's save, its marks taken off, as a placement's point, where it stands in the scene. */
     static ScenePlacement.Anchor anchorOf(UUID id, CompoundTag save, HolderLookup.Provider registries) {
-        Component name = save.contains("CustomName", Tag.TAG_STRING)
-                ? Component.Serializer.fromJson(save.getString("CustomName"), registries)
-                : null;
+        double[] at = position(save);
+        ListTag turn = save.getList("Rotation", Tag.TAG_FLOAT);
+        return new ScenePlacement.Anchor(
+                id,
+                nameOf(save, registries),
+                tagsOf(save),
+                new Vec3(at[0], at[1], at[2]),
+                turn.getFloat(0),
+                turn.getFloat(1));
+    }
+
+    /** The own name in a save; blank for none, or one that cannot be read. */
+    static String nameOf(CompoundTag save, HolderLookup.Provider registries) {
+        if (!save.contains("CustomName", Tag.TAG_STRING)) {
+            return "";
+        }
+        try {
+            Component name = Component.Serializer.fromJson(save.getString("CustomName"), registries);
+            return name == null ? "" : name.getString();
+        } catch (RuntimeException e) {
+            return "";
+        }
+    }
+
+    /** The tags in a save, as {@link Entity#getTags} has them once it is loaded. */
+    static List<String> tagsOf(CompoundTag save) {
         List<String> tags = new ArrayList<>();
         ListTag tagList = save.getList("Tags", Tag.TAG_STRING);
         for (int i = 0; i < tagList.size(); i++) {
             tags.add(tagList.getString(i));
         }
-        double[] at = position(save);
-        ListTag turn = save.getList("Rotation", Tag.TAG_FLOAT);
-        return new ScenePlacement.Anchor(
-                id,
-                name == null ? "" : name.getString(),
-                tags,
-                new Vec3(at[0], at[1], at[2]),
-                turn.getFloat(0),
-                turn.getFloat(1));
+        return List.copyOf(tags);
     }
 
     /** What a simulation of the scene, and a world it is put into, leave out at first: a stand-in, one brought in later. */

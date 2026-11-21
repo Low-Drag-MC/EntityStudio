@@ -7,15 +7,11 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.prefab.SpawnParameters;
 import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
-import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
-import net.minecraft.client.resources.language.I18n;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
@@ -26,10 +22,8 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>A prefab is an id rather than a library resource (doc 17 §3.1), so there is no resource dialog to open; this
  * searches the installed ids instead, as the preview's chooser does ({@code PreviewRows.prefabRow}) without its "has a
- * rig" filter (a reticle is a circle on the ground).
- *
- * <p>The list is built once, when the row is; the search runs off-thread and only filters strings, for the reason
- * {@code PreviewRows.prefabRow} gives.
+ * rig" filter (a reticle is a circle on the ground). A prefab's file dragged from the asset browser is taken too, as
+ * the Hierarchy and the Game view take one.
  */
 public final class PrefabRefRow {
 
@@ -60,62 +54,21 @@ public final class PrefabRefRow {
                 candidates.add(id.toString());
             }
         }
-        String now = getter.get();
-        if (now != null && !now.isEmpty() && !candidates.contains(now)) {
-            candidates.add(now); // one that is gone still shows what was chosen, not a blank
+        return IdRefRow.row(name, candidates, object -> dropped(object, accepts), getter, setter);
+    }
+
+    @Nullable
+    private static String dropped(@Nullable Object object, @Nullable Predicate<ESObject> accepts) {
+        ResourceLocation id = DraggedFiles.single(object, PrefabLoader::idFor);
+        if (id == null) {
+            return null;
         }
-        return new SearchComponentConfigurator<>(
-                name,
-                getter,
-                id -> setter.accept(id == null ? "" : id),
-                "",
-                true,
-                (word, handler) -> {
-                    String search = word.toLowerCase(Locale.ROOT);
-                    for (String id : candidates) {
-                        if (Thread.currentThread().isInterrupted()) {
-                            return;
-                        }
-                        if (id.toLowerCase(Locale.ROOT).contains(search)) {
-                            handler.accept(id);
-                        }
-                    }
-                },
-                id -> id,
-                UIElementProvider.text(id ->
-                        Component.literal(id == null || id.isEmpty() ? I18n.get("es.preview.prefab.none") : id))) {
-
-            // a prefab's file dragged from the asset browser, as the Hierarchy and the Game view take one; what the row
-            // took before as it was
-            @Override
-            protected boolean canDropObject(@Nullable Object object) {
-                return dropped(object) != null || super.canDropObject(object);
+        if (accepts != null) {
+            ESObject template = SpawnParameters.classTemplate(id, ESAssets.installed(true));
+            if (template == null || !accepts.test(template)) {
+                return null;
             }
-
-            @Override
-            protected void onDropObject(@Nullable Object object) {
-                String id = dropped(object);
-                if (id != null) {
-                    setValue(id, true);
-                } else {
-                    super.onDropObject(object);
-                }
-            }
-
-            @Nullable
-            private String dropped(@Nullable Object object) {
-                ResourceLocation id = DraggedFiles.single(object, PrefabLoader::idFor);
-                if (id == null) {
-                    return null;
-                }
-                if (accepts != null) {
-                    ESObject template = SpawnParameters.classTemplate(id, ESAssets.installed(true));
-                    if (template == null || !accepts.test(template)) {
-                        return null;
-                    }
-                }
-                return id.toString();
-            }
-        };
+        }
+        return id.toString();
     }
 }

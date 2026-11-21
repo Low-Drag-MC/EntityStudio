@@ -820,6 +820,14 @@ public final class ScriptMembersGameTest {
             com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent.class,
             com.lowdragmc.entitystudio.runtime.statetree.StateTreeGraphNodeRun.class,
             com.lowdragmc.entitystudio.runtime.statetree.StateTreeGraphNodeRun.TaskRun.class,
+            // scenes put into a world (doc 65 §10.26)
+            com.lowdragmc.entitystudio.runtime.scene.PlaceSceneTask.class,
+            com.lowdragmc.entitystudio.runtime.scene.PlaceSceneTask.Placed.class,
+            com.lowdragmc.entitystudio.runtime.scene.ScenePlacementLibrary.class,
+            com.lowdragmc.entitystudio.runtime.scene.ScenePlacementLibrary.FoundPlacement.class,
+            com.lowdragmc.entitystudio.runtime.scene.ScenePlacementLibrary.PlacementInfo.class,
+            com.lowdragmc.entitystudio.runtime.scene.ScenePlacementLibrary.AnchorPoint.class,
+            com.lowdragmc.entitystudio.runtime.scene.ScenePlacementLibrary.FoundAnchor.class,
             Fixture.class,
             Parcel.class);
 

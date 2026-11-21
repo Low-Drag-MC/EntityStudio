@@ -72,12 +72,16 @@ class ScenePlacingTest {
         assertEquals(new BlockPos(14, 64, -7), clip.origin(anchor, Rotation.CLOCKWISE_90, Mirror.NONE));
     }
 
-    /** A placement written and read back is the same: its objects, anchors and what is kept for later. */
+    /**
+     * A placement written and read back is the same: its objects, anchors and what is kept for later, with their names
+     * and tags, the saves too.
+     */
     @Test
     void aPlacementReadsBackAsItWasWritten() {
         UUID pig = UUID.randomUUID();
         UUID pigNow = UUID.randomUUID();
         UUID spot = UUID.randomUUID();
+        UUID patrol = UUID.randomUUID();
         UUID boss = UUID.randomUUID();
         CompoundTag bossSave = new CompoundTag();
         bossSave.putString("id", "minecraft:zombie");
@@ -88,9 +92,12 @@ class ScenePlacingTest {
                 Rotation.CLOCKWISE_90,
                 Mirror.FRONT_BACK,
                 Map.of(pig, pigNow),
-                List.of(new ScenePlacement.Anchor(
-                        spot, "boss_spot", List.of("start"), new Vec3(1.5, 2, -3.5), 90f, 10f)),
-                Map.of(boss, bossSave));
+                List.of(
+                        new ScenePlacement.Anchor(
+                                spot, "boss_spot", List.of("start"), new Vec3(1.5, 2, -3.5), 90f, 10f),
+                        new ScenePlacement.Anchor(patrol, "p1", List.of("patrol"), new Vec3(4, 2, 4), 0f, 0f)),
+                List.of(new ScenePlacement.Later(
+                        new ScenePlacement.Kept(boss, "the boss", List.of("wave_2")), bossSave)));
         ScenePlacement read = ScenePlacement.read(written.write());
         assertNotNull(read);
         assertEquals(3, read.id());
@@ -101,9 +108,9 @@ class ScenePlacingTest {
         assertEquals(Map.of(pig, pigNow), read.objects());
         assertEquals(written.anchors(), read.anchors());
         assertEquals(Optional.of(written.anchors().getFirst()), read.anchor("boss_spot"));
-        assertEquals(java.util.Set.of(boss), read.later());
-        assertEquals(bossSave, read.takeLater(boss));
-        assertTrue(read.later().isEmpty(), "brought in once");
+        assertEquals(List.of(written.anchors().get(1)), read.anchorsTagged("patrol"));
+        assertEquals(List.of(new ScenePlacement.Kept(boss, "the boss", List.of("wave_2"))), read.later());
+        assertEquals(written.write(), read.write(), "the saves kept for later too");
     }
 
     /** A scene's spawn anchor is saved with its settings; one written before it had none has none. */

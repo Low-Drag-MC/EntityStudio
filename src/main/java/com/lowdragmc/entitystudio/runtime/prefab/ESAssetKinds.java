@@ -85,6 +85,8 @@ public final class ESAssetKinds {
     public static final String PHYSICAL_MATERIAL_ID = "physical_material";
     /** A prefab, by its id — {@link #PREFAB}, which no library lists. */
     public static final String PREFAB_ID = "prefab";
+    /** A scene, by its id — {@link #SCENE}, which no library lists either. */
+    public static final String SCENE_ID = "scene";
 
     /** The segments of a blueprint asset the runtime reads, besides {@link ExposedVariables#SEGMENT}. */
     public static final String BLUEPRINT_IR_SEGMENT = "ir";
@@ -257,7 +259,7 @@ public final class ESAssetKinds {
      * every placement of it (doc 65 §10.20). Read only.
      */
     public static final ESAssetKind<SceneClip> SCENE =
-            ESAssetKind.builder("scene", SceneClip.class).build();
+            ESAssetKind.builder(SCENE_ID, SceneClip.class).build();
 
     /** A blueprint's compiled pose graph. A server does not run one (doc 16 §4.1). */
     public static final ESAssetKind<CompoundTag> BLUEPRINT_IR = ESAssetKind.builder("blueprint_ir", CompoundTag.class)
@@ -321,12 +323,20 @@ public final class ESAssetKinds {
     }
 
     /**
-     * The kind registered under the id, or null — an annotation naming a kind nobody registered. {@link #PREFAB}
-     * answers too, though no library lists it: a field may still point at a prefab ({@code @ESAssetRef}).
+     * The kind registered under the id, or null — an annotation naming a kind nobody registered. {@link #PREFAB} and
+     * {@link #SCENE} answer too, though no library lists them: a field or a pin may still point at one
+     * ({@code @ESAssetRef}, {@code @ScriptPin(kind = "asset:scene")}).
      */
     @Nullable
     public static synchronized ESAssetKind<?> byId(@Nullable String id) {
-        return id == null ? null : PREFAB_ID.equals(id) ? PREFAB : KINDS.get(id);
+        if (id == null) {
+            return null;
+        }
+        return switch (id) {
+            case PREFAB_ID -> PREFAB;
+            case SCENE_ID -> SCENE;
+            default -> KINDS.get(id);
+        };
     }
 
     /** Every registered kind, in registration order. */
