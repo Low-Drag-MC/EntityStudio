@@ -31,8 +31,10 @@ import org.jetbrains.annotations.Nullable;
  * anchors, as points; the objects kept to be brought in later. What plays the scene finds its people and places by it:
  * this arena's boss, whichever of the arenas it is.
  *
- * <p>Kept with its level till released ({@link ScenePlacements#release}). A released one is still read — its anchors,
- * the entities its objects became — but brings nothing more in.
+ * <p>Its record is kept with its level till released ({@link #release}): found by where it is and by its entities, and
+ * saved. A released one is still read — its anchors, the entities its objects became — but brings nothing more in. One
+ * placed keeping no record (doc 65 §10.27) is only what its placement handed back: read and brought in from as long as
+ * it is held, found by nothing, saved nowhere.
  */
 public final class ScenePlacement {
 
@@ -55,6 +57,12 @@ public final class ScenePlacement {
     /** A kept object and its save, where the placement put it. */
     record Later(Kept kept, CompoundTag save) {}
 
+    /**
+     * Its level's table, whether it is kept in it or not: the level it was put into is the one whose table this is —
+     * what it keeps for later comes into that level alone.
+     */
+    private final ScenePlacements table;
+
     private final int id;
     private final ResourceLocation scene;
     private final BoundingBox box;
@@ -63,9 +71,13 @@ public final class ScenePlacement {
     private final Map<UUID, UUID> objects;
     private final List<Anchor> anchors;
     private final Map<UUID, Later> later = new LinkedHashMap<>();
+    /** Kept in its table: added to it, or read from it, and not released. */
+    private boolean recorded;
+
     private boolean released;
 
     ScenePlacement(
+            ScenePlacements table,
             int id,
             ResourceLocation scene,
             BoundingBox box,
@@ -74,6 +86,7 @@ public final class ScenePlacement {
             Map<UUID, UUID> objects,
             List<Anchor> anchors,
             List<Later> later) {
+        this.table = table;
         this.id = id;
         this.scene = scene;
         this.box = box;
@@ -90,7 +103,12 @@ public final class ScenePlacement {
      * A simulation's.
      */
     static ScenePlacement asPlayed(
-            int id, ResourceLocation scene, BoundingBox bounds, SceneObjects of, HolderLookup.Provider registries) {
+            ScenePlacements table,
+            int id,
+            ResourceLocation scene,
+            BoundingBox bounds,
+            SceneObjects of,
+            HolderLookup.Provider registries) {
         Map<UUID, UUID> objects = new LinkedHashMap<>();
         List<Anchor> anchors = new ArrayList<>();
         List<Later> later = new ArrayList<>();
@@ -109,10 +127,10 @@ public final class ScenePlacement {
                 objects.put(object, object);
             }
         });
-        return new ScenePlacement(id, scene, bounds, Rotation.NONE, Mirror.NONE, objects, anchors, later);
+        return new ScenePlacement(table, id, scene, bounds, Rotation.NONE, Mirror.NONE, objects, anchors, later);
     }
 
-    /** Its number in its level, from 1. */
+    /** Its number in its level, from 1 — what its record is found and released by; 0 for one placed keeping none. */
     public int id() {
         return id;
     }
@@ -133,9 +151,27 @@ public final class ScenePlacement {
         return mirror;
     }
 
+    /**
+     * Whether its record is kept in its level: found by where it is and by its entities, and saved. Not once released,
+     * nor ever for one placed keeping none.
+     */
+    public boolean recorded() {
+        return recorded;
+    }
+
     /** Whether its record was let go of: still read, it brings nothing more in. */
     public boolean released() {
         return released;
+    }
+
+    /**
+     * Lets go of its record ({@link ScenePlacements#release}): forgotten by its level, the objects it kept for later
+     * with it. What it put in stays where it is, and what was read from it — an anchor's place — is as good as before.
+     *
+     * @return whether it had one kept to let go of
+     */
+    public boolean release() {
+        return recorded && table.release(id);
     }
 
     /** The entity each placed object is, by the object's id. */
@@ -193,21 +229,24 @@ public final class ScenePlacement {
     /**
      * The object kept for later {@code object} brought into {@code level} — the one it was put into — now, where the
      * placement put it, with a UUID of its own: once, and from then on it is one of the placed objects. Empty when it
-     * is not kept (or not any more), the record was released, or it could not be made.
+     * is not kept (or not any more), the record was released, {@code level} is another, or it could not be made.
      */
     public Optional<Entity> spawn(ServerLevel level, UUID object) {
-        ScenePlacements placements = ScenePlacements.of(level);
-        if (released || placements.get(id).orElse(null) != this || !later.containsKey(object)) {
+        if (released || ScenePlacements.of(level) != table || !later.containsKey(object)) {
             return Optional.empty();
         }
         Later kept = later.remove(object);
-        placements.setDirty();
-        Entity made = ScenePlacing.bringIn(level, kept.save());
+        changed();
+        Entity made = ScenePlacing.makeKept(level, kept.save());
         if (made == null) {
             return Optional.empty();
         }
-        objects.put(object, made.getUUID());
-        placements.noteEntity(this, made.getUUID());
+        // noted before it is in, as the placement notes each of its own: a mod hearing it join finds what brought it in
+        placed(object, made.getUUID());
+        if (!ScenePlacing.bringIn(level, made)) {
+            unplaced(object, made.getUUID());
+            return Optional.empty();
+        }
         return Optional.of(made);
     }
 
@@ -222,28 +261,52 @@ public final class ScenePlacement {
         return made;
     }
 
+    /** Kept in its table from now: added to it, or read from it. */
+    void markRecorded() {
+        recorded = true;
+    }
+
     /** Let go of by its level: what was kept for later goes with it. */
-    void release() {
+    void forgotten() {
+        recorded = false;
         released = true;
         later.clear();
     }
 
-    // what its placement notes as each object goes in: the record is kept from before the first one does
+    /** Its record changed: saved again with its level, when it is kept. */
+    private void changed() {
+        if (recorded) {
+            table.setDirty();
+        }
+    }
+
+    // what its placement notes as each object goes in: the record is kept from before the first one does, and a level
+    // saved while the rest are still going in saves them the next time
 
     void addAnchor(Anchor anchor) {
         anchors.add(anchor);
+        changed();
     }
 
     void keep(Later kept) {
         later.put(kept.kept().id(), kept);
+        changed();
     }
 
+    /** {@code object} comes in as {@code entity}: noted before it is in the level, so its first tick finds it. */
     void placed(UUID object, UUID entity) {
         objects.put(object, entity);
+        if (recorded) {
+            table.noteEntity(this, entity);
+        }
     }
 
-    void unplaced(UUID object) {
+    /** {@code object}, noted as {@code entity}, did not come in after all. */
+    void unplaced(UUID object, UUID entity) {
         objects.remove(object);
+        if (recorded) {
+            table.forgetEntity(this, entity);
+        }
     }
 
     CompoundTag write() {
@@ -291,9 +354,9 @@ public final class ScenePlacement {
         return tag;
     }
 
-    /** What {@link #write} wrote; null for what cannot be read. */
+    /** What {@link #write} wrote, of {@code table}'s level; null for what cannot be read. */
     @Nullable
-    static ScenePlacement read(CompoundTag tag) {
+    static ScenePlacement read(ScenePlacements table, CompoundTag tag) {
         ResourceLocation scene = ResourceLocation.tryParse(tag.getString("scene"));
         int[] box = tag.getIntArray("box");
         if (scene == null || box.length != 6) {
@@ -334,6 +397,7 @@ public final class ScenePlacement {
             }
         }
         return new ScenePlacement(
+                table,
                 tag.getInt("id"),
                 scene,
                 new BoundingBox(box[0], box[1], box[2], box[3], box[4], box[5]),
@@ -370,7 +434,7 @@ public final class ScenePlacement {
 
     @Override
     public String toString() {
-        return "#" + id + " " + scene + " at " + box.minX() + " " + box.minY() + " " + box.minZ() + " ("
-                + box.getXSpan() + "x" + box.getYSpan() + "x" + box.getZSpan() + ")";
+        return (id > 0 ? "#" + id : "(no record)") + " " + scene + " at " + box.minX() + " " + box.minY() + " "
+                + box.minZ() + " (" + box.getXSpan() + "x" + box.getYSpan() + "x" + box.getZSpan() + ")";
     }
 }

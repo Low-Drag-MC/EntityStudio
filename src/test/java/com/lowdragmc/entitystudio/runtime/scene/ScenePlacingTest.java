@@ -85,7 +85,9 @@ class ScenePlacingTest {
         UUID boss = UUID.randomUUID();
         CompoundTag bossSave = new CompoundTag();
         bossSave.putString("id", "minecraft:zombie");
+        ScenePlacements table = new ScenePlacements();
         ScenePlacement written = new ScenePlacement(
+                table,
                 3,
                 ResourceLocation.fromNamespaceAndPath("es", "arenas/wither"),
                 new BoundingBox(1, 2, 3, 10, 20, 30),
@@ -98,7 +100,7 @@ class ScenePlacingTest {
                         new ScenePlacement.Anchor(patrol, "p1", List.of("patrol"), new Vec3(4, 2, 4), 0f, 0f)),
                 List.of(new ScenePlacement.Later(
                         new ScenePlacement.Kept(boss, "the boss", List.of("wave_2")), bossSave)));
-        ScenePlacement read = ScenePlacement.read(written.write());
+        ScenePlacement read = ScenePlacement.read(table, written.write());
         assertNotNull(read);
         assertEquals(3, read.id());
         assertEquals(written.scene(), read.scene());

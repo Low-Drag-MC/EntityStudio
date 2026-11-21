@@ -40,6 +40,8 @@ import com.lowdragmc.entitystudio.runtime.simulation.SimulationMode;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationPayloads;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationStage;
 import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.util.ArrayList;
@@ -48,9 +50,12 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -63,16 +68,23 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.entity.ai.village.poi.PoiTypes;
 import net.minecraft.world.entity.animal.Cow;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.entity.decoration.LeashFenceKnotEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.vehicle.Boat;
+import net.minecraft.world.entity.vehicle.MinecartChest;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.ChestBlock;
@@ -81,6 +93,7 @@ import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.phys.AABB;
@@ -396,7 +409,9 @@ public final class ScenePlacingGameTest {
         ScenePlacing.Options[] asked = {
             ScenePlacing.Options.DEFAULT,
             ScenePlacing.Options.DEFAULT.withBlocks(ScenePlacing.BlockMode.SKIP_AIR),
-            new ScenePlacing.Options(ScenePlacing.BlockMode.KEEP_EXISTING, false)
+            ScenePlacing.Options.DEFAULT
+                    .withBlocks(ScenePlacing.BlockMode.KEEP_EXISTING)
+                    .withEntities(false)
         };
         List<CompletableFuture<ScenePlacement>> placing = new ArrayList<>();
         helper.startSequence()
@@ -511,7 +526,7 @@ public final class ScenePlacingGameTest {
      * Placements kept, found and let go of (doc 65 §10.26): two of the same scene, one over the other's edge — each pig
      * found with its placement the moment it joins the level, before it ever ticks; where both are, the newer first; the
      * scene's, the newer first; a box touching only the second; the zombie kept for later with the one that brought it
-     * in. The first released: gone from every lookup and from the saved table, twice is not twice; still read — its
+     * in, the moment it joins too. The first released: gone from every lookup and from the saved table, twice is not twice; still read — its
      * anchor there — but bringing nothing more in; what it put in the world still there. The second released too, a
      * third is numbered after it: a released number is never another's.
      */
@@ -526,8 +541,10 @@ public final class ScenePlacingGameTest {
         List<CompletableFuture<ScenePlacement>> placing = new ArrayList<>();
         List<Boolean> knownOnJoining = new ArrayList<>();
         Consumer<EntityJoinLevelEvent> joining = event -> {
-            if (event.getLevel() == world && event.getEntity() instanceof Pig pig) {
-                knownOnJoining.add(ScenePlacements.of(world).placementOf(pig).isPresent());
+            if (event.getLevel() == world
+                    && (event.getEntity() instanceof Pig || event.getEntity() instanceof Zombie)) {
+                knownOnJoining.add(
+                        ScenePlacements.of(world).placementOf(event.getEntity()).isPresent());
             }
         };
         helper.startSequence()
@@ -541,7 +558,6 @@ public final class ScenePlacingGameTest {
                 .thenWaitUntil(
                         () -> assertTrue(helper, "both in", placing.stream().allMatch(CompletableFuture::isDone)))
                 .thenExecute(() -> {
-                    NeoForge.EVENT_BUS.unregister(joining);
                     assertEq(
                             helper,
                             "each pig known to its placement as it joined",
@@ -573,7 +589,9 @@ public final class ScenePlacingGameTest {
                     assertEq(helper, "the first's pig", Optional.of(first), placements.placementOf(firstPig));
                     assertEq(helper, "the second's pig", Optional.of(second), placements.placementOf(secondPig));
                     List<Entity> zombies = second.spawn(world, kept -> true);
+                    NeoForge.EVENT_BUS.unregister(joining);
                     assertEq(helper, "the second's zombie brought in", 1, zombies.size());
+                    assertEq(helper, "known to it as it joined, too", List.of(true, true, true), knownOnJoining);
                     assertEq(
                             helper,
                             "and found with it",
@@ -632,6 +650,434 @@ public final class ScenePlacingGameTest {
                     server.getPlayerList().remove(owner);
                 })
                 .thenSucceed();
+    }
+
+    /**
+     * Placed keeping no record (doc 65 §10.27), a placement is only what was handed back: no number, in no lookup — not
+     * where it is, not by its scene, not by its pig — and nothing of it noted in the level's table or saved; yet read
+     * as any — its anchor there — and its zombie kept for later brought in from it, into its own level alone, one of its
+     * objects from then on and found by nothing either. No record to let go of.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void aPlacementKeepingNoRecordIsOnlyHandedBack(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        Small scene = smallScene(helper);
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        SandboxLevel world = Sandboxes.create(server, SimulationStage.FLAT, SimulationMode.PLAY, owner);
+        world.setChunkForced(0, 0, true);
+        List<CompletableFuture<ScenePlacement>> placing = new ArrayList<>();
+        helper.startSequence()
+                .thenExecute(() -> placing.add(ScenePlacing.place(
+                        world,
+                        scene.id(),
+                        new BlockPos(2, -60, 2),
+                        Rotation.NONE,
+                        Mirror.NONE,
+                        ScenePlacing.Options.DEFAULT.withRecord(false))))
+                .thenWaitUntil(() -> assertTrue(helper, "in", placing.getFirst().isDone()))
+                .thenExecute(() -> {
+                    ScenePlacement placed = placing.getFirst().join();
+                    ScenePlacements placements = ScenePlacements.of(world);
+                    assertTrue(helper, "no record", !placed.recorded() && !placed.released());
+                    assertEq(helper, "no number", 0, placed.id());
+                    assertTrue(
+                            helper,
+                            "not where it is",
+                            placements.at(new BlockPos(3, -60, 3)).isEmpty());
+                    assertTrue(
+                            helper,
+                            "not by its scene",
+                            placements.ofScene(scene.id()).isEmpty());
+                    assertTrue(helper, "none kept at all", placements.all().isEmpty());
+                    Entity pig = world.getEntity(placed.objects().get(scene.pig()));
+                    assertTrue(helper, "its pig in", pig != null);
+                    assertTrue(
+                            helper,
+                            "not by its pig",
+                            placements.placementOf(pig).isEmpty());
+                    assertTrue(
+                            helper,
+                            "its anchor read",
+                            placed.anchor("boss_spot").isPresent());
+                    assertTrue(helper, "its zombie kept for later", keeps(placed, scene.zombie()));
+                    assertTrue(
+                            helper,
+                            "not into another level",
+                            placed.spawn(helper.getLevel(), scene.zombie()).isEmpty());
+                    assertTrue(helper, "and kept still", keeps(placed, scene.zombie()));
+                    Entity zombie = placed.spawn(world, scene.zombie()).orElse(null);
+                    assertTrue(helper, "brought in", zombie != null && !zombie.isRemoved());
+                    assertEq(
+                            helper,
+                            "one of its objects now",
+                            zombie.getUUID(),
+                            placed.objects().get(scene.zombie()));
+                    assertTrue(
+                            helper,
+                            "found by nothing either",
+                            placements.placementOf(zombie).isEmpty());
+                    assertTrue(helper, "no record to let go of", !placed.release());
+                    assertTrue(helper, "nothing noted in the table", !placements.isDirty());
+                    assertTrue(
+                            helper,
+                            "nor saved",
+                            placements
+                                    .save(new CompoundTag(), world.registryAccess())
+                                    .getList("placements", Tag.TAG_COMPOUND)
+                                    .isEmpty());
+                })
+                .thenExecute(() -> {
+                    delete(scene.id());
+                    Sandboxes.close(world);
+                    server.getPlayerList().remove(owner);
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * Asked to, a scene clears its box before it goes in (doc 65 §10.27): the pig standing there, the minecart with its
+     * diamond, the gold lying there, a boat tied to a fence post outside, the knot on a post inside go — and not an item
+     * comes of any of them while it goes in or just after: not the diamond, not the boat's lead, not the lead of the pig
+     * outside tied to that knot, which is let go of. The villager in it goes, its bed outside free again. The player in
+     * its box stays, and the boat it sits in; a pig a block outside stays. The same scene put in unasked leaves the pig
+     * in its box as it was. Each brings its own pig in all the same. In the test's own level, where a player can be.
+     */
+    @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void aSceneClearsItsBoxFirstWhenAsked(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        ResourceLocation scene = roomScene(helper);
+        for (int x = 4; x <= 16; x++) {
+            for (int z = 4; z <= 20; z++) {
+                helper.setBlock(x, 9, z, Blocks.STONE);
+                for (int y = 10; y <= 12; y++) {
+                    helper.setBlock(x, y, z, Blocks.AIR);
+                }
+            }
+        }
+        // each box five cells along x, three along z: x 8 to 12 and z 8 to 10, cleared; z 14 to 16, not
+        BlockPos cleared = helper.absolutePos(new BlockPos(8, 10, 8));
+        BlockPos left = helper.absolutePos(new BlockPos(8, 10, 14));
+        AABB around = AABB.of(BoundingBox.fromCorners(cleared, cleared.offset(4, 1, 2)))
+                .inflate(4);
+        Pig standing = stillPig(helper, 8.5, 10, 8.5);
+        Vec3 goldAt = helper.absoluteVec(new Vec3(9.5, 10.2, 8.5));
+        ItemEntity gold = new ItemEntity(level, goldAt.x, goldAt.y, goldAt.z, new ItemStack(Items.GOLD_INGOT));
+        gold.setNeverPickUp();
+        level.addFreshEntity(gold);
+        MinecartChest cart = helper.spawn(EntityType.CHEST_MINECART, new Vec3(11.5, 10, 8.5));
+        cart.setItem(0, new ItemStack(Items.DIAMOND));
+        Boat carrying = helper.spawn(EntityType.BOAT, new Vec3(10.5, 10, 10.5));
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        Vec3 aboard = helper.absoluteVec(new Vec3(10.5, 10, 10.5));
+        player.moveTo(aboard.x, aboard.y, aboard.z);
+        assertTrue(helper, "the player aboard", player.startRiding(carrying, true));
+        // a boat in the box tied to a post outside it, a pig outside tied to a post in it
+        helper.setBlock(8, 10, 12, Blocks.OAK_FENCE);
+        LeashFenceKnotEntity knotOut =
+                LeashFenceKnotEntity.getOrCreateKnot(level, helper.absolutePos(new BlockPos(8, 10, 12)));
+        Boat tiedIn = helper.spawn(EntityType.BOAT, new Vec3(8.5, 10, 10.5));
+        tiedIn.setLeashedTo(knotOut, true);
+        helper.setBlock(12, 10, 10, Blocks.OAK_FENCE);
+        LeashFenceKnotEntity knotIn =
+                LeashFenceKnotEntity.getOrCreateKnot(level, helper.absolutePos(new BlockPos(12, 10, 10)));
+        Pig tiedOut = stillPig(helper, 14.5, 10, 10.5);
+        tiedOut.setLeashedTo(knotIn, true);
+        Villager villager = helper.spawn(EntityType.VILLAGER, new Vec3(9.5, 10, 9.5));
+        villager.setNoAi(true);
+        BlockPos bed = helper.absolutePos(new BlockPos(6, 10, 6));
+        BlockState foot = Blocks.RED_BED.defaultBlockState().setValue(BedBlock.FACING, Direction.NORTH);
+        level.setBlockAndUpdate(bed.south(), foot);
+        level.setBlockAndUpdate(bed, foot.setValue(BedBlock.PART, BedPart.HEAD));
+        Pig outside = stillPig(helper, 13.5, 10, 8.5);
+        Pig stays = stillPig(helper, 10.5, 10, 15.5);
+        List<ItemEntity> spilled = new ArrayList<>();
+        Consumer<EntityJoinLevelEvent> spilling = event -> {
+            if (event.getLevel() == level
+                    && event.getEntity() instanceof ItemEntity item
+                    && around.contains(item.position())) {
+                spilled.add(item);
+            }
+        };
+        List<CompletableFuture<ScenePlacement>> placing = new ArrayList<>();
+        helper.startSequence()
+                // a bed is a home once the level has noted it, which it does a little after the block goes in
+                .thenWaitUntil(() -> assertTrue(
+                        helper,
+                        "the bed a home",
+                        level.getPoiManager().getType(bed).isPresent()))
+                .thenExecute(() -> {
+                    assertTrue(
+                            helper,
+                            "the villager's",
+                            level.getPoiManager()
+                                    .take(home -> home.is(PoiTypes.HOME), (home, at) -> at.equals(bed), bed, 1)
+                                    .isPresent());
+                    villager.getBrain().setMemory(MemoryModuleType.HOME, GlobalPos.of(level.dimension(), bed));
+                    NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, EntityJoinLevelEvent.class, spilling);
+                    placing.add(ScenePlacing.place(
+                            level,
+                            scene,
+                            cleared,
+                            Rotation.NONE,
+                            Mirror.NONE,
+                            ScenePlacing.Options.DEFAULT.withClearEntities(true)));
+                    placing.add(ScenePlacing.place(level, scene, left, Rotation.NONE, Mirror.NONE));
+                })
+                .thenWaitUntil(
+                        () -> assertTrue(helper, "both in", placing.stream().allMatch(CompletableFuture::isDone)))
+                // a tied one drops its lead the tick after what held it is gone
+                .thenIdle(2)
+                .thenExecute(() -> {
+                    NeoForge.EVENT_BUS.unregister(spilling);
+                    ScenePlacement clearing = placing.get(0).join();
+                    ScenePlacement leaving = placing.get(1).join();
+                    assertTrue(helper, "the pig standing in it gone", standing.isRemoved());
+                    assertTrue(helper, "the minecart gone", cart.isRemoved());
+                    assertTrue(helper, "the gold gone", gold.isRemoved());
+                    assertTrue(helper, "the boat tied outside gone", tiedIn.isRemoved());
+                    assertTrue(helper, "the knot in it gone", knotIn.isRemoved());
+                    assertTrue(helper, "the pig tied to it let go of", !tiedOut.isRemoved() && !tiedOut.isLeashed());
+                    assertTrue(helper, "nothing spilled: " + spilled, spilled.isEmpty());
+                    assertTrue(helper, "the villager gone", villager.isRemoved());
+                    assertEq(
+                            helper,
+                            "its bed free again",
+                            1,
+                            level.getPoiManager().getFreeTickets(bed));
+                    assertTrue(
+                            helper, "the player stays, aboard", !player.isRemoved() && player.getVehicle() == carrying);
+                    assertTrue(helper, "and the boat", !carrying.isRemoved());
+                    assertTrue(helper, "a pig a block outside stays", !outside.isRemoved());
+                    assertTrue(helper, "unasked, the pig in its box stays", !stays.isRemoved());
+                    for (ScenePlacement placement : List.of(clearing, leaving)) {
+                        assertEq(
+                                helper,
+                                "its own pig placed",
+                                1,
+                                placement.objects().size());
+                        assertEq(
+                                helper,
+                                "and in",
+                                1,
+                                placement.loaded(level, entity -> true).size());
+                    }
+                    for (ScenePlacement placement : List.of(clearing, leaving)) {
+                        placement.loaded(level, entity -> true).forEach(Entity::discard);
+                        placement.release();
+                    }
+                    player.stopRiding();
+                    level.getServer().getPlayerList().remove(player);
+                    for (Entity entity : List.<Entity>of(carrying, outside, stays, tiedOut, knotOut)) {
+                        entity.discard();
+                    }
+                    delete(scene);
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * A 5×2×3 scene — stone at its corner, air the rest; a pig in its middle, standing still — written as a scene
+     * file.
+     */
+    private static ResourceLocation roomScene(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos base = helper.absolutePos(new BlockPos(0, 2, 0));
+        BoundingBox bounds = BoundingBox.fromCorners(base, base.offset(4, 1, 2));
+        for (BlockPos pos : BlockPos.betweenClosed(base, base.offset(4, 1, 2))) {
+            level.setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
+        }
+        level.setBlockAndUpdate(base, Blocks.STONE.defaultBlockState());
+        Pig pig = put(level, EntityType.PIG.create(level), base, 2.5, 0, 1.5);
+        pig.setNoAi(true);
+        ListTag objects = new ListTag();
+        objects.add(SceneObjects.save(pig));
+        ResourceLocation id = ResourceLocation.fromNamespaceAndPath(
+                EntityStudio.MODID,
+                "gametest/room_" + UUID.randomUUID().toString().substring(0, 8));
+        assertTrue(
+                helper,
+                "the scene written",
+                SceneFile.write(
+                        SceneLoader.fileFor(id),
+                        SceneFile.compose(
+                                SceneSettings.DEFAULT.withBounds(bounds),
+                                SceneTerrain.capture(level, bounds).write(level.registryAccess()),
+                                objects)));
+        return id;
+    }
+
+    /** A pig at the test's {@code x, y, z}, standing still. */
+    private static Pig stillPig(GameTestHelper helper, double x, double y, double z) {
+        Pig pig = helper.spawn(EntityType.PIG, new Vec3(x, y, z));
+        pig.setNoAi(true);
+        return pig;
+    }
+
+    /** A pig at {@code x, y, z} of {@code level}, standing still in the air. */
+    private static Pig floatingPig(ServerLevel level, double x, double y, double z) {
+        Pig pig = EntityType.PIG.create(level);
+        pig.moveTo(x, y, z, 0f, 0f);
+        pig.setNoAi(true);
+        pig.setNoGravity(true);
+        level.addFreshEntity(pig);
+        return pig;
+    }
+
+    /**
+     * A scene going in over several ticks clears its box twice (doc 65 §10.27): what stood in it is gone while its
+     * blocks are still going in, and what came into it meanwhile is gone once they are in. The flat ground and the air
+     * over it, 128 across.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void aLargeSceneClearsItsBoxTwice(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        SandboxLevel world = Sandboxes.create(server, SimulationStage.FLAT, SimulationMode.PLAY, owner);
+        world.setChunkForced(0, 0, true);
+        BoundingBox ground = new BoundingBox(0, -64, 0, 127, -59, 127);
+        ResourceLocation id = ResourceLocation.fromNamespaceAndPath(
+                EntityStudio.MODID,
+                "gametest/large_clear_" + UUID.randomUUID().toString().substring(0, 8));
+        SceneFile.write(
+                SceneLoader.fileFor(id),
+                SceneFile.compose(
+                        SceneSettings.DEFAULT.withBounds(ground),
+                        SceneTerrain.capture(world, ground).write(world.registryAccess()),
+                        new ListTag()));
+        // the box from (0, -30, 0): bedrock, dirt, dirt, grass, then the two of air the pigs float in
+        BlockPos first = new BlockPos(0, -30, 0);
+        BlockPos last = new BlockPos(127, -27, 127);
+        Pig[] there = new Pig[1];
+        Pig[] cameIn = new Pig[1];
+        boolean[] goneWhileGoingIn = {false};
+        @SuppressWarnings("unchecked")
+        CompletableFuture<ScenePlacement>[] placing = new CompletableFuture[1];
+        helper.startSequence()
+                .thenWaitUntil(() ->
+                        assertTrue(helper, "its entities read in", world.areEntitiesLoaded(ChunkPos.asLong(0, 0))))
+                .thenExecute(() -> {
+                    there[0] = floatingPig(world, 8.5, -26, 8.5);
+                    placing[0] = ScenePlacing.place(
+                            world,
+                            id,
+                            first,
+                            Rotation.NONE,
+                            Mirror.NONE,
+                            ScenePlacing.Options.DEFAULT.withClearEntities(true));
+                })
+                .thenWaitUntil(() -> {
+                    boolean done = placing[0].isDone();
+                    boolean partly = world.getBlockState(first).is(Blocks.BEDROCK)
+                            && !world.getBlockState(last).is(Blocks.GRASS_BLOCK);
+                    if (!done && partly) {
+                        goneWhileGoingIn[0] |= there[0].isRemoved();
+                        if (cameIn[0] == null) {
+                            cameIn[0] = floatingPig(world, 4.5, -26, 4.5);
+                        }
+                    }
+                    assertTrue(helper, "all in", done);
+                })
+                .thenExecute(() -> {
+                    assertTrue(helper, "what stood in it gone while its blocks went in", goneWhileGoingIn[0]);
+                    assertTrue(helper, "one came in meanwhile", cameIn[0] != null);
+                    assertTrue(helper, "and is gone too", cameIn[0].isRemoved());
+                    placing[0].join().release();
+                    delete(id);
+                    Sandboxes.close(world);
+                    server.getPlayerList().remove(owner);
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * {@code /es scene place} as its arguments say (doc 65 §10.26, §10.27): all but its air, its record kept, the glass
+     * where it has air left; every block, the pig in its box cleared first, no record kept; a blocks argument it does
+     * not know refused, nothing placed. {@code /es scene placements release} lets the kept one go, once.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void theCommandPlacesAsItsArgumentsSay(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        ResourceLocation scene = rowScene(helper);
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        SandboxLevel world = Sandboxes.create(server, SimulationStage.FLAT, SimulationMode.PLAY, owner);
+        world.setChunkForced(0, 0, true);
+        int y = -60;
+        world.setBlockAndUpdate(new BlockPos(3, y, 2), Blocks.GLASS.defaultBlockState());
+        Pig inTheWay = EntityType.PIG.create(world);
+        inTheWay.moveTo(3.5, y, 5.5, 0f, 0f);
+        inTheWay.setNoAi(true);
+        world.addFreshEntity(inTheWay);
+        CommandSourceStack source =
+                server.createCommandSourceStack().withLevel(world).withSuppressedOutput();
+        CommandDispatcher<CommandSourceStack> commands = server.getCommands().getDispatcher();
+        boolean[] refused = new boolean[1];
+        helper.startSequence()
+                .thenExecute(() -> {
+                    assertEq(
+                            helper,
+                            "placing all but its air",
+                            1,
+                            run(
+                                    commands,
+                                    source,
+                                    "es scene place " + scene + " 2 " + y + " 2 none none skip_air true"));
+                    assertEq(
+                            helper,
+                            "placing it clearing first, keeping no record",
+                            1,
+                            run(
+                                    commands,
+                                    source,
+                                    "es scene place " + scene + " 2 " + y + " 5 none none all true true false"));
+                    try {
+                        commands.execute("es scene place " + scene + " 2 " + y + " 8 none none nowhere", source);
+                    } catch (CommandSyntaxException expected) {
+                        refused[0] = true;
+                    }
+                })
+                .thenWaitUntil(() -> assertTrue(helper, "all in", !ScenePlacing.busy(world)))
+                .thenExecute(() -> {
+                    ScenePlacements placements = ScenePlacements.of(world);
+                    List<ScenePlacement> kept = placements.at(new BlockPos(2, y, 2));
+                    assertEq(helper, "all but its air, kept", 1, kept.size());
+                    assertEq(helper, "its stone in", Blocks.STONE, block(world, 2, y, 2));
+                    assertEq(helper, "the glass where it has air", Blocks.GLASS, block(world, 3, y, 2));
+                    assertTrue(
+                            helper,
+                            "no record of the other",
+                            placements.at(new BlockPos(2, y, 5)).isEmpty());
+                    assertEq(helper, "yet its stone in", Blocks.STONE, block(world, 2, y, 5));
+                    assertTrue(helper, "the pig in its box cleared", inTheWay.isRemoved());
+                    assertTrue(
+                            helper,
+                            "and its own pig in",
+                            !near(world, Pig.class, new Vec3(3.5, y, 5.5)).isEmpty());
+                    assertTrue(helper, "a blocks argument it does not know refused", refused[0]);
+                    assertEq(helper, "and nothing placed", Blocks.AIR, block(world, 2, y, 8));
+                    int id = kept.getFirst().id();
+                    assertEq(helper, "released", 1, run(commands, source, "es scene placements release " + id));
+                    assertEq(helper, "not twice", 0, run(commands, source, "es scene placements release " + id));
+                    assertTrue(helper, "kept no more", placements.get(id).isEmpty());
+                })
+                .thenExecute(() -> {
+                    delete(scene);
+                    Sandboxes.close(world);
+                    server.getPlayerList().remove(owner);
+                })
+                .thenSucceed();
+    }
+
+    /** {@code command} run as {@code source}: what it returned. */
+    private static int run(CommandDispatcher<CommandSourceStack> commands, CommandSourceStack source, String command) {
+        try {
+            return commands.execute(command, source);
+        } catch (CommandSyntaxException e) {
+            throw new GameTestAssertException("refused: " + command + ": " + e.getMessage());
+        }
     }
 
     /**

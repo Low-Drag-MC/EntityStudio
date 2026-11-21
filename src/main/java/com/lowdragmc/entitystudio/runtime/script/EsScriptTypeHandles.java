@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.runtime.collision.OverlapResult;
 import com.lowdragmc.entitystudio.runtime.fx.FxHandle;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsBody;
 import com.lowdragmc.entitystudio.runtime.prefab.*;
+import com.lowdragmc.entitystudio.runtime.scene.ScenePlacement;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.HeaderConfigurator;
@@ -75,6 +76,13 @@ public final class EsScriptTypeHandles {
             TypeHandleHelpers.fromType(CollisionLease.class, "Collision Lease");
     /** One playing FX — what {@code Spawn FX} returns and {@code Stop FX Instance} takes; null on a server. */
     public static final TypeHandle FX = TypeHandleHelpers.fromType(FxHandle.class, "FX Instance");
+    /**
+     * One time a scene was put into the level — what {@code Place Scene} hands over and the scene placement nodes take
+     * (doc 65 §10.27); none on a client. A variable cannot save it: a script run again after a reload finds a recorded
+     * one again by where it is, or by an entity that came with it.
+     */
+    public static final TypeHandle SCENE_PLACEMENT =
+            TypeHandleHelpers.fromType(ScenePlacement.class, "Scene Placement");
     /** A motion warping switch-off condition — what the {@code Switch Off … Condition} nodes make and {@code Add Switch Off Condition} takes. */
     public static final TypeHandle SWITCH_OFF_CONDITION =
             TypeHandleHelpers.fromType(SwitchOffCondition.class, "Switch Off Condition");
@@ -169,6 +177,7 @@ public final class EsScriptTypeHandles {
         TypeHandleHelpers.setCustomColor(PHYSICS_BODY, 0xFFE0C06F);
         TypeHandleHelpers.setCustomColor(COLLISION_LEASE, 0xFF8FD16F);
         TypeHandleHelpers.setCustomColor(FX, 0xFFC79BFF);
+        TypeHandleHelpers.setCustomColor(SCENE_PLACEMENT, 0xFF9FC77F);
         TypeHandleHelpers.setCustomColor(SWITCH_OFF_CONDITION, 0xFFE0A66B);
         TypeHandleHelpers.setCustomColor(TARGET_DATA, 0xFFE07A6B);
         TypeHandleHelpers.setCustomColor(TARGET_DATA_FILTER, 0xFFD9906B);

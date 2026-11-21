@@ -92,7 +92,7 @@ public final class SceneStage {
         return new SimulationStage.Ground(setup, sandbox -> {
             ScenePlacements placements = ScenePlacements.of(sandbox);
             placements.add(ScenePlacement.asPlayed(
-                    placements.takeId(), id, read.settings().bounds(), read.objects(), read.registries()));
+                    placements, placements.takeId(), id, read.settings().bounds(), read.objects(), read.registries()));
         });
     }
 

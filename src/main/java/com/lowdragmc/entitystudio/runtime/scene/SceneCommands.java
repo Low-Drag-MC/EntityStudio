@@ -29,12 +29,14 @@ import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
 
 /**
- * {@code /es scene} (doc 65 §10.20, §10.26): a scene put into the level the command runs in, as {@code /place template}
- * puts a structure — the box it fills starting at the position, turned and mirrored, over what is there as the blocks
- * argument says, with or without its entities — and the placements kept there: listed, found where they are, released.
+ * {@code /es scene} (doc 65 §10.20, §10.26, §10.27): a scene put into the level the command runs in, as
+ * {@code /place template} puts a structure — the box it fills starting at the position, turned and mirrored, over what
+ * is there as the blocks argument says, with or without its entities, the entities already in its box cleared first or
+ * not, its record kept or not — and the placements kept there: listed, found where they are, released.
  *
  * <pre>{@code
  * /es scene place es:arenas/wither ~ ~ ~ clockwise_90 none skip_air true
+ * /es scene place es:arenas/wither ~ ~ ~ none none all true true false
  * /es scene placements
  * /es scene placements at ~ ~ ~
  * /es scene placements release 3
@@ -68,7 +70,18 @@ public final class SceneCommands {
                                                                 .executes(context -> place(context, 4))
                                                                 .then(Commands.argument(
                                                                                 "entities", BoolArgumentType.bool())
-                                                                        .executes(context -> place(context, 5)))))))))
+                                                                        .executes(context -> place(context, 5))
+                                                                        .then(Commands.argument(
+                                                                                        "clear_entities",
+                                                                                        BoolArgumentType.bool())
+                                                                                .executes(context -> place(context, 6))
+                                                                                .then(Commands.argument(
+                                                                                                "record",
+                                                                                                BoolArgumentType.bool())
+                                                                                        .executes(
+                                                                                                context -> place(
+                                                                                                        context,
+                                                                                                        7)))))))))))
                 .then(Commands.literal("placements")
                         .executes(SceneCommands::placements)
                         .then(Commands.literal("at")
@@ -106,7 +119,7 @@ public final class SceneCommands {
     /**
      * Started at once, told of once it is all in: a large one goes in over several ticks. {@code given} is how many of
      * the arguments after the scene there are; the rest are as {@code /place template} has them, every block, its
-     * entities too.
+     * entities too, nothing cleared first, its record kept.
      */
     private static int place(CommandContext<CommandSourceStack> context, int given) throws CommandSyntaxException {
         CommandSourceStack source = context.getSource();
@@ -124,8 +137,16 @@ public final class SceneCommands {
             }
         }
         boolean entities = given < 5 || BoolArgumentType.getBool(context, "entities");
+        boolean clearEntities = given >= 6 && BoolArgumentType.getBool(context, "clear_entities");
+        boolean record = given < 7 || BoolArgumentType.getBool(context, "record");
         ServerLevel level = source.getLevel();
-        ScenePlacing.place(level, scene, at, rotation, mirror, new ScenePlacing.Options(blocks, entities))
+        ScenePlacing.place(
+                        level,
+                        scene,
+                        at,
+                        rotation,
+                        mirror,
+                        new ScenePlacing.Options(blocks, entities, clearEntities, record))
                 .whenComplete((placed, failed) -> {
                     Throwable why = failed instanceof CompletionException && failed.getCause() != null
                             ? failed.getCause()

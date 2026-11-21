@@ -25,13 +25,14 @@ import net.minecraft.world.level.saveddata.SavedData;
  * The scenes put into a level and what became of them (doc 65 §8.3, §10.20, §10.26), saved with it — one table a
  * level, in its {@code data} folder. Each kept till it is released: a placement's record is a handle what plays the
  * scene holds for as long as it needs it — read its anchors and let go at once, or keep it for the fight in the arena
- * and let go after. Its number is never given to another.
+ * and let go after. Its number is never given to another. A placement asked to keep no record (doc 65 §10.27) is in
+ * none of this: only handed back, and nothing of it saved.
  *
  * <pre>{@code
  * ScenePlacing.place(level, sceneId, at, Rotation.NONE, Mirror.NONE).thenAccept(placed -> {
  *     Vec3 spot = placed.anchor("boss_spot").map(ScenePlacement.Anchor::pos).orElseThrow();
  *     placed.spawn(level, kept -> kept.name().equals("boss"));   // the ones kept for later, brought in now
- *     ScenePlacements.of(level).release(placed.id());            // done with it: the spot is still a Vec3
+ *     placed.release();                                          // done with it: the spot is still a Vec3
  * });
  * ScenePlacements.of(level).placementOf(boss);                   // the arena the boss came with
  * }</pre>
@@ -46,7 +47,7 @@ public final class ScenePlacements extends SavedData {
 
     private int nextId = 1;
 
-    private ScenePlacements() {}
+    ScenePlacements() {}
 
     public static ScenePlacements of(ServerLevel level) {
         return level.getDataStorage()
@@ -95,7 +96,7 @@ public final class ScenePlacements extends SavedData {
             return false;
         }
         placement.objects().values().forEach(entity -> byEntity.remove(entity, placement));
-        placement.release();
+        placement.forgotten();
         setDirty();
         return true;
     }
@@ -118,6 +119,7 @@ public final class ScenePlacements extends SavedData {
     void add(ScenePlacement placement) {
         byId.put(placement.id(), placement);
         placement.objects().values().forEach(entity -> byEntity.put(entity, placement));
+        placement.markRecorded();
         setDirty();
     }
 
@@ -146,10 +148,11 @@ public final class ScenePlacements extends SavedData {
         int next = Math.max(tag.getInt("next_id"), 1);
         ListTag list = tag.getList("placements", Tag.TAG_COMPOUND);
         for (int i = 0; i < list.size(); i++) {
-            ScenePlacement placement = ScenePlacement.read(list.getCompound(i));
+            ScenePlacement placement = ScenePlacement.read(placements, list.getCompound(i));
             if (placement != null) {
                 placements.byId.put(placement.id(), placement);
                 placement.objects().values().forEach(entity -> placements.byEntity.put(entity, placement));
+                placement.markRecorded();
                 next = Math.max(next, placement.id() + 1);
             }
         }

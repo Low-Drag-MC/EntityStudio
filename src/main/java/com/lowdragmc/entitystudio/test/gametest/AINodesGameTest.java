@@ -45,6 +45,7 @@ import com.lowdragmc.entitystudio.runtime.scene.SceneTerrain;
 import com.lowdragmc.entitystudio.runtime.script.EsDelegateNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.EventParams;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
@@ -55,7 +56,6 @@ import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.logic.NotNode;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import java.io.IOException;
@@ -72,6 +72,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.animal.Cow;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -1806,7 +1807,7 @@ public final class AINodesGameTest {
     /**
      * <b>A script puts a scene in, walks to its anchor, brings in what it kept, and lets the record go</b> (doc 65
      * §10.26): Place Scene, all but its air, over the deck → On Placed → Spawn Scene Objects tagged {@code wave} → AI
-     * MoveTo where Get Scene Anchor finds {@code goal} → On Success; then, handed the placement's number, Release Scene
+     * MoveTo where Get Scene Anchor finds {@code goal} → On Success; then, handed the placement, Release Scene
      * Placement. The anchor faces west, and its Rotation is the level's turn that faces west — as Get World Rotation
      * gives an entity's, which is Minecraft's yaw the other way round. A scene that is not there says On Failed.
      */
@@ -1865,13 +1866,13 @@ public final class AINodesGameTest {
                 "onFail",
                 ESGameTestHelpers.setFrom(model, "fail", move, "movementResult", 2100, 200),
                 "trigger");
-        // done(placement) → Release Scene Placement → released
+        // done(placement) → Release Scene Placement → released: the placement carried as a script carries it
         NodeModel done = GraphAuthoring.addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 800));
         GraphAuthoring.setOption(done, "name", "done");
         GraphAuthoring.setOption(
                 done,
                 EventParams.OPTION,
-                EventParams.write(List.of(new EventParams.Param("placement", TypeHandles.INT))));
+                EventParams.write(List.of(new EventParams.Param("placement", EsScriptTypeHandles.SCENE_PLACEMENT))));
         NodeModel release = GraphAuthoring.addFunction(
                 model, ScenePlacementLibrary.class, "releaseScenePlacement", new Vector2f(300, 800));
         GraphAuthoring.wire(model, done, EventParams.portId(0), release, "placement");
@@ -1905,10 +1906,15 @@ public final class AINodesGameTest {
                     helper.assertTrue(
                             forward.distance(new Vector3f(-1f, 0f, 0f)) < 1e-3f,
                             "turned by it, forward faces west, as the anchor does: " + forward);
-                    int id = body.var("placement") instanceof Integer number ? number : 0;
-                    ScenePlacement placement =
-                            ScenePlacements.of(helper.getLevel()).get(id).orElse(null);
-                    helper.assertTrue(placement != null, "the placement kept: " + body.var("placement"));
+                    ScenePlacement placement = body.var("placement") instanceof ScenePlacement handed ? handed : null;
+                    helper.assertTrue(
+                            placement != null
+                                    && placement.recorded()
+                                    && ScenePlacements.of(helper.getLevel())
+                                                    .get(placement.id())
+                                                    .orElse(null)
+                                            == placement,
+                            "the placement handed over, kept: " + body.var("placement"));
                     helper.assertTrue(
                             body.var("spawned") instanceof List<?> list
                                     && list.size() == 1
@@ -1919,10 +1925,99 @@ public final class AINodesGameTest {
                                             == placement,
                             "the pig kept for later brought in, one of the placement's: " + body.var("spawned"));
                     helper.assertTrue(placement.later().isEmpty(), "and kept no more");
-                    body.script.callCustomScriptEvent("done", id);
+                    body.script.callCustomScriptEvent("done", placement);
                     helper.assertTrue(Boolean.TRUE.equals(body.var("released")), "released");
                     helper.assertTrue(
-                            ScenePlacements.of(helper.getLevel()).get(id).isEmpty(), "the record let go of");
+                            !placement.recorded()
+                                    && ScenePlacements.of(helper.getLevel())
+                                            .get(placement.id())
+                                            .isEmpty(),
+                            "the record let go of");
+                    body.entity.discard();
+                    if (body.var("spawned") instanceof List<?> list) {
+                        list.forEach(entity -> ((Entity) entity).discard());
+                    }
+                    deleteScene(scene);
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * <b>A script puts a scene in keeping no record, over what it clears</b> (doc 65 §10.27): Place Scene, Clear
+     * Entities on and Keep Record off, where a cow stands → On Placed with the placement all the same — its info says
+     * it keeps no record, its anchor is read, the pig it kept for later is brought in from it — and Release Scene
+     * Placement has nothing to let go of. The cow is gone; the placement is in no lookup of the level's.
+     */
+    @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 600)
+    @PrefixGameTestTemplate(false)
+    public static void aScriptPlacesASceneKeepingNoRecord(GameTestHelper helper) {
+        deck(helper, 2, 2, 26, 8);
+        ResourceLocation scene = anchorScene(helper);
+        BlockPos corner = helper.absolutePos(new BlockPos(20, DECK + 1, 2));
+        Vec3 goal = at(helper, 21.5, DECK + 1, 3.5);
+        Cow cow = helper.spawn(EntityType.COW, new Vec3(20.5, DECK + 1, 2.5));
+        cow.setNoAi(true);
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel go = go(model, null);
+        NodeModel place = GraphAuthoring.addFunction(model, PlaceSceneTask.class, "placeScene", new Vector2f(300, 0));
+        GraphAuthoring.setInputConstant(place, "scene", scene.toString());
+        GraphAuthoring.setInputConstant(place, "location", new Vector3f(corner.getX(), corner.getY(), corner.getZ()));
+        GraphAuthoring.setInputConstant(place, "blocks", ScenePlacing.BlockMode.SKIP_AIR);
+        GraphAuthoring.setInputConstant(place, "clearEntities", true);
+        GraphAuthoring.setInputConstant(place, "keepRecord", false);
+        GraphAuthoring.wire(model, go, "next", place, "trigger");
+        NodeModel placed = ESGameTestHelpers.setFrom(model, "placement", place, "placement", 600, 0);
+        GraphAuthoring.wire(model, place, "onPlaced", placed, "trigger");
+        NodeModel info = GraphAuthoring.addFunction(
+                model, ScenePlacementLibrary.class, "getScenePlacementInfo", new Vector2f(600, 300));
+        GraphAuthoring.wire(model, place, "placement", info, "placement");
+        NodeModel recorded = ESGameTestHelpers.setFrom(model, "recorded", info, "recorded", 900, 0);
+        GraphAuthoring.wire(model, placed, "next", recorded, "trigger");
+        NodeModel anchor = GraphAuthoring.addFunction(
+                model, ScenePlacementLibrary.class, "getSceneAnchor", new Vector2f(900, 300));
+        GraphAuthoring.wire(model, place, "placement", anchor, "placement");
+        GraphAuthoring.setInputConstant(anchor, "name", "goal");
+        NodeModel spot = ESGameTestHelpers.setFrom(model, "goal", anchor, "location", 1200, 0);
+        GraphAuthoring.wire(model, recorded, "next", spot, "trigger");
+        NodeModel spawn = GraphAuthoring.addFunction(
+                model, ScenePlacementLibrary.class, "spawnSceneObjects", new Vector2f(1500, 0));
+        GraphAuthoring.wire(model, place, "placement", spawn, "placement");
+        GraphAuthoring.setInputConstant(spawn, "tag", "wave");
+        GraphAuthoring.wire(model, spot, "next", spawn, "trigger");
+        NodeModel spawned = ESGameTestHelpers.setFrom(model, "spawned", spawn, MemberNodes.RESULT, 1800, 0);
+        GraphAuthoring.wire(model, spawn, "next", spawned, "trigger");
+        NodeModel release = GraphAuthoring.addFunction(
+                model, ScenePlacementLibrary.class, "releaseScenePlacement", new Vector2f(2100, 0));
+        GraphAuthoring.wire(model, place, "placement", release, "placement");
+        GraphAuthoring.wire(model, spawned, "next", release, "trigger");
+        NodeModel released = ESGameTestHelpers.setFrom(model, "released", release, MemberNodes.RESULT, 2400, 0);
+        GraphAuthoring.wire(model, release, "next", released, "trigger");
+        Body body = Body.at(helper, 4, 5, model.serializeNBT(Platform.getFrozenRegistry()), false);
+        helper.startSequence()
+                .thenWaitUntil(() -> body.ready(helper))
+                .thenExecute(() -> body.script.callCustomScriptEvent(GO))
+                .thenWaitUntil(() -> helper.assertTrue(body.var("released") != null, "not placed yet"))
+                .thenExecute(() -> {
+                    ScenePlacement placement = body.var("placement") instanceof ScenePlacement handed ? handed : null;
+                    helper.assertTrue(
+                            placement != null && !placement.recorded() && placement.id() == 0,
+                            "handed over, keeping no record: " + body.var("placement"));
+                    helper.assertTrue(
+                            ScenePlacements.of(helper.getLevel()).all().stream().noneMatch(kept -> kept == placement),
+                            "in no lookup");
+                    helper.assertTrue(
+                            Boolean.FALSE.equals(body.var("recorded")), "its info says so: " + body.var("recorded"));
+                    helper.assertTrue(
+                            body.var("goal") instanceof Vector3f at && at.distance(vec(goal)) < 1e-3f,
+                            "its anchor read: " + body.var("goal"));
+                    helper.assertTrue(
+                            body.var("spawned") instanceof List<?> list
+                                    && list.size() == 1
+                                    && list.getFirst() instanceof Pig,
+                            "its pig brought in from it: " + body.var("spawned"));
+                    helper.assertTrue(Boolean.FALSE.equals(body.var("released")), "nothing to let go of");
+                    helper.assertTrue(cow.isRemoved(), "the cow in its box cleared");
                     body.entity.discard();
                     if (body.var("spawned") instanceof List<?> list) {
                         list.forEach(entity -> ((Entity) entity).discard());

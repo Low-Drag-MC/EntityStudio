@@ -23,13 +23,13 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * Place Scene (doc 65 §10.26): a scene put into the script's level, as {@code /es scene place} puts one, and a wait till
- * it is all in — a large one goes in over several ticks. On Placed with the placement's number, which its anchors, its
- * objects and the ones it kept for later are found by ({@link ScenePlacementLibrary}); On Failed when it could not go
- * in. Its record is kept till released.
+ * Place Scene (doc 65 §10.26, §10.27): a scene put into the script's level, as {@code /es scene place} puts one, and a
+ * wait till it is all in — a large one goes in over several ticks. On Placed with the placement, which its anchors, its
+ * objects and the ones it kept for later are read from ({@link ScenePlacementLibrary}); On Failed when it could not go
+ * in. Its record is kept till released — or, asked to keep none, the placement is the one On Placed hands over alone.
  *
  * <p>The server's alone: on a client's copy only Then goes on. A script that stops waiting — its entity gone — leaves
- * the placement going on, its record kept for whoever finds it.
+ * the placement going on, its record kept for whoever finds it; one keeping no record is then found by nobody.
  */
 @ScriptClass(category = "es_scene")
 public final class PlaceSceneTask implements ScriptTask {
@@ -37,11 +37,11 @@ public final class PlaceSceneTask implements ScriptTask {
     /**
      * What On Placed hands over.
      *
-     * @param placement the placement's number
+     * @param placement the placement
      */
     @ScriptStruct
     @ScriptClass(category = "es_scene")
-    public record Placed(@ScriptProperty int placement) {}
+    public record Placed(@ScriptProperty ScenePlacement placement) {}
 
     /** It is all in. */
     @ScriptDelegate
@@ -92,16 +92,20 @@ public final class PlaceSceneTask implements ScriptTask {
      * @param location where the box it fills starts: its smallest corner once turned, the block this point is in
      * @param rotation how it is turned, about its box's corner
      * @param mirror   how it is mirrored, before it is turned
-     * @param blocks   which of its blocks go in over what is there: every one, all but its air, or only where there is
-     *                 room
-     * @param entities whether its objects come in as entities, now and kept for later; its anchors are points of the
-     *                 placement either way
+     * @param blocks        which of its blocks go in over what is there: every one, all but its air, or only where
+     *                      there is room
+     * @param entities      whether its objects come in as entities, now and kept for later; its anchors are points of
+     *                      the placement either way
+     * @param clearEntities whether the entities already in its box go first: every one but a player and what carries
+     *                      or rides one, nothing they hold spilled
+     * @param keepRecord    whether its record is kept in the level — found by where it is and by its entities, saved
+     *                      with the level, till released; without, the placement On Placed hands over is the only one
      * @return the task
      */
     @ScriptCallable(
             name = "placeScene",
             side = ScriptSide.AUTHORITY_ONLY,
-            keywords = {"scene", "place", "spawn", "build", "arena", "structure", "paste"})
+            keywords = {"scene", "place", "spawn", "build", "arena", "structure", "paste", "replace", "clear"})
     public static PlaceSceneTask placeScene(
             @ScriptPin(hidden = true) ScriptTaskHost host,
             ScriptContext context,
@@ -110,7 +114,9 @@ public final class PlaceSceneTask implements ScriptTask {
             Rotation rotation,
             Mirror mirror,
             ScenePlacing.BlockMode blocks,
-            @ScriptPin(defaultValue = "true") boolean entities) {
+            @ScriptPin(defaultValue = "true") boolean entities,
+            boolean clearEntities,
+            @ScriptPin(defaultValue = "true") boolean keepRecord) {
         return new PlaceSceneTask(
                 host,
                 context,
@@ -118,7 +124,8 @@ public final class PlaceSceneTask implements ScriptTask {
                 location,
                 rotation == null ? Rotation.NONE : rotation,
                 mirror == null ? Mirror.NONE : mirror,
-                new ScenePlacing.Options(blocks == null ? ScenePlacing.BlockMode.ALL : blocks, entities));
+                new ScenePlacing.Options(
+                        blocks == null ? ScenePlacing.BlockMode.ALL : blocks, entities, clearEntities, keepRecord));
     }
 
     @Override
@@ -142,7 +149,7 @@ public final class PlaceSceneTask implements ScriptTask {
         }
         ended = true;
         if (placed != null) {
-            onPlaced.broadcast(new Placed(placed.id()));
+            onPlaced.broadcast(new Placed(placed));
         } else {
             onFailed.broadcast(null);
         }

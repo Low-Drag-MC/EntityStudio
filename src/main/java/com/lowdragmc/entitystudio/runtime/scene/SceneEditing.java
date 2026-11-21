@@ -782,6 +782,7 @@ public final class SceneEditing {
         editing.objects.refresh(level);
         ScenePlacements placements = ScenePlacements.of(copy);
         placements.add(ScenePlacement.asPlayed(
+                placements,
                 placements.takeId(),
                 snapshot.scene().orElse(UNSAVED),
                 editing.settings.bounds(),

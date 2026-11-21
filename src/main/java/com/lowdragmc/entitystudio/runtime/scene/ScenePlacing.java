@@ -6,12 +6,14 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
@@ -30,7 +32,11 @@ import net.minecraft.world.Clearable;
 import net.minecraft.world.RandomizableContainer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Leashable;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.Block;
@@ -42,6 +48,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.BitSetDiscreteVoxelShape;
 import net.minecraft.world.phys.shapes.DiscreteVoxelShape;
@@ -49,6 +56,7 @@ import net.minecraft.world.ticks.LevelChunkTicks;
 import net.minecraft.world.ticks.LevelTicks;
 import net.minecraft.world.ticks.ScheduledTick;
 import net.minecraft.world.ticks.TickContainerAccess;
+import net.neoforged.neoforge.entity.PartEntity;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -61,7 +69,8 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>Into an edit level every object goes in as it is — anchors, stand-ins, ones for later — each one of the scene's
  * objects from then on. Into a world it is played: an anchor is no entity but a point of the placement, a stand-in is
- * left out, one for later is kept with the placement, and what came of the rest is noted ({@link ScenePlacements}).
+ * left out, one for later is kept with the placement, and what came of the rest is noted ({@link ScenePlacement}) —
+ * the record kept in the level ({@link ScenePlacements}) unless the placement is asked to keep none.
  *
  * <p>Server thread only.
  */
@@ -86,27 +95,41 @@ public final class ScenePlacing {
     public record Placed(BoundingBox box, int blocks, int entities, @Nullable ScenePlacement placement) {}
 
     /**
-     * How a scene goes in over what is in its box (doc 65 §10.26).
+     * How a scene goes in over what is in its box, and what is kept of it (doc 65 §10.26, §10.27).
      *
-     * @param blocks   which of its blocks go in
-     * @param entities whether its objects come in as entities, now and kept for later; into a world its anchors are
-     *                 points of the placement either way, into an edit level entities like the rest
+     * @param blocks        which of its blocks go in
+     * @param entities      whether its objects come in as entities, now and kept for later; into a world its anchors
+     *                      are points of the placement either way, into an edit level entities like the rest
+     * @param clearEntities into a world, whether the entities already in its box go first — every one standing in it
+     *                      but a player and what carries or rides one, nothing they hold spilled: once before its
+     *                      blocks go in, and once more before its own objects do, for what came in meanwhile
+     * @param record        into a world, whether its record is kept in the level ({@link ScenePlacements}) — found
+     *                      by where it is and by its entities, saved, till released; without, the placement is only
+     *                      handed back, and nothing of it is noted
      */
-    public record Options(BlockMode blocks, boolean entities) {
+    public record Options(BlockMode blocks, boolean entities, boolean clearEntities, boolean record) {
 
-        /** Every block and every object: the box as the scene has it. */
-        public static final Options DEFAULT = new Options(BlockMode.ALL, true);
+        /** Every block and every object, over what is there, its record kept: the box as the scene has it. */
+        public static final Options DEFAULT = new Options(BlockMode.ALL, true, false, true);
 
         public Options {
             Objects.requireNonNull(blocks, "blocks");
         }
 
         public Options withBlocks(BlockMode blocks) {
-            return new Options(blocks, entities);
+            return new Options(blocks, entities, clearEntities, record);
         }
 
         public Options withEntities(boolean entities) {
-            return new Options(blocks, entities);
+            return new Options(blocks, entities, clearEntities, record);
+        }
+
+        public Options withClearEntities(boolean clearEntities) {
+            return new Options(blocks, entities, clearEntities, record);
+        }
+
+        public Options withRecord(boolean record) {
+            return new Options(blocks, entities, clearEntities, record);
         }
     }
 
@@ -164,8 +187,9 @@ public final class ScenePlacing {
     /**
      * {@code scene} put into {@code level}, turned and mirrored, the box it fills starting at {@code at}: its blocks over
      * the next ticks, then its objects, as {@code options} have them. Its record is kept in the level till released
-     * ({@link ScenePlacements#release}). Fails with {@link Refused} when the scene cannot be read, the box leaves the
-     * level's height, or {@code level} is a scene's edit level — a scene is pasted into another as the editor pastes.
+     * ({@link ScenePlacement#release}) — or, {@code options} keeping none, only handed back here. Fails with
+     * {@link Refused} when the scene cannot be read, the box leaves the level's height, or {@code level} is a scene's
+     * edit level — a scene is pasted into another as the editor pastes.
      */
     public static CompletableFuture<ScenePlacement> place(
             ServerLevel level, ResourceLocation scene, BlockPos at, Rotation rotation, Mirror mirror, Options options) {
@@ -205,7 +229,9 @@ public final class ScenePlacing {
                 at,
                 rotation,
                 mirror,
-                new Options(air ? BlockMode.ALL : BlockMode.SKIP_AIR, entities),
+                Options.DEFAULT
+                        .withBlocks(air ? BlockMode.ALL : BlockMode.SKIP_AIR)
+                        .withEntities(entities),
                 null,
                 covering);
         JOBS.add(job);
@@ -277,21 +303,29 @@ public final class ScenePlacing {
     }
 
     /**
-     * An object kept for later brought into {@code level}: {@code save} is it where the placement put it. With new UUIDs,
-     * as everything a placement brings in. Null when it could not be made.
+     * An object kept for later made for {@code level}: {@code save} is it where the placement put it. With new UUIDs, as
+     * everything a placement brings in. Not in the level yet ({@link #bringIn}); null when it could not be made.
      */
     @Nullable
-    static Entity bringIn(ServerLevel level, CompoundTag save) {
+    static Entity makeKept(ServerLevel level, CompoundTag save) {
         Entity made = EntityType.loadEntityRecursive(save.copy(), level, entity -> {
             entity.setUUID(UUID.randomUUID());
             return entity;
         });
-        if (made == null || !level.tryAddFreshEntityWithPassengers(made)) {
-            EntityStudio.LOGGER.warn("[es] a scene's object kept for later could not be brought in: {}", save);
-            return null;
+        if (made == null) {
+            EntityStudio.LOGGER.warn("[es] a scene's object kept for later could not be made: {}", save);
+        }
+        return made;
+    }
+
+    /** What {@link #makeKept} made, into {@code level}: @return whether it went in */
+    static boolean bringIn(ServerLevel level, Entity made) {
+        if (!level.tryAddFreshEntityWithPassengers(made)) {
+            EntityStudio.LOGGER.warn("[es] a scene's object kept for later could not be brought in: {}", made);
+            return false;
         }
         played(made);
-        return made;
+        return true;
     }
 
     /** A world's: a mob of a scene stays, as one of a generated structure does; and it faces as it was put. */
@@ -425,6 +459,9 @@ public final class ScenePlacing {
                     }
                     case CLEAR -> {
                         clear();
+                        if (clearsEntities()) {
+                            clearEntities();
+                        }
                         phase = Phase.BLOCKS;
                         cursor = 0;
                     }
@@ -486,6 +523,65 @@ public final class ScenePlacing {
             }
             covering.accept(covered);
             covered.forEach(pos -> Clearable.tryClear(level.getBlockEntity(pos)));
+        }
+
+        /** Into a world, whether it makes room for its own entities. */
+        private boolean clearsEntities() {
+            return scene != null && options.clearEntities();
+        }
+
+        /**
+         * The entities standing in its box removed — every one but a player and what it rides with — as its blocks
+         * make room for the scene's: nothing they hold spilled, as nothing a container it builds over holds is, a
+         * minecart's chest emptied first, a boat's lead let go of, and the leads they held — a fence post's, a
+         * trader's — let go of at the other end too. Only those loaded: what a chunk is still reading in comes when it
+         * comes, as vanilla's {@code /kill} finds none of it either.
+         */
+        private void clearEntities() {
+            // a marker, which has no size, on the box's face is in no lookup of the box itself
+            List<Entity> standing =
+                    level.getEntities((Entity) null, AABB.of(box).inflate(1), this::clears);
+            if (standing.isEmpty()) {
+                return;
+            }
+            Set<Entity> gone = Collections.newSetFromMap(new IdentityHashMap<>());
+            for (Entity entity : standing) {
+                if (entity.isRemoved()) {
+                    continue;
+                }
+                if (entity instanceof Leashable leashable && leashable.isLeashed()) {
+                    leashable.dropLeash(true, false);
+                }
+                if (entity instanceof Villager villager) {
+                    // as vanilla does before it discards one (turned into a witch): its bed and work site free for
+                    // another, not claimed for ever by one that is gone
+                    villager.releasePoi(MemoryModuleType.HOME);
+                    villager.releasePoi(MemoryModuleType.JOB_SITE);
+                    villager.releasePoi(MemoryModuleType.POTENTIAL_JOB_SITE);
+                    villager.releasePoi(MemoryModuleType.MEETING_POINT);
+                }
+                Clearable.tryClear(entity);
+                entity.discard();
+                gone.add(entity);
+            }
+            // tied to one of them, it would drop its lead on its next tick; a lead longer than this has snapped
+            AABB reach = AABB.of(box).inflate(Leashable.LEASH_TOO_FAR_DIST + 1);
+            for (Entity tied : level.getEntities(
+                    (Entity) null,
+                    reach,
+                    entity -> entity instanceof Leashable leashable && gone.contains(leashable.getLeashHolder()))) {
+                ((Leashable) tied).dropLeash(true, false);
+            }
+        }
+
+        /**
+         * Whether {@code entity} stands in the box and goes: not a player, nor what carries one or rides with one; not
+         * a part of another, which goes with it.
+         */
+        private boolean clears(Entity entity) {
+            return !(entity instanceof PartEntity<?>)
+                    && box.isInside(entity.blockPosition())
+                    && entity.getRootVehicle().getSelfAndPassengers().noneMatch(Player.class::isInstance);
         }
 
         /** Whether it puts a block at {@code pos}, inside its box. */
@@ -624,11 +720,25 @@ public final class ScenePlacing {
         /** Its objects, from where it was: @return whether they are all in */
         private boolean entities(long until) {
             if (scene != null && placement == null) {
+                if (clearsEntities()) {
+                    // what came into the box while its blocks went in, over several ticks
+                    clearEntities();
+                }
                 // its record first: an object that goes in this slice ticks before the next, and asks for it
                 ScenePlacements placements = ScenePlacements.of(level);
                 placement = new ScenePlacement(
-                        placements.takeId(), scene, box, rotation, mirror, Map.of(), List.of(), List.of());
-                placements.add(placement);
+                        placements,
+                        options.record() ? placements.takeId() : 0,
+                        scene,
+                        box,
+                        rotation,
+                        mirror,
+                        Map.of(),
+                        List.of(),
+                        List.of());
+                if (options.record()) {
+                    placements.add(placement);
+                }
             }
             List<SceneClip.EntityAt> all = clip.entities();
             // into a world an anchor is a point of the placement, kept without the rest too
@@ -693,12 +803,10 @@ public final class ScenePlacing {
             boolean noted = world && object != null && !placement.released();
             if (noted) {
                 placement.placed(object, entity.getUUID());
-                ScenePlacements.of(level).noteEntity(placement, entity.getUUID());
             }
             if (!level.tryAddFreshEntityWithPassengers(entity)) {
                 if (noted) {
-                    placement.unplaced(object);
-                    ScenePlacements.of(level).forgetEntity(placement, entity.getUUID());
+                    placement.unplaced(object, entity.getUUID());
                 }
                 EntityStudio.LOGGER.warn("[es] an object of {} could not be put in: {}", clip.name(), save);
                 return;
