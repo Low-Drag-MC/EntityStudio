@@ -3,9 +3,9 @@ package com.lowdragmc.entitystudio.runtime.sequence;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.sequence.track.ComponentPath;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
@@ -171,15 +171,14 @@ public final class SequenceTarget {
         return body == null ? null : ESEntityRuntime.find(body, type);
     }
 
-    /** Its first component of a kind, as the Add Component menu lists kinds. */
+    /** Its component at {@code path}: across an entity's mounts, the first that has it, the driving ones first. */
     @Nullable
-    public ESComponent findOfType(String type) {
+    public ESComponent component(ComponentPath path) {
         if (local != null) {
-            return local.isDestroyed()
-                    ? null
-                    : local.root().getComponentInChildren(ESComponent.class, each -> ESComponents.isOfType(each, type));
+            return local.isDestroyed() ? null : path.in(local.root());
         }
         Entity body = entity();
-        return body == null ? null : ESEntityRuntime.findComponentOfType(body, type);
+        ESEntityRuntime runtime = body == null ? null : ESEntityRuntime.of(body);
+        return runtime == null ? null : runtime.findIn(instance -> path.in(instance.root()));
     }
 }

@@ -178,6 +178,12 @@ final class ClientSequenceTracks {
             landed = true;
         }
 
+        /** Not landed: a burst keyed before its body came in never happened, and is not caught up. */
+        @Override
+        public void cameIn(float time) {
+            begun.sought(time);
+        }
+
         private Effects(FxTrack track, TrackContext context) {
             this.track = track;
             this.context = context;

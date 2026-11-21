@@ -11,16 +11,20 @@ import com.lowdragmc.entitystudio.runtime.script.member.MemberDocs;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberProperty;
 import com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceCamera;
+import com.lowdragmc.entitystudio.runtime.sequence.track.ComponentPath;
 import com.lowdragmc.entitystudio.runtime.sequence.track.PropertyTrack;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.BiConsumer;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
@@ -29,7 +33,8 @@ import org.jetbrains.annotations.Nullable;
  * ({@code @ScriptProperty}), which property and colour tracks write. Listed by display name, so an author picks
  * "Camera, Field Of View" and never types {@code camera} and {@code fieldOfView}.
  *
- * <p>A track keeps the component kind and the property's script name; the display names are only shown.
+ * <p>A track keeps where the component is ({@link ComponentPath}) and the property's script name; the display names
+ * are only shown.
  */
 final class SequenceProperties {
 
@@ -115,34 +120,79 @@ final class SequenceProperties {
     }
 
     /**
-     * The component kinds of {@code slot}'s body that have something to key, in the body's order: a camera's or a
-     * light's own, or its prefab's. For a role that names no prefab, every kind there is, since who fills it is not
-     * known until it is played.
+     * A component as a menu and a track name it: its kind, which of the kind past the first, and the object it is on
+     * past the root ({@code Light #2 (Body/Head)}).
      */
-    static List<String> componentsOf(@Nullable Slot slot) {
-        ESObject body = slot == null ? null : bodyOf(slot);
-        Set<String> kinds = new LinkedHashSet<>();
-        if (body != null) {
-            collect(body, kinds);
-        } else {
-            for (ESComponentType type : ESComponents.all()) {
-                kinds.add(type.id());
-            }
+    static Component nameOf(ComponentPath path) {
+        MutableComponent name = componentName(path.kind()).copy();
+        if (path.index() > 0) {
+            name.append(" #" + (path.index() + 1));
         }
-        kinds.removeIf(kind -> of(kind).isEmpty());
-        return List.copyOf(kinds);
+        if (!path.object().isEmpty()) {
+            name.append(" (" + path.object() + ")");
+        }
+        return name;
     }
 
-    private static void collect(ESObject object, Set<String> kinds) {
+    /** The same on {@code slot}'s body; a camera's or a light's own parts are nobody's business but its own. */
+    static Component nameOf(@Nullable Slot slot, ComponentPath path) {
+        return slot != null && slot.kind.isBuiltIn() ? componentName(path.kind()) : nameOf(path);
+    }
+
+    /**
+     * Each component of {@code slot}'s body that has something to key, in the body's order, each where it is: a
+     * camera's or a light's own, or its prefab's (for a role, its preview stand-in's). None for a role with no stand-in:
+     * who fills it, and so what it carries, is not known until it is played.
+     */
+    static List<ComponentPath> componentsOf(@Nullable Slot slot) {
+        ESObject body = slot == null ? null : bodyOf(slot);
+        List<ComponentPath> found = new ArrayList<>();
+        if (body != null) {
+            walk(body, "", (component, path) -> {
+                if (!of(path.kind()).isEmpty()) {
+                    found.add(path);
+                }
+            });
+        }
+        return found;
+    }
+
+    /**
+     * {@code path} as {@link #componentsOf} names the component it finds on {@code slot}'s body: two paths to one
+     * component (the first of a kind, and where that is) are then one. Itself when it finds none there.
+     */
+    static ComponentPath canonical(@Nullable Slot slot, ComponentPath path) {
+        ESObject body = slot == null ? null : bodyOf(slot);
+        ESComponent found = body == null ? null : path.in(body);
+        if (found == null) {
+            return path;
+        }
+        ComponentPath[] named = {path};
+        walk(body, "", (component, at) -> {
+            if (component == found) {
+                named[0] = at;
+            }
+        });
+        return named[0];
+    }
+
+    /**
+     * Each component under {@code object}, with where it is.
+     *
+     * @param path the object's names below the root, empty for the root ({@link ComponentPath#object()})
+     */
+    private static void walk(ESObject object, String path, BiConsumer<ESComponent, ComponentPath> each) {
+        Map<String, Integer> seen = new HashMap<>();
         for (ESComponent component : object.components()) {
-            kinds.add(component.type());
+            String kind = component.type();
+            each.accept(component, new ComponentPath(path, kind, seen.merge(kind, 1, Integer::sum) - 1));
         }
         for (ESObject child : object.childObjects()) {
-            collect(child, kinds);
+            walk(child, path.isEmpty() ? child.name() : path + "/" + child.name(), each);
         }
     }
 
-    /** As far as the editor can know it; null for a role that names no prefab. */
+    /** As far as the editor can know it; null for a role with no stand-in. */
     @Nullable
     private static ESObject bodyOf(Slot slot) {
         return switch (slot.kind) {

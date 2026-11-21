@@ -23,13 +23,13 @@ import org.jetbrains.annotations.Nullable;
  * <p>Written on every side that has the component: a server's write reaches its copies the way the property always
  * does, and a property that never crosses the wire (a camera's lens) is written by each client for itself.
  *
- * @param component the kind of component, as the Add Component menu lists it; the binding's first of that kind
+ * @param component which of the binding's components
  * @param property  the property, as a script names it
  * @param curve     a switch is on above 0.5, a whole number is rounded
  * @implNote Unreal's property tracks (float, integer, bool), bound by name like its
  *     {@code FTrackInstancePropertyBindings}, but through the generated script tables rather than reflection.
  */
-public record PropertyTrack(String component, String property, RichCurve curve, WhenFinished whenFinished)
+public record PropertyTrack(ComponentPath component, String property, RichCurve curve, WhenFinished whenFinished)
         implements SequenceTrack {
 
     public static final SequenceTrackType<PropertyTrack> TYPE = SequenceTrackTypes.register(
@@ -43,7 +43,7 @@ public record PropertyTrack(String component, String property, RichCurve curve, 
 
     private static CompoundTag write(PropertyTrack track) {
         CompoundTag tag = new CompoundTag();
-        tag.putString("component", track.component);
+        track.component.write(tag);
         tag.putString("property", track.property);
         TransformTrack.putCurve(tag, "curve", track.curve);
         if (track.whenFinished != WhenFinished.RESTORE) {
@@ -54,7 +54,7 @@ public record PropertyTrack(String component, String property, RichCurve curve, 
 
     private static PropertyTrack read(CompoundTag tag) {
         return new PropertyTrack(
-                tag.getString("component"),
+                ComponentPath.read(tag),
                 tag.getString("property"),
                 TransformTrack.getCurve(tag, "curve"),
                 "KEEP".equals(tag.getString("whenFinished")) ? WhenFinished.KEEP : WhenFinished.RESTORE);
@@ -73,13 +73,13 @@ public record PropertyTrack(String component, String property, RichCurve curve, 
 
     public static final class Builder {
 
-        private final String component;
+        private final ComponentPath component;
         private final String property;
         private final RichCurve curve = new RichCurve();
         private WhenFinished whenFinished = WhenFinished.RESTORE;
         private boolean smooth;
 
-        public Builder(String component, String property) {
+        public Builder(ComponentPath component, String property) {
             this.component = component;
             this.property = property;
         }
@@ -120,7 +120,7 @@ public record PropertyTrack(String component, String property, RichCurve curve, 
      */
     @Nullable
     static TrackRuntime runtime(
-            String component,
+            ComponentPath component,
             String property,
             WhenFinished whenFinished,
             boolean whole,
@@ -132,7 +132,7 @@ public record PropertyTrack(String component, String property, RichCurve curve, 
     }
 
     private record Keyed(
-            String component, String property, WhenFinished whenFinished, boolean whole, Sampler sampler) {}
+            ComponentPath component, String property, WhenFinished whenFinished, boolean whole, Sampler sampler) {}
 
     private static final class Runtime implements TrackRuntime {
 
@@ -212,7 +212,7 @@ public record PropertyTrack(String component, String property, RichCurve curve, 
         @Nullable
         private ESComponent resolve() {
             SequenceTarget target = context.target();
-            ESComponent component = target == null ? null : target.findOfType(track.component);
+            ESComponent component = target == null ? null : target.component(track.component);
             if (component == bound) {
                 return component;
             }
@@ -220,10 +220,10 @@ public record PropertyTrack(String component, String property, RichCurve curve, 
             member = component == null ? null : find(component.getClass());
             if (component != null && member == null) {
                 WarnOnce.warn(
-                        "sequence-property:" + track.component + ":" + track.property,
+                        "sequence-property:" + track.component.kind() + ":" + track.property,
                         "[es] a sequence keys '{}' on a '{}' component, which has no such number to set",
                         track.property,
-                        track.component);
+                        track.component.kind());
             }
             return component;
         }

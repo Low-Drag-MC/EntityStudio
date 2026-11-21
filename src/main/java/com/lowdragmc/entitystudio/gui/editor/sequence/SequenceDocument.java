@@ -181,6 +181,7 @@ public final class SequenceDocument implements TimelineDocument {
 
     private float duration;
     private float frameRate;
+    private String director = "";
     private int version;
     private final List<Slot> slots = new ArrayList<>();
 
@@ -235,6 +236,7 @@ public final class SequenceDocument implements TimelineDocument {
     private void load(Sequence sequence) {
         duration = sequence.duration();
         frameRate = sequence.frameRate();
+        director = sequence.director();
         slots.clear();
         rows.clear();
         for (SequenceBinding binding : sequence.bindings()) {
@@ -299,7 +301,7 @@ public final class SequenceDocument implements TimelineDocument {
                     slot.settings,
                     tracksOf(slot.rows)));
         }
-        return new Sequence(duration, frameRate, bindings, tracksOf(rows));
+        return new Sequence(duration, frameRate, bindings, tracksOf(rows), director);
     }
 
     private List<SequenceTrack> tracksOf(List<Row> from) {
@@ -351,6 +353,19 @@ public final class SequenceDocument implements TimelineDocument {
         float clamped = Math.max(1f, Math.min(240f, value));
         if (clamped != frameRate) {
             frameRate = clamped;
+            version++;
+        }
+    }
+
+    /** The script asset that directs each playing ({@code Sequence.director}); empty for none. */
+    public String director() {
+        return director;
+    }
+
+    public void setDirector(@Nullable String script) {
+        String now = script == null ? "" : script;
+        if (!now.equals(director)) {
+            director = now;
             version++;
         }
     }

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lowdragmc.entitystudio.runtime.sequence.track.AttachTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.EventTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.LifetimeTrack;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -56,6 +57,33 @@ class SequenceCodecTest {
         Sequence read = SequenceCodec.read(tag);
         assertEquals(written, read);
         assertTrue(read.bindings().get(0).tracks().get(0) instanceof EventTrack);
+    }
+
+    @Test
+    void whenASlotIsThereAndWhatDirectsItAreSavedWithIt() {
+        Sequence written = Sequence.builder()
+                .duration(4f)
+                .director("estest:director")
+                .spawn(
+                        "prop",
+                        "estest:prop",
+                        tracks -> tracks.lifetime(
+                                new LifetimeTrack.Section(2.5f, 1f), new LifetimeTrack.Section(0.5f, 1f)))
+                .role("gone", tracks -> tracks.disabled())
+                .build();
+        Sequence read = SequenceCodec.read(SequenceCodec.write(written));
+        assertEquals(written, read);
+        assertEquals("estest:director", read.director());
+        LifetimeTrack lifetime = LifetimeTrack.of(read.binding("prop"));
+        assertEquals(0.5f, lifetime.sections().get(0).start(), "kept in order of start");
+        assertEquals(
+                "",
+                SequenceCodec.read(SequenceCodec.write(Sequence.builder().build()))
+                        .director());
+        assertTrue(!SequenceCodec.write(Sequence.builder().build()).contains("director"), "none is not written at all");
+        Sequence played = written.played();
+        assertTrue(played != written && played.binding("gone") == null, "a disabled object is left out");
+        assertEquals("estest:director", played.director(), "and the director is kept");
     }
 
     @Test

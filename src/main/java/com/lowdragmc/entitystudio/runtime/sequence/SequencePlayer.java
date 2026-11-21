@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.sequence;
 
+import com.google.common.collect.MapMaker;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
@@ -8,12 +9,15 @@ import com.lowdragmc.entitystudio.core.script.ScriptSide;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.script.EventParams;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AttachTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.LifetimeTrack;
+import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -23,6 +27,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NumericTag;
 import net.minecraft.nbt.StringTag;
@@ -104,6 +109,38 @@ public final class SequencePlayer {
 
     private double syncedTick;
 
+    /** The bindings there only part of the time, by id ({@link LifetimeTrack}); the rest are there throughout. */
+    private final Map<UUID, LifetimeTrack> lifetimes = new HashMap<>();
+
+    /** Of those, the ones whose tracks play at the moment being evaluated. */
+    private final Set<UUID> there = new HashSet<>();
+
+    /**
+     * Of those, the ones that have a body here: made at the start of the evaluation they come in, taken away at the end
+     * of the one they go, after their tracks have put back what they put.
+     */
+    private final Set<UUID> present = new HashSet<>();
+
+    /** How to take away what this side made for one of those, while it is there. */
+    private final Map<UUID, Runnable> unmake = new HashMap<>();
+
+    /** Whether the sequence's director runs for this playing: not for an editor's preview. */
+    private boolean directed = true;
+
+    /** While the director's tree is put into the level and its Begin Play runs ({@link #direct}). */
+    private boolean directing;
+
+    /** A stop asked for while {@link #directing}. */
+    private boolean stopAsked;
+
+    /** The director's tree ({@link Sequence#director}), standing at the origin on the server while this plays. */
+    @Nullable
+    private PrefabInstance director;
+
+    /** The playing each director's tree directs: what an unwired playback pin in its script means. */
+    private static final Map<PrefabInstance, SequencePlayer> DIRECTING =
+            new MapMaker().weakKeys().makeMap();
+
     SequencePlayer(int id, Sequence sequence, String ref, Level level, SequenceOrigin origin, boolean viewer) {
         this.id = id;
         // a disabled binding is not in what is played, on either side
@@ -112,6 +149,12 @@ public final class SequencePlayer {
         this.level = level;
         this.origin = origin;
         this.viewer = viewer;
+        for (SequenceBinding binding : this.sequence.bindings()) {
+            LifetimeTrack lifetime = LifetimeTrack.of(binding);
+            if (lifetime != null) {
+                lifetimes.put(binding.id(), lifetime);
+            }
+        }
     }
 
     /** The same number on the server and on every client it was told to. */
@@ -159,6 +202,25 @@ public final class SequencePlayer {
         this.approach = Math.max(0f, seconds);
     }
 
+    void directed(boolean directed) {
+        this.directed = directed;
+    }
+
+    /**
+     * The tree the sequence's director script runs on while this plays ({@link Sequence#director}); null on a client,
+     * for a sequence with none, for an editor's preview, and once it is over.
+     */
+    @Nullable
+    public PrefabInstance director() {
+        return director;
+    }
+
+    /** The playing the tree of a running director script directs; null for any other tree. */
+    @Nullable
+    public static SequencePlayer directedBy(@Nullable PrefabInstance tree) {
+        return tree == null ? null : DIRECTING.get(tree);
+    }
+
     void protect(UUID binding) {
         protect.add(binding);
     }
@@ -172,10 +234,11 @@ public final class SequencePlayer {
             return false;
         }
         for (SequenceBinding binding : sequence.bindings()) {
-            SequenceTarget target = targets.get(binding.id());
+            SequenceTarget target = target(binding.id());
             if (target != null
                     && target.local() == null
                     && target.entity() == entity
+                    && isThere(binding.id())
                     && SequenceHold.controls(binding)) {
                 return true;
             }
@@ -183,16 +246,24 @@ public final class SequencePlayer {
         return false;
     }
 
-    /** Who a slot stands for; null for one nobody filled, or filled on the other side only. */
+    /**
+     * Who a slot stands for; null for one nobody filled, filled on the other side only, or not there at this moment
+     * ({@link LifetimeTrack}).
+     */
     @Nullable
     public SequenceTarget target(UUID binding) {
-        return targets.get(binding);
+        return lifetimes.containsKey(binding) && !present.contains(binding) ? null : targets.get(binding);
     }
 
     @Nullable
     public SequenceTarget target(String binding) {
         SequenceBinding found = sequence.binding(binding);
-        return found == null ? null : targets.get(found.id());
+        return found == null ? null : target(found.id());
+    }
+
+    /** Whether the binding's tracks play now: always, but for one with a lifetime track outside its sections. */
+    public boolean isThere(UUID binding) {
+        return !lifetimes.containsKey(binding) || there.contains(binding);
     }
 
     /**
@@ -313,7 +384,7 @@ public final class SequencePlayer {
         // NaN (a script's 0 / 0) is nowhere to go
         if (status != Status.FINISHED && authority() && Float.isFinite(seconds)) {
             float to = Mth.clamp(seconds, 0f, sequence.duration());
-            if (evaluating) {
+            if (evaluating || directing) {
                 // asked by a listener mid-evaluation: deferred until that is through, so every track has been at the
                 // same moment
                 pendingSeek = to;
@@ -350,7 +421,9 @@ public final class SequencePlayer {
      */
     @ScriptCallable(name = "stopSequence", side = ScriptSide.AUTHORITY_ONLY)
     public void stop() {
-        if (authority()) {
+        if (directing) {
+            stopAsked = true;
+        } else if (authority()) {
             end(false);
         }
     }
@@ -386,7 +459,7 @@ public final class SequencePlayer {
     }
 
     void fire(String name, @Nullable SequenceBinding binding, CompoundTag payload) {
-        SequenceTarget target = binding == null ? null : targets.get(binding.id());
+        SequenceTarget target = binding == null ? null : target(binding.id());
         SequenceEvent event = new SequenceEvent(this, name, binding, target, payload);
         for (Consumer<SequenceEvent> listener : List.copyOf(everyEvent)) {
             hear(listener, event);
@@ -397,25 +470,45 @@ public final class SequencePlayer {
                 hear(listener, event);
             }
         }
-        // also to the target's own scripts, as a Custom Script Event of that name with the payload as its parameters
+        // also to the target's own scripts, and to the director, as a Custom Script Event of that name with the payload
+        // as its parameters
         Entity entity = target == null ? null : target.entity();
         if (entity != null) {
             for (ScriptComponent script : ESEntityRuntime.findAll(entity, ScriptComponent.class, new ArrayList<>())) {
-                script.callCustomScriptEvent(name, arguments(script.customScriptEventParams(name), payload));
+                script.callCustomScriptEvent(name, arguments(script.customScriptEventParams(name), payload, entity));
+            }
+        }
+        PrefabInstance directing = director;
+        if (directing != null && !directing.isDestroyed()) {
+            for (ESComponent component : directing.root().components()) {
+                if (component instanceof ScriptComponent script) {
+                    script.callCustomScriptEvent(
+                            name, arguments(script.customScriptEventParams(name), payload, entity));
+                }
             }
         }
     }
 
     /**
      * The payload as the script event's arguments: each parameter the script's event declares takes the payload entry
-     * of the same name, read as that parameter's kind (number, switch, text). A parameter with no entry, or of a kind a
-     * payload cannot carry (a body, a vector), keeps its default.
+     * of the same name, read as that parameter's kind (number, switch, text). A body parameter takes the body of the
+     * sequence's object of the same name, else the body of the object the event is under. Any other parameter, or one
+     * nothing fills, keeps its default.
      *
-     * @implNote Unreal's event payload: variables bound to the endpoint's parameters by name.
+     * @param own the body of the object the event is under; null for an event of the sequence itself
+     * @implNote Unreal's event payload: variables bound to the endpoint's parameters by name; and its bound object pin,
+     *     the parameter that takes the object of the binding the event track is on.
      */
-    static Map<String, Object> arguments(List<EventParams.Param> params, CompoundTag payload) {
+    Map<String, Object> arguments(List<EventParams.Param> params, CompoundTag payload, @Nullable Entity own) {
         Map<String, Object> arguments = new HashMap<>();
         for (EventParams.Param param : params) {
+            if (KGTypeHandles.ENTITY.equals(param.type())) {
+                Entity body = sequence.binding(param.name()) != null ? entity(param.name()) : own;
+                if (body != null) {
+                    arguments.put(param.name(), body);
+                }
+                continue;
+            }
             Tag entry = payload.get(param.name());
             Object kind = param.type().getDefaultValue();
             if (entry instanceof NumericTag number) {
@@ -451,6 +544,15 @@ public final class SequencePlayer {
         targets.put(binding, target);
     }
 
+    /** A client told its server made a body for a slot while playing ({@link LifetimeTrack}), or took it away. */
+    void rebind(UUID binding, @Nullable SequenceTarget target) {
+        if (target == null) {
+            targets.remove(binding);
+        } else {
+            targets.put(binding, target);
+        }
+    }
+
     void addViewer(UUID player) {
         if (!viewers.contains(player)) {
             viewers.add(player);
@@ -483,11 +585,23 @@ public final class SequencePlayer {
         this.rate = startRate;
         this.status = paused ? Status.PAUSED : Status.PLAYING;
         spawnOwn();
+        // before anything is evaluated, so its Begin Play has run when the first events call it
+        direct();
+        if (status == Status.FINISHED) {
+            // stopped as it began (a spawned body's script, the director's Begin Play): nothing is to be started
+            return;
+        }
         // first, so last to finish: a body is the sequence's until every track has put back what it put
         for (SequenceBinding binding : sequence.bindings()) {
-            SequenceHold hold = SequenceHold.start(new TrackContext(this, binding), protect.contains(binding.id()));
-            if (hold != null) {
-                runtimes.add(hold);
+            TrackContext context = new TrackContext(this, binding);
+            boolean protectedOne = protect.contains(binding.id());
+            if (lifetimes.containsKey(binding.id())) {
+                runtimes.add(new Gate(binding.id(), () -> SequenceHold.start(context, protectedOne)));
+            } else {
+                SequenceHold hold = SequenceHold.start(context, protectedOne);
+                if (hold != null) {
+                    runtimes.add(hold);
+                }
             }
         }
         List<SequenceBinding> ordered = followedFirst();
@@ -518,11 +632,14 @@ public final class SequencePlayer {
         }
         syncedTime = startAt;
         syncedTick = nowTicks;
-        if (paused) {
+        // as it is now: the director's Begin Play may have paused it
+        boolean held = status == Status.PAUSED;
+        if (held) {
             pausedChanged();
         }
-        // from the top it is played, so what is keyed at 0 happens; from anywhere else it is arrived at
-        evaluate(startAt, startAt <= 0f && !paused);
+        // from the top it is played, so what is keyed at 0 happens; from anywhere else it is arrived at. A seek the
+        // director's Begin Play asked for follows this ({@link #seek} while directing)
+        evaluate(startAt, startAt <= 0f && !held);
     }
 
     /**
@@ -599,51 +716,282 @@ public final class SequencePlayer {
     }
 
     private void start(SequenceTrack track, TrackContext context) {
+        SequenceBinding binding = context.binding();
+        if (binding != null && lifetimes.containsKey(binding.id())) {
+            if (!(track instanceof LifetimeTrack)) {
+                runtimes.add(new Gate(binding.id(), () -> track.type().start(track, context)));
+            }
+            return;
+        }
         TrackRuntime runtime = track.type().start(track, context);
         if (runtime != null) {
             runtimes.add(runtime);
         }
     }
 
+    /**
+     * Puts the sequence's director script into the level, on the server: a tree of one object carrying it, standing at
+     * the origin. Known as this playing's before its Begin Play runs, so a playback node in it that is wired to nothing
+     * steers this playing from the first.
+     */
+    private void direct() {
+        String script = sequence.director();
+        if (!directed || script.isEmpty() || level.isClientSide() || status == Status.FINISHED) {
+            return;
+        }
+        ESObject root = new ESObject("Director");
+        ScriptComponent component = new ScriptComponent();
+        component.setScriptRef(script);
+        root.addComponent(component);
+        // A seek or a stop its Begin Play asks for waits until that is over: a seek for the first evaluation (nothing
+        // is there yet to be put anywhere), a stop for the tree to be done beginning before it is taken down
+        directing = true;
+        try {
+            LocalPrefabs.spawn(level, root, origin.position(), new Quaternionf(origin.rotation()), tree -> {
+                director = tree;
+                DIRECTING.put(tree, this);
+            });
+        } finally {
+            directing = false;
+        }
+        if (stopAsked) {
+            stopAsked = false;
+            end(false);
+        }
+    }
+
+    /** Makes what this side makes of the bindings there throughout; the others are made as they come in. */
     private void spawnOwn() {
-        boolean client = level.isClientSide();
         for (SequenceBinding binding : sequence.bindings()) {
-            if (binding.kind() == SequenceBinding.Kind.ROLE || binding.isLocal() != client) {
-                continue;
+            // a spawned body's script may have stopped it: nothing more is made for what is over
+            if (status == Status.FINISHED) {
+                return;
             }
-            if (targets.containsKey(binding.id())) {
-                // the caller handed in a body in place of the spawn
-                continue;
+            if (!lifetimes.containsKey(binding.id())) {
+                make(binding);
             }
-            Quaternionf rotation = new Quaternionf(origin.rotation());
-            if (binding.kind().isBuiltIn()) {
-                ESObject tree = binding.kind() == SequenceBinding.Kind.LIGHT
-                        ? SequenceCamera.light(binding.settings())
-                        : SequenceCamera.tree();
-                PrefabInstance made = LocalPrefabs.spawn(level, tree, origin.position(), rotation, null);
-                localSpawns.add(made);
-                targets.put(binding.id(), SequenceTarget.ofLocal(made));
-                continue;
-            }
+        }
+    }
+
+    /**
+     * Makes what this side makes of {@code binding} — on a server what everybody sees, on a client what only it has —
+     * and fills its slot with it.
+     *
+     * @return how to take it away again, or null when there is nothing for this side to make: a role, the other side's,
+     *     a body the caller handed in in its place, a prefab that is not there
+     */
+    @Nullable
+    private Runnable make(SequenceBinding binding) {
+        boolean client = level.isClientSide();
+        if (binding.kind() == SequenceBinding.Kind.ROLE || binding.isLocal() != client) {
+            return null;
+        }
+        if (targets.containsKey(binding.id())) {
+            // the caller handed in a body in place of the spawn
+            return null;
+        }
+        Quaternionf rotation = new Quaternionf(origin.rotation());
+        PrefabInstance local = null;
+        if (binding.kind().isBuiltIn()) {
+            ESObject tree = binding.kind() == SequenceBinding.Kind.LIGHT
+                    ? SequenceCamera.light(binding.settings())
+                    : SequenceCamera.tree();
+            local = LocalPrefabs.spawn(level, tree, origin.position(), rotation, null);
+        } else {
             ResourceLocation prefab = ResourceLocation.tryParse(binding.prefab());
             if (prefab == null) {
-                continue;
+                return null;
             }
             if (client) {
-                PrefabInstance local = LocalPrefabs.spawn(level, prefab, origin.position(), rotation, null);
-                if (local != null) {
-                    localSpawns.add(local);
-                    targets.put(binding.id(), SequenceTarget.ofLocal(local));
-                }
+                local = LocalPrefabs.spawn(level, prefab, origin.position(), rotation, null);
             } else if (level instanceof ServerLevel server) {
                 StudioEntity body = StudioEntities.spawn(
                         server, prefab, origin.position(), rotation, StudioEntities.Options.DEFAULT, null);
-                if (body != null) {
-                    if (!binding.keep()) {
-                        spawned.add(body);
-                    }
-                    targets.put(binding.id(), SequenceTarget.of(body));
+                if (body == null) {
+                    return null;
                 }
+                if (!binding.keep()) {
+                    spawned.add(body);
+                }
+                targets.put(binding.id(), SequenceTarget.of(body));
+                return () -> {
+                    spawned.remove(body);
+                    targets.remove(binding.id());
+                    body.discard();
+                };
+            }
+        }
+        if (local == null) {
+            return null;
+        }
+        PrefabInstance made = local;
+        localSpawns.add(made);
+        targets.put(binding.id(), SequenceTarget.ofLocal(made));
+        return () -> {
+            localSpawns.remove(made);
+            targets.remove(binding.id());
+            LocalPrefabs.destroy(made);
+        };
+    }
+
+    /**
+     * Before an evaluation: the bindings with a lifetime track that are there at {@code time} and were not are made, the
+     * ones that were and are not are marked to go. What goes is taken away after the evaluation ({@link #leave}), so
+     * its tracks first put back what they put on it.
+     */
+    private void arrive(float time) {
+        if (lifetimes.isEmpty()) {
+            return;
+        }
+        float at = sequence.within(time);
+        for (SequenceBinding binding : sequence.bindings()) {
+            LifetimeTrack lifetime = lifetimes.get(binding.id());
+            if (lifetime == null) {
+                continue;
+            }
+            if (lifetime.isThereAt(at) && !awaited(binding)) {
+                if (there.add(binding.id())) {
+                    present.add(binding.id());
+                    Runnable made;
+                    try {
+                        made = make(binding);
+                    } catch (RuntimeException e) {
+                        // a body made while playing (its prefab's scripts begin as it is made): what threw as the
+                        // playback began would have stopped it, and so does this
+                        EntityStudio.LOGGER.error(
+                                "[es] sequence '{}' threw making '{}'; the playback is stopped",
+                                ref,
+                                binding.name(),
+                                e);
+                        end(false);
+                        return;
+                    }
+                    if (made != null) {
+                        unmake.put(binding.id(), made);
+                        rebound(binding.id());
+                    }
+                    if (status == Status.FINISHED) {
+                        return; // its scripts stopped the playback
+                    }
+                }
+            } else {
+                there.remove(binding.id());
+            }
+        }
+    }
+
+    /**
+     * On a client, a body the server makes that it has not been told of yet: the binding comes in when it is, so that
+     * its tracks start with a body to play on rather than without one for the whole stretch. A client's clock runs
+     * ahead of the server's tick and of the packet saying which body it made.
+     */
+    private boolean awaited(SequenceBinding binding) {
+        return level.isClientSide()
+                && binding.kind() == SequenceBinding.Kind.SPAWN
+                && !binding.isLocal()
+                && !targets.containsKey(binding.id());
+    }
+
+    /**
+     * After an evaluation: what has gone ({@link #arrive}) has its tracks finished, the last started first as at the
+     * end (a body is the sequence's until they have put back what they put), and is taken away.
+     */
+    private void leave() {
+        if (lifetimes.isEmpty()) {
+            return;
+        }
+        for (UUID binding : List.copyOf(present)) {
+            if (!there.contains(binding)) {
+                for (int i = runtimes.size() - 1; i >= 0; i--) {
+                    if (runtimes.get(i) instanceof Gate gate && gate.binding.equals(binding)) {
+                        undo(gate::finish);
+                    }
+                }
+                present.remove(binding);
+                Runnable made = unmake.remove(binding);
+                if (made != null) {
+                    undo(made);
+                    rebound(binding);
+                }
+            }
+        }
+    }
+
+    /** A body the server made or took away while playing, for the clients that were told of the playback. */
+    private void rebound(UUID binding) {
+        if (!level.isClientSide()) {
+            Sequences.rebound(this, binding);
+        }
+    }
+
+    /**
+     * One of a binding's tracks, played only while the binding is there ({@link LifetimeTrack}): started as it comes in,
+     * finished as it goes — what it put is put back as at the end — and started anew when it comes back.
+     */
+    private final class Gate implements TrackRuntime {
+
+        private final UUID binding;
+        private final Supplier<TrackRuntime> starter;
+
+        private boolean started;
+
+        @Nullable
+        private TrackRuntime played;
+
+        Gate(UUID binding, Supplier<TrackRuntime> starter) {
+            this.binding = binding;
+            this.starter = starter;
+        }
+
+        @Override
+        public void evaluate(float time, float previous, boolean played) {
+            if (!there.contains(binding)) {
+                return; // finished by leave, in the order the end finishes in
+            }
+            if (!started) {
+                started = true;
+                this.played = starter.get();
+                if (this.played == null) {
+                    return;
+                }
+                if (status == Status.PAUSED) {
+                    this.played.paused(true);
+                }
+                if (played) {
+                    // Come in by playing: what it begins once (an event, a sound) begins from where it came in, at that
+                    // moment too, and nothing before it. Come in any other way (a seek), its first evaluation is not
+                    // played, and arrived at as any seek is.
+                    float in = Math.nextDown(lifetimes.get(binding).cameAt(sequence.within(time)));
+                    this.played.cameIn(in);
+                    previous = in;
+                }
+            }
+            if (this.played != null) {
+                this.played.evaluate(time, previous, played);
+            }
+        }
+
+        @Override
+        public void sought(float time) {
+            if (played != null) {
+                played.sought(time);
+            }
+        }
+
+        @Override
+        public void paused(boolean paused) {
+            if (played != null) {
+                played.paused(paused);
+            }
+        }
+
+        @Override
+        public void finish() {
+            TrackRuntime was = played;
+            started = false;
+            played = null;
+            if (was != null) {
+                was.finish();
             }
         }
     }
@@ -757,6 +1105,7 @@ public final class SequencePlayer {
         time = to;
         evaluating = true;
         try {
+            arrive(to);
             // by index, re-checking each round: a listener may stop the playback from inside a track
             for (int i = 0; i < runtimes.size() && status != Status.FINISHED; i++) {
                 try {
@@ -766,6 +1115,9 @@ public final class SequencePlayer {
                     end(false);
                     return;
                 }
+            }
+            if (status != Status.FINISHED) {
+                leave();
             }
         } finally {
             evaluating = false;
@@ -804,6 +1156,17 @@ public final class SequencePlayer {
             undo(runtime::finish);
         }
         runtimes.clear();
+        // its End Play while what the sequence made is still there to be asked about
+        PrefabInstance directing = director;
+        if (directing != null) {
+            director = null;
+            undo(() -> LocalPrefabs.destroy(directing));
+            DIRECTING.remove(directing);
+        }
+        // what came and went is taken away with the rest below (a keep that is there at the end stays)
+        unmake.clear();
+        there.clear();
+        present.clear();
         // each step guarded: one that throws must not leave the rest undone, nor clients and listeners untold
         for (PrefabInstance local : localSpawns) {
             undo(() -> LocalPrefabs.destroy(local));

@@ -313,6 +313,19 @@ MARKS = {
         ".....####.",
         "..........",
     ],
+    # ---- when an object is there: a stretch between two marks ----
+    "lifetime": [
+        "..........",
+        "..........",
+        "#........#",
+        "#........#",
+        "#.######.#",
+        "#.######.#",
+        "#........#",
+        "#........#",
+        "..........",
+        "..........",
+    ],
     # ---- on a camera's row: the view flown as that camera (a paper plane) ----
     "pilot": [
         "..........",

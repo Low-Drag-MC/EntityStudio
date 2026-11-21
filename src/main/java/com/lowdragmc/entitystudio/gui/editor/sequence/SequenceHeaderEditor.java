@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Slot;
 import com.lowdragmc.entitystudio.runtime.light.LightComponent;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceCamera;
+import com.lowdragmc.entitystudio.runtime.sequence.track.ComponentPath;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
@@ -145,11 +146,7 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                     .addPreIcon(Icons.CURSOR.copy().setColor(ColorPattern.BLACK.color))
                     .setOnClick(e -> preview.toggleCasting(slot))
                     .setId(ctx.idPrefix() + "_cast_" + ClipTimelineContext.safeKey(track))
-                    .layout(l -> {
-                        l.width(11);
-                        l.height(11);
-                        l.paddingAll(0);
-                    });
+                    .layout(l -> l.width(BUTTON).height(BUTTON));
             cast.style(style -> style.tooltips(Component.translatable("es.sequence.timeline.cast")));
             row.addChild(cast);
         }
@@ -162,10 +159,7 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                         ctx.openMenu(e.x, e.y, menu);
                     })
                     .setId(ctx.idPrefix() + "_add_" + ClipTimelineContext.safeKey(track))
-                    .layout(l -> {
-                        l.width(11);
-                        l.height(11);
-                    });
+                    .layout(l -> l.width(BUTTON).height(BUTTON));
             add.style(style -> style.tooltips(Component.translatable("es.sequence.timeline.add_track")));
             if (slot != null && slot.kind.isBuiltIn() && preview != null) {
                 row.addChild(
@@ -176,10 +170,7 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                 key.setText("K")
                         .setOnClick(e -> keyFromView(ctx, slot))
                         .setId(ctx.idPrefix() + "_key_" + ClipTimelineContext.safeKey(track))
-                        .layout(l -> {
-                            l.width(11);
-                            l.height(11);
-                        });
+                        .layout(l -> l.width(BUTTON).height(BUTTON));
                 key.style(style -> style.tooltips(Component.translatable("es.sequence.timeline.key_from_view")));
                 row.addChild(key);
             }
@@ -192,6 +183,9 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
         }
         return row;
     }
+
+    /** The side of every button of a header: a square, with the button's own padding. */
+    private static final float BUTTON = 14;
 
     /** The no-entry sign of a disabled object, and the red its rows are veiled in. */
     private static final int OFF = 0xFFE53935;
@@ -209,11 +203,8 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
         sign.style(style ->
                 style.backgroundTexture(SequenceIcons.disabled(slot.disabled ? OFF : ColorPattern.BLACK.color)));
         Button disable = new Button();
-        disable.noText().setOnClick(e -> toggleDisabled(ctx, slot)).setId(id).layout(l -> {
-            l.width(11);
-            l.height(11);
-            l.paddingAll(0);
-        });
+        disable.noText().setOnClick(e -> toggleDisabled(ctx, slot)).setId(id).layout(l -> l.width(BUTTON)
+                .height(BUTTON));
         disable.addChildAt(sign, 0);
         disable.style(style -> style.tooltips(Component.translatable(
                 slot.disabled ? "es.sequence.timeline.enable" : "es.sequence.timeline.disable")));
@@ -247,11 +238,8 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
         UIElement plane = new UIElement();
         plane.layout(l -> l.heightPercent(100).setAspectRatio(1f));
         Button pilot = new Button();
-        pilot.noText().setOnClick(e -> preview.togglePilot(slot)).setId(id).layout(l -> {
-            l.width(11);
-            l.height(11);
-            l.paddingAll(0);
-        });
+        pilot.noText().setOnClick(e -> preview.togglePilot(slot)).setId(id).layout(l -> l.width(BUTTON)
+                .height(BUTTON));
         pilot.addChildAt(plane, 0);
         pilot.style(style -> style.tooltips(Component.translatable("es.sequence.timeline.pilot")));
         boolean[] flown = {false};
@@ -312,6 +300,12 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                     Component.translatable(type.nameKey()),
                     () -> SequenceSettingsRowEditor.edit(ctx, "es.sequence.edit.add_track", () -> {
                         SequenceDocument.Row row = SequenceRowTypes.create(type);
+                        if (type == SequenceRowTypes.LIFETIME) {
+                            // there the whole length to begin with, to be cut down: with no section it is never there
+                            SequenceDocument.Point whole = new SequenceDocument.Point(0f);
+                            whole.duration = document.duration();
+                            row.points.add(whole);
+                        }
                         document.addRow(slot, row);
                         SequencePostEffects.sync(row, true);
                     }));
@@ -319,26 +313,28 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
         if (slot == null) {
             return;
         }
-        List<String> kinds = SequenceProperties.componentsOf(slot);
-        if (kinds.isEmpty()) {
+        List<ComponentPath> components = SequenceProperties.componentsOf(slot);
+        if (components.isEmpty()) {
             return;
         }
         menu.crossLine();
-        for (String kind : kinds) {
+        for (ComponentPath component : components) {
             menu.branch(
                     SequenceIcons.of(SequenceRowTypes.PROPERTY),
-                    SequenceProperties.componentName(kind),
-                    properties -> propertyMenu(properties, ctx, slot, kind));
+                    SequenceProperties.nameOf(slot, component),
+                    properties -> propertyMenu(properties, ctx, slot, component));
         }
     }
 
-    private static void propertyMenu(TreeBuilder.Menu menu, ClipTimelineContext ctx, Slot slot, String kind) {
+    private static void propertyMenu(
+            TreeBuilder.Menu menu, ClipTimelineContext ctx, Slot slot, ComponentPath component) {
         SequenceDocument document = SequenceEditorState.documentOf(ctx);
-        for (SequenceProperties.Keyable property : SequenceProperties.of(kind)) {
+        for (SequenceProperties.Keyable property : SequenceProperties.of(component.kind())) {
             SequenceRowType type = property.colour() ? SequenceRowTypes.COLOR : SequenceRowTypes.PROPERTY;
             boolean keyed = slot.rows.stream()
                     .anyMatch(row -> row.type == type
-                            && row.text(SequenceRowTypes.COMPONENT).equals(kind)
+                            && SequenceProperties.canonical(slot, SequenceRowTypes.componentOf(row.settings))
+                                    .equals(component)
                             && row.text(SequenceRowTypes.PROPERTY_NAME).equals(property.property()));
             if (keyed) {
                 continue; // one track a property: a second would only write over the first
@@ -348,7 +344,7 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                     property.name(),
                     () -> SequenceSettingsRowEditor.edit(ctx, "es.sequence.edit.add_track", () -> {
                         SequenceDocument.Row row = SequenceRowTypes.create(type);
-                        row.settings.put(SequenceRowTypes.COMPONENT, kind);
+                        SequenceRowTypes.putComponent(row.settings, component);
                         row.settings.put(SequenceRowTypes.PROPERTY_NAME, property.property());
                         document.addRow(slot, row);
                     }));
@@ -439,18 +435,14 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                             .append(": ")
                             .append(kindSays(SequenceBinding.Kind.LIGHT)));
             group.addConfigurator(kind);
-            Configurator prefab = PrefabRefRow.row(
-                    "es.sequence.slot.prefab",
-                    () -> slot.prefab,
-                    value -> SequenceSettingsRowEditor.edit(ctx, "es.sequence.edit.slot", () -> {
-                        if (!value.equals(slot.prefab)) {
-                            slot.prefab = value;
-                            document.touch();
-                        }
-                    }));
+            // one field, two meanings: what a spawn is made from, and what stands in for a role in the preview only
+            Configurator prefab = prefabRow(ctx, slot, document, "es.sequence.slot.prefab");
             prefab.setId("es_sequence_slot_prefab");
             prefab.setTips(Component.translatable("es.sequence.slot.prefab.tip"));
-            group.addConfigurator(prefab);
+            Configurator standIn = prefabRow(ctx, slot, document, "es.sequence.slot.stand_in");
+            standIn.setId("es_sequence_slot_stand_in");
+            standIn.setTips(Component.translatable("es.sequence.slot.stand_in.tip"));
+            group.addConfigurators(prefab, standIn);
             SequenceEditorPreview preview = previewOf(ctx);
             if (preview != null) {
                 // the tab's, not the sequence's: no step of History
@@ -523,7 +515,8 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
             // cameras and lights name no prefab, and only a spawn can be made per client or left behind; checked every
             // tick, as above
             Runnable ofKind = () -> {
-                prefab.setDisplay(!slot.kind.isBuiltIn());
+                prefab.setDisplay(slot.kind == SequenceBinding.Kind.SPAWN);
+                standIn.setDisplay(slot.kind == SequenceBinding.Kind.ROLE);
                 clientOnly.setDisplay(slot.kind == SequenceBinding.Kind.SPAWN);
                 keep.setDisplay(slot.kind == SequenceBinding.Kind.SPAWN);
                 light.setDisplay(slot.kind == SequenceBinding.Kind.LIGHT);
@@ -531,6 +524,18 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
             ofKind.run();
             group.addEventListener(UIEvents.TICK, e -> ofKind.run());
         });
+    }
+
+    private static Configurator prefabRow(ClipTimelineContext ctx, Slot slot, SequenceDocument document, String label) {
+        return PrefabRefRow.row(
+                label,
+                () -> slot.prefab,
+                value -> SequenceSettingsRowEditor.edit(ctx, "es.sequence.edit.slot", () -> {
+                    if (!value.equals(slot.prefab)) {
+                        slot.prefab = value;
+                        document.touch();
+                    }
+                }));
     }
 
     /**

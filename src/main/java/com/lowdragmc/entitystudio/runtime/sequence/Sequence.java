@@ -6,10 +6,12 @@ import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AttachTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.CameraCutTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ColorTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.ComponentPath;
 import com.lowdragmc.entitystudio.runtime.sequence.track.EventTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.FadeTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.FocusTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.FxTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.LifetimeTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.LookAtTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.PostEffectTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.PropertyTrack;
@@ -36,10 +38,15 @@ import org.jetbrains.annotations.Nullable;
  * @param frameRate what an editor snaps and counts by; nothing is evaluated by it
  * @param bindings  the slots, each with its tracks
  * @param tracks    the tracks that belong to no slot: camera cuts, events of the sequence itself
+ * @param director  a script asset, or empty for none: one of it runs on the server for each playing, from its start to
+ *                  its end, and the sequence's events call its Custom Script Events of the same names
+ *                  ({@link SequencePlayer#fire})
  * @implNote Unreal's {@code UMovieSceneSequence}, Unity's {@code TimelineAsset}. Time is in seconds like every other
- *     timeline here, where Unreal counts integer ticks of 1/24000 s.
+ *     timeline here, where Unreal counts integer ticks of 1/24000 s. The director is Unreal's Sequence Director
+ *     Blueprint ({@code ULevelSequenceDirector}), whose functions the event tracks call.
  */
-public record Sequence(float duration, float frameRate, List<SequenceBinding> bindings, List<SequenceTrack> tracks) {
+public record Sequence(
+        float duration, float frameRate, List<SequenceBinding> bindings, List<SequenceTrack> tracks, String director) {
 
     public static final float DEFAULT_FRAME_RATE = 30f;
 
@@ -49,6 +56,12 @@ public record Sequence(float duration, float frameRate, List<SequenceBinding> bi
         frameRate = Float.isFinite(frameRate) && frameRate > 0f ? frameRate : DEFAULT_FRAME_RATE;
         bindings = List.copyOf(bindings);
         tracks = oneCameraCut(tracks);
+        director = director == null ? "" : director;
+    }
+
+    /** With no director. */
+    public Sequence(float duration, float frameRate, List<SequenceBinding> bindings, List<SequenceTrack> tracks) {
+        this(duration, frameRate, bindings, tracks, "");
     }
 
     /** Keeps only the first camera cut track: two would take the one view from each other every frame. */
@@ -111,7 +124,7 @@ public record Sequence(float duration, float frameRate, List<SequenceBinding> bi
             if (binding.disabled()) {
                 List<SequenceBinding> kept = new ArrayList<>(bindings);
                 kept.removeIf(SequenceBinding::disabled);
-                return new Sequence(duration, frameRate, kept, tracks);
+                return new Sequence(duration, frameRate, kept, tracks, director);
             }
         }
         return this;
@@ -148,6 +161,7 @@ public record Sequence(float duration, float frameRate, List<SequenceBinding> bi
         private final List<SequenceBinding> bindings = new ArrayList<>();
         private final TrackList tracks = new TrackList();
         private boolean cut;
+        private String director = "";
 
         private Builder() {}
 
@@ -158,6 +172,16 @@ public record Sequence(float duration, float frameRate, List<SequenceBinding> bi
 
         public Builder frameRate(float frameRate) {
             this.frameRate = frameRate;
+            return this;
+        }
+
+        /**
+         * The script that directs each playing ({@link Sequence#director}).
+         *
+         * @param script a script asset, as the library names it
+         */
+        public Builder director(String script) {
+            this.director = script;
             return this;
         }
 
@@ -320,7 +344,7 @@ public record Sequence(float duration, float frameRate, List<SequenceBinding> bi
                             "a sequence's bindings need names of their own: '" + binding.name() + "'");
                 }
             }
-            return new Sequence(duration, frameRate, bindings, tracks.build());
+            return new Sequence(duration, frameRate, bindings, tracks.build(), director);
         }
     }
 
@@ -355,12 +379,17 @@ public record Sequence(float duration, float frameRate, List<SequenceBinding> bi
         }
 
         /**
-         * A number on one of its components, keyed.
+         * A number on its first component of a kind, keyed.
          *
          * @param component the kind of component, as the Add Component menu lists it ({@code camera})
          * @param property  the property, as a script names it ({@code fieldOfView})
          */
         public BindingBuilder property(String component, String property, Consumer<PropertyTrack.Builder> keys) {
+            return property(ComponentPath.of(component), property, keys);
+        }
+
+        /** A number on one of its components, keyed: for a body with several of the kind. */
+        public BindingBuilder property(ComponentPath component, String property, Consumer<PropertyTrack.Builder> keys) {
             PropertyTrack.Builder builder = new PropertyTrack.Builder(component, property);
             keys.accept(builder);
             tracks.add(builder.build());
@@ -373,6 +402,16 @@ public record Sequence(float duration, float frameRate, List<SequenceBinding> bi
          */
         public BindingBuilder attach(AttachTrack.Section... sections) {
             tracks.add(new AttachTrack(List.of(sections)));
+            return this;
+        }
+
+        /**
+         * Has it there only inside these sections ({@link LifetimeTrack}): what the sequence brings is made at a
+         * section's start and taken away at its end, a role is the sequence's only inside them. Every section in this
+         * one call.
+         */
+        public BindingBuilder lifetime(LifetimeTrack.Section... sections) {
+            tracks.add(LifetimeTrack.of(sections));
             return this;
         }
 
@@ -417,12 +456,17 @@ public record Sequence(float duration, float frameRate, List<SequenceBinding> bi
         }
 
         /**
-         * A colour on one of its components, keyed.
+         * A colour on its first component of a kind, keyed.
          *
          * @param component the kind of component ({@code light})
          * @param property  the property, as a script names it ({@code color})
          */
         public BindingBuilder color(String component, String property, Consumer<ColorTrack.Builder> keys) {
+            return color(ComponentPath.of(component), property, keys);
+        }
+
+        /** A colour on one of its components, keyed: for a body with several of the kind. */
+        public BindingBuilder color(ComponentPath component, String property, Consumer<ColorTrack.Builder> keys) {
             ColorTrack.Builder builder = new ColorTrack.Builder(component, property);
             keys.accept(builder);
             tracks.add(builder.build());

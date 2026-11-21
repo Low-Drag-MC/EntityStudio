@@ -106,7 +106,11 @@ public final class BuiltInMemberTargets {
         MemberTargets.register(FxHandle.class, MemberTargets.plain(true));
         // a sequence is set up and played on the server alone: a client's script has neither, and says nothing of it
         MemberTargets.register(SequencePlayback.class, MemberTargets.plain(true));
-        MemberTargets.register(SequencePlayer.class, MemberTargets.plain(true));
+        // — but in a sequence's director script, unwired is the playing it directs
+        MemberTargets.register(
+                SequencePlayer.class,
+                MemberTargets.runFirst(
+                        context -> SequencePlayer.directedBy(context.tree()), MemberTargets.plain(true)));
         // and so is the task that plays one: skipped on a client, where asking it for its player is asking nothing
         MemberTargets.register(PlaySequenceTask.class, MemberTargets.plain(true));
         // a renderer's bounds and culling, the FX player's among them — which is the same no-op on a server

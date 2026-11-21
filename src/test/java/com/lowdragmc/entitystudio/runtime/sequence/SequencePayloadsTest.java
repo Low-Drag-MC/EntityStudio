@@ -67,6 +67,14 @@ class SequencePayloadsTest {
     }
 
     @Test
+    void aBodyMadeOrTakenAwayWhilePlayingIsReadAsWritten() {
+        SequencePayloads.Rebind made = new SequencePayloads.Rebind(7, SequenceBinding.idOf("prop"), 314);
+        assertEquals(made, sent(SequencePayloads.Rebind.STREAM_CODEC, made));
+        SequencePayloads.Rebind gone = new SequencePayloads.Rebind(7, SequenceBinding.idOf("prop"), -1);
+        assertEquals(gone, sent(SequencePayloads.Rebind.STREAM_CODEC, gone));
+    }
+
+    @Test
     void anEditorsPreviewIsAskedForAndAnsweredAsWritten() {
         Map<UUID, UUID> cast = new HashMap<>();
         cast.put(SequenceBinding.idOf("victim"), UUID.randomUUID());

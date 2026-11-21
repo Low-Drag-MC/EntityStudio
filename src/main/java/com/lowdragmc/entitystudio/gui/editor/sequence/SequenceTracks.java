@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Point;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Row;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Slot;
+import com.lowdragmc.entitystudio.runtime.sequence.track.ComponentPath;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.network.chat.Component;
@@ -58,15 +59,15 @@ public final class SequenceTracks {
             Component name = Component.translatable(row.type.nameKey());
             // named by what it keys: the property, prefixed with its component on a body (which has several)
             if (row.type == SequenceRowTypes.PROPERTY || row.type == SequenceRowTypes.COLOR) {
-                String kind = row.text(SequenceRowTypes.COMPONENT);
+                ComponentPath component = SequenceRowTypes.componentOf(row.settings);
                 String property = row.text(SequenceRowTypes.PROPERTY_NAME);
-                Component keyed = SequenceProperties.find(kind, property)
+                Component keyed = SequenceProperties.find(component.kind(), property)
                         .map(SequenceProperties.Keyable::name)
                         .orElse(Component.literal(property));
                 return slot != null && slot.kind.isBuiltIn()
                         ? keyed
                         : Component.empty()
-                                .append(SequenceProperties.componentName(kind))
+                                .append(SequenceProperties.nameOf(SequenceProperties.canonical(slot, component)))
                                 .append(": ")
                                 .append(keyed);
             }

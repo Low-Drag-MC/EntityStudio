@@ -55,6 +55,9 @@ public final class SequenceCodec {
         if (!sequence.tracks().isEmpty()) {
             tag.put("tracks", writeTracks(sequence.tracks()));
         }
+        if (!sequence.director().isEmpty()) {
+            tag.putString("director", sequence.director());
+        }
         return tag;
     }
 
@@ -79,7 +82,8 @@ public final class SequenceCodec {
                 tag.getFloat("duration"),
                 tag.contains("frameRate") ? tag.getFloat("frameRate") : Sequence.DEFAULT_FRAME_RATE,
                 bindings,
-                readTracks(tag.getList("tracks", Tag.TAG_COMPOUND)));
+                readTracks(tag.getList("tracks", Tag.TAG_COMPOUND)),
+                tag.getString("director"));
     }
 
     private static ListTag writeTracks(List<SequenceTrack> tracks) {

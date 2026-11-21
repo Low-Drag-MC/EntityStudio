@@ -30,6 +30,7 @@ import com.lowdragmc.entitystudio.gui.editor.simulation.GamePicture;
 import com.lowdragmc.entitystudio.runtime.camera.CameraShake;
 import com.lowdragmc.entitystudio.runtime.camera.ShakeValue;
 import com.lowdragmc.entitystudio.runtime.light.LightComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
@@ -105,6 +106,8 @@ public class SequenceEditorScenario implements UIScenario {
     private static final String ROWS_BEFORE = "es.sequence_editor_rows_before";
     /** The example's dummy without its script, to preview the roles with. */
     private static final ResourceLocation STAND_IN = PrefabLoader.defaultId("ui_test_sequence_stand_in");
+    /** A body with two lamps on its head: what a role's components are listed from. */
+    private static final ResourceLocation LAMPS = PrefabLoader.defaultId("ui_test_sequence_lamps");
 
     private static final String KEY_WAS = "es.sequence_editor_key_was";
     private static final String KEYS_WAS = "es.sequence_editor_keys_was";
@@ -481,6 +484,147 @@ public class SequenceEditorScenario implements UIScenario {
                     .waitUntil(
                             "the menu gone, the editor still there",
                             ctx -> menuSays(ctx, ".__menu_leaf-node__").isEmpty() && ctx.exists("#es_sequence_view"));
+        });
+
+        s.group("a role is offered the components of its stand-in, each where it is, and none with none", g -> {
+            g.teardown("take the lamps' prefab back out", ctx -> PrefabLoader.fileFor(LAMPS)
+                    .delete());
+            g.step("fold the rows above the victim's away", ctx -> {
+                var timeline = view(ctx).timeline();
+                timeline.stateOf(header(ctx, null)).expanded = false;
+                timeline.stateOf(header(ctx, SequenceDemo.ATTACKER)).expanded = false;
+                timeline.stateOf(header(ctx, SequenceDemo.VICTIM)).expanded = false;
+                timeline.requestRebuild();
+            });
+            g.settleMs(300);
+            g.check("⭐ an object's buttons are squares of 14, the button's own padding kept", ctx -> {
+                for (String button : List.of("_add_", "_key_", "_pilot_", "_disable_")) {
+                    UIElement element = ctx.el("#" + headerId(ctx, button, SequenceDemo.CAMERA))
+                            .as(UIElement.class);
+                    ctx.log(button + " is " + element.getSizeWidth() + " x " + element.getSizeHeight());
+                    if (element.getSizeWidth() != 14f || element.getSizeHeight() != 14f) {
+                        return false;
+                    }
+                }
+                UIElement cast = ctx.el("#" + headerId(ctx, "_cast_", SequenceDemo.VICTIM))
+                        .as(UIElement.class);
+                return cast.getSizeWidth() == 14f && cast.getSizeHeight() == 14f;
+            });
+            EsUiTest.clickPoint(
+                    g,
+                    "the + on the victim's row",
+                    ctx -> shownAt(ctx, "#" + headerId(ctx, "_add_", SequenceDemo.VICTIM)));
+            g.waitUntil("its menu", ctx -> !menuSays(ctx, ".__menu_leaf-node__").isEmpty())
+                    .check("⭐ a role with no stand-in is offered no component, and a Lifetime", ctx -> {
+                        List<String> leaves = menuSays(ctx, ".__menu_leaf-node__");
+                        List<String> branches = menuSays(ctx, ".__menu_branch-node__");
+                        ctx.log("offered " + leaves + " and " + branches);
+                        return branches.isEmpty() && leaves.contains("Lifetime");
+                    });
+            EsUiTest.clickPoint(g, "the picture, away from the menu", ctx -> {
+                var bounds = ElementBounds.of(
+                        ctx.el("#" + SequenceScenePanel.ID + "_frame").as(UIElement.class));
+                return new float[] {bounds.centerX(), bounds.centerY()};
+            });
+            g.waitUntil(
+                    "the menu gone", ctx -> menuSays(ctx, ".__menu_leaf-node__").isEmpty());
+            g.step("give the victim a stand-in with two lamps on its head", ctx -> {
+                ESObject body = new ESObject("Body");
+                ESObject head = new ESObject("Head");
+                head.addComponent(new LightComponent());
+                head.addComponent(new LightComponent());
+                body.addChild(head);
+                if (!PrefabLoader.write(LAMPS, body)) {
+                    throw new IllegalStateException("could not write the lamps' prefab");
+                }
+                view(ctx).edit("es.sequence.edit.slot", () -> {
+                    var document = view(ctx).state().document;
+                    document.slot(SequenceDemo.VICTIM).prefab = LAMPS.toString();
+                    document.touch();
+                });
+            });
+            g.step(
+                    "pick the victim's object, for its Details",
+                    ctx -> view(ctx).timeline().selectTrack(header(ctx, SequenceDemo.VICTIM)));
+            g.waitUntil(
+                    "⭐ a role's prefab is its Preview Stand-in in Details",
+                    ctx -> shownAt(ctx, "#es_sequence_slot_stand_in") != null
+                            && shownAt(ctx, "#es_sequence_slot_prefab") == null);
+            EsUiTest.clickPoint(
+                    g,
+                    "the + on the victim's row again",
+                    ctx -> shownAt(ctx, "#" + headerId(ctx, "_add_", SequenceDemo.VICTIM)));
+            g.waitUntil("its menu", ctx -> !menuSays(ctx, ".__menu_leaf-node__").isEmpty())
+                    .check("⭐ each lamp on the stand-in, by where it is and which of the two", ctx -> {
+                        List<String> branches = menuSays(ctx, ".__menu_branch-node__");
+                        ctx.log("offered " + branches);
+                        return branches.equals(List.of("Light (Head)", "Light #2 (Head)"));
+                    });
+            EsUiTest.hoverMenuBranch(g, "the second lamp's properties", "Light #2 (Head)");
+            g.waitUntil(
+                    "its numbers", ctx -> menuSays(ctx, ".__menu_leaf-node__").contains("Intensity"));
+            EsUiTest.clickMenuLeaf(g, "Intensity", "Intensity");
+            g.timeoutMs(10_000)
+                    .waitUntil("⭐ a row that keys the second lamp on the head, named so", ctx -> {
+                        for (SequenceDocument.Row row : victim(ctx).rows) {
+                            if (row.type == SequenceRowTypes.PROPERTY) {
+                                ctx.log("keys " + row.settings);
+                                return "Head".equals(row.text("object"))
+                                        && "light".equals(row.text("component"))
+                                        && row.number("index") == 1f
+                                        && "intensity".equals(row.text("property"));
+                            }
+                        }
+                        return false;
+                    })
+                    .check("and the timeline calls it by them", ctx -> {
+                        // its rows are folded away, so not among the timeline's: named as the timeline would
+                        for (SequenceDocument.Row row : victim(ctx).rows) {
+                            if (row.type == SequenceRowTypes.PROPERTY) {
+                                String called = new SequenceTracks.TrackRow("named", row, victim(ctx), 1, List.of())
+                                        .displayName()
+                                        .getString();
+                                ctx.log("the row is called " + called);
+                                return called.equals("Light #2 (Head): Intensity");
+                            }
+                        }
+                        return false;
+                    })
+                    .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                    .waitUntil("an undo takes it out again", ctx -> victim(ctx).rows.stream()
+                            .noneMatch(row -> row.type == SequenceRowTypes.PROPERTY));
+            EsUiTest.clickPoint(
+                    g,
+                    "the + on the camera's row",
+                    ctx -> shownAt(ctx, "#" + headerId(ctx, "_add_", SequenceDemo.CAMERA)));
+            g.waitUntil("its menu", ctx -> menuSays(ctx, ".__menu_leaf-node__").contains("Lifetime"));
+            EsUiTest.clickMenuLeaf(g, "Lifetime", "Lifetime");
+            g.timeoutMs(10_000)
+                    .waitUntil("⭐ a Lifetime the length of the sequence, to be cut down", ctx -> {
+                        SequenceDocument.Row lifetime = row(ctx, SequenceRowTypes.LIFETIME);
+                        if (lifetime == null) {
+                            return false;
+                        }
+                        ctx.log("its sections " + lifetime.points.size());
+                        return lifetime.points.size() == 1
+                                && lifetime.points.get(0).time == 0f
+                                && lifetime.points.get(0).duration
+                                        == view(ctx).state().document.duration();
+                    })
+                    .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                    .waitUntil("an undo takes it out", ctx -> row(ctx, SequenceRowTypes.LIFETIME) == null)
+                    .step("the victim's stand-in back to none, and the rows open again", ctx -> {
+                        view(ctx).edit("es.sequence.edit.slot", () -> {
+                            var document = view(ctx).state().document;
+                            document.slot(SequenceDemo.VICTIM).prefab = "";
+                            document.touch();
+                        });
+                        var timeline = view(ctx).timeline();
+                        timeline.stateOf(header(ctx, null)).expanded = true;
+                        timeline.stateOf(header(ctx, SequenceDemo.ATTACKER)).expanded = true;
+                        timeline.stateOf(header(ctx, SequenceDemo.VICTIM)).expanded = true;
+                        timeline.requestRebuild();
+                    });
         });
 
         s.group("a track taken away leaves the rows after it their own", g -> {

@@ -418,7 +418,8 @@ public final class SequencePreviews {
                 .origin(session.origin)
                 .viewers(player)
                 .paused()
-                .heldAtEnd();
+                .heldAtEnd()
+                .undirected();
         for (SequenceBinding binding : sequence.bindings()) {
             Cast real = session.cast.get(binding.id());
             Entity body = real != null ? real.body() : session.standIns.get(binding.id());

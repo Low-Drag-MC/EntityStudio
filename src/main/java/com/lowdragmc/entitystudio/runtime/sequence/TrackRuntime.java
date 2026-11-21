@@ -21,6 +21,15 @@ public interface TrackRuntime {
      */
     default void sought(float time) {}
 
+    /**
+     * Made as its binding comes in by playing, at {@code time} ({@code LifetimeTrack}), and told so before its first
+     * evaluation: nothing keyed before then has happened, what is keyed after is played as it is reached. A seek there,
+     * unless the track catches up on what it would have begun before.
+     */
+    default void cameIn(float time) {
+        sought(time);
+    }
+
     /** The playback is paused or going again: for what runs on a clock of its own (a montage). */
     default void paused(boolean paused) {}
 

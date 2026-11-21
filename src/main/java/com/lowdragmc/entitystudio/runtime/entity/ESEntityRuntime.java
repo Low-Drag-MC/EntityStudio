@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxPurpose;
 import com.lowdragmc.entitystudio.runtime.simulation.Sandboxes;
 import java.util.*;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import net.minecraft.gametest.framework.GameTestServer;
 import net.minecraft.resources.ResourceLocation;
@@ -139,6 +140,31 @@ public final class ESEntityRuntime {
             T found = entry.getValue()
                     .root()
                     .getComponentInChildren(type, candidate -> RUNNING.test(candidate) && wanted.test(candidate));
+            if (found == null) {
+                continue;
+            }
+            ESMount mount = mounts == null ? null : mounts.find(entry.getKey());
+            if (mount != null && mount.controls()) {
+                return found;
+            }
+            if (observer == null) {
+                observer = found;
+            }
+        }
+        return observer;
+    }
+
+    /**
+     * What {@code lookup} finds on its trees, ranked as {@link #find} ranks: on a tree mounted to drive it first, else on
+     * the first of the rest in mount order. For a lookup that walks a tree itself (an object by path) and wants the same
+     * answer; asked every frame, so nothing is gathered on the way.
+     */
+    @Nullable
+    public <T> T findIn(Function<PrefabInstance, T> lookup) {
+        ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
+        T observer = null;
+        for (Map.Entry<String, PrefabInstance> entry : instances.entrySet()) {
+            T found = lookup.apply(entry.getValue());
             if (found == null) {
                 continue;
             }

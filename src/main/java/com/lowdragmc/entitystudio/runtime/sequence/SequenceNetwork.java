@@ -23,6 +23,10 @@ public final class SequenceNetwork {
                 SequencePayloads.State.STREAM_CODEC,
                 (state, context) -> Sequences.receive(context.player().level(), state));
         registrar.playToClient(
+                SequencePayloads.Rebind.TYPE,
+                SequencePayloads.Rebind.STREAM_CODEC,
+                (rebind, context) -> Sequences.receive(context.player().level(), rebind));
+        registrar.playToClient(
                 SequencePayloads.Stop.TYPE,
                 SequencePayloads.Stop.STREAM_CODEC,
                 (stop, context) -> Sequences.receive(context.player().level(), stop));

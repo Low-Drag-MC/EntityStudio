@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceRowType.Field;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceRowType.FieldKind;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
+import com.lowdragmc.entitystudio.runtime.sequence.track.ComponentPath;
 import com.lowdragmc.lowdraglib2.configurator.accessors.Vector3fAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
@@ -34,6 +35,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -346,8 +348,9 @@ final class SequenceFields {
     }
 
     /**
-     * The component kinds of the row's object that have something to key. Changing it moves the row's property to the
-     * new component's first of the same sort (number or colour) when the new one has not got it.
+     * The components of the row's object that have something to key, each where it is on the body. Changing it moves
+     * the row's property to the new component's first of the same sort (number or colour) when the new one has not got
+     * it.
      */
     private static Configurator componentRow(
             Field field,
@@ -356,26 +359,40 @@ final class SequenceFields {
             SequenceDocument document,
             @Nullable Slot slot,
             Consumer<Runnable> edit) {
-        String key = field.key();
-        String now = values.get(key) instanceof String text ? text : "";
-        List<String> kinds = new ArrayList<>(SequenceProperties.componentsOf(slot));
-        if (!now.isEmpty() && !kinds.contains(now)) {
-            kinds.add(0, now); // a choice the object has not got still shows, not a blank
+        // as the body's list names it: "the first lamp" and "the lamp on the head" may be the one lamp. Asked every
+        // tick, and finding out builds the body: found again only when the row or the body's prefab changes
+        ComponentPath[] asked = {null};
+        String[] askedOf = {null};
+        ComponentPath[] named = {null};
+        Supplier<ComponentPath> current = () -> {
+            ComponentPath path = SequenceRowTypes.componentOf(values);
+            String prefab = slot == null ? "" : slot.prefab;
+            if (!path.equals(asked[0]) || !prefab.equals(askedOf[0])) {
+                asked[0] = path;
+                askedOf[0] = prefab;
+                named[0] = SequenceProperties.canonical(slot, path);
+            }
+            return named[0];
+        };
+        ComponentPath now = current.get();
+        List<ComponentPath> components = new ArrayList<>(SequenceProperties.componentsOf(slot));
+        if (!now.kind().isEmpty() && !components.contains(now)) {
+            components.add(0, now); // a choice the body has not got still shows, not a blank
         }
-        SelectorConfigurator<String> row = new SelectorConfigurator<>(
+        SelectorConfigurator<ComponentPath> row = new SelectorConfigurator<>(
                 field.label(),
-                () -> values.get(key) instanceof String text ? text : "",
+                current,
                 value -> {
-                    if (value == null || Objects.equals(values.get(key), value)) {
+                    if (value == null || current.get().equals(value)) {
                         return;
                     }
                     edit.accept(() -> {
-                        values.put(key, value);
+                        SequenceRowTypes.putComponent(values, value);
                         for (Field other : fields) {
                             boolean colour = other.kind() == FieldKind.COLOR_PROPERTY;
                             if (colour || other.kind() == FieldKind.NUMBER_PROPERTY) {
                                 String had = values.get(other.key()) instanceof String text ? text : "";
-                                List<SequenceProperties.Keyable> offered = offered(value, colour);
+                                List<SequenceProperties.Keyable> offered = offered(value.kind(), colour);
                                 if (!offered.isEmpty()
                                         && offered.stream().noneMatch(each -> each.property()
                                                 .equals(had))) {
@@ -388,8 +405,8 @@ final class SequenceFields {
                 },
                 now,
                 true,
-                kinds,
-                kind -> SequenceProperties.componentName(kind).getString());
+                components,
+                component -> SequenceProperties.nameOf(slot, component).getString());
         row.selector.layout(l -> l.widthPercent(100));
         row.setId("es_sequence_component");
         return row;

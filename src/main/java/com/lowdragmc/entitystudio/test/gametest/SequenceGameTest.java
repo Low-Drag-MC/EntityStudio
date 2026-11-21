@@ -30,6 +30,7 @@ import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AttachTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.EventTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.FxTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.LifetimeTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.SoundTrack;
 import java.util.ArrayList;
 import java.util.List;
@@ -841,6 +842,107 @@ public final class SequenceGameTest {
             keptAgain.discard();
             helper.succeed();
         });
+    }
+
+    /**
+     * A spawned prefab with a lifetime track is there inside its section only: made as the section begins, taken away
+     * as it ends, made anew by a seek back into it. Its events are said inside alone — the one keyed where it comes in
+     * too, when that is played through.
+     */
+    @GameTest(template = "empty", timeoutTicks = 120)
+    @PrefixGameTestTemplate(false)
+    public static void aSpawnedPrefabIsThereOnlyInsideItsLifetime(GameTestHelper helper) {
+        BuiltInPrefabs.register(PROP, () -> new ESObject("Prop"));
+        Vec3 from = helper.absoluteVec(new Vec3(0.5, 2, 0.5));
+        Sequence sequence = Sequence.builder()
+                .duration(3f)
+                .spawn("made", PROP.toString(), tracks -> tracks.lifetime(new LifetimeTrack.Section(1f, 1f))
+                        .transform(keys -> keys.at(0f, 0f, 0f, 0f))
+                        .event(0.5f, "before")
+                        .event(1f, "came")
+                        .event(1.5f, "inside")
+                        .event(2.5f, "after"))
+                .build();
+        List<String> said = new ArrayList<>();
+        SequencePlayer playing = Sequences.play(helper.getLevel(), sequence)
+                .origin(from, 0f)
+                .onEvent(event -> said.add(event.name()))
+                .start();
+        // counted in the level, a block around the origin: a neighbouring test's are outside it
+        java.util.function.Supplier<List<StudioEntity>> around =
+                () -> helper.getLevel().getEntitiesOfClass(StudioEntity.class, new AABB(from, from).inflate(1.5));
+        assertTrue(helper, "it plays", playing != null && playing.isPlaying());
+        assertTrue(
+                helper,
+                "⭐ not there before its section: " + around.get().size(),
+                playing.entity("made") == null && around.get().isEmpty());
+        Entity[] first = {null};
+        helper.runAfterDelay(30, () -> {
+            first[0] = playing.entity("made");
+            assertTrue(
+                    helper,
+                    "⭐ there inside it, made by the sequence: " + around.get().size(),
+                    first[0] != null && around.get().size() == 1 && around.get().get(0) == first[0]);
+        });
+        helper.runAfterDelay(50, () -> {
+            assertTrue(
+                    helper,
+                    "⭐ taken away as its section ended: " + around.get().size(),
+                    playing.entity("made") == null && around.get().isEmpty() && first[0].isRemoved());
+            assertEq(helper, "⭐ said inside only, from where it came in", List.of("came", "inside"), said);
+            playing.pause();
+            playing.seek(1.2f);
+            Entity again = playing.entity("made");
+            assertTrue(
+                    helper,
+                    "⭐ a seek back in makes it anew",
+                    again != null && again != first[0] && around.get().size() == 1);
+            assertEq(helper, "and says nothing on the way", 2, said.size());
+            playing.seek(0.2f);
+            assertTrue(
+                    helper,
+                    "a seek out takes it away again",
+                    again.isRemoved() && around.get().isEmpty());
+            playing.stop();
+            helper.succeed();
+        });
+    }
+
+    /**
+     * A role with a lifetime track is the sequence's inside its section only: outside it the body is not held and its
+     * keys do not move it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aRoleIsTheSequencesOnlyInsideItsLifetime(GameTestHelper helper) {
+        Pig body = pig(helper, new BlockPos(0, 2, 0));
+        Vec3 stood = body.position();
+        Sequence sequence = Sequence.builder()
+                .duration(3f)
+                .role("who", tracks -> tracks.lifetime(new LifetimeTrack.Section(1f, 1f))
+                        .transform(keys -> keys.at(0f, 2f, 0f, 0f)))
+                .build();
+        SequencePlayer playing = Sequences.play(helper.getLevel(), sequence)
+                .bind("who", body)
+                .origin(stood, 0f)
+                .paused()
+                .start();
+        assertTrue(helper, "it plays", playing != null && playing.isPaused());
+        assertTrue(
+                helper,
+                "⭐ before its section the body is its own, where it stood",
+                !Sequences.holds(body) && body.position().distanceTo(stood) < NEAR);
+        assertTrue(helper, "and nobody to the sequence", playing.entity("who") == null);
+        playing.seek(1.5f);
+        assertTrue(
+                helper,
+                "⭐ inside it, held and put on its keys: " + body.position().subtract(stood),
+                Sequences.holds(body) && body.position().distanceTo(stood.add(2, 0, 0)) < NEAR);
+        assertTrue(helper, "and the sequence's to name", playing.entity("who") == body);
+        playing.seek(2.5f);
+        assertTrue(helper, "⭐ after it, let go", !Sequences.holds(body) && playing.entity("who") == null);
+        playing.stop();
+        helper.succeed();
     }
 
     /**

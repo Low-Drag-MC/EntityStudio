@@ -80,6 +80,7 @@ final class SequenceIcons {
 
     /** Must match what {@code tools/make_sequence_icons.py} writes. */
     private static final java.util.Set<String> DRAWN = java.util.Set.of(
+            "lifetime",
             "transform",
             "position",
             "facing",

@@ -21,10 +21,12 @@ import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AttachTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.CameraCutTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ColorTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.ComponentPath;
 import com.lowdragmc.entitystudio.runtime.sequence.track.EventTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.FadeTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.FocusTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.FxTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.LifetimeTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.LookAtTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.PostEffectTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.PropertyTrack;
@@ -52,10 +54,30 @@ public final class SequenceRowTypes {
     private static final String WHEN_FINISHED = "whenFinished";
     private static final String VALUE = "value";
 
-    /** Row setting holding the component type of a property row; {@link #PROPERTY_NAME} holds the script name. */
+    /**
+     * Row setting holding the component type of a property row; {@link #COMPONENT_OBJECT} and {@link #COMPONENT_INDEX}
+     * say which of the body's ({@link ComponentPath}), {@link #PROPERTY_NAME} holds the script name.
+     */
     static final String COMPONENT = "component";
 
+    static final String COMPONENT_OBJECT = "object";
+    static final String COMPONENT_INDEX = "index";
     static final String PROPERTY_NAME = "property";
+
+    /** Which component of its object's body a property or colour row keys. */
+    static ComponentPath componentOf(Map<String, Object> settings) {
+        return new ComponentPath(
+                settings.get(COMPONENT_OBJECT) instanceof String object ? object : "",
+                settings.get(COMPONENT) instanceof String kind ? kind : "",
+                settings.get(COMPONENT_INDEX) instanceof Number index ? index.intValue() : 0);
+    }
+
+    static void putComponent(Map<String, Object> settings, ComponentPath path) {
+        settings.put(COMPONENT, path.kind());
+        settings.put(COMPONENT_OBJECT, path.object());
+        settings.put(COMPONENT_INDEX, path.index());
+    }
+
     private static final List<String> KEEP_OR_RESTORE = List.of(WhenFinished.KEEP.name(), WhenFinished.RESTORE.name());
 
     /** Distinct key times across {@code curves}, sorted. */
@@ -423,8 +445,8 @@ public final class SequenceRowTypes {
                         return null;
                     }
                     Row row = new Row(this);
-                    row.settings.put("component", property.component());
-                    row.settings.put("property", property.property());
+                    putComponent(row.settings, property.component());
+                    row.settings.put(PROPERTY_NAME, property.property());
                     row.settings.put(WHEN_FINISHED, property.whenFinished().name());
                     for (RichCurveKey key : property.curve().keys()) {
                         Point point = new Point(key.time);
@@ -439,7 +461,7 @@ public final class SequenceRowTypes {
                 @Override
                 public @Nullable SequenceTrack toTrack(Row row, SequenceDocument document) {
                     return new PropertyTrack(
-                            row.text("component"), row.text("property"), curve(row, VALUE), whenFinished(row));
+                            componentOf(row.settings), row.text(PROPERTY_NAME), curve(row, VALUE), whenFinished(row));
                 }
             };
 
@@ -475,8 +497,8 @@ public final class SequenceRowTypes {
                         return null;
                     }
                     Row row = new Row(this);
-                    row.settings.put("component", color.component());
-                    row.settings.put("property", color.property());
+                    putComponent(row.settings, color.component());
+                    row.settings.put(PROPERTY_NAME, color.property());
                     row.settings.put(WHEN_FINISHED, color.whenFinished().name());
                     for (float time : times(color.red(), color.green(), color.blue())) {
                         Point point = new Point(time);
@@ -488,7 +510,8 @@ public final class SequenceRowTypes {
 
                 @Override
                 public @Nullable SequenceTrack toTrack(Row row, SequenceDocument document) {
-                    ColorTrack.Builder builder = new ColorTrack.Builder(row.text("component"), row.text("property"))
+                    ColorTrack.Builder builder = new ColorTrack.Builder(
+                                    componentOf(row.settings), row.text(PROPERTY_NAME))
                             .whenFinished(whenFinished(row));
                     for (Point point : row.points) {
                         builder.key(point.time, (int) point.number("color"));
@@ -1151,6 +1174,44 @@ public final class SequenceRowTypes {
                 }
             };
 
+    /** When the object is there: a section a stretch of it ({@link LifetimeTrack}). */
+    public static final SequenceRowType LIFETIME =
+            new SequenceRowType(
+                    "lifetime", "es.sequence.row.lifetime", "es.sequence.row.lifetime.tips", Where.SLOT, WHITE) {
+                @Override
+                public boolean single() {
+                    return true;
+                }
+
+                @Override
+                public boolean windows() {
+                    return true;
+                }
+
+                @Override
+                public @Nullable Row fromTrack(SequenceTrack track) {
+                    if (!(track instanceof LifetimeTrack lifetime)) {
+                        return null;
+                    }
+                    Row row = new Row(this);
+                    for (LifetimeTrack.Section section : lifetime.sections()) {
+                        Point point = new Point(section.start());
+                        point.duration = section.duration();
+                        row.points.add(point);
+                    }
+                    return row;
+                }
+
+                @Override
+                public @Nullable SequenceTrack toTrack(Row row, SequenceDocument document) {
+                    List<LifetimeTrack.Section> sections = new ArrayList<>();
+                    for (Point point : row.points) {
+                        sections.add(new LifetimeTrack.Section(point.time, point.duration));
+                    }
+                    return new LifetimeTrack(sections);
+                }
+            };
+
     public static final SequenceRowType FOCUS =
             new SequenceRowType("focus", "es.sequence.row.focus", "es.sequence.row.focus.tips", Where.SLOT, CYAN) {
                 /** Only what can be looked through has a lens to focus. */
@@ -1283,6 +1344,7 @@ public final class SequenceRowTypes {
 
     /** In Add Track menu order. */
     public static final List<SequenceRowType> TRACKS = List.of(
+            LIFETIME,
             TRANSFORM,
             ATTACH,
             ANIMATION,

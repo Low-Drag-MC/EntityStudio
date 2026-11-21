@@ -11,12 +11,17 @@ import net.minecraft.util.Mth;
  * A keyed colour on one of a binding's components, e.g. a light going from white to red. Three 0..1 curves blended per
  * channel; the property holds the colour as an int ({@code 0xAARRGGBB}) and is written opaque.
  *
- * @param component the kind of component, as the Add Component menu lists it ({@code light})
+ * @param component which of the binding's components
  * @param property  the property, as a script names it ({@code color})
  * @implNote Unreal's colour property track.
  */
 public record ColorTrack(
-        String component, String property, RichCurve red, RichCurve green, RichCurve blue, WhenFinished whenFinished)
+        ComponentPath component,
+        String property,
+        RichCurve red,
+        RichCurve green,
+        RichCurve blue,
+        WhenFinished whenFinished)
         implements SequenceTrack {
 
     public static final SequenceTrackType<ColorTrack> TYPE = SequenceTrackTypes.register(new SequenceTrackType<>(
@@ -41,7 +46,7 @@ public record ColorTrack(
 
     private static CompoundTag write(ColorTrack track) {
         CompoundTag tag = new CompoundTag();
-        tag.putString("component", track.component);
+        track.component.write(tag);
         tag.putString("property", track.property);
         TransformTrack.putCurve(tag, "red", track.red);
         TransformTrack.putCurve(tag, "green", track.green);
@@ -54,7 +59,7 @@ public record ColorTrack(
 
     private static ColorTrack read(CompoundTag tag) {
         return new ColorTrack(
-                tag.getString("component"),
+                ComponentPath.read(tag),
                 tag.getString("property"),
                 TransformTrack.getCurve(tag, "red"),
                 TransformTrack.getCurve(tag, "green"),
@@ -64,14 +69,14 @@ public record ColorTrack(
 
     public static final class Builder {
 
-        private final String component;
+        private final ComponentPath component;
         private final String property;
         private final RichCurve red = new RichCurve();
         private final RichCurve green = new RichCurve();
         private final RichCurve blue = new RichCurve();
         private WhenFinished whenFinished = WhenFinished.RESTORE;
 
-        public Builder(String component, String property) {
+        public Builder(ComponentPath component, String property) {
             this.component = component;
             this.property = property;
         }

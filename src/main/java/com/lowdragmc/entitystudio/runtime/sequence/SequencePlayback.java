@@ -49,6 +49,7 @@ public final class SequencePlayback {
     float rate = 1f;
     boolean paused;
     boolean heldAtEnd;
+    boolean undirected;
     float approach;
     float startAt;
     final List<String> protect = new ArrayList<>();
@@ -246,6 +247,17 @@ public final class SequencePlayback {
      */
     SequencePlayback heldAtEnd() {
         this.heldAtEnd = true;
+        return this;
+    }
+
+    /**
+     * Played without its director ({@link Sequence#director}): an editor's preview, which shows the sequence and must
+     * not do what its script does to the level.
+     *
+     * @implNote Unreal's Sequencer fires no event in the editor unless its endpoint is marked Call In Editor.
+     */
+    SequencePlayback undirected() {
+        this.undirected = true;
         return this;
     }
 

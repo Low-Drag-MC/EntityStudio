@@ -124,6 +124,31 @@ public final class SequencePayloads {
         }
     }
 
+    /**
+     * A body the server made for a slot while playing, or took away: a slot that is there only part of the time
+     * ({@code LifetimeTrack}).
+     *
+     * @param entity the body's network id; -1 for none any more
+     */
+    public record Rebind(int id, UUID binding, int entity) implements CustomPacketPayload {
+
+        public static final Type<Rebind> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "sequence_rebind"));
+
+        public static final StreamCodec<FriendlyByteBuf, Rebind> STREAM_CODEC = StreamCodec.of(
+                (buffer, rebind) -> {
+                    buffer.writeVarInt(rebind.id);
+                    buffer.writeUUID(rebind.binding);
+                    buffer.writeVarInt(rebind.entity);
+                },
+                buffer -> new Rebind(buffer.readVarInt(), buffer.readUUID(), buffer.readVarInt()));
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
     /** @param completed it played to its end, rather than being stopped on the way */
     public record Stop(int id, boolean completed) implements CustomPacketPayload {
 

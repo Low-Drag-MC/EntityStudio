@@ -37,8 +37,10 @@ import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AttachTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.CameraCutTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ColorTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.ComponentPath;
 import com.lowdragmc.entitystudio.runtime.sequence.track.EventTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.FxTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.LifetimeTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.PostEffectTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.PropertyTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ShakeTrack;
@@ -173,18 +175,66 @@ class SequenceDocumentTest {
                                 new RichCurve(),
                                 SequenceTrack.WhenFinished.KEEP))
                         .track(new PropertyTrack(
-                                "camera", "constrainAspectRatio", stepped, SequenceTrack.WhenFinished.RESTORE))
-                        .track(new PropertyTrack("camera", "fieldOfView", jump, SequenceTrack.WhenFinished.RESTORE)))
+                                ComponentPath.of("camera"),
+                                "constrainAspectRatio",
+                                stepped,
+                                SequenceTrack.WhenFinished.RESTORE))
+                        .track(new PropertyTrack(
+                                new ComponentPath("Lens", "camera", 0),
+                                "fieldOfView",
+                                jump,
+                                SequenceTrack.WhenFinished.RESTORE)))
                 .light(
                         "lamp",
                         tracks -> tracks.track(new ColorTrack(
-                                "light",
+                                ComponentPath.of("light"),
                                 "color",
                                 red,
                                 new RichCurve(),
                                 new RichCurve(),
                                 SequenceTrack.WhenFinished.RESTORE)))
                 .build();
+    }
+
+    /**
+     * Which of a body's components a row keys, when its object is there, and the script that directs the sequence:
+     * each row makes its track again as it was (compared track by track, not through the save, which writes an
+     * unedited row's own track back).
+     */
+    @Test
+    void whichComponentWhenItIsThereAndWhatDirectsItAreKeptByTheirRows() {
+        ComponentPath secondHeadLamp = new ComponentPath("Body/Head", "lamp", 1);
+        Sequence written = Sequence.builder()
+                .duration(4f)
+                .director("estest:director")
+                .spawn("prop", "estest:prop", tracks -> tracks.lifetime(
+                                new LifetimeTrack.Section(0.5f, 1f), new LifetimeTrack.Section(2f, 1.5f))
+                        .property(secondHeadLamp, "intensity", keys -> keys.key(0f, 3f)))
+                .build();
+        SequenceDocument document = SequenceDocument.of(written);
+        assertEquals("estest:director", document.director());
+        Slot prop = document.slot("prop");
+        List<SequenceTrack> tracks = written.binding("prop").tracks();
+        assertEquals(tracks.size(), prop.rows.size());
+        for (int i = 0; i < tracks.size(); i++) {
+            Row row = prop.rows.get(i);
+            assertEquals(tracks.get(i), row.type.toTrack(row, document), "made again from its row: " + row.type.id());
+        }
+        Row lamp = prop.rows.get(1);
+        assertEquals(secondHeadLamp, SequenceRowTypes.componentOf(lamp.settings));
+        assertEquals(
+                "lamp #2 (Body/Head): intensity",
+                new SequenceTracks.TrackRow("k", lamp, prop, 1, List.of())
+                        .displayName()
+                        .getString(),
+                "named by which of its kind and where");
+        int before = document.version();
+        document.setDirector("estest:other");
+        assertTrue(document.version() > before, "a change of director is a change");
+        CompoundTag snapshot = document.snapshot();
+        document.setDirector("");
+        document.restore(snapshot);
+        assertEquals("estest:other", document.toSequence().director(), "and is undone with the rest");
     }
 
     @Test

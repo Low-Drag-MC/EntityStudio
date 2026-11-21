@@ -1,7 +1,10 @@
 package com.lowdragmc.entitystudio.gui.editor.sequence;
 
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineHost;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetPickers;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
@@ -88,6 +91,15 @@ public class SequenceDetailsPanel extends UIElement implements TimelineHost.Deta
                             frameRate.setWheel(1f);
                             frameRate.setTips(Component.translatable("es.sequence.frame_rate.tips"));
                             group.addConfigurator(frameRate);
+                            Configurator director = AssetPickers.row(
+                                    "es.sequence.director",
+                                    ESAssetKinds.SCRIPT,
+                                    () -> state.document.director(),
+                                    value -> view.edit(
+                                            "es.sequence.edit.director", () -> state.document.setDirector(value)));
+                            director.setId("es_sequence_director");
+                            director.setTips(Component.translatable("es.sequence.director.tips"));
+                            group.addConfigurator(director);
                         }));
     }
 }

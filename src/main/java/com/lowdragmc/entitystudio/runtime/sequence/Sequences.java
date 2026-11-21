@@ -169,6 +169,7 @@ public final class Sequences {
         }
         player.approach(playback.approach);
         player.heldAtEnd(playback.heldAtEnd);
+        player.directed(!playback.undirected);
         for (String name : playback.protect) {
             SequenceBinding binding = sequence.binding(name);
             if (binding != null) {
@@ -431,6 +432,20 @@ public final class Sequences {
         }
     }
 
+    /** A server's playback made a body for a slot while playing, or took one away. */
+    static void rebound(SequencePlayer player, UUID binding) {
+        if (player.isClient() || player.isFinished()) {
+            return;
+        }
+        SequenceTarget target = player.targets().get(binding);
+        Entity body = target == null ? null : target.entity();
+        SequencePayloads.Rebind rebind =
+                new SequencePayloads.Rebind(player.id(), binding, body == null ? -1 : body.getId());
+        for (ServerPlayer each : told(player)) {
+            ESPackets.sendTo(each, rebind);
+        }
+    }
+
     /** A playback is over on its side: forgotten here, and a server's clients are told. */
     static void ended(SequencePlayer player, boolean completed) {
         synchronized (PLAYING) {
@@ -507,6 +522,14 @@ public final class Sequences {
         add(player);
         player.seeks(start.seeks());
         begin(player, start.time(), start.rate(), start.paused(), clientClock.getAsDouble());
+    }
+
+    static void receive(Level level, SequencePayloads.Rebind rebind) {
+        SequencePlayer player = byId(level, rebind.id());
+        if (player != null) {
+            player.rebind(
+                    rebind.binding(), rebind.entity() < 0 ? null : SequenceTarget.ofNetworkId(level, rebind.entity()));
+        }
     }
 
     static void receive(Level level, SequencePayloads.State state) {

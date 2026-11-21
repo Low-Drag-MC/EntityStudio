@@ -9,11 +9,14 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
+import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EventParams;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
@@ -37,6 +40,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
@@ -447,6 +451,203 @@ public final class SequenceScriptGameTest {
                     victim.entity.discard();
                 })
                 .thenSucceed();
+    }
+
+    /**
+     * A sequence's director script runs on the server for the playing: its Begin Play before the first event, a node
+     * wired to no playback steering this playing, each event calling its custom event of the same name with the data
+     * and the bodies as parameters, and gone with the playing.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aSequencesDirectorScriptHearsItsEventsAndSteersItsPlaying(GameTestHelper helper) {
+        installDirector();
+        CompoundTag payload = new CompoundTag();
+        payload.putInt("damage", 4);
+        Sequence sequence = Sequence.builder()
+                .duration(2f)
+                .director(DIRECTOR_REF)
+                .role(SLOT, tracks -> tracks.transform(keys -> keys.at(0f, 0f, 0f, 0f))
+                        .event(0.1f, "touched"))
+                .event(0.2f, "hit", payload)
+                .build();
+        LivingEntity victim = helper.spawn(net.minecraft.world.entity.EntityType.PIG, new BlockPos(0, 2, 0));
+        SequencePlayer playing = Sequences.play(helper.getLevel(), sequence)
+                .bind(SLOT, victim)
+                .origin(victim.position(), 0f)
+                .start();
+        assertTrue(helper, "it plays", playing != null && playing.isPlaying());
+        var tree = playing.director();
+        assertTrue(helper, "⭐ the director stands for the playing", tree != null && !tree.isDestroyed());
+        ScriptComponent script = tree.root().getComponent(ScriptComponent.class);
+        java.util.function.Function<String, Object> var =
+                name -> script.runner() == null ? null : script.runner().variable(name);
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "not hit yet", var.apply("damage") != null))
+                .thenExecute(() -> {
+                    assertEq(helper, "⭐ its Begin Play ran knowing the playing it directs", 2f, var.apply("length"));
+                    assertEq(
+                            helper,
+                            "⭐ an event under an object gives a body parameter that object's body",
+                            victim,
+                            var.apply("who"));
+                    assertEq(helper, "⭐ the event's data fills the parameter of its name", 4f, var.apply("damage"));
+                    assertEq(
+                            helper,
+                            "⭐ a body parameter named as an object takes that object's body",
+                            victim,
+                            var.apply(SLOT));
+                    assertTrue(
+                            helper,
+                            "⭐ and its Pause wired to nothing paused this playing",
+                            playing.isPaused() && playing.time() < 0.5f);
+                    playing.stop();
+                    assertTrue(helper, "⭐ gone with the playing", tree.isDestroyed() && playing.director() == null);
+                    assertTrue(helper, "and known as nobody's director", SequencePlayer.directedBy(tree) == null);
+                    victim.discard();
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * A director's Begin Play that seeks and pauses, and one that stops: asked before any track has started, so the
+     * seek is the first place the playing is put and the pause holds what starts after it; and the stop takes the
+     * director down with it once it is done beginning.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void aDirectorSteeringItsPlayingAsItBeginsIsHeard(GameTestHelper helper) {
+        installDirector();
+        LivingEntity body = helper.spawn(net.minecraft.world.entity.EntityType.PIG, new BlockPos(0, 2, 0));
+        Vec3 from = body.position();
+        Sequence held = Sequence.builder()
+                .duration(2f)
+                .director(HOLDING_REF)
+                .role(
+                        SLOT,
+                        tracks ->
+                                tracks.transform(keys -> keys.at(0f, 0f, 0f, 0f).at(1f, 2f, 0f, 0f)))
+                .build();
+        SequencePlayer holding = Sequences.play(helper.getLevel(), held)
+                .bind(SLOT, body)
+                .origin(from, 0f)
+                .start();
+        assertTrue(helper, "it plays", holding != null && !holding.isFinished());
+        assertTrue(
+                helper,
+                "⭐ held where its Begin Play sent it: " + holding.time() + ", " + holding.status(),
+                holding.isPaused() && Math.abs(holding.time() - 1f) < 1e-4f);
+        assertTrue(
+                helper,
+                "⭐ and its body put there: " + body.position().subtract(from),
+                body.position().distanceTo(from.add(2, 0, 0)) < 1e-3);
+        helper.runAfterDelay(10, () -> {
+            assertTrue(helper, "⭐ still held a while on", holding.isPaused() && holding.time() == 1f);
+            holding.stop();
+            Sequence quitting = Sequence.builder()
+                    .duration(2f)
+                    .director(QUITTING_REF)
+                    .spawn("made", PROP, tracks -> {})
+                    .build();
+            int placed = LocalPrefabs.in(helper.getLevel()).size();
+            SequencePlayer quit =
+                    Sequences.play(helper.getLevel(), quitting).origin(from, 0f).start();
+            assertTrue(helper, "⭐ stopped as its director began", quit != null && quit.isFinished());
+            assertTrue(
+                    helper,
+                    "⭐ and its director taken down with it: "
+                            + LocalPrefabs.in(helper.getLevel()).size() + " placed",
+                    quit.director() == null
+                            && LocalPrefabs.in(helper.getLevel()).size() == placed);
+            body.discard();
+            helper.succeed();
+        });
+    }
+
+    private static final String DIRECTOR_REF = "estest:sequence_director";
+    private static final String HOLDING_REF = "estest:sequence_director_holding";
+    private static final String QUITTING_REF = "estest:sequence_director_quitting";
+    private static final String PROP = "estest:sequence_director_prop";
+
+    private static boolean directorInstalled;
+
+    /** In every library on the server, once: the director's tree is built over the server's own. */
+    private static synchronized void installDirector() {
+        if (!directorInstalled) {
+            directorInstalled = true;
+            java.util.Map<String, CompoundTag> scripts = java.util.Map.of(
+                    DIRECTOR_REF, directorScript(), HOLDING_REF, holdingScript(), QUITTING_REF, quittingScript());
+            ESAssets.registerSource(AssetSource.of(ESAssetKinds.SCRIPT, scripts::get));
+            BuiltInPrefabs.register(ResourceLocation.parse(PROP), () -> new ESObject("Prop"));
+        }
+    }
+
+    /** {@code Begin Play → Seek Sequence(1) → Pause Sequence()}, no playback wired. */
+    private static CompoundTag holdingScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
+        NodeModel seek = GraphAuthoring.addFunction(model, SequencePlayer.class, "seekSequence", new Vector2f(300, 0));
+        GraphAuthoring.setInputConstant(seek, "seconds", 1f);
+        NodeModel pause =
+                GraphAuthoring.addFunction(model, SequencePlayer.class, "pauseSequence", new Vector2f(600, 0));
+        chain(model, begin, seek, pause);
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /** {@code Begin Play → Stop Sequence()}, no playback wired. */
+    private static CompoundTag quittingScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
+        NodeModel stop = GraphAuthoring.addFunction(model, SequencePlayer.class, "stopSequence", new Vector2f(300, 0));
+        chain(model, begin, stop);
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /**
+     * <pre>
+     * Begin Play → length = Get Sequence Duration()             (no playback wired)
+     * touched(who: body) → who
+     * hit(damage, victim: body) → damage, victim → Pause Sequence()   (no playback wired)
+     * </pre>
+     */
+    private static CompoundTag directorScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel begin = GraphAuthoring.addNode(model, EsScriptNodes.BeginPlay.class, new Vector2f(0, 0));
+        NodeModel length =
+                GraphAuthoring.addFunction(model, SequencePlayer.class, "getSequenceDuration", new Vector2f(0, 200));
+        NodeModel keep = ESGameTestHelpers.setFrom(model, "length", length, MemberNodes.RESULT, 300, 0);
+        GraphAuthoring.wire(model, begin, "next", keep, "trigger");
+
+        NodeModel touched = GraphAuthoring.addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 600));
+        GraphAuthoring.setOption(touched, "name", "touched");
+        GraphAuthoring.setOption(
+                touched,
+                EventParams.OPTION,
+                EventParams.write(List.of(new EventParams.Param("who", TypeHandleHelpers.fromType(Entity.class)))));
+        GraphAuthoring.wire(
+                model,
+                touched,
+                "next",
+                ESGameTestHelpers.setFrom(model, "who", touched, EventParams.portId(0), 300, 600),
+                "trigger");
+
+        NodeModel hit = GraphAuthoring.addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 1200));
+        GraphAuthoring.setOption(hit, "name", "hit");
+        GraphAuthoring.setOption(
+                hit,
+                EventParams.OPTION,
+                EventParams.write(List.of(
+                        new EventParams.Param("damage", TypeHandles.FLOAT),
+                        new EventParams.Param(SLOT, TypeHandleHelpers.fromType(Entity.class)))));
+        NodeModel damage = ESGameTestHelpers.setFrom(model, "damage", hit, EventParams.portId(0), 300, 1200);
+        NodeModel victim = ESGameTestHelpers.setFrom(model, SLOT, hit, EventParams.portId(1), 600, 1200);
+        NodeModel pause =
+                GraphAuthoring.addFunction(model, SequencePlayer.class, "pauseSequence", new Vector2f(900, 1200));
+        chain(model, hit, damage, victim, pause);
+        return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
     private static List<SequencePlayer> finishersOn(Entity body) {
