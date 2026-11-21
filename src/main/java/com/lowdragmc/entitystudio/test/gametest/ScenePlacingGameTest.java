@@ -28,10 +28,13 @@ import com.lowdragmc.entitystudio.runtime.scene.SceneObjects;
 import com.lowdragmc.entitystudio.runtime.scene.ScenePlacement;
 import com.lowdragmc.entitystudio.runtime.scene.ScenePlacements;
 import com.lowdragmc.entitystudio.runtime.scene.ScenePlacing;
+import com.lowdragmc.entitystudio.runtime.scene.ScenePreviews;
 import com.lowdragmc.entitystudio.runtime.scene.SceneRecovery;
 import com.lowdragmc.entitystudio.runtime.scene.SceneSettings;
 import com.lowdragmc.entitystudio.runtime.scene.SceneTerrain;
+import com.lowdragmc.entitystudio.runtime.simulation.PlayerTrips;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxLevel;
+import com.lowdragmc.entitystudio.runtime.simulation.SandboxPurpose;
 import com.lowdragmc.entitystudio.runtime.simulation.Sandboxes;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationMode;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationPayloads;
@@ -44,6 +47,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
@@ -66,6 +70,7 @@ import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -79,6 +84,10 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.EntityTravelToDimensionEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -867,6 +876,190 @@ public final class ScenePlacingGameTest {
                 .thenExecute(() -> {
                     delete(spawned.id());
                     delete(plain.id());
+                    SceneGameTest.leave(helper, now[0]);
+                })
+                .thenWaitUntil(() -> made.forEach(key -> SceneGameTest.assertGone(helper, key)))
+                .thenSucceed();
+    }
+
+    /**
+     * A scene previewed for a prefab to be simulated on it (doc 65 §10.25): a frozen level of it, the player a spectator
+     * at its spawn anchor; a simulation on it goes from the preview — at a spot picked there — and back into it; one on
+     * another stage leaves the preview first, for home; closed, the player is home as they were; logging out puts them
+     * back home too. A scene that does not read is refused before anything changes.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = SceneGameTest.CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void aPrefabIsSimulatedFromAScenesPreview(GameTestHelper helper) {
+        registerPlayedAs();
+        Small scene = smallScene(helper, true);
+        BlockPos base = helper.absolutePos(new BlockPos(0, 2, 0));
+        Vec3 anchorAt = Vec3.atLowerCornerOf(base).add(0.5, 0, 2.5);
+        ServerPlayer[] now = {SceneGameTest.player(helper)};
+        ResourceKey<Level> home = now[0].level().dimension();
+        Vec3 stood = now[0].position();
+        GameType mode = now[0].gameMode.getGameModeForPlayer();
+        List<ResourceKey<Level>> made = new ArrayList<>();
+        Object[] previewKey = new Object[1];
+        helper.startSequence()
+                .thenExecute(() -> {
+                    boolean refused = false;
+                    try {
+                        ScenePreviews.open(
+                                now[0],
+                                ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "gametest/no_such_scene"));
+                    } catch (IllegalArgumentException expected) {
+                        refused = true;
+                    }
+                    assertTrue(helper, "a scene that does not read refused", refused);
+                    assertTrue(
+                            helper,
+                            "and nothing changed",
+                            !ScenePreviews.isPreviewing(now[0])
+                                    && now[0].level().dimension() == home);
+                    SandboxLevel preview = ScenePreviews.open(now[0], scene.id());
+                    assertTrue(helper, "previewing", preview != null && now[0].level() == preview);
+                    made.add(preview.dimension());
+                    previewKey[0] = preview.dimension();
+                    assertTrue(helper, "a preview's level", preview.purpose() == SandboxPurpose.SCENE_PREVIEW);
+                    assertTrue(helper, "frozen", preview.tickRateManager().isFrozen());
+                    // the game mode itself: a GameTest's mock player says it is no spectator whatever its mode
+                    assertTrue(
+                            helper, "a spectator in it", now[0].gameMode.getGameModeForPlayer() == GameType.SPECTATOR);
+                    assertTrue(helper, "at the spawn anchor", now[0].position().distanceTo(anchorAt) < 1e-3);
+                    assertEq(helper, "of the scene", Optional.of(scene.id()), ScenePreviews.sceneOf(now[0]));
+                    assertEq(
+                            helper,
+                            "its stone there",
+                            Blocks.STONE,
+                            preview.getBlockState(base).getBlock());
+                    assertTrue(
+                            helper,
+                            "the same scene again: where they are",
+                            ScenePreviews.open(now[0], scene.id()) == preview);
+                    // a spectator flown out of the world dies of it: back into the preview
+                    now[0] = PlayerTrips.respawn(now[0]);
+                    assertTrue(
+                            helper,
+                            "respawned in the preview, a spectator, still previewing",
+                            now[0].level() == preview
+                                    && now[0].gameMode.getGameModeForPlayer() == GameType.SPECTATOR
+                                    && ScenePreviews.isPreviewing(now[0]));
+                })
+                .thenIdle(2)
+                .thenExecute(() -> {
+                    // straight across to another scene's preview, and back: the way home kept, the one left closing
+                    Small other = smallScene(helper, false);
+                    SandboxLevel first = copyOf(helper, previewKey[0]);
+                    SandboxLevel across = ScenePreviews.open(now[0], other.id());
+                    assertTrue(helper, "across to another scene's", across != null && now[0].level() == across);
+                    made.add(across.dimension());
+                    assertTrue(helper, "the first one closing", first.isClosing());
+                    assertEq(helper, "of that scene", Optional.of(other.id()), ScenePreviews.sceneOf(now[0]));
+                    SandboxLevel back = ScenePreviews.open(now[0], scene.id());
+                    assertTrue(helper, "and back across", back != null && now[0].level() == back);
+                    made.add(back.dimension());
+                    assertTrue(helper, "that one closing", across.isClosing());
+                    previewKey[0] = back.dimension();
+                    delete(other.id());
+                })
+                .thenIdle(2)
+                .thenExecute(() -> {
+                    // a spot picked in the preview: the scene's coordinates are the simulation's
+                    SceneEditing.Spot picked =
+                            new SceneEditing.Spot(Vec3.atLowerCornerOf(base).add(1.5, 3, 1.5), 45f, 10f);
+                    SandboxLevel sandbox = Simulations.start(
+                            now[0],
+                            PLAYED_AS,
+                            SimulationMode.PLAY,
+                            SimulationStage.SCENE_FILE,
+                            new SimulationStage.Options(Optional.of(scene.id()), Optional.of(picked)));
+                    assertTrue(helper, "simulating from the preview", sandbox != null && now[0].level() == sandbox);
+                    made.add(sandbox.dimension());
+                    assertTrue(helper, "at the spot picked", now[0].position().distanceTo(picked.pos()) < 1e-3);
+                    assertEq(helper, "looking its way", 45f, now[0].getYRot(), 1e-3f);
+                    assertTrue(helper, "still previewing, the way back", ScenePreviews.isPreviewing(now[0]));
+                    now[0] = Simulations.stop(now[0]);
+                    assertTrue(
+                            helper,
+                            "stopped: back in the preview, not home",
+                            now[0].level() == copyOf(helper, previewKey[0]));
+                    assertTrue(
+                            helper,
+                            "a spectator there again",
+                            now[0].gameMode.getGameModeForPlayer() == GameType.SPECTATOR);
+                })
+                .thenIdle(2)
+                .thenExecute(() -> {
+                    SandboxLevel flat = Simulations.start(now[0], PLAYED_AS, SimulationMode.PLAY, SimulationStage.FLAT);
+                    assertTrue(helper, "simulating on another stage", flat != null && now[0].level() == flat);
+                    made.add(flat.dimension());
+                    assertTrue(helper, "the preview left first", !ScenePreviews.isPreviewing(now[0]));
+                    now[0] = Simulations.stop(now[0]);
+                    assertTrue(
+                            helper,
+                            "stopped: home as they stood",
+                            now[0].level().dimension() == home
+                                    && now[0].position().distanceTo(stood) < 1e-3);
+                })
+                .thenIdle(2)
+                .thenExecute(() -> {
+                    SandboxLevel again = ScenePreviews.open(now[0], scene.id());
+                    assertTrue(helper, "previewing again", again != null);
+                    made.add(again.dimension());
+                    // a trip home another mod refuses: still there, the way home kept for another try
+                    ServerPlayer refusedFor = now[0];
+                    Consumer<EntityTravelToDimensionEvent> wall = event -> {
+                        if (event.getEntity() == refusedFor) {
+                            event.setCanceled(true);
+                        }
+                    };
+                    NeoForge.EVENT_BUS.addListener(
+                            EventPriority.LOWEST, false, EntityTravelToDimensionEvent.class, wall);
+                    try {
+                        now[0] = ScenePreviews.close(now[0]);
+                        assertTrue(
+                                helper,
+                                "a refused trip home: still in the preview, still previewing, still a spectator",
+                                now[0].level() == again
+                                        && ScenePreviews.isPreviewing(now[0])
+                                        && !again.isClosing()
+                                        && now[0].gameMode.getGameModeForPlayer() == GameType.SPECTATOR);
+                    } finally {
+                        NeoForge.EVENT_BUS.unregister(wall);
+                    }
+                    now[0] = ScenePreviews.close(now[0]);
+                    assertTrue(
+                            helper,
+                            "closed: home as they stood, as they were",
+                            !ScenePreviews.isPreviewing(now[0])
+                                    && now[0].level().dimension() == home
+                                    && now[0].position().distanceTo(stood) < 1e-3
+                                    && now[0].gameMode.getGameModeForPlayer() == mode);
+                    SandboxLevel last = ScenePreviews.open(now[0], scene.id());
+                    assertTrue(helper, "and once more", last != null);
+                    made.add(last.dimension());
+                    // logging out mid-simulation: put back into the preview, then the preview put back home
+                    SandboxLevel running = Simulations.start(
+                            now[0],
+                            PLAYED_AS,
+                            SimulationMode.PLAY,
+                            SimulationStage.SCENE_FILE,
+                            SimulationStage.Options.scene(scene.id()));
+                    assertTrue(helper, "simulating from it once more", running != null);
+                    made.add(running.dimension());
+                    NeoForge.EVENT_BUS.post(new PlayerEvent.PlayerLoggedOutEvent(now[0]));
+                    assertTrue(
+                            helper,
+                            "logging out: home as they stood, as they were, neither simulating nor previewing",
+                            !Simulations.isSimulating(now[0])
+                                    && !ScenePreviews.isPreviewing(now[0])
+                                    && now[0].level().dimension() == home
+                                    && now[0].position().distanceTo(stood) < 1e-3
+                                    && now[0].gameMode.getGameModeForPlayer() == mode);
+                })
+                .thenExecute(() -> {
+                    delete(scene.id());
                     SceneGameTest.leave(helper, now[0]);
                 })
                 .thenWaitUntil(() -> made.forEach(key -> SceneGameTest.assertGone(helper, key)))

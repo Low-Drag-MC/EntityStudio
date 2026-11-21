@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.runtime.simulation.SandboxPurpose;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxSetup;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationStage;
 import java.util.List;
+import java.util.Optional;
 import net.minecraft.core.RegistryAccess;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
@@ -33,36 +34,76 @@ public final class SceneStage {
         }
     }
 
-    /**
-     * The sandbox the scene {@code id} makes, read from its file.
-     *
-     * @throws IllegalArgumentException when the scene cannot be read
-     */
-    public static SimulationStage.Ground setUp(MinecraftServer server, ResourceLocation id) {
+    /** What the scene's file holds, read: what a simulation on it, or a preview of it, is made of. */
+    private record Read(
+            ResourceLocation id,
+            SceneSettings settings,
+            SceneTerrain terrain,
+            SceneObjects objects,
+            ChunkGenerator background,
+            RegistryAccess registries) {
+
+        /** {@code purpose}'s sandbox of it, entered at {@code start}. */
+        SandboxSetup setup(SandboxPurpose purpose, SceneEditing.Spot start) {
+            return new SandboxSetup(
+                    purpose,
+                    SceneBackground.type(registries),
+                    new SceneChunkGenerator(background, terrain, objects.forPlay()),
+                    null,
+                    true,
+                    start.pos(),
+                    start.yaw(),
+                    start.pitch(),
+                    settings.dayTime());
+        }
+
+        SceneEditing.Spot start() {
+            return SceneStage.start(settings, terrain, objects, background, registries);
+        }
+    }
+
+    /** @throws IllegalArgumentException when the scene cannot be read */
+    private static Read read(MinecraftServer server, ResourceLocation id) {
         CompoundTag file = SceneFile.read(SceneLoader.fileFor(SceneLoader.checkId(id)));
         if (file == null) {
             throw new IllegalArgumentException("the server cannot read scene " + id);
         }
         RegistryAccess registries = server.registryAccess();
         SceneSettings settings = SceneFile.settings(file);
-        SceneTerrain terrain = SceneTerrain.read(SceneFile.terrain(file), registries);
-        SceneObjects objects = SceneObjects.read(SceneFile.objects(file));
-        ChunkGenerator background = settings.background().generator(registries);
-        SceneEditing.Spot start = start(settings, terrain, objects, background, registries);
-        SandboxSetup setup = new SandboxSetup(
-                SandboxPurpose.SIMULATION,
-                SceneBackground.type(registries),
-                new SceneChunkGenerator(background, terrain, objects.forPlay()),
-                null,
-                true,
-                start.pos(),
-                start.yaw(),
-                start.pitch(),
-                settings.dayTime());
+        return new Read(
+                id,
+                settings,
+                SceneTerrain.read(SceneFile.terrain(file), registries),
+                SceneObjects.read(SceneFile.objects(file)),
+                settings.background().generator(registries),
+                registries);
+    }
+
+    /**
+     * The sandbox the scene {@code id} makes, read from its file, entered at {@code from} — a spot the author picked in
+     * its preview (doc 65 §10.25) — or at its start.
+     *
+     * @throws IllegalArgumentException when the scene cannot be read
+     */
+    public static SimulationStage.Ground setUp(
+            MinecraftServer server, ResourceLocation id, Optional<SceneEditing.Spot> from) {
+        Read read = read(server, id);
+        SandboxSetup setup = read.setup(SandboxPurpose.SIMULATION, from.orElseGet(read::start));
         return new SimulationStage.Ground(setup, sandbox -> {
             ScenePlacements placements = ScenePlacements.of(sandbox);
-            placements.add(ScenePlacement.asPlayed(placements.takeId(), id, settings.bounds(), objects, registries));
+            placements.add(ScenePlacement.asPlayed(
+                    placements.takeId(), id, read.settings().bounds(), read.objects(), read.registries()));
         });
+    }
+
+    /**
+     * The same level as a preview of it (doc 65 §10.25): frozen, nothing of it noted, entered at its start.
+     *
+     * @throws IllegalArgumentException when the scene cannot be read
+     */
+    public static SandboxSetup preview(MinecraftServer server, ResourceLocation id) {
+        Read read = read(server, id);
+        return read.setup(SandboxPurpose.SCENE_PREVIEW, read.start());
     }
 
     /**

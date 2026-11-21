@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.gui.editor.ESPrefabProject;
 import com.lowdragmc.entitystudio.gui.editor.EditorPrefs;
 import com.lowdragmc.entitystudio.gui.editor.PrefabSession;
 import com.lowdragmc.entitystudio.gui.editor.prefab.ESObjectInspector;
+import com.lowdragmc.entitystudio.gui.editor.simulation.EditorSimulation;
 import com.lowdragmc.entitystudio.gui.editor.simulation.GameView;
 import com.lowdragmc.entitystudio.gui.editor.simulation.MountDialog;
 import com.lowdragmc.entitystudio.gui.editor.simulation.MountPreset;
@@ -50,6 +51,7 @@ import com.lowdragmc.entitystudio.runtime.scene.SceneTerrain;
 import com.lowdragmc.entitystudio.runtime.simulation.Sandboxes;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationMode;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationStage;
+import com.lowdragmc.entitystudio.runtime.simulation.SimulationState;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationTweaks;
 import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
@@ -216,6 +218,8 @@ public class SimulationScenario implements UIScenario {
 
     private static final Vec3 STAGE_START = new Vec3(3.5, SceneBackground.FLAT_SURFACE_Y + 1, -2.5);
     private static final String STAGE_PIG = "uitest_stage_pig";
+    private static final String CAMERA_FROM = "es.sim.camera_from";
+    private static final String CAMERA_YAW = "es.sim.camera_yaw";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -2366,10 +2370,11 @@ public class SimulationScenario implements UIScenario {
     }
 
     /**
-     * A scene as the stage (doc 65 §10.22): its field beside the stage, none picked at first — Play then says to pick one
-     * — a scene's file dropped on it from the asset browser picks it, remembered; on the bar's left with the others, wide
-     * or narrow. Played, the sandbox is made of the scene: the player at its spawn anchor, its pig there, the body in
-     * front, the status naming the scene.
+     * A scene as the stage (doc 65 §10.22, §10.25): its field beside the stage, none picked at first — Play then says to
+     * pick one — a scene's file dropped on it from the asset browser picks it, remembered, and the Game view shows it, in
+     * its preview; where it starts beside it, the four on the bar's left, wide or narrow. Played, the sandbox is made of
+     * the scene: the player at its spawn anchor, its pig there, the body in front, the status naming the scene; stopped,
+     * back in the preview. From Camera, started where Edit Mode's camera is in the preview. Another stage, home again.
      */
     private static void sceneStage(ScenarioBuilder s) {
         s.server("write a scene to simulate on: a pig in it, and an anchor to start at", sc -> {
@@ -2393,9 +2398,10 @@ public class SimulationScenario implements UIScenario {
                 throw new IllegalStateException("could not write the scene " + STAGE_SCENE);
             }
         });
-        s.step(
-                        "none picked, as at first",
-                        ctx -> EsUiTest.editor(ctx).simulation.pickScene(null))
+        s.step("none picked, as at first, started from the spawn anchor", ctx -> {
+                    EsUiTest.editor(ctx).simulation.pickScene(null);
+                    EsUiTest.editor(ctx).simulation.pickSceneStart(EditorSimulation.SceneStart.SPAWN);
+                })
                 .step("choose Scene", ctx -> stage(ctx).setValue(SimulationStage.SCENE_FILE, true))
                 .step("the Game view in front", ctx -> ESEditor.bringForward(EsUiTest.editor(ctx).gameView))
                 .waitUntil(
@@ -2421,8 +2427,19 @@ public class SimulationScenario implements UIScenario {
                         "arm a drag of the scene's file, as the asset browser carries it",
                         ctx -> EsUiTest.armFileDrag(ctx, SceneLoader.fileFor(STAGE_SCENE), "scene"));
         s.drag(EsUiTest.DRAG_SOURCE, "#es_simulation_scene");
-        s.waitUntil(
-                        "dropped on the field: it is the scene",
+        // doc 65 §10.25: picked, the scene is what the Game view shows — a preview of it, frozen — the editor put away
+        // for the trip there, and back on the Game view once arrived
+        s.timeoutMs(30_000)
+                .waitUntil(
+                        "the Game view shows the scene: in its preview, at its spawn anchor",
+                        ctx -> inPreview(ctx) && ctx.mc().player.position().distanceTo(STAGE_START) < 0.5)
+                .waitUntil("its pig in the preview", ctx -> stagePigThere(ctx))
+                .timeoutMs(30_000)
+                .waitUntil(
+                        "the editor back on the Game view",
+                        ctx -> sameEditorBack(ctx, "Wearable Edited") && onGameView(ctx))
+                .check(
+                        "dropped on the field, it is the scene",
                         ctx -> STAGE_SCENE.equals(sceneField(ctx).getValue())
                                 && STAGE_SCENE.equals(
                                         EsUiTest.editor(ctx).simulation.scene().orElse(null)))
@@ -2436,9 +2453,17 @@ public class SimulationScenario implements UIScenario {
                                 >= ctx.mc().font.width(STAGE_SCENE.toString()))
                 .step("put the drag source away", ctx -> element(ctx, EsUiTest.DRAG_SOURCE)
                         .removeSelf())
+                .check("the status says what is previewed", ctx -> statusSays(ctx, STAGE_SCENE.toString()))
+                .check(
+                        "where it starts beside it, the four on the bar's left",
+                        ctx -> displayed(ctx, "#es_simulation_scene_start")
+                                && onTheLeft(ctx, "#es_simulation_mode")
+                                && onTheLeft(ctx, "#es_simulation_stage")
+                                && onTheLeft(ctx, "#es_simulation_scene")
+                                && onTheLeft(ctx, "#es_simulation_scene_start"))
                 .step("move the pointer off the bar, and its tooltip with it", ctx -> ctx.input()
                         .moveTo(40, 300))
-                .screenshot("the Scene stage, a scene dropped on its field")
+                .screenshot("the Scene stage, the scene in its preview")
                 .step("make the GUI bigger, the Game view narrow", ctx -> {
                     ctx.put(GUI_SCALE, ctx.mc().options.guiScale().get());
                     ctx.mc().options.guiScale().set(6);
@@ -2448,10 +2473,11 @@ public class SimulationScenario implements UIScenario {
                         "laid out narrow",
                         ctx -> ElementBounds.of(EsUiTest.editor(ctx).gameView).width() < 400)
                 .check(
-                        "the three still on the bar's left, readable",
+                        "the four still on the bar's left, readable",
                         ctx -> onTheLeft(ctx, "#es_simulation_mode")
                                 && onTheLeft(ctx, "#es_simulation_stage")
-                                && onTheLeft(ctx, "#es_simulation_scene"))
+                                && onTheLeft(ctx, "#es_simulation_scene")
+                                && onTheLeft(ctx, "#es_simulation_scene_start"))
                 .screenshot("the Scene stage, narrow")
                 .step("the GUI scale back", ctx -> {
                     ctx.mc().options.guiScale().set(ctx.<Integer>get(GUI_SCALE));
@@ -2466,16 +2492,7 @@ public class SimulationScenario implements UIScenario {
                 .waitUntil(
                         "at the scene's spawn anchor",
                         ctx -> ctx.mc().player.position().distanceTo(STAGE_START) < 0.5)
-                .waitUntil("its pig there", ctx -> {
-                    for (var entity : ctx.mc().level.entitiesForRendering()) {
-                        if (entity instanceof Pig
-                                && entity.getCustomName() != null
-                                && STAGE_PIG.equals(entity.getCustomName().getString())) {
-                            return true;
-                        }
-                    }
-                    return false;
-                })
+                .waitUntil("its pig there", ctx -> stagePigThere(ctx))
                 .waitUntil(
                         "and the placed body in front of them",
                         ctx -> placed(ctx) != null && placed(ctx).distanceTo(ctx.mc().player) > 4)
@@ -2483,20 +2500,102 @@ public class SimulationScenario implements UIScenario {
                 .waitUntil(
                         "the editor back on the Game view",
                         ctx -> sameEditorBack(ctx, "Wearable Edited") && onGameView(ctx))
-                .check("the status names the scene", ctx -> ((Label) element(ctx, "#" + GameView.ID + "_status"))
-                        .getText()
-                        .getString()
-                        .contains(STAGE_SCENE.toString()))
+                .check("the status names the scene", ctx -> statusSays(ctx, STAGE_SCENE.toString()))
                 .screenshot("simulating on a scene")
                 .step("stop, from the Game view", ctx -> press(ctx, "#es_game_play"));
-        backHome(s, "stopped on the scene");
-        s.step("ask the server what is left", ctx -> ctx.state().remove(ANSWER))
+        s.timeoutMs(30_000)
+                .waitUntil(
+                        "stopped: back in the scene's preview, not home",
+                        ctx -> !SimulationState.active() && !inSandbox(ctx) && inPreview(ctx))
+                .timeoutMs(30_000)
+                .waitUntil(
+                        "the editor back on the Game view",
+                        ctx -> sameEditorBack(ctx, "Wearable Edited") && onGameView(ctx))
+                // started where Edit Mode's camera is flown to in the preview
+                .step("From Camera", ctx -> startSelector(ctx).setValue(EditorSimulation.SceneStart.CAMERA, true))
+                .step("Edit Mode on", ctx -> {
+                    if (!EsUiTest.editor(ctx).gameView.isEditing()) {
+                        EsUiTest.editor(ctx).gameView.toggleEditMode();
+                    }
+                })
+                .waitUntil("its camera on", ctx -> FreeCamera.active())
+                .step("the camera turned off the way it looked, noted", ctx -> {
+                    FreeCamera.turn(60, -10);
+                    ctx.put(CAMERA_FROM, FreeCamera.position());
+                    ctx.put(CAMERA_YAW, FreeCamera.yaw());
+                })
+                .step("press Play", ctx -> press(ctx, "#es_game_play"));
+        s.timeoutMs(30_000)
+                .waitUntil("in a sandbox again", ctx -> inSandbox(ctx))
+                .waitUntil("its eyes where the camera was, looking its way", ctx -> {
+                    var player = ctx.mc().player;
+                    Vec3 camera = ctx.get(CAMERA_FROM);
+                    return player.getEyePosition().distanceTo(camera) < 0.05
+                            && Math.abs(Mth.wrapDegrees(player.getYRot() - ctx.<Float>get(CAMERA_YAW))) < 0.5f;
+                })
+                .timeoutMs(30_000)
+                .waitUntil("the editor back", ctx -> sameEditorBack(ctx, "Wearable Edited"))
+                .step("stop, from the Game view", ctx -> press(ctx, "#es_game_play"));
+        s.timeoutMs(30_000)
+                .waitUntil(
+                        "back in the preview again",
+                        ctx -> !SimulationState.active() && !inSandbox(ctx) && inPreview(ctx))
+                .timeoutMs(30_000)
+                .waitUntil("the editor back again", ctx -> sameEditorBack(ctx, "Wearable Edited"))
+                .step("Edit Mode off", ctx -> {
+                    if (EsUiTest.editor(ctx).gameView.isEditing()) {
+                        EsUiTest.editor(ctx).gameView.toggleEditMode();
+                    }
+                })
+                .step("From Spawn again, as it was", ctx -> startSelector(ctx)
+                        .setValue(EditorSimulation.SceneStart.SPAWN, true))
+                // another stage: the preview given up, home again
+                .step("This World again, as it was", ctx -> stage(ctx).setValue(SimulationStage.WORLD, true));
+        backHome(s, "the preview left for another stage");
+        s.check("not in the preview", ctx -> !inPreview(ctx))
+                .step("ask the server what is left", ctx -> ctx.state().remove(ANSWER))
                 .timeoutMs(20_000)
                 .waitUntil("no sandbox is left after the scene", ctx -> {
                     var server = ctx.mc().getSingleplayerServer();
                     return serverSays(ctx, () -> Sandboxes.all(server).isEmpty());
                 })
-                .step("This World again, as it was", ctx -> stage(ctx).setValue(SimulationStage.WORLD, true));
+                .timeoutMs(30_000)
+                .waitUntil(
+                        "the editor back, home",
+                        ctx -> sameEditorBack(ctx, "Wearable Edited") && ESEditor.current() != null);
+    }
+
+    private static boolean inPreview(TestContext ctx) {
+        var player = ctx.mc().player;
+        if (player == null) {
+            return false;
+        }
+        ResourceKey<Level> key = player.level().dimension();
+        return key.location().getNamespace().equals(EntityStudio.MODID)
+                && key.location().getPath().startsWith("preview/");
+    }
+
+    private static boolean stagePigThere(TestContext ctx) {
+        for (var entity : ctx.mc().level.entitiesForRendering()) {
+            if (entity instanceof Pig
+                    && entity.getCustomName() != null
+                    && STAGE_PIG.equals(entity.getCustomName().getString())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean statusSays(TestContext ctx, String text) {
+        return ((Label) element(ctx, "#" + GameView.ID + "_status"))
+                .getText()
+                .getString()
+                .contains(text);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Selector<EditorSimulation.SceneStart> startSelector(TestContext ctx) {
+        return (Selector<EditorSimulation.SceneStart>) element(ctx, "#es_simulation_scene_start");
     }
 
     @SuppressWarnings("unchecked")

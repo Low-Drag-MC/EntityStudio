@@ -340,8 +340,16 @@ public class ESEditor extends Editor {
     /** Its window taken down for good: put away or moving to a window of its own, it is not told. */
     @Override
     protected void onRemoved() {
+        gone = true;
         runtime.closeTabs();
         super.onRemoved();
+    }
+
+    private boolean gone;
+
+    /** Its window taken down for good — not put away, nor moved to a window of its own — and it with it. */
+    public boolean isGone() {
+        return gone;
     }
 
     /** Whether {@link InspectorRefresh}'s handler has been installed — once, not once per editor. */

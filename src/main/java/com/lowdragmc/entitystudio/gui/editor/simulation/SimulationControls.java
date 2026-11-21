@@ -39,7 +39,7 @@ public final class SimulationControls extends UIElement {
     private final Selector<SimulationStage> stage;
     /** Searched, or a scene's file dropped on it from the asset browser: there may be many. */
     private final SearchComponent<ResourceLocation> scene;
-    /** Where a scene's own simulation starts the player: in the stage's place, a scene being simulated on itself. */
+    /** Where a simulation on a scene starts the player: a scene's own, or a prefab's on a scene in its preview. */
     private final Selector<EditorSimulation.SceneStart> start;
 
     private final Label noScene;
@@ -250,7 +250,7 @@ public final class SimulationControls extends UIElement {
         if (on == null && scene.preview.getChildren().isEmpty()) {
             scene.preview.addChild(noScene);
         }
-        start.setDisplay(simulation.forScene());
+        start.setDisplay(simulation.picksStart());
         EditorSimulation.SceneStart from = simulation.sceneStart();
         if (start.getValue() != from) {
             start.setValue(from, false);

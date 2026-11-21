@@ -175,6 +175,55 @@ public final class SimulationPayloads {
     }
 
     /**
+     * The editor asking to be shown the scene a prefab is to be simulated on (doc 65 §10.25) — into a preview of it, from
+     * home or from a preview of another — or, with none, to be home again.
+     */
+    public record Preview(Optional<ResourceLocation> scene) implements CustomPacketPayload {
+
+        public static final Type<Preview> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "simulation_preview"));
+
+        public static final StreamCodec<ByteBuf, Preview> STREAM_CODEC =
+                ByteBufCodecs.optional(ResourceLocation.STREAM_CODEC).map(Preview::new, Preview::scene);
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /**
+     * The scene the player is in a preview of, or none: after each trip, and in answer to a {@link Preview} — with why
+     * it was turned down, by lang key, when it was.
+     */
+    public record Previewing(Optional<ResourceLocation> scene, String refusal, String refusalArg)
+            implements CustomPacketPayload {
+
+        public static final Previewing NONE = new Previewing(Optional.empty(), "", "");
+
+        public static final Type<Previewing> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "simulation_previewing"));
+
+        public static final StreamCodec<ByteBuf, Previewing> STREAM_CODEC = StreamCodec.composite(
+                ByteBufCodecs.optional(ResourceLocation.STREAM_CODEC),
+                Previewing::scene,
+                ByteBufCodecs.STRING_UTF8,
+                Previewing::refusal,
+                ByteBufCodecs.STRING_UTF8,
+                Previewing::refusalArg,
+                Previewing::new);
+
+        public boolean refused() {
+            return !refusal.isEmpty();
+        }
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
+    /**
      * What a {@link Change} or a {@link Spawn} placed, to its editor: selected once it has arrived, as Unreal selects
      * what is dropped.
      */

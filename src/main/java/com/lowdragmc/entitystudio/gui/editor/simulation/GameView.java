@@ -166,6 +166,7 @@ public final class GameView extends View {
     private int placingTicks;
     private int shownFor = -1;
     private int shownSceneFor = -1;
+    private int shownPreviewFor = -1;
     private boolean shownCaptured;
     private boolean shownEditing;
     private boolean shownFlying;
@@ -937,6 +938,7 @@ public final class GameView extends View {
         }
         if (shownFor == SimulationState.generation()
                 && shownSceneFor == SceneEditState.generation()
+                && shownPreviewFor == SimulationState.previewGeneration()
                 && shownCaptured == captured
                 && shownEditing == editing
                 && shownFlying == flying
@@ -947,6 +949,7 @@ public final class GameView extends View {
         }
         shownFor = SimulationState.generation();
         shownSceneFor = SceneEditState.generation();
+        shownPreviewFor = SimulationState.previewGeneration();
         shownCaptured = captured;
         shownEditing = editing;
         shownFlying = flying;
@@ -959,7 +962,9 @@ public final class GameView extends View {
         step.setDisplay(paused);
         // Esc gives the input back whatever the keymap says, so it is never lost
         String releaseKey = release.isBound() ? release.toDisplayString() : "Esc";
-        boolean inWorld = state.active() || SceneEditState.editing();
+        boolean inWorld = state.active()
+                || SceneEditState.editing()
+                || SimulationState.previewing().isPresent();
         status.setText(
                 captured
                         ? Component.translatable("es.simulation.game.captured", releaseKey)
@@ -969,11 +974,20 @@ public final class GameView extends View {
                                         ? Component.translatable("es.simulation.game.selecting")
                                         : !state.active() && SceneEditState.editing()
                                                 ? Component.translatable("es.scene.game.editing", sceneName())
-                                                : paused
-                                                        ? Component.translatable("es.simulation.game.paused")
-                                                        : state.active()
-                                                                ? running(state)
-                                                                : Component.translatable("es.simulation.game.idle"));
+                                                : !state.active()
+                                                                && SimulationState.previewing()
+                                                                        .isPresent()
+                                                        ? Component.translatable(
+                                                                "es.simulation.game.previewing",
+                                                                SimulationState.previewing()
+                                                                        .get()
+                                                                        .toString())
+                                                        : paused
+                                                                ? Component.translatable("es.simulation.game.paused")
+                                                                : state.active()
+                                                                        ? running(state)
+                                                                        : Component.translatable(
+                                                                                "es.simulation.game.idle"));
     }
 
     private static Component running(SimulationPayloads.State state) {

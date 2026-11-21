@@ -214,6 +214,13 @@ public final class SceneEditing {
         if (Simulations.isSimulating(player)) {
             return null;
         }
+        // a preview left first (doc 65 §10.25): the snapshot going in is of the player as they are at home
+        if (ScenePreviews.isPreviewing(player)) {
+            player = ScenePreviews.close(player);
+            if (ScenePreviews.isPreviewing(player)) {
+                return null;
+            }
+        }
         Saved saved = restored ? Saved.NEVER : new Saved(0, settings.bounds());
         SceneEditSnapshot editing = snapshot(player);
         SandboxLevel old = editLevel(player);
@@ -245,6 +252,9 @@ public final class SceneEditing {
      */
     @Nullable
     public static SandboxLevel openFromWorld(ServerPlayer player, SceneSettings settings, String recoveryKey) {
+        if (!Simulations.isSimulating(player) && ScenePreviews.isPreviewing(player)) {
+            player = ScenePreviews.close(player);
+        }
         if (Simulations.isSimulating(player) || isEditing(player) || player.level() instanceof SandboxLevel) {
             return null;
         }

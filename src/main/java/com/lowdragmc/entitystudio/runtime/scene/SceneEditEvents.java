@@ -40,7 +40,9 @@ public final class SceneEditEvents {
         if (!(event.getEntity() instanceof ServerPlayer player)) {
             return;
         }
-        SceneEditSnapshot snapshot = SceneEditing.snapshot(player);
+        SceneEditSnapshot edited = SceneEditing.snapshot(player);
+        // a scene's preview too (doc 65 §10.25): a spectator flown out of the world dies of it, and comes back into it
+        SceneEditSnapshot snapshot = edited != null ? edited : ScenePreviews.snapshot(player);
         // simulating the scene, they come back in the simulation's sandbox: its own handler says where
         if (snapshot != null
                 && !Simulations.isSimulating(player)
@@ -60,6 +62,7 @@ public final class SceneEditEvents {
     public static void onRespawned(PlayerEvent.PlayerRespawnEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
             SceneEditing.cameBack(player);
+            ScenePreviews.cameBack(player);
         }
     }
 
@@ -67,6 +70,7 @@ public final class SceneEditEvents {
     public static void onChangedDimension(PlayerEvent.PlayerChangedDimensionEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
             SceneEditing.cameBack(player);
+            ScenePreviews.cameBack(player);
         }
     }
 
@@ -123,10 +127,15 @@ public final class SceneEditEvents {
     }
 
     /** Fired before the player's save is written ({@code PlayerList.remove}), so what is saved is them put back. */
+    /**
+     * After a simulation's ({@code SimulationEvents}, at the normal priority), whose way home may be into the edit level
+     * or the preview.
+     */
     @SubscribeEvent(priority = EventPriority.LOW)
     public static void onLoggedOut(PlayerEvent.PlayerLoggedOutEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
             SceneEditing.leave(player);
+            ScenePreviews.leave(player);
         }
     }
 
@@ -134,6 +143,7 @@ public final class SceneEditEvents {
     public static void onLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer player) {
             SceneEditing.recover(player);
+            ScenePreviews.recover(player);
         }
     }
 

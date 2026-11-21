@@ -9,7 +9,12 @@ public enum SandboxPurpose {
      * weather or time — as Unreal's editor world does not tick its actors; and every block change is recorded, for the
      * editor's history.
      */
-    SCENE_EDIT("scene", true);
+    SCENE_EDIT("scene", true),
+    /**
+     * A scene shown as it is saved, for a prefab to be simulated on it (doc 65 §10.25): frozen as an edit level is, its
+     * player a spectator — nothing in it is changed, and nothing of it kept.
+     */
+    SCENE_PREVIEW("preview", true);
 
     private final String folder;
     private final boolean frozen;

@@ -232,7 +232,10 @@ public final class PlayerTrips {
             }
             ResourceLocation id = ResourceLocation.tryParse(key);
             AttachmentType<?> type = id == null ? null : NeoForgeRegistries.ATTACHMENT_TYPES.get(id);
-            if (type != null && type != ESAttachments.SIMULATION.get() && type != ESAttachments.SCENE_EDIT.get()) {
+            if (type != null
+                    && type != ESAttachments.SIMULATION.get()
+                    && type != ESAttachments.SCENE_EDIT.get()
+                    && type != ESAttachments.SCENE_PREVIEW.get()) {
                 player.removeData(type);
             }
         }

@@ -130,6 +130,13 @@ public final class ESAttachments {
                     .copyOnDeath()
                     .build());
 
+    /** A player as they were before going into a preview of a scene, and which preview (doc 65 §10.25). */
+    public static final Supplier<AttachmentType<SceneEditSnapshot>> SCENE_PREVIEW =
+            TYPES.register("scene_preview", () -> AttachmentType.builder(() -> SceneEditSnapshot.NONE)
+                    .serialize(SceneEditSnapshot.CODEC, snapshot -> !snapshot.isNone())
+                    .copyOnDeath()
+                    .build());
+
     private ESAttachments() {}
 
     public static void register(IEventBus modEventBus) {

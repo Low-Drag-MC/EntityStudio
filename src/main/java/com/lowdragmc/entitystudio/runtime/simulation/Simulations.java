@@ -19,6 +19,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
+import com.lowdragmc.entitystudio.runtime.scene.ScenePreviews;
 import com.lowdragmc.entitystudio.runtime.scene.SceneStage;
 import java.util.List;
 import java.util.Optional;
@@ -142,6 +143,16 @@ public final class Simulations {
         }
         if (edited ? SceneEditing.editLevel(player) == null : SceneEditing.isEditing(player)) {
             return null;
+        }
+        // a simulation on the scene previewed goes from its preview and back into it; any other, from home (doc 65
+        // §10.25)
+        if (ScenePreviews.isPreviewing(player)
+                && !(stage == SimulationStage.SCENE_FILE
+                        && ScenePreviews.sceneOf(player).equals(scene))) {
+            player = ScenePreviews.close(player);
+            if (ScenePreviews.isPreviewing(player)) {
+                return null;
+            }
         }
         if (isSimulating(player)) {
             player = stop(player);
@@ -541,12 +552,15 @@ public final class Simulations {
         PlayerTrips.restore(player, snapshot.player(), snapshot.transientModifiers());
     }
 
-    /** Where they came from — a scene's edit level too, which a simulation of the scene goes back into. */
+    /**
+     * Where they came from — a scene's edit level, or a preview of a scene, too: frozen, the simulation went from it and
+     * goes back into it (doc 65 §10.25).
+     */
     private static ServerLevel home(MinecraftServer server, SimulationSnapshot snapshot) {
         ServerLevel level = server.getLevel(snapshot.dimension());
         boolean welcome = level != null
                 && (!(level instanceof SandboxLevel sandbox)
-                        || sandbox.purpose() == SandboxPurpose.SCENE_EDIT && !sandbox.isClosing());
+                        || sandbox.purpose().frozen() && !sandbox.isClosing());
         return welcome ? level : server.overworld();
     }
 

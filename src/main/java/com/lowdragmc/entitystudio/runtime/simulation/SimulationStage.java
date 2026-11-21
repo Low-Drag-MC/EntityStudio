@@ -116,15 +116,16 @@ public enum SimulationStage implements StringRepresentable {
 
     /**
      * A scene, from its file (doc 65 §10.22): a level made of it as its edit level is, played as a world it is put into
-     * has it. Entered at the scene's spawn anchor, else on the middle of its bounds.
+     * has it. Entered where the start asks — the camera's spot in its preview (doc 65 §10.25) — else at the scene's
+     * spawn anchor, else on the middle of its bounds.
      */
     SCENE_FILE {
         @Override
         Ground setUp(ServerPlayer player, SimulationMode mode, Options options) {
             return SceneStage.setUp(
                     player.server,
-                    options.scene()
-                            .orElseThrow(() -> new IllegalArgumentException("a scene stage is given its scene")));
+                    options.scene().orElseThrow(() -> new IllegalArgumentException("a scene stage is given its scene")),
+                    options.from());
         }
     };
 
@@ -136,8 +137,8 @@ public enum SimulationStage implements StringRepresentable {
      * What a start asks of its stage besides which it is.
      *
      * @param scene the scene {@link #SCENE_FILE} is made of
-     * @param from  where the player starts in {@link #SCENE}, over its spawn anchor: the camera's spot, as Unreal's Spawn
-     *              Player At Current Camera Location
+     * @param from  where the player starts in {@link #SCENE} or {@link #SCENE_FILE}, over its spawn anchor: the camera's
+     *              spot, as Unreal's Spawn Player At Current Camera Location
      */
     public record Options(Optional<ResourceLocation> scene, Optional<SceneEditing.Spot> from) {
 

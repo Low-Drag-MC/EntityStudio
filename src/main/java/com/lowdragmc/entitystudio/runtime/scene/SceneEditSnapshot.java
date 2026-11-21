@@ -12,8 +12,8 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * A player as they were before going into a scene's edit level, and which level that is (doc 65 §10.3). Saved with the
- * player, so a quit or a crash while editing is undone at the next login.
+ * A player as they were before going into a scene's edit level, or a preview of it (doc 65 §10.25), and which level
+ * that is (doc 65 §10.3). Saved with the player, so a quit or a crash while editing is undone at the next login.
  *
  * @param player             {@code saveWithoutId} of the player
  * @param transientModifiers the attribute modifiers the save leaves out, by attribute

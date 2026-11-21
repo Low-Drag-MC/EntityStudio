@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.simulation;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.scene.ClientScenePreview;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.ESEditorActions;
 import com.lowdragmc.entitystudio.gui.editor.simulation.MountAuthoring;
@@ -246,15 +247,18 @@ public final class ClientSimulation {
      * game opens over it puts it away rather than closing it.
      */
     public static boolean inSandbox() {
-        return SimulationState.active() || SceneEditState.editing();
+        return SimulationState.active()
+                || SceneEditState.editing()
+                || SimulationState.previewing().isPresent();
     }
 
     /**
      * Where the Game view and the Runtime pane change the world — put a prefab down, move, mount, delete: a
-     * simulation's sandbox, or a scene's edit level, where what they change is the scene's (doc 65 §10.8).
+     * simulation's sandbox, or a scene's edit level, where what they change is the scene's (doc 65 §10.8). Not a preview
+     * of a scene, which is only looked at (§10.25).
      */
     public static boolean editsWorld() {
-        return inSandbox() && canRequest();
+        return (SimulationState.active() || SceneEditState.editing()) && canRequest();
     }
 
     /** {@code editor} taking its player on a trip of its own: put away before the trip's screens can close it. */
@@ -278,6 +282,19 @@ public final class ClientSimulation {
         returnWhenClear = false;
         deferred = null;
         return bringBack();
+    }
+
+    /**
+     * What a simulation's trips leave to do here done: its last state handled, no game screen held back, no editor
+     * waiting to come back. A preview's trip waits for it (doc 65 §10.25), rather than racing it for the editor.
+     */
+    public static boolean settled() {
+        return seen == SimulationState.generation() && deferred == null && !returnWhenClear;
+    }
+
+    /** {@code editor}, put away for a trip and to come back after it. */
+    public static boolean isParked(@Nullable ESEditor editor) {
+        return editor != null && parked.get() == editor;
     }
 
     @SubscribeEvent
@@ -423,11 +440,14 @@ public final class ClientSimulation {
         return null;
     }
 
-    /** A screen the game opens over the editor while it shows a simulation: held back a tick, the editor put away. */
+    /**
+     * A screen the game opens over the editor while it shows a simulation, or on a trip into a scene's preview — not
+     * yet one by then: held back a tick, the editor put away.
+     */
     @SubscribeEvent
     public static void onScreenOpening(ScreenEvent.Opening event) {
         Screen current = event.getCurrentScreen();
-        if (parking || current == null || !inSandbox()) {
+        if (parking || current == null || !(inSandbox() || ClientScenePreview.travelling())) {
             return;
         }
         // the editor's own screen only: one in a window of its own has none

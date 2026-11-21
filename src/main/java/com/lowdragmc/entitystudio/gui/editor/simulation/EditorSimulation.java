@@ -44,8 +44,9 @@ public final class EditorSimulation {
     private static final String SCENE_START_PREF = "simulation.scene_start";
 
     /**
-     * Where a simulation of the scene being edited starts the player (doc 65 §10.23), as Unreal's Spawn Player At: the
-     * scene's spawn anchor — where they stand when it has none — or where the camera is, looking its way.
+     * Where a simulation of the scene being edited, or of a prefab on a scene shown in its preview, starts the player (doc
+     * 65 §10.23, §10.25), as Unreal's Spawn Player At: the scene's spawn anchor — with none, where they stand, or the
+     * middle of its bounds — or where the camera is, looking its way.
      */
     public enum SceneStart implements StringRepresentable {
         SPAWN,
@@ -174,22 +175,41 @@ public final class EditorSimulation {
         EditorPrefs.setCompound(SCENE_START_PREF, last);
     }
 
-    /**
-     * What a simulation of the scene is asked to start at: where the camera looks from — Edit Mode's, else the player's
-     * own eyes — the player's eyes put there, when that is picked.
-     */
+    /** What a simulation of the scene being edited is asked to start at: the camera's spot, when that is picked. */
     private SimulationStage.Options sceneOptions() {
+        return sceneStart() == SceneStart.CAMERA
+                ? cameraSpot().map(SimulationStage.Options::from).orElse(SimulationStage.Options.NONE)
+                : SimulationStage.Options.NONE;
+    }
+
+    /**
+     * Where the camera looks from — Edit Mode's, else the player's own eyes — the player's eyes put there, looking its
+     * way.
+     */
+    private static Optional<SceneEditing.Spot> cameraSpot() {
         var player = Minecraft.getInstance().player;
-        if (sceneStart() != SceneStart.CAMERA || player == null) {
-            return SimulationStage.Options.NONE;
+        if (player == null) {
+            return Optional.empty();
         }
         if (!FreeCamera.active()) {
-            return SimulationStage.Options.from(
-                    new SceneEditing.Spot(player.position(), player.getYRot(), player.getXRot()));
+            return Optional.of(new SceneEditing.Spot(player.position(), player.getYRot(), player.getXRot()));
         }
         Vec3 eyes = FreeCamera.position();
-        return SimulationStage.Options.from(new SceneEditing.Spot(
+        return Optional.of(new SceneEditing.Spot(
                 eyes.subtract(0, player.getEyeHeight(Pose.STANDING), 0), FreeCamera.yaw(), FreeCamera.pitch()));
+    }
+
+    /**
+     * The scene the Game view is to show while nothing is simulated (doc 65 §10.25): the one the open prefab is to be
+     * simulated on, the Scene stage picked; none otherwise.
+     */
+    public Optional<ResourceLocation> previewWanted() {
+        return editor.prefabProject() != null && stage() == SimulationStage.SCENE_FILE ? scene() : Optional.empty();
+    }
+
+    /** Where the start is picked, beside what Play starts: a scene's own, or a prefab's on a scene shown in its preview. */
+    public boolean picksStart() {
+        return forScene() || editor.prefabProject() != null && stage() == SimulationStage.SCENE_FILE;
     }
 
     @Nullable
@@ -294,14 +314,16 @@ public final class EditorSimulation {
             remember(picked);
         }
         SimulationStage stage = stage();
-        ClientSimulation.requestStart(
-                editor,
-                id,
-                mode,
-                stage,
-                stage == SimulationStage.SCENE_FILE
-                        ? scene().map(SimulationStage.Options::scene).orElse(SimulationStage.Options.NONE)
-                        : SimulationStage.Options.NONE);
+        SimulationStage.Options options = SimulationStage.Options.NONE;
+        if (stage == SimulationStage.SCENE_FILE) {
+            Optional<ResourceLocation> on = scene();
+            // the camera's spot is one in the scene only while its preview is what is looked at
+            boolean fromCamera = sceneStart() == SceneStart.CAMERA
+                    && on.isPresent()
+                    && SimulationState.previewing().equals(on);
+            options = new SimulationStage.Options(on, fromCamera ? cameraSpot() : Optional.empty());
+        }
+        ClientSimulation.requestStart(editor, id, mode, stage, options);
     }
 
     private void notify(String message) {

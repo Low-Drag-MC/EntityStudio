@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESPackets;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
+import com.lowdragmc.entitystudio.runtime.scene.ScenePreviews;
 import com.lowdragmc.entitystudio.runtime.scene.SceneStage;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -43,6 +44,59 @@ public final class SimulationNetwork {
                 SimulationPayloads.Placed.TYPE,
                 SimulationPayloads.Placed.STREAM_CODEC,
                 (placed, context) -> SimulationState.placed(placed.entity()));
+        registrar.playToServer(
+                SimulationPayloads.Preview.TYPE, SimulationPayloads.Preview.STREAM_CODEC, SimulationNetwork::onPreview);
+        registrar.playToClient(
+                SimulationPayloads.Previewing.TYPE,
+                SimulationPayloads.Previewing.STREAM_CODEC,
+                (previewing, context) -> SimulationState.receivePreview(previewing));
+    }
+
+    /**
+     * Into a preview of the scene the editor's prefab is to be simulated on, or out of one (doc 65 §10.25); answered with
+     * what the player previews, and why not when refused.
+     */
+    private static void onPreview(SimulationPayloads.Preview request, IPayloadContext context) {
+        if (!(context.player() instanceof ServerPlayer player)) {
+            return;
+        }
+        if (!mayUse(player)) {
+            refusePreview(player, "es.simulation.refused.permission", "");
+            return;
+        }
+        ResourceLocation scene = request.scene().orElse(null);
+        if (scene == null) {
+            boolean was = ScenePreviews.isPreviewing(player);
+            player = ScenePreviews.close(player);
+            if (ScenePreviews.isPreviewing(player)) {
+                refusePreview(player, "es.simulation.refused.travel", "");
+            } else if (!was) {
+                // answered once — a preview left says so itself — and even when there was none to leave: its client
+                // waits for the answer before asking again
+                ScenePreviews.tell(player);
+            }
+            return;
+        }
+        if (!SceneStage.exists(scene)) {
+            refusePreview(player, "es.simulation.refused.scene", scene.toString());
+        } else if (SceneEditing.isEditing(player)) {
+            refusePreview(player, "es.simulation.refused.editing_scene", "");
+        } else if (Simulations.isSimulating(player)) {
+            refusePreview(player, "es.simulation.refused.simulating", "");
+        } else {
+            try {
+                if (ScenePreviews.open(player, scene) == null) {
+                    refusePreview(player, "es.simulation.refused.travel", "");
+                }
+            } catch (IllegalArgumentException unreadable) {
+                EntityStudio.LOGGER.warn("[es] could not preview {}", scene, unreadable);
+                refusePreview(player, "es.simulation.refused.scene", scene.toString());
+            }
+        }
+    }
+
+    private static void refusePreview(ServerPlayer player, String key, String arg) {
+        ESPackets.sendTo(player, new SimulationPayloads.Previewing(ScenePreviews.sceneOf(player), key, arg));
     }
 
     private static void onChange(SimulationPayloads.Change change, IPayloadContext context) {
