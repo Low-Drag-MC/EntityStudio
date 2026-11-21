@@ -9,6 +9,9 @@ import com.lowdragmc.entitystudio.core.rigvm.RigArray;
 import com.lowdragmc.entitystudio.core.rigvm.RigUnit;
 import java.util.Arrays;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
+import org.joml.Quaternionfc;
+import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
@@ -34,6 +37,34 @@ public final class RigSolveUnits {
     @RigUnit(id = "rig.from_world", name = "From World", category = "Rig", pure = true)
     public static void fromWorld(Trs world, @RigUnit.Out Trs transform, @RigUnit.Context RigContext context) {
         context.toRig(world, transform);
+    }
+
+    /** A place in the rig's space as it is in the world. */
+    @RigUnit(id = "rig.to_world_location", name = "To World (Location)", category = "Rig", pure = true)
+    public static void toWorldLocation(
+            Vector3fc location, @RigUnit.Out Vector3f world, @RigUnit.Context RigContext context) {
+        context.toWorldPosition(world.set(location));
+    }
+
+    /** A place in the world as it is in the rig's space. */
+    @RigUnit(id = "rig.from_world_location", name = "From World (Location)", category = "Rig", pure = true)
+    public static void fromWorldLocation(
+            Vector3fc world, @RigUnit.Out Vector3f location, @RigUnit.Context RigContext context) {
+        context.toRigPosition(location.set(world));
+    }
+
+    /** A rotation in the rig's space as it is in the world. */
+    @RigUnit(id = "rig.to_world_rotation", name = "To World (Rotation)", category = "Rig", pure = true)
+    public static void toWorldRotation(
+            Quaternionfc rotation, @RigUnit.Out Quaternionf world, @RigUnit.Context RigContext context) {
+        context.toWorldRotation(world.set(rotation));
+    }
+
+    /** A rotation in the world as it is in the rig's space. */
+    @RigUnit(id = "rig.from_world_rotation", name = "From World (Rotation)", category = "Rig", pure = true)
+    public static void fromWorldRotation(
+            Quaternionfc world, @RigUnit.Out Quaternionf rotation, @RigUnit.Context RigContext context) {
+        context.toRigRotation(rotation.set(world));
     }
 
     // ------------------------------------------------------------------------------------------------ solvers
