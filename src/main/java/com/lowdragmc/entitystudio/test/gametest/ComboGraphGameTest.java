@@ -1873,6 +1873,47 @@ public final class ComboGraphGameTest {
         helper.succeed();
     }
 
+    /** An ability system switched off holds no input down: a tag pressed and never let go is forgotten. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aSwitchedOffAbilitySystemHoldsNoInput(GameTestHelper helper) {
+        AbilitySystemComponent system = bare();
+        int handle = grantByTags(system);
+        system.abilityInputTagPressed(HOLD_IN);
+        assertTrue(
+                helper,
+                "down, and the grant pressed",
+                system.isInputTagHeld(HOLD_IN) && system.ability(handle).isInputPressed());
+        system.setEnabled(false);
+        assertTrue(
+                helper,
+                "⭐ off: nothing held — " + system.heldInputTags(),
+                system.heldInputTags().isEmpty() && !system.ability(handle).isInputPressed());
+        helper.succeed();
+    }
+
+    /**
+     * A hold link goes on only for a tag its grant answers to, as a press of it would: the combo started by an event,
+     * and the key held being one the grant does not answer to, it stays.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aHoldLinkGoesOnOnlyForATagItsGrantAnswersTo(GameTestHelper helper) {
+        AbilitySystemComponent system = bare();
+        int handle = system.grantAbility(AbilitySpec.Grant.of(inputMoves(new Heard()))
+                .withDynamicSpecSourceTags(GameplayTagContainer.of(CHARGE_IN)));
+        press(system, HOLD_IN);
+        assertTrue(helper, "started by the event", "Hold1".equals(playing(system)));
+        system.abilityInputTagPressed(HOLD_IN);
+        assertTrue(helper, "the key is down", system.isInputTagHeld(HOLD_IN));
+        advance(system, 0.45f);
+        assertTrue(
+                helper,
+                "⭐ held through its window, not the grant's key: nothing waits — " + pending(system, handle),
+                pending(system, handle).isEmpty());
+        helper.succeed();
+    }
+
     /**
      * A combo whose entry has a release link starts as its key comes up, and not as it goes down; a key whose entry
      * link is a press starts nothing as it comes up, and is not told anybody as a refused start.

@@ -179,10 +179,11 @@ public class ComboGraphCanvas extends BoxGraphCanvas<UUID, ComboLink> {
         return link.window().isEmpty() ? taken : taken + " [" + link.window() + "]";
     }
 
-    /** {@code 1.5} as "1.5", {@code 2} as "2" — two decimals at most, none trailing. */
+    /** {@code 1.5} as "1.5", {@code 2} as "2" — two decimals at most, none trailing; a hold under that, in full. */
     private static String seconds(float value) {
         String written = String.format(Locale.ROOT, "%.2f", value);
-        return written.replaceAll("0+$", "").replaceAll("\\.$", "");
+        written = written.replaceAll("0+$", "").replaceAll("\\.$", "");
+        return value > 0f && "0".equals(written) ? Float.toString(value) : written;
     }
 
     private static String shortName(String tag) {

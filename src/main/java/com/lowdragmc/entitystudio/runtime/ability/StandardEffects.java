@@ -78,7 +78,8 @@ public final class StandardEffects {
     public static final String POISE_DAMAGE = "es:poise_damage";
     /**
      * What the framework puts on a body whose poise ran out: {@code state.poise_broken} for {@code data.duration}
-     * (3 seconds unsaid), and as it comes off, however, {@link #POISE_REFILL}. The state and nothing more — it stops no
+     * (3 seconds unsaid — and the framework's own break says nothing, so 3), and as it comes off, however,
+     * {@link #POISE_REFILL}. The state and nothing more — it stops no
      * movement and cancels no ability: what a break does (a stagger, a finisher's opening) is the game's, by
      * {@code event.poise.broken}.
      */

@@ -24,6 +24,7 @@ import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectEntry;
 import com.lowdragmc.entitystudio.core.effects.EffectMagnitude;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
+import com.lowdragmc.entitystudio.core.effects.EffectQuery;
 import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.effects.ExecutionContext;
 import com.lowdragmc.entitystudio.core.effects.ExecutionDef;
@@ -198,6 +199,34 @@ public final class StandardEffectsGameTest {
             assertEq(helper, "⭐ and full again", 100f, poise(body), EPS);
             helper.succeed();
         });
+    }
+
+    /**
+     * A break that cannot go on is no break: refused by an immunity to debuffs, or worn to nothing while something else
+     * already holds the body broken, poise is full again at once and nobody is told — never left at 0 for good.
+     */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void aBreakThatCannotGoOnRefillsPoiseAtOnce(GameTestHelper helper) {
+        Body immune = poised(helper, new BlockPos(3, 2, 3));
+        List<GameplayEventData> heard = new ArrayList<>();
+        immune.system.addEventListener(EsGameplayTags.EVENT_POISE_BROKEN, heard::add);
+        EffectDef debuffImmunity = EffectDef.builder("estest:std_fx_debuff_immunity")
+                .infinite()
+                .component(new EffectComponents.Immunity(
+                        List.of(EffectQuery.matchAnyEffectTags(GameplayTagContainer.of(EsGameplayTags.EFFECT_DEBUFF)))))
+                .build();
+        assertTrue(helper, "immune to debuffs", immune.system.applyEffect(EffectSpec.of(debuffImmunity), 0) > 0);
+        apply(immune, StandardEffects.POISE_DAMAGE, EsGameplayTags.DATA_POISE_DAMAGE, 100f);
+        assertTrue(helper, "the break refused", !immune.system.hasTag(EsGameplayTags.STATE_POISE_BROKEN));
+        assertEq(helper, "⭐ full again at once", 100f, poise(immune), EPS);
+        assertEq(helper, "⭐ and nobody told of a break", 0, heard.size());
+
+        Body held = poised(helper, new BlockPos(6, 2, 6));
+        held.system.addLooseTag(EsGameplayTags.STATE_POISE_BROKEN);
+        held.system.attributes().setBase(AttributeSets.POISE, 0f);
+        assertEq(helper, "⭐ broken by something else: full again at once", 100f, poise(held), EPS);
+        helper.succeed();
     }
 
     /**
@@ -661,8 +690,8 @@ public final class StandardEffectsGameTest {
         double openGround = open.entity.getY();
         guarded.system.applyEffect(EffectSpec.of(raw), 0);
         open.system.applyEffect(EffectSpec.of(raw), 0);
-        // across, not up: a body just spawned is not on the ground yet, and Minecraft's knockback lifts only one that
-        // is
+        // across, not up: a body just spawned is not on the ground yet, and Minecraft's knockback lifts only
+        // one that is
         assertTrue(
                 helper,
                 "the shove moves an open body: " + open.entity.getDeltaMovement(),

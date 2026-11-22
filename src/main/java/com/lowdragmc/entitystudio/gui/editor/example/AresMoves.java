@@ -1303,8 +1303,8 @@ public final class AresMoves {
         List<GameplayTagTable.Entry> rows = new ArrayList<>();
         BiConsumer<String, String> row = (name, comment) -> rows.add(new GameplayTagTable.Entry(name, comment));
 
-        // the attack key tapped, and the skill key tapped, are the standard input.attack and input.skill, declared
-        // already
+        // the attack key tapped, and the skill key tapped, are the standard input.attack and input.skill,
+        // declared already
         row.accept(ATTACK_HOLD, "The attack key, held past the hold threshold");
         row.accept(SPRINT_ATTACK_TAP, "The attack key tapped with the sprint modifier held");
         row.accept(SPRINT_ATTACK_HOLD, "The attack key held with the sprint modifier held");

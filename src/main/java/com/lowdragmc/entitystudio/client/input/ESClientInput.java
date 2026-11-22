@@ -217,7 +217,7 @@ public final class ESClientInput {
                 } else {
                     system.abilityInputTagReleased(edge.tag());
                 }
-            } catch (RuntimeException | LinkageError e) {
+            } catch (Exception | LinkageError e) {
                 EntityStudio.LOGGER.error(
                         "[es] what the input tag {} {} threw",
                         edge.tag().name(),

@@ -558,8 +558,8 @@ public final class SnowSwordExample {
         String comboRef = write(ComboGraphResource.INSTANCE, folder, prefix + COMBO, comboGraph(montages, hotBloodRef));
         String moves = writeAbility(folder, prefix + MOVES, movesGraph(montages), movesSettings(comboRef));
         abilities.put(MOVES, moves);
-        // every input a move is pressed by: the keys' actions press those tags, and the combo hears them through its
-        // row
+        // every input a move is pressed by: the keys' actions press those tags, and the combo hears them
+        // through its row
         rows.add(new AbilitySetDef.Entry(moves, AbilitySpec.NO_INPUT, SnowSwordMoves.inputs()));
 
         String blockMontage = writeBlockMontage(prefix, folder, clips);

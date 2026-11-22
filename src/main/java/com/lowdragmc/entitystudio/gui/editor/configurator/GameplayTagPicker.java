@@ -6,13 +6,18 @@ import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.Style;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ILibraryItem;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ItemLibraryPanel;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TreeList;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.util.ITreeNode;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import com.lowdragmc.lowdraglib2.gui.util.TreeNode;
+import dev.vfyjxf.taffy.style.AlignItems;
+import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.TaffyDisplay;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -25,6 +30,7 @@ import java.util.function.Consumer;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
+import org.lwjgl.glfw.GLFW;
 
 /**
  * The tag picker's popup — Unreal's {@code SGameplayTagPicker}: every declared tag as a tree by its dotted path, a
@@ -37,8 +43,9 @@ import org.jetbrains.annotations.Nullable;
  *   <li>Every row is a tag, the folders too: {@code state} is as much a tag as {@code state.stunned}, and an
  *       author looking for "any state" is looking for it.</li>
  *   <li>None is the first row: the field is emptied.</li>
- *   <li>A well-formed name nobody declared is offered while it is typed, so the first field that needs a new
- *       tag can name it and a table can declare it later.</li>
+ *   <li>A well-formed name nobody declared is offered while it is searched for, and can be typed into the name
+ *       field below the list, so the first field that needs a new tag can name it and a table can declare it
+ *       later. The name field follows the selected row; Enter in it, or Use, chooses what it holds.</li>
  * </ul>
  */
 final class GameplayTagPicker extends ItemLibraryPanel<GameplayTagPicker.Item> {
@@ -47,12 +54,42 @@ final class GameplayTagPicker extends ItemLibraryPanel<GameplayTagPicker.Item> {
     /** The registered tags under each one, the roots under {@link GameplayTag#NONE}; read once, at open. */
     private final Map<GameplayTag, List<GameplayTag>> children = new HashMap<>();
 
+    private final NameField nameField = new NameField();
+
+    /**
+     * The name field: a name put in it from outside — the selected row's — is checked as a typed one is, which
+     * {@link TextField#setText} does not do, so a row chosen after a bad name typed is not left red.
+     */
+    private static final class NameField extends TextField {
+        void hold(String name) {
+            setText(name, false);
+            onRawTextUpdate();
+        }
+    }
+
     private GameplayTagPicker(UIElement host) {
         super(host, Item::root);
         title.setText("es.tag_picker.title");
         tailLabel.setText("es.tag_picker.hint");
         searchField.setId("es_tag_picker_search");
-        setPopupSize(180, 220);
+        setPopupSize(180, 236);
+        nameField.setId("es_tag_picker_name");
+        nameField.setCharValidator(GameplayTagPicker::fitsAName);
+        nameField.setTextValidator(GameplayTagPicker::isName);
+        nameField.textFieldStyle(style -> style.placeholder(Component.translatable("es.tag_picker.name")));
+        nameField.style(style -> style.tooltips(Component.translatable("es.tag_picker.name.tips")));
+        nameField.layout(layout -> layout.flex(1));
+        nameField.setTextResponder(this::onNameTyped);
+        Button use = new Button();
+        use.setText("es.tag_picker.use");
+        use.setId("es_tag_picker_use");
+        use.setOnClick(event -> chooseTyped());
+        UIElement nameBar = new UIElement()
+                .layout(layout -> layout.flexDirection(FlexDirection.ROW)
+                        .alignItems(AlignItems.CENTER)
+                        .gapAll(2))
+                .addChildren(nameField, use);
+        addChildAt(nameBar, getChildren().indexOf(tailBar));
         for (GameplayTag tag : GameplayTags.registered()) {
             GameplayTag parent = tag.parent() == null ? GameplayTag.NONE : tag.parent();
             children.computeIfAbsent(parent, key -> new ArrayList<>()).add(tag);
@@ -77,7 +114,71 @@ final class GameplayTagPicker extends ItemLibraryPanel<GameplayTagPicker.Item> {
                 onPicked.accept(picked.name);
             }
         });
-        picker.reveal(current == null ? "" : current);
+        String name = current == null ? "" : current;
+        // a name no row holds (undeclared) is still what the field holds
+        picker.nameField.hold(name);
+        picker.reveal(name);
+    }
+
+    /** What the name field may take as it is typed: a tag name's own characters, lower case. */
+    static boolean fitsAName(char typed) {
+        return (typed >= 'a' && typed <= 'z')
+                || (typed >= '0' && typed <= '9')
+                || typed == '_'
+                || typed == '-'
+                || typed == '.';
+    }
+
+    /** Whether {@code text} is a tag name as written — {@code aa.bb.cc}, lower case — or empty, for None. */
+    static boolean isName(String text) {
+        return GameplayTag.isWellFormed(text) && text.equals(GameplayTag.canonical(text));
+    }
+
+    /** Chooses what the name field holds, declared or not; nothing while it is not a name. */
+    private void chooseTyped() {
+        String name = nameField.getRawText();
+        if (isName(name)) {
+            onNodeDecided(named(name));
+        }
+    }
+
+    /**
+     * A name typed over the selected row's: the row is no longer what Enter or Use would choose, so it is let go of,
+     * and the description beside the list is the typed name's.
+     */
+    private void onNameTyped(String name) {
+        if (selectedItem != null && name.equals(selectedItem.name)) {
+            return;
+        }
+        clearKeyboardSelection();
+        updateDescription(named(name));
+    }
+
+    private static Item named(String name) {
+        if (name.isEmpty()) {
+            return Item.none();
+        }
+        GameplayTag declared = GameplayTags.lookup(name);
+        return declared != null && declared.isRegistered() ? Item.of(declared) : Item.undeclared(name);
+    }
+
+    /** The selected row's name, put in the name field — what Enter there or Use chooses until it is typed over. */
+    @Override
+    protected void prepareSelectedItemData(@Nullable Item item) {
+        if (item != null && item.name != null) {
+            nameField.hold(item.name);
+        }
+    }
+
+    @Override
+    protected void onKeyDown(UIEvent event) {
+        if ((event.keyCode == GLFW.GLFW_KEY_ENTER || event.keyCode == GLFW.GLFW_KEY_KP_ENTER)
+                && nameField.isFocused()) {
+            chooseTyped();
+            event.stopPropagation();
+            return;
+        }
+        super.onKeyDown(event);
     }
 
     private void reveal(String current) {

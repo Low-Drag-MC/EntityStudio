@@ -16,6 +16,7 @@ import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ItemLibraryPanel;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -25,6 +26,7 @@ import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import java.util.ArrayList;
 import java.util.List;
 import org.jetbrains.annotations.Nullable;
+import org.lwjgl.glfw.GLFW;
 
 /**
  * <b>The tag vocabulary is edited in a tab and picked in a row.</b>
@@ -51,6 +53,8 @@ public class TagEditorScenario implements UIScenario {
     private static final String TABLE_PATH = "es.tags.table_path";
     /** Declared by the table the scenario writes. */
     private static final GameplayTag DECLARED = GameplayTag.of("scenario.window");
+    /** A name no table declares, typed into the picker's name field. */
+    private static final GameplayTag BY_HAND = GameplayTag.of("scenario.typed_by_hand");
     /** Added through the tab and saved. */
     private static final GameplayTag ADDED = GameplayTag.of("scenario.added");
     /** Never declared anywhere: the picker still offers it once typed. */
@@ -330,6 +334,52 @@ public class TagEditorScenario implements UIScenario {
                 ctx.log("montage tags: " + document(ctx).tags() + ", rows: " + rows);
                 return document(ctx).tags().isEmpty() && rows == 0;
             });
+
+            // the name field below the list: it follows the selected row, and takes a name nothing declared
+            EsUiTest.clickPoint(g, "press the Tags row's + again", EsUiTest.at("#es_tag_container_add"));
+            g.settleMs(400);
+            EsUiTest.clickPoint(g, "open the new row's picker", TagEditorScenario::lastPickerField);
+            g.settleMs(400)
+                    .awaitElement("#es_tag_picker_name")
+                    .click("#es_tag_pick_scenario")
+                    .settleMs(300)
+                    .check("selecting a row puts its name in the name field", ctx -> {
+                        ctx.log("name field: '" + typedName(ctx) + "'");
+                        return "scenario".equals(typedName(ctx));
+                    })
+                    .typeInto("#es_tag_picker_name", "scenario.Typed")
+                    .settleMs(200)
+                    .check("upper case is not taken", ctx -> {
+                        ctx.log("name field: '" + typedName(ctx) + "'");
+                        return "scenario.yped".equals(typedName(ctx));
+                    })
+                    .typeInto("#es_tag_picker_name", "scenario..twice")
+                    .click("#es_tag_picker_use")
+                    .settleMs(300)
+                    .check("a name with an empty part is not one: Use chooses nothing", ctx -> openPicker(ctx) != null)
+                    .check("and it shows as wrong", TagEditorScenario::nameShownWrong)
+                    .click("#es_tag_pick_none")
+                    .settleMs(300)
+                    .check("a row chosen after it replaces it, no longer shown wrong", ctx -> {
+                        ctx.log("name field: '" + typedName(ctx) + "', wrong " + nameShownWrong(ctx));
+                        return typedName(ctx).isEmpty() && !nameShownWrong(ctx);
+                    })
+                    .typeInto("#es_tag_picker_name", BY_HAND.name())
+                    .settleMs(200)
+                    .check("typed over, no row is selected and the description is the typed name's", ctx -> {
+                        ItemLibraryPanel<?> picker = openPicker(ctx);
+                        String said = picker == null ? "" : EsUiTest.textOf(picker.descriptionPanel);
+                        ctx.log("description: '" + said + "'");
+                        return picker != null && said.contains(BY_HAND.name());
+                    })
+                    .screenshot("96_tag_picker_name_field")
+                    .key(GLFW.GLFW_KEY_ENTER)
+                    .settleMs(400)
+                    .check("Enter in it chooses it: the picker closed", ctx -> openPicker(ctx) == null)
+                    .check("⭐ and the montage carries the tag no table declares", ctx -> {
+                        ctx.log("montage tags: " + document(ctx).tags());
+                        return document(ctx).tags().hasTagExact(BY_HAND);
+                    });
         });
 
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
@@ -400,6 +450,26 @@ public class TagEditorScenario implements UIScenario {
         return new float[] {
             field.getPositionX() + field.getSizeWidth() / 2f, field.getPositionY() + field.getSizeHeight() / 2f
         };
+    }
+
+    /** What the open picker's name field holds, as typed — including what it would not take as a name. */
+    private static String typedName(TestContext ctx) {
+        TextField field = nameField(ctx);
+        return field == null ? "" : field.getRawText();
+    }
+
+    /** Whether the name field draws what it holds as not a name (its error colour). */
+    private static boolean nameShownWrong(TestContext ctx) {
+        TextField field = nameField(ctx);
+        return field != null && field.isError();
+    }
+
+    @Nullable
+    private static TextField nameField(TestContext ctx) {
+        ItemLibraryPanel<?> picker = openPicker(ctx);
+        List<UIElement> fields =
+                picker == null ? List.of() : EsUiTest.descendantsWithIdPrefix(picker, "es_tag_picker_name");
+        return !fields.isEmpty() && fields.getFirst() instanceof TextField field ? field : null;
     }
 
     /** The open tag picker, or null. */

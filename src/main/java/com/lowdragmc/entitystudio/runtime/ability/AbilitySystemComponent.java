@@ -1655,6 +1655,8 @@ public class AbilitySystemComponent extends ESComponent
         GameplayCueManager.endCuesFor(owner());
         // a switched-off body mirrors no mover: off, it finds none
         mirrorMover(null);
+        // nor holds an input down: a script that pressed a tag and was stopped never lets go of it
+        forgetHeldInputs();
         // nor does it go on scaling Minecraft's attributes; the tick pushes them again once it runs
         if (attributeBridgeInstalled) {
             VanillaAttributeBridge.withdraw(this);
@@ -7848,16 +7850,25 @@ public class AbilitySystemComponent extends ESComponent
      * tell the number reached the bottom. Everything round it is effects — the wearing, the refill as the break ends,
      * coming back over time — so what a break does is a game's own (it stops nothing). The authority's, once while
      * broken.
+     *
+     * <p>A break that does not go on — refused (an immunity to debuffs), or the body broken already by something else,
+     * whose end refills nothing — is no break: poise is refilled at once and nobody told, or it would stay at 0 and
+     * never break again.
      */
     private void breakPoise() {
-        if (!isAuthority() || hasTag(EsGameplayTags.STATE_POISE_BROKEN)) {
+        if (!isAuthority() || getGameplayEffectCount(StandardEffects.POISE_BROKEN) > 0) {
             return;
         }
         ActiveEffects.ModCallback writing = effects.currentModCallback(AttributeSets.POISE);
         EffectSpec spec = writing == null ? null : writing.spec();
-        EffectDef broken = resolveEffect(StandardEffects.POISE_BROKEN);
-        if (broken != null) {
-            applyEffectToSelf(broken);
+        EffectDef broken =
+                hasTag(EsGameplayTags.STATE_POISE_BROKEN) ? null : resolveEffect(StandardEffects.POISE_BROKEN);
+        if (broken == null || !applyEffectToSelf(broken)) {
+            EffectDef refill = resolveEffect(StandardEffects.POISE_REFILL);
+            if (refill != null) {
+                applyEffectToSelf(refill);
+            }
+            return;
         }
         Entity body = hostEntity();
         Entity breaker = spec == null || body == null ? null : spec.context().instigator(body.level());
@@ -10119,6 +10130,21 @@ public class AbilitySystemComponent extends ESComponent
         return heldInputList;
     }
 
+    private void forgetHeldInputs() {
+        if (heldInputs.isEmpty()) {
+            return;
+        }
+        for (AbilitySpec spec : abilities) {
+            for (GameplayTag held : heldInputList) {
+                if (answersTo(spec, held)) {
+                    spec.setInputPressed(false);
+                }
+            }
+        }
+        heldInputs.clear();
+        heldInputList = List.of();
+    }
+
     /**
      * Starts a grant an input reached while it was not running: a combo from the entry link the input takes, carried
      * on an event as a trigger carries it; anything else as a press of its input id starts it. An input the entry has
@@ -10135,16 +10161,23 @@ public class AbilitySystemComponent extends ESComponent
             return;
         }
         if (!hasNetworkAuthorityToActivateTriggeredAbility(spec)) {
+            boolean serverStarts =
+                    switch (spec.def().settings().net().executionPolicy()) {
+                        case SERVER_ONLY, SERVER_INITIATED -> true;
+                        case LOCAL_ONLY, LOCAL_PREDICTED -> false;
+                    };
             WarnOnce.warn(
-                    "combo-input-elsewhere-" + spec.def().id(),
-                    "the combo ability '{}' runs on the server, so an input tag pressed here cannot start it — run it "
-                            + "locally predicted, or press the tag where it runs",
+                    "combo-input-elsewhere-" + spec.def().id() + (serverStarts ? "/server" : "/player"),
+                    serverStarts
+                            ? "the combo ability '{}' runs on the server, so an input tag pressed on a client cannot "
+                                    + "start it — run it locally predicted, or press the tag on the server"
+                            : "the combo ability '{}' is started where its player is, so an input tag pressed on the "
+                                    + "server cannot start it — press the tag on the player's client",
                     spec.def().id());
             return;
         }
-        // the input rides the event — its timing, its hold, and that its tag is taken exactly — so the other side
-        // starts
-        // at the same entry link
+        // the input rides the event (its timing, its hold, its tag taken exactly),
+        // so the other side starts at the same entry link
         GameplayEventData start =
                 new GameplayEventData(input.input(), hostEntity(), null, 0f, null, null, null, null, input, null);
         internalTryActivateAbility(spec.handle(), scopedPredictionKey, start);

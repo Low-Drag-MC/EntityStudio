@@ -654,28 +654,41 @@ public final class ComboRun implements AbilityTask {
     /**
      * The playing move's hold links, asked of what the body's inputs hold now — on the side that decides (the owner's
      * client for a player's combo, the server for one nobody predicts), each tick while nothing waits: a link whose
-     * window has opened with its input still down goes on as a press of it would. Nothing to ask for a move with no hold
-     * link.
+     * window has opened with its input still down goes on as a press of it would. Only the tags its grant answers to,
+     * as a press or a release of them reaches it. Nothing to ask for a move with no hold link.
      */
     private void goOnWhileHeld() {
         if (!going || move == null || pending != null || !hasHoldLink(move) || !decidesHere()) {
             return;
         }
         List<GameplayTag> heldInputs = run.system().heldInputTags();
+        GameplayTagContainer answers = run.spec().dynamicSpecSourceTags();
         for (int i = 0; i < heldInputs.size(); i++) {
-            if (press(ComboPress.held(heldInputs.get(i)))) {
+            GameplayTag held = heldInputs.get(i);
+            if (answers.hasTagExact(held) && press(ComboPress.held(held))) {
                 return;
             }
         }
     }
 
+    /** The move {@link #holdLinksOf} was last asked of — asked every tick, the answer changes only with the move. */
+    @Nullable
+    private ComboMove holdLinksAskedOf;
+
+    private boolean holdLinksOf;
+
     private boolean hasHoldLink(ComboMove from) {
-        for (ComboLink link : graph.linksFrom(from.id())) {
-            if (link.timing() == ComboTiming.HOLD) {
-                return true;
+        if (from != holdLinksAskedOf) {
+            holdLinksAskedOf = from;
+            holdLinksOf = false;
+            for (ComboLink link : graph.linksFrom(from.id())) {
+                if (link.timing() == ComboTiming.HOLD) {
+                    holdLinksOf = true;
+                    break;
+                }
             }
         }
-        return false;
+        return holdLinksOf;
     }
 
     private static ComboWindows windowsOf(@Nullable MontageInstance play) {
