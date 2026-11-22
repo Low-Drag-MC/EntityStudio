@@ -54,18 +54,8 @@ final class GameplayTagPicker extends ItemLibraryPanel<GameplayTagPicker.Item> {
     /** The registered tags under each one, the roots under {@link GameplayTag#NONE}; read once, at open. */
     private final Map<GameplayTag, List<GameplayTag>> children = new HashMap<>();
 
-    private final NameField nameField = new NameField();
-
-    /**
-     * The name field: a name put in it from outside — the selected row's — is checked as a typed one is, which
-     * {@link TextField#setText} does not do, so a row chosen after a bad name typed is not left red.
-     */
-    private static final class NameField extends TextField {
-        void hold(String name) {
-            setText(name, false);
-            onRawTextUpdate();
-        }
-    }
+    /** A plain TextField, not a subclass: the theme styles text fields by their registered name. */
+    private final TextField nameField = new TextField();
 
     private GameplayTagPicker(UIElement host) {
         super(host, Item::root);
@@ -116,7 +106,7 @@ final class GameplayTagPicker extends ItemLibraryPanel<GameplayTagPicker.Item> {
         });
         String name = current == null ? "" : current;
         // a name no row holds (undeclared) is still what the field holds
-        picker.nameField.hold(name);
+        picker.holdName(name);
         picker.reveal(name);
     }
 
@@ -166,8 +156,17 @@ final class GameplayTagPicker extends ItemLibraryPanel<GameplayTagPicker.Item> {
     @Override
     protected void prepareSelectedItemData(@Nullable Item item) {
         if (item != null && item.name != null) {
-            nameField.hold(item.name);
+            holdName(item.name);
         }
+    }
+
+    /**
+     * Puts {@code name} in the name field, checked as a typed name is: {@code setText} alone does not check, and would
+     * leave a bad name typed before it drawn red.
+     */
+    private void holdName(String name) {
+        nameField.setText("", false);
+        nameField.insertText(name);
     }
 
     @Override
