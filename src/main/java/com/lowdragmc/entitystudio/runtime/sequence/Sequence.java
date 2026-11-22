@@ -43,7 +43,8 @@ import org.jetbrains.annotations.Nullable;
  * @param director  a script asset, or empty for none: one of it runs on the server for each playing, from its start to
  *                  its end, and the sequence's events call its Custom Script Events of the same names
  *                  ({@link SequencePlayer#fire})
- * @param preview   where an editor previews it; nothing a game reads
+ * @param preview   where an editor previews it; in a game, only a scene's sequence player reads it, to lay the
+ *                  sequence out where its editor did in that scene ({@link SequencePlayerComponent})
  * @implNote Unreal's {@code UMovieSceneSequence}, Unity's {@code TimelineAsset}. Time is in seconds like every other
  *     timeline here, where Unreal counts integer ticks of 1/24000 s. The director is Unreal's Sequence Director
  *     Blueprint ({@code ULevelSequenceDirector}), whose functions the event tracks call.

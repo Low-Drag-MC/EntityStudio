@@ -16,6 +16,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -31,8 +32,10 @@ final class SequenceSceneObjects {
      *               are told apart by it
      * @param anchor a point of the scene rather than a body
      * @param later  kept for later: in the scene's preview only once a role is played by it
+     * @param at     where it stands, in the scene's numbers
+     * @param yaw    the way it faces, in degrees as an entity's
      */
-    record Entry(UUID id, String label, boolean anchor, boolean later) {}
+    record Entry(UUID id, String label, boolean anchor, boolean later, Vec3 at, float yaw) {}
 
     @Nullable
     private static ResourceLocation readScene;
@@ -85,11 +88,15 @@ final class SequenceSceneObjects {
         for (int i = 0; i < saves.size(); i++) {
             CompoundTag save = saves.getCompound(i);
             if (save.hasUUID("UUID")) {
+                ListTag pos = save.getList("Pos", Tag.TAG_DOUBLE);
+                ListTag turn = save.getList("Rotation", Tag.TAG_FLOAT);
                 entries.add(new Entry(
                         save.getUUID("UUID"),
                         labelOf(save, registries),
                         SceneObjects.isAnchor(save),
-                        SceneObjects.isMarked(save, SceneObjects.SPAWN_LATER)));
+                        SceneObjects.isMarked(save, SceneObjects.SPAWN_LATER),
+                        pos.size() == 3 ? new Vec3(pos.getDouble(0), pos.getDouble(1), pos.getDouble(2)) : Vec3.ZERO,
+                        turn.getFloat(0)));
             }
         }
         return List.copyOf(entries);

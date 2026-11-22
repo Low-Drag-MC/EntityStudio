@@ -16,6 +16,7 @@ import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
@@ -160,9 +161,15 @@ class SequenceCodecTest {
                         role.id(), role.name(), role.kind(), "", false, false, false, settings, role.tracks())),
                 built.tracks(),
                 "",
-                new SequencePreviewScene("es:arena", anchor));
+                SequencePreviewScene.of("es:arena").onAnchor(anchor));
         Sequence read = SequenceCodec.read(SequenceCodec.write(written));
-        assertEquals(new SequencePreviewScene("es:arena", anchor), read.preview());
+        assertEquals(SequencePreviewScene.of("es:arena").onAnchor(anchor), read.preview());
+        // or at a place of the scene, in its numbers
+        SequencePreviewScene placed = SequencePreviewScene.of("es:arena").laidOutAt(new Vec3(2.5, -60, -4), 135f);
+        assertEquals(placed, SequencePreviewScene.read(placed.write()));
+        assertTrue(
+                !SequencePreviewScene.of("es:arena").write().contains("at"),
+                "the scene's origin, the default, writes no place");
         assertEquals(boss, read.binding("boss").sceneObject());
         assertEquals(
                 new SequenceBinding.StandIn(1f, 0f, 2f, 90f),
@@ -181,7 +188,7 @@ class SequenceCodecTest {
         CompoundTag tag = SequenceCodec.write(Sequence.builder().duration(1f).build());
         assertTrue(!tag.contains("preview"));
         assertEquals(SequencePreviewScene.NONE, SequenceCodec.read(tag).preview());
-        assertEquals(SequencePreviewScene.NONE, new SequencePreviewScene("", UUID.randomUUID()));
+        assertEquals(SequencePreviewScene.NONE, new SequencePreviewScene("", UUID.randomUUID(), new Vec3(1, 2, 3), 9f));
     }
 
     @Test

@@ -59,6 +59,7 @@ import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceCamera;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceCodec;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceDemo;
+import com.lowdragmc.entitystudio.runtime.sequence.SequenceOrigin;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePreviews;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTarget;
@@ -3019,14 +3020,16 @@ public class SequenceEditorScenario implements UIScenario {
                             "⭐ pressed again it waits no more, and is not lit",
                             ctx -> view(ctx).preview().casting() == null
                                     && !isLit(ctx, "#" + headerId(ctx, "_cast_", SequenceDemo.ATTACKER)))
-                    .step(
-                            "pick a body to lay the preview on",
-                            ctx -> view(ctx).preview().beginPlacing());
+                    .step("nothing picked, and a body to lay the preview on picked", ctx -> {
+                        pickNothing(ctx);
+                        view(ctx).preview().beginPlacing();
+                    });
             g.timeoutMs(10_000)
-                    .waitUntil("⭐ the toolbar's Place is lit meanwhile", ctx -> isLit(ctx, "#es_sequence_place"))
+                    .waitUntil(
+                            "⭐ the origin's On a Body is lit meanwhile", ctx -> isLit(ctx, "#es_sequence_origin_pick"))
                     .step("give it up", ctx -> view(ctx).preview().stopPlacing());
             g.timeoutMs(10_000)
-                    .waitUntil("and not lit after", ctx -> !isLit(ctx, "#es_sequence_place"))
+                    .waitUntil("and not lit after", ctx -> !isLit(ctx, "#es_sequence_origin_pick"))
                     .step("undo the section, and fold the attacker's rows away", ctx -> {
                         EsUiTest.editor(ctx).historyView.undo();
                         view(ctx).timeline().stateOf(header(ctx, SequenceDemo.ATTACKER)).expanded = false;
@@ -3064,14 +3067,18 @@ public class SequenceEditorScenario implements UIScenario {
                 SequencePlayer shown = shown(ctx);
                 return shown != null && shown.origin().position().distanceTo(inFrontOfThePlayer(ctx)) < 0.05;
             });
-            EsUiTest.clickPoint(g, "Lay Out At, on the toolbar", ctx -> shownAt(ctx, "#es_sequence_place"));
-            g.waitUntil("its menu: here or on a body, and nothing to go back from yet", ctx -> {
-                List<String> leaves = menuSays(ctx, ".__menu_leaf-node__");
-                return leaves.contains("Here")
-                        && leaves.contains("On a Body...")
-                        && !leaves.contains("In Front of Me Again");
-            });
-            EsUiTest.clickMenuLeaf(g, "Here", "Here");
+            // doc 69 §32: the origin is one group in Details, the sequence's own rows
+            g.step("nothing picked: the sequence's own rows", ctx -> pickNothing(ctx));
+            g.waitUntil(
+                    "⭐ Details says where it is laid out, with nowhere to go back to yet",
+                    ctx -> displayed(ctx, "#es_sequence_origin_here")
+                            && EsUiTest.textOf(
+                                            ctx.el("#es_sequence_origin_says").as(UIElement.class))
+                                    .contains("In front of you")
+                            && !ctx.el("#es_sequence_origin_back")
+                                    .as(UIElement.class)
+                                    .isActive());
+            EsUiTest.clickPoint(g, "Here, in the origin's rows", ctx -> shownAt(ctx, "#es_sequence_origin_here"));
             g.timeoutMs(20_000).waitUntil("⭐ laid out where the player stands, facing as they face", ctx -> {
                 SequencePlayer shown = shown(ctx);
                 var player = ctx.mc().player;
@@ -3079,6 +3086,14 @@ public class SequenceEditorScenario implements UIScenario {
                         && shown.origin().position().distanceTo(player.position()) < 0.05
                         && Mth.degreesDifferenceAbs(shown.origin().yaw(), player.getYRot()) < 0.5f;
             });
+            g.check(
+                    "⭐ and its numbers in the rows are where that is",
+                    ctx -> view(ctx)
+                                    .preview()
+                                    .layoutOrigin()
+                                    .position()
+                                    .distanceTo(ctx.mc().player.position())
+                            < 0.05);
             g.server("a body stands a few blocks off", sc -> {
                 Vec3 at = sc.player().position().add(3, 0, 3);
                 ArmorStand stand = EntityType.ARMOR_STAND.create(sc.level());
@@ -3101,13 +3116,13 @@ public class SequenceEditorScenario implements UIScenario {
                 double[] at = stand == null ? null : GameSelection.toPicture(middleOf(stand));
                 return at != null && at[0] > 0.05 && at[0] < 0.95 && at[1] > 0.05 && at[1] < 0.95;
             });
-            EsUiTest.clickPoint(g, "Lay Out At", ctx -> shownAt(ctx, "#es_sequence_place"));
-            g.waitUntil("its menu", ctx -> menuSays(ctx, ".__menu_leaf-node__").contains("On a Body..."));
-            EsUiTest.clickMenuLeaf(g, "On a Body...", "On a Body...");
+            EsUiTest.clickPoint(
+                    g, "On a Body..., in the origin's rows", ctx -> shownAt(ctx, "#es_sequence_origin_pick"));
             g.timeoutMs(10_000)
                     .waitUntil(
-                            "⭐ a body is being picked for it, and the picture says so",
+                            "⭐ a body is being picked for it, the button lit, and the picture says so",
                             ctx -> view(ctx).preview().isPlacing()
+                                    && isLit(ctx, "#es_sequence_origin_pick")
                                     && EsUiTest.textOf(ctx.el("#" + SequenceScenePanel.ID + "_status")
                                                     .as(UIElement.class))
                                             .contains("lay the sequence out"));
@@ -3126,10 +3141,59 @@ public class SequenceEditorScenario implements UIScenario {
                         + shown.origin().yaw());
                 return off < 0.05 && Mth.degreesDifferenceAbs(shown.origin().yaw(), 90f) < 0.5f;
             });
-            EsUiTest.clickPoint(g, "Lay Out At once more", ctx -> shownAt(ctx, "#es_sequence_place"));
-            g.waitUntil("its menu offers the way back now", ctx -> menuSays(ctx, ".__menu_leaf-node__")
-                    .contains("In Front of Me Again"));
-            EsUiTest.clickMenuLeaf(g, "In Front of Me Again", "In Front of Me Again");
+            // its handles: the sequence's own row picked, in free view
+            g.step(
+                    "pick the sequence's own row in the timeline",
+                    ctx -> view(ctx).timeline().selectTrack(header(ctx, null)));
+            g.timeoutMs(10_000)
+                    .waitUntil(
+                            "⭐ the handles are on the origin, in the picture",
+                            ctx -> scene(ctx).originHandledForTests()
+                                    && scene(ctx).arrowForTests(0, 0.7) != null
+                                    && scene(ctx).arrowForTests(0, 0.9) != null);
+            float[] arrow = new float[4];
+            g.step("press its arrow", ctx -> {
+                float[] near = scene(ctx).arrowForTests(0, 0.7);
+                float[] far = scene(ctx).arrowForTests(0, 0.9);
+                float length = (float) Math.hypot(far[0] - near[0], far[1] - near[1]);
+                arrow[0] = near[0];
+                arrow[1] = near[1];
+                arrow[2] = (far[0] - near[0]) / length;
+                arrow[3] = (far[1] - near[1]) / length;
+                ctx.input().moveTo(arrow[0], arrow[1]);
+                ctx.input().mouseDown(arrow[0], arrow[1], Keys.MOUSE_LEFT);
+            });
+            g.step("nudge", ctx -> ctx.input().dragTo(arrow[0] + arrow[2], arrow[1] + arrow[3], Keys.MOUSE_LEFT));
+            g.step("forty pixels along it", ctx -> ctx.input()
+                    .dragTo(arrow[0] + arrow[2] * 40, arrow[1] + arrow[3] * 40, Keys.MOUSE_LEFT));
+            g.step("let go", ctx -> ctx.input()
+                    .mouseUp(arrow[0] + arrow[2] * 40, arrow[1] + arrow[3] * 40, Keys.MOUSE_LEFT));
+            // where the press lands (the arrow, or the plane square beside it) is the gizmo's own; what is checked is
+            // that the origin went where it was dragged, and the preview with it
+            g.timeoutMs(20_000).waitUntil("⭐ the preview is laid out where the origin was dragged to", ctx -> {
+                SequencePlayer shown = shown(ctx);
+                if (shown == null) {
+                    return false;
+                }
+                Vec3 moved = shown.origin().position().subtract(ctx.<Vec3>get(STOOD_AT));
+                ctx.log("the origin moved " + moved);
+                return moved.length() > 0.3
+                        && shown.origin()
+                                        .position()
+                                        .distanceTo(view(ctx)
+                                                .preview()
+                                                .layoutOrigin()
+                                                .position())
+                                < 1e-3;
+            });
+            g.step("nothing picked again", ctx -> pickNothing(ctx));
+            g.waitUntil(
+                    "the way back offered now",
+                    ctx -> displayed(ctx, "#es_sequence_origin_back")
+                            && ctx.el("#es_sequence_origin_back")
+                                    .as(UIElement.class)
+                                    .isActive());
+            EsUiTest.clickPoint(g, "Back in Front of Me", ctx -> shownAt(ctx, "#es_sequence_origin_back"));
             g.timeoutMs(20_000).waitUntil("⭐ and it is laid out in front of the player again", ctx -> {
                 SequencePlayer shown = shown(ctx);
                 return shown != null && shown.origin().position().distanceTo(inFrontOfThePlayer(ctx)) < 0.05;
@@ -3213,7 +3277,33 @@ public class SequenceEditorScenario implements UIScenario {
                     .check("dropped on the row, it is the sequence's scene", ctx -> PREVIEW_SCENE
                             .toString()
                             .equals(view(ctx).state().document.previewScene().scene()))
-                    .waitUntil("the origin row now there", ctx -> displayed(ctx, "#es_sequence_preview_origin"))
+                    .waitUntil(
+                            "the origin's anchor row now there", ctx -> displayed(ctx, "#es_sequence_preview_origin"))
+                    .check(
+                            "⭐ laid out at the scene's own origin, its numbers the scene's zero",
+                            ctx -> view(ctx).state().document.previewScene().atSceneOrigin()
+                                    && view(ctx)
+                                            .preview()
+                                            .layoutOrigin()
+                                            .position()
+                                            .equals(Vec3.ZERO)
+                                    && EsUiTest.textOf(ctx.el("#es_sequence_origin_says")
+                                                    .as(UIElement.class))
+                                            .contains("The scene's origin"))
+                    .step("preview it there", ctx -> view(ctx).preview().setOn(true))
+                    .timeoutMs(20_000)
+                    .waitUntil(
+                            "⭐ the server lays it out at the scene's own origin, facing the scene's forward", ctx -> {
+                                SequencePlayer shown = shown(ctx);
+                                return shown != null
+                                        && shown.origin().position().distanceTo(Vec3.ZERO) < 1e-3
+                                        && Mth.degreesDifferenceAbs(
+                                                        shown.origin().yaw(), 0f)
+                                                < 0.5f;
+                            })
+                    .step("preview off again", ctx -> view(ctx).preview().setOn(false))
+                    .timeoutMs(20_000)
+                    .waitUntil("nothing shown", ctx -> shown(ctx) == null)
                     .check("⭐ it offers the scene's anchors, and none of its bodies", ctx -> {
                         List<String> found = new ArrayList<>();
                         originRow(ctx).search("", found::add);
@@ -3231,7 +3321,7 @@ public class SequenceEditorScenario implements UIScenario {
                             .searchComponent
                             .setSelected(ctx.<UUID>get(SCENE_SPOT).toString(), true))
                     .check("the anchor is the sequence's preview origin", ctx -> ctx.<UUID>get(SCENE_SPOT)
-                            .equals(view(ctx).state().document.previewScene().origin()));
+                            .equals(view(ctx).state().document.previewScene().anchor()));
             g.timeoutMs(20_000).waitUntil("the scene's armour stand in the picture", ctx -> {
                 Entity stand = clientEntity(ctx, ctx.get(SCENE_STAND));
                 double[] at = stand == null ? null : GameSelection.toPicture(middleOf(stand));
@@ -3301,18 +3391,85 @@ public class SequenceEditorScenario implements UIScenario {
                         return pig != null && pig.tickCount == ctx.<Integer>get(TICKS_BEFORE);
                     })
                     .screenshot("sequence_editor_31_previewed_in_a_scene");
-            // the tab's own place is the later choice, over the anchor the sequence names
-            EsUiTest.clickPoint(g, "Lay Out At, on the toolbar", ctx -> shownAt(ctx, "#es_sequence_place"));
-            g.waitUntil("its menu", ctx -> menuSays(ctx, ".__menu_leaf-node__").contains("Here"));
-            EsUiTest.clickMenuLeaf(g, "Here", "Here");
+            // in the scene, Here moves the sequence's own origin off the anchor: a place in the scene, saved with it
+            g.step("nothing picked: the sequence's own rows", ctx -> pickNothing(ctx));
+            EsUiTest.clickPoint(g, "Here, in the origin's rows", ctx -> shownAt(ctx, "#es_sequence_origin_here"));
             g.timeoutMs(20_000)
-                    .waitUntil("⭐ laid out where the player stands, not on the anchor", ctx -> {
+                    .waitUntil("⭐ laid out where the player stands, off the anchor", ctx -> {
                         SequencePlayer shown = shown(ctx);
                         return shown != null
                                 && shown.origin()
                                                 .position()
                                                 .distanceTo(ctx.mc().player.position())
                                         < 0.05;
+                    })
+                    .check(
+                            "⭐ a place in the scene, saved with the sequence",
+                            ctx -> view(ctx).state().document.previewScene().anchor() == null
+                                    && view(ctx)
+                                                    .state()
+                                                    .document
+                                                    .previewScene()
+                                                    .at()
+                                                    .distanceTo(ctx.mc().player.position())
+                                            < 0.05)
+                    .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                    .waitUntil("⭐ one step: back on the anchor", ctx -> ctx.<UUID>get(SCENE_SPOT)
+                            .equals(view(ctx).state().document.previewScene().anchor()));
+            // its handles in the scene: a drag of them takes it off the anchor to a place of the scene, one step
+            g.step("into free view, looking down at the anchor from a few blocks off", ctx -> {
+                view(ctx).preview().setFreeView(true);
+                Vec3 to = new Vec3(0.5, SceneBackground.FLAT_SURFACE_Y + 1, 8.5);
+                Vec3 from = to.add(-3, 3, -3);
+                Vec3 look = to.subtract(from);
+                FreeCamera.put(from, (float) Math.toDegrees(Math.atan2(-look.x, look.z)), (float)
+                        -Math.toDegrees(Math.atan2(look.y, Math.sqrt(look.x * look.x + look.z * look.z))));
+            });
+            g.step(
+                    "pick the sequence's own row in the timeline",
+                    ctx -> view(ctx).timeline().selectTrack(header(ctx, null)));
+            g.timeoutMs(10_000)
+                    .waitUntil(
+                            "⭐ the handles are on the origin, on the anchor",
+                            ctx -> scene(ctx).originHandledForTests()
+                                    && scene(ctx).arrowForTests(0, 0.7) != null
+                                    && scene(ctx).arrowForTests(0, 0.9) != null);
+            float[] arrow = new float[4];
+            g.step("press its arrow", ctx -> {
+                float[] near = scene(ctx).arrowForTests(0, 0.7);
+                float[] far = scene(ctx).arrowForTests(0, 0.9);
+                float length = (float) Math.hypot(far[0] - near[0], far[1] - near[1]);
+                arrow[0] = near[0];
+                arrow[1] = near[1];
+                arrow[2] = (far[0] - near[0]) / length;
+                arrow[3] = (far[1] - near[1]) / length;
+                ctx.input().moveTo(arrow[0], arrow[1]);
+                ctx.input().mouseDown(arrow[0], arrow[1], Keys.MOUSE_LEFT);
+            });
+            g.step("nudge", ctx -> ctx.input().dragTo(arrow[0] + arrow[2], arrow[1] + arrow[3], Keys.MOUSE_LEFT));
+            g.step("forty pixels along it", ctx -> ctx.input()
+                    .dragTo(arrow[0] + arrow[2] * 40, arrow[1] + arrow[3] * 40, Keys.MOUSE_LEFT));
+            g.step("let go", ctx -> ctx.input()
+                    .mouseUp(arrow[0] + arrow[2] * 40, arrow[1] + arrow[3] * 40, Keys.MOUSE_LEFT));
+            g.timeoutMs(20_000)
+                    .waitUntil("⭐ dragged off the anchor to a place in the scene, the preview laid out there", ctx -> {
+                        var now = view(ctx).state().document.previewScene();
+                        SequencePlayer shown = shown(ctx);
+                        if (shown == null || now.anchor() != null) {
+                            return false;
+                        }
+                        double off = now.at().distanceTo(new Vec3(0.5, SceneBackground.FLAT_SURFACE_Y + 1, 8.5));
+                        ctx.log("dragged " + off + " off the anchor, to " + now.at());
+                        return off > 0.3 && shown.origin().position().distanceTo(now.at()) < 1e-3;
+                    })
+                    .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                    .waitUntil("⭐ one step: the drag undone, back on the anchor", ctx -> ctx.<UUID>get(SCENE_SPOT)
+                            .equals(view(ctx).state().document.previewScene().anchor()))
+                    .waitUntil("⭐ the handles still on the origin after the undo", ctx -> scene(ctx)
+                            .originHandledForTests())
+                    .step("nothing picked, out of free view", ctx -> {
+                        pickNothing(ctx);
+                        view(ctx).preview().setFreeView(false);
                     })
                     .step("switch the preview off", ctx -> view(ctx).preview().setOn(false))
                     .timeoutMs(20_000)
@@ -3321,6 +3478,67 @@ public class SequenceEditorScenario implements UIScenario {
                             ctx -> shown(ctx) == null
                                     && ctx.mc().level.tickRateManager().isFrozen()
                                     && SequencePreviews.stillShown().isEmpty())
+                    // doc 69 §32: where an object starts, and starting it from where it stands
+                    .step("a role with no keys, played by the scene's pig", ctx -> {
+                        ctx.put(KEYS_WAS, view(ctx).state().document.version());
+                        view(ctx)
+                                .edit(
+                                        "es.sequence.edit.add_slot",
+                                        () -> view(ctx).state().document.addSlot(SequenceBinding.Kind.ROLE, "witness"));
+                        view(ctx).edit("es.sequence.edit.scene_object", () -> view(ctx)
+                                .state()
+                                .document
+                                .setSceneObject(view(ctx).state().document.slot("witness"), ctx.get(SCENE_PIG)));
+                    })
+                    .waitUntil("its header in the timeline", ctx -> header(ctx, "witness") != null)
+                    .step("pick it", ctx -> view(ctx).timeline().selectTrack(header(ctx, "witness")))
+                    .waitUntil(
+                            "⭐ Details says it starts where it stands in the scene, and offers to key it there",
+                            ctx -> displayed(ctx, "#es_sequence_slot_start_here")
+                                    && ctx.el("#es_sequence_slot_start_here")
+                                            .as(UIElement.class)
+                                            .isActive()
+                                    && EsUiTest.textOf(ctx.el("#es_sequence_slot_start")
+                                                    .as(UIElement.class))
+                                            .contains("Where it stands in the scene"));
+            EsUiTest.clickPoint(g, "Start From Where It Stands", ctx -> shownAt(ctx, "#es_sequence_slot_start_here"));
+            g.timeoutMs(10_000)
+                    .waitUntil("⭐ keyed at the start where the pig stands, measured from the anchor", ctx -> {
+                        SequenceDocument.Slot witness =
+                                view(ctx).state().document.slot("witness");
+                        SequenceDocument.Row transform = witness == null ? null : SequenceDocument.transform(witness);
+                        if (transform == null
+                                || transform.children.get(0).points.isEmpty()) {
+                            return false;
+                        }
+                        SequenceDocument.Point key =
+                                transform.children.get(0).points.get(0);
+                        Vector3f wanted = SequenceOrigin.at(
+                                        new Vec3(0.5, SceneBackground.FLAT_SURFACE_Y + 1, 8.5), 180f)
+                                .fromLevel(new Vec3(3.5, SceneBackground.FLAT_SURFACE_Y + 1, 4.5));
+                        ctx.log("keyed at " + key.number("x") + ", " + key.number("y") + ", " + key.number("z")
+                                + " for " + wanted);
+                        return Math.abs(key.time) < 1e-4f
+                                && Math.abs(key.number("x") - wanted.x) < 1e-3f
+                                && Math.abs(key.number("y") - wanted.y) < 1e-3f
+                                && Math.abs(key.number("z") - wanted.z) < 1e-3f;
+                    })
+                    .waitUntil(
+                            "and Details says it follows its keys now, the button greyed out",
+                            ctx -> EsUiTest.textOf(ctx.el("#es_sequence_slot_start")
+                                                    .as(UIElement.class))
+                                            .contains("Its keys")
+                                    && !ctx.el("#es_sequence_slot_start_here")
+                                            .as(UIElement.class)
+                                            .isActive())
+                    .step("undo the key, the pig and the role", ctx -> {
+                        EsUiTest.editor(ctx).historyView.undo();
+                        EsUiTest.editor(ctx).historyView.undo();
+                        EsUiTest.editor(ctx).historyView.undo();
+                    })
+                    .waitUntil(
+                            "no witness any more",
+                            ctx -> view(ctx).state().document.slot("witness") == null)
                     .step("no preview scene any more", ctx -> pickNothing(ctx));
             g.waitUntil(
                             "the sequence's rows, the scene's own searched by a word of its name",

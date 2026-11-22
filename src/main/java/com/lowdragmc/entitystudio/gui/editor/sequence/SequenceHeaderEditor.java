@@ -474,6 +474,7 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                             .append(": ")
                             .append(kindSays(SequenceBinding.Kind.LIGHT)));
             group.addConfigurator(kind);
+            SequenceStartRows.add(group, ctx, slot, document, previewOf(ctx));
             // one field, two meanings: what a spawn is made from, and what stands in for a role in the preview only
             Configurator prefab = prefabRow(ctx, slot, document, "es.sequence.slot.prefab");
             prefab.setId("es_sequence_slot_prefab");

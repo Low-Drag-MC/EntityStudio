@@ -199,7 +199,6 @@ public class SequenceEditorView extends View implements TimelineHost {
     }
 
     private final Button addSlot = new Button();
-    private final Button place = new Button();
 
     private UIElement buildToolbar() {
         UIElement row = new UIElement();
@@ -241,13 +240,6 @@ public class SequenceEditorView extends View implements TimelineHost {
             free.setText(preview.isFreeView() ? "es.sequence.free_view.on" : "es.sequence.free_view.off");
         });
 
-        place.setText("es.sequence.place")
-                .setOnClick(e -> openPlaceMenu(e.x, e.y))
-                .setId("es_sequence_place");
-        place.style(style -> style.tooltips(Component.translatable("es.sequence.place.tips")));
-        // marked while a body to place it on is being picked, as the timeline's casting button is
-        SequenceHeaderEditor.markWhile(place, () -> preview.isPlacing());
-
         Label status = new Label();
         status.setId("es_sequence_status");
         status.bindDataSource(SupplierDataSource.of(() -> Component.translatable(
@@ -260,7 +252,7 @@ public class SequenceEditorView extends View implements TimelineHost {
                 style -> style.textColor(state.writable ? ColorPattern.LIGHT_GRAY.color : ColorPattern.YELLOW.color)
                         .textAlignVertical(Vertical.CENTER));
         status.layout(l -> l.flex(1).heightPercent(100));
-        row.addChildren(save, addSlot, show, free, place, status);
+        row.addChildren(save, addSlot, show, free, status);
         return row;
     }
 
@@ -276,27 +268,6 @@ public class SequenceEditorView extends View implements TimelineHost {
         if (editor != null) {
             editor.openMenu(this, x, y, menu);
         }
-    }
-
-    private void openPlaceMenu(float x, float y) {
-        TreeBuilder.Menu menu = TreeBuilder.Menu.start();
-        menu.leaf(placeLabel("es.sequence.place.here", ESEditorActions.SEQUENCE_PLACE_HERE), preview::layOutHere);
-        menu.leaf(placeLabel("es.sequence.place.pick", ESEditorActions.SEQUENCE_PLACE_PICK), preview::beginPlacing);
-        if (preview.place() != null) {
-            menu.leaf(
-                    placeLabel("es.sequence.place.front", ESEditorActions.SEQUENCE_PLACE_FRONT),
-                    preview::layOutInFront);
-        }
-        Editor editor = getEditor();
-        if (editor != null) {
-            editor.openMenu(this, x, y, menu);
-        }
-    }
-
-    /** A menu entry with the key that does the same, as the editor's own menus show it. */
-    private Component placeLabel(String key, ResourceLocation action) {
-        Editor editor = getEditor();
-        return editor == null ? Component.translatable(key) : editor.getKeymap().menuLabel(action, key);
     }
 
     // What the sequence shortcuts do (ESEditor#initKeymap): each the same as its button, and false — the key passed on
@@ -325,17 +296,23 @@ public class SequenceEditorView extends View implements TimelineHost {
     }
 
     public boolean placeHere() {
+        if (!preview.mayMoveOrigin()) {
+            return false;
+        }
         preview.layOutHere();
         return true;
     }
 
     public boolean placeByPicking() {
+        if (!preview.mayMoveOrigin()) {
+            return false;
+        }
         preview.beginPlacing();
         return true;
     }
 
     public boolean placeInFront() {
-        if (preview.place() == null) {
+        if (!preview.mayMoveOrigin() || !preview.isLaidOutElsewhere()) {
             return false;
         }
         preview.layOutInFront();

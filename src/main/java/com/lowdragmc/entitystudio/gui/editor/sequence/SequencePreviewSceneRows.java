@@ -54,17 +54,17 @@ final class SequencePreviewSceneRows {
         return row;
     }
 
-    /** One of the scene's anchors; none for in front of the camera, as outside a scene. */
+    /** One of the scene's anchors to lay the preview out on; none for not on an anchor. */
     static Configurator origin(SequenceEditorView view, SequenceDocument document) {
         Configurator row = objects(
-                "es.sequence.preview_origin",
-                "es.sequence.preview_origin.none",
+                "es.sequence.origin.anchor",
+                "es.sequence.origin.anchor.none",
                 () -> document.previewScene().sceneId(),
                 SequenceSceneObjects.Entry::anchor,
-                () -> document.previewScene().origin(),
-                object -> view.edit("es.sequence.edit.preview_origin", () -> document.setPreviewOrigin(object)));
+                () -> document.previewScene().anchor(),
+                object -> view.edit("es.sequence.edit.preview_origin", () -> document.setPreviewAnchor(object)));
         row.setId("es_sequence_preview_origin");
-        row.setTips(Component.translatable("es.sequence.preview_origin.tips"));
+        row.setTips(Component.translatable("es.sequence.origin.anchor.tips"));
         return row;
     }
 

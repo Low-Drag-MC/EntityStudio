@@ -103,14 +103,7 @@ public class SequenceDetailsPanel extends UIElement implements TimelineHost.Deta
                             director.setTips(Component.translatable("es.sequence.director.tips"));
                             group.addConfigurator(director);
                             group.addConfigurator(SequencePreviewSceneRows.scene(view, state.document));
-                            Configurator origin = SequencePreviewSceneRows.origin(view, state.document);
-                            group.addConfigurator(origin);
-                            // with no scene there is nothing to lay it out on; checked every tick, as the scene is
-                            // picked in this same pane
-                            Runnable inScene = () -> origin.setDisplay(
-                                    !state.document.previewScene().isNone());
-                            inScene.run();
-                            group.addEventListener(UIEvents.TICK, e -> inScene.run());
+                            group.addConfigurator(SequenceOriginRows.group(view, view.preview(), state.document));
                         }));
     }
 

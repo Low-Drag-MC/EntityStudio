@@ -284,6 +284,11 @@ public class SequenceScenePanel extends UIElement {
         return world.handled();
     }
 
+    /** The handles are on the origin. */
+    public boolean originHandledForTests() {
+        return world.originHandled();
+    }
+
     public float @Nullable [] arrowForTests(int axis, double along) {
         return onScreenForTests(world.arrowForTests(axis, along));
     }

@@ -101,6 +101,7 @@ class ScenePlacingTest {
                         new ScenePlacement.Anchor(patrol, "p1", List.of("patrol"), new Vec3(4, 2, 4), 0f, 0f)),
                 List.of(new ScenePlacement.Later(
                         new ScenePlacement.Kept(boss, "the boss", List.of("wave_2")), bossSave)));
+        written.setSceneOrigin(new Vec3(6.5, -60.25, 2.75), 90f);
         ScenePlacement read = ScenePlacement.read(table, written.write());
         assertNotNull(read);
         assertEquals(3, read.id());
@@ -113,6 +114,8 @@ class ScenePlacingTest {
         assertEquals(Optional.of(written.anchors().getFirst()), read.anchor("boss_spot"));
         assertEquals(List.of(written.anchors().get(1)), read.anchorsTagged("patrol"));
         assertEquals(List.of(new ScenePlacement.Kept(boss, "the boss", List.of("wave_2"))), read.later());
+        assertEquals(new Vec3(6.5, -60.25, 2.75), read.sceneOrigin(), "where the scene's own origin was put");
+        assertEquals(90f, read.sceneOriginYaw());
         assertEquals(written.write(), read.write(), "the saves kept for later too");
     }
 

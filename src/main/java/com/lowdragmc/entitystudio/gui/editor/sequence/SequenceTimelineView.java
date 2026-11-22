@@ -219,18 +219,50 @@ public class SequenceTimelineView extends TimelineView {
     @Nullable
     private SequenceRowType pickedKind;
 
+    /**
+     * The sequence's own row (its header) is the one picked: the origin is what the handles move (doc 69 §32). Kept as
+     * a flag, not the row: the rows are made again on every change, a drag of the origin's among them.
+     */
+    private boolean originPicked;
+
     @Override
     public void selectTrack(ClipTrack track) {
         super.selectTrack(track);
         picked(track);
+        originPicked = track instanceof SequenceTracks.Header header && header.slot() == null;
     }
 
     @Override
     public void setActiveTrack(@Nullable ClipTrack track) {
         super.setActiveTrack(track);
+        originPicked = false;
         if (track != null) {
             picked(track);
         }
+    }
+
+    @Override
+    public void dropSelections() {
+        super.dropSelections();
+        originPicked = false;
+    }
+
+    @Override
+    public void marqueeSelect(float x0, float y0, float x1, float y1, boolean additive) {
+        super.marqueeSelect(x0, y0, x1, y1, additive);
+        originPicked = false;
+    }
+
+    /** The origin picked again: after an undo of a drag of it, which drops every row's selection as any undo does. */
+    void pickOrigin() {
+        originPicked = true;
+        pickedSlot = null;
+        pickedKind = null;
+    }
+
+    /** The sequence's own row is picked, and no object since: the handles are on the origin. */
+    public boolean originPicked() {
+        return originPicked && pickedSlot == null;
     }
 
     private void picked(ClipTrack track) {

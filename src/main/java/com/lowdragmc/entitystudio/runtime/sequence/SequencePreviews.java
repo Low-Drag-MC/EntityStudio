@@ -438,7 +438,16 @@ public final class SequencePreviews {
                 && Double.isFinite(place.at().z)
                 && Float.isFinite(place.yaw())) {
             BlockPos at = BlockPos.containing(place.at());
-            if (player.serverLevel().isInWorldBounds(at) && player.serverLevel().isLoaded(at)) {
+            ServerLevel level = player.serverLevel();
+            if (level.isInWorldBounds(at)
+                    && level instanceof SandboxLevel sandbox
+                    && sandbox.purpose() == SandboxPurpose.SCENE_PREVIEW) {
+                // a scene's numbers, saved with the sequence: laid out there wherever the player is, the scene made
+                // there if it is not yet, so what the editor draws and what plays agree
+                level.getChunkAt(at);
+                return SequenceOrigin.at(place.at(), place.yaw());
+            }
+            if (level.isInWorldBounds(at) && level.isLoaded(at)) {
                 return SequenceOrigin.at(place.at(), place.yaw());
             }
         }

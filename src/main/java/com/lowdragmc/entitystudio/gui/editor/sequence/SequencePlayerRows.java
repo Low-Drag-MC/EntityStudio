@@ -68,11 +68,11 @@ public final class SequencePlayerRows {
             for (String name : names) {
                 Configurator row = objects(
                         name,
-                        "es.sequence.slot.scene_object.none",
+                        List.of(new Fixed("", "es.sequence.slot.scene_object.none")),
                         player,
                         entity -> !(entity instanceof SceneAnchor),
-                        () -> player.roleObject(name),
-                        object -> player.setRoleObject(name, object));
+                        () -> idText(player.roleObject(name)),
+                        picked -> player.setRoleObject(name, parse(picked)));
                 row.setId("es_sequence_player_role_" + name);
                 roles.addConfigurator(row);
             }
@@ -80,13 +80,22 @@ public final class SequencePlayerRows {
         fill.run();
         father.addConfigurator(roles);
 
+        // the scene's origin first: what the sequence's editor lays it out at in the scene, by default
         Configurator origin = objects(
                 "es.sequence_player.origin",
-                "es.sequence_player.origin.self",
+                List.of(
+                        new Fixed("", "es.sequence_player.origin.scene"),
+                        new Fixed(SequencePlayerComponent.SELF, "es.sequence_player.origin.self")),
                 player,
                 entity -> true,
-                player::originObject,
-                player::setOriginObject);
+                () -> player.originSelf() ? SequencePlayerComponent.SELF : idText(player.originObject()),
+                picked -> {
+                    if (SequencePlayerComponent.SELF.equals(picked)) {
+                        player.setOriginSelf();
+                    } else {
+                        player.setOriginObject(parse(picked));
+                    }
+                });
         origin.setId("es_sequence_player_origin");
         origin.setTips(Component.translatable("es.sequence_player.origin.tips"));
         father.addConfigurator(origin);
@@ -143,32 +152,38 @@ public final class SequencePlayerRows {
         return null;
     }
 
-    /** A pick by the object's id as text; the empty string for none, listed first. */
+    /** A choice that is no object of the scene: its value, and its name's key. Listed first, in order. */
+    private record Fixed(String value, String key) {}
+
+    private static String idText(@Nullable UUID id) {
+        return id == null ? "" : id.toString();
+    }
+
+    /** A pick of an object of the scene by its id as text, after the fixed choices. */
     private static SearchComponentConfigurator<String> objects(
             String name,
-            String noneKey,
+            List<Fixed> fixed,
             SequencePlayerComponent player,
             Predicate<Entity> listed,
-            Supplier<@Nullable UUID> getter,
-            Consumer<@Nullable UUID> setter) {
+            Supplier<String> getter,
+            Consumer<String> setter) {
         return new SearchComponentConfigurator<>(
                 name,
-                () -> {
-                    UUID now = getter.get();
-                    return now == null ? "" : now.toString();
-                },
+                getter,
                 picked -> {
-                    UUID object = parse(picked);
-                    if (!Objects.equals(object, getter.get())) {
-                        setter.accept(object);
+                    String now = picked == null ? "" : picked;
+                    if (!Objects.equals(now, getter.get())) {
+                        setter.accept(now);
                     }
                 },
                 "",
                 true,
                 (word, found) -> {
                     String search = word.toLowerCase(Locale.ROOT);
-                    if (I18n.get(noneKey).toLowerCase(Locale.ROOT).contains(search)) {
-                        found.accept("");
+                    for (Fixed choice : fixed) {
+                        if (I18n.get(choice.key()).toLowerCase(Locale.ROOT).contains(search)) {
+                            found.accept(choice.value());
+                        }
                     }
                     for (Entity entity : objectsOf(player, listed)) {
                         if (labelOf(entity).toLowerCase(Locale.ROOT).contains(search)) {
@@ -176,14 +191,23 @@ public final class SequencePlayerRows {
                         }
                     }
                 },
-                id -> text(player, id, noneKey),
-                UIElementProvider.text(id -> Component.literal(text(player, id, noneKey))));
+                id -> text(player, id, fixed),
+                UIElementProvider.text(id -> Component.literal(text(player, id, fixed))));
     }
 
-    private static String text(SequencePlayerComponent player, @Nullable String id, String noneKey) {
-        UUID object = parse(id);
+    private static String text(SequencePlayerComponent player, @Nullable String id, List<Fixed> fixed) {
+        String value = id == null ? "" : id;
+        for (Fixed choice : fixed) {
+            if (choice.value().equals(value)) {
+                return I18n.get(choice.key());
+            }
+        }
+        UUID object = parse(value);
         if (object == null) {
-            return I18n.get(noneKey);
+            return I18n.get(
+                    fixed.isEmpty()
+                            ? "es.sequence.scene_object.missing"
+                            : fixed.getFirst().key());
         }
         Entity entity = objectOf(player, object);
         if (entity != null) {

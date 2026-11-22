@@ -28,6 +28,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.TicketType;
+import net.minecraft.util.Mth;
 import net.minecraft.world.Clearable;
 import net.minecraft.world.RandomizableContainer;
 import net.minecraft.world.entity.Entity;
@@ -819,6 +820,11 @@ public final class ScenePlacing {
                         Map.of(),
                         List.of(),
                         List.of());
+                // the scene's own (0, 0, 0), facing south, where its objects' numbers put it (doc 69 §32)
+                Vec3 sceneOrigin = StructureTemplate.transform(
+                                clip.fromScene(Vec3.ZERO), mirror, rotation, BlockPos.ZERO)
+                        .add(origin.getX(), origin.getY(), origin.getZ());
+                placement.setSceneOrigin(sceneOrigin, turned(0f, rotation, mirror));
                 if (options.record()) {
                     placements.add(placement);
                 }
@@ -920,6 +926,25 @@ public final class ScenePlacing {
                 entity.setUUID(UUID.randomUUID());
                 return entity;
             });
+        }
+
+        /** {@code yaw} turned and mirrored as {@link #make} turns an object's ({@code Entity.rotate}, {@code mirror}). */
+        private static float turned(float yaw, Rotation rotation, Mirror mirror) {
+            float base = Mth.wrapDegrees(yaw);
+            float rotated = base
+                    + switch (rotation) {
+                        case CLOCKWISE_90 -> 90f;
+                        case CLOCKWISE_180 -> 180f;
+                        case COUNTERCLOCKWISE_90 -> 270f;
+                        default -> 0f;
+                    };
+            float mirrored =
+                    switch (mirror) {
+                        case LEFT_RIGHT -> 180f - base;
+                        case FRONT_BACK -> -base;
+                        default -> base;
+                    };
+            return rotated + mirrored - yaw;
         }
 
         private static Vec3 savedPosition(CompoundTag save) {

@@ -18,8 +18,10 @@ import com.lowdragmc.entitystudio.runtime.scene.ScenePlacing;
 import com.lowdragmc.entitystudio.runtime.scene.SceneSettings;
 import com.lowdragmc.entitystudio.runtime.scene.SceneTerrain;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
+import com.lowdragmc.entitystudio.runtime.sequence.SequenceOrigin;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayerComponent;
+import com.lowdragmc.entitystudio.runtime.sequence.SequencePreviewScene;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxLevel;
 import com.lowdragmc.entitystudio.runtime.simulation.Sandboxes;
@@ -44,6 +46,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.level.block.Mirror;
@@ -52,6 +55,8 @@ import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 /**
  * A scene's sequence player (doc 69 §31): put into a world with its scene, it plays its sequence there of its own
@@ -208,6 +213,155 @@ public final class SequencePlayerComponentGameTest {
                             helper,
                             "⭐ a body loaded again does not play it again",
                             Sequences.playing(world).isEmpty());
+                    try {
+                        Files.deleteIfExists(SceneLoader.fileFor(scene).toPath());
+                    } catch (IOException e) {
+                        throw new UncheckedIOException(e);
+                    }
+                    Sandboxes.close(world);
+                    server.getPlayerList().remove(owner);
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * Laid out at the scene's own origin by default (doc 69 §32): what the sequence keys in the scene's numbers lands
+     * where the placement put that spot of the scene, turned as the scene was turned.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 600)
+    @PrefixGameTestTemplate(false)
+    public static void aScenesSequenceIsLaidOutAtTheScenesOriginWhereverTheSceneIsPutAndTurned(GameTestHelper helper) {
+        laidOutInAPlacedScene(helper, "origin", null, 0f);
+    }
+
+    /**
+     * Its origin moved in its editor's preview of the scene to a place of it (doc 69 §32): the game lays it out where
+     * the placement put that place, turned as the scene was. A pig stood there in the scene says where that is.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 600)
+    @PrefixGameTestTemplate(false)
+    public static void aSequenceMovedInItsEditorIsLaidOutThereWhereverTheSceneIsPut(GameTestHelper helper) {
+        laidOutInAPlacedScene(helper, "moved", new Vec3(2.5, -60, 3.5), 90f);
+    }
+
+    /**
+     * @param movedTo where its editor laid it out in the scene, in the scene's numbers; null for the scene's origin
+     */
+    private static void laidOutInAPlacedScene(
+            GameTestHelper helper, String name, @Nullable Vec3 movedTo, float movedYaw) {
+        ServerLevel level = helper.getLevel();
+        MinecraftServer server = level.getServer();
+        String cutscene = "estest:scene_" + name + "_cutscene";
+        ResourceLocation directorRef = ResourceLocation.fromNamespaceAndPath("estest", "scene_" + name + "_director");
+        ResourceLocation scene = ResourceLocation.fromNamespaceAndPath(
+                EntityStudio.MODID,
+                "gametest/scene_" + name + "_" + UUID.randomUUID().toString().substring(0, 8));
+        // in the scene's numbers, near its zero as a scene's editor has them
+        Vec3 heroAt = new Vec3(1.5, -60, 1.5);
+        Vec3 markAt = new Vec3(3.5, -60, 2.5);
+        SequenceOrigin previewed =
+                movedTo == null ? SequenceOrigin.at(Vec3.ZERO, 0f) : SequenceOrigin.at(movedTo, movedYaw);
+        Vector3f keyed = previewed.fromLevel(markAt);
+        Sequence built = Sequence.builder()
+                .duration(1f)
+                .role("hero", tracks -> tracks.transform(keys -> keys.at(0f, keyed.x, keyed.y, keyed.z)))
+                .build();
+        Sequences.define(
+                cutscene,
+                new Sequence(
+                        built.duration(),
+                        built.frameRate(),
+                        built.bindings(),
+                        built.tracks(),
+                        built.director(),
+                        movedTo == null
+                                ? SequencePreviewScene.NONE
+                                : SequencePreviewScene.of(scene.toString()).laidOutAt(movedTo, movedYaw)));
+        ArmorStand hero = EntityType.ARMOR_STAND.create(level);
+        hero.moveTo(heroAt.x, heroAt.y, heroAt.z, 0f, 0f);
+        Pig mark = EntityType.PIG.create(level);
+        mark.moveTo(markAt.x, markAt.y, markAt.z, 0f, 0f);
+        mark.setNoAi(true);
+        mark.setNoGravity(true);
+        Pig spot = EntityType.PIG.create(level);
+        if (movedTo != null) {
+            spot.moveTo(movedTo.x, movedTo.y, movedTo.z, movedYaw, 0f);
+            spot.setNoAi(true);
+            spot.setNoGravity(true);
+        }
+        BuiltInPrefabs.register(directorRef, () -> {
+            ESObject root = new ESObject("Director");
+            SequencePlayerComponent player = root.addComponent(new SequencePlayerComponent());
+            player.setSequenceRef(cutscene);
+            player.setRoleObject("hero", hero.getUUID());
+            player.setViewers(SequencePlayerComponent.Viewers.NOBODY);
+            return root;
+        });
+        StudioEntity director = ESEntities.STUDIO_ENTITY.get().create(level);
+        director.moveTo(0.5, -60, 0.5, 0f, 0f);
+        director.setPrefabRef(directorRef);
+        level.addFreshEntity(director);
+        ListTag objects = new ListTag();
+        for (Entity entity :
+                movedTo == null ? List.<Entity>of(director, hero, mark) : List.of(director, hero, mark, spot)) {
+            objects.add(SceneObjects.save(entity));
+        }
+        director.discard();
+        assertTrue(
+                helper,
+                "the scene written",
+                SceneFile.write(
+                        SceneLoader.fileFor(scene),
+                        SceneFile.compose(
+                                SceneSettings.DEFAULT.withBounds(new BoundingBox(0, -61, 0, 4, -58, 4)),
+                                SceneTerrain.EMPTY.write(level.registryAccess()),
+                                objects)));
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        SandboxLevel world = Sandboxes.create(server, SimulationStage.FLAT, SimulationMode.PLAY, owner);
+        world.setChunkForced(0, 0, true);
+        @SuppressWarnings("unchecked")
+        CompletableFuture<ScenePlacement>[] placing = new CompletableFuture[1];
+        ScenePlacement[] placed = new ScenePlacement[1];
+        helper.startSequence()
+                .thenExecute(() -> placing[0] =
+                        ScenePlacing.place(world, scene, new BlockPos(6, -60, 2), Rotation.CLOCKWISE_90, Mirror.NONE))
+                .thenWaitUntil(() -> assertTrue(helper, "all in", placing[0].isDone()))
+                .thenExecute(() -> placed[0] = placing[0].join())
+                .thenWaitUntil(() ->
+                        assertEq(helper, "it plays", 1, Sequences.playing(world).size()))
+                .thenIdle(3)
+                .thenExecute(() -> {
+                    SequencePlayer playing = Sequences.playing(world).getFirst();
+                    if (movedTo == null) {
+                        assertTrue(
+                                helper,
+                                "⭐ laid out at the scene's origin where it was put: "
+                                        + playing.origin().position() + " for " + placed[0].sceneOrigin(),
+                                playing.origin().position().distanceTo(placed[0].sceneOrigin()) < 1e-3
+                                        && Math.abs(Mth.wrapDegrees(
+                                                        playing.origin().yaw() - 90f))
+                                                < 0.01f
+                                        && Math.abs(Mth.wrapDegrees(placed[0].sceneOriginYaw() - 90f)) < 0.01f);
+                    } else {
+                        Entity spotIn = placed[0].entity(world, spot.getUUID()).orElseThrow();
+                        assertTrue(
+                                helper,
+                                "⭐ laid out where the placement put the place its editor moved it to, facing as"
+                                        + " turned: " + playing.origin().position() + " "
+                                        + playing.origin().yaw()
+                                        + " for " + spotIn.position() + " " + spotIn.getYRot(),
+                                playing.origin().position().distanceTo(spotIn.position()) < 1e-3
+                                        && Mth.degreesDifferenceAbs(
+                                                        playing.origin().yaw(), spotIn.getYRot())
+                                                < 0.5f);
+                    }
+                    Entity heroIn = placed[0].entity(world, hero.getUUID()).orElseThrow();
+                    Entity markIn = placed[0].entity(world, mark.getUUID()).orElseThrow();
+                    assertTrue(
+                            helper,
+                            "⭐ the hero keyed at the mark's place in the scene stands where the turned scene put the"
+                                    + " mark: " + heroIn.position() + " for " + markIn.position(),
+                            heroIn.position().distanceTo(markIn.position()) < 1e-3);
                     try {
                         Files.deleteIfExists(SceneLoader.fileFor(scene).toPath());
                     } catch (IOException e) {

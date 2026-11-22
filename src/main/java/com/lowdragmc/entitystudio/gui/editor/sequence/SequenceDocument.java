@@ -18,6 +18,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
@@ -385,21 +386,39 @@ public final class SequenceDocument implements TimelineDocument {
     }
 
     /**
-     * Previews it in another scene, or in the editor's own world for an empty id. The origin goes with the scene it is
-     * an object of; the roles' objects are kept, a scene saved under another name having the same ones.
+     * Previews it in another scene, at that scene's origin, or in the editor's own world for an empty id. Where it was
+     * laid out goes with the scene it was a place of; the roles' objects are kept, a scene saved under another name
+     * having the same ones.
      */
     public void setPreviewScene(@Nullable String scene) {
         String now = scene == null ? "" : scene;
         if (!now.equals(previewScene.scene())) {
-            previewScene = new SequencePreviewScene(now, null);
+            previewScene = SequencePreviewScene.of(now);
             version++;
         }
     }
 
-    /** Lays the preview out from an object of its scene; null for in front of the camera. */
-    public void setPreviewOrigin(@Nullable UUID object) {
-        if (!previewScene.isNone() && !Objects.equals(object, previewScene.origin())) {
-            previewScene = previewScene.withOrigin(object);
+    /** Lays the preview out on an anchor of its scene; null for back at the scene's origin. */
+    public void setPreviewAnchor(@Nullable UUID anchor) {
+        if (previewScene.isNone()) {
+            return;
+        }
+        SequencePreviewScene now =
+                anchor == null ? SequencePreviewScene.of(previewScene.scene()) : previewScene.onAnchor(anchor);
+        if (!now.equals(previewScene)) {
+            previewScene = now;
+            version++;
+        }
+    }
+
+    /** Lays the preview out at a place of its scene, in the scene's numbers, off any anchor. */
+    public void setPreviewSpot(Vec3 at, float yaw) {
+        if (previewScene.isNone()) {
+            return;
+        }
+        SequencePreviewScene now = previewScene.laidOutAt(at, yaw);
+        if (!now.equals(previewScene)) {
+            previewScene = now;
             version++;
         }
     }

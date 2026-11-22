@@ -206,6 +206,30 @@ public final class ScenePlacement {
         return Collections.unmodifiableList(anchors);
     }
 
+    /** Where the scene's own origin, its numbers' zero, was put: the scene's (0, 0, 0) where the placement put it. */
+    private Vec3 sceneOrigin = Vec3.ZERO;
+
+    private float sceneOriginYaw;
+
+    /**
+     * Where the scene's own origin (what its editor's numbers measure from) is in the level: what is laid out "at the
+     * scene's origin" (a sequence previewed in the scene, doc 69 §32) is laid out here wherever the scene was put.
+     */
+    public Vec3 sceneOrigin() {
+        return sceneOrigin;
+    }
+
+    /** The way the scene's own forward (south) faces in the level, turned and mirrored as the placement was. */
+    public float sceneOriginYaw() {
+        return sceneOriginYaw;
+    }
+
+    void setSceneOrigin(Vec3 at, float yaw) {
+        sceneOrigin = at;
+        sceneOriginYaw = yaw;
+        changed();
+    }
+
     /** The first of that name. */
     public Optional<Anchor> anchor(String name) {
         return anchors.stream().filter(anchor -> anchor.name().equals(name)).findFirst();
@@ -309,6 +333,12 @@ public final class ScenePlacement {
         }));
         tag.putString("rotation", rotation.getSerializedName());
         tag.putString("mirror", mirror.getSerializedName());
+        ListTag origin = new ListTag();
+        origin.add(DoubleTag.valueOf(sceneOrigin.x));
+        origin.add(DoubleTag.valueOf(sceneOrigin.y));
+        origin.add(DoubleTag.valueOf(sceneOrigin.z));
+        tag.put("origin", origin);
+        tag.putFloat("originYaw", sceneOriginYaw);
         ListTag objectList = new ListTag();
         objects.forEach((object, entity) -> {
             CompoundTag pair = new CompoundTag();
@@ -388,7 +418,7 @@ public final class ScenePlacement {
                         one.getCompound("save")));
             }
         }
-        return new ScenePlacement(
+        ScenePlacement placement = new ScenePlacement(
                 table,
                 tag.getInt("id"),
                 scene,
@@ -398,6 +428,12 @@ public final class ScenePlacement {
                 objects,
                 anchors,
                 later);
+        ListTag origin = tag.getList("origin", Tag.TAG_DOUBLE);
+        if (origin.size() == 3) {
+            placement.sceneOrigin = new Vec3(origin.getDouble(0), origin.getDouble(1), origin.getDouble(2));
+            placement.sceneOriginYaw = tag.getFloat("originYaw");
+        }
+        return placement;
     }
 
     private static ListTag writeTags(List<String> tags) {

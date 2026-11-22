@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceCamera;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceOrigin;
+import com.lowdragmc.entitystudio.runtime.sequence.SequencePreviews;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTarget;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.TransformGizmo;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -326,6 +327,10 @@ final class SequenceWorldView {
         return pose == null ? null : pose.slot();
     }
 
+    boolean originHandled() {
+        return originPose != null;
+    }
+
     /** A body turns in its own space: about up for yaw, about its own right for pitch. */
     boolean handledTurnsAsBody() {
         return pose != null && pose.turnsAsBody();
@@ -352,7 +357,10 @@ final class SequenceWorldView {
         return gizmo.isDragging() ? gizmo.readout() : null;
     }
 
-    /** Puts the handles on the picked slot when the sequence is writable and laid out. */
+    /**
+     * Puts the handles on the picked slot when the sequence is writable and laid out; with the sequence's own row picked
+     * instead, on its origin (doc 69 §32) — the tab's to move outside a preview scene, the sequence's in one.
+     */
     private void aim() {
         if (gizmo.isDragging()) {
             return;
@@ -362,6 +370,20 @@ final class SequenceWorldView {
             // its handles would be in the eye
             slot = null;
         }
+        boolean onOrigin = slot == null
+                && isShown()
+                && timeline.get().originPicked()
+                && preview.mayMoveOrigin()
+                && preview.layoutOrigin() != null;
+        if (onOrigin) {
+            pose = null;
+            if (originPose == null) {
+                originPose = new OriginPose();
+                gizmo.aimAt(originPose);
+            }
+            return;
+        }
+        originPose = null;
         if (slot == null) {
             pose = null;
             gizmo.aimAt((GameGizmo.Posed) null);
@@ -371,9 +393,12 @@ final class SequenceWorldView {
         }
     }
 
+    @Nullable
+    private OriginPose originPose;
+
     /** @return whether a handle was pressed at the picture's {@code u, v} and its drag begun */
     boolean press(double u, double v) {
-        return pose != null && gizmo.press(u, v);
+        return (pose != null || originPose != null) && gizmo.press(u, v);
     }
 
     void release() {
@@ -386,8 +411,184 @@ final class SequenceWorldView {
         if (pose != null) {
             pose.cancelling = true;
         }
+        if (originPose != null) {
+            originPose.cancelling = true;
+        }
         gizmo.cancel();
         endKeyDrag(true);
+    }
+
+    /**
+     * The preview's origin as the gizmo holds it (doc 69 §32): moved, and turned about up as a body is. In a preview
+     * scene it is the sequence's, the whole drag one step of History; elsewhere the tab's, as Here is.
+     */
+    private final class OriginPose implements GameGizmo.Posed {
+
+        /** Null between drags. */
+        @Nullable
+        private Vec3 grabbedAt;
+
+        private Vector3f grabbedAtAsGiven = new Vector3f();
+        private Vec3 nowAt = Vec3.ZERO;
+        private float grabbedYaw;
+        private float nowYaw;
+
+        /** The sequence at drag start and its version; and the tab's place, for one cancelled outside a scene. */
+        @Nullable
+        private CompoundTag before;
+
+        private int versionBefore;
+
+        @Nullable
+        private SequencePreviews.Placed placeBefore;
+
+        private boolean cancelling;
+
+        private SequenceOrigin origin() {
+            SequenceOrigin origin = preview.layoutOrigin();
+            return origin == null ? SequenceOrigin.LEVEL : origin;
+        }
+
+        @Override
+        public boolean turnsAsBody() {
+            return true;
+        }
+
+        @Override
+        public boolean turns() {
+            return true;
+        }
+
+        @Override
+        public void grab() {
+            SequenceOrigin origin = origin();
+            grabbedAt = origin.position();
+            grabbedAtAsGiven = floats(grabbedAt);
+            nowAt = grabbedAt;
+            grabbedYaw = origin.yaw();
+            nowYaw = grabbedYaw;
+            cancelling = false;
+            before = preview.state().document.snapshot();
+            versionBefore = preview.state().document.version();
+            placeBefore = preview.place();
+        }
+
+        @Override
+        public void letGo() {
+            if (grabbedAt == null) {
+                return;
+            }
+            grabbedAt = null;
+            boolean undone = cancelling;
+            cancelling = false;
+            CompoundTag was = before;
+            before = null;
+            if (!preview.inScene()) {
+                if (undone) {
+                    if (placeBefore == null) {
+                        preview.layOutInFront();
+                    } else {
+                        preview.moveOrigin(placeBefore.at(), placeBefore.yaw());
+                    }
+                }
+                return;
+            }
+            SequenceDocument document = preview.state().document;
+            if (was == null || document.version() == versionBefore) {
+                return;
+            }
+            SequenceTimelineView rows = timeline.get();
+            // restoring rebuilds the rows and drops what is picked; the origin's handles stay where they were
+            if (undone) {
+                SequenceSettingsRowEditor.restore(rows, document, was);
+                rows.pickOrigin();
+                return;
+            }
+            CompoundTag after = document.snapshot();
+            rows.pushApplied(
+                    "es.sequence.edit.preview_origin",
+                    () -> {
+                        SequenceSettingsRowEditor.restore(rows, document, after);
+                        rows.pickOrigin();
+                    },
+                    () -> {
+                        SequenceSettingsRowEditor.restore(rows, document, was);
+                        rows.pickOrigin();
+                    });
+        }
+
+        @Override
+        public Vector3f position() {
+            return floats(grabbedAt != null ? nowAt : origin().position());
+        }
+
+        @Override
+        public Quaternionf rotation() {
+            return new Quaternionf().rotationY(-(grabbedAt != null ? nowYaw : origin().yaw()) * Mth.DEG_TO_RAD);
+        }
+
+        @Override
+        public void position(Vector3f position) {
+            if (grabbedAt == null || !position.isFinite()) {
+                return;
+            }
+            Vec3 offset = new Vec3(
+                    position.x - grabbedAtAsGiven.x, position.y - grabbedAtAsGiven.y, position.z - grabbedAtAsGiven.z);
+            if (offset.lengthSqr() > REACH * REACH) {
+                offset = offset.normalize().scale(REACH);
+            }
+            Vec3 to = grabbedAt.add(offset);
+            if (to.distanceToSqr(nowAt) < 1e-8) {
+                return;
+            }
+            nowAt = to;
+            preview.moveOrigin(nowAt, nowYaw);
+        }
+
+        /** About up only: the ring dragged is read, as a body's yaw ring is. */
+        @Override
+        public void rotation(Quaternionf rotation) {
+            if (grabbedAt == null || !rotation.isFinite() || gizmo.dragHandle() != TransformGizmo.Handle.AXIS_Y) {
+                return;
+            }
+            Quaternionf turn =
+                    new Quaternionf().rotationY(grabbedYaw * Mth.DEG_TO_RAD).mul(rotation);
+            float yaw = Mth.wrapDegrees(grabbedYaw - (float) Math.toDegrees(2 * Math.atan2(turn.y, turn.w)));
+            float turned = Mth.wrapDegrees(yaw - nowYaw);
+            if (Math.abs(turned) < 1e-3f) {
+                return;
+            }
+            nowYaw += turned;
+            preview.moveOrigin(nowAt, nowYaw);
+        }
+
+        @Override
+        public Vector3f localPosition() {
+            return position();
+        }
+
+        @Override
+        public Quaternionf localRotation() {
+            return rotation();
+        }
+
+        @Override
+        public Vector3f localScale() {
+            return new Vector3f(1, 1, 1);
+        }
+
+        @Override
+        public void localPosition(Vector3f localPosition) {
+            position(localPosition);
+        }
+
+        @Override
+        public void localRotation(Quaternionf localRotation) {
+            rotation(localRotation);
+        }
+
+        @Override
+        public void localScale(Vector3f localScale) {}
     }
 
     private void endKeyDrag(boolean undone) {
@@ -1070,15 +1271,29 @@ final class SequenceWorldView {
     public static void drawPaths(PoseStack pose, MultiBufferSource.BufferSource buffers, Vec3 cameraAt) {
         passes++;
         SequenceWorldView view = drawn();
-        Slot slot = view == null ? null : view.picked();
+        if (view == null) {
+            return;
+        }
+        RenderType heavy = ESRenderTypes.thickNoDepthLines();
+        // the origin, always: every place the sequence keys is measured from it (doc 69 §32)
+        SequenceOrigin laidOut = view.preview.layoutOrigin();
+        if (laidOut != null) {
+            origin(
+                    pose,
+                    buffers.getBuffer(heavy),
+                    cameraAt,
+                    laidOut,
+                    view.timeline.get().originPicked() ? ORIGIN_PICKED_COLOUR : ORIGIN_COLOUR);
+        }
+        Slot slot = view.picked();
         SequenceOrigin origin = slot == null ? null : view.frame(slot);
-        if (view == null || origin == null || slot == null) {
+        if (origin == null || slot == null) {
+            buffers.endBatch(heavy);
             return;
         }
         int marked = 0;
         boolean aimed = false;
         String reach = "";
-        RenderType heavy = ESRenderTypes.thickNoDepthLines();
         VertexConsumer lines = buffers.getBuffer(heavy);
         float playhead = view.preview.state().playhead();
         int colour = SequenceIcons.colourOf(slot.kind);
@@ -1137,7 +1352,7 @@ final class SequenceWorldView {
     public static void drawHandles(
             Matrix4f cameraTurn, Vec3 cameraAt, MultiBufferSource.BufferSource buffers, float partialTicks) {
         SequenceWorldView view = drawn();
-        if (view != null && view.pose != null) {
+        if (view != null && (view.pose != null || view.originPose != null)) {
             view.gizmo.draw(cameraTurn, cameraAt, buffers, partialTicks);
         }
     }
@@ -1165,6 +1380,30 @@ final class SequenceWorldView {
             last = at;
         }
     }
+
+    /** The origin's mark: a cross on the ground and an arrow the way it faces. */
+    private static void origin(PoseStack pose, VertexConsumer lines, Vec3 cameraAt, SequenceOrigin origin, int colour) {
+        Vec3 at = origin.position().add(0, 0.05, 0);
+        Vec3 ahead = Vec3.directionFromRotation(0f, origin.yaw());
+        Vec3 left = new Vec3(ahead.z, 0, -ahead.x);
+        line(pose, lines, cameraAt, at.subtract(left.scale(ORIGIN_CROSS)), at.add(left.scale(ORIGIN_CROSS)), colour);
+        line(pose, lines, cameraAt, at.subtract(ahead.scale(ORIGIN_CROSS)), at, colour);
+        Vec3 tip = at.add(ahead.scale(ORIGIN_ARROW));
+        line(pose, lines, cameraAt, at, tip, colour);
+        Vec3 back = tip.subtract(ahead.scale(ORIGIN_CROSS));
+        line(pose, lines, cameraAt, tip, back.add(left.scale(ORIGIN_CROSS * 0.6)), colour);
+        line(pose, lines, cameraAt, tip, back.subtract(left.scale(ORIGIN_CROSS * 0.6)), colour);
+    }
+
+    /** Half the origin's cross, and its arrow's length, in blocks. */
+    private static final double ORIGIN_CROSS = 0.4;
+
+    private static final double ORIGIN_ARROW = 1.5;
+
+    private static final int ORIGIN_COLOUR = 0xFFB0B0B0;
+
+    /** With the sequence's own row picked, when its handles are on it. */
+    private static final int ORIGIN_PICKED_COLOUR = 0xFFFFC33A;
 
     /** Lines from the eye to the frame corners {@link #FRAME_AT} ahead, and the frame itself. */
     private static void frame(

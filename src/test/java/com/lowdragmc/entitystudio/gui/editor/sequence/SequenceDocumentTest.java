@@ -61,6 +61,7 @@ import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
@@ -1371,8 +1372,9 @@ class SequenceDocumentTest {
      * moves one kind and leaves the other behind.
      */
     /**
-     * The preview scene (doc 69 §31): an origin goes with the scene it is an object of, an object plays one role at a
-     * time, only a role has one, and all of it is saved and undone with the rest.
+     * The preview scene (doc 69 §31, §32): laid out at the scene's origin, on one of its anchors or at a place of it, the
+     * origin going with the scene it is a place of; an object plays one role at a time, only a role has one, and all
+     * of it is saved and undone with the rest.
      */
     @Test
     void aPreviewSceneItsOriginAndWhoPlaysEachRoleThereAreTheSequencesOwn() {
@@ -1385,11 +1387,20 @@ class SequenceDocumentTest {
         Slot boss = document.slot("boss");
         UUID anchor = UUID.randomUUID();
         UUID stand = UUID.randomUUID();
-        document.setPreviewOrigin(anchor);
-        assertNull(document.previewScene().origin(), "no origin with no scene to be an object of");
+        document.setPreviewAnchor(anchor);
+        assertNull(document.previewScene().anchor(), "no anchor with no scene to be an object of");
         document.setPreviewScene("es:arena");
-        document.setPreviewOrigin(anchor);
-        assertEquals(anchor, document.previewScene().origin());
+        assertTrue(document.previewScene().atSceneOrigin(), "a scene's preview starts at the scene's origin");
+        document.setPreviewSpot(new Vec3(3, -60, 5), 90f);
+        assertEquals(new Vec3(3, -60, 5), document.previewScene().at());
+        assertEquals(90f, document.previewScene().yaw());
+        assertEquals(
+                document.previewScene(),
+                SequenceDocument.of(document.toSequence()).previewScene(),
+                "a place of the scene saved");
+        document.setPreviewAnchor(anchor);
+        assertEquals(anchor, document.previewScene().anchor());
+        assertEquals(Vec3.ZERO, document.previewScene().at(), "on an anchor, no place of its own");
         CompoundTag before = document.snapshot();
         int version = document.version();
         document.setSceneObject(hero, stand);
@@ -1399,7 +1410,7 @@ class SequenceDocumentTest {
         assertEquals(stand, document.sceneObject(boss));
         assertNull(document.sceneObject(hero), "an object plays one role: it left the other");
         Sequence saved = document.toSequence();
-        assertEquals(new SequencePreviewScene("es:arena", anchor), saved.preview());
+        assertEquals(SequencePreviewScene.of("es:arena").onAnchor(anchor), saved.preview());
         assertEquals(stand, saved.binding("boss").sceneObject());
         assertEquals(
                 stand,
@@ -1407,9 +1418,12 @@ class SequenceDocumentTest {
                         .sceneObject(SequenceDocument.of(saved).slot("boss")));
         document.restore(before);
         assertNull(document.sceneObject(document.slot("boss")), "undone with the rest");
-        assertEquals(anchor, document.previewScene().origin());
+        assertEquals(anchor, document.previewScene().anchor());
+        document.setPreviewAnchor(null);
+        assertTrue(document.previewScene().atSceneOrigin(), "off the anchor: back at the scene's origin");
+        document.setPreviewAnchor(anchor);
         document.setPreviewScene("es:other");
-        assertNull(document.previewScene().origin(), "another scene: the origin was an object of the last");
+        assertTrue(document.previewScene().atSceneOrigin(), "another scene: the anchor was an object of the last");
         Slot camera = document.addSlot(SequenceBinding.Kind.CAMERA, "cam");
         document.setSceneObject(camera, stand);
         assertNull(document.sceneObject(camera), "only a role is played by a scene's object");

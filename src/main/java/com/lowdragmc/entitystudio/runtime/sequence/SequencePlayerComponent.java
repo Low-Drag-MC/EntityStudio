@@ -26,12 +26,15 @@ import java.util.function.BiConsumer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 /**
- * Plays a sequence where its body stands (doc 69 §31): put into a scene, it plays there each time the scene is put
- * into a world or simulated, its roles played by the scene's own objects and the sequence laid out on one of them (an
- * anchor, as a rule) or on its body. A cutscene that belongs to an arena, whichever arena it is.
+ * Plays a sequence in the scene its body is in (doc 69 §31, §32): each time the scene is put into a world or simulated,
+ * its roles played by the scene's own objects, the sequence laid out at the scene's origin where the scene was put —
+ * so what its editor keyed in the scene's numbers lands where it was keyed — or on an anchor of it, or on this body. A
+ * cutscene that belongs to an arena, whichever arena it is.
  *
  * <ul>
  *   <li>Who plays each role: an object of the scene the body is in, by its id there, found through the placement that
@@ -91,9 +94,12 @@ public class SequencePlayerComponent extends ESComponent {
     @Persisted
     private List<RoleObject> roles = new ArrayList<>();
 
-    /** The object of the scene it is laid out from, by its id; empty for this body. */
+    /** What it is laid out from: an object of the scene by its id, {@link #SELF}, or empty for the scene's origin. */
     @Persisted
     private String origin = "";
+
+    /** {@link #origin} for this body. */
+    public static final String SELF = "self";
 
     /** Plays of its own accord once the scene's objects are in, once for this body; else only when asked. */
     @Configurable(name = "es.sequence_player.auto_play", tips = "es.sequence_player.auto_play.tips")
@@ -197,7 +203,7 @@ public class SequencePlayerComponent extends ESComponent {
     private Optional<ScenePlacement> placementOf(ServerLevel level, Entity host) {
         if (placedBy == null) {
             placedBy = ScenePlacements.of(level).placementOf(host).orElse(null);
-            if (placedBy == null && (!roles.isEmpty() || !origin.isEmpty())) {
+            if (placedBy == null && (!roles.isEmpty() || parse(origin) != null)) {
                 WarnOnce.warn(
                         "sequence-player-unplaced:" + host.getUUID(),
                         "[es] {}'s sequence player names objects of a scene, but no recorded placement put it in: "
@@ -324,9 +330,19 @@ public class SequencePlayerComponent extends ESComponent {
         return placement.get().spawn(level, object).orElse(null);
     }
 
+    /**
+     * The scene's origin where it was put (what the sequence's editor laid it out at in the scene, by default), an
+     * anchor or object of it, or this body; this body for anything not found, the scene's origin with no placement.
+     */
     private SequenceOrigin originOf(ServerLevel level, Optional<ScenePlacement> placement, Entity host) {
+        if (SELF.equals(origin)) {
+            return SequenceOrigin.of(host);
+        }
         UUID from = parse(origin);
-        if (from != null && placement.isPresent()) {
+        if (from == null) {
+            return placement.map(this::asPreviewed).orElseGet(() -> SequenceOrigin.of(host));
+        }
+        if (placement.isPresent()) {
             for (ScenePlacement.Anchor anchor : placement.get().anchors()) {
                 if (anchor.id().equals(from)) {
                     return SequenceOrigin.at(anchor.pos(), anchor.yaw());
@@ -335,6 +351,32 @@ public class SequencePlayerComponent extends ESComponent {
         }
         Entity on = objectOf(level, placement, from, false);
         return SequenceOrigin.of(on != null ? on : host);
+    }
+
+    /**
+     * Where the sequence's editor laid it out when previewing it in this scene (doc 69 §32), where the placement put
+     * that: the scene's origin, an anchor of it, or a place in its numbers. The scene's origin for a sequence previewed
+     * in another scene, or nowhere.
+     */
+    private SequenceOrigin asPreviewed(ScenePlacement placed) {
+        SequenceOrigin sceneOrigin = SequenceOrigin.at(placed.sceneOrigin(), placed.sceneOriginYaw());
+        Sequence played = Sequences.find(sequence.ref(), false);
+        SequencePreviewScene preview = played == null ? SequencePreviewScene.NONE : played.preview();
+        if (preview.isNone() || !placed.scene().equals(preview.sceneId())) {
+            return sceneOrigin;
+        }
+        if (preview.anchor() != null) {
+            for (ScenePlacement.Anchor anchor : placed.anchors()) {
+                if (anchor.id().equals(preview.anchor())) {
+                    return SequenceOrigin.at(anchor.pos(), anchor.yaw());
+                }
+            }
+            return sceneOrigin;
+        }
+        // a place in the scene's numbers: measured as from the scene's origin, then where that was put
+        Vector3f local = SequenceOrigin.at(Vec3.ZERO, 0f).fromLevel(preview.at());
+        return SequenceOrigin.at(
+                sceneOrigin.toLevel(local.x, local.y, local.z), placed.sceneOriginYaw() + preview.yaw());
     }
 
     @Nullable
@@ -382,14 +424,24 @@ public class SequencePlayerComponent extends ESComponent {
         return List.copyOf(roles);
     }
 
-    /** The object of the scene it is laid out from; null for its own body. */
+    /** The object of the scene it is laid out from; null for the scene's origin or its own body. */
     @Nullable
     public UUID originObject() {
         return parse(origin);
     }
 
+    /** Laid out on an object of the scene (an anchor, as a rule); null for at the scene's origin. */
     public void setOriginObject(@Nullable UUID object) {
         origin = object == null ? "" : object.toString();
+    }
+
+    /** Whether it is laid out on its own body. */
+    public boolean originSelf() {
+        return SELF.equals(origin);
+    }
+
+    public void setOriginSelf() {
+        origin = SELF;
     }
 
     public boolean autoPlay() {

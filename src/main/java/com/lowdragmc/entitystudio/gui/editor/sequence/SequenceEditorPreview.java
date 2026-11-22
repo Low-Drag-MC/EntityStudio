@@ -6,10 +6,12 @@ import com.lowdragmc.entitystudio.client.simulation.FreeCamera;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineHost;
 import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
+import com.lowdragmc.entitystudio.runtime.scene.SceneAnchor;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceOrigin;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer;
+import com.lowdragmc.entitystudio.runtime.sequence.SequencePreviewScene;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePreviews;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTarget;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
@@ -190,7 +192,6 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         sentVersion = -1;
         sentCast = -1;
         sentPlace = -1;
-        sentOrigin = null;
         origin = null;
         piloted = null;
         if (active == this) {
@@ -434,10 +435,11 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         return floor.getType() == HitResult.Type.MISS ? point : floor.getLocation();
     }
 
-    // Where the preview is laid out. Left to the server, a few blocks in front of the player as they stood when it was
-    // first shown; the tab can ask for a place of its own. The tab's, as a cast is: where a sequence is played is
-    // decided where it is played, and nothing of this is saved with it. Kept while the preview is off, so that
-    // switched on again it is laid out in the same place.
+    // Where the preview is laid out (doc 69 §32). In a preview scene, the sequence's own: the scene's origin unless the
+    // author put it on an anchor or somewhere else, in the scene's numbers, saved with it — a scene's numbers stay put.
+    // Anywhere else the tab's, as a cast is: left to the server, a few blocks in front of the player as they stood when
+    // it was first shown, or a place the tab asks for; nothing of it saved, since a world's numbers are that world's.
+    // Kept while the preview is off, so that switched on again it is laid out in the same place.
 
     @Nullable
     private SequencePreviews.Placed place;
@@ -465,23 +467,105 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         if (player == null) {
             return;
         }
-        lay(
-                FreeCamera.active()
-                        ? new SequencePreviews.Placed(
-                                ahead(player.level(), FreeCamera.position(), FreeCamera.yaw(), FreeCamera.pitch()),
-                                FreeCamera.yaw())
-                        : new SequencePreviews.Placed(player.position(), player.getYRot()));
+        if (FreeCamera.active()) {
+            laidOutAt(
+                    ahead(player.level(), FreeCamera.position(), FreeCamera.yaw(), FreeCamera.pitch()),
+                    FreeCamera.yaw());
+        } else {
+            laidOutAt(player.position(), player.getYRot());
+        }
     }
 
-    /** Where {@code body} stands at this moment, facing as it faces; it is not followed after. */
+    /**
+     * Where {@code body} stands at this moment, facing as it faces; it is not followed after. In the preview scene, an
+     * anchor of it is the anchor itself, which goes with the sequence wherever the anchor is moved to.
+     */
     public void layOutOn(Entity body) {
         placing = false;
-        lay(new SequencePreviews.Placed(body.position(), Simulations.yawOf(body)));
+        if (!mayMoveOrigin()) {
+            return;
+        }
+        if (inScene() && body instanceof SceneAnchor) {
+            edit.accept("es.sequence.edit.preview_origin", () -> state.document.setPreviewAnchor(body.getUUID()));
+            return;
+        }
+        laidOutAt(body.position(), Simulations.yawOf(body));
     }
 
-    /** Back in front of the player, from where they stand when it is next shown. */
+    /** Back where it starts: the preview scene's origin, or in front of the player from where they stand next. */
     public void layOutInFront() {
-        lay(null);
+        if (!mayMoveOrigin()) {
+            return;
+        }
+        if (inScene()) {
+            edit.accept("es.sequence.edit.preview_origin", () -> state.document.setPreviewAnchor(null));
+        } else {
+            lay(null);
+        }
+    }
+
+    /** Laid out somewhere other than where it starts: there is somewhere to go back to. */
+    public boolean isLaidOutElsewhere() {
+        return inScene() ? !state.document.previewScene().atSceneOrigin() : place != null;
+    }
+
+    /**
+     * Whether the origin may be moved now: always the tab's own outside a preview scene; in one, the sequence's,
+     * written only into a sequence that can be, and only from inside that scene — anywhere else the level's numbers
+     * are no place of it.
+     */
+    public boolean mayMoveOrigin() {
+        return !inScene() || state.writable && atScene();
+    }
+
+    /** One step of History in the preview scene; the tab's place elsewhere. */
+    private void laidOutAt(Vec3 at, float yaw) {
+        if (!mayMoveOrigin()) {
+            return;
+        }
+        if (inScene()) {
+            edit.accept("es.sequence.edit.preview_origin", () -> state.document.setPreviewSpot(at, yaw));
+        } else {
+            lay(new SequencePreviews.Placed(at, yaw));
+        }
+    }
+
+    /**
+     * Moves the origin as a drag of its handles does: no step of History of its own (the drag makes one of the whole
+     * of it); the tab's place outside a preview scene.
+     */
+    void moveOrigin(Vec3 at, float yaw) {
+        if (!mayMoveOrigin()) {
+            return;
+        }
+        if (inScene()) {
+            state.document.setPreviewSpot(at, yaw);
+        } else {
+            lay(new SequencePreviews.Placed(at, yaw));
+        }
+    }
+
+    /** Typed in Details: one step of History in the preview scene; the tab's place elsewhere. */
+    public void setOriginNumbers(Vec3 at, float yaw) {
+        laidOutAt(at, yaw);
+    }
+
+    /**
+     * Where the preview is laid out as this tab asks it, before the server has shown it there: in the preview scene,
+     * its origin, anchor or place (an anchor where the scene's file has it); elsewhere the tab's place, or what the
+     * server laid out in front of the player. Null when nothing says yet.
+     */
+    @Nullable
+    public SequenceOrigin layoutOrigin() {
+        if (inScene()) {
+            SequencePreviewScene scene = state.document.previewScene();
+            if (scene.anchor() != null) {
+                SequenceSceneObjects.Entry anchor = SequenceSceneObjects.find(scene.sceneId(), scene.anchor());
+                return anchor == null ? origin() : SequenceOrigin.at(anchor.at(), anchor.yaw());
+            }
+            return SequenceOrigin.at(scene.at(), scene.yaw());
+        }
+        return place != null ? SequenceOrigin.at(place.at(), place.yaw()) : origin();
     }
 
     /** The level {@link #place} is a place of; weak, as {@link #shownIn} is. */
@@ -735,31 +819,22 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
             // asked for in another level (a tab outlives the one it was opened in): those numbers are no place here
             lay(null);
         }
-        // In its preview scene, laid out on the object the sequence names, unless the tab laid it out somewhere since:
-        // the later choice is the one shown
-        UUID origin = atScene() ? state.document.previewScene().origin() : null;
-        if (origin != null && !origin.equals(sentOrigin)) {
-            lay(null);
+        // in its preview scene, where the sequence says: on its anchor (where the server finds it), else at a place in
+        // the scene's numbers, its origin unless moved; elsewhere where the tab asks, or in front of the player
+        SequencePreviews.Placed laidOut = place;
+        UUID anchor = null;
+        if (inScene()) {
+            SequencePreviewScene scene = state.document.previewScene();
+            anchor = atScene() ? scene.anchor() : null;
+            laidOut = atScene() && anchor == null ? new SequencePreviews.Placed(scene.at(), scene.yaw()) : null;
         }
-        sentOrigin = origin;
         sentPlace = placeVersion;
         sentPlayhead = state.playhead();
         sinceSent = 0;
         awaiting = ++requests;
-        // the server lays it out on the object before a place: one only, the tab's when it has one of its own
         send(new SequencePreviews.Show(
-                awaiting,
-                state.document.snapshot(),
-                state.playhead(),
-                playing,
-                castNow(),
-                place,
-                place == null ? origin : null));
+                awaiting, state.document.snapshot(), state.playhead(), playing, castNow(), laidOut, anchor));
     }
-
-    /** The scene object last sent to lay the preview out on. */
-    @Nullable
-    private UUID sentOrigin;
 
     /** @param jumped the author moved the playhead, rather than paused or played where the preview had got to */
     private void steer(boolean playing, boolean jumped) {
@@ -801,12 +876,18 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
      */
     @Nullable
     AttachTrack.Section followedBy(SequenceDocument.Slot slot) {
+        return followedAt(slot, state.playhead());
+    }
+
+    /** {@link #followedBy} at {@code time} (seconds) instead of the playhead. */
+    @Nullable
+    AttachTrack.Section followedAt(SequenceDocument.Slot slot, float time) {
         if (built == null || builtVersion != state.document.version()) {
             built = state.document.toSequence();
             builtVersion = state.document.version();
         }
         SequenceBinding binding = built.binding(slot.id);
-        return binding == null ? null : AttachTrack.followedAt(built, binding, state.playhead());
+        return binding == null ? null : AttachTrack.followedAt(built, binding, time);
     }
 
     /**

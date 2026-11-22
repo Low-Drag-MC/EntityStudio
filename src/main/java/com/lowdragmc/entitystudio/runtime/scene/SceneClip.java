@@ -58,19 +58,32 @@ public final class SceneClip {
     private final List<EntityAt> entities;
     private final boolean scene;
 
+    /** For a scene, its smallest corner in its own numbers; the clip's cells and entities are measured from it. */
+    private final BlockPos sceneMin;
+
     private SceneClip(
             String name,
             Vec3i size,
             Cells cells,
             Map<BlockPos, CompoundTag> blockEntities,
             List<EntityAt> entities,
-            boolean scene) {
+            boolean scene,
+            BlockPos sceneMin) {
         this.name = name;
         this.size = size;
         this.cells = cells;
         this.blockEntities = blockEntities;
         this.entities = List.copyOf(entities);
         this.scene = scene;
+        this.sceneMin = sceneMin;
+    }
+
+    /**
+     * Where a point in the scene's own numbers (what its editor shows) is, from the clip's smallest corner; the same
+     * point for a clip that is no scene's.
+     */
+    public Vec3 fromScene(Vec3 point) {
+        return point.subtract(sceneMin.getX(), sceneMin.getY(), sceneMin.getZ());
     }
 
     /**
@@ -103,7 +116,7 @@ public final class SceneClip {
                 ((StructureTemplateAccessor) template).entitystudio$entities()) {
             entities.add(new EntityAt(info.pos, info.nbt.copy()));
         }
-        return new SceneClip(name, size, palette.cells(), blockEntities, entities, false);
+        return new SceneClip(name, size, palette.cells(), blockEntities, entities, false, BlockPos.ZERO);
     }
 
     /**
@@ -117,7 +130,8 @@ public final class SceneClip {
             int[] cells,
             Map<BlockPos, CompoundTag> blockEntities,
             List<EntityAt> entities) {
-        return new SceneClip(name, size, new ArrayCells(size, palette, cells), blockEntities, entities, false);
+        return new SceneClip(
+                name, size, new ArrayCells(size, palette, cells), blockEntities, entities, false, BlockPos.ZERO);
     }
 
     /**
@@ -150,7 +164,7 @@ public final class SceneClip {
             BlockState state = terrain.blockAt(min.getX() + x, min.getY() + y, min.getZ() + z);
             return state == SceneTerrain.OUTSIDE ? null : state;
         };
-        return new SceneClip(name, size, cells, blockEntities, entities, true);
+        return new SceneClip(name, size, cells, blockEntities, entities, true, min);
     }
 
     private static boolean inside(BlockPos pos, Vec3i size) {
