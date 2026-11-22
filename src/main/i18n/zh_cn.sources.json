@@ -3907,6 +3907,8 @@
   "es.ability_system.replication_mode.tips": "c55408ac8e2b/9ccef670fdce",
   "es.ability_system.incoming_healing_effect": "ab9b3fcbe2d8/74a8b80631dd",
   "es.ability_system.incoming_healing_effect.tips": "42ebbf6aa134/1272e0793cd7",
+  "es.ability_system.clear_on_death": "5000ee0e4134/3bd46e73c5fd",
+  "es.ability_system.clear_on_death.tips": "d3aeafa497a2/30d9b4664478",
   "es.ability_system.incoming_damage_effect": "8a75107f2015/0bcaaa30ef0d",
   "es.ability_system.incoming_damage_effect.tips": "7a7b684a7822/5448f6980046",
   "es_ability_graph": "4680d6e66c47/53da139b6a5c",

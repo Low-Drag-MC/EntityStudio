@@ -3907,6 +3907,8 @@
   "es.ability_system.replication_mode.tips": "这个身体上生效的效果有多少会发给客户端。完整：每个客户端都收到每个效果，并自行算出标签和修饰器。混合：拥有者客户端收到效果，其他客户端只被告知这些效果给出了哪些标签。最小：没有客户端收到效果，其他客户端被告知标签——适用于没有玩家拥有的身体，因为拥有者什么也收不到。两端都从这个预制体读取此设置。",
   "es.ability_system.incoming_healing_effect": "受到治疗效果",
   "es.ability_system.incoming_healing_effect.tips": "接管治疗后，这个身体上的每次治疗都要经过的 es_effect。Minecraft 的治疗量以名为 data.healing 的参数传入，效果写入 es:healing 的值就是身体实际恢复的量。留空表示使用内置效果，它会原样传递治疗量。",
+  "es.ability_system.clear_on_death": "死亡时清理技能和效果",
+  "es.ability_system.clear_on_death.tips": "这个身体死亡时，取消所有正在运行的技能并移除所有生效的效果，在它的死亡技能开始之前进行。标了 ability.behavior.survives_death 的技能继续运行。默认关闭：关闭时只移除标了 effect.remove_on_death 的效果，设计成死后仍保留的诅咒不会被清掉。",
   "es.ability_system.incoming_damage_effect": "受到伤害效果",
   "es.ability_system.incoming_damage_effect.tips": "这个身体受到的每次攻击都要经过的 es_effect。Minecraft 算出的伤害以名为 data.damage 的参数传入，效果写入 es:damage 的值就是血条实际扣除的量——因此僵尸的一拳也会触发该效果的标签、条件效果和提示。留空则完全保留 Minecraft 算出的数值。Minecraft 自己的护甲、保护、抗性提升和伤害吸收还生效多少是另一个问题，它们各自都是可调的属性：es:vanilla_armor 等，1 为按 Minecraft 原样生效，0 为完全不生效。警告：如果把 es:vanilla_armor 调到零，请用别的东西顶上——es:vanilla_armor_execution 就是 Minecraft 自己的护甲曲线，由 es:armor 和 es:armor_toughness 驱动。",
   "es_ability_graph": "技能",

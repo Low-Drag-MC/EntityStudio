@@ -26,7 +26,7 @@ import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * One component of an effect while an author is editing it — the mutable, uniform form of the twelve
+ * One component of an effect while an author is editing it — the mutable, uniform form of the
  * {@link EffectComponents} records.
  *
  * <p>One row type holds every field but shows only the fields its kind reads, as {@link MagnitudeRow} does; what was

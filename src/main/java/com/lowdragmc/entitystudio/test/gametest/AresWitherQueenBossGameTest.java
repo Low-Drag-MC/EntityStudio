@@ -1677,7 +1677,7 @@ public final class AresWitherQueenBossGameTest {
     /**
      * Dying down, her break is cut: her death cuts every move of hers, her break among them — besides her turn the
      * one thing that does. Her death on its own settings, stood in for; nothing else of the framework's cuts it, dying
-     * clearing nothing by default ({@code es:clear_on_death}).
+     * clearing nothing by default (the ability system's Clear On Death).
      */
     @GameTest(template = "nav_area", batch = DIES_DOWN, timeoutTicks = 300)
     @PrefixGameTestTemplate(false)

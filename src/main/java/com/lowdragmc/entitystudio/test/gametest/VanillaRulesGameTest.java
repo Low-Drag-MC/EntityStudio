@@ -625,12 +625,12 @@ public class VanillaRulesGameTest {
 
     // ---- dying --------------------------------------------------------------------------------
 
-    /** Dying tears the ability system down, once the author has turned that dial up. */
+    /** Dying tears the ability system down, once the author has ticked that box. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void dyingClearsTheEffectsWhenTheDialIsOn(GameTestHelper helper) {
+    public static void dyingClearsTheEffectsWhenTheBoxIsTicked(GameTestHelper helper) {
         Fixture f = body(helper);
-        f.dial(VanillaRule.CLEAR_ON_DEATH, 1f);
+        f.system.setClearsOnDeath(true);
         f.system.applyEffectToSelf(EffectDef.builder("estest:a_buff")
                 .lasting(60f)
                 .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 5f))

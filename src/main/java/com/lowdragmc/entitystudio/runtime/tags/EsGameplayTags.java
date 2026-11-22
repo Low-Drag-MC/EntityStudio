@@ -192,8 +192,8 @@ public final class EsGameplayTags {
             "ability.behavior.usable_while_cc",
             "Usable while crowd-controlled — a crowd-control effect's block lets it through");
     /**
-     * Lyra's {@code Ability.Behavior.SurvivesDeath}: not cancelled by the teardown a death runs ({@code es:clear_on_death}
-     * up). Read by the framework.
+     * Lyra's {@code Ability.Behavior.SurvivesDeath}: not cancelled by the teardown a death runs (the ability system's
+     * Clear On Death on). Read by the framework.
      */
     public static final GameplayTag ABILITY_BEHAVIOR_SURVIVES_DEATH =
             tag("ability.behavior.survives_death", "Not cancelled when its body dies and the death clears the rest");
@@ -293,7 +293,7 @@ public final class EsGameplayTags {
     public static final GameplayTag EFFECT_COOLDOWN = tag("effect.cooldown", "An ability's cooldown");
     /**
      * GASDocumentation's {@code Effect.RemoveOnDeath}: an effect with this among its asset tags comes off when its body
-     * dies, whether or not the death clears every effect ({@code es:clear_on_death}). Read by the framework.
+     * dies, whether or not the death clears every effect (the ability system's Clear On Death). Read by the framework.
      */
     public static final GameplayTag EFFECT_REMOVE_ON_DEATH =
             tag("effect.remove_on_death", "Taken off when its body dies, whatever else the death keeps");

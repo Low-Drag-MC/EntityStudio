@@ -67,13 +67,6 @@ public record VanillaRule(String id, String attribute, float defaultValue, float
      */
     public static final VanillaRule HURT_COOLDOWN = new VanillaRule(
             "es:vanilla.hurt_cooldown", "es:vanilla_hurt_cooldown_ticks", 20f, 0f, Float.POSITIVE_INFINITY);
-    /**
-     * Ours, not Minecraft's: above zero, dying cancels every running ability and removes every active effect. Off by
-     * default, as a death animation that is an ability, or a curse meant to outlive the body, are real designs.
-     */
-    public static final VanillaRule CLEAR_ON_DEATH =
-            new VanillaRule("es:clear_on_death", "es:clear_on_death", 0f, 0f, 1f);
-
     /** How loud the sound this body makes as it is struck is ({@code LivingEntity.handleDamageEvent}), on every client. */
     public static final VanillaRule HURT_SOUND = fraction("es:vanilla.hurt_sound", "es:vanilla_hurt_sound");
 
@@ -94,7 +87,6 @@ public record VanillaRule(String id, String attribute, float defaultValue, float
                 HEALING,
                 DAMAGE_TAKEN,
                 HURT_COOLDOWN,
-                CLEAR_ON_DEATH,
                 HURT_SOUND)) {
             define(rule);
         }

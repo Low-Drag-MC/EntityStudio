@@ -461,6 +461,14 @@ public class AbilitySystemComponent extends ESComponent
     @ESAssetRef(ESAssetKinds.EFFECT_ID)
     private AssetRef incomingHealingEffect = AssetRef.EMPTY;
 
+    /**
+     * Whether dying runs the teardown ({@link #clearOnDeath}). Off by default, as a death animation that is an ability,
+     * or a curse meant to outlive the body, are real designs. A setting and not an attribute: nothing about it is a
+     * number an effect would move for a while.
+     */
+    @Configurable(name = "es.ability_system.clear_on_death", tips = "es.ability_system.clear_on_death.tips")
+    private boolean clearsOnDeath;
+
     private final List<AbilitySpec> abilities = new ArrayList<>(0);
     /**
      * The instances running under each grant, oldest first — Unreal's {@code GetAbilityInstances}. By handle, not
@@ -1780,11 +1788,6 @@ public class AbilitySystemComponent extends ESComponent
         return attributes.has(rule.attribute()) ? attributes.current(rule.attribute()) : rule.defaultValue();
     }
 
-    /** Whether {@code rule} applies at all — the degenerate case, for a behaviour with no dial. */
-    public boolean vanillaApplies(VanillaRule rule) {
-        return vanillaFactor(rule) > 0f;
-    }
-
     /**
      * The reference fields above are {@link AssetRef} so the Inspector gives them a picker; every accessor here is in
      * plain references, which is what the runtime resolves and a prefab built in code writes. {@code AssetRef} is a
@@ -1825,6 +1828,15 @@ public class AbilitySystemComponent extends ESComponent
 
     public void setIncomingHealingEffect(String ref) {
         this.incomingHealingEffect = AssetRef.of(ref);
+    }
+
+    /** Whether dying cancels every running ability and removes every active effect ({@link #clearOnDeath}). */
+    public boolean clearsOnDeath() {
+        return clearsOnDeath;
+    }
+
+    public void setClearsOnDeath(boolean clears) {
+        this.clearsOnDeath = clears;
     }
 
     // ---- the ability layer ----
@@ -7536,7 +7548,7 @@ public class AbilitySystemComponent extends ESComponent
     private float lastDamageTaken;
 
     /**
-     * The body died — the death every Unreal project writes for itself, as Lyra's does: with {@code es:clear_on_death} up
+     * The body died — the death every Unreal project writes for itself, as Lyra's does: with {@link #clearsOnDeath} on
      * the teardown first ({@link #clearOnDeath}); then {@code state.dead}; then {@code event.death} to this body from its
      * killer, as Lyra's health component sends its {@code GameplayEvent.Death} — so a death ability that event triggers
      * starts after the teardown, on a body already dead. Last, {@code event.kill} to the killer's ability system, the
@@ -7550,7 +7562,7 @@ public class AbilitySystemComponent extends ESComponent
         }
         // what it was as it died, before the teardown takes its effects' tags away
         GameplayTagContainer wasTags = ownedTags();
-        if (vanillaApplies(VanillaRule.CLEAR_ON_DEATH)) {
+        if (clearsOnDeath) {
             clearOnDeath();
         } else {
             // GASDocumentation's Effect.RemoveOnDeath: what says it ends with its body does, whatever else is kept
@@ -7604,7 +7616,7 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * The teardown {@code es:clear_on_death} asks for when this body dies — every running ability cancelled but one that
+     * The teardown {@link #clearsOnDeath} asks for when this body dies — every running ability cancelled but one that
      * says it survives death ({@code ability.behavior.survives_death}), every effect gone. With it off, only effects
      * that say they end with their body ({@code effect.remove_on_death}) go ({@link #onBodyDied}).
      *

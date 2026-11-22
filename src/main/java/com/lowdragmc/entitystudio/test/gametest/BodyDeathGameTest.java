@@ -8,7 +8,6 @@ import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySystemSettings;
 import com.lowdragmc.entitystudio.core.ability.AbilityTrigger;
 import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
-import com.lowdragmc.entitystudio.core.ability.VanillaRule;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.effects.DamageExecution;
@@ -424,7 +423,7 @@ public class BodyDeathGameTest {
     }
 
     /**
-     * With {@code es:clear_on_death} up, an ability tagged {@code ability.behavior.survives_death} is left running
+     * With Clear On Death on, an ability tagged {@code ability.behavior.survives_death} is left running
      * through the teardown — Lyra's {@code Ability.Behavior.SurvivesDeath} — and one without is cancelled.
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -433,7 +432,7 @@ public class BodyDeathGameTest {
         buildFloor(helper);
         Fixture f = body(helper, 1, 1, false);
         Pig killer = pig(helper, new BlockPos(5, 2, 5));
-        f.system.attributes().setBase(VanillaRule.CLEAR_ON_DEATH.attribute(), 1f);
+        f.system.setClearsOnDeath(true);
         int ordinary = f.system.grantAbility(
                 GameplayAbilities.define("estest:death_ordinary", AbilitySettings.NONE, () -> run -> {}), 1);
         int surviving = f.system.grantAbility(
@@ -473,7 +472,7 @@ public class BodyDeathGameTest {
     }
 
     /**
-     * With {@code es:clear_on_death} down, the effects stay as the body dies — but one tagged
+     * With Clear On Death off, the effects stay as the body dies — but one tagged
      * {@code effect.remove_on_death} comes off (GASDocumentation's {@code Effect.RemoveOnDeath}).
      */
     @GameTest(template = "empty", batch = BATCH)
@@ -482,7 +481,7 @@ public class BodyDeathGameTest {
         buildFloor(helper);
         Fixture f = body(helper, 1, 1, false);
         Pig killer = pig(helper, new BlockPos(5, 2, 5));
-        f.system.attributes().setBase(VanillaRule.CLEAR_ON_DEATH.attribute(), 0f);
+        f.system.setClearsOnDeath(false);
         GameplayTag kept = GameplayTag.of("estest.death.kept");
         f.system.applyEffectToSelf(EffectDef.builder("estest:death_kept")
                 .lasting(60f)
@@ -506,7 +505,7 @@ public class BodyDeathGameTest {
     }
 
     /**
-     * {@code es:clear_on_death} tears down before the death ability starts: the ability running is cancelled and the
+     * Clear On Death tears down before the death ability starts: the ability running is cancelled and the
      * effect is gone, and the death ability the event triggers — cancellable, as an ability is — runs on: started after the
      * teardown, not swept up by it. What the body wore as it died is what it wore before the teardown took it off.
      */
@@ -516,7 +515,7 @@ public class BodyDeathGameTest {
         buildFloor(helper);
         Fixture f = body(helper, 1, 1, false);
         Pig killer = pig(helper, new BlockPos(5, 2, 5));
-        f.system.attributes().setBase(VanillaRule.CLEAR_ON_DEATH.attribute(), 1f);
+        f.system.setClearsOnDeath(true);
         int running = f.system.grantAbility(
                 GameplayAbilities.define(
                         "estest:death_running",
@@ -549,6 +548,21 @@ public class BodyDeathGameTest {
                 helper,
                 "⭐ told what it wore before the teardown",
                 heard.size() == 1 && heard.get(0).targetTags().hasTagExact(WEARING));
+        helper.succeed();
+    }
+
+    /** Clear On Death is the prefab's: off in a new ability system, and ticked, saved with it. */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void clearOnDeathIsSavedWithThePrefab(GameTestHelper helper) {
+        AbilitySystemComponent ticked = new AbilitySystemComponent();
+        assertTrue(helper, "off in a new one", !ticked.clearsOnDeath());
+        ticked.setClearsOnDeath(true);
+
+        AbilitySystemComponent loaded = new AbilitySystemComponent();
+        loaded.deserialize(ticked.serialize());
+
+        assertTrue(helper, "⭐ ticked as it was saved", loaded.clearsOnDeath());
         helper.succeed();
     }
 
