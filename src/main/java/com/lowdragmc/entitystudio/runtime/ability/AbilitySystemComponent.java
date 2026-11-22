@@ -31,7 +31,6 @@ import com.lowdragmc.entitystudio.core.montage.DynamicMontage;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
-import com.lowdragmc.entitystudio.core.movement.JumpHeights;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInputField;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBlockType;
@@ -39,6 +38,7 @@ import com.lowdragmc.entitystudio.core.movement.MoveIntentBlocks;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
 import com.lowdragmc.entitystudio.core.movement.modifier.MoveAttributesModifier;
 import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier;
+import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifierGroup;
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.core.rpc.ESRpcSchema;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgTypes;
@@ -72,6 +72,7 @@ import com.lowdragmc.entitystudio.runtime.cue.GameplayCueParameters;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MoveEnvSampler;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MoverWatcher;
@@ -601,17 +602,24 @@ public class AbilitySystemComponent extends ESComponent
      * back with the rest, so a client's prediction runs the same speeds. The authority's to queue, as every modifier is
      * ({@code MovementComponent.queueMovementModifier}); clients have it with the mover's state. A body Minecraft moves
      * has the same scales on its movement speed and jump strength ({@code VanillaAttributeBridge}).
+     *
+     * <p>Checked every tick as well: a body's saved state brings its mover's modifiers back and not its effects, so a
+     * restored copy would outlive the slow that made it, and the restore drops the one queued since.
      */
     private void scaleMovement() {
         MovementComponent want = isActive() && isAuthority() ? mirroredMover : null;
         float speed = want == null ? 1f : scaleOf(AttributeSets.MOVE_SPEED);
         float jump = want == null ? 1f : scaleOf(AttributeSets.JUMP_HEIGHT_SCALE);
-        if (want == scaledMover && speed == speedScale && jump == jumpHeightScale) {
+        if (want == scaledMover && speed == speedScale && jump == jumpHeightScale && holdsOnlyOurs(want)) {
             return;
         }
-        // gone at once: the new one is not taken for the same modifier as it starts (MovementModifier.matches)
-        if (scaledMover != null && moveAttributesModifier != MovementModifier.NO_HANDLE) {
-            scaledMover.cancelModifier(moveAttributesModifier);
+        // every one of the kind, ours and any a restore brought back — gone at once: the new one is not taken for the
+        // same modifier as it starts (MovementModifier.matches)
+        if (scaledMover != null) {
+            scaledMover.cancelModifiers(MoveAttributesModifier.TYPE);
+        }
+        if (want != null && want != scaledMover) {
+            want.cancelModifiers(MoveAttributesModifier.TYPE);
         }
         scaledMover = want;
         speedScale = speed;
@@ -622,21 +630,39 @@ public class AbilitySystemComponent extends ESComponent
         }
     }
 
+    /** Whether the attributes' kind on {@code mover} is exactly the one queued here — none, when none is. */
+    private boolean holdsOnlyOurs(@Nullable MovementComponent mover) {
+        if (mover == null) {
+            return true;
+        }
+        MovementModifierGroup modifiers = mover.state().modifiers;
+        int found = 0;
+        boolean ours = false;
+        for (int i = 0; i < modifiers.activeCount() + modifiers.queuedCount(); i++) {
+            MovementModifier modifier = i < modifiers.activeCount()
+                    ? modifiers.activeAt(i)
+                    : modifiers.queuedAt(i - modifiers.activeCount());
+            if (modifier instanceof MoveAttributesModifier) {
+                found++;
+                ours |= modifier.handle() == moveAttributesModifier;
+            }
+        }
+        return moveAttributesModifier == MovementModifier.NO_HANDLE ? found == 0 : found == 1 && ours;
+    }
+
     /** {@code attribute}'s current value as a scale: never below 0, and 1 on a body not granted it. */
     private float scaleOf(String attribute) {
         return attributes.has(attribute) ? Math.max(0f, attributes.current(attribute)) : 1f;
     }
 
-    /**
-     * The scale on {@code mover}'s jump speed that rises {@code heightScale} times as high under this body's gravity,
-     * read as it is queued. The mover's fall has no drag ({@code CharacterMovementComponent.jumpApex}).
-     */
+    /** The scale on {@code mover}'s jump speed that rises {@code heightScale} times as high, read as it is queued. */
     private float jumpSpeedScale(MovementComponent mover, float heightScale) {
         CharacterMovementSettings character = mover.settings().characterMovement();
         Entity body = hostEntity();
-        float speed = character == null ? 0f : character.jumpUpwardsSpeed / 20f;
-        float gravity = (body == null ? MoveEnv.VANILLA_GRAVITY : MoveEnvSampler.gravity(body)) / 400f;
-        return JumpHeights.speedScaleFor(heightScale, speed, gravity, 1f);
+        return CharacterMovementComponent.jumpSpeedScale(
+                heightScale,
+                character == null ? 0f : character.jumpUpwardsSpeed,
+                body == null ? MoveEnv.VANILLA_GRAVITY : MoveEnvSampler.gravity(body));
     }
 
     private final MovementComponent.GameplayTagListener moverTagListener = new MovementComponent.GameplayTagListener() {
@@ -1717,8 +1743,8 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * An attack of ours hit something — run its actions ({@code AttackActions}, doc 41 §7.5): apply its effects to
-     * what it hit, and send its events. The attack's Set By Caller numbers go into every spec, and its Attack Tags
-     * become each spec's dynamic asset tags.
+     * what it hit, and send its events. Each effect's spec gets that effect's own parameters, and the attack's Attack
+     * Tags become each spec's dynamic asset tags.
      *
      * <p>We are the attacker here ({@code HitEvents} finds the attacker's receiver), so every effect resolves in the
      * attacker's library: who you hit never decides whether your attack exists.
@@ -6951,6 +6977,7 @@ public class AbilitySystemComponent extends ESComponent
         }
         tickTasks(deltaSeconds);
         tickBufferedStart(deltaSeconds);
+        scaleMovement();
         // retried here because there is no event for "the body is in a world now": a component built before its entity
         // exists (every prefab assembled in code) has nothing to bridge to at onLoaded
         if (!attributeBridgeInstalled) {
@@ -7155,13 +7182,16 @@ public class AbilitySystemComponent extends ESComponent
         return query == null || query.isEmpty() ? 0 : removeMatching(EffectQuery.ofEffectTags(query), null);
     }
 
-    /** What an effect's Cancel Abilities With Tags asks: every run of each grant whose asset tags match, cancelled. */
+    /**
+     * What an effect's Cancel Abilities With Tags asks: every run of each grant whose asset tags match, cancelled, but
+     * one that matches {@code except}.
+     */
     @Override
-    public int cancelAbilities(GameplayTagContainer tags) {
+    public int cancelAbilities(GameplayTagContainer tags, GameplayTagContainer except) {
         if (tags == null || tags.isEmpty()) {
             return 0;
         }
-        return cancelAbilitiesWithTags(tags);
+        return cancelAbilities(tags, except == null || except.isEmpty() ? null : except, null);
     }
 
     /**
@@ -8123,7 +8153,7 @@ public class AbilitySystemComponent extends ESComponent
             displayName = "Update Active Effect Parameter",
             keywords = "set by caller")
     public void updateActiveGameplayEffectSetByCallerMagnitude(
-            int activeHandle, GameplayTag setByCallerTag, float newValue) {
+            int activeHandle, @ScriptPin(name = "Parameter") GameplayTag setByCallerTag, float newValue) {
         if (setByCallerTag != null && !setByCallerTag.isNone()) {
             updateActiveGameplayEffectSetByCallerMagnitudes(activeHandle, Map.of(setByCallerTag, newValue));
         }

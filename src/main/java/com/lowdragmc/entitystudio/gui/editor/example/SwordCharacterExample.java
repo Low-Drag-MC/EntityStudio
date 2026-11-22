@@ -697,9 +697,9 @@ public final class SwordCharacterExample {
      * is in front of it.
      *
      * <p>What the hit does rides on the notify as its actions rather than in the script — the damage
-     * effect, and the two numbers as Set By Caller rows — so each number sits beside the animation it
-     * belongs to, a designer retuning a stage never opens a graph, and one effect asset serves every swing.
-     * {@code SwordInputExample} reads the launch height back with {@code Get Hit Set By Caller}.
+     * effect with its damage as a parameter, the launch height as a hit parameter — so each number sits beside the
+     * animation it belongs to, a designer retuning a stage never opens a graph, and one effect asset serves every
+     * swing. {@code SwordInputExample} reads the launch height back with {@code Get Hit Parameter}.
      *
      * <p>It is still a montage notify window: an Attack Window broadcasts its Name to the
      * montage's listeners exactly as {@code MontageNotifyWindow} does, so everything that watched

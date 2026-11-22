@@ -185,12 +185,12 @@ public final class EsGameplayTags {
     public static final GameplayTag ABILITY_BEHAVIOR =
             tag("ability.behavior", "How rules treat an ability — beside what it is, never instead of it");
     /**
-     * An ability a crowd-control effect's Block Ability Tags lets through when it lists this among its exceptions — a
-     * cleanse stays a skill and still starts while stunned.
+     * An ability a crowd-control effect's Block Ability Tags lets through and its Cancel Ability Tags spares when they
+     * list this among their exceptions — a cleanse stays a skill, still starts while stunned and runs on through it.
      */
     public static final GameplayTag ABILITY_BEHAVIOR_USABLE_WHILE_CC = tag(
             "ability.behavior.usable_while_cc",
-            "Usable while crowd-controlled — a crowd-control effect's block lets it through");
+            "Usable while crowd-controlled — a crowd-control effect neither blocks nor cancels it");
     /**
      * Lyra's {@code Ability.Behavior.SurvivesDeath}: not cancelled by the teardown a death runs (the ability system's
      * Clear On Death on). Read by the framework.

@@ -501,7 +501,7 @@ public class ClientCommands {
                                 + "{c:/gamerule naturalRegeneration false}) if you want the numbers to sit still while "
                                 + "you read them",
                         "every one of Minecraft's own behaviours is an attribute like that: {n:es:vanilla_armor}, "
-                                + "{n:es:vanilla_resistance}, {n:es:vanilla_hurt_cooldown_ticks} and the rest, 1 as Minecraft "
+                                + "{n:es:vanilla_resistance}, {n:es:vanilla_fall_damage} and the rest, 1 as Minecraft "
                                 + "does it and 0 not at all — and being attributes, an effect can turn one for ten "
                                 + "seconds and give it back",
                         "press {k:J}: an arcane bolt that costs " + (int) GasExample.MANA_PER_CAST + " of the {n:"

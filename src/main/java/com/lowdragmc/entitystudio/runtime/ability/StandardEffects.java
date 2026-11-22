@@ -63,11 +63,9 @@ public final class StandardEffects {
     /** How long a knock-up's flight is, from its {@code data.knockup} — the custom magnitude its duration reads. */
     public static final String KNOCKUP_FLIGHT = "es:knockup_flight_time";
 
-    /** A knock-up given no height: a blow that lifts, not one that launches. */
-    public static final float DEFAULT_KNOCKUP_HEIGHT = 1.5f;
+    public static final float DEFAULT_KNOCKUP_HEIGHT = EffectComponents.Knockup.DEFAULT_HEIGHT;
 
-    /** A knockback given no strength: Minecraft's own melee shove. */
-    public static final float DEFAULT_KNOCKBACK = 0.4f;
+    public static final float DEFAULT_KNOCKBACK = EffectComponents.Knockback.DEFAULT_STRENGTH;
 
     /** What a crowd control blocks and cancels — the actions, not the reactions. */
     private static final GameplayTagContainer ACTIONS = GameplayTagContainer.of(
@@ -141,8 +139,8 @@ public final class StandardEffects {
         GameplayEffects.define(control(SILENCE, 3f, EsGameplayTags.STATE_CC_SILENCED, false)
                 .component(new EffectComponents.BlockAbilityTags(
                         GameplayTagContainer.of(EsGameplayTags.ABILITY_SKILL), USABLE_WHILE_CC))
-                .component(
-                        new EffectComponents.CancelAbilityTags(GameplayTagContainer.of(EsGameplayTags.ABILITY_SKILL)))
+                .component(new EffectComponents.CancelAbilityTags(
+                        GameplayTagContainer.of(EsGameplayTags.ABILITY_SKILL), USABLE_WHILE_CC))
                 .build());
 
         GameplayEffects.define(overTime(BURNING, 4f, EsGameplayTags.STATE_BURNING, EsGameplayTags.EFFECT_DAMAGE_FIRE));
@@ -246,7 +244,7 @@ public final class StandardEffects {
     }
 
     private static EffectComponents.CancelAbilityTags cancelsActions() {
-        return new EffectComponents.CancelAbilityTags(ACTIONS);
+        return new EffectComponents.CancelAbilityTags(ACTIONS, USABLE_WHILE_CC);
     }
 
     /** Refused by a body in super armour — it takes the blow, not the reel. */

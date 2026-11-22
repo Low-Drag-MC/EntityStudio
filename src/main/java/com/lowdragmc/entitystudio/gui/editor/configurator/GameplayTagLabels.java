@@ -18,11 +18,11 @@ public final class GameplayTagLabels {
 
     private GameplayTagLabels() {}
 
-    public static String shortNameKey(String name) {
+    private static String shortNameKey(String name) {
         return "es.tag." + name;
     }
 
-    public static String descriptionKey(String name) {
+    private static String descriptionKey(String name) {
         return "es.tag." + name + ".desc";
     }
 

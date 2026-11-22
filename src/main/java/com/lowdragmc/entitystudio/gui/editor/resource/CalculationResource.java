@@ -64,7 +64,7 @@ public class CalculationResource extends Resource<CompoundTag> {
     }
 
     /** The panel's entry for a calculation registered in Java under {@code id}. */
-    public static CompoundTag registeredMarker(String id) {
+    private static CompoundTag registeredMarker(String id) {
         CompoundTag marker = new CompoundTag();
         marker.putString(REGISTERED, id);
         return marker;

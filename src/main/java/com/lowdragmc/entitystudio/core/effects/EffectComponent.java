@@ -161,8 +161,11 @@ public interface EffectComponent {
          */
         int removeMatching(EffectQuery query, @Nullable String sparedId);
 
-        /** Cancels every running ability whose asset tags match — what Cancel Ability Tags needs. */
-        int cancelAbilities(GameplayTagContainer tags);
+        /**
+         * Cancels every running ability whose asset tags match {@code tags} and none of {@code except} — what Cancel
+         * Ability Tags needs.
+         */
+        int cancelAbilities(GameplayTagContainer tags, GameplayTagContainer except);
 
         /**
          * Stops abilities whose asset tags match from starting — or, with {@code block} false, takes one such stop back

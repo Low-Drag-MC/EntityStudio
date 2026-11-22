@@ -77,9 +77,14 @@ public final class MovementModifiers {
         return type;
     }
 
+    /** Whether {@code id} is a kind {@link #registerInternal} declared. */
+    public static synchronized boolean isInternal(String id) {
+        return internal.contains(id);
+    }
+
     /**
-     * {@link #register}, for a kind the framework queues itself and nobody picks — kept out of {@link #ids}, so a
-     * script cannot queue one and be taken for it.
+     * {@link #register}, for a kind the framework queues itself and nobody picks — kept out of {@link #ids} and out of
+     * a script's reach by name ({@code MoverKinds}), so a script cannot queue one and be taken for it.
      */
     public static synchronized <T extends MovementModifier> MovementModifierType<T> registerInternal(
             String id, Supplier<T> factory) {

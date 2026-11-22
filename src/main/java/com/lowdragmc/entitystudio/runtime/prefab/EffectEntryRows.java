@@ -22,13 +22,14 @@ public final class EffectEntryRows {
     private EffectEntryRows() {}
 
     /**
-     * One entry.
+     * One entry. Every key is the caller's literal, so the lang check sees it.
      *
-     * @param pickerKey  the picker's name, and {@code pickerKey + ".tips"} what the effect is for there
+     * @param pickerKey  the picker's name
+     * @param pickerTips what the effect is for there
      * @param id         the element id stem: {@code id + "_parameters_add"} adds a number
      */
     public static ConfiguratorGroup entry(
-            String pickerKey, Supplier<EffectEntry> get, Consumer<EffectEntry> set, String id) {
+            String pickerKey, String pickerTips, Supplier<EffectEntry> get, Consumer<EffectEntry> set, String id) {
         ConfiguratorGroup row = new ConfiguratorGroup("", false);
         row.setCanCollapse(false);
         row.addConfigurators(InspectorFields.assetRef(
@@ -36,7 +37,7 @@ public final class EffectEntryRows {
                         ESAssetKinds.EFFECT,
                         () -> get.get().effect(),
                         ref -> set.accept(get.get().withEffect(ref)))
-                .setTips(pickerKey + ".tips"));
+                .setTips(pickerTips));
         // what the effect reads, so the numbers below are the ones it means — the editor's, nothing without one
         Configurator reads = InspectorFields.effectParameters(
                 () -> get.get().effect(),
@@ -47,6 +48,7 @@ public final class EffectEntryRows {
         }
         row.addConfigurators(parameters(
                 "es.effect_entry.parameters",
+                "es.effect_entry.parameters.tips",
                 () -> get.get().parameters(),
                 list -> set.accept(get.get().withParameters(list)),
                 id + "_parameters"));
@@ -56,18 +58,21 @@ public final class EffectEntryRows {
     /**
      * A list of entries, each an {@link #entry} row.
      *
-     * @param listKey the list's name, and {@code listKey + ".tips"} what its effects are for
-     * @param id      the element id stem: {@code id + "_add"} adds one, {@code id + "_remove"} takes the picked one out
+     * @param listKey  the list's name
+     * @param listTips what its effects are for
+     * @param id       the element id stem: {@code id + "_add"} adds one, {@code id + "_remove"} takes the picked one out
      */
     public static ArrayConfiguratorGroup<EffectEntry> list(
             String listKey,
+            String listTips,
             String pickerKey,
+            String pickerTips,
             Supplier<List<EffectEntry>> get,
             Consumer<List<EffectEntry>> set,
             String id) {
         ArrayConfiguratorGroup<EffectEntry> rows = new ArrayConfiguratorGroup<>(
-                listKey, false, get, (getter, setter) -> entry(pickerKey, getter, setter, id), true);
-        rows.setTips(listKey + ".tips");
+                listKey, false, get, (getter, setter) -> entry(pickerKey, pickerTips, getter, setter, id), true);
+        rows.setTips(listTips);
         rows.setAddDefault(() -> EffectEntry.EMPTY);
         rows.setCanAdd(true);
         rows.setCanRemove(true);
@@ -82,16 +87,18 @@ public final class EffectEntryRows {
     /**
      * Tag-and-number rows: an effect's numbers, or anything else handed numbers by tag (a hit's own parameters).
      *
-     * @param key the list's name, and {@code key + ".tips"} what the numbers are for
+     * @param key  the list's name
+     * @param tips what the numbers are for
      */
     public static ArrayConfiguratorGroup<EffectEntry.Parameter> parameters(
             String key,
+            String tips,
             Supplier<List<EffectEntry.Parameter>> get,
             Consumer<List<EffectEntry.Parameter>> set,
             String id) {
         ArrayConfiguratorGroup<EffectEntry.Parameter> rows =
                 new ArrayConfiguratorGroup<>(key, false, get, EffectEntryRows::parameter, true);
-        rows.setTips(key + ".tips");
+        rows.setTips(tips);
         rows.setAddDefault(() -> new EffectEntry.Parameter(GameplayTag.NONE, 0f));
         rows.setCanAdd(true);
         rows.setCanRemove(true);

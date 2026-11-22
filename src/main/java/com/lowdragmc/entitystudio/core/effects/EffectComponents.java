@@ -196,12 +196,25 @@ public final class EffectComponents {
     /**
      * Abilities this effect cancels when it lands — Unreal's {@code cancel} half. Once, on application: "being stunned
      * stops you casting" is {@link BlockAbilityTags}; "being stunned interrupts what you are casting" is this.
+     *
+     * <p>Ours: {@code except} spares an ability that matches it, as {@link BlockAbilityTags#except} lets one start — a
+     * cleanse let through a stun is not then cancelled by the next one. Unreal's {@code CancelAbilities} takes the same
+     * pair, with tags and without.
+     *
+     * @param tags   abilities matching any of these are cancelled
+     * @param except unless they match any of these
      */
-    public record CancelAbilityTags(GameplayTagContainer tags) implements EffectComponent {
+    public record CancelAbilityTags(GameplayTagContainer tags, GameplayTagContainer except) implements EffectComponent {
         public static final String KIND = "cancel_abilities";
 
         public CancelAbilityTags {
             tags = tags == null ? GameplayTagContainer.EMPTY : tags;
+            except = except == null ? GameplayTagContainer.EMPTY : except;
+        }
+
+        /** A cancel with no exception — Unreal's. */
+        public CancelAbilityTags(GameplayTagContainer tags) {
+            this(tags, GameplayTagContainer.EMPTY);
         }
 
         @Override
@@ -214,7 +227,7 @@ public final class EffectComponents {
         public void onApplied(EffectTarget target, EffectSpec spec) {
             // the authority's alone, as Unreal's CancelOwnerAbilities is
             if (!tags.isEmpty() && target.hasAuthority()) {
-                target.cancelAbilities(tags);
+                target.cancelAbilities(tags, except);
             }
         }
     }
@@ -351,9 +364,11 @@ public final class EffectComponents {
      */
     public record Knockback(EffectMagnitude strength) implements EffectComponent {
         public static final String KIND = "knockback";
+        /** A knockback given no strength: Minecraft's own melee shove. */
+        public static final float DEFAULT_STRENGTH = 0.4f;
 
         public Knockback {
-            strength = strength == null ? EffectMagnitude.constant(0.4f) : strength;
+            strength = strength == null ? EffectMagnitude.constant(DEFAULT_STRENGTH) : strength;
         }
 
         @Override
@@ -383,9 +398,11 @@ public final class EffectComponents {
      */
     public record Knockup(EffectMagnitude height) implements EffectComponent {
         public static final String KIND = "knockup";
+        /** A knock-up given no height: a blow that lifts, not one that launches. */
+        public static final float DEFAULT_HEIGHT = 1.5f;
 
         public Knockup {
-            height = height == null ? EffectMagnitude.constant(1.5f) : height;
+            height = height == null ? EffectMagnitude.constant(DEFAULT_HEIGHT) : height;
         }
 
         @Override

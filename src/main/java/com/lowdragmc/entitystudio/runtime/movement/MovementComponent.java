@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.core.movement.instant.*;
 import com.lowdragmc.entitystudio.core.movement.layered.*;
 import com.lowdragmc.entitystudio.core.movement.modes.WalkingMode;
 import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier;
+import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifierType;
 import com.lowdragmc.entitystudio.core.movement.settings.PlanarConstraintSettings;
 import com.lowdragmc.entitystudio.core.movement.turn.TurnOverride;
 import com.lowdragmc.entitystudio.core.movement.turn.TurnOverrideIntentBlock;
@@ -1964,6 +1965,15 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         return cancelled;
     }
 
+    /** Ends every modifier of {@code type}, running or queued. The server's call, as {@link #cancelModifier} is. */
+    public boolean cancelModifiers(MovementModifierType<?> type) {
+        boolean cancelled = state.modifiers.cancel(type);
+        if (cancelled) {
+            markStateDirty();
+        }
+        return cancelled;
+    }
+
     /**
      * Whether the modifier with this handle is running or waiting to. False once it has ended or been cancelled,
      * which is how a caller holding a handle learns its slow wore off.
@@ -2851,6 +2861,16 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
+     * Tells every watcher on its entity again that it runs — for when a tree has joined the entity. A tree is enabled
+     * before it is put on its entity, so a mover and a watcher in two of its mounts each met only their own tree.
+     */
+    public void announceRunning() {
+        if (isActive()) {
+            tellWatchers(true);
+        }
+    }
+
+    /**
      * Tells the running {@link MoverWatcher}s on this body — every tree on its entity, and its own tree, which a tree
      * not yet on an entity is all of — that this mover started or stopped.
      */
@@ -2887,24 +2907,40 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         return Mth.rotLerp(partialTicks, renderYawO, state.yaw);
     }
 
+    /**
+     * The authored ceiling: what an animation divides its play rate by, so a slowed body's legs go slower rather than
+     * keep their pace over less ground. What it moves at is {@link #modifiedMaxSpeed}.
+     */
     @Override
     public float maxSpeed() {
+        return maxSpeed(settings);
+    }
+
+    /**
+     * The current mode's ceiling under the settings as the running modifiers leave them — a slow, a haste, a body's
+     * {@code es:move_speed}. What navigation moves the body at: Unreal's {@code GetMaxSpeedForNavMovement} reads the
+     * shared settings its modifiers change in place. Server thread: the settings it derives into are shared.
+     */
+    public float modifiedMaxSpeed() {
+        return maxSpeed(preSimulationSettings());
+    }
+
+    private float maxSpeed(SharedSettings under) {
         var mode = modes().get(state.modeId);
         if (mode != null) {
-            return mode.maxSpeed(state, settings);
+            return mode.maxSpeed(state, under);
         }
-        var character = settings.characterMovement();
+        var character = under.characterMovement();
         return character == null ? 0f : character.maxSpeed;
     }
 
     /**
      * What this mover tells navigation it does — Unreal's {@code GetMaxSpeedForNavMovement}, plus the rest a voxel
-     * world plans with ({@link MovementForNavigation}). Here only the speed of the current mode; a mover that knows
-     * how it walks, jumps, swims, climbs or flies overrides this. Server thread: it may read the world, as sampling
-     * does.
+     * world plans with ({@link MovementForNavigation}). Here only {@link #modifiedMaxSpeed}; a mover that knows how it
+     * walks, jumps, swims, climbs or flies overrides this. Server thread: it may read the world, as sampling does.
      */
     public MovementForNavigation movementForNavigation() {
-        return MovementForNavigation.onlyMoving(maxSpeed());
+        return MovementForNavigation.onlyMoving(modifiedMaxSpeed());
     }
 
     // ---- intent (Unreal's AddInputVector / ConsumeInputVector) ----

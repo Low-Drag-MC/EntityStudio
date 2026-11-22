@@ -20,7 +20,7 @@ public final class MoverKinds {
     /** From common setup, both sides. */
     public static void register() {
         KindExpansion.register(MovementModifier.class, MovementModifiers::ids, id -> {
-            MovementModifierType<?> type = MovementModifiers.byId(id);
+            MovementModifierType<?> type = MovementModifiers.isInternal(id) ? null : MovementModifiers.byId(id);
             return type == null ? null : type::create;
         });
         KindExpansion.register(InstantMoveEffect.class, InstantMoveEffects::ids, id -> {

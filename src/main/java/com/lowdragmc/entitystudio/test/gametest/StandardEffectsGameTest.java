@@ -158,6 +158,41 @@ public final class StandardEffectsGameTest {
     }
 
     /**
+     * A stun landing cancels the attack under way and spares a cleanse marked usable while crowd-controlled — the one
+     * it lets start, it does not then cancel; not the first stun, nor the next one.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aStunSparesWhatItLetsThrough(GameTestHelper helper) {
+        Body body = body(helper);
+        int attack = grant(body, "estest:std_fx_attack_running", EsGameplayTags.ABILITY_ATTACK);
+        int cleanse = grant(
+                body,
+                "estest:std_fx_cleanse_running",
+                EsGameplayTags.ABILITY_SKILL,
+                EsGameplayTags.ABILITY_BEHAVIOR_USABLE_WHILE_CC);
+        body.system.tryActivateAbility(attack);
+        body.system.tryActivateAbility(cleanse);
+        assertTrue(
+                helper,
+                "both under way",
+                body.system.ability(attack).isActive()
+                        && body.system.ability(cleanse).isActive());
+
+        apply(body, StandardEffects.STUN);
+        assertTrue(
+                helper, "⭐ the attack cancelled", !body.system.ability(attack).isActive());
+        assertTrue(helper, "⭐ the cleanse runs on", body.system.ability(cleanse).isActive());
+
+        apply(body, StandardEffects.STUN);
+        assertTrue(
+                helper,
+                "⭐ and on through the next stun",
+                body.system.ability(cleanse).isActive());
+        helper.succeed();
+    }
+
+    /**
      * Super armour takes the blow, not the reel: a stagger and a knockback are refused, a stun is not.
      */
     @GameTest(template = "empty")

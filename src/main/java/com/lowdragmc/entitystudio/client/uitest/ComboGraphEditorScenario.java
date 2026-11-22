@@ -187,10 +187,13 @@ public class ComboGraphEditorScenario implements UIScenario {
                             // shown though there was nothing to show as the pane was made: a readout hidden itself was
                             // never ticked again
                             .waitUntil(
-                                    "⭐ what the built-in cooldown reads is listed beside it: its seconds",
+                                    "⭐ what the built-in cooldown reads is listed beside it: its seconds, given",
                                     ctx -> ctx.query().type(EffectParameterReadout.class).list().stream()
-                                            .anyMatch(ref -> EsUiTest.textOf(ref.element())
-                                                    .contains("duration")))
+                                            .map(ref -> EsUiTest.textOf(ref.element()))
+                                            .anyMatch(text -> text.contains("duration")
+                                                    && !text.contains(
+                                                            Component.translatable("es.parameter.readout.missing")
+                                                                    .getString())))
                             .step("bring its start effects into view", ctx -> reveal(ctx, START_EFFECT_ADD));
                     EsUiTest.clickPoint(g, "a start effect: +", EsUiTest.at(START_EFFECT_ADD));
                     g.waitUntil(

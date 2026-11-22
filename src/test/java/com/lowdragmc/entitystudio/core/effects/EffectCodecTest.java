@@ -159,9 +159,18 @@ class EffectCodecTest {
                 .component(new EffectComponents.BlockAbilityTags(
                         GameplayTagContainer.parse("ability.skill"),
                         GameplayTagContainer.parse("ability.behavior.usable_while_cc")))
+                // and a cancel with one
+                .component(new EffectComponents.CancelAbilityTags(
+                        GameplayTagContainer.parse("ability.skill"),
+                        GameplayTagContainer.parse("ability.behavior.usable_while_cc")))
                 .build();
 
         EffectDef read = EffectCodec.read("es:empowered", EffectCodec.write(written));
+        int count = written.components().size();
+        assertEquals(
+                written.components().subList(count - 2, count),
+                read.components().subList(count - 2, count),
+                "the block and the cancel come back with their exceptions");
 
         // a ClipCurve compares by identity, so the grants are compared field by field and the curve by what it gives
         assertEquals(written.components().subList(1, 5), read.components().subList(1, 5));

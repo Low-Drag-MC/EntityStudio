@@ -39,7 +39,7 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>Read from: its own magnitudes that take a parameter (modifiers, duration, period, chance, granted level, scoped
  * modifiers); its calculations — a Java one by what it declares ({@link Executions.Execution#parameters}), a drawn one
- * by its Get Set By Caller Magnitude nodes; a custom magnitude by what it declares; and the effects it applies with its
+ * by its Get Parameter nodes; a custom magnitude by what it declares; and the effects it applies with its
  * own numbers ({@link EffectComponents.AdditionalEffects} copying data, its follow-ups as it comes off, its overflow —
  * the specs {@code EffectSpec.linkFrom} hands every number down to). An execution's conditional effects are not among
  * them: they are made afresh, as Unreal's {@code FConditionalGameplayEffect::CreateSpec} makes them.

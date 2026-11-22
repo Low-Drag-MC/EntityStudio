@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.movement;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import com.lowdragmc.entitystudio.runtime.ability.VanillaAttributeBridge;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.FluidTags;
@@ -20,6 +21,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.common.CommonHooks;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3fc;
 
 /**
@@ -150,7 +152,10 @@ public final class MoveEnvSampler {
      * 9.9 on a zombie (base 0.23).
      *
      * <p>Vanilla's sprint modifier is divided back out ({@code WalkingMode} has its own). It is an
-     * {@code ADD_MULTIPLIED_TOTAL} of 0.3 applied last, so dividing by {@code 1 + amount} is exact.
+     * {@code ADD_MULTIPLIED_TOTAL} of 0.3 applied last, so dividing by {@code 1 + amount} is exact. So is the
+     * ability system's own ({@code VanillaAttributeBridge.ID}), a body's {@code es:move_speed} as Minecraft is told it:
+     * the mover is given that as a modifier of its own ({@code MoveAttributesModifier}), and counted here too a slow of
+     * a half would be a quarter.
      */
     private static void sampleSpeedFactor(LivingEntity living, MoveEnv env) {
         AttributeInstance speed = living.getAttribute(Attributes.MOVEMENT_SPEED);
@@ -162,11 +167,19 @@ public final class MoveEnvSampler {
             return;
         }
         double value = speed.getValue();
-        AttributeModifier sprinting = speed.getModifier(SPRINTING_MODIFIER);
-        if (sprinting != null && 1.0 + sprinting.amount() > 1e-6) {
-            value /= 1.0 + sprinting.amount();
-        }
+        value = withoutScale(value, speed.getModifier(SPRINTING_MODIFIER));
+        value = withoutScale(value, speed.getModifier(VanillaAttributeBridge.ID));
         env.speedFactor = (float) (value / base);
+    }
+
+    /** {@code value} with a "× total" modifier taken back out; as it is when there is none, or it made the value 0. */
+    private static double withoutScale(double value, @Nullable AttributeModifier modifier) {
+        if (modifier == null
+                || modifier.operation() != AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL
+                || 1.0 + modifier.amount() <= 1e-6) {
+            return value;
+        }
+        return value / (1.0 + modifier.amount());
     }
 
     /**

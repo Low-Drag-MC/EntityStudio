@@ -191,7 +191,7 @@ public final class CharacterExample {
      * How high that window's hit throws what it hits, in blocks; 0 for a swing that does not.
      *
      * <p>Like {@link #DAMAGE_TAG}, which swing of a chain launches is a property of that swing, so it is authored on
-     * the notify rather than as a branch in the script. The graph reads it with one {@code Get Hit Set By Caller} and
+     * the notify rather than as a branch in the script. The graph reads it with one {@code Get Hit Parameter} and
      * hands it to one knock-up, which is not queued for a height of zero, so every stage runs the same nodes.
      */
     public static final GameplayTag LAUNCH_TAG = GameplayTag.of("data.knockup");

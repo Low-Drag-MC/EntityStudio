@@ -442,7 +442,12 @@ public final class EffectCodec {
                     tag.put("except", writeTags(c.except()));
                 }
             }
-            case EffectComponents.CancelAbilityTags c -> tag.put("tags", writeTags(c.tags()));
+            case EffectComponents.CancelAbilityTags c -> {
+                tag.put("tags", writeTags(c.tags()));
+                if (!c.except().isEmpty()) {
+                    tag.put("except", writeTags(c.except()));
+                }
+            }
             case EffectComponents.TargetTagRequirements c -> {
                 tag.put("application", writeRequirements(c.application()));
                 tag.put("ongoing", writeRequirements(c.ongoing()));
@@ -503,7 +508,7 @@ public final class EffectCodec {
             case EffectComponents.BlockAbilityTags.KIND ->
                 new EffectComponents.BlockAbilityTags(readTags(tag, "tags"), readTags(tag, "except"));
             case EffectComponents.CancelAbilityTags.KIND ->
-                new EffectComponents.CancelAbilityTags(readTags(tag, "tags"));
+                new EffectComponents.CancelAbilityTags(readTags(tag, "tags"), readTags(tag, "except"));
             case EffectComponents.TargetTagRequirements.KIND ->
                 new EffectComponents.TargetTagRequirements(
                         readRequirements(tag.getCompound("application")),

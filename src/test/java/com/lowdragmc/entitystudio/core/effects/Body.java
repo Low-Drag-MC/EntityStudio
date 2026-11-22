@@ -159,7 +159,7 @@ final class Body implements EffectComponent.EffectTarget {
     }
 
     @Override
-    public int cancelAbilities(GameplayTagContainer wanted) {
+    public int cancelAbilities(GameplayTagContainer wanted, GameplayTagContainer except) {
         for (GameplayTag tag : wanted) {
             cancelled.add(tag.name());
         }

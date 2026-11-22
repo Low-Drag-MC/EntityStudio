@@ -168,7 +168,9 @@ final class ComboGraphDetails {
                     .setTips("es.combo.move.cooldown_tags.tips");
             var effects = EffectEntryRows.list(
                     "es.combo.move.start_effects",
+                    "es.combo.move.start_effects.tips",
                     "es.combo.move.start_effect",
+                    "es.combo.move.start_effect.tips",
                     move::startEffects,
                     edit(host, "es.combo.undo.edit", move::setStartEffects),
                     "es_combo_move_start_effect");

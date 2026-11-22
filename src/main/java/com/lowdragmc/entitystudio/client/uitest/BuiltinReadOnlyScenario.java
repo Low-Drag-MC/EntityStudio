@@ -52,7 +52,9 @@ public class BuiltinReadOnlyScenario implements UIScenario {
                 .awaitElement("#es_effect_components")
                 .timeoutMs(15_000)
                 .step("what it holds now", ctx -> ctx.put(BEFORE, written(ctx)))
-                .check("read only", ctx -> !ctx.el("#es_input_save").element().isActive())
+                .check(
+                        "read only: not writable, a copy offered instead",
+                        ctx -> !view(ctx).isWritable() && ctx.exists("#es_input_make_copy"))
                 .check("Components starts closed", ctx -> components(ctx).isCollapse());
         EsUiTest.clickPoint(s, "the Components title", ctx -> centre(components(ctx).label));
         s.waitUntil("Components opened", ctx -> !components(ctx).isCollapse())
@@ -76,8 +78,9 @@ public class BuiltinReadOnlyScenario implements UIScenario {
         s.settleMs(300)
                 .check("its dropdown did not drop", ctx -> !kind(ctx).isOpen())
                 .check("the asset is as it was", ctx -> written(ctx).equals(ctx.get(BEFORE)))
+                .check("nothing to save", ctx -> !view(ctx).isDirty())
                 .step("close the tab", ctx -> view(ctx).removeSelf())
-                .waitUntil("closed, with nothing to save", ctx -> !ctx.exists("#es_effect_components"));
+                .waitUntil("closed", ctx -> !ctx.exists("#es_effect_components"));
     }
 
     /** ⚠️ A built-in is in the built-in provider: opened through the writable library's container, nothing opens. */

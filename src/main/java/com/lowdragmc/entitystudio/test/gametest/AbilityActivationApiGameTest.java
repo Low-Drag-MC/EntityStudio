@@ -111,8 +111,9 @@ public final class AbilityActivationApiGameTest {
     }
 
     /**
-     * {@code test} with every failure tag set to one of this test's own — what a project naming its own in place of
-     * the standard {@code ability.activate_fail.*} does — and the settings as they were afterwards.
+     * {@code test} with Unreal's six failure tags set to this test's own — what a project naming its own in place of
+     * the standard {@code ability.activate_fail.*} does — and the settings as they were afterwards. Our two more (an
+     * interrupt window, a dead body) keep theirs: nothing here is refused for either.
      */
     private static void withFailTags(Runnable test) {
         GameplayTag canActivate = AbilitySystemSettings.activateFailCanActivateAbilityTag;
@@ -140,8 +141,8 @@ public final class AbilityActivationApiGameTest {
     }
 
     /**
-     * {@code test} with every failure tag switched off — Unreal's defaults, which set none — and the settings as they
-     * were afterwards.
+     * {@code test} with Unreal's six failure tags switched off — Unreal's defaults, which set none — and the settings
+     * as they were afterwards; our two more as for {@link #withFailTags}.
      */
     private static void withoutFailTags(Runnable test) {
         GameplayTag canActivate = AbilitySystemSettings.activateFailCanActivateAbilityTag;

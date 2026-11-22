@@ -670,6 +670,9 @@ public final class ESEntityRuntime {
         if (treesChanged) {
             ticking.clear();
             builtShape = Integer.MIN_VALUE;
+            for (MovementComponent mover : findAll(MovementComponent.class, new ArrayList<>(1))) {
+                mover.announceRunning();
+            }
             if (entity instanceof StudioEntity) {
                 // its box is its trees' to decide — a mover came or went (StudioEntity.getDimensions)
                 entity.refreshDimensions();

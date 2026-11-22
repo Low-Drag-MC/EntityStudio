@@ -54,7 +54,10 @@ public class EffectComponentRow {
     public String kind = EffectComponents.GrantTagsToTarget.KIND;
     /** The tag list the tag-shaped kinds read, drawn as tag rows with a picker. */
     public final GameplayTagContainer tags = new GameplayTagContainer();
-    /** What the block kind lets through all the same — ours, see {@link EffectComponents.BlockAbilityTags#except}. */
+    /**
+     * What the block kind lets through and the cancel kind spares all the same — ours, see
+     * {@link EffectComponents.BlockAbilityTags#except}.
+     */
     public final GameplayTagContainer except = new GameplayTagContainer();
     /** The effect queries the immunity and removal kinds read — Unreal 5.8's arrays of {@code FGameplayEffectQuery}. */
     public final List<EffectQueryRow> queries = new ArrayList<>();
@@ -76,9 +79,10 @@ public class EffectComponentRow {
     /** The chance it applies at all — Unreal's {@code ChanceToApplyToTarget}, a scalable float: a number and its curve. */
     public MagnitudeRow chance = MagnitudeRow.of(EffectMagnitude.constant(1f));
     /** How hard the knockback kind shoves, in Minecraft's units — any magnitude, a parameter most often. */
-    public MagnitudeRow knockback = MagnitudeRow.of(EffectMagnitude.constant(0.4f));
+    public MagnitudeRow knockback =
+            MagnitudeRow.of(EffectMagnitude.constant(EffectComponents.Knockback.DEFAULT_STRENGTH));
     /** How high the knock-up kind throws, in blocks. */
-    public MagnitudeRow knockup = MagnitudeRow.of(EffectMagnitude.constant(1.5f));
+    public MagnitudeRow knockup = MagnitudeRow.of(EffectMagnitude.constant(EffectComponents.Knockup.DEFAULT_HEIGHT));
     /** Whether what an Additional Effects component brings on application is made from that application. */
     public boolean copyDataFromOriginalSpec;
     /** The effects it brings on application, each picked from the library, with its condition and removal policy. */
@@ -136,7 +140,10 @@ public class EffectComponentRow {
                 row.tags.set(c.tags());
                 row.except.set(c.except());
             }
-            case EffectComponents.CancelAbilityTags c -> row.tags.set(c.tags());
+            case EffectComponents.CancelAbilityTags c -> {
+                row.tags.set(c.tags());
+                row.except.set(c.except());
+            }
             case EffectComponents.TargetTagRequirements c -> {
                 if (c.application() != null) {
                     row.requireApplication.set(c.application().require());
@@ -211,7 +218,8 @@ public class EffectComponentRow {
             case EffectComponents.GrantTagsToTarget.KIND -> new EffectComponents.GrantTagsToTarget(copyOf(tags));
             case EffectComponents.BlockAbilityTags.KIND ->
                 new EffectComponents.BlockAbilityTags(copyOf(tags), copyOf(except));
-            case EffectComponents.CancelAbilityTags.KIND -> new EffectComponents.CancelAbilityTags(copyOf(tags));
+            case EffectComponents.CancelAbilityTags.KIND ->
+                new EffectComponents.CancelAbilityTags(copyOf(tags), copyOf(except));
             case EffectComponents.TargetTagRequirements.KIND ->
                 new EffectComponents.TargetTagRequirements(
                         new GameplayTagRequirements(
@@ -299,13 +307,15 @@ public class EffectComponentRow {
     private static void kindRows(
             String chosen, ConfiguratorGroup rows, Supplier<EffectComponentRow> get, Consumer<EffectComponentRow> set) {
         switch (chosen) {
-            case EffectComponents.GrantTagsToTarget.KIND,
-                    EffectComponents.AssetTags.KIND,
-                    EffectComponents.CancelAbilityTags.KIND ->
+            case EffectComponents.GrantTagsToTarget.KIND, EffectComponents.AssetTags.KIND ->
                 tagRow(rows, "es.effect.component_tags", "es.effect.component_tags.tips", get, set, r -> r.tags);
             case EffectComponents.BlockAbilityTags.KIND -> {
                 tagRow(rows, "es.effect.component_tags", "es.effect.component_tags.tips", get, set, r -> r.tags);
                 tagRow(rows, "es.effect.block_except", "es.effect.block_except.tips", get, set, r -> r.except);
+            }
+            case EffectComponents.CancelAbilityTags.KIND -> {
+                tagRow(rows, "es.effect.component_tags", "es.effect.component_tags.tips", get, set, r -> r.tags);
+                tagRow(rows, "es.effect.cancel_except", "es.effect.cancel_except.tips", get, set, r -> r.except);
             }
             case EffectComponents.TargetTagRequirements.KIND -> {
                 tagRow(

@@ -30,19 +30,34 @@ import com.lowdragmc.entitystudio.runtime.ai.perception.TeamAttitude;
 import com.lowdragmc.entitystudio.runtime.ai.perception.Teams;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
+import com.lowdragmc.entitystudio.runtime.entity.ESStateSync;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.animal.Pig;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The standard tags at work (doc 71): the mover's tags held by the ability system beside its own, so every rule that
@@ -337,6 +352,126 @@ public final class StandardTagsGameTest {
                 "⭐ about a quarter of the speed: free " + freeSpeed + " against slowed " + slowedSpeed,
                 slowedSpeed > freeSpeed * 0.15f && slowedSpeed < freeSpeed * 0.35f);
         helper.succeed();
+    }
+
+    /**
+     * A living body its mover drives is slowed once: Minecraft is told its {@code es:move_speed} too, and the mover reads
+     * Minecraft's movement speed as a factor of its own (potions, soul sand), so that half is taken back out of it — at
+     * 0.5 it moves at half the speed of a pig beside it, not a quarter.
+     */
+    @GameTest(template = "empty", timeoutTicks = 400)
+    @PrefixGameTestTemplate(false)
+    public static void aLivingBodysMoverIsSlowedOnce(GameTestHelper helper) {
+        AbilitySystemComponent free = livingMoverBody(helper, 1);
+        AbilitySystemComponent slowed = livingMoverBody(helper, 3);
+        slowed.attributes().addModifier(7, AttributeSets.MOVE_SPEED, ModOp.ADD_BASE, -0.5f);
+        walk(free, slowed, 10);
+        float freeSpeed = mover(free).horizontalSpeed();
+        float slowedSpeed = mover(slowed).horizontalSpeed();
+        assertTrue(
+                helper,
+                "⭐ about half the speed, not a quarter: free " + freeSpeed + " against slowed " + slowedSpeed,
+                slowedSpeed > freeSpeed * 0.4f && slowedSpeed < freeSpeed * 0.6f);
+        helper.succeed();
+    }
+
+    /**
+     * The mover's saved state brings its modifiers back and not the effects behind them: restored after the slow wore
+     * off, the attributes' modifier it brings is taken off again; restored from before the slow, the one queued since
+     * is put back.
+     */
+    @GameTest(template = "empty", timeoutTicks = 400)
+    @PrefixGameTestTemplate(false)
+    public static void aRestoredStateDoesNotKeepOrLoseTheSpeedScale(GameTestHelper helper) {
+        AbilitySystemComponent system = moverBody(helper, 1);
+        List<ESComponent> slots = ESEntityRuntime.of(system.hostEntity()).replicating();
+        CompoundTag unslowed = ESStateSync.capture(slots);
+        system.attributes().addModifier(7, AttributeSets.MOVE_SPEED, ModOp.ADD_BASE, -0.5f);
+        ticks(system, 2);
+        assertTrue(helper, "slowed", attributesModifier(system) != null);
+        CompoundTag slowed = ESStateSync.capture(slots);
+
+        system.attributes().removeSource(7);
+        ticks(system, 1);
+        ESStateSync.restore(slots, slowed);
+        assertTrue(helper, "the restore brought the slow back", attributesModifier(system) != null);
+        ticks(system, 2);
+        assertTrue(helper, "⭐ and it is taken off: nothing slows the body now", attributesModifier(system) == null);
+
+        system.attributes().addModifier(7, AttributeSets.MOVE_SPEED, ModOp.ADD_BASE, -0.5f);
+        ticks(system, 2);
+        ESStateSync.restore(slots, unslowed);
+        assertTrue(helper, "the restore dropped the slow", attributesModifier(system) == null);
+        ticks(system, 2);
+        MoveAttributesModifier back = attributesModifier(system);
+        assertTrue(
+                helper,
+                "⭐ and it is put back, at the half: " + (back == null ? "none" : back.speedScale),
+                back != null && back.speedScale == 0.5f);
+        helper.succeed();
+    }
+
+    /**
+     * The ability system and the mover in two mounts of one entity still find each other, whichever came first: the
+     * mover's tags reach the ability system and its {@code es:move_speed} reaches the mover.
+     */
+    @GameTest(template = "empty", timeoutTicks = 400)
+    @PrefixGameTestTemplate(false)
+    public static void theAbilitySystemFindsAMoverInAnotherMount(GameTestHelper helper) {
+        buildFloor(helper);
+        Entity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 3, 1));
+        ResourceLocation abilities = ResourceLocation.fromNamespaceAndPath("estest", "std_abilities");
+        // one template per prefab, as a library hands out (see MoverPrefabs.giveNesting)
+        Map<String, ESObject> templates = new HashMap<>();
+        ESAssets.installServer(ESAssets.of(AssetSource.of(
+                ESAssetKinds.PREFAB,
+                ref -> templates.computeIfAbsent(ref, id -> {
+                    ESObject root = new ESObject(id);
+                    if (id.equals(abilities.toString())) {
+                        root.addComponent(new AbilitySystemComponent());
+                    } else {
+                        root.addComponent(new CharacterMovementComponent());
+                        root.addComponent(new ControllerComponent());
+                    }
+                    return root;
+                }))));
+        IESEntity.of(entity).addESMount(new ESMount("gas", abilities, ESMountFlags.ADDITIVE));
+        ESLevelRuntime.tick(entity);
+        IESEntity.of(entity).addESMount(new ESMount(MoverPrefabs.MOUNT, MoverPrefabs.REF, ESMountFlags.CONTROL_ONLY));
+        for (int i = 0; i < 4; i++) {
+            frameThenTick(entity);
+        }
+        AbilitySystemComponent system = ESEntityRuntime.find(entity, AbilitySystemComponent.class);
+        assertTrue(helper, "both built", system != null && ESEntityRuntime.mover(entity) != null);
+        assertTrue(helper, "⭐ the mover's tags reach it: " + system.ownedTags(), system.hasTag(MoverTags.MOVER));
+
+        system.attributes().addModifier(7, AttributeSets.MOVE_SPEED, ModOp.ADD_BASE, -0.5f);
+        ticks(system, 2);
+        assertTrue(helper, "⭐ and its speed scale reaches the mover", attributesModifier(system) != null);
+        helper.succeed();
+    }
+
+    @Nullable
+    private static MoveAttributesModifier attributesModifier(AbilitySystemComponent system) {
+        return ESEntityRuntime.mover(system.hostEntity()).state().modifiers.find(MoveAttributesModifier.class);
+    }
+
+    /** {@link #moverBody} on a pig: a living body, whose movement speed Minecraft is told as well. */
+    private static AbilitySystemComponent livingMoverBody(GameTestHelper helper, int x) {
+        buildFloor(helper);
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(x, 2, 1));
+        PrefabInstance tree = MoverPrefabs.giveBody(pig, ESMountFlags.CONTROL_ONLY, () -> {
+            ESObject root = new ESObject("Mover");
+            root.addComponent(new CharacterMovementComponent());
+            root.addComponent(new ControllerComponent());
+            root.addComponent(new AbilitySystemComponent());
+            return root;
+        });
+        assertTrue(helper, "the body built", tree != null);
+        for (int i = 0; i < 4; i++) {
+            frameThenTick(pig);
+        }
+        return tree.root().getComponent(AbilitySystemComponent.class);
     }
 
     /**

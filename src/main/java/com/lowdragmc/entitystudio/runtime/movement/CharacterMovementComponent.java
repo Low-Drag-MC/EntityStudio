@@ -492,12 +492,13 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
     /**
      * From its own settings and modes: the walking speed; the jump its falling mode makes of its jump speed; swimming
      * and the climb out of water with its swimming mode; a ladder's speeds with its climbing mode; flying with its
-     * flying mode. The authored settings, not what a modifier makes of them this tick.
+     * flying mode. The settings as the running modifiers leave them, as Unreal's navigation reads the shared settings its
+     * modifiers change in place — a slow, a body's {@code es:move_speed} and {@code es:jump_height_scale} among them.
      */
     @Override
     public MovementForNavigation movementForNavigation() {
         Entity entity = hostEntity();
-        SharedSettings settings = settings();
+        SharedSettings settings = preSimulationSettings();
         CharacterMovementSettings character = settings.characterMovement();
         if (entity == null || character == null) {
             return super.movementForNavigation();
@@ -538,15 +539,15 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
      * a jump of it lands nowhere.
      */
     static float jumpApex(float speed, float gravity) {
-        if (gravity <= 0f) {
-            return 0f;
-        }
-        float height = speed * TICK;
-        float velocity = speed;
-        while ((velocity -= gravity * TICK) > 0f) {
-            height += velocity * TICK;
-        }
-        return height;
+        return gravity <= 0f ? 0f : JumpHeights.apex(speed * TICK, gravity * TICK * TICK, 1f);
+    }
+
+    /**
+     * The multiple of a take-off {@code speed} that rises {@code heightScale} times as high under {@code gravity},
+     * integrated as {@link #jumpApex} is — what a body's {@code es:jump_height_scale} gives its jump speed.
+     */
+    public static float jumpSpeedScale(float heightScale, float speed, float gravity) {
+        return JumpHeights.speedScaleFor(heightScale, speed * TICK, gravity * TICK * TICK, 1f);
     }
 
     /**

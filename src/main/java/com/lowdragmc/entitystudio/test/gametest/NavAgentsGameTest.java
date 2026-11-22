@@ -3,10 +3,13 @@ package com.lowdragmc.entitystudio.test.gametest;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
+import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.settings.SwimmingSettings;
 import com.lowdragmc.entitystudio.core.navigation.NavAgent;
 import com.lowdragmc.entitystudio.core.navigation.NavCapabilities;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
@@ -16,6 +19,7 @@ import com.lowdragmc.entitystudio.runtime.navigation.NavAgents;
 import com.lowdragmc.entitystudio.runtime.navigation.NavMoverComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -226,6 +230,56 @@ public final class NavAgentsGameTest {
 
         wyvern.discard();
         set.discard();
+        helper.succeed();
+    }
+
+    /**
+     * What its mover says is what its modifiers make of its settings: a body its {@code es:move_speed} halves is planned
+     * at half its walking speed, and one its {@code es:jump_height_scale} doubles jumps twice as high — 2.64 under 32,
+     * planned to 2.51.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anAgentMovesAsItsAttributesScaleIt(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity body = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
+        PrefabInstance tree = MoverPrefabs.giveBody(body, () -> {
+            ESObject root = new ESObject("Scaled");
+            root.addComponent(new CharacterMovementComponent());
+            root.addComponent(new AbilitySystemComponent());
+            root.addComponent(new NavMoverComponent());
+            return root;
+        });
+        AbilitySystemComponent system = tree.root().getComponent(AbilitySystemComponent.class);
+        NavMoverComponent nav = tree.root().getComponent(NavMoverComponent.class);
+        CharacterMovementComponent mover = tree.root().getComponent(CharacterMovementComponent.class);
+        for (int i = 0; i < 4; i++) {
+            ESGameTestHelpers.frameThenTick(body);
+        }
+        NavAgent plain = NavAgents.of(body, 0);
+        assertTrue(helper, "planned at its own numbers first: " + plain, plain.jump16() == NavAgent.HUMANOID.jump16());
+
+        system.attributes().addModifier(7, AttributeSets.MOVE_SPEED, ModOp.ADD_BASE, -0.5f);
+        system.attributes().addModifier(7, AttributeSets.JUMP_HEIGHT_SCALE, ModOp.ADD_BASE, 1f);
+        ESGameTestHelpers.frameThenTick(body);
+        NavAgent scaled = NavAgents.of(body, 0);
+        assertTrue(
+                helper,
+                "⭐ half its walking speed: " + plain.walkSpeed() + " then " + scaled.walkSpeed(),
+                Math.abs(scaled.walkSpeed() - plain.walkSpeed() * 0.5f) < 1.0E-3f);
+        assertTrue(
+                helper,
+                "⭐ and twice its jump, planned to 2.51: " + scaled,
+                scaled.jump16() == (int) Math.floor((2.64f - 2f / 16f) * 16f + 1.0E-3f));
+        assertTrue(
+                helper,
+                "⭐ its nav mover moves it at half speed too: " + nav.getMaxSpeedForNavMovement(),
+                Math.abs(nav.getMaxSpeedForNavMovement() - plain.walkSpeed() * 0.5f) < 1.0E-3f);
+        assertTrue(
+                helper,
+                "while the ceiling an animation divides by stays its own: " + mover.maxSpeed(),
+                Math.abs(mover.maxSpeed() - plain.walkSpeed()) < 1.0E-3f);
+        body.discard();
         helper.succeed();
     }
 }

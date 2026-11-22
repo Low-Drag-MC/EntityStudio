@@ -472,7 +472,7 @@ public class NavMoverComponent extends InputProducerComponent {
     @ScriptCallable(pure = true)
     public float getMaxSpeedForNavMovement() {
         MovementComponent mover = mover();
-        return mover == null ? 0f : mover.maxSpeed();
+        return mover == null ? 0f : mover.modifiedMaxSpeed();
     }
 
     /**
@@ -591,7 +591,7 @@ public class NavMoverComponent extends InputProducerComponent {
                     && host != null
                     && level() instanceof ServerLevel) {
                 // a script steering a body nothing follows a path for: its velocity, else its push
-                Vector3f velocity = asked != null ? asked : new Vector3f(pushed).mul(mover.maxSpeed());
+                Vector3f velocity = asked != null ? asked : new Vector3f(pushed).mul(mover.modifiedMaxSpeed());
                 out.moveVelocity(velocity.x, velocity.y, velocity.z);
                 held = true;
                 return;
@@ -607,7 +607,7 @@ public class NavMoverComponent extends InputProducerComponent {
         body.halfHeight = host.getBbHeight() / 2f;
         body.stepHeight = host.maxUpStep();
         // the mode's speed as the mode makes it — potions and the block underfoot included
-        body.speed = mover.maxSpeed() * Math.max(0f, env.speedFactor) * env.blockSpeedFactor;
+        body.speed = mover.modifiedMaxSpeed() * Math.max(0f, env.speedFactor) * env.blockSpeedFactor;
         body.airborne = mover.hasGameplayTag(MoverTags.IS_FALLING, true);
         body.swimming = mover.hasGameplayTag(MoverTags.IS_SWIMMING, true);
         body.climbing = mover.hasGameplayTag(MoverTags.IS_CLIMBING, true);
@@ -643,7 +643,8 @@ public class NavMoverComponent extends InputProducerComponent {
             wrote = true;
         } else if (pushed != null && !command.active && !command.stop) {
             // a script's push, with no velocity asked for: path following neither steering nor stopping the body
-            out.moveVelocity(pushed.x * mover.maxSpeed(), pushed.y * mover.maxSpeed(), pushed.z * mover.maxSpeed());
+            float top = mover.modifiedMaxSpeed();
+            out.moveVelocity(pushed.x * top, pushed.y * top, pushed.z * top);
             wrote = true;
         }
         if (wrote) {

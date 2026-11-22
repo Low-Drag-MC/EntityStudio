@@ -25,7 +25,9 @@ import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Pig;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -740,6 +742,13 @@ public class VanillaRulesGameTest {
     @PrefixGameTestTemplate(false)
     public static void ourSpeedScalesMinecraftsMovementSpeed(GameTestHelper helper) {
         Fixture f = body(helper);
+        // another mod's haste on the same attribute, which ours scales along with the rest
+        f.body()
+                .getAttribute(Attributes.MOVEMENT_SPEED)
+                .addTransientModifier(new AttributeModifier(
+                        ResourceLocation.fromNamespaceAndPath("estest", "haste"),
+                        0.3,
+                        AttributeModifier.Operation.ADD_MULTIPLIED_BASE));
         double before = f.body().getAttributeValue(Attributes.MOVEMENT_SPEED);
 
         f.system.attributes().addModifier(7, AttributeSets.MOVE_SPEED, ModOp.ADD_BASE, -0.5f);

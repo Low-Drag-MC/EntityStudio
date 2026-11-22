@@ -247,13 +247,16 @@ public final class AttackActions implements IConfigurable {
         // the effects, each a picker and the numbers only it gets
         father.addConfigurator(EffectEntryRows.list(
                 "es.notify.attack.effects",
+                "es.notify.attack.effects.tips",
                 "es.notify.attack.effect",
+                "es.notify.attack.effect.tips",
                 () -> effects,
                 list -> effects = list,
                 "es_attack_effect"));
         ConfiguratorParser.createConfigurators(father, this);
         father.addConfigurator(EffectEntryRows.parameters(
                 "es.notify.attack.hit_parameters",
+                "es.notify.attack.hit_parameters.tips",
                 () -> hitParameters,
                 list -> hitParameters = list,
                 "es_attack_hit_parameters"));

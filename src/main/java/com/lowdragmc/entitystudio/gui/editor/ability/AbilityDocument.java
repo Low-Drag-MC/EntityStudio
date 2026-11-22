@@ -345,12 +345,19 @@ public class AbilityDocument implements IConfigurable {
         costs.setTips("es.ability.group.costs.tips");
         costs.addConfigurators(
                 // the cost and the numbers handed it — its amount — in the rows every field naming an effect has
-                EffectEntryRows.entry("es.ability.cost", () -> cost, changed(value -> cost = value), "es_ability_cost"),
+                EffectEntryRows.entry(
+                        "es.ability.cost",
+                        "es.ability.cost.tips",
+                        () -> cost,
+                        changed(value -> cost = value),
+                        "es_ability_cost"),
                 // beyond Unreal's single cost effect: each extra cost is an effect with its own numbers, checked and
                 // spent by the same loops
                 EffectEntryRows.list(
                         "es.ability.additional_costs",
+                        "es.ability.additional_costs.tips",
                         "es.ability.additional_cost",
+                        "es.ability.additional_cost.tips",
                         () -> additionalCosts,
                         changed(list -> {
                             additionalCosts.clear();

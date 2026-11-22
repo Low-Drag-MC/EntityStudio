@@ -252,7 +252,7 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
     }
 
     @Override
-    public int cancelAbilities(GameplayTagContainer tags) {
+    public int cancelAbilities(GameplayTagContainer tags, GameplayTagContainer except) {
         return 0;
     }
 
