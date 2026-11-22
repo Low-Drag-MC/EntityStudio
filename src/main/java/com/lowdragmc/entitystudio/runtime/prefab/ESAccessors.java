@@ -23,6 +23,7 @@ import com.lowdragmc.entitystudio.runtime.ai.perception.AISenseConfigs;
 import com.lowdragmc.entitystudio.runtime.ai.perception.SenseName;
 import com.lowdragmc.entitystudio.runtime.body.TaggedShape;
 import com.lowdragmc.entitystudio.runtime.navigation.NavPointLink;
+import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayerComponent;
 import com.lowdragmc.lowdraglib2.syncdata.AccessorRegistries;
 import com.lowdragmc.lowdraglib2.syncdata.accessor.direct.CustomDirectAccessor;
 import com.mojang.serialization.Codec;
@@ -177,6 +178,20 @@ public final class ESAccessors {
                         .streamCodec(ByteBufCodecs.STRING_UTF8
                                 .apply(ByteBufCodecs.list())
                                 .map(MeshRendererBase.SlotOverlays::new, MeshRendererBase.SlotOverlays::materials))
+                        .build(),
+                100);
+
+        // who of a scene plays a sequence player's role (doc 69 §31), for the element as ChannelRule is: the component
+        // holds List<RoleObject>. Immutable
+        AccessorRegistries.registerAccessor(
+                CustomDirectAccessor.builder(SequencePlayerComponent.RoleObject.class)
+                        .codec(SequencePlayerComponent.RoleObject.CODEC)
+                        .streamCodec(StreamCodec.composite(
+                                ByteBufCodecs.STRING_UTF8,
+                                SequencePlayerComponent.RoleObject::role,
+                                ByteBufCodecs.STRING_UTF8,
+                                SequencePlayerComponent.RoleObject::object,
+                                SequencePlayerComponent.RoleObject::new))
                         .build(),
                 100);
 

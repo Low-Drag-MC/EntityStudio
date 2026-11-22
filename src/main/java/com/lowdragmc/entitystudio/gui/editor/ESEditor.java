@@ -365,9 +365,18 @@ public class ESEditor extends Editor {
      * The Game view and the Runtime pane brought forward in their panes (for a scene, its settings instead of the
      * Runtime pane: its edit level is what the Game view shows). Or, the simulation over, the open document's Hierarchy
      * and the Inspector back, the Game view left in front as Unreal leaves its viewport (doc 63 §11, doc 65 §10.24).
+     * Back from a trip into a sequence's preview scene, that sequence's tab instead: its own picture shows the scene.
      */
     public void showGameView(boolean game) {
         if (game) {
+            // only into that tab's own scene: a trip anywhere else (a scene's edit level) is the Game view's
+            SequenceEditorView sequence = SequenceEditorView.scenePreviewTab(this);
+            if (sequence != null
+                    && !SimulationState.active()
+                    && SimulationState.previewing().equals(SequenceEditorView.sceneWanted(this))) {
+                bringForward(sequence);
+                return;
+            }
             bringForward(gameView);
             SceneSession scene = sceneSession();
             bringForward(scene != null ? scene.view : runtimeView);

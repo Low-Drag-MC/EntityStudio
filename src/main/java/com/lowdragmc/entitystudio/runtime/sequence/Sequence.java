@@ -43,12 +43,18 @@ import org.jetbrains.annotations.Nullable;
  * @param director  a script asset, or empty for none: one of it runs on the server for each playing, from its start to
  *                  its end, and the sequence's events call its Custom Script Events of the same names
  *                  ({@link SequencePlayer#fire})
+ * @param preview   where an editor previews it; nothing a game reads
  * @implNote Unreal's {@code UMovieSceneSequence}, Unity's {@code TimelineAsset}. Time is in seconds like every other
  *     timeline here, where Unreal counts integer ticks of 1/24000 s. The director is Unreal's Sequence Director
  *     Blueprint ({@code ULevelSequenceDirector}), whose functions the event tracks call.
  */
 public record Sequence(
-        float duration, float frameRate, List<SequenceBinding> bindings, List<SequenceTrack> tracks, String director) {
+        float duration,
+        float frameRate,
+        List<SequenceBinding> bindings,
+        List<SequenceTrack> tracks,
+        String director,
+        SequencePreviewScene preview) {
 
     public static final float DEFAULT_FRAME_RATE = 30f;
 
@@ -59,6 +65,17 @@ public record Sequence(
         bindings = List.copyOf(bindings);
         tracks = oneCameraCut(tracks);
         director = director == null ? "" : director;
+        preview = preview == null ? SequencePreviewScene.NONE : preview;
+    }
+
+    /** Previewed in the editor's own world. */
+    public Sequence(
+            float duration,
+            float frameRate,
+            List<SequenceBinding> bindings,
+            List<SequenceTrack> tracks,
+            String director) {
+        this(duration, frameRate, bindings, tracks, director, SequencePreviewScene.NONE);
     }
 
     /** With no director. */
@@ -126,7 +143,7 @@ public record Sequence(
             if (binding.disabled()) {
                 List<SequenceBinding> kept = new ArrayList<>(bindings);
                 kept.removeIf(SequenceBinding::disabled);
-                return new Sequence(duration, frameRate, kept, tracks, director);
+                return new Sequence(duration, frameRate, kept, tracks, director, preview);
             }
         }
         return this;

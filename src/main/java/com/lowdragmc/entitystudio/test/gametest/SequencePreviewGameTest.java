@@ -5,8 +5,16 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.scene.SceneAnchor;
+import com.lowdragmc.entitystudio.runtime.scene.SceneFile;
+import com.lowdragmc.entitystudio.runtime.scene.SceneLoader;
+import com.lowdragmc.entitystudio.runtime.scene.SceneObjects;
+import com.lowdragmc.entitystudio.runtime.scene.ScenePreviews;
+import com.lowdragmc.entitystudio.runtime.scene.SceneSettings;
+import com.lowdragmc.entitystudio.runtime.scene.SceneTerrain;
 import com.lowdragmc.entitystudio.runtime.script.EventParams;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
@@ -15,9 +23,14 @@ import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePreviews;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AttachTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.TransformTrack;
+import com.lowdragmc.entitystudio.runtime.simulation.SandboxLevel;
 import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -25,14 +38,21 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
+import net.minecraft.world.TickRateManager;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
@@ -622,6 +642,164 @@ public final class SequencePreviewGameTest {
                     helper.getLevel().getServer().getPlayerList().remove(player);
                 })
                 .thenSucceed();
+    }
+
+    /**
+     * A sequence previewed in its scene (doc 69 §31): the scene's preview, frozen as made, runs for it — what it plays
+     * on and what comes in since, the rest of the scene held still. Laid out on the scene's anchor; a role played by
+     * an object the scene keeps for later brings it in, and the preview over takes it away again and freezes the
+     * level once more.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = SceneGameTest.CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void aSequenceIsPreviewedInItsSceneOnTheScenesObjects(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos base = helper.absolutePos(new BlockPos(0, 2, 0));
+        for (int x = -1; x <= 4; x++) {
+            for (int z = -1; z <= 4; z++) {
+                level.setBlockAndUpdate(base.offset(x, -1, z), Blocks.STONE.defaultBlockState());
+            }
+        }
+        Pig pig = sceneObject(EntityType.PIG.create(level), base, 0.5, 0.5, 0f);
+        SceneAnchor anchor = sceneObject(ESEntities.SCENE_ANCHOR.get().create(level), base, 2.5, 2.5, 180f);
+        anchor.setCustomName(Component.literal("seq_spot"));
+        ArmorStand hero = sceneObject(EntityType.ARMOR_STAND.create(level), base, 1.5, 0.5, 0f);
+        Zombie boss = sceneObject(EntityType.ZOMBIE.create(level), base, 3.5, 0.5, 0f);
+        boss.addTag(SceneObjects.SPAWN_LATER);
+        BoundingBox bounds = BoundingBox.fromCorners(base.offset(-1, -1, -1), base.offset(4, 2, 4));
+        ListTag objects = new ListTag();
+        for (Entity entity : List.<Entity>of(pig, anchor, hero, boss)) {
+            objects.add(SceneObjects.save(entity));
+        }
+        ResourceLocation scene = ResourceLocation.fromNamespaceAndPath(
+                EntityStudio.MODID,
+                "gametest/sequence_" + UUID.randomUUID().toString().substring(0, 8));
+        assertTrue(
+                helper,
+                "the scene written",
+                SceneFile.write(
+                        SceneLoader.fileFor(scene),
+                        SceneFile.compose(
+                                SceneSettings.DEFAULT.withBounds(bounds),
+                                SceneTerrain.capture(level, bounds).write(level.registryAccess()),
+                                objects)));
+        Vec3 anchorAt = anchor.position();
+        Vec3 heroStood = hero.position();
+        Sequence sequence = role(role(Sequence.builder().duration(2f), "hero", 1f), "boss", -1f)
+                .build();
+        Map<UUID, UUID> cast = Map.of(
+                sequence.binding("hero").id(), hero.getUUID(),
+                sequence.binding("boss").id(), boss.getUUID());
+        ServerPlayer[] player = {SceneGameTest.player(helper)};
+        SandboxLevel[] preview = new SandboxLevel[1];
+        SequencePlayer[] shown = new SequencePlayer[1];
+        int[] pigTicks = new int[1];
+        helper.startSequence()
+                .thenExecute(() -> {
+                    preview[0] = ScenePreviews.open(player[0], scene);
+                    assertTrue(helper, "in the scene's preview", preview[0] != null && player[0].level() == preview[0]);
+                    assertTrue(
+                            helper,
+                            "frozen as made",
+                            preview[0].tickRateManager().isFrozen());
+                })
+                // its chunks made, their entities are in once the level has seen to them
+                .thenWaitUntil(() -> assertTrue(
+                        helper,
+                        "the scene's objects in its preview",
+                        preview[0].getEntity(hero.getUUID()) != null
+                                && preview[0].getEntity(pig.getUUID()) != null
+                                && preview[0].getEntity(anchor.getUUID()) != null))
+                .thenExecute(() -> {
+                    // show, not ask: a mock player is nobody who may edit
+                    shown[0] = SequencePreviews.show(
+                            player[0],
+                            sequence,
+                            0f,
+                            true,
+                            cast,
+                            SequencePreviews.placedOn(preview[0], anchor.getUUID()));
+                    assertTrue(helper, "shown", shown[0] != null && !shown[0].isFinished());
+                    TickRateManager ticks = preview[0].tickRateManager();
+                    assertTrue(
+                            helper,
+                            "⭐ the level runs for the preview",
+                            preview[0].runsForPreview() && !ticks.isFrozen() && ticks.runsNormally());
+                    Entity heroIn = preview[0].getEntity(hero.getUUID());
+                    Entity bossIn = preview[0].getEntity(boss.getUUID());
+                    Entity pigIn = preview[0].getEntity(pig.getUUID());
+                    assertTrue(
+                            helper,
+                            "the scene's armor stand plays the hero",
+                            heroIn != null && shown[0].entity("hero") == heroIn);
+                    assertTrue(
+                            helper,
+                            "⭐ the object the scene keeps for later is brought in to play the boss",
+                            bossIn != null && shown[0].entity("boss") == bossIn);
+                    assertTrue(
+                            helper,
+                            "⭐ laid out on the anchor: " + shown[0].origin().position() + " for " + anchorAt,
+                            shown[0].origin().position().distanceTo(anchorAt) < NEAR
+                                    && Math.abs(Mth.wrapDegrees(
+                                                    shown[0].origin().yaw() - 180f))
+                                            < 0.01f);
+                    assertTrue(
+                            helper,
+                            "⭐ what the sequence plays on runs",
+                            !ticks.isEntityFrozen(heroIn) && !ticks.isEntityFrozen(bossIn));
+                    assertTrue(
+                            helper,
+                            "⭐ the rest of the scene is held still",
+                            pigIn != null && ticks.isEntityFrozen(pigIn));
+                    Pig newcomer = EntityType.PIG.create(preview[0]);
+                    newcomer.moveTo(anchorAt.x, anchorAt.y, anchorAt.z);
+                    preview[0].addFreshEntity(newcomer);
+                    assertTrue(helper, "⭐ what comes in meanwhile runs", !ticks.isEntityFrozen(newcomer));
+                    newcomer.discard();
+                    pigTicks[0] = pigIn.tickCount;
+                })
+                .thenIdle(5)
+                .thenExecute(() -> {
+                    Entity heroIn = preview[0].getEntity(hero.getUUID());
+                    Entity bossIn = shown[0].entity("boss");
+                    Entity pigIn = preview[0].getEntity(pig.getUUID());
+                    assertTrue(
+                            helper,
+                            "⭐ the sequence played on: " + shown[0].time(),
+                            shown[0].isPlaying() && shown[0].time() > 0.1f);
+                    Vec3 mark = shown[0].origin().toLevel(0f, 0f, -1f);
+                    assertTrue(
+                            helper,
+                            "the hero where the sequence has it: " + heroIn.position() + " for " + mark,
+                            heroIn.position().distanceTo(mark) < NEAR);
+                    assertEq(helper, "⭐ the scene's pig never ticked", pigTicks[0], pigIn.tickCount);
+                    SequencePreviews.close(player[0]);
+                    assertTrue(
+                            helper,
+                            "⭐ frozen again once the preview is over",
+                            !preview[0].runsForPreview()
+                                    && preview[0].tickRateManager().isFrozen());
+                    assertTrue(helper, "⭐ the boss brought in is taken away again", bossIn.isRemoved());
+                    assertTrue(
+                            helper,
+                            "the hero back where the scene has it: " + heroIn.position(),
+                            heroIn.position().distanceTo(heroStood) < NEAR);
+                    player[0] = ScenePreviews.close(player[0]);
+                    SceneGameTest.leave(helper, player[0]);
+                    try {
+                        Files.deleteIfExists(SceneLoader.fileFor(scene).toPath());
+                    } catch (IOException e) {
+                        throw new UncheckedIOException(e);
+                    }
+                })
+                .thenWaitUntil(() -> SceneGameTest.assertGone(helper, preview[0].dimension()))
+                .thenSucceed();
+    }
+
+    /** One of a scene's objects: made, never added to the level, as a scene file keeps it. */
+    private static <T extends Entity> T sceneObject(T entity, BlockPos base, double x, double z, float yaw) {
+        entity.moveTo(base.getX() + x, base.getY(), base.getZ() + z, yaw, 0f);
+        return entity;
     }
 
     private static final ResourceLocation STAND_IN =

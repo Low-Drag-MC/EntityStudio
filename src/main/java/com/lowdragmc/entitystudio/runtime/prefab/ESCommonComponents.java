@@ -29,6 +29,7 @@ import com.lowdragmc.entitystudio.runtime.physics.PhysicalAnimationComponent;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsConstraintComponent;
 import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayerComponent;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
 import java.util.ArrayList;
@@ -257,6 +258,10 @@ public final class ESCommonComponents {
         // Minecraft's boss bar on the screens of those who see the body (doc 52 §4.18.7). Both sides: the server's copy
         // shows it, a client's does nothing — the bar is drawn from what Minecraft's boss event tells each client.
         shipped(ESComponentType.of(BossBarComponent.TYPE, BossBarComponent::new).category(ESComponentType.GAMEPLAY));
+        // Plays a sequence where its body stands, cast with the objects of the scene it is in (doc 69 §31). The
+        // server's: a client's copy does nothing, being told of what plays.
+        shipped(ESComponentType.of(SequencePlayerComponent.TYPE, SequencePlayerComponent::new)
+                .category(ESComponentType.GAMEPLAY));
         // What makes a prefab a target actor's reticle (doc 41 §17.10): the class defaults of Unreal's
         // AGameplayAbilityWorldReticle. Both sides, though a reticle is only put up on the aiming player's client: it
         // is

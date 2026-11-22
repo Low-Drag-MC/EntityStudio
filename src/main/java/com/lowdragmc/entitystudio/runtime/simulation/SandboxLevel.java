@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.simulation;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Executor;
+import java.util.function.Predicate;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceKey;
@@ -10,6 +11,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.progress.ChunkProgressListener;
 import net.minecraft.world.TickRateManager;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.BiomeManager;
@@ -179,5 +181,66 @@ public final class SandboxLevel extends ServerLevel {
     @Override
     public boolean isFlat() {
         return setup().flat();
+    }
+
+    /** What moves while a frozen level runs for a sequence previewed in it; null while it is frozen. */
+    @Nullable
+    private Predicate<Entity> runsOnly;
+
+    /**
+     * Runs a frozen level for a sequence previewed in it (doc 69 §31) — its clocks, its effects — with all but what
+     * {@code which} picks held still ({@link HeldStill}), and its blocks and sky left alone: no block entity or random
+     * ticks, the time of day stands, and no scheduled updates, block events or weather ({@code ServerLevelPreviewMixin}).
+     * Null freezes it again. Its players are told at once, as on arrival.
+     */
+    public void runOnly(@Nullable Predicate<Entity> which) {
+        if (!purpose().frozen()) {
+            return;
+        }
+        boolean changed = (runsOnly != null) != (which != null);
+        runsOnly = which;
+        if (changed) {
+            TickRateManager ticks = tickRateManager();
+            ticks.setFrozen(which == null);
+            // runsNormally is worked out by tick(), which nothing else calls on this one
+            ticks.tick();
+            players().forEach(player -> Sandboxes.sendTicks(player, this));
+        }
+    }
+
+    public boolean runsForPreview() {
+        return runsOnly != null;
+    }
+
+    /** Whether {@code entity}, of this level, is held still while it runs for a preview. Never a player. */
+    boolean holdsStill(Entity entity) {
+        Predicate<Entity> only = runsOnly;
+        return only != null && !only.test(entity);
+    }
+
+    @Override
+    protected void tickBlockEntities() {
+        if (runsOnly == null) {
+            super.tickBlockEntities();
+        }
+    }
+
+    /** Random ticks, lightning, snow and ice: none while it runs for a preview. */
+    @Override
+    public void tickChunk(LevelChunk chunk, int randomTickSpeed) {
+        if (runsOnly == null) {
+            super.tickChunk(chunk, randomTickSpeed);
+        }
+    }
+
+    @Override
+    protected void tickTime() {
+        if (runsOnly == null) {
+            super.tickTime();
+            return;
+        }
+        // the game's clock goes on (what is moved counts by it); the sky stands
+        SandboxLevelData data = (SandboxLevelData) getLevelData();
+        data.setGameTime(data.getGameTime() + 1);
     }
 }

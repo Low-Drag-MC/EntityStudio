@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineDocument;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceCodec;
+import com.lowdragmc.entitystudio.runtime.sequence.SequencePreviewScene;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.EventTrack;
@@ -13,6 +14,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
@@ -184,6 +186,7 @@ public final class SequenceDocument implements TimelineDocument {
     private float duration;
     private float frameRate;
     private String director = "";
+    private SequencePreviewScene previewScene = SequencePreviewScene.NONE;
     private int version;
     private final List<Slot> slots = new ArrayList<>();
 
@@ -239,6 +242,7 @@ public final class SequenceDocument implements TimelineDocument {
         duration = sequence.duration();
         frameRate = sequence.frameRate();
         director = sequence.director();
+        previewScene = sequence.preview();
         slots.clear();
         rows.clear();
         for (SequenceBinding binding : sequence.bindings()) {
@@ -303,7 +307,7 @@ public final class SequenceDocument implements TimelineDocument {
                     slot.settings,
                     tracksOf(slot.rows)));
         }
-        return new Sequence(duration, frameRate, bindings, tracksOf(rows), director);
+        return new Sequence(duration, frameRate, bindings, tracksOf(rows), director, previewScene);
     }
 
     private List<SequenceTrack> tracksOf(List<Row> from) {
@@ -373,6 +377,56 @@ public final class SequenceDocument implements TimelineDocument {
             director = now;
             version++;
         }
+    }
+
+    /** Where the editor previews the sequence ({@code Sequence.preview}). */
+    public SequencePreviewScene previewScene() {
+        return previewScene;
+    }
+
+    /**
+     * Previews it in another scene, or in the editor's own world for an empty id. The origin goes with the scene it is
+     * an object of; the roles' objects are kept, a scene saved under another name having the same ones.
+     */
+    public void setPreviewScene(@Nullable String scene) {
+        String now = scene == null ? "" : scene;
+        if (!now.equals(previewScene.scene())) {
+            previewScene = new SequencePreviewScene(now, null);
+            version++;
+        }
+    }
+
+    /** Lays the preview out from an object of its scene; null for in front of the camera. */
+    public void setPreviewOrigin(@Nullable UUID object) {
+        if (!previewScene.isNone() && !Objects.equals(object, previewScene.origin())) {
+            previewScene = previewScene.withOrigin(object);
+            version++;
+        }
+    }
+
+    /** The object of the preview scene that plays {@code slot}, a role; null for none. */
+    @Nullable
+    public UUID sceneObject(Slot slot) {
+        return slot.kind == SequenceBinding.Kind.ROLE ? SequenceBinding.sceneObjectOf(slot.settings) : null;
+    }
+
+    /**
+     * Has an object of the preview scene play {@code slot}, a role, or nobody for null. An object plays one role: one
+     * that played another leaves it.
+     */
+    public void setSceneObject(Slot slot, @Nullable UUID object) {
+        if (slot.kind != SequenceBinding.Kind.ROLE || Objects.equals(object, sceneObject(slot))) {
+            return;
+        }
+        if (object != null) {
+            for (Slot other : slots) {
+                if (other != slot && object.equals(sceneObject(other))) {
+                    other.settings = SequenceBinding.withSceneObject(other.settings, null);
+                }
+            }
+        }
+        slot.settings = SequenceBinding.withSceneObject(slot.settings, object);
+        version++;
     }
 
     @Override

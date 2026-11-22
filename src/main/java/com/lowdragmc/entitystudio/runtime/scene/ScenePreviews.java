@@ -9,13 +9,22 @@ import com.lowdragmc.entitystudio.runtime.simulation.SandboxSetup;
 import com.lowdragmc.entitystudio.runtime.simulation.Sandboxes;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationPayloads;
 import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.GameType;
 import org.jetbrains.annotations.Nullable;
 
@@ -221,6 +230,70 @@ public final class ScenePreviews {
         if (server.getLevel(snapshot.level()) instanceof SandboxLevel level
                 && level.purpose() == SandboxPurpose.SCENE_PREVIEW) {
             Sandboxes.close(level);
+        }
+    }
+
+    /**
+     * A scene's objects as its file has them, read once for a preview of it (doc 69 §31).
+     *
+     * @param ids   every object's id, riders' included
+     * @param saves each object (not its riders) by its id
+     */
+    public record FileObjects(Set<UUID> ids, Map<UUID, CompoundTag> saves) {
+
+        public static final FileObjects NONE = new FileObjects(Set.of(), Map.of());
+    }
+
+    /** {@link FileObjects#NONE} when the scene cannot be read. */
+    public static FileObjects objectsOf(ResourceLocation scene) {
+        CompoundTag file;
+        try {
+            file = SceneFile.read(SceneLoader.fileFor(SceneLoader.checkId(scene)));
+        } catch (IllegalArgumentException e) {
+            return FileObjects.NONE;
+        }
+        if (file == null) {
+            return FileObjects.NONE;
+        }
+        Set<UUID> ids = new HashSet<>();
+        Map<UUID, CompoundTag> saves = new HashMap<>();
+        ListTag objects = SceneFile.objects(file);
+        for (int i = 0; i < objects.size(); i++) {
+            CompoundTag save = objects.getCompound(i);
+            idsIn(save, ids);
+            if (save.hasUUID(Entity.UUID_TAG)) {
+                saves.put(save.getUUID(Entity.UUID_TAG), save);
+            }
+        }
+        return new FileObjects(Set.copyOf(ids), Map.copyOf(saves));
+    }
+
+    /**
+     * Brings an object the scene keeps for later ({@link SceneObjects#SPAWN_LATER}) into a preview of it, as a world it
+     * is put into brings one in when the game asks (doc 69 §31): for a sequence previewed there to have it play a
+     * role. With its id in the scene for its UUID, as every object in a preview has; its riders with it. Null when it
+     * is no object kept for later, is in already, or could not be made or added.
+     */
+    @Nullable
+    public static Entity bringInKept(SandboxLevel level, @Nullable CompoundTag save) {
+        if (level.purpose() != SandboxPurpose.SCENE_PREVIEW
+                || save == null
+                || !SceneObjects.isMarked(save, SceneObjects.SPAWN_LATER)
+                || !save.hasUUID(Entity.UUID_TAG)
+                || level.getEntity(save.getUUID(Entity.UUID_TAG)) != null) {
+            return null;
+        }
+        Entity made = EntityType.loadEntityRecursive(SceneObjects.unmarked(save.copy()), level, entity -> entity);
+        return made != null && level.tryAddFreshEntityWithPassengers(made) ? made : null;
+    }
+
+    private static void idsIn(CompoundTag save, Set<UUID> into) {
+        if (save.hasUUID(Entity.UUID_TAG)) {
+            into.add(save.getUUID(Entity.UUID_TAG));
+        }
+        ListTag riders = save.getList("Passengers", Tag.TAG_COMPOUND);
+        for (int i = 0; i < riders.size(); i++) {
+            idsIn(riders.getCompound(i), into);
         }
     }
 

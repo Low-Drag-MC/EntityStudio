@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.scene;
 
+import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.ESMounts;
 import com.lowdragmc.entitystudio.runtime.entity.StudioBodied;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
@@ -18,6 +20,7 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.core.SectionPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -30,6 +33,8 @@ import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.ProtoChunk;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.attachment.AttachmentHolder;
+import net.neoforged.neoforge.registries.NeoForgeRegistries;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -240,8 +245,25 @@ public final class SceneObjects {
     }
 
     /** Its type's translation key, for one known only by its save. */
-    static String describe(CompoundTag save) {
+    public static String describe(CompoundTag save) {
         return EntityType.by(save).map(EntityType::getDescriptionId).orElse(save.getString(Entity.ID_TAG));
+    }
+
+    /** The prefab a save's body wears (its first mount), or null for none: a vanilla entity, a bare one. */
+    @Nullable
+    public static ResourceLocation prefabOf(CompoundTag save) {
+        ResourceLocation key = NeoForgeRegistries.ATTACHMENT_TYPES.getKey(ESAttachments.MOUNTS.get());
+        Tag mounts = key == null
+                ? null
+                : save.getCompound(AttachmentHolder.ATTACHMENTS_NBT_KEY).get(key.toString());
+        return mounts == null
+                ? null
+                : ESMounts.CODEC
+                        .parse(NbtOps.INSTANCE, mounts)
+                        .result()
+                        .filter(worn -> !worn.isEmpty())
+                        .map(worn -> worn.mounts().get(0).prefab())
+                        .orElse(null);
     }
 
     /** @param mark {@link #EDITOR_ONLY} or {@link #SPAWN_LATER} */
@@ -273,7 +295,7 @@ public final class SceneObjects {
     }
 
     /** The custom name in a save; blank for none, or one that cannot be read. */
-    static String nameOf(CompoundTag save, HolderLookup.Provider registries) {
+    public static String nameOf(CompoundTag save, HolderLookup.Provider registries) {
         if (!save.contains("CustomName", Tag.TAG_STRING)) {
             return "";
         }

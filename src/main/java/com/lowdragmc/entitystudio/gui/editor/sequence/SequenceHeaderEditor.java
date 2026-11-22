@@ -544,11 +544,20 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                 ButtonConfigurator clear =
                         new ButtonConfigurator("", "es.sequence.slot.cast.clear", click -> preview.uncast(slot));
                 clear.button().setId("es_sequence_slot_cast_clear");
-                group.addConfigurators(cast, pick, clear);
-                // roles only; checked every tick, as the kind is changed from this same pane
+                // in a preview scene, who plays the role is one of its objects, saved with the sequence; picked in the
+                // picture with the same button
+                Configurator sceneObject = SequencePreviewSceneRows.role(
+                        document,
+                        slot,
+                        object -> SequenceSettingsRowEditor.edit(
+                                ctx, "es.sequence.edit.scene_object", () -> document.setSceneObject(slot, object)));
+                group.addConfigurators(cast, sceneObject, pick, clear);
+                // roles only; checked every tick, as the kind and the preview scene are changed from these same panes
                 Runnable shown = () -> {
                     boolean role = slot.kind == SequenceBinding.Kind.ROLE;
-                    cast.setDisplay(role);
+                    boolean scene = preview.inScene();
+                    cast.setDisplay(role && !scene);
+                    sceneObject.setDisplay(role && scene);
                     pick.setDisplay(role);
                     clear.setDisplay(role && preview.isCast(slot));
                 };
@@ -627,7 +636,7 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
             return;
         }
         SequenceSettingsRowEditor.edit(ctx, "es.sequence.edit.slot", () -> {
-            slot.settings = SequenceBinding.StandIn.settingsOf(at);
+            slot.settings = SequenceBinding.StandIn.with(slot.settings, at);
             document.touch();
         });
     }

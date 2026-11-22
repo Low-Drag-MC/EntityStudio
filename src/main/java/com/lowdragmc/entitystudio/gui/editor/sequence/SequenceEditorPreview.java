@@ -14,19 +14,23 @@ import com.lowdragmc.entitystudio.runtime.sequence.SequencePreviews;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTarget;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AttachTrack;
+import com.lowdragmc.entitystudio.runtime.simulation.SimulationState;
 import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
 import java.lang.ref.WeakReference;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.ClipContext;
@@ -186,6 +190,7 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         sentVersion = -1;
         sentCast = -1;
         sentPlace = -1;
+        sentOrigin = null;
         origin = null;
         piloted = null;
         if (active == this) {
@@ -510,12 +515,33 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
 
     // Casting. Who fills a role is decided where the sequence is played; the preview uses a stand-in made from the
     // slot's prefab, unless the slot is cast with a body already in the level, picked in the picture
-    // (SequenceScenePanel). A cast is the tab's, not the sequence's: nothing of it is saved.
+    // (SequenceScenePanel). A cast is the tab's, not the sequence's: nothing of it is saved — but in a preview scene
+    // (doc 69 §31), whose objects keep their ids, a role is played by an object of the scene, saved with the sequence.
 
     /** The body by its id, and what it was called when picked. */
     private record Cast(UUID body, Component name) {}
 
     private final Map<UUID, Cast> cast = new LinkedHashMap<>();
+
+    /** Makes a change to the document as one step of History: the tab's. */
+    private BiConsumer<String, Runnable> edit = (name, change) -> change.run();
+
+    void editsWith(BiConsumer<String, Runnable> edit) {
+        this.edit = edit;
+    }
+
+    /** The sequence is previewed in a scene of its own: its roles are played by that scene's objects. */
+    public boolean inScene() {
+        return !state.document.previewScene().isNone();
+    }
+
+    /** This client is in the preview of the sequence's scene, where the scene's objects are. */
+    public boolean atScene() {
+        ResourceLocation scene = state.document.previewScene().sceneId();
+        return scene != null
+                && !SimulationState.active()
+                && SimulationState.previewing().equals(Optional.of(scene));
+    }
 
     /** Bumped on every change to {@link #cast}; compared with what was last sent, like the document version. */
     private int castVersion;
@@ -558,28 +584,52 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         return slot;
     }
 
-    /** A body is in one role at a time: cast here, it leaves any slot it was cast in before. */
+    /**
+     * A body is in one role at a time: cast here, it leaves any slot it was cast in before. In a preview scene, the
+     * scene's object is saved with the sequence; a body of anywhere else is no object of the scene, and is not cast.
+     */
     public void cast(SequenceDocument.Slot slot, Entity body) {
+        casting = null;
+        if (inScene()) {
+            if (atScene()) {
+                edit.accept("es.sequence.edit.scene_object", () -> state.document.setSceneObject(slot, body.getUUID()));
+            }
+            return;
+        }
         cast.values().removeIf(other -> other.body().equals(body.getUUID()));
         cast.put(slot.id, new Cast(body.getUUID(), body.getDisplayName()));
         castVersion++;
-        casting = null;
     }
 
     /** Gives {@code slot} back to its stand-in. */
     public void uncast(SequenceDocument.Slot slot) {
-        if (cast.remove(slot.id) != null) {
+        if (inScene()) {
+            if (state.document.sceneObject(slot) != null) {
+                edit.accept("es.sequence.edit.scene_object", () -> state.document.setSceneObject(slot, null));
+            }
+        } else if (cast.remove(slot.id) != null) {
             castVersion++;
         }
     }
 
     public boolean isCast(SequenceDocument.Slot slot) {
-        return cast.containsKey(slot.id);
+        return inScene() ? state.document.sceneObject(slot) != null : cast.containsKey(slot.id);
     }
 
-    /** The cast body's name when it was picked; null for a slot with none. */
+    /** The cast body's name when it was picked, or the preview scene's object's; null for a slot with none. */
     @Nullable
     public Component castName(SequenceDocument.Slot slot) {
+        if (inScene()) {
+            UUID object = state.document.sceneObject(slot);
+            if (object == null) {
+                return null;
+            }
+            SequenceSceneObjects.Entry entry =
+                    SequenceSceneObjects.find(state.document.previewScene().sceneId(), object);
+            return entry == null
+                    ? Component.translatable("es.sequence.scene_object.missing")
+                    : Component.literal(entry.label());
+        }
         Cast who = cast.get(slot.id);
         return who == null ? null : who.name();
     }
@@ -594,7 +644,8 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
                 && !slot.disabled
                 && awaiting < 0
                 && sentCast == castVersion
-                && cast.containsKey(slot.id)
+                && sentVersion == state.document.version()
+                && castNow().containsKey(slot.id)
                 && !SequencePreviews.castShown().contains(slot.id);
     }
 
@@ -610,12 +661,12 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         if (playback == null) {
             return true;
         }
+        Map<UUID, UUID> now = castNow();
         for (SequenceDocument.Slot slot : state.document.slots()) {
             if (slot.kind.isBuiltIn() || playback.entity(slot.name) != body) {
                 continue;
             }
-            Cast who = cast.get(slot.id);
-            return who != null && who.body().equals(body.getUUID());
+            return body.getUUID().equals(now.get(slot.id));
         }
         return true;
     }
@@ -641,24 +692,30 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
      */
     public String rolesWithNobody() {
         StringBuilder names = new StringBuilder();
+        Map<UUID, UUID> now = castNow();
         for (SequenceDocument.Slot slot : state.document.slots()) {
             if (slot.kind == SequenceBinding.Kind.ROLE
                     && !slot.disabled
                     && slot.prefab.isEmpty()
-                    && (!cast.containsKey(slot.id) || isCastMissing(slot))) {
+                    && (!now.containsKey(slot.id) || isCastMissing(slot))) {
                 names.append(names.isEmpty() ? "" : ", ").append(slot.name);
             }
         }
         return names.toString();
     }
 
-    /** Only roles the sequence still has. */
+    /** Only roles the sequence still has: in a preview scene, its objects that play them; else the tab's casts. */
     private Map<UUID, UUID> castNow() {
         Map<UUID, UUID> now = new HashMap<>();
+        boolean scene = inScene();
         for (SequenceDocument.Slot slot : state.document.slots()) {
-            Cast who = cast.get(slot.id);
-            if (who != null && slot.kind == SequenceBinding.Kind.ROLE) {
-                now.put(slot.id, who.body());
+            if (slot.kind != SequenceBinding.Kind.ROLE) {
+                continue;
+            }
+            Cast who = scene ? null : cast.get(slot.id);
+            UUID body = scene ? state.document.sceneObject(slot) : who == null ? null : who.body();
+            if (body != null) {
+                now.put(slot.id, body);
             }
         }
         return now;
@@ -678,13 +735,31 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
             // asked for in another level (a tab outlives the one it was opened in): those numbers are no place here
             lay(null);
         }
+        // In its preview scene, laid out on the object the sequence names, unless the tab laid it out somewhere since:
+        // the later choice is the one shown
+        UUID origin = atScene() ? state.document.previewScene().origin() : null;
+        if (origin != null && !origin.equals(sentOrigin)) {
+            lay(null);
+        }
+        sentOrigin = origin;
         sentPlace = placeVersion;
         sentPlayhead = state.playhead();
         sinceSent = 0;
         awaiting = ++requests;
+        // the server lays it out on the object before a place: one only, the tab's when it has one of its own
         send(new SequencePreviews.Show(
-                awaiting, state.document.snapshot(), state.playhead(), playing, castNow(), place));
+                awaiting,
+                state.document.snapshot(),
+                state.playhead(),
+                playing,
+                castNow(),
+                place,
+                place == null ? origin : null));
     }
+
+    /** The scene object last sent to lay the preview out on. */
+    @Nullable
+    private UUID sentOrigin;
 
     /** @param jumped the author moved the playhead, rather than paused or played where the preview had got to */
     private void steer(boolean playing, boolean jumped) {

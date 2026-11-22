@@ -671,6 +671,30 @@ public final class SequencePlayer {
         return targets;
     }
 
+    /** The bodies it plays on now, on this side; none for a camera or light, or a slot nobody fills. */
+    public List<Entity> bodies() {
+        List<Entity> bodies = new ArrayList<>(targets.size());
+        for (SequenceTarget target : targets.values()) {
+            Entity body = target.entity();
+            if (body != null) {
+                bodies.add(body);
+            }
+        }
+        return bodies;
+    }
+
+    /** Whether {@code entity} is one of the bodies this plays on, or rides with one (or carries one). */
+    public boolean playsOn(Entity entity) {
+        Entity root = entity.getRootVehicle();
+        for (SequenceTarget target : targets.values()) {
+            Entity body = target.entity();
+            if (body != null && body.getRootVehicle() == root) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /**
      * Fills the slots this side fills for itself, makes what plays each track here, and evaluates where it starts.
      *

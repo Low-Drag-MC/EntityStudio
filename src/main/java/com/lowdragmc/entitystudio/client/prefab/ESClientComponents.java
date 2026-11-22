@@ -27,6 +27,7 @@ import com.lowdragmc.entitystudio.runtime.physics.PhysicsConstraintComponent;
 import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.*;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
+import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayerComponent;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
@@ -112,6 +113,7 @@ public final class ESClientComponents {
         icon(StateTreeComponent.TYPE, "state_tree");
         icon(ScriptComponent.TYPE, "blueprint");
         icon(InputContextComponent.TYPE, "input_context");
+        icon(SequencePlayerComponent.TYPE, "sequence");
         icon(AIPerceptionComponent.TYPE, "sense");
         // temporary_mover keeps the default: no author places one
         icon("character_movement", "component_character_movement");

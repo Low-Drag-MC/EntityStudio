@@ -86,12 +86,25 @@ class SequencePayloadsTest {
         Map<UUID, UUID> cast = new HashMap<>();
         cast.put(SequenceBinding.idOf("victim"), UUID.randomUUID());
         CompoundTag sequence = SequenceCodec.write(SequenceDemo.build("estest:lunge", "estest:fall"));
-        SequencePreviews.Show show = new SequencePreviews.Show(5, sequence, 1.25f, true, cast, null);
+        SequencePreviews.Show show = new SequencePreviews.Show(5, sequence, 1.25f, true, cast, null, null);
         assertEquals(show, sent(SequencePreviews.Show.STREAM_CODEC, show));
         // laid out at a place of the editor's choosing, which is sent only when there is one
         SequencePreviews.Show placed = new SequencePreviews.Show(
-                6, sequence, 0f, false, cast, new SequencePreviews.Placed(new Vec3(-12.5, 70.25, 3000.125), 135f));
+                6,
+                sequence,
+                0f,
+                false,
+                cast,
+                new SequencePreviews.Placed(new Vec3(-12.5, 70.25, 3000.125), 135f),
+                null);
         assertEquals(placed, sent(SequencePreviews.Show.STREAM_CODEC, placed));
+        // or on an object of the scene it is previewed in
+        SequencePreviews.Show onAnObject =
+                new SequencePreviews.Show(7, sequence, 0f, false, cast, null, UUID.randomUUID());
+        assertEquals(onAnObject, sent(SequencePreviews.Show.STREAM_CODEC, onAnObject));
+        SequencePreviews.StillObjects still =
+                new SequencePreviews.StillObjects(Set.of(UUID.randomUUID(), UUID.randomUUID()));
+        assertEquals(still, sent(SequencePreviews.StillObjects.STREAM_CODEC, still));
 
         SequencePreviews.Steer steer = new SequencePreviews.Steer(0.5f, false, false);
         assertEquals(steer, sent(SequencePreviews.Steer.STREAM_CODEC, steer));
@@ -110,7 +123,7 @@ class SequencePayloadsTest {
         for (int i = 0; i < 257; i++) {
             cast.put(UUID.randomUUID(), UUID.randomUUID());
         }
-        SequencePreviews.Show show = new SequencePreviews.Show(1, new CompoundTag(), 0f, false, cast, null);
+        SequencePreviews.Show show = new SequencePreviews.Show(1, new CompoundTag(), 0f, false, cast, null, null);
         FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
         SequencePreviews.Show.STREAM_CODEC.encode(buffer, show);
         assertThrows(RuntimeException.class, () -> SequencePreviews.Show.STREAM_CODEC.decode(buffer));

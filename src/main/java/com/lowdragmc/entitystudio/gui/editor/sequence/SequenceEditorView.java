@@ -30,8 +30,10 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
+import java.lang.ref.WeakReference;
 import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
@@ -76,6 +78,7 @@ public class SequenceEditorView extends View implements TimelineHost {
         SequencePostEffects.syncAll(state.document);
         this.savedVersion = state.document.version();
         this.preview = new SequenceEditorPreview(state);
+        preview.editsWith(this::edit);
         BooleanSupplier editorShown =
                 () -> getEditor() instanceof ESEditor editor ? editor.isShown() : getEditor() != null;
         preview.editorShownBy(editorShown);
@@ -110,7 +113,13 @@ public class SequenceEditorView extends View implements TimelineHost {
                 e.stopPropagation();
             }
         });
-        addEventListener(UIEvents.TICK, e -> preview.tick());
+        addEventListener(UIEvents.TICK, e -> {
+            ViewContainer host = getViewContainer();
+            if (host != null && host.isViewSelected(this) && lastShown.get() != this) {
+                lastShown = new WeakReference<>(this);
+            }
+            preview.tick();
+        });
         // Esc cancels casting. Heard here, not in the picture: casting is begun from the timeline or Details, and the
         // keys of whichever pane has focus come up through this view
         addEventListener(UIEvents.KEY_DOWN, e -> {
@@ -134,6 +143,33 @@ public class SequenceEditorView extends View implements TimelineHost {
         // so the editor's transport shortcuts can tell this tab is the one being worked in
         DocumentFocus.claimFor(this);
         setDynamicName(this::tabName);
+    }
+
+    /**
+     * The sequence tab last in front, in whichever editor. While it is open, the scene its sequence is previewed in is
+     * the world its editor shows (doc 69 §31): taken there, and left there while another tab is in front, so going
+     * back and forth between tabs makes no trip.
+     */
+    private static WeakReference<SequenceEditorView> lastShown = new WeakReference<>(null);
+
+    /** The scene a sequence tab of {@code editor} wants its world to be; empty for none. */
+    public static Optional<ResourceLocation> sceneWanted(ESEditor editor) {
+        SequenceEditorView tab = scenePreviewTab(editor);
+        return tab == null
+                ? Optional.empty()
+                : Optional.ofNullable(tab.state.document.previewScene().sceneId());
+    }
+
+    /** The tab {@link #sceneWanted} is for; null when no tab of {@code editor} wants a scene. */
+    @Nullable
+    public static SequenceEditorView scenePreviewTab(ESEditor editor) {
+        SequenceEditorView tab = lastShown.get();
+        return tab != null
+                        && tab.getEditor() == editor
+                        && tab.getViewContainer() != null
+                        && tab.state.document.previewScene().sceneId() != null
+                ? tab
+                : null;
     }
 
     /** Used until the tab is in an editor: move, along the world's axes. */

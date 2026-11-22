@@ -266,7 +266,7 @@ public final class EntityData {
      * rebuilt from everything a client is ever sent, for any mod's entity. Its ticks would send only part of what
      * {@code load} changed (no attachments, nothing sent only on spawn), and nothing while frozen.
      */
-    private static void sendAgain(ServerLevel level, Entity entity) {
+    public static void sendAgain(ServerLevel level, Entity entity) {
         level.getChunkSource().removeEntity(entity);
         level.getChunkSource().addEntity(entity);
     }

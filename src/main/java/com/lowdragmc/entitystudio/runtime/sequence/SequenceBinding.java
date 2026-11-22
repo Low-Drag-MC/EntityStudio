@@ -7,6 +7,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.FloatTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * A slot of a {@link Sequence}: somebody it moves, animates or looks through, without saying who. Who is decided at
@@ -25,7 +26,8 @@ import net.minecraft.nbt.Tag;
  *                   role nobody fills. Kept in the file, to be switched back on
  * @param settings   for {@link Kind#LIGHT}: its light component's fields as the component saves them — what is set
  *                   once rather than keyed (its type, its cone, its shadows). Empty for a light as it is made. For
- *                   {@link Kind#ROLE}: where its stand-in stands ({@link #standIn}). Not to be changed: copy it
+ *                   {@link Kind#ROLE}: where its stand-in stands ({@link #standIn}) and the object of the preview
+ *                   scene that plays it there ({@link #sceneObject}). Not to be changed: copy it
  * @implNote Unreal's object binding: {@link Kind#ROLE} is a replaceable binding resolved by the player's binding
  *     overrides ({@code ALevelSequenceActor::SetBinding}), {@link Kind#SPAWN} a spawnable, {@link Kind#CAMERA} a
  *     spawnable camera actor; {@code settings} is what a spawnable's template holds. {@code disabled} is Sequencer's
@@ -98,6 +100,33 @@ public record SequenceBinding(
         return kind == Kind.ROLE ? StandIn.of(settings) : StandIn.ORIGIN;
     }
 
+    private static final String SCENE_OBJECT_KEY = "sceneObject";
+
+    /**
+     * For a role: the object of the sequence's preview scene ({@link Sequence#preview}) that plays it in an editor's
+     * preview, by its id in the scene; null for none. Only the preview: who fills the role in the game is bound there.
+     */
+    @Nullable
+    public UUID sceneObject() {
+        return kind == Kind.ROLE ? sceneObjectOf(settings) : null;
+    }
+
+    @Nullable
+    public static UUID sceneObjectOf(CompoundTag settings) {
+        return settings.hasUUID(SCENE_OBJECT_KEY) ? settings.getUUID(SCENE_OBJECT_KEY) : null;
+    }
+
+    /** A copy of a role's settings with the scene object set, or taken off for null. */
+    public static CompoundTag withSceneObject(CompoundTag settings, @Nullable UUID object) {
+        CompoundTag copy = settings.copy();
+        if (object == null) {
+            copy.remove(SCENE_OBJECT_KEY);
+        } else {
+            copy.putUUID(SCENE_OBJECT_KEY, object);
+        }
+        return copy;
+    }
+
     /**
      * @param x   blocks, from the origin: its left
      * @param y   up
@@ -121,16 +150,22 @@ public record SequenceBinding(
 
         /** A role's settings holding just this; empty for {@link #ORIGIN}, as a role made new has. */
         public static CompoundTag settingsOf(StandIn at) {
-            CompoundTag settings = new CompoundTag();
+            return with(new CompoundTag(), at);
+        }
+
+        /** A copy of a role's settings with the stand-in standing {@code at}; the rest of them kept. */
+        public static CompoundTag with(CompoundTag settings, StandIn at) {
+            CompoundTag copy = settings.copy();
+            copy.remove(KEY);
             if (!at.equals(ORIGIN)) {
                 ListTag list = new ListTag();
                 list.add(FloatTag.valueOf(at.x));
                 list.add(FloatTag.valueOf(at.y));
                 list.add(FloatTag.valueOf(at.z));
                 list.add(FloatTag.valueOf(at.yaw));
-                settings.put(KEY, list);
+                copy.put(KEY, list);
             }
-            return settings;
+            return copy;
         }
     }
 

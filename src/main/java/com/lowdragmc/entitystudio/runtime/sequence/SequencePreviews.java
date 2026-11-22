@@ -4,11 +4,17 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.runtime.entity.ESPackets;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntities;
+import com.lowdragmc.entitystudio.runtime.scene.ScenePreviews;
+import com.lowdragmc.entitystudio.runtime.simulation.EntityData;
+import com.lowdragmc.entitystudio.runtime.simulation.SandboxLevel;
+import com.lowdragmc.entitystudio.runtime.simulation.SandboxPurpose;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationNetwork;
 import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -64,8 +70,13 @@ public final class SequencePreviews {
     /** Blocks in front of the player a preview is laid out. */
     private static final double AHEAD = 4.0;
 
-    /** A level body cast in a role, with where it stood when cast: where it is put back. */
-    private record Cast(Entity body, Vec3 position, float yaw, float pitch) {}
+    /**
+     * A level body cast in a role, with where it stood when cast: where it is put back.
+     *
+     * @param broughtIn an object a scene keeps for later, brought into the scene's preview to be cast: taken away
+     *                  again, not put back
+     */
+    private record Cast(Entity body, Vec3 position, float yaw, float pitch, boolean broughtIn) {}
 
     /**
      * Where an editor asks its preview to be laid out: a place in the level and the way the sequence faces there.
@@ -91,9 +102,28 @@ public final class SequencePreviews {
         @Nullable
         SequencePlayer playing;
 
+        /** In a scene's preview, the scene's own objects by id: held still unless the sequence plays on them. */
+        Set<UUID> still = Set.of();
+
+        /** In a scene's preview, its file's objects, read as the preview starts: what a role may bring in. */
+        ScenePreviews.FileObjects scene = ScenePreviews.FileObjects.NONE;
+
         Session(ServerLevel level, SequenceOrigin origin) {
             this.level = level;
             this.origin = origin;
+        }
+
+        /**
+         * In a scene's preview, run for this one: what the sequence plays on (and what rides with it), and whatever
+         * is not the scene's — a stand-in, what the sequence or its events bring in. The scene's own stand as it has
+         * them.
+         */
+        boolean runs(Entity entity) {
+            if (!still.contains(entity.getUUID())) {
+                return true;
+            }
+            SequencePlayer now = playing;
+            return now != null && now.playsOn(entity);
         }
     }
 
@@ -109,6 +139,8 @@ public final class SequencePreviews {
      * @param sequence as {@link SequenceCodec#write}
      * @param cast     slot id to the UUID of the level body cast in that role instead of its stand-in
      * @param place    where to lay it out; null for in front of the player
+     * @param origin   a body in the level to lay it out on, where it stands and faces, before {@code place}: an anchor
+     *                 of the scene previewed. Null for none
      */
     public record Show(
             int request,
@@ -116,7 +148,8 @@ public final class SequencePreviews {
             float time,
             boolean playing,
             Map<UUID, UUID> cast,
-            @Nullable Placed place)
+            @Nullable Placed place,
+            @Nullable UUID origin)
             implements CustomPacketPayload {
 
         public static final Type<Show> TYPE =
@@ -134,6 +167,7 @@ public final class SequencePreviews {
                         buffer.writeVec3(show.place.at());
                         buffer.writeFloat(show.place.yaw());
                     }
+                    buffer.writeNullable(show.origin, (to, origin) -> to.writeUUID(origin));
                 },
                 buffer -> {
                     int request = buffer.readVarInt();
@@ -147,7 +181,8 @@ public final class SequencePreviews {
                                     FriendlyByteBuf.limitValue(HashMap::new, MAX_CAST),
                                     from -> from.readUUID(),
                                     from -> from.readUUID()),
-                            buffer.readBoolean() ? new Placed(buffer.readVec3(), buffer.readFloat()) : null);
+                            buffer.readBoolean() ? new Placed(buffer.readVec3(), buffer.readFloat()) : null,
+                            buffer.readNullable(from -> from.readUUID()));
                 });
 
         @Override
@@ -228,6 +263,40 @@ public final class SequencePreviews {
         }
     }
 
+    /** Decoding cap: a scene's objects, riders included. */
+    private static final int MAX_STILL = 1 << 16;
+
+    /**
+     * Which bodies of the scene an editor's preview runs in are held still (doc 69 §31): the scene's own objects by
+     * id, but for those the sequence plays on. Sent as the level starts running for the preview, and empty once it is
+     * frozen again.
+     */
+    public record StillObjects(Set<UUID> objects) implements CustomPacketPayload {
+
+        public static final Type<StillObjects> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "sequence_preview_still"));
+
+        public static final StreamCodec<FriendlyByteBuf, StillObjects> STREAM_CODEC = StreamCodec.of(
+                (buffer, still) -> buffer.writeCollection(still.objects, (to, id) -> to.writeUUID(id)),
+                buffer -> new StillObjects(buffer.readCollection(
+                        FriendlyByteBuf.limitValue(HashSet::new, MAX_STILL), from -> from.readUUID())));
+
+        @Override
+        public Type<StillObjects> type() {
+            return TYPE;
+        }
+    }
+
+    private static volatile Set<UUID> stillShown = Set.of();
+
+    /**
+     * The scene's own objects the server holds still in the level it runs this client's preview in; empty when it
+     * runs none.
+     */
+    public static Set<UUID> stillShown() {
+        return stillShown;
+    }
+
     private static volatile int showing = -1;
 
     private static volatile int answered = -1;
@@ -262,6 +331,7 @@ public final class SequencePreviews {
         answered = -1;
         castShown = Set.of();
         standInsShown = Set.of();
+        stillShown = Set.of();
     }
 
     @SubscribeEvent
@@ -280,14 +350,20 @@ public final class SequencePreviews {
             standInsShown = Set.copyOf(answer.standIns());
             answered = answer.request();
         });
+        registrar.playToClient(
+                StillObjects.TYPE,
+                StillObjects.STREAM_CODEC,
+                (still, context) -> stillShown = Set.copyOf(still.objects()));
     }
 
     private static void show(Show show, IPayloadContext context) {
         if (!(context.player() instanceof ServerPlayer player)) {
             return;
         }
+        Placed on = show.origin() == null ? null : placedOn(player.serverLevel(), show.origin());
         // answered whatever comes of it: an editor left with no answer would wait for one for ever
-        SequencePlayer playing = ask(player, show.sequence(), show.time(), show.playing(), show.cast(), show.place());
+        SequencePlayer playing =
+                ask(player, show.sequence(), show.time(), show.playing(), show.cast(), on != null ? on : show.place());
         ESPackets.sendTo(
                 player,
                 new Showing(show.request(), playing == null ? -1 : playing.id(), castOf(player), standInsOf(player)));
@@ -327,6 +403,13 @@ public final class SequencePreviews {
             close(player);
         }
         return shown;
+    }
+
+    /** Where {@code body} of {@code level} stands, facing as it faces; null when the level has no such body. */
+    @Nullable
+    public static Placed placedOn(ServerLevel level, UUID body) {
+        Entity at = level.getEntity(body);
+        return at == null ? null : new Placed(at.position(), Simulations.yawOf(at));
     }
 
     /** Entity ids of {@code player}'s stand-ins; empty with no preview. */
@@ -406,6 +489,15 @@ public final class SequencePreviews {
             session = new Session(level, laidOut(player, place));
             session.asked = place;
             SESSIONS.put(player.getUUID(), session);
+            if (level instanceof SandboxLevel sandbox && sandbox.purpose() == SandboxPurpose.SCENE_PREVIEW) {
+                // a scene's preview is frozen as made: run for what the sequence moves, the rest of it standing
+                session.scene = ScenePreviews.sceneOf(player)
+                        .map(ScenePreviews::objectsOf)
+                        .orElse(ScenePreviews.FileObjects.NONE);
+                session.still = session.scene.ids();
+                sandbox.runOnly(session::runs);
+                ESPackets.sendTo(player, new StillObjects(session.still));
+            }
         }
         // stopped first: what it spawned is gone before anybody is cast, and a body is put back by nothing but this
         if (session.playing != null) {
@@ -468,7 +560,7 @@ public final class SequencePreviews {
                     && body.isAlive()
                     && body.level() == session.level;
             if (!still) {
-                putBack(session, each.getValue());
+                letGo(session, each.getValue());
                 held.remove();
             }
         }
@@ -478,11 +570,19 @@ public final class SequencePreviews {
                 continue;
             }
             Entity body = session.level.getEntity(who);
+            boolean broughtIn = false;
+            if (body == null && session.level instanceof SandboxLevel sandbox) {
+                // in a scene's preview, an object it keeps for later (a boss that comes in with its cutscene)
+                body = ScenePreviews.bringInKept(sandbox, session.scene.saves().get(who));
+                broughtIn = body != null;
+            }
             if (body != null && body.isAlive() && mayCast(player, body)) {
                 // facing as putBack reads it: the mover's own where one drives the body
                 session.cast.put(
                         binding.id(),
-                        new Cast(body, body.position(), Simulations.yawOf(body), Simulations.pitchOf(body)));
+                        new Cast(body, body.position(), Simulations.yawOf(body), Simulations.pitchOf(body), broughtIn));
+            } else if (broughtIn) {
+                takeAway(body);
             }
         }
     }
@@ -514,6 +614,20 @@ public final class SequencePreviews {
         if (body.isAlive() && body.level() == session.level) {
             Simulations.moveTo(body, cast.position(), cast.yaw(), cast.pitch());
         }
+    }
+
+    /** Uncast: put back, or taken away again when it was brought in to be cast. */
+    private static void letGo(Session session, Cast cast) {
+        if (cast.broughtIn()) {
+            takeAway(cast.body());
+        } else {
+            putBack(session, cast);
+        }
+    }
+
+    /** With what rides it: it was brought in with them, and a discarded vehicle only lets them off. */
+    private static void takeAway(Entity body) {
+        body.getSelfAndPassengers().toList().forEach(Entity::discard);
     }
 
     /** A stand-in for each uncast role that names a preview prefab; those already standing are kept. */
@@ -610,6 +724,9 @@ public final class SequencePreviews {
         Session session = SESSIONS.remove(player.getUUID());
         if (session != null) {
             end(session);
+            if (!session.still.isEmpty()) {
+                ESPackets.sendTo(player, new StillObjects(Set.of()));
+            }
         }
     }
 
@@ -618,8 +735,26 @@ public final class SequencePreviews {
             session.playing.stop();
         }
         session.standIns.values().forEach(Entity::discard);
-        session.cast.values().forEach(cast -> putBack(session, cast));
+        session.cast.values().forEach(cast -> letGo(session, cast));
+        List<Entity> ran = new ArrayList<>();
+        session.cast.values().forEach(cast -> ran.add(cast.body()));
         session.cast.clear();
+        if (session.level instanceof SandboxLevel sandbox && sandbox.runsForPreview()) {
+            // frozen again as made: what came in meanwhile stays where the preview left it
+            sandbox.runOnly(null);
+            // and sent again as it stands: frozen, a client's copy takes no move from the server (a body put back would
+            // stay where the sequence left it there)
+            for (Entity entity : sandbox.getAllEntities()) {
+                if (!(entity instanceof Player) && !session.still.contains(entity.getUUID()) && entity.isAlive()) {
+                    ran.add(entity);
+                }
+            }
+            for (Entity entity : ran) {
+                if (entity.isAlive() && entity.level() == sandbox) {
+                    EntityData.sendAgain(sandbox, entity);
+                }
+            }
+        }
     }
 
     /**

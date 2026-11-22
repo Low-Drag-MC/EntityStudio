@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.camera.ShakeFunctions;
 import com.lowdragmc.entitystudio.client.camera.ViewOverlays;
 import com.lowdragmc.entitystudio.client.fx.FxPickers;
@@ -16,6 +17,7 @@ import com.lowdragmc.entitystudio.core.io.NbtFiles;
 import com.lowdragmc.entitystudio.core.montage.DynamicMontage;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
+import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.clip.FxDriveChannel;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTimelineContext;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrack;
@@ -33,12 +35,21 @@ import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceTracks;
 import com.lowdragmc.entitystudio.gui.editor.simulation.GamePicture;
 import com.lowdragmc.entitystudio.runtime.camera.CameraShake;
 import com.lowdragmc.entitystudio.runtime.camera.ShakeValue;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.light.LightComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.runtime.scene.SceneAnchor;
+import com.lowdragmc.entitystudio.runtime.scene.SceneBackground;
+import com.lowdragmc.entitystudio.runtime.scene.SceneFile;
+import com.lowdragmc.entitystudio.runtime.scene.SceneLoader;
+import com.lowdragmc.entitystudio.runtime.scene.SceneObjects;
+import com.lowdragmc.entitystudio.runtime.scene.ScenePreviews;
+import com.lowdragmc.entitystudio.runtime.scene.SceneSettings;
+import com.lowdragmc.entitystudio.runtime.scene.SceneTerrain;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EventParams;
@@ -57,6 +68,7 @@ import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.EventTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.FxTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.LookAtTrack;
+import com.lowdragmc.entitystudio.runtime.simulation.SimulationState;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
@@ -89,13 +101,18 @@ import com.lowdragmc.photon.client.gameobject.emitter.data.number.curve.ECBCurve
 import com.lowdragmc.photon.gui.editor.resource.RenderGraphResource;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.client.CameraType;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -148,6 +165,11 @@ public class SequenceEditorScenario implements UIScenario {
     private static final String FLEW_TO = "es.sequence_editor_flew_to";
     private static final String LAST_STOOD = "es.sequence_editor_last_stood";
     private static final String THROWN = "es.sequence_editor_thrown";
+    private static final ResourceLocation PREVIEW_SCENE =
+            ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "uitest/sequence_preview_scene");
+    private static final String SCENE_SPOT = "es.sequence_editor_scene_spot";
+    private static final String SCENE_PIG = "es.sequence_editor_scene_pig";
+    private static final String SCENE_STAND = "es.sequence_editor_scene_stand";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -3116,6 +3138,208 @@ public class SequenceEditorScenario implements UIScenario {
             g.timeoutMs(20_000).waitUntil("nothing is shown", ctx -> shown(ctx) == null && !FreeCamera.active());
         });
 
+        // doc 69 §31: a sequence previewed in a scene of its own, its roles played by the scene's objects
+        s.group("a sequence previewed in its scene is played by the scene's objects, the rest of it standing", g -> {
+            // the editor may be gone by now: the sequence, and its preview scene, go with the scenario's file
+            g.teardown("out of the scene, its file gone", ctx -> {
+                var server = ctx.mc().getSingleplayerServer();
+                if (server != null) {
+                    server.execute(() -> server.getPlayerList().getPlayers().forEach(ScenePreviews::close));
+                }
+                SceneLoader.fileFor(PREVIEW_SCENE).delete();
+            });
+            g.server("write a scene: where it starts, an anchor to lay out on, a pig, and an armour stand", sc -> {
+                ServerLevel level = sc.server().overworld();
+                int y = SceneBackground.FLAT_SURFACE_Y + 1;
+                SceneAnchor start = ESEntities.SCENE_ANCHOR.get().create(level);
+                // facing south: the stand four blocks ahead, in the middle of the picture
+                start.moveTo(0.5, y, 0.5, 0f, 0f);
+                SceneAnchor spot = ESEntities.SCENE_ANCHOR.get().create(level);
+                spot.moveTo(0.5, y, 8.5, 180f, 0f);
+                spot.setCustomName(Component.literal("seq_spot"));
+                Pig pig = EntityType.PIG.create(level);
+                pig.moveTo(3.5, y, 4.5, 0f, 0f);
+                ArmorStand stand = EntityType.ARMOR_STAND.create(level);
+                stand.moveTo(0.5, y, 4.5, 0f, 0f);
+                ListTag objects = new ListTag();
+                for (Entity entity : List.<Entity>of(start, spot, pig, stand)) {
+                    objects.add(SceneObjects.save(entity));
+                }
+                if (!SceneFile.write(
+                        SceneLoader.fileFor(PREVIEW_SCENE),
+                        SceneFile.compose(
+                                SceneSettings.DEFAULT.withSpawn(Optional.of(start.getUUID())),
+                                SceneTerrain.EMPTY.write(level.registryAccess()),
+                                objects))) {
+                    throw new IllegalStateException("could not write the scene " + PREVIEW_SCENE);
+                }
+                sc.put(SCENE_SPOT, spot.getUUID());
+                sc.put(SCENE_PIG, pig.getUUID());
+                sc.put(SCENE_STAND, stand.getUUID());
+            });
+            g.step("preview off, nothing picked", ctx -> {
+                view(ctx).preview().setOn(false);
+                pickNothing(ctx);
+            });
+            g.waitUntil(
+                    "the sequence's own rows in Details: a preview scene, and no origin with none picked",
+                    ctx -> displayed(ctx, "#es_sequence_preview_scene")
+                            && !displayed(ctx, "#es_sequence_preview_origin"));
+            g.step(
+                    "arm a drag of the scene's file, as the asset browser carries it",
+                    ctx -> EsUiTest.armFileDrag(ctx, SceneLoader.fileFor(PREVIEW_SCENE), "scene"));
+            g.drag(EsUiTest.DRAG_SOURCE, "#es_sequence_preview_scene");
+            g.timeoutMs(40_000)
+                    .waitUntil(
+                            "⭐ the editor takes the player into the scene's preview, where it starts",
+                            ctx -> SimulationState.previewing().equals(Optional.of(PREVIEW_SCENE))
+                                    && ctx.mc().player != null
+                                    && ctx.mc()
+                                                    .player
+                                                    .position()
+                                                    .distanceTo(new Vec3(0.5, SceneBackground.FLAT_SURFACE_Y + 1, 0.5))
+                                            < 0.5)
+                    .timeoutMs(30_000)
+                    .waitUntil(
+                            "⭐ the editor back, on the sequence's tab rather than the Game view",
+                            ctx -> ESEditor.current() != null
+                                    && ESEditor.current().isOnScreen()
+                                    && ctx.exists("#es_sequence_view")
+                                    && view(ctx).getViewContainer() != null
+                                    && view(ctx).getViewContainer().isViewSelected(view(ctx)))
+                    .step("put the drag source away", ctx -> ctx.el(EsUiTest.DRAG_SOURCE)
+                            .as(UIElement.class)
+                            .removeSelf())
+                    .check("dropped on the row, it is the sequence's scene", ctx -> PREVIEW_SCENE
+                            .toString()
+                            .equals(view(ctx).state().document.previewScene().scene()))
+                    .waitUntil("the origin row now there", ctx -> displayed(ctx, "#es_sequence_preview_origin"))
+                    .check("⭐ it offers the scene's anchors, and none of its bodies", ctx -> {
+                        List<String> found = new ArrayList<>();
+                        originRow(ctx).search("", found::add);
+                        ctx.log("the origin row offers " + found);
+                        return found.contains("")
+                                && found.contains(ctx.<UUID>get(SCENE_SPOT).toString())
+                                && !found.contains(ctx.<UUID>get(SCENE_PIG).toString());
+                    })
+                    .check("⭐ found by its name", ctx -> {
+                        List<String> found = new ArrayList<>();
+                        originRow(ctx).search("seq_s", found::add);
+                        return found.equals(List.of(ctx.<UUID>get(SCENE_SPOT).toString()));
+                    })
+                    .step("lay it out on the anchor", ctx -> originRow(ctx)
+                            .searchComponent
+                            .setSelected(ctx.<UUID>get(SCENE_SPOT).toString(), true))
+                    .check("the anchor is the sequence's preview origin", ctx -> ctx.<UUID>get(SCENE_SPOT)
+                            .equals(view(ctx).state().document.previewScene().origin()));
+            g.timeoutMs(20_000).waitUntil("the scene's armour stand in the picture", ctx -> {
+                Entity stand = clientEntity(ctx, ctx.get(SCENE_STAND));
+                double[] at = stand == null ? null : GameSelection.toPicture(middleOf(stand));
+                return at != null && at[0] > 0.05 && at[0] < 0.95 && at[1] > 0.05 && at[1] < 0.95;
+            });
+            g.step(
+                    "pick the victim's slot, for its Details",
+                    ctx -> view(ctx).timeline().selectTrack(header(ctx, SequenceDemo.VICTIM)));
+            g.waitUntil(
+                    "⭐ in a scene, Details asks which of its objects plays the role, not the tab's pick",
+                    ctx -> displayed(ctx, "#es_sequence_slot_scene_object")
+                            && !displayed(ctx, "#es_sequence_slot_cast"));
+            EsUiTest.clickPoint(g, "Pick in the Picture", ctx -> shownAt(ctx, "#es_sequence_slot_cast_pick"));
+            g.waitUntil(
+                    "a body is being picked for the victim",
+                    ctx -> view(ctx).preview().isCasting(victim(ctx)));
+            g.settleMs(300);
+            EsUiTest.clickPoint(
+                    g,
+                    "the armour stand in the picture",
+                    ctx -> inPicture(ctx, clientEntity(ctx, ctx.get(SCENE_STAND))));
+            g.timeoutMs(10_000)
+                    .waitUntil(
+                            "⭐ the scene's armour stand plays the victim, saved with the sequence",
+                            ctx -> ctx.<UUID>get(SCENE_STAND)
+                                            .equals(view(ctx).state().document.sceneObject(victim(ctx)))
+                                    && view(ctx).preview().casting() == null)
+                    .check("and in what it saves", ctx -> view(ctx)
+                            .state()
+                            .document
+                            .toSequence()
+                            .binding(SequenceDemo.VICTIM)
+                            .sceneObject()
+                            .equals(ctx.get(SCENE_STAND)))
+                    .step("preview it, from the start", ctx -> {
+                        view(ctx).state().setPlayhead(0.5f);
+                        view(ctx).preview().setOn(true);
+                    })
+                    .timeoutMs(20_000)
+                    .waitUntil("⭐ laid out on the anchor, facing as it faces, the stand playing the victim", ctx -> {
+                        SequencePlayer shown = shown(ctx);
+                        Entity stand = clientEntity(ctx, ctx.get(SCENE_STAND));
+                        return shown != null
+                                && stand != null
+                                && shown.entity(SequenceDemo.VICTIM) == stand
+                                && shown.origin()
+                                                .position()
+                                                .distanceTo(new Vec3(0.5, SceneBackground.FLAT_SURFACE_Y + 1, 8.5))
+                                        < 0.05
+                                && Mth.degreesDifferenceAbs(shown.origin().yaw(), 180f) < 0.5f;
+                    })
+                    .waitUntil(
+                            "⭐ the scene's preview runs for it",
+                            ctx -> !ctx.mc().level.tickRateManager().isFrozen()
+                                    && SequencePreviews.stillShown().contains(ctx.<UUID>get(SCENE_PIG)))
+                    .check("⭐ what it plays on is not held still, and the scene's pig is", ctx -> {
+                        var ticks = ctx.mc().level.tickRateManager();
+                        Entity pig = clientEntity(ctx, ctx.get(SCENE_PIG));
+                        Entity stand = clientEntity(ctx, ctx.get(SCENE_STAND));
+                        ctx.put(TICKS_BEFORE, pig == null ? -1 : pig.tickCount);
+                        return pig != null && ticks.isEntityFrozen(pig) && !ticks.isEntityFrozen(stand);
+                    })
+                    .step("play it", ctx -> view(ctx).preview().play())
+                    .settleMs(1000)
+                    .check("⭐ the scene's pig never ticked while it played", ctx -> {
+                        Entity pig = clientEntity(ctx, ctx.get(SCENE_PIG));
+                        return pig != null && pig.tickCount == ctx.<Integer>get(TICKS_BEFORE);
+                    })
+                    .screenshot("sequence_editor_31_previewed_in_a_scene");
+            // the tab's own place is the later choice, over the anchor the sequence names
+            EsUiTest.clickPoint(g, "Lay Out At, on the toolbar", ctx -> shownAt(ctx, "#es_sequence_place"));
+            g.waitUntil("its menu", ctx -> menuSays(ctx, ".__menu_leaf-node__").contains("Here"));
+            EsUiTest.clickMenuLeaf(g, "Here", "Here");
+            g.timeoutMs(20_000)
+                    .waitUntil("⭐ laid out where the player stands, not on the anchor", ctx -> {
+                        SequencePlayer shown = shown(ctx);
+                        return shown != null
+                                && shown.origin()
+                                                .position()
+                                                .distanceTo(ctx.mc().player.position())
+                                        < 0.05;
+                    })
+                    .step("switch the preview off", ctx -> view(ctx).preview().setOn(false))
+                    .timeoutMs(20_000)
+                    .waitUntil(
+                            "⭐ the scene frozen again as it was made",
+                            ctx -> shown(ctx) == null
+                                    && ctx.mc().level.tickRateManager().isFrozen()
+                                    && SequencePreviews.stillShown().isEmpty())
+                    .step("no preview scene any more", ctx -> pickNothing(ctx));
+            g.waitUntil("the sequence's rows", ctx -> displayed(ctx, "#es_sequence_preview_scene"))
+                    .step("empty the scene row", ctx -> ctx.el("#es_sequence_preview_scene")
+                            .as(SearchComponentConfigurator.class)
+                            .searchComponent
+                            .setSelected("", true))
+                    .timeoutMs(40_000)
+                    // nothing of the editor asked meanwhile: the game's loading screen is up on the way
+                    .waitUntil("⭐ back where the player was, out of the scene", ctx -> SimulationState.previewing()
+                            .isEmpty())
+                    .timeoutMs(30_000)
+                    .waitUntil(
+                            "and the editor back on the sequence's tab, which has no preview scene now",
+                            ctx -> ESEditor.current() != null
+                                    && ESEditor.current().isOnScreen()
+                                    && ctx.exists("#es_sequence_view")
+                                    && view(ctx).state().document.previewScene().isNone());
+        });
+
         // A tab dragged to another pane, or out to a window of its own, is taken out of its place and put in again in
         // the same breath. That is no closing, and its preview stays as it is.
         s.group("a tab moved to another place keeps its preview", g -> {
@@ -3668,6 +3892,35 @@ public class SequenceEditorScenario implements UIScenario {
     }
 
     /** The element's centre; null while it is not laid out and displayed. */
+    private static boolean displayed(TestContext ctx, String selector) {
+        return shownAt(ctx, selector) != null;
+    }
+
+    /** Nothing picked in the timeline: Details shows the sequence's own rows. */
+    private static void pickNothing(TestContext ctx) {
+        view(ctx).timeline().dropSelections();
+        view(ctx).timeline().inspectSelection();
+    }
+
+    /** This client's entity of {@code id}, if it has one. */
+    @Nullable
+    private static Entity clientEntity(TestContext ctx, @Nullable UUID id) {
+        if (ctx.mc().level == null || id == null) {
+            return null;
+        }
+        for (Entity entity : ctx.mc().level.entitiesForRendering()) {
+            if (entity.getUUID().equals(id)) {
+                return entity;
+            }
+        }
+        return null;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static SearchComponentConfigurator<String> originRow(TestContext ctx) {
+        return ctx.el("#es_sequence_preview_origin").as(SearchComponentConfigurator.class);
+    }
+
     private static float @Nullable [] shownAt(TestContext ctx, String selector) {
         if (!ctx.exists(selector)) {
             return null;

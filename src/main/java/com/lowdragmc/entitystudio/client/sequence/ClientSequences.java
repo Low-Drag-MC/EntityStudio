@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.runtime.movement.MovementHolds;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceOrigin;
+import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePreviews;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTarget;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
@@ -20,6 +21,11 @@ import com.lowdragmc.entitystudio.runtime.sequence.TrackRuntime;
 import com.lowdragmc.entitystudio.runtime.sequence.track.CameraCutTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.FadeTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ShakeTrack;
+import com.lowdragmc.entitystudio.runtime.simulation.HeldStill;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.Set;
+import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
 import net.neoforged.api.distmarker.Dist;
@@ -56,6 +62,7 @@ public final class ClientSequences {
         MovementHolds.register(Sequences::places);
         CameraShakes.installClient(ViewOverlays::shake);
         ShakeFunctions.install();
+        HeldStill.installClient(ClientSequences::heldStill);
     }
 
     /**
@@ -74,6 +81,35 @@ public final class ClientSequences {
                 && minecraft.level.tickRateManager().runsNormally()) {
             ticks++;
         }
+        notePlayedOn(minecraft);
+    }
+
+    /**
+     * What the preview a scene's preview runs for plays on, as each body's root vehicle; worked out once a tick, since
+     * it is asked on every frozen-or-not question of every body (TickRateManagerMixin). Kept while the preview is shown
+     * anew and this client is not told of its new playing yet, so a cast body is not held still for those ticks.
+     */
+    private static final Set<Entity> PLAYED_ON = Collections.newSetFromMap(new IdentityHashMap<>());
+
+    private static void notePlayedOn(Minecraft minecraft) {
+        if (SequencePreviews.stillShown().isEmpty() || minecraft.level == null) {
+            PLAYED_ON.clear();
+            return;
+        }
+        SequencePlayer preview = Sequences.byId(minecraft.level, SequencePreviews.showing());
+        if (preview != null) {
+            PLAYED_ON.clear();
+            preview.bodies().forEach(body -> PLAYED_ON.add(body.getRootVehicle()));
+        }
+    }
+
+    /**
+     * This client's half of a scene's preview run for a sequence (doc 69 §31): the scene's own objects the server holds
+     * still are held still here too, so they neither tick nor animate, but for those the preview plays on.
+     */
+    private static boolean heldStill(Entity entity) {
+        Set<UUID> still = SequencePreviews.stillShown();
+        return !still.isEmpty() && still.contains(entity.getUUID()) && !PLAYED_ON.contains(entity.getRootVehicle());
     }
 
     /** Editor previews shown on this server mean nothing on the next one. */

@@ -58,6 +58,9 @@ public final class SequenceCodec {
         if (!sequence.director().isEmpty()) {
             tag.putString("director", sequence.director());
         }
+        if (!sequence.preview().isNone()) {
+            tag.put("preview", sequence.preview().write());
+        }
         return tag;
     }
 
@@ -83,7 +86,8 @@ public final class SequenceCodec {
                 tag.contains("frameRate") ? tag.getFloat("frameRate") : Sequence.DEFAULT_FRAME_RATE,
                 bindings,
                 readTracks(tag.getList("tracks", Tag.TAG_COMPOUND)),
-                tag.getString("director"));
+                tag.getString("director"),
+                SequencePreviewScene.read(tag.getCompound("preview")));
     }
 
     private static ListTag writeTracks(List<SequenceTrack> tracks) {

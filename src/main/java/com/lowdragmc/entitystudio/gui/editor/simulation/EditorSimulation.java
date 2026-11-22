@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.client.simulation.FreeCamera;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.EditorPrefs;
 import com.lowdragmc.entitystudio.gui.editor.scene.SceneSession;
+import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceEditorView;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationMode;
@@ -200,6 +201,11 @@ public final class EditorSimulation {
      * is picked.
      */
     public Optional<ResourceLocation> previewWanted() {
+        // a sequence tab's preview scene first: it is where that tab plays, whatever the prefab is simulated on
+        Optional<ResourceLocation> sequence = SequenceEditorView.sceneWanted(editor);
+        if (sequence.isPresent()) {
+            return sequence;
+        }
         return editor.prefabProject() != null && stage() == SimulationStage.SCENE_FILE ? scene() : Optional.empty();
     }
 

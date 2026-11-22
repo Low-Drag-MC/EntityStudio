@@ -11,6 +11,8 @@ import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AttachTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.EventTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.LifetimeTrack;
+import java.util.List;
+import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -140,6 +142,46 @@ class SequenceCodecTest {
                 .getCompound(0);
         assertTrue(!section.contains("mix") && !section.contains("turn") && !section.contains("warps"));
         assertTrue(!tag.getList("bindings", Tag.TAG_COMPOUND).getCompound(0).contains("settings"));
+    }
+
+    @Test
+    void aPreviewSceneItsOriginAndTheObjectThatPlaysARoleThereAreKeptBesideTheStandIn() {
+        UUID anchor = UUID.randomUUID();
+        UUID boss = UUID.randomUUID();
+        Sequence built =
+                Sequence.builder().duration(1f).role("boss", tracks -> {}).build();
+        SequenceBinding role = built.binding("boss");
+        CompoundTag settings = SequenceBinding.StandIn.with(
+                SequenceBinding.withSceneObject(role.settings(), boss), new SequenceBinding.StandIn(1f, 0f, 2f, 90f));
+        Sequence written = new Sequence(
+                built.duration(),
+                built.frameRate(),
+                List.of(new SequenceBinding(
+                        role.id(), role.name(), role.kind(), "", false, false, false, settings, role.tracks())),
+                built.tracks(),
+                "",
+                new SequencePreviewScene("es:arena", anchor));
+        Sequence read = SequenceCodec.read(SequenceCodec.write(written));
+        assertEquals(new SequencePreviewScene("es:arena", anchor), read.preview());
+        assertEquals(boss, read.binding("boss").sceneObject());
+        assertEquals(
+                new SequenceBinding.StandIn(1f, 0f, 2f, 90f),
+                read.binding("boss").standIn());
+        // a stand-in moved keeps who plays the role in the scene, and the other way about
+        CompoundTag moved = SequenceBinding.StandIn.with(settings, SequenceBinding.StandIn.ORIGIN);
+        assertEquals(boss, SequenceBinding.sceneObjectOf(moved));
+        assertEquals(SequenceBinding.StandIn.ORIGIN, SequenceBinding.StandIn.of(moved));
+        assertEquals(
+                new SequenceBinding.StandIn(1f, 0f, 2f, 90f),
+                SequenceBinding.StandIn.of(SequenceBinding.withSceneObject(settings, null)));
+    }
+
+    @Test
+    void noPreviewSceneWritesNothingAndAnOriginWithNoSceneIsNone() {
+        CompoundTag tag = SequenceCodec.write(Sequence.builder().duration(1f).build());
+        assertTrue(!tag.contains("preview"));
+        assertEquals(SequencePreviewScene.NONE, SequenceCodec.read(tag).preview());
+        assertEquals(SequencePreviewScene.NONE, new SequencePreviewScene("", UUID.randomUUID()));
     }
 
     @Test

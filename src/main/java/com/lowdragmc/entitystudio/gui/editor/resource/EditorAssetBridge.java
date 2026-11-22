@@ -22,6 +22,7 @@ import com.lowdragmc.entitystudio.gui.editor.effects.EffectDocument;
 import com.lowdragmc.entitystudio.gui.editor.effects.EffectParameterReadout;
 import com.lowdragmc.entitystudio.gui.editor.effects.GameplayCueDocument;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
+import com.lowdragmc.entitystudio.gui.editor.sequence.SequencePlayerRows;
 import com.lowdragmc.entitystudio.runtime.ai.perception.AISenses;
 import com.lowdragmc.entitystudio.runtime.asset.AbilityCodec;
 import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
@@ -36,6 +37,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
+import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayerComponent;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.resource.UIResource;
@@ -309,6 +311,8 @@ public final class EditorAssetBridge {
         // a prefab is an id, not a library resource: its row searches the installed ones (PrefabRefRow); a scene too
         AssetPickers.registerRow(ESAssetKinds.PREFAB, PrefabRefRow::row);
         AssetPickers.registerRow(ESAssetKinds.SCENE, SceneRefRow::row);
+        // who of the scene plays a sequence player's roles: picked from the scene being edited
+        SequencePlayerComponent.installRows(SequencePlayerRows::build);
     }
 
     private static IGuiTexture materialPreview(String materialName) {

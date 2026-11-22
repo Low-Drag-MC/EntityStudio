@@ -36,6 +36,7 @@ import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceCamera;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceCodec;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceDemo;
+import com.lowdragmc.entitystudio.runtime.sequence.SequencePreviewScene;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AttachTrack;
@@ -56,6 +57,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.network.chat.Component;
@@ -1368,6 +1370,51 @@ class SequenceDocumentTest {
      * Section rows and key rows are served by two instances of one editor; unless they are siblings, a drag across both
      * moves one kind and leaves the other behind.
      */
+    /**
+     * The preview scene (doc 69 §31): an origin goes with the scene it is an object of, an object plays one role at a
+     * time, only a role has one, and all of it is saved and undone with the rest.
+     */
+    @Test
+    void aPreviewSceneItsOriginAndWhoPlaysEachRoleThereAreTheSequencesOwn() {
+        SequenceDocument document = SequenceDocument.of(Sequence.builder()
+                .duration(2f)
+                .role("hero", tracks -> {})
+                .role("boss", tracks -> {})
+                .build());
+        Slot hero = document.slot("hero");
+        Slot boss = document.slot("boss");
+        UUID anchor = UUID.randomUUID();
+        UUID stand = UUID.randomUUID();
+        document.setPreviewOrigin(anchor);
+        assertNull(document.previewScene().origin(), "no origin with no scene to be an object of");
+        document.setPreviewScene("es:arena");
+        document.setPreviewOrigin(anchor);
+        assertEquals(anchor, document.previewScene().origin());
+        CompoundTag before = document.snapshot();
+        int version = document.version();
+        document.setSceneObject(hero, stand);
+        assertTrue(document.version() > version, "a change the preview hears of");
+        assertEquals(stand, document.sceneObject(hero));
+        document.setSceneObject(boss, stand);
+        assertEquals(stand, document.sceneObject(boss));
+        assertNull(document.sceneObject(hero), "an object plays one role: it left the other");
+        Sequence saved = document.toSequence();
+        assertEquals(new SequencePreviewScene("es:arena", anchor), saved.preview());
+        assertEquals(stand, saved.binding("boss").sceneObject());
+        assertEquals(
+                stand,
+                SequenceDocument.of(saved)
+                        .sceneObject(SequenceDocument.of(saved).slot("boss")));
+        document.restore(before);
+        assertNull(document.sceneObject(document.slot("boss")), "undone with the rest");
+        assertEquals(anchor, document.previewScene().origin());
+        document.setPreviewScene("es:other");
+        assertNull(document.previewScene().origin(), "another scene: the origin was an object of the last");
+        Slot camera = document.addSlot(SequenceBinding.Kind.CAMERA, "cam");
+        document.setSceneObject(camera, stand);
+        assertNull(document.sceneObject(camera), "only a role is played by a scene's object");
+    }
+
     @Test
     void aSelectionAcrossSectionsAndKeysIsOneSelection() {
         List<ClipTrack> all = new ArrayList<>();

@@ -1,0 +1,442 @@
+package com.lowdragmc.entitystudio.runtime.sequence;
+
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
+import com.lowdragmc.entitystudio.core.script.ScriptSide;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.scene.ScenePlacement;
+import com.lowdragmc.entitystudio.runtime.scene.ScenePlacements;
+import com.lowdragmc.entitystudio.runtime.simulation.SandboxLevel;
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
+import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.BiConsumer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * Plays a sequence where its body stands (doc 69 §31): put into a scene, it plays there each time the scene is put
+ * into a world or simulated, its roles played by the scene's own objects and the sequence laid out on one of them (an
+ * anchor, as a rule) or on its body. A cutscene that belongs to an arena, whichever arena it is.
+ *
+ * <ul>
+ *   <li>Who plays each role: an object of the scene the body is in, by its id there, found through the placement that
+ *       put it in ({@link ScenePlacement}). One the scene keeps for later is brought in as the sequence starts — the
+ *       boss that comes in with its cutscene.</li>
+ *   <li>When: of its own accord once the scene's objects are in (once for each body: a body loaded again does not play
+ *       it again), or only when a script says so.</li>
+ *   <li>Who looks through its cameras: nobody, the players near it as it starts, or everyone in its level.</li>
+ * </ul>
+ *
+ * <p>The server's: a client's copy does nothing, as the clients are told of what plays.
+ *
+ * @implNote Unreal's {@code ALevelSequenceActor}: its playback settings ({@code LevelSequenceActor.h:84}, auto play
+ *     and loop count), its sequence ({@code :91}), its binding overrides ({@code :106}) and its transform origin
+ *     ({@code :113}, {@code :121}). Unreal binds an actor in the level itself; here a scene's object, as placed.
+ */
+@ScriptClass(category = "es_sequence")
+public class SequencePlayerComponent extends ESComponent {
+
+    public static final String TYPE = "sequence_player";
+
+    /** The tag on a body whose player has played of its own accord: a body loaded again does not play it again. */
+    static final String PLAYED_TAG = "es.sequence_played.";
+
+    /** How long it waits for the scene's objects to come in before it plays with those that have. */
+    private static final int WAIT_TICKS = 100;
+
+    /** Who looks through the sequence's cameras. */
+    public enum Viewers {
+        /** Nobody: it plays on its bodies, and the view stays each player's own. */
+        NOBODY,
+        /** The players within {@link #radius} blocks of where it is laid out, as it starts. */
+        NEARBY,
+        /** Every player in its level as it starts. */
+        LEVEL
+    }
+
+    /** Who plays a role: the role's name, and an object of the scene by its id (a UUID's text). */
+    public record RoleObject(String role, String object) {
+
+        public static final Codec<RoleObject> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                        Codec.STRING.fieldOf("role").forGetter(RoleObject::role),
+                        Codec.STRING.fieldOf("object").forGetter(RoleObject::object))
+                .apply(instance, RoleObject::new));
+
+        public RoleObject {
+            role = role == null ? "" : role;
+            object = object == null ? "" : object;
+        }
+    }
+
+    @Configurable(name = "es.sequence_player.sequence", tips = "es.sequence_player.sequence.tips")
+    @ESAssetRef(ESAssetKinds.SEQUENCE_ID)
+    private AssetRef sequence = AssetRef.EMPTY;
+
+    /** By role; built by hand in the Inspector ({@link #buildConfigurator}), from the sequence's roles. */
+    @Persisted
+    private List<RoleObject> roles = new ArrayList<>();
+
+    /** The object of the scene it is laid out from, by its id; empty for this body. */
+    @Persisted
+    private String origin = "";
+
+    /** Plays of its own accord once the scene's objects are in, once for this body; else only when asked. */
+    @Configurable(name = "es.sequence_player.auto_play", tips = "es.sequence_player.auto_play.tips")
+    @ScriptProperty(getter = "autoPlay", setter = "setAutoPlay")
+    private boolean autoPlay = true;
+
+    /** How many times it plays, one after another; 0 for for ever, until it is stopped. */
+    @Configurable(name = "es.sequence_player.loops", tips = "es.sequence_player.loops.tips")
+    @ConfigNumber(
+            range = {0, 1000},
+            type = ConfigNumber.Type.INTEGER)
+    @ScriptProperty(getter = "loops", setter = "setLoops")
+    private int loops = 1;
+
+    /** Who looks through the sequence's cameras while it plays. */
+    @Configurable(name = "es.sequence_player.viewers", tips = "es.sequence_player.viewers.tips")
+    @ScriptProperty(getter = "viewers", setter = "setViewers")
+    private Viewers viewers = Viewers.NEARBY;
+
+    /** Blocks: how near a player has to be to look through its cameras, when the viewers are those nearby. */
+    @Configurable(name = "es.sequence_player.radius", tips = "es.sequence_player.radius.tips")
+    @ConfigNumber(
+            range = {1f, 512f},
+            wheel = 8f)
+    @ScriptProperty(getter = "radius", setter = "setRadius")
+    private float radius = 32f;
+
+    /** What plays now; null for nothing. */
+    @Nullable
+    private transient SequencePlayer playing;
+
+    /** Rounds played so far of {@link #loops}. */
+    private transient int round;
+
+    /** Played to its end with rounds to go: begun again on the next tick, not inside the playback's own tick. */
+    private transient boolean again;
+
+    /** Whether it has decided, on the server, whether to play of its own accord. */
+    private transient boolean begun;
+
+    private transient int waited;
+
+    /**
+     * The placement the body came in with, kept once found: one released since is still read, while the level's table
+     * no longer finds the body through it.
+     */
+    @Nullable
+    private transient ScenePlacement placedBy;
+
+    @Override
+    public String type() {
+        return TYPE;
+    }
+
+    @Override
+    public void updateTick(float deltaSeconds) {
+        if (!(level() instanceof ServerLevel level)) {
+            return;
+        }
+        if (again) {
+            again = false;
+            startRound(level);
+        }
+        if (begun) {
+            return;
+        }
+        Entity host = hostEntity();
+        if (host == null) {
+            return;
+        }
+        // a scene's edit level or preview is the scene shown, not played: what plays there is the editor's
+        boolean shown =
+                level instanceof SandboxLevel sandbox && sandbox.purpose().frozen();
+        if (!autoPlay || shown || host.getTags().contains(playedTag())) {
+            begun = true;
+            return;
+        }
+        // a scene put into a world brings its objects in over several ticks, and a simulation of one loads them as
+        // their chunks load
+        if (!ready(level, host) && ++waited < WAIT_TICKS) {
+            return;
+        }
+        begun = true;
+        host.addTag(playedTag());
+        play();
+    }
+
+    @Override
+    public void onDisable() {
+        stop();
+    }
+
+    private String playedTag() {
+        return PLAYED_TAG + id();
+    }
+
+    /**
+     * The placement the body came in with; empty for a body no recorded placement put in — spawned by itself, or put
+     * in keeping no record, whose objects nothing finds (said once, when it is asked to find some).
+     */
+    private Optional<ScenePlacement> placementOf(ServerLevel level, Entity host) {
+        if (placedBy == null) {
+            placedBy = ScenePlacements.of(level).placementOf(host).orElse(null);
+            if (placedBy == null && (!roles.isEmpty() || !origin.isEmpty())) {
+                WarnOnce.warn(
+                        "sequence-player-unplaced:" + host.getUUID(),
+                        "[es] {}'s sequence player names objects of a scene, but no recorded placement put it in: "
+                                + "its roles go unplayed and it is laid out on itself",
+                        host);
+            }
+        }
+        return Optional.ofNullable(placedBy);
+    }
+
+    /** Every role's object in the level, or kept to be brought in, and the object it is laid out from there too. */
+    private boolean ready(ServerLevel level, Entity host) {
+        Optional<ScenePlacement> placement = placementOf(level, host);
+        if (placement.isEmpty()) {
+            return true;
+        }
+        for (RoleObject each : roles) {
+            UUID object = parse(each.object());
+            if (object != null
+                    && placement.get().entity(level, object).isEmpty()
+                    && placement.get().later().stream()
+                            .noneMatch(kept -> kept.id().equals(object))) {
+                return false;
+            }
+        }
+        UUID from = parse(origin);
+        return from == null
+                || placement.get().anchors().stream()
+                        .anyMatch(anchor -> anchor.id().equals(from))
+                || placement.get().entity(level, from).isPresent();
+    }
+
+    /**
+     * Plays the sequence from its start, laid out and cast as set, stopping what it played before. The rounds set
+     * are played one after another.
+     *
+     * @return what plays; null with no sequence to play, or on a client
+     */
+    @Nullable
+    @ScriptCallable(
+            side = ScriptSide.AUTHORITY_ONLY,
+            keywords = {"cutscene", "cinematic", "sequence", "start"})
+    public SequencePlayer play() {
+        stop();
+        round = 0;
+        return level() instanceof ServerLevel level ? startRound(level) : null;
+    }
+
+    /** Stops what it plays; it lets go of its bodies as a sequence stopped does. */
+    @ScriptCallable(
+            side = ScriptSide.AUTHORITY_ONLY,
+            keywords = {"cutscene", "cinematic", "sequence"})
+    public void stop() {
+        again = false;
+        SequencePlayer was = playing;
+        playing = null;
+        if (was != null && !was.isFinished()) {
+            was.stop();
+        }
+    }
+
+    /** What it plays now: to pause, seek or ask about; null for nothing. */
+    @Nullable
+    @ScriptCallable(pure = true)
+    public SequencePlayer getPlayback() {
+        return playing == null || playing.isFinished() ? null : playing;
+    }
+
+    /** Whether it plays its sequence now. */
+    @ScriptCallable(pure = true)
+    public boolean isPlaying() {
+        return getPlayback() != null;
+    }
+
+    @Nullable
+    private SequencePlayer startRound(ServerLevel level) {
+        Entity host = hostEntity();
+        if (sequence.isEmpty() || host == null) {
+            return null;
+        }
+        SequencePlayback playback = Sequences.play(level, sequence.ref());
+        Optional<ScenePlacement> placement = placementOf(level, host);
+        for (RoleObject each : roles) {
+            Entity body = objectOf(level, placement, parse(each.object()), true);
+            if (body != null && !each.role().isEmpty()) {
+                playback.bind(each.role(), body);
+            }
+        }
+        SequenceOrigin laidOut = originOf(level, placement, host);
+        playback.origin(laidOut);
+        if (viewers != Viewers.NOBODY) {
+            for (ServerPlayer player : level.players()) {
+                if (viewers == Viewers.LEVEL || player.position().closerThan(laidOut.position(), radius)) {
+                    playback.viewer(player);
+                }
+            }
+        }
+        playback.onFinished(completed -> {
+            if (completed && !isDestroyed() && (loops == 0 || ++round < loops)) {
+                again = true;
+            }
+        });
+        playing = playback.start();
+        return playing;
+    }
+
+    /**
+     * The entity an object of the scene is now: through the placement the body came in with, an object kept for later
+     * brought in when asked; else the entity of that id, as in the scene's own simulation and preview.
+     */
+    @Nullable
+    private static Entity objectOf(
+            ServerLevel level, Optional<ScenePlacement> placement, @Nullable UUID object, boolean bringIn) {
+        if (object == null) {
+            return null;
+        }
+        if (placement.isEmpty()) {
+            return level.getEntity(object);
+        }
+        Optional<Entity> placed = placement.get().entity(level, object);
+        if (placed.isPresent() || !bringIn) {
+            return placed.orElse(null);
+        }
+        return placement.get().spawn(level, object).orElse(null);
+    }
+
+    private SequenceOrigin originOf(ServerLevel level, Optional<ScenePlacement> placement, Entity host) {
+        UUID from = parse(origin);
+        if (from != null && placement.isPresent()) {
+            for (ScenePlacement.Anchor anchor : placement.get().anchors()) {
+                if (anchor.id().equals(from)) {
+                    return SequenceOrigin.at(anchor.pos(), anchor.yaw());
+                }
+            }
+        }
+        Entity on = objectOf(level, placement, from, false);
+        return SequenceOrigin.of(on != null ? on : host);
+    }
+
+    @Nullable
+    static UUID parse(@Nullable String id) {
+        if (id == null || id.isEmpty()) {
+            return null;
+        }
+        try {
+            return UUID.fromString(id);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    // ---- set by an editor, or by code ----
+
+    public String sequenceRef() {
+        return sequence.ref();
+    }
+
+    public void setSequenceRef(@Nullable String ref) {
+        sequence = AssetRef.of(ref);
+    }
+
+    /** The object of the scene that plays {@code role}, by its id; null for none. */
+    @Nullable
+    public UUID roleObject(String role) {
+        for (RoleObject each : roles) {
+            if (each.role().equals(role)) {
+                return parse(each.object());
+            }
+        }
+        return null;
+    }
+
+    /** Has an object of the scene play {@code role}, or nobody for null. */
+    public void setRoleObject(String role, @Nullable UUID object) {
+        roles.removeIf(each -> each.role().equals(role));
+        if (object != null) {
+            roles.add(new RoleObject(role, object.toString()));
+        }
+    }
+
+    public List<RoleObject> roles() {
+        return List.copyOf(roles);
+    }
+
+    /** The object of the scene it is laid out from; null for its own body. */
+    @Nullable
+    public UUID originObject() {
+        return parse(origin);
+    }
+
+    public void setOriginObject(@Nullable UUID object) {
+        origin = object == null ? "" : object.toString();
+    }
+
+    public boolean autoPlay() {
+        return autoPlay;
+    }
+
+    public void setAutoPlay(boolean autoPlay) {
+        this.autoPlay = autoPlay;
+    }
+
+    public int loops() {
+        return loops;
+    }
+
+    /** Rounds played one after another; 0 for for ever. */
+    public void setLoops(int loops) {
+        this.loops = Math.max(0, loops);
+    }
+
+    public Viewers viewers() {
+        return viewers;
+    }
+
+    public void setViewers(@Nullable Viewers viewers) {
+        this.viewers = viewers == null ? Viewers.NEARBY : viewers;
+    }
+
+    public float radius() {
+        return radius;
+    }
+
+    public void setRadius(float radius) {
+        this.radius = Float.isFinite(radius) ? Math.max(1f, radius) : 32f;
+    }
+
+    // ---- Inspector ----
+
+    /** The rows for who plays each role and where it is laid out; an editor's, installed by the client. */
+    private static BiConsumer<SequencePlayerComponent, ConfiguratorGroup> rows = (player, group) -> {};
+
+    public static void installRows(BiConsumer<SequencePlayerComponent, ConfiguratorGroup> built) {
+        rows = built;
+    }
+
+    @Override
+    public void buildConfigurator(ConfiguratorGroup father) {
+        super.buildConfigurator(father);
+        rows.accept(this, father);
+    }
+}
