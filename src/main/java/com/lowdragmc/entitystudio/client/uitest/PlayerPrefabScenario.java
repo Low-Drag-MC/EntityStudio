@@ -1,0 +1,449 @@
+package com.lowdragmc.entitystudio.client.uitest;
+
+import com.lowdragmc.entitystudio.client.prefab.VanillaDrawing;
+import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESMount;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
+import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
+import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.player.PlayerModelPart;
+import net.minecraft.world.entity.vehicle.Boat;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BedPart;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
+
+/**
+ * <b>The built-in player ({@code es:player}) on the real local player</b>, mounted with {@code skin} so vanilla keeps
+ * moving it (doc 71 §11): it builds from what ships in the jar (no library, no dev assets), its blueprint picks the
+ * state from vanilla's flags, the wearer's skin settings switch its parts, and each state is photographed from the
+ * front for a person to look at.
+ */
+@LDLRegisterClient(
+        name = "es_player_prefab",
+        group = "entitystudio",
+        registry = UIScenario.REGISTRY,
+        environment = RegistrationEnvironment.DEV_ONLY)
+public class PlayerPrefabScenario implements UIScenario {
+
+    @Override
+    public void configure(ScenarioOptions options) {
+        options.tags("entitystudio", "world", "runtime")
+                .guiScale(2)
+                .scenarioTimeoutMs(240_000)
+                .settleAfterAssertions(false);
+    }
+
+    @Override
+    public void define(ScenarioBuilder s) {
+        s.setGameMode(GameType.CREATIVE)
+                .server("stand the player on the ground facing south, in daylight", sc -> {
+                    var player = sc.player();
+                    player.getAbilities().flying = false;
+                    player.onUpdateAbilities();
+                    player.connection.teleport(player.getX(), player.getY(), player.getZ(), 0f, 0f);
+                    sc.server()
+                            .getCommands()
+                            .performPrefixedCommand(
+                                    player.createCommandSourceStack()
+                                            .withPermission(4)
+                                            .withSuppressedOutput(),
+                                    "time set noon");
+                })
+                .settleMs(400);
+        // vanilla first, the same items in the same hands, to hold ours against
+        s.step("look at the player from the front", ctx -> {
+                    ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_FRONT);
+                    face(ctx, 0f, 0f);
+                })
+                .settleMs(600)
+                .screenshot("00_vanilla");
+        equip(s);
+        s.screenshot("00_vanilla_items")
+                .step("turn the body from the head", ctx -> turnBody(ctx, TURN))
+                .settleMs(60)
+                .screenshot("00_vanilla_items_turned")
+                .step("face front again", ctx -> face(ctx, 0f, 0f));
+        wear(s, "minecraft:carved_pumpkin");
+        s.screenshot("00_vanilla_pumpkin");
+        wear(s, "minecraft:creeper_head");
+        s.screenshot("00_vanilla_mob_head");
+        sleep(s);
+        s.settleMs(800).screenshot("00_vanilla_sleep");
+        wake(s);
+        s.server("take the items off again", sc -> sc.server()
+                        .getCommands()
+                        .performPrefixedCommand(
+                                sc.player()
+                                        .createCommandSourceStack()
+                                        .withPermission(4)
+                                        .withSuppressedOutput(),
+                                "clear @s"))
+                .settleMs(400);
+
+        EsUiTest.esCommand(s, "mount @s body es:player skin");
+        // in front: a body is animated where it is drawn, and the local player in first person is not
+        s.timeoutMs(15_000)
+                .waitUntil("the tree builds on this client from the jar's assets", ctx -> animator(ctx) != null)
+                .timeoutMs(10_000)
+                .waitUntil("and its blueprint resolves", ctx -> param(ctx, "Base") >= 0f)
+                .settleMs(800);
+
+        s.group("standing", g -> g.check("the body is standing (locomotion)", ctx -> base(ctx) == 0)
+                .check(
+                        "nothing of ours drives the player: vanilla still moves it",
+                        ctx -> ESEntityRuntime.drivingMover(ctx.mc().player) == null)
+                .check("the wide arms are shown, the slim ones are not, for a wide skin", ctx -> {
+                    boolean slim =
+                            ctx.mc().player.getSkin().model() == net.minecraft.client.resources.PlayerSkin.Model.SLIM;
+                    ctx.log("skin is " + (slim ? "slim" : "wide"));
+                    return visible(ctx, slim ? "arms_slim" : "arms_wide")
+                            && !visible(ctx, slim ? "arms_wide" : "arms_slim");
+                })
+                .screenshot("01_stand"));
+
+        s.step(
+                        "hide the hat layer in Skin Customisation",
+                        ctx -> ctx.mc().options.toggleModelPart(PlayerModelPart.HAT, false))
+                .settleMs(400)
+                .check("the hat layer follows the setting", ctx -> !visible(ctx, "layer_hat"))
+                .step("and show it again", ctx -> ctx.mc().options.toggleModelPart(PlayerModelPart.HAT, true))
+                .settleMs(400)
+                .check("and back", ctx -> visible(ctx, "layer_hat"));
+
+        equip(s);
+        s.screenshot("02_armour_and_items")
+                .step("turn the body from the head", ctx -> turnBody(ctx, TURN))
+                .settleMs(60)
+                .check("the head stays on the view while the body turns", ctx -> {
+                    float yaw = param(ctx, "HeadYaw", 1);
+                    ctx.log("head turn y " + yaw);
+                    return Math.abs(yaw) > 20f;
+                })
+                .screenshot("03_body_turned_from_head")
+                // the head turned off the body nods about its own side, not the body's (which would roll it)
+                .step("and look down too", ctx -> {
+                    LocalPlayer player = ctx.mc().player;
+                    player.setXRot(40f);
+                    player.xRotO = 40f;
+                })
+                .settleMs(200)
+                .check("the head nods 40 degrees and stays level side to side", ctx -> {
+                    Map<String, ESObject> byName = new LinkedHashMap<>();
+                    ESObject.collectByName(tree(ctx), byName);
+                    var head = byName.get("head").transform().localToWorld();
+                    var side = head.transformDirection(new Vector3f(1, 0, 0)).normalize();
+                    var face = head.transformDirection(new Vector3f(0, 0, 1)).normalize();
+                    ctx.log("head side " + side + " face " + face);
+                    // the idle's own head moves a few degrees; a roll from pitching about the body's side was 25
+                    return Math.abs(side.y) < 0.15f && face.y < -0.5f;
+                })
+                .step("face front again", ctx -> face(ctx, 0f, 0f));
+
+        // the head slot as vanilla draws it: a helmet is the armour meshes', anything else goes on the head
+        s.step("record what reaches the item renderer", ctx -> VanillaDrawing.recordDraws(true))
+                .settleMs(200)
+                .check("a helmet is not drawn again as an item on the head (the sword in hand is)", ctx -> {
+                    var draws = VanillaDrawing.recordedDraws();
+                    ctx.log("drawn " + draws);
+                    return draws.contains("item minecraft:diamond_sword x1 @thirdperson_righthand")
+                            && draws.stream().noneMatch(d -> d.endsWith("@worn_on_head"));
+                });
+        wear(s, "minecraft:carved_pumpkin");
+        s.check("a carved pumpkin is drawn on the head", ctx -> VanillaDrawing.recordedDraws()
+                        .contains("item minecraft:carved_pumpkin x1 @worn_on_head"))
+                .screenshot("03_pumpkin");
+        wear(s, "minecraft:creeper_head");
+        s.check("so is a mob head", ctx -> VanillaDrawing.recordedDraws()
+                        .contains("item minecraft:creeper_head x1 @worn_on_head"))
+                .screenshot("03_mob_head")
+                .step("stop recording", ctx -> VanillaDrawing.recordDraws(false));
+        s.server("the helmet back on", sc -> sc.server()
+                        .getCommands()
+                        .performPrefixedCommand(
+                                sc.player()
+                                        .createCommandSourceStack()
+                                        .withPermission(4)
+                                        .withSuppressedOutput(),
+                                "item replace entity @s armor.head with minecraft:iron_helmet"))
+                .settleMs(300);
+
+        s.step("look down", ctx -> face(ctx, 0f, 45f))
+                .settleMs(500)
+                .check("the head follows the view (pitch reaches the blueprint)", ctx -> {
+                    float pitch = param(ctx, "HeadPitch");
+                    ctx.log("head turn x " + pitch);
+                    return pitch < -30f;
+                })
+                .screenshot("04_look_down")
+                .step("look up and to the left", ctx -> face(ctx, -40f, -35f))
+                .settleMs(500)
+                .screenshot("05_look_up_left")
+                .step("face front again", ctx -> face(ctx, 0f, 0f));
+
+        s.step("hold sneak", ctx -> HeldKeys.hold(ctx.mc().player, 0f, 0f, true))
+                .timeoutMs(5_000)
+                .waitUntil("the body sneaks", ctx -> base(ctx) == 1)
+                .settleMs(500)
+                .screenshot("06_sneak")
+                .step("let go", ctx -> HeldKeys.release(ctx.mc().player))
+                .settleMs(400);
+
+        // A swing lasts six ticks, and a headless frame here has taken nine (a slow frame, then the ticks it owes): a
+        // swing started in one step was over before the next looked. So it swings again whenever the last has ended,
+        // until a drawn frame has seen one.
+        s.timeoutMs(2_000)
+                .waitUntil("the right arm swings", ctx -> {
+                    LocalPlayer player = ctx.mc().player;
+                    if (!player.swinging) {
+                        player.swing(InteractionHand.MAIN_HAND);
+                    }
+                    return param(ctx, "RightAction") == 1f && param(ctx, "RightWeight") == 1f;
+                })
+                .screenshot("07_swing")
+                .settleMs(500);
+
+        s.server("fly", sc -> {
+                    var player = sc.player();
+                    player.getAbilities().flying = true;
+                    player.onUpdateAbilities();
+                    player.connection.teleport(player.getX(), player.getY() + 1.5, player.getZ(), 0f, 0f);
+                })
+                .step("and on this side", ctx -> {
+                    ctx.mc().player.getAbilities().flying = true;
+                })
+                .timeoutMs(5_000)
+                .waitUntil("the body flies", ctx -> base(ctx) == 11)
+                .settleMs(600)
+                .screenshot("08_fly")
+                .server("land again", sc -> {
+                    var player = sc.player();
+                    player.getAbilities().flying = false;
+                    player.onUpdateAbilities();
+                })
+                .step("and on this side", ctx -> ctx.mc().player.getAbilities().flying = false)
+                .timeoutMs(5_000)
+                .waitUntil("the body is back on its feet", ctx -> base(ctx) == 0)
+                .settleMs(400);
+
+        s.server("get in a boat", sc -> {
+                    var player = sc.player();
+                    Boat boat = EntityType.BOAT.create(sc.server().overworld());
+                    boat.moveTo(player.getX(), player.getY(), player.getZ(), 0f, 0f);
+                    sc.server().overworld().addFreshEntity(boat);
+                    player.startRiding(boat, true);
+                })
+                .timeoutMs(5_000)
+                .waitUntil("the body sits", ctx -> base(ctx) == 14)
+                .settleMs(600)
+                .screenshot("09_ride")
+                .server("get out", sc -> {
+                    sc.player().stopRiding();
+                    sc.server()
+                            .getCommands()
+                            .performPrefixedCommand(
+                                    sc.player()
+                                            .createCommandSourceStack()
+                                            .withPermission(4)
+                                            .withSuppressedOutput(),
+                                    "kill @e[type=minecraft:boat]");
+                })
+                .settleMs(400);
+
+        // seen from the side: the bed runs east, the camera looks north
+        sleep(s);
+        s.timeoutMs(5_000)
+                .waitUntil("the body sleeps", ctx -> base(ctx) == 16)
+                .check("and faces the foot of the bed (west), not where the player looked (south)", ctx -> {
+                    float yaw = IESEntity.hostBodyYaw(ctx.mc().player);
+                    ctx.log("sleeping body yaw " + yaw + ", yBodyRot " + ctx.mc().player.yBodyRot);
+                    return Math.abs(Mth.wrapDegrees(yaw - 90f)) < 1f
+                            && Math.abs(Mth.wrapDegrees(ctx.mc().player.yBodyRot - 90f)) > 45f;
+                })
+                .settleMs(600)
+                .screenshot("10_sleep");
+        wake(s);
+
+        s.teardown("give the keys and the camera back", ctx -> {
+            LocalPlayer player = ctx.mc().player;
+            if (player != null) {
+                HeldKeys.release(player);
+                player.getAbilities().flying = false;
+            }
+            VanillaDrawing.recordDraws(false);
+            ctx.mc().options.toggleModelPart(PlayerModelPart.HAT, true);
+            ctx.mc().options.setCameraType(CameraType.FIRST_PERSON);
+        });
+        s.teardownServer("take the player and its things back", sc -> {
+            var source =
+                    sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput();
+            sc.player().getSleepingPos().ifPresent(head -> {
+                sc.player().stopSleeping();
+                sc.player().serverLevel().setBlock(head, Blocks.AIR.defaultBlockState(), 3);
+                sc.player().serverLevel().setBlock(head.west(), Blocks.AIR.defaultBlockState(), 3);
+            });
+            sc.server().getCommands().performPrefixedCommand(source, "effect clear @s minecraft:night_vision");
+            sc.server().getCommands().performPrefixedCommand(source, "time set noon");
+            sc.player().stopRiding();
+            sc.server().getCommands().performPrefixedCommand(source, "es unmount @s body");
+            sc.server().getCommands().performPrefixedCommand(source, "clear @s");
+            sc.server().getCommands().performPrefixedCommand(source, "kill @e[type=minecraft:boat]");
+            sc.player().getAbilities().flying = false;
+            sc.player().onUpdateAbilities();
+        });
+    }
+
+    private static void equip(ScenarioBuilder s) {
+        s.server("put on iron armour, a sword and a shield", sc -> {
+                    var source = sc.player()
+                            .createCommandSourceStack()
+                            .withPermission(4)
+                            .withSuppressedOutput();
+                    for (String command : new String[] {
+                        "item replace entity @s armor.head with minecraft:iron_helmet",
+                        "item replace entity @s armor.chest with minecraft:iron_chestplate",
+                        "item replace entity @s armor.legs with minecraft:iron_leggings",
+                        "item replace entity @s armor.feet with minecraft:iron_boots",
+                        "item replace entity @s weapon.mainhand with minecraft:diamond_sword",
+                        "item replace entity @s weapon.offhand with minecraft:shield"
+                    }) {
+                        sc.server().getCommands().performPrefixedCommand(source, command);
+                    }
+                })
+                .settleMs(800);
+    }
+
+    /**
+     * A bed two blocks east, its head to the east, and the player in it. Evening, or the server wakes a sleeper on its
+     * next tick ({@code Player.tick}); night vision, or the picture is too dark to see.
+     */
+    private static void sleep(ScenarioBuilder s) {
+        s.server("lay a bed and get into it, in the evening", sc -> {
+            var player = sc.player();
+            var source = player.createCommandSourceStack().withPermission(4).withSuppressedOutput();
+            sc.server().getCommands().performPrefixedCommand(source, "time set 13000");
+            sc.server()
+                    .getCommands()
+                    .performPrefixedCommand(source, "effect give @s minecraft:night_vision infinite 0 true");
+            BlockPos foot = player.blockPosition().east(2);
+            BlockPos head = foot.east();
+            BlockState bed = Blocks.RED_BED.defaultBlockState().setValue(BedBlock.FACING, Direction.EAST);
+            player.serverLevel().setBlock(foot, bed.setValue(BedBlock.PART, BedPart.FOOT), 3);
+            player.serverLevel().setBlock(head, bed.setValue(BedBlock.PART, BedPart.HEAD), 3);
+            player.startSleeping(head);
+        });
+    }
+
+    private static void wake(ScenarioBuilder s) {
+        s.server("get up, take the bed away and stand where the player was", sc -> {
+                    var player = sc.player();
+                    BlockPos head = player.getSleepingPos().orElseThrow();
+                    player.stopSleeping();
+                    player.serverLevel().setBlock(head, Blocks.AIR.defaultBlockState(), 3);
+                    player.serverLevel().setBlock(head.west(), Blocks.AIR.defaultBlockState(), 3);
+                    player.connection.teleport(head.getX() - 2.5, head.getY(), head.getZ() + 0.5, 0f, 0f);
+                    var source =
+                            player.createCommandSourceStack().withPermission(4).withSuppressedOutput();
+                    sc.server().getCommands().performPrefixedCommand(source, "time set noon");
+                    sc.server().getCommands().performPrefixedCommand(source, "effect clear @s minecraft:night_vision");
+                })
+                .settleMs(400)
+                .step("face front again", ctx -> face(ctx, 0f, 0f));
+    }
+
+    private static void wear(ScenarioBuilder s, String item) {
+        s.server("wear " + item, sc -> sc.server()
+                        .getCommands()
+                        .performPrefixedCommand(
+                                sc.player()
+                                        .createCommandSourceStack()
+                                        .withPermission(4)
+                                        .withSuppressedOutput(),
+                                "item replace entity @s armor.head with " + item))
+                .settleMs(400);
+    }
+
+    /** Inside the head's reach of the body, so vanilla leaves the body where it is put while standing. */
+    private static final float TURN = 45f;
+
+    private static void turnBody(TestContext ctx, float yaw) {
+        LocalPlayer player = ctx.mc().player;
+        player.setYBodyRot(yaw);
+        player.yBodyRotO = yaw;
+    }
+
+    private static void face(TestContext ctx, float yaw, float pitch) {
+        LocalPlayer player = ctx.mc().player;
+        player.setYRot(yaw);
+        player.setXRot(pitch);
+        player.setYHeadRot(yaw);
+        player.setYBodyRot(yaw);
+        player.yRotO = yaw;
+        player.xRotO = pitch;
+        player.yHeadRotO = yaw;
+        player.yBodyRotO = yaw;
+    }
+
+    @Nullable
+    private static ESObject tree(TestContext ctx) {
+        LocalPlayer player = ctx.mc().player;
+        PrefabInstance instance = player == null ? null : IESEntity.of(player).esInstance(ESMount.BODY);
+        return instance == null ? null : instance.root();
+    }
+
+    @Nullable
+    private static AnimationBlueprintComponent animator(TestContext ctx) {
+        ESObject root = tree(ctx);
+        return root == null ? null : root.getComponent(AnimationBlueprintComponent.class);
+    }
+
+    /** A blueprint variable on this client's copy, or -1 when there is none yet. */
+    private static float param(TestContext ctx, String name) {
+        return param(ctx, name, 0);
+    }
+
+    /** One component of a blueprint variable (a vector's y is 1). */
+    private static float param(TestContext ctx, String name, int component) {
+        AnimationBlueprintComponent animator = animator(ctx);
+        AnimGraphInstance instance = animator == null ? null : animator.instance();
+        int slot = instance == null ? -1 : instance.paramIndex(name);
+        return slot < 0 ? -1f : instance.getParam(slot + component);
+    }
+
+    private static int base(TestContext ctx) {
+        int state = Math.round(param(ctx, "Base"));
+        ctx.log("base state " + state);
+        return state;
+    }
+
+    private static boolean visible(TestContext ctx, String name) {
+        Map<String, ESObject> byName = new LinkedHashMap<>();
+        ESObject root = tree(ctx);
+        if (root == null) {
+            return false;
+        }
+        ESObject.collectByName(root, byName);
+        ESObject object = byName.get(name);
+        return object != null && object.isVisible();
+    }
+}

@@ -19,6 +19,13 @@ public enum ItemDisplay implements StringRepresentable {
      * first-person transforms are made for an item placed on the screen rather than in a hand.
      */
     HELD("held", null),
+    /**
+     * As Minecraft draws what a body wears on its head ({@code CustomHeadLayer}): a mob head as its block, a helmet not
+     * at all (it is armour, which an armour material draws), anything else (a carved pumpkin, a banner) with the head
+     * transform, over the head. This object is the head: its origin where the head turns, +Y up through it, +Z out of
+     * the face, at the size of a Minecraft head (eight pixels across is half a block).
+     */
+    WORN_ON_HEAD("worn_on_head", ItemDisplayContext.HEAD),
     /** The identity: unit size, centred, facing the way the model was made; the object's transform is the rest. */
     NONE("none", ItemDisplayContext.NONE),
     THIRD_PERSON_LEFT_HAND("thirdperson_lefthand", ItemDisplayContext.THIRD_PERSON_LEFT_HAND),

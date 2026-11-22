@@ -28,6 +28,7 @@ import com.lowdragmc.entitystudio.runtime.navigation.*;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicalAnimationComponent;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsConstraintComponent;
 import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
+import com.lowdragmc.entitystudio.runtime.player.PlayerSkinComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayerComponent;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
@@ -131,6 +132,11 @@ public final class ESCommonComponents {
                 .category(ESComponentType.MOVEMENT)
                 .disallowMultiple()
                 .tickOrder(ESComponentType.TickOrder.MOVEMENT));
+        // Which parts of a player model the wearer's skin settings show (doc 71 §11): drawing only, so it does nothing
+        // on a server, but registered on both sides as every component is, so a tree reads the same on each.
+        shipped(ESComponentType.of(PlayerSkinComponent.TYPE, PlayerSkinComponent::new)
+                .category(ESComponentType.RENDERING)
+                .disallowMultiple());
         // How much room the body takes up, per stance: the one box Minecraft moves and pushes, sized by the prefab
         // rather than the host's class (doc 28 §3). Does not tick: the mover reads it after its own simulation and the
         // size event when the entity refreshes.

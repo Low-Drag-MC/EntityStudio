@@ -46,6 +46,7 @@
     "client.CameraMixin",
     "client.EntityRenderDispatcherAccessor",
     "client.EntityRenderDispatcherMixin",
+    "client.EntityRendererInvoker",
     "client.EntityRendererMixin",
     "client.GameRendererGameViewMixin",
     "client.GameRendererMixin",

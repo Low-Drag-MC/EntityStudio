@@ -5,9 +5,11 @@ import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.runtime.movement.MovementView;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import java.util.List;
+import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.projectile.AbstractHurtingProjectile;
 import net.minecraft.world.entity.projectile.EyeOfEnder;
 import net.minecraft.world.entity.projectile.Projectile;
@@ -149,9 +151,20 @@ public interface IESEntity {
      */
     static float hostBodyYaw(Entity entity) {
         if (entity instanceof LivingEntity living) {
-            return living.yBodyRot;
+            float bed = bedYaw(living);
+            return Float.isNaN(bed) ? living.yBodyRot : bed;
         }
         return hostLookYaw(entity);
+    }
+
+    /**
+     * A body asleep in a bed faces the foot of it, or NaN for one that is not. Minecraft never turns a sleeper's
+     * {@code yBodyRot}, which stays wherever it was when the bed was clicked; its renderer turns the model by the bed
+     * instead ({@code LivingEntityRenderer.setupRotations}), and a body drawn in its place has to as well.
+     */
+    static float bedYaw(LivingEntity living) {
+        Direction bed = living.hasPose(Pose.SLEEPING) ? living.getBedOrientation() : null;
+        return bed == null ? Float.NaN : bed.getOpposite().toYRot();
     }
 
     /**
@@ -231,7 +244,9 @@ public interface IESEntity {
         }
         Entity self = esSelf();
         if (self instanceof LivingEntity living) {
-            return Orientation.toQuaternion(Mth.rotLerp(partialTicks, living.yBodyRotO, living.yBodyRot), 0f, 0f, dest);
+            float bed = bedYaw(living);
+            float yaw = Float.isNaN(bed) ? Mth.rotLerp(partialTicks, living.yBodyRotO, living.yBodyRot) : bed;
+            return Orientation.toQuaternion(yaw, 0f, 0f, dest);
         }
         float yaw = Mth.rotLerp(partialTicks, self.yRotO, self.getYRot());
         if (fliesNoseFirst(self)) {

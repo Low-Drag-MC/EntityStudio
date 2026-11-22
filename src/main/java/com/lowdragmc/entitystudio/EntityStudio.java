@@ -29,6 +29,7 @@ import com.lowdragmc.entitystudio.runtime.navigation.bench.NavBench;
 import com.lowdragmc.entitystudio.runtime.navigation.bench.NavBenchHooks;
 import com.lowdragmc.entitystudio.runtime.navigation.bench.NavBenchWalker;
 import com.lowdragmc.entitystudio.runtime.notify.RuntimeNotifyTypes;
+import com.lowdragmc.entitystudio.runtime.player.PlayerModelAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.*;
 import com.lowdragmc.entitystudio.runtime.preload.BuiltinPreloads;
 import com.lowdragmc.entitystudio.runtime.rpc.EsRpcArgTypes;
@@ -134,6 +135,8 @@ public class EntityStudio {
                     BuiltinPreloads.register();
                     // scenes as they are placed, read once for every placement, on either side (doc 65 §10.20)
                     ESAssets.registerSource(SceneAssets.INSTANCE);
+                    // the built-in player's model, skeleton and clips, shipped in the jar (doc 71 §11)
+                    ESAssets.registerSource(PlayerModelAssets.INSTANCE);
                     // the state tree node types and schemas: a node type not registered when a tree is read
                     // loads as an unknown node, and the tree does not compile
                     StateTreeBuiltins.bootstrap();

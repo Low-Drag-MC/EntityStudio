@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.client.prefab.PrefabRenderContext;
 import com.lowdragmc.entitystudio.client.prefab.PrefabRenderWalk;
 import com.lowdragmc.entitystudio.client.prefab.RenderBounds;
 import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
+import com.lowdragmc.entitystudio.mixin.client.EntityRendererInvoker;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
@@ -14,10 +15,13 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RenderLivingEvent;
+import net.neoforged.neoforge.client.event.RenderNameTagEvent;
+import net.neoforged.neoforge.common.NeoForge;
 import org.joml.Quaternionf;
 
 /**
@@ -50,8 +54,9 @@ public final class ESMountRenderer {
      * <p>Any mount, deliberately: hiding the host is an effect on the entity, and one prefab that wants to be the body
      * is not overruled by another that only wants to hang off it.
      *
-     * <p>Cancelling takes the entity's whole layer stack with it — name tag, armour, held items, the red damage flash —
-     * which is why it is opt-in per mount rather than implied by carrying anything at all.
+     * <p>Cancelling takes the entity's whole layer stack with it — armour, held items, the red damage flash — which is
+     * why it is opt-in per mount rather than implied by carrying anything at all. The name tag is drawn back
+     * ({@link #drawNameTag}): it is not part of how a body looks, and a player without one is a stranger.
      *
      * <p>Only when that mount's tree actually built. A prefab this client does not have resolves to nothing, and
      * hiding the host for it would turn a missing asset into an invisible entity with none of the evidence. Showing
@@ -67,36 +72,66 @@ public final class ESMountRenderer {
         // the inside of its own head
         if (FirstPersonBody.passFor(entity).isFirstPerson()) {
             event.setCanceled(true);
-            drawMounts(
-                    studio,
-                    event.getPoseStack(),
-                    event.getMultiBufferSource(),
-                    event.getPackedLight(),
-                    event.getPartialTick());
+            drawInsteadOfModel(event, studio);
             return;
         }
         // past its distance only its never-distance-culled renderers are drawn, not its own model (bNeverDistanceCull)
         if (RenderBounds.drawnBeyondReach(entity)) {
             event.setCanceled(true);
-            drawMounts(
-                    studio,
-                    event.getPoseStack(),
-                    event.getMultiBufferSource(),
-                    event.getPackedLight(),
-                    event.getPartialTick());
+            drawInsteadOfModel(event, studio);
             return;
         }
         for (ESMount mount : studio.esMounts()) {
             if (mount.hidesHostRender() && studio.esInstance(mount.id()) != null) {
                 event.setCanceled(true);
-                drawMounts(
-                        studio,
-                        event.getPoseStack(),
-                        event.getMultiBufferSource(),
-                        event.getPackedLight(),
-                        event.getPartialTick());
+                drawInsteadOfModel(event, studio);
+                drawNameTag(event);
                 return;
             }
+        }
+    }
+
+    /**
+     * The mounts, where the vanilla model would have been — less the renderer's own offset. That offset belongs to the
+     * vanilla model (a crouching player's renderer sinks it 0.125 because its crouch bends no knees); a prefab drawn
+     * instead poses its own body, and sunk as well its feet would go into the floor (doc 71 §11).
+     */
+    private static void drawInsteadOfModel(RenderLivingEvent.Pre<?, ?> event, IESEntity studio) {
+        PoseStack poseStack = event.getPoseStack();
+        @SuppressWarnings("unchecked")
+        var renderer = (net.minecraft.client.renderer.entity.EntityRenderer<Entity>) (Object) event.getRenderer();
+        Vec3 offset = renderer.getRenderOffset(event.getEntity(), event.getPartialTick());
+        poseStack.pushPose();
+        poseStack.translate(-offset.x, -offset.y, -offset.z);
+        drawMounts(studio, poseStack, event.getMultiBufferSource(), event.getPackedLight(), event.getPartialTick());
+        poseStack.popPose();
+    }
+
+    /**
+     * The name tag {@code EntityRenderer.render} would have drawn, which cancelling the vanilla model skips with it:
+     * the same event and the same test, so a mod that hides or rewrites name tags sees this one too (doc 71 §11).
+     */
+    private static void drawNameTag(RenderLivingEvent.Pre<?, ?> event) {
+        Entity entity = event.getEntity();
+        var renderer = (EntityRendererInvoker) (Object) event.getRenderer();
+        var nameTag = new RenderNameTagEvent(
+                entity,
+                entity.getDisplayName(),
+                event.getRenderer(),
+                event.getPoseStack(),
+                event.getMultiBufferSource(),
+                event.getPackedLight(),
+                event.getPartialTick());
+        NeoForge.EVENT_BUS.post(nameTag);
+        if (nameTag.canRender().isTrue()
+                || nameTag.canRender().isDefault() && renderer.entitystudio$shouldShowName(entity)) {
+            renderer.entitystudio$renderNameTag(
+                    entity,
+                    nameTag.getContent(),
+                    event.getPoseStack(),
+                    event.getMultiBufferSource(),
+                    event.getPackedLight(),
+                    event.getPartialTick());
         }
     }
 

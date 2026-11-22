@@ -48,6 +48,7 @@ import com.lowdragmc.entitystudio.runtime.material.EquippedArmorMaterial;
 import com.lowdragmc.entitystudio.runtime.movement.BasedRiders;
 import com.lowdragmc.entitystudio.runtime.notify.ScriptNotifyRunner;
 import com.lowdragmc.entitystudio.runtime.physics.RigidBodySimulation;
+import com.lowdragmc.entitystudio.runtime.player.PlayerSkinComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
 import com.lowdragmc.entitystudio.runtime.prefab.HUDWidgets;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIWidgets;
@@ -205,6 +206,8 @@ public final class ESClientRuntime {
                 FrameTime.install(ClientFrames::partialTicks);
                 // and how a modded item poses arms, which only its client extension says (doc 67)
                 ItemArmPose.install(ClientArmPoses.INSTANCE);
+                // and a player skin's arm width and who can see an invisible player (doc 71 §11)
+                PlayerSkinComponent.setViewer(ClientPlayerSkins.INSTANCE);
                 // and what steps a Rigid Body node's bodies: only where poses are drawn (doc 56 §18.4)
                 RigidBodySolver.Provider.install(RigidBodySimulation::new);
                 RigidBodySolver.Provider.installSwitch(ESClientConfig::rigidBodyNodes);

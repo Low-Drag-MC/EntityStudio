@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.prefab;
 
 import com.lowdragmc.entitystudio.runtime.prefab.InventoryRendererComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ItemDisplay;
 import com.lowdragmc.entitystudio.runtime.prefab.ItemRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.ItemRendererComponent;
 
@@ -25,6 +26,10 @@ public final class ItemDrawer implements IComponentDrawer<ItemRendererBase> {
         var host = VanillaDrawing.hostFor(component);
         var stack = component.stackFor(host);
         if (stack.isEmpty()) {
+            return;
+        }
+        if (component.displayContext() == ItemDisplay.WORN_ON_HEAD) {
+            VanillaDrawing.drawWornOnHead(context, stack, owner.transform().localToWorld(), host);
             return;
         }
         VanillaDrawing.drawItem(
