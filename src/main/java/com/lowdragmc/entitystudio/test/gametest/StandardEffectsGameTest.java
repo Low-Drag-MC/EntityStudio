@@ -12,7 +12,9 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.withPla
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
+import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
+import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.effects.CalculationDef;
@@ -40,6 +42,7 @@ import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
@@ -129,6 +132,199 @@ public final class StandardEffectsGameTest {
             assertTrue(helper, "⭐ and not once its second is up", !body.system.hasTag(casting));
             helper.succeed();
         });
+    }
+
+    // ---- poise ----
+
+    /** A body given the es:poise set beside the defaults — what a project that wants poise does. */
+    private static Body poised(GameTestHelper helper, BlockPos at) {
+        buildFloor(helper);
+        var pig = withPlayerHealth(pig(helper, at));
+        var component = giveBlueprintUnresolved(
+                pig, montageSlotBlueprint("idle"), clipLibrary(ref -> null, ref -> null), root -> {
+                    AbilitySystemComponent system = new AbilitySystemComponent();
+                    system.setAttributeSets(List.of(
+                            AttributeSets.VITALS,
+                            AttributeSets.COMBAT,
+                            AttributeSets.VANILLA,
+                            AttributeSets.POISE_SET));
+                    root.addComponent(system);
+                });
+        return new Body(pig, component.owner().getComponent(AbilitySystemComponent.class));
+    }
+
+    private static float poise(Body body) {
+        return body.system.attribute(AttributeSets.POISE);
+    }
+
+    /**
+     * Worn by what each blow says, its own 10 when it says nothing; at 0, broken: the state and the event, the one who
+     * broke it as the instigator — and nothing more, its movement free and its attack still allowed; not worn again
+     * while broken; full again as the break runs out.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void poiseIsWornAndBreaksAtNothing(GameTestHelper helper) {
+        Body body = poised(helper, new BlockPos(3, 2, 3));
+        int attack = grant(body, "estest:std_fx_poised_attack", EsGameplayTags.ABILITY_ATTACK);
+        List<GameplayEventData> heard = new ArrayList<>();
+        body.system.addEventListener(EsGameplayTags.EVENT_POISE_BROKEN, heard::add);
+        assertEq(helper, "full to begin with", 100f, poise(body), EPS);
+
+        apply(body, StandardEffects.POISE_DAMAGE, EsGameplayTags.DATA_POISE_DAMAGE, 40f);
+        assertEq(helper, "⭐ worn by what the blow says", 60f, poise(body), EPS);
+        apply(body, StandardEffects.POISE_DAMAGE);
+        assertEq(helper, "⭐ and by its own 10 unsaid", 50f, poise(body), EPS);
+        assertTrue(helper, "not broken yet", !body.system.hasTag(EsGameplayTags.STATE_POISE_BROKEN));
+
+        apply(body, StandardEffects.POISE_DAMAGE, EsGameplayTags.DATA_POISE_DAMAGE, 60f);
+        assertEq(helper, "worn to nothing, not below", 0f, poise(body), EPS);
+        assertTrue(helper, "⭐ broken", body.system.hasTag(EsGameplayTags.STATE_POISE_BROKEN));
+        assertEq(helper, "⭐ and told so, once", 1, heard.size());
+        assertTrue(
+                helper,
+                "⭐ the state alone: its movement free",
+                !body.system.hasTag(EsGameplayTags.STATE_MOVEMENT_STOPPED));
+        assertTrue(helper, "⭐ and its attack still allowed", body.system.whyNotActivate(attack) == null);
+
+        apply(body, StandardEffects.POISE_DAMAGE, EsGameplayTags.DATA_POISE_DAMAGE, 30f);
+        assertEq(helper, "not worn again while broken, nor told again", 1, heard.size());
+
+        // the break's own 3 seconds
+        helper.runAfterDelay(70, () -> {
+            assertTrue(helper, "⭐ the break over", !body.system.hasTag(EsGameplayTags.STATE_POISE_BROKEN));
+            assertEq(helper, "⭐ and full again", 100f, poise(body), EPS);
+            helper.succeed();
+        });
+    }
+
+    /**
+     * With its regeneration on — which nothing but the game puts there — worn poise waits its delay before coming back:
+     * 3 seconds, then 20 a second, up to full. A body without it stays worn: the framework regenerates nothing.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void poiseComesBackAfterItsDelayWhileItsRegenerationIsOn(GameTestHelper helper) {
+        Body body = poised(helper, new BlockPos(3, 2, 3));
+        Body without = poised(helper, new BlockPos(6, 2, 6));
+        assertTrue(helper, "the regeneration on", apply(body, StandardEffects.POISE_REGEN) > 0);
+        apply(body, StandardEffects.POISE_DAMAGE, EsGameplayTags.DATA_POISE_DAMAGE, 30f);
+        apply(without, StandardEffects.POISE_DAMAGE, EsGameplayTags.DATA_POISE_DAMAGE, 30f);
+        assertTrue(helper, "paused", body.system.hasTag(EsGameplayTags.STATE_REGEN_PAUSED_POISE));
+        helper.runAfterDelay(40, () -> assertEq(helper, "⭐ still worn inside its delay", 70f, poise(body), EPS));
+        helper.runAfterDelay(80, () -> {
+            float at = poise(body);
+            assertTrue(helper, "⭐ coming back after it: " + at, at > 80f && at < 100f);
+        });
+        helper.runAfterDelay(130, () -> {
+            assertEq(helper, "⭐ and full, not past it", 100f, poise(body), EPS);
+            assertEq(helper, "⭐ while one without the regeneration stays worn", 70f, poise(without), EPS);
+            helper.succeed();
+        });
+    }
+
+    /**
+     * Stamina the same way: spent by an effect that pauses its coming back as a follow-up, it waits its second, then
+     * comes back 4 a second while es:stamina_regen is on, up to full.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void staminaComesBackAfterItsDelayWhileItsRegenerationIsOn(GameTestHelper helper) {
+        Body body = body(helper, new BlockPos(3, 2, 3));
+        assertTrue(helper, "the regeneration on", apply(body, StandardEffects.STAMINA_REGEN) > 0);
+        EffectDef spend = EffectDef.builder("estest:std_fx_spend_stamina")
+                .modifier(EffectModifier.of(AttributeSets.STAMINA, ModOp.ADD_BASE, -10f))
+                .component(
+                        new EffectComponents.AdditionalEffects(List.of(StandardEffects.STAMINA_REGEN_PAUSE), List.of()))
+                .build();
+        body.system.applyEffect(EffectSpec.of(spend), 0);
+        float spent = body.system.attribute(AttributeSets.STAMINA);
+        assertEq(helper, "spent", 10f, spent, EPS);
+        assertTrue(helper, "paused", body.system.hasTag(EsGameplayTags.STATE_REGEN_PAUSED_STAMINA));
+        helper.runAfterDelay(
+                10,
+                () -> assertEq(
+                        helper,
+                        "⭐ still spent inside its second",
+                        10f,
+                        body.system.attribute(AttributeSets.STAMINA),
+                        EPS));
+        helper.runAfterDelay(50, () -> {
+            float at = body.system.attribute(AttributeSets.STAMINA);
+            assertTrue(helper, "⭐ coming back after it: " + at, at > 11f && at < 20f);
+        });
+        helper.runAfterDelay(120, () -> {
+            assertEq(helper, "⭐ and full, not past it", 20f, body.system.attribute(AttributeSets.STAMINA), EPS);
+            helper.succeed();
+        });
+    }
+
+    /**
+     * An ability set's effects go on with its abilities, each with the numbers its row hands it, and come off as the
+     * set is taken back — the abilities with them.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anAbilitySetsEffectsGoOnAndComeOffWithIt(GameTestHelper helper) {
+        Body body = body(helper, new BlockPos(3, 2, 3));
+        GameplayAbilities.define("estest:std_fx_set_ability", AbilitySettings.NONE, () -> run -> {});
+        AbilitySetDef set = new AbilitySetDef(
+                "estest:std_fx_set",
+                List.of(new AbilitySetDef.Entry("estest:std_fx_set_ability", -1)),
+                List.of(
+                        EffectEntry.EMPTY.withEffect(StandardEffects.STAMINA_REGEN),
+                        EffectEntry.EMPTY
+                                .withEffect(StandardEffects.TIMED_STATE)
+                                .with(EsGameplayTags.DATA_DURATION, 30f)));
+        AbilitySystemComponent.AbilitySetHandles handles = body.system.giveAbilities(set);
+
+        assertEq(helper, "the ability granted", 1, handles.abilities().size());
+        assertEq(helper, "⭐ both effects on", 2, handles.effects().size());
+        assertEq(
+                helper,
+                "⭐ each with its own numbers: the timed state's 30 seconds",
+                30f,
+                body.system.getActiveGameplayEffectRemainingDuration(
+                        handles.effects().get(1)),
+                EPS);
+
+        body.system.takeAbilitySet(handles);
+        assertTrue(
+                helper,
+                "⭐ taken back: the effects off",
+                body.system.active().stream()
+                        .noneMatch(effect -> handles.effects().contains(effect.handle())));
+        assertTrue(
+                helper,
+                "⭐ and the ability",
+                body.system.ability(handles.abilities().getFirst()) == null);
+        helper.succeed();
+    }
+
+    /**
+     * Invulnerable takes no blow, so no poise is worn; super armour keeps a body from reeling, not from wearing; a body
+     * without the poise set has none to wear.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void poiseIsNotWornFromTheInvulnerableButIsFromSuperArmour(GameTestHelper helper) {
+        Body invulnerable = poised(helper, new BlockPos(2, 2, 2));
+        Body armoured = poised(helper, new BlockPos(5, 2, 5));
+        Body plain = body(helper, new BlockPos(2, 2, 5));
+        apply(invulnerable, StandardEffects.INVULNERABLE);
+        apply(armoured, StandardEffects.SUPER_ARMOR);
+
+        apply(invulnerable, StandardEffects.POISE_DAMAGE, EsGameplayTags.DATA_POISE_DAMAGE, 40f);
+        apply(armoured, StandardEffects.POISE_DAMAGE, EsGameplayTags.DATA_POISE_DAMAGE, 40f);
+        apply(plain, StandardEffects.POISE_DAMAGE, EsGameplayTags.DATA_POISE_DAMAGE, 40f);
+
+        assertEq(helper, "⭐ invulnerable: not worn", 100f, poise(invulnerable), EPS);
+        assertEq(helper, "⭐ super armour: worn all the same", 60f, poise(armoured), EPS);
+        assertTrue(
+                helper,
+                "no poise on a body without the set",
+                !plain.system.attributes().has(AttributeSets.POISE));
+        helper.succeed();
     }
 
     // ---- crowd control ----

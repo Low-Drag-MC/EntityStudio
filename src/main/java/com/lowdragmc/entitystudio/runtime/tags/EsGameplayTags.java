@@ -132,7 +132,22 @@ public final class EsGameplayTags {
             tag("state.super_armor", "Super armour — takes damage, but is neither interrupted nor staggered");
     public static final GameplayTag STATE_CC_IMMUNE =
             tag("state.cc_immune", "Immune to crowd control — nothing that gives a state.cc tag lands");
-    public static final GameplayTag STATE_POISE_BROKEN = tag("state.poise_broken", "Poise broken — open to a finisher");
+    /**
+     * Its poise ran out ({@code es:poise}): held by the built-in {@code es:poise_broken} the framework puts on, the poise
+     * full again as it goes. The state alone — no movement stopped, no ability cancelled. Read by the framework.
+     */
+    public static final GameplayTag STATE_POISE_BROKEN = tag(
+            "state.poise_broken",
+            "Poise broken — the state alone: nothing is stopped or cancelled, what a break does is the game's");
+    /** A number's coming back waits — a parent; the built-in regenerations sleep while their child is held. */
+    public static final GameplayTag STATE_REGEN_PAUSED =
+            tag("state.regen_paused", "A number's coming back waits a moment after it was spent or worn");
+    /** Held by {@code es:poise_regen_pause}, which wearing poise puts on: {@code es:poise_regen} sleeps. */
+    public static final GameplayTag STATE_REGEN_PAUSED_POISE =
+            tag("state.regen_paused.poise", "Poise waits before coming back — it was worn a moment ago");
+    /** Held by {@code es:stamina_regen_pause}, which a stamina cost puts on: {@code es:stamina_regen} sleeps. */
+    public static final GameplayTag STATE_REGEN_PAUSED_STAMINA =
+            tag("state.regen_paused.stamina", "Stamina waits before coming back — it was spent a moment ago");
 
     // ---- what the framework holds back ----
 
@@ -231,7 +246,10 @@ public final class EsGameplayTags {
             tag("event.attack.blocked", "This body's blow was blocked — told to the attacker");
     public static final GameplayTag EVENT_ATTACK_PARRIED =
             tag("event.attack.parried", "This body's blow was parried — told to the attacker");
-    public static final GameplayTag EVENT_POISE_BROKEN = tag("event.poise.broken", "This body's poise ran out");
+    /** Sent by the framework the moment a body's poise runs out, to that body, the one who broke it as instigator. */
+    public static final GameplayTag EVENT_POISE_BROKEN =
+            tag("event.poise.broken", "This body's poise ran out — where a stagger or a finisher is started from");
+
     public static final GameplayTag EVENT_AI = tag("event.ai", "What an AI's senses found — a parent");
     public static final GameplayTag EVENT_AI_SEEN = tag("event.ai.seen", "The AI saw something it looks for");
     public static final GameplayTag EVENT_AI_HEARD = tag("event.ai.heard", "The AI heard something it listens for");
@@ -263,7 +281,10 @@ public final class EsGameplayTags {
             tag("data.knockback", "How far a blow shoves its victim, in Minecraft's knockback units");
     public static final GameplayTag DATA_COST = tag("data.cost", "How much a cost takes");
     public static final GameplayTag DATA_DURATION = tag("data.duration", "How long, seconds — a cooldown, a stun");
-    public static final GameplayTag DATA_POISE_DAMAGE = tag("data.poise_damage", "How much poise a blow wears away");
+    public static final GameplayTag DATA_POISE_DAMAGE = tag(
+            "data.poise_damage",
+            "How much poise a blow wears away — read by es:poise_damage; not from an invulnerable body, from one in "
+                    + "super armour all the same");
 
     // ---- what an effect is ----
 

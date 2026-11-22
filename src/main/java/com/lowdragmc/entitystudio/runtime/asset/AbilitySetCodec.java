@@ -13,6 +13,7 @@ import net.minecraft.nbt.Tag;
  *
  * <pre>
  *   abilities: [ {ability: &lt;ability ref&gt;, input: 1}, {ability: &lt;ability ref&gt;}, … ]
+ *   effects:   [ {effect: &lt;effect ref&gt;, parameters: [{tag, value}, …]}, … ]   — left out when none
  * </pre>
  *
  * <p>A row with no input leaves {@code input} out rather than writing {@code -1}.
@@ -35,6 +36,9 @@ public final class AbilitySetCodec {
             abilities.add(each);
         }
         tag.put("abilities", abilities);
+        if (!set.effects().isEmpty()) {
+            tag.put("effects", EffectEntryNbt.writeList(set.effects()));
+        }
         return tag;
     }
 
@@ -48,6 +52,6 @@ public final class AbilitySetCodec {
                     each.getString("ability"),
                     each.contains("input", Tag.TAG_INT) ? each.getInt("input") : AbilitySpec.NO_INPUT));
         }
-        return new AbilitySetDef(id, entries);
+        return new AbilitySetDef(id, entries, EffectEntryNbt.readList(tag.getList("effects", Tag.TAG_COMPOUND)));
     }
 }

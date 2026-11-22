@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.attributes.AttributeContainer;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
+import com.lowdragmc.entitystudio.core.effects.AttributeCapture;
 import com.lowdragmc.entitystudio.core.effects.CustomMagnitudes;
 import com.lowdragmc.entitystudio.core.effects.DamageExecution;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
@@ -26,7 +27,7 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * The effects that ship (doc 71): damage, healing, a shared cooldown, a tag held for a while, the crowd controls,
- * burning and poison, the defensive states and a cleanse — each the standard tag it gives together with the rules that make the tag mean
+ * burning and poison, the defensive states, a cleanse, and poise worn and broken — each the standard tag it gives together with the rules that make the tag mean
  * something, so a project does not build its own stun that one mod's dodge can escape and another's cannot.
  *
  * <p>Plain effects, registered as Java ones are ({@link GameplayEffects#define}): they show in the resource panel
@@ -66,6 +67,42 @@ public final class StandardEffects {
     public static final String CC_IMMUNE = "es:cc_immune";
     public static final String GUARD_BROKEN = "es:guard_broken";
     public static final String CLEANSE = "es:cleanse";
+    /**
+     * Wears the target's poise by {@code data.poise_damage} ({@link #DEFAULT_POISE_DAMAGE} unsaid) and pauses its coming
+     * back ({@link #POISE_REGEN_PAUSE}). Not on a body in {@code state.invulnerable}, which takes no blow, nor on one
+     * already broken; on one in super armour all the same — that keeps it from reeling, not from wearing. A body
+     * without the {@code es:poise} set has nothing worn. Not by a blow's damage: one that should wear lists this
+     * beside it, as it lists a knockback.
+     */
+    public static final String POISE_DAMAGE = "es:poise_damage";
+    /**
+     * What the framework puts on a body whose poise ran out: {@code state.poise_broken} for {@code data.duration}
+     * (3 seconds unsaid), and as it comes off, however, {@link #POISE_REFILL}. The state and nothing more — it stops no
+     * movement and cancels no ability: what a break does (a stagger, a finisher's opening) is the game's, by
+     * {@code event.poise.broken}.
+     */
+    public static final String POISE_BROKEN = "es:poise_broken";
+    /** The target's poise back to its {@code es:max_poise} at once — how a break ends. */
+    public static final String POISE_REFILL = "es:poise_refill";
+    /**
+     * Poise back by {@code es:poise_regen} a second, for as long as it is on — put on by nobody but the game: the
+     * bodies it wants regenerating are its own call. Asleep while broken or paused ({@code state.regen_paused.poise}).
+     */
+    public static final String POISE_REGEN = "es:poise_regen";
+    /** {@code state.regen_paused.poise} for {@code es:poise_regen_delay} seconds — given by {@link #POISE_DAMAGE}. */
+    public static final String POISE_REGEN_PAUSE = "es:poise_regen_pause";
+    /** Stamina back by {@code es:stamina_regen} a second, as {@link #POISE_REGEN} does poise. */
+    public static final String STAMINA_REGEN = "es:stamina_regen";
+    /**
+     * {@code state.regen_paused.stamina} for {@code es:stamina_regen_delay} seconds — what an effect spending stamina
+     * puts on as a follow-up (Additional Effects), so it waits before coming back.
+     */
+    public static final String STAMINA_REGEN_PAUSE = "es:stamina_regen_pause";
+
+    /** Poise a blow wears when it says nothing. */
+    public static final float DEFAULT_POISE_DAMAGE = 10f;
+    /** How often a regeneration adds its share, seconds: a quarter of its rate each time. */
+    private static final float REGEN_PERIOD = 0.25f;
 
     /** How long a knock-up's flight is, from its {@code data.knockup} — the custom magnitude its duration reads. */
     public static final String KNOCKUP_FLIGHT = "es:knockup_flight_time";
@@ -174,6 +211,89 @@ public final class StandardEffects {
                 .component(new EffectComponents.RemoveOtherEffects(
                         GameplayTagQuery.matchingAny(GameplayTagContainer.of(EsGameplayTags.EFFECT_DEBUFF))))
                 .build());
+
+        // poise: worn, broken at 0 (the one rule in code, AbilitySystemComponent.breakPoise), refilled as the break
+        // ends,
+        // and back over time while a game has put the regeneration on — every step an effect but the break
+        GameplayEffects.define(EffectDef.builder(POISE_DAMAGE)
+                .modifier(EffectModifier.of(
+                        AttributeSets.POISE,
+                        ModOp.ADD_BASE,
+                        EffectMagnitude.setByCaller(EsGameplayTags.DATA_POISE_DAMAGE, -1f)
+                                .withWhenUnset(DEFAULT_POISE_DAMAGE)))
+                .component(unlessTargetHas(EsGameplayTags.STATE_INVULNERABLE, EsGameplayTags.STATE_POISE_BROKEN))
+                .component(new EffectComponents.AdditionalEffects(List.of(POISE_REGEN_PAUSE), List.of()))
+                .build());
+        // a state as the defensive ones are, and gone with its body as a crowd control is
+        GameplayEffects.define(EffectDef.builder(POISE_BROKEN)
+                .lasting(duration(3f))
+                .component(assetTags(EsGameplayTags.EFFECT_DEBUFF, EsGameplayTags.EFFECT_REMOVE_ON_DEATH))
+                .component(grants(EsGameplayTags.STATE_POISE_BROKEN))
+                .component(new EffectComponents.AdditionalEffects(List.of(), List.of(POISE_REFILL)))
+                .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 1)
+                .stackPolicies(
+                        Stacking.DurationPolicy.REFRESH_ON_SUCCESSFUL_APPLICATION,
+                        Stacking.PeriodPolicy.NEVER_RESET,
+                        Stacking.ExpirationPolicy.CLEAR_ENTIRE_STACK)
+                .build());
+        GameplayEffects.define(EffectDef.builder(POISE_REFILL)
+                .modifier(EffectModifier.of(AttributeSets.POISE, ModOp.OVERRIDE, ofTarget(AttributeSets.MAX_POISE, 1f)))
+                .build());
+        GameplayEffects.define(regen(POISE_REGEN, AttributeSets.POISE, AttributeSets.POISE_REGEN)
+                .component(new EffectComponents.TargetTagRequirements(
+                        null,
+                        new GameplayTagRequirements(
+                                GameplayTagContainer.EMPTY,
+                                GameplayTagContainer.of(
+                                        EsGameplayTags.STATE_REGEN_PAUSED_POISE, EsGameplayTags.STATE_POISE_BROKEN),
+                                null),
+                        null))
+                .build());
+        GameplayEffects.define(
+                pause(POISE_REGEN_PAUSE, AttributeSets.POISE_REGEN_DELAY, EsGameplayTags.STATE_REGEN_PAUSED_POISE));
+        GameplayEffects.define(regen(STAMINA_REGEN, AttributeSets.STAMINA, AttributeSets.STAMINA_REGEN)
+                .component(new EffectComponents.TargetTagRequirements(
+                        null,
+                        new GameplayTagRequirements(
+                                GameplayTagContainer.EMPTY,
+                                GameplayTagContainer.of(EsGameplayTags.STATE_REGEN_PAUSED_STAMINA),
+                                null),
+                        null))
+                .build());
+        GameplayEffects.define(pause(
+                STAMINA_REGEN_PAUSE, AttributeSets.STAMINA_REGEN_DELAY, EsGameplayTags.STATE_REGEN_PAUSED_STAMINA));
+    }
+
+    /** The target's {@code attribute}, times {@code coefficient}, as it is at each use. */
+    private static EffectMagnitude ofTarget(String attribute, float coefficient) {
+        return EffectMagnitude.fromAttribute(
+                coefficient, AttributeCapture.of(attribute, AttributeCapture.Side.TARGET, false), 0f, 0f);
+    }
+
+    /**
+     * For as long as it is on, {@code value} back by the target's {@code rate} a second, a share every
+     * {@link #REGEN_PERIOD} — one of it on a body however often it is put on, the way an Unreal project's regeneration
+     * effect is applied once at spawn.
+     */
+    private static EffectDef.Builder regen(String id, String value, String rate) {
+        return EffectDef.builder(id)
+                .infinite()
+                .every(REGEN_PERIOD, false)
+                .modifier(EffectModifier.of(value, ModOp.ADD_BASE, ofTarget(rate, REGEN_PERIOD)))
+                .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 1);
+    }
+
+    /** {@code tag} for the target's {@code delay} seconds, from the last time it was put on. */
+    private static EffectDef pause(String id, String delay, GameplayTag tag) {
+        return EffectDef.builder(id)
+                .lasting(ofTarget(delay, 1f))
+                .component(grants(tag))
+                .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 1)
+                .stackPolicies(
+                        Stacking.DurationPolicy.REFRESH_ON_SUCCESSFUL_APPLICATION,
+                        Stacking.PeriodPolicy.NEVER_RESET,
+                        Stacking.ExpirationPolicy.CLEAR_ENTIRE_STACK)
+                .build();
     }
 
     // ---- the shapes ----

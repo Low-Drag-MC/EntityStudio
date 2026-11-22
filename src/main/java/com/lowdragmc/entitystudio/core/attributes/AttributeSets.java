@@ -31,6 +31,16 @@ public final class AttributeSets {
     public static final String STAMINA = "es:stamina";
     public static final String MAX_STAMINA = "es:max_stamina";
     /**
+     * Stamina back each second while the built-in {@code es:stamina_regen} is on the body — the framework itself puts
+     * no regeneration on anything; a project applies that effect to the bodies it wants regenerating.
+     */
+    public static final String STAMINA_REGEN = "es:stamina_regen";
+    /**
+     * Seconds stamina waits before coming back after it was spent — how long the built-in
+     * {@code es:stamina_regen_pause} holds, which a spending effect puts on as a follow-up.
+     */
+    public static final String STAMINA_REGEN_DELAY = "es:stamina_regen_delay";
+    /**
      * A multiplier on how fast the body moves: 1 is its own speed, 0.7 a slow of 30 %, 1.2 a haste. One number for both
      * kinds of body — scaling its mover's speeds (a speed modifier its ability system keeps queued, Unreal Mover's own
      * way to change the terms a mode moves under) and, for a body Minecraft moves, Minecraft's movement speed. A scale
@@ -68,10 +78,28 @@ public final class AttributeSets {
     /** The same, healing. */
     public static final String HEALING = "es:healing";
 
+    /** How much a blow can be taken before the body's poise is broken — the ceiling of {@link #POISE}. */
+    public static final String MAX_POISE = "es:max_poise";
+    /**
+     * What is left of it, worn by the built-in {@code es:poise_damage}. At 0 the body's poise is broken: the framework
+     * puts the built-in {@code es:poise_broken} on it — the one rule poise has in code, as a death is health's — and the
+     * rest is effects: full again as that ends, back by {@code es:poise_regen} while that is on.
+     */
+    public static final String POISE = "es:poise";
+    /** Poise back each second while the built-in {@code es:poise_regen} is on the body. */
+    public static final String POISE_REGEN = "es:poise_regen";
+    /** Seconds poise waits before coming back after it was worn — how long {@code es:poise_regen_pause} holds. */
+    public static final String POISE_REGEN_DELAY = "es:poise_regen_delay";
+
     /** The set every living thing has. */
     public static final String VITALS = "es:vitals";
     /** The set anything that fights has. */
     public static final String COMBAT = "es:combat";
+    /**
+     * Poise ({@link #POISE}) — granted by no default: a project that wants its bodies worn down to a break grants it,
+     * and one that does not never meets it.
+     */
+    public static final String POISE_SET = "es:poise";
     /**
      * How much of each of Minecraft's own behaviours applies to this body — see
      * {@link com.lowdragmc.entitystudio.core.ability.VanillaRule}.
@@ -91,7 +119,9 @@ public final class AttributeSets {
                 // negative" does not depend on max health being there.
                 AttributeDef.atLeast(HEALTH, 20f, 0f).withMaxAttribute(MAX_HEALTH),
                 AttributeDef.of(MAX_STAMINA, 20f, 1f, Float.POSITIVE_INFINITY),
-                AttributeDef.atLeast(STAMINA, 20f, 0f).withMaxAttribute(MAX_STAMINA)));
+                AttributeDef.atLeast(STAMINA, 20f, 0f).withMaxAttribute(MAX_STAMINA),
+                AttributeDef.atLeast(STAMINA_REGEN, 4f, 0f),
+                AttributeDef.atLeast(STAMINA_REGEN_DELAY, 1f, 0f)));
         define(AttributeSetDef.of(
                 COMBAT,
                 AttributeDef.atLeast(ATTACK_POWER, 1f, 0f),
@@ -104,6 +134,12 @@ public final class AttributeSets {
                 AttributeDef.atLeast(JUMP_HEIGHT_SCALE, 1f, 0f),
                 AttributeDef.meta(DAMAGE),
                 AttributeDef.meta(HEALING)));
+        define(AttributeSetDef.of(
+                POISE_SET,
+                AttributeDef.atLeast(MAX_POISE, 100f, 0f),
+                AttributeDef.atLeast(POISE, 100f, 0f).withMaxAttribute(MAX_POISE),
+                AttributeDef.atLeast(POISE_REGEN, 20f, 0f),
+                AttributeDef.atLeast(POISE_REGEN_DELAY, 3f, 0f)));
         define(AttributeSetDef.of(VANILLA, VanillaRule.defs().toArray(AttributeDef[]::new)));
     }
 

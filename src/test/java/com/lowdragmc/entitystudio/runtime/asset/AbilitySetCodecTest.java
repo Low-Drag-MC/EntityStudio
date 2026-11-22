@@ -5,51 +5,37 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
-import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.Tag;
+import com.lowdragmc.entitystudio.core.effects.EffectEntry;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
-/** An {@code es_ability_set}: which abilities, in which order, bound to which input. */
+/** {@link AbilitySetCodec}: what an ability set's page saves. */
 class AbilitySetCodecTest {
 
+    /**
+     * Its effects survive a save, each with its numbers, a row not yet picked as well; a set with none writes no list.
+     */
     @Test
-    void theRowsSurviveTheRoundTripInOrder() {
-        AbilitySetDef set = AbilitySetDef.of(
-                "demo:moves",
-                new AbilitySetDef.Entry("demo:light_1", 1),
-                new AbilitySetDef.Entry("demo:light_2", 1),
-                new AbilitySetDef.Entry("demo:dodge", AbilitySpec.NO_INPUT),
-                new AbilitySetDef.Entry("demo:block", 11));
+    void anAbilitySetsEffectsSurviveTheRoundTrip() {
+        GameplayTag seconds = GameplayTag.of("data.estest_codec_seconds");
+        AbilitySetDef written = new AbilitySetDef(
+                "estest:codec_set",
+                List.of(new AbilitySetDef.Entry("estest:swing", 2)),
+                List.of(
+                        EffectEntry.EMPTY.withEffect("es:stamina_regen"),
+                        EffectEntry.EMPTY.withEffect("es:timed_state").with(seconds, 4f),
+                        EffectEntry.EMPTY));
 
-        AbilitySetDef read = AbilitySetCodec.read("demo:moves", AbilitySetCodec.write(set));
+        AbilitySetDef read = AbilitySetCodec.read("estest:codec_set", AbilitySetCodec.write(written));
 
-        assertEquals(set, read);
-        assertEquals("demo:light_2", read.abilities().get(1).ability());
-        assertEquals(11, read.abilities().get(3).inputId());
-    }
+        assertEquals(written.abilities(), read.abilities());
+        assertEquals(written.effects(), read.effects(), "its effects, numbers and the empty row alike");
 
-    /** "Bound to nothing" is the absence of a binding, not a {@code -1} in the file. */
-    @Test
-    void aRowWithNoInputWritesNoInput() {
-        CompoundTag written = AbilitySetCodec.write(AbilitySetDef.of(
-                "demo:moves",
-                new AbilitySetDef.Entry("demo:dodge", AbilitySpec.NO_INPUT),
-                new AbilitySetDef.Entry("demo:block", 0)));
-
-        CompoundTag dodge = written.getList("abilities", Tag.TAG_COMPOUND).getCompound(0);
-        CompoundTag block = written.getList("abilities", Tag.TAG_COMPOUND).getCompound(1);
-        assertFalse(dodge.contains("input"));
-        // 0 is an input like any other (the first one) and must not be read back as "none"
-        assertTrue(block.contains("input"));
-        assertEquals(
-                0,
-                AbilitySetCodec.read("demo:moves", written).abilities().get(1).inputId());
-    }
-
-    /** Anything below zero is one answer, not many: the spec knows only "an input" or "none". */
-    @Test
-    void aNegativeInputIsNone() {
-        assertEquals(AbilitySpec.NO_INPUT, new AbilitySetDef.Entry("demo:dodge", -7).inputId());
+        AbilitySetDef plain = new AbilitySetDef("estest:codec_plain", List.of());
+        assertFalse(AbilitySetCodec.write(plain).contains("effects"));
+        assertTrue(AbilitySetCodec.read("estest:codec_plain", AbilitySetCodec.write(plain))
+                .effects()
+                .isEmpty());
     }
 }

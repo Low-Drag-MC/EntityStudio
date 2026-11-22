@@ -1613,6 +1613,8 @@ public class AbilitySystemComponent extends ESComponent
             VanillaAttributeBridge.onChanged(this, def.id());
             if (AttributeSets.MOVE_SPEED.equals(def.id()) || AttributeSets.JUMP_HEIGHT_SCALE.equals(def.id())) {
                 scaleMovement();
+            } else if (AttributeSets.POISE.equals(def.id()) && oldValue > 0f && newValue <= 0f) {
+                breakPoise();
             }
         });
         attributeBridgeInstalled = VanillaAttributeBridge.install(this);
@@ -1912,11 +1914,27 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Every row of the set granted, at level 1 and bound to its input — Unreal's
-     * {@code UGameplayAbilitySet::GiveAbilities}, here because the set is a plain {@code core} record. Server only. A
-     * row the library lacks is skipped with a warning, where Unreal skips one with no class silently.
+     * What giving a set made, to take it back by ({@link #takeAbilitySet}) — Lyra's
+     * {@code FLyraAbilitySet_GrantedHandles}: the grants' handles, and the handles of the lasting effects it put on.
      */
-    public void giveAbilities(AbilitySetDef set) {
+    public record AbilitySetHandles(List<Integer> abilities, List<Integer> effects) {
+        public AbilitySetHandles {
+            abilities = List.copyOf(abilities);
+            effects = List.copyOf(effects);
+        }
+    }
+
+    /**
+     * Every row of the set granted, at level 1 and bound to its input — Unreal's
+     * {@code UGameplayAbilitySet::GiveAbilities}, here because the set is a plain {@code core} record — then each of
+     * its effects put on this body with the numbers its row hands it, as Lyra's {@code GiveToAbilitySystem} applies
+     * the set's effects after its abilities. Server only. A row the library lacks is skipped with a warning, where
+     * Unreal skips one with no class silently.
+     *
+     * @return what was made, to take back by
+     */
+    public AbilitySetHandles giveAbilities(AbilitySetDef set) {
+        List<Integer> granted = new ArrayList<>(set.abilities().size());
         for (AbilitySetDef.Entry entry : set.abilities()) {
             AbilityDef ability = resolveAbility(entry.ability());
             if (ability == null) {
@@ -1928,7 +1946,42 @@ public class AbilitySystemComponent extends ESComponent
                         entry.ability());
                 continue;
             }
-            grantAbility(ability, 1, entry.inputId());
+            granted.add(grantAbility(ability, 1, entry.inputId()));
+        }
+        List<Integer> applied = new ArrayList<>(set.effects().size());
+        for (EffectEntry entry : set.effects()) {
+            if (entry.isEmpty()) {
+                continue;
+            }
+            EffectDef effect = resolveEffect(entry.effect());
+            if (effect == null) {
+                WarnOnce.warn(
+                        "ability-set-effect-" + set.id() + "/" + entry.effect(),
+                        "[es] ability set '%s' names an effect '%s' the library does not have — it was not put on",
+                        set.id(),
+                        entry.effect());
+                continue;
+            }
+            EffectSpec spec = makeOutgoingSpec(effect, 1, EffectContext.NONE);
+            entry.giveTo(spec);
+            int handle = applyEffect(spec, 0);
+            if (handle > 0) {
+                applied.add(handle);
+            }
+        }
+        return new AbilitySetHandles(granted, applied);
+    }
+
+    /**
+     * Takes back what {@link #giveAbilities} gave — Lyra's {@code TakeFromAbilitySystem}: each grant cleared, each
+     * lasting effect it put on removed. An instant effect it put on happened and stays happened. Server only.
+     */
+    public void takeAbilitySet(AbilitySetHandles handles) {
+        for (int handle : handles.abilities()) {
+            clearAbility(handle);
+        }
+        for (int handle : handles.effects()) {
+            removeActiveGameplayEffect(handle);
         }
     }
 
@@ -7687,6 +7740,40 @@ public class AbilitySystemComponent extends ESComponent
     public void recordDamageTaken(DamageSource source, float amount) {
         lastDamageSource = source;
         lastDamageTaken = amount;
+    }
+
+    // ---- poise (the es:poise set, doc 71) ----
+
+    /**
+     * Its {@code es:poise} reached 0: broken — {@code es:poise_broken} put on, and {@code event.poise.broken} told to
+     * it, from whoever applied what wore it. The one rule poise has in code, as a death is health's: nothing else can
+     * tell the number reached the bottom. Everything round it is effects — the wearing, the refill as the break ends,
+     * coming back over time — so what a break does is a game's own (it stops nothing). The authority's, once while
+     * broken.
+     */
+    private void breakPoise() {
+        if (!isAuthority() || hasTag(EsGameplayTags.STATE_POISE_BROKEN)) {
+            return;
+        }
+        ActiveEffects.ModCallback writing = effects.currentModCallback(AttributeSets.POISE);
+        EffectSpec spec = writing == null ? null : writing.spec();
+        EffectDef broken = resolveEffect(StandardEffects.POISE_BROKEN);
+        if (broken != null) {
+            applyEffectToSelf(broken);
+        }
+        Entity body = hostEntity();
+        Entity breaker = spec == null || body == null ? null : spec.context().instigator(body.level());
+        handleGameplayEvent(new GameplayEventData(
+                EsGameplayTags.EVENT_POISE_BROKEN,
+                breaker,
+                body,
+                0f,
+                spec == null ? GameplayTagContainer.EMPTY : spec.capturedSourceTags(),
+                ownedTags(),
+                spec == null ? EffectContext.NONE : spec.context(),
+                TargetDataHandle.EMPTY,
+                null,
+                null));
     }
 
     /**
