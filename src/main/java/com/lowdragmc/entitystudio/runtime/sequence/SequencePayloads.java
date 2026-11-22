@@ -149,6 +149,47 @@ public final class SequencePayloads {
         }
     }
 
+    /**
+     * Client to server: this client began playing an animation section of a playing on the body it steers, ahead of the
+     * server and under its own prediction key — so the server plays it under the same key, and the body's travel rides
+     * this client's moves as an ability's montage does ({@code MontageClaims}).
+     *
+     * @param binding the object the section is under: the body the sending player steers, else it is ignored
+     * @param track   which of the object's animation tracks, counted among its animation tracks only
+     * @param section which section of that track, in start order
+     * @param key     the client's prediction key the section plays under
+     * @param position seconds into the animation the client began it at: by its clock, a round trip behind the
+     *                 server's, which is where the server plays it from so the two agree
+     */
+    public record Claim(int id, UUID binding, int track, int section, int key, float position)
+            implements CustomPacketPayload {
+
+        public static final Type<Claim> TYPE =
+                new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "sequence_claim"));
+
+        public static final StreamCodec<FriendlyByteBuf, Claim> STREAM_CODEC = StreamCodec.of(
+                (buffer, claim) -> {
+                    buffer.writeVarInt(claim.id);
+                    buffer.writeUUID(claim.binding);
+                    buffer.writeVarInt(claim.track);
+                    buffer.writeVarInt(claim.section);
+                    buffer.writeVarInt(claim.key);
+                    buffer.writeFloat(claim.position);
+                },
+                buffer -> new Claim(
+                        buffer.readVarInt(),
+                        buffer.readUUID(),
+                        buffer.readVarInt(),
+                        buffer.readVarInt(),
+                        buffer.readVarInt(),
+                        buffer.readFloat()));
+
+        @Override
+        public Type<? extends CustomPacketPayload> type() {
+            return TYPE;
+        }
+    }
+
     /** @param completed it played to its end, rather than being stopped on the way */
     public record Stop(int id, boolean completed) implements CustomPacketPayload {
 

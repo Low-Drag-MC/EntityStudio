@@ -864,13 +864,13 @@ public final class SequenceScriptGameTest {
     private static final String DIRECTOR_REF = "estest:sequence_director";
     private static final String HOLDING_REF = "estest:sequence_director_holding";
     private static final String QUITTING_REF = "estest:sequence_director_quitting";
-    private static final String PICKER_REF = "estest:sequence_director_picker";
+    static final String PICKER_REF = "estest:sequence_director_picker";
     private static final String PROP = "estest:sequence_director_prop";
 
     private static boolean directorInstalled;
 
     /** In every library on the server, once: the director's tree is built over the server's own. */
-    private static synchronized void installDirector() {
+    static synchronized void installDirector() {
         if (!directorInstalled) {
             directorInstalled = true;
             java.util.Map<String, CompoundTag> scripts = java.util.Map.of(

@@ -267,7 +267,7 @@ public record Sequence(
                     clientOnly,
                     keep,
                     builder.disabled,
-                    settings,
+                    builder.standIn == null ? settings : SequenceBinding.StandIn.settingsOf(builder.standIn),
                     builder.tracks.build()));
             return this;
         }
@@ -337,7 +337,14 @@ public record Sequence(
          * parameter name → object name, an empty name for none ({@link EventTrack.Key#objects}).
          */
         public Builder event(float time, String name, @Nullable CompoundTag payload, Map<String, String> objects) {
-            tracks.event(time, name, payload, objects);
+            tracks.event(time, name, payload, objects, false);
+            return this;
+        }
+
+        /** The same, fired in an editor's preview too ({@link EventTrack.Key#inPreview}). */
+        public Builder eventInPreview(
+                float time, String name, @Nullable CompoundTag payload, Map<String, String> objects) {
+            tracks.event(time, name, payload, objects, true);
             return this;
         }
 
@@ -365,11 +372,23 @@ public record Sequence(
         private final TrackList tracks = new TrackList();
         private boolean disabled;
 
+        @Nullable
+        private SequenceBinding.StandIn standIn;
+
         private BindingBuilder() {}
 
         /** Leaves it out of every playing, with its tracks ({@link SequenceBinding#disabled}). */
         public BindingBuilder disabled() {
             this.disabled = true;
+            return this;
+        }
+
+        /**
+         * For a role: where its stand-in stands in an editor's preview, from the origin, and the yaw it faces
+         * ({@link SequenceBinding#standIn}). Nothing to do with where whoever fills it in the game stands.
+         */
+        public BindingBuilder standIn(float x, float y, float z, float yaw) {
+            this.standIn = new SequenceBinding.StandIn(x, y, z, yaw);
             return this;
         }
 
@@ -528,7 +547,7 @@ public record Sequence(
         /** {@link Builder#event(float, String, CompoundTag, Map)}, about this object. */
         public BindingBuilder event(
                 float time, String name, @Nullable CompoundTag payload, Map<String, String> objects) {
-            tracks.event(time, name, payload, objects);
+            tracks.event(time, name, payload, objects, false);
             return this;
         }
 
@@ -556,11 +575,12 @@ public record Sequence(
         }
 
         /** Objects by name, as {@link SequenceBinding#idOf} names a built binding. */
-        void event(float time, String name, @Nullable CompoundTag payload, Map<String, String> objects) {
+        void event(
+                float time, String name, @Nullable CompoundTag payload, Map<String, String> objects, boolean preview) {
             Map<String, UUID> ids = new LinkedHashMap<>();
             objects.forEach((param, object) ->
                     ids.put(param, object.isEmpty() ? EventTrack.NOBODY : SequenceBinding.idOf(object)));
-            events.add(new EventTrack.Key(time, name, payload, ids));
+            events.add(new EventTrack.Key(time, name, payload, ids, preview));
         }
 
         void fx(FxTrack.Section section) {

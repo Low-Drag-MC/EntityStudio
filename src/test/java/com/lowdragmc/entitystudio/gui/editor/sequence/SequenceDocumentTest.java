@@ -20,6 +20,10 @@ import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.curve.RichCurveExtrapolation;
 import com.lowdragmc.entitystudio.core.curve.RichCurveInterpMode;
 import com.lowdragmc.entitystudio.core.curve.VectorCurve;
+import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
+import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
+import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
+import com.lowdragmc.entitystudio.core.warp.OffsetDirection;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrack;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Point;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Row;
@@ -51,9 +55,11 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.network.chat.Component;
+import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /** The editor's document: opening and saving a sequence loses nothing, and an edit to the rows edits the sequence. */
@@ -72,7 +78,12 @@ class SequenceDocumentTest {
                                 sections -> sections.section(AnimationTrack.Section.of("estest:clip", 0.5f, 2f)
                                         .withOffset(0.25f)
                                         .withRate(1.5f)
-                                        .withBlend(0f, 0.4f)))
+                                        .withBlend(0f, 0.4f)
+                                        .withMix(
+                                                new RootMotionMix(MoveMixMode.ADDITIVE_VELOCITY, RootMotionTurn.LOCKED))
+                                        .withWarps(List.of(AnimationTrack.Warp.at("Reach", SequenceBinding.idOf("prop"))
+                                                .offset(OffsetDirection.TARGET_TO_OWNER, new Vector3f(1f, 0f, 0.5f))))))
+                        .standIn(1f, 0f, 3f, 180f)
                         .event(1f, "hit", payload)
                         .fx(FxTrack.Section.of(0.5f, 1.5f, "estest:sparks")
                                 .at("hand")
@@ -130,6 +141,7 @@ class SequenceDocumentTest {
                         .keepHud())
                 .shake(shakes -> shakes.shake(1f, CameraShake.IMPACT, 0.5f))
                 .fade(keys -> keys.key(0f, 1f).key(1f, 0f).color(0xFFEEDD))
+                .eventInPreview(2.5f, "shown", null, Map.of())
                 .postEffect("hue_saturation", keys -> keys.weight(0f, 0f)
                         .weight(1f, 1f)
                         .param("Saturation", 0f, 0f)
@@ -827,6 +839,31 @@ class SequenceDocumentTest {
                 ((EventTrack) document.toSequence().tracks().get(0)).keys().get(0);
         assertEquals(EventTrack.NOBODY, key.objects().get("victim"), "⭐ the deleted object's parameter takes none");
         assertEquals(SequenceBinding.idOf("attacker"), key.objects().get("attacker"), "the other's is left");
+    }
+
+    @Test
+    void anAnimationsWarpTargetAtAnObjectDeletedIsAtNobody() {
+        Sequence written = Sequence.builder()
+                .duration(2f)
+                .role(
+                        "attacker",
+                        tracks -> tracks.animation(
+                                "",
+                                sections -> sections.section(AnimationTrack.Section.of("estest:lunge", 0f, 1f)
+                                        .withWarps(List.of(
+                                                AnimationTrack.Warp.at("Reach", SequenceBinding.idOf("victim")),
+                                                AnimationTrack.Warp.at("Face", SequenceBinding.idOf("other")))))))
+                .role("victim", tracks -> {})
+                .role("other", tracks -> {})
+                .build();
+        SequenceDocument document = SequenceDocument.of(written);
+        document.removeSlot(document.slot("victim"));
+        AnimationTrack.Section section = ((AnimationTrack)
+                        document.toSequence().binding("attacker").tracks().get(0))
+                .sections()
+                .get(0);
+        assertEquals(EventTrack.NOBODY, section.warps().get(0).object(), "⭐ the deleted object's warp is at nobody");
+        assertEquals(SequenceBinding.idOf("other"), section.warps().get(1).object(), "the other's is left");
     }
 
     @Test

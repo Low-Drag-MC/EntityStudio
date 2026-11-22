@@ -11,8 +11,6 @@ import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.TagConfigurator;
-import com.lowdragmc.lowdraglib2.gui.ColorPattern;
-import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Tooltips;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
@@ -24,7 +22,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.UUID;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -254,27 +251,8 @@ final class SequenceEventFields {
         row.setTips(Component.translatable("es.sequence.event.object.tips"));
         row.setId("es_sequence_event_object_" + param.name());
         // an object's title dragged in from the timeline
-        row.addEventListener(UIEvents.DRAG_PERFORM, e -> {
-            UUID dropped = e.dragHandler == null ? null : SequenceSlotDrag.idOf(e.dragHandler.getDraggingObject());
-            Slot to = dropped == null ? null : document.slot(dropped);
-            if (to != null && offers(to) && row.isActiveInHierarchy()) {
-                choose.accept(to.id.toString());
-            }
-            row.style(style -> style.overlayTexture(IGuiTexture.EMPTY));
-        });
-        row.addEventListener(
-                UIEvents.DRAG_ENTER,
-                e -> {
-                    UUID dragged =
-                            e.dragHandler == null ? null : SequenceSlotDrag.idOf(e.dragHandler.getDraggingObject());
-                    Slot over = dragged == null ? null : document.slot(dragged);
-                    if (over != null && offers(over)) {
-                        row.style(style -> style.overlayTexture(ColorPattern.T_BLUE.rectTexture()));
-                    }
-                },
-                true);
-        row.addEventListener(
-                UIEvents.DRAG_LEAVE, e -> row.style(style -> style.overlayTexture(IGuiTexture.EMPTY)), true);
+        SequenceSlotDrag.into(
+                row, document, SequenceEventFields::offers, dropped -> choose.accept(dropped.id.toString()));
         return row;
     }
 

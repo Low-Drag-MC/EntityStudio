@@ -39,13 +39,19 @@ public record EventTrack(List<Key> keys, boolean cosmetic) implements SequenceTr
      * @param objects which of the sequence's objects a script event's body or prefab parameter takes, by the
      *                parameter's name — {@link #NOBODY} for none. A parameter not named here takes the object of its own
      *                name, else the object the event is under (see {@code SequencePlayer.arguments})
+     * @param inPreview fired in an editor's preview too; off, a preview plays through it and nobody hears it — what an
+     *                  event does to the level (a kill, a door) is not done while the sequence is being edited
      */
-    public record Key(float time, String name, CompoundTag payload, Map<String, UUID> objects) {
+    public record Key(float time, String name, CompoundTag payload, Map<String, UUID> objects, boolean inPreview) {
 
         public Key {
             name = name == null ? "" : name;
             payload = payload == null ? new CompoundTag() : payload;
             objects = objects == null ? Map.of() : Map.copyOf(objects);
+        }
+
+        public Key(float time, String name, CompoundTag payload, Map<String, UUID> objects) {
+            this(time, name, payload, objects, false);
         }
 
         public Key(float time, String name, CompoundTag payload) {
@@ -87,6 +93,9 @@ public record EventTrack(List<Key> keys, boolean cosmetic) implements SequenceTr
                 new TreeMap<>(key.objects).forEach((param, id) -> objects.putString(param, id.toString()));
                 each.put("objects", objects);
             }
+            if (key.inPreview) {
+                each.putBoolean("inPreview", true);
+            }
             keys.add(each);
         }
         tag.put("keys", keys);
@@ -110,7 +119,12 @@ public record EventTrack(List<Key> keys, boolean cosmetic) implements SequenceTr
                     // not an id: the parameter is left to the defaults
                 }
             }
-            keys.add(new Key(each.getFloat("time"), each.getString("name"), each.getCompound("payload"), objects));
+            keys.add(new Key(
+                    each.getFloat("time"),
+                    each.getString("name"),
+                    each.getCompound("payload"),
+                    objects,
+                    each.getBoolean("inPreview")));
         }
         return new EventTrack(keys, tag.getBoolean("cosmetic"));
     }
@@ -165,7 +179,9 @@ public record EventTrack(List<Key> keys, boolean cosmetic) implements SequenceTr
                     // a listener stopped the playback: later keys in the same step are not fired
                     break;
                 }
-                if (begun.reaches(key.time, time)) {
+                // a preview plays through what changes the level unheard, unless the key is for the preview too
+                if (begun.reaches(key.time, time)
+                        && (key.inPreview || track.cosmetic || !context.player().isPreview())) {
                     // copied: the payload is the asset's, shared by every playback and in single player by both sides
                     context.fire(key.name, key.payload.copy(), key.objects);
                 }

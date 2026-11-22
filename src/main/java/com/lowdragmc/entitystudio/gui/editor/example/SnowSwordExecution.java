@@ -21,6 +21,7 @@ import com.lowdragmc.entitystudio.core.montage.MontageSection;
 import com.lowdragmc.entitystudio.core.montage.MontageSegment;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
+import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.notify.NotifyTrack;
@@ -75,17 +76,17 @@ import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.sequence.PlaySequenceTask;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
+import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayback;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
+import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AttachTrack;
-import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
 import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterThanNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.compare.LessEqualNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.compare.LessThanNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.compare.NotEqualsNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.ForEachNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.exec.SequenceNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.logic.AndNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.logic.NotNode;
@@ -117,11 +118,13 @@ import dev.vfyjxf.taffy.style.FlexDirection;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import org.joml.Vector2f;
+import org.joml.Vector3f;
 
 /**
  * The snow sword's execution (斩杀, the user's ask of 2026-11-22: "补一个20%血以下的斩杀效果…world UI提示按G键斩杀，然后触发斩杀
@@ -133,21 +136,21 @@ import org.joml.Vector2f;
  *             "[G] Execute", over its head — shown on a client only while that client's own player can execute it
  * Input       {@link #EXECUTE_KEY}, its own mapping context, presses input id {@link #EXECUTE_INPUT}
  * Ability     the execution: looks for the nearest living thing within {@link #RANGE} at a fifth of its health or
- *             less; none, and it is cancelled. Found: warp targets on it, the war art's lunge played with its windows
- *             bending the lunge onto it, and the sequence played on the two
- * Montage     {@code s1}, the first war art: a lunge whose Motion Warping windows carry the body to a blade's reach
- *             of the target and turn it to face it by the blow
- * Sequence    the shot: a camera beside the attacker, riding with it and turned with it, closing in to the blow; the
+ *             less; none, and it is cancelled. Found: the sequence played on the two, and the ability ends with it
+ * Sequence    all of the execution, so the editor's preview shows it whole: the attacker plays the lunge, its two
+ *             warp targets at the victim; a camera beside the attacker, riding with it, closing in to the blow; the
  *             victim held where it stands, turned to the blade; a flash, a shake, the hit's sounds, and at the blow
  *             {@link #EXECUTE_EVENT}, whose two body parameters are the sequence's two roles
- * Director    {@link #EXECUTE_EVENT}(victim, attacker): Apply Damage — more than anything has
+ * Montage     {@code s1}, the first war art: a lunge whose Motion Warping windows carry the body to a blade's reach
+ *             of the target and turn it to face it by the blow
+ * Director    {@link #EXECUTE_EVENT}(victim, attacker): Apply Damage — more than anything has. Not fired in the
+ *             editor's preview: a stand-in is not killed there
  * </pre>
  *
- * <p>The kill is the sequence's, not the montage's: the blow lands when the sequence says, through the director's
- * event, and a lunge cut short (struck, stunned) stops the sequence with the ability, so nothing dies of a blow that
- * did not land. The lunge is the montage's, not the sequence's: Motion Warping carries a body its mover moves, the way
- * every other move of the blade travels, where a sequence's transform track on a player would fight the player's own
- * movement.
+ * <p>The lunge is still a montage played the way every move of the blade is: on a player's body the player's own
+ * client plays it ahead of the server and the server plays it under the same key (the sequence's animation track
+ * claims it), so the mover carries the body as it carries an ability's lunge. A sequence's transform track on a player
+ * would fight the player's own movement; an animation does not.
  *
  * <p>The attacker is protected while it plays ({@code Protect Sequence Object}), as a finisher's attacker usually is.
  */
@@ -180,6 +183,9 @@ public final class SnowSwordExecution {
 
     /** More than anything's health: one blow, whatever it wears. */
     public static final float EXECUTE_DAMAGE = 1000f;
+
+    /** Blocks between the two at the blow within which it lands: the lunge stops a blade's reach short of the victim. */
+    static final float REACH = 2.5f;
 
     public static final String ABILITY_TAG = "ability.snow.execute";
 
@@ -237,14 +243,18 @@ public final class SnowSwordExecution {
         SnowSwordExample.Registered registered = SnowSwordExample.source(SnowSwordExample.SOURCE);
         SourceClips clips = new SourceClips(registered.model().uuid());
 
-        String montageRef = write(MontageResource.INSTANCE, folder, PREFIX, montage(folder, clips));
+        Montage lunge = montage(folder, clips);
+        String montageRef = write(MontageResource.INSTANCE, folder, PREFIX, lunge);
         String characterId =
                 PrefabLoader.defaultId(PrefabLoader.nameFrom(PREFAB)).toString();
         ResourceLocation dummyRef = CharacterExample.writePrefab(DUMMY_PREFAB, SequenceExample.look("ExecutionDummy"));
         String directorRef = write(ScriptResource.INSTANCE, folder, PREFIX + "Director", director());
         String sequenceRef = write(
-                SequenceResource.INSTANCE, folder, PREFIX, sequence(characterId, dummyRef.toString(), directorRef));
-        String abilityRef = writeAbility(folder, PREFIX, abilityGraph(montageRef, sequenceRef), settings());
+                SequenceResource.INSTANCE,
+                folder,
+                PREFIX,
+                sequence(characterId, dummyRef.toString(), directorRef, montageRef, lunge.length()));
+        String abilityRef = writeAbility(folder, PREFIX, abilityGraph(sequenceRef), settings());
         String setRef = write(
                 AbilitySetResource.INSTANCE,
                 folder,
@@ -309,7 +319,7 @@ public final class SnowSwordExecution {
      * The first war art's lunge, played out to its stance, with two Motion Warping windows up to the blow: one carrying
      * the body to {@link #WARP_TARGET} (stopped short by the target's offset), one turning it to face
      * {@link #WARP_FACE}. Moving, jumping and crouching are held back for the length of the sequence, and the turn
-     * is the warp's alone (the ability plays it Locked); after that, moving walks out of the recovery.
+     * is the warp's alone (the sequence plays it Locked); after that, moving walks out of the recovery.
      */
     static Montage montage(String folder, SourceClips clips) {
         SnowSwordMoves.Move lunge = SnowSwordMoves.move(LUNGE);
@@ -396,22 +406,16 @@ public final class SnowSwordExecution {
      *                 ─► target = it ─► nearest = distance
      *        completed: Branch(Is Valid(target))
      *          no  ─► Cancel Ability
-     *          yes ─► Sequence
-     *                   1 ─► Is Locally Controlled ─► Add Or Update Warp Target From Entity(carried, target, short)
-     *                                                ─► Add Or Update Warp Target From Entity(faced, target)
-     *                   2 ─► Has Authority ─► Create Sequence Playback ─► Lay Out Sequence Between(me, target)
-     *                                     ─► Protect Sequence Object(attacker) ─► Add Sequence Viewer(me)
-     *                                     ─► Play Sequence
-     *                   3 ─► Play Montage And Wait(the lunge, Locked) ─► On Completed / Interrupted / Cancelled
-     *                                                                     ─► End Ability
+     *          yes ─► Has Authority ─► Create Sequence Playback ─► Lay Out Sequence Between(me, target)
+     *                              ─► Protect Sequence Object(attacker) ─► Add Sequence Viewer(me)
+     *                              ─► Play Sequence ─► On Finished / On Stopped ─► End Ability
      * </pre>
      *
-     * <p>Every copy looks, the server too: the server needs the target for the sequence, and the client for its
-     * warp targets, which its requests carry to the server as every aimed move's do (doc 54 §10). Two copies
-     * looking can pick two bodies only when two are as near as each other; a rule tighter than "the nearest" would
-     * not change that.
+     * <p>All the execution is the sequence's: the lunge and its warp targets on the victim, the shot, the blow. The
+     * ability is the key, the finding and the hold — while it runs nothing else of the blade starts. The client's copy
+     * plays nothing; the server ending its copy ends the client's.
      */
-    static CompoundTag abilityGraph(String montageRef, String sequenceRef) {
+    static CompoundTag abilityGraph(String sequenceRef) {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         VariableDeclarationModelBase target =
@@ -504,39 +508,10 @@ public final class SnowSwordExecution {
         wire(model, each, "completed", found, "in");
         wire(model, valid, "out", found, "cond");
         wire(model, found, "falseExec", ComboGraphs.cancelAbility(model, new Vector2f(1440, -100)), "trigger");
-        NodeModel fork = addNode(model, SequenceNode.class, new Vector2f(1440, -400));
-        setOption(fork, "outputs", 3);
-        wire(model, found, "trueExec", fork, "in");
 
-        // 1: the warp targets, where the body is steered from (the server takes them from its requests)
-        NodeModel steered = addNode(model, EsAbilityGraphNodes.IsLocallyControlled.class, new Vector2f(1700, -700));
-        wire(model, fork, PortIds.out(1), steered, "trigger");
-        NodeModel short_ = addNode(model, VectorNodes.Make.class, new Vector2f(1700, -560));
-        setInputConstant(short_, "x", SnowSwordMoves.move(LUNGE).stopShort());
-        NodeModel carried = addFunction(
-                model, MotionWarpingComponent.class, "addOrUpdateWarpTargetFromEntity", new Vector2f(1940, -700));
-        setInputConstant(carried, "name", WARP_TARGET);
-        setInputConstant(carried, "follow", true);
-        setInputConstant(carried, "direction", OffsetDirection.TARGET_TO_OWNER);
-        wire(model, short_, "out", carried, "offset");
-        model.createWire(
-                port(carried, "entity", true),
-                model.createVariableNode(target, new Vector2f(1700, -440), null, null)
-                        .getOutputPort());
-        wire(model, steered, "trueExec", carried, "trigger");
-        NodeModel faced = addFunction(
-                model, MotionWarpingComponent.class, "addOrUpdateWarpTargetFromEntity", new Vector2f(2200, -700));
-        setInputConstant(faced, "name", WARP_FACE);
-        setInputConstant(faced, "follow", true);
-        model.createWire(
-                port(faced, "entity", true),
-                model.createVariableNode(target, new Vector2f(1940, -440), null, null)
-                        .getOutputPort());
-        wire(model, carried, "next", faced, "trigger");
-
-        // 2: the sequence, the server's
+        // the sequence, the server's
         NodeModel server = addNode(model, EsAbilityGraphNodes.HasAuthority.class, new Vector2f(1700, -300));
-        wire(model, fork, PortIds.out(2), server, "trigger");
+        wire(model, found, "trueExec", server, "trigger");
         NodeModel create = addFunction(model, Sequences.class, "createSequencePlayback", new Vector2f(1940, -300));
         setInputConstant(create, "sequence", sequenceRef);
         wire(model, server, "trueExec", create, "trigger");
@@ -562,15 +537,8 @@ public final class SnowSwordExecution {
         NodeModel play = addFunction(model, PlaySequenceTask.class, "playSequence", new Vector2f(2980, -300));
         wire(model, viewer, "next", play, "trigger");
         wire(model, viewer, MemberNodes.RESULT, play, "playback");
-
-        // 3: the lunge
-        NodeModel lunge = InputExample.playMontageAndWait(model, montageRef, 1700, 0);
-        setInputConstant(lunge, "rootMotionMixMode", SnowSwordExample.MOVE_MIX.mixMode());
-        setInputConstant(lunge, "turnDuringRootMotion", RootMotionTurn.LOCKED);
-        wire(model, fork, PortIds.out(3), lunge, "trigger");
-        wire(model, lunge, "onCompleted", endAbility(model, new Vector2f(2000, -60)), "trigger");
-        wire(model, lunge, "onInterrupted", endAbility(model, new Vector2f(2000, 60)), "trigger");
-        wire(model, lunge, "onCancelled", endAbility(model, new Vector2f(2000, 180)), "trigger");
+        wire(model, play, "onFinished", endAbility(model, new Vector2f(3240, -360)), "trigger");
+        wire(model, play, "onStopped", endAbility(model, new Vector2f(3240, -240)), "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
@@ -584,15 +552,31 @@ public final class SnowSwordExecution {
      * facing, not a look-at: the victim is gone a second after it dies, and a look-at with nothing to look at would let
      * the camera swing to its own facing.
      *
+     * <p>The attacker plays the lunge, Locked, as a move of the blade is played, with the victim as both its warp
+     * targets: carried to a blade's reach short of it, and turned to it. So it lands wherever the victim stands, and in
+     * the editor the stand-in lunges at the victim's stand-in, which stands as far off as the lunge carries unbent.
+     *
      * <p>The victim is held — a transform track with nothing keyed holds a body where it is, its AI off — and turned
      * to the blade. The blow is a flash, a shake and two sounds; the event carries who is struck and by whom, the
-     * sequence's two roles, picked for the director's parameters by name.
+     * sequence's two roles, picked for the director's parameters by name. It is not fired in the editor's preview:
+     * the stand-in is not killed there.
      */
-    static Sequence sequence(String attackerStandIn, String victimStandIn, String directorRef) {
+    static Sequence sequence(
+            String attackerStandIn, String victimStandIn, String directorRef, String lungeRef, float lungeLength) {
+        UUID victimId = SequenceBinding.idOf(VICTIM);
+        AnimationTrack.Section lunge = AnimationTrack.Section.of(lungeRef, 0f, Math.min(lungeLength, DURATION))
+                .withMix(new RootMotionMix(SnowSwordExample.MOVE_MIX.mixMode(), RootMotionTurn.LOCKED))
+                .withWarps(List.of(
+                        AnimationTrack.Warp.at(WARP_TARGET, victimId)
+                                .offset(
+                                        OffsetDirection.TARGET_TO_OWNER,
+                                        new Vector3f(SnowSwordMoves.move(LUNGE).stopShort(), 0f, 0f)),
+                        AnimationTrack.Warp.at(WARP_FACE, victimId)));
         return Sequence.builder()
                 .duration(DURATION)
-                .role(ATTACKER, attackerStandIn, attacker -> {})
+                .role(ATTACKER, attackerStandIn, attacker -> attacker.animation("", track -> track.section(lunge)))
                 .role(VICTIM, victimStandIn, victim -> {
+                    victim.standIn(0f, 0f, PREVIEW_APART, 180f);
                     victim.transform(keys -> {});
                     victim.lookAt(ATTACKER);
                 })
@@ -633,6 +617,12 @@ public final class SnowSwordExecution {
                 .build();
     }
 
+    /**
+     * How far ahead of the attacker's stand-in the victim's stands in the editor: inside {@link #RANGE} and well short of
+     * where the lunge would carry unbent, so the preview shows the warp pulling it up in front of the victim.
+     */
+    static final float PREVIEW_APART = 4.5f;
+
     /** Millimetres: the demo's 2.39:1, bars above and below. */
     static final float FILM_WIDTH = 33.46f;
 
@@ -662,8 +652,11 @@ public final class SnowSwordExecution {
      * The director: one runs on the server for each playing.
      *
      * <pre>
-     * execute(victim, attacker) ─► Apply Damage(victim, more than anything has, from attacker, past the cooldown)
+     * execute(victim, attacker) ─► Branch(Distance(victim, attacker) ≤ reach)
+     *                                yes ─► Apply Damage(victim, more than anything has, from attacker, past the cooldown)
      * </pre>
+     *
+     * <p>Only a blow that landed kills: a lunge cut short (struck, stunned) leaves the attacker short of the victim.
      */
     static CompoundTag director() {
         EsScriptGraph graph = new EsScriptGraph();
@@ -676,8 +669,21 @@ public final class SnowSwordExecution {
                 EventParams.write(List.of(
                         new EventParams.Param("victim", KGTypeHandles.ENTITY),
                         new EventParams.Param("attacker", KGTypeHandles.ENTITY))));
-        NodeModel damage = addFunction(model, CombatLibrary.class, "applyDamage", new Vector2f(400, 0));
-        wire(model, execute, "next", damage, "trigger");
+        NodeModel struck = addNode(model, EntityInfoNode.class, new Vector2f(0, 200));
+        wire(model, execute, EventParams.portId(0), struck, "target");
+        NodeModel striker = addNode(model, EntityInfoNode.class, new Vector2f(0, 350));
+        wire(model, execute, EventParams.portId(1), striker, "target");
+        NodeModel apart = addNode(model, VectorNodes.Distance.class, new Vector2f(240, 250));
+        wire(model, addBlock(model, struck, EntityInfoBlocks.Position.class), "value", apart, "a");
+        wire(model, addBlock(model, striker, EntityInfoBlocks.Position.class), "value", apart, "b");
+        NodeModel within = addNode(model, LessEqualNode.class, new Vector2f(440, 250));
+        wire(model, apart, "out", within, "a");
+        setInputConstant(within, "b", REACH);
+        NodeModel landed = addNode(model, BranchNode.class, new Vector2f(240, 0));
+        wire(model, execute, "next", landed, "in");
+        wire(model, within, "out", landed, "cond");
+        NodeModel damage = addFunction(model, CombatLibrary.class, "applyDamage", new Vector2f(480, 0));
+        wire(model, landed, "trueExec", damage, "trigger");
         wire(model, execute, EventParams.portId(0), damage, "damagedActor");
         wire(model, execute, EventParams.portId(1), damage, "eventInstigator");
         setInputConstant(damage, "baseDamage", EXECUTE_DAMAGE);

@@ -49,12 +49,16 @@ import com.lowdragmc.entitystudio.runtime.sequence.SequencePreviews;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTarget;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
+import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.EventTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.FxTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.LookAtTrack;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.TagConfigurator;
 import com.lowdragmc.lowdraglib2.editor.resource.BuiltinPath;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
@@ -2336,6 +2340,224 @@ public class SequenceEditorScenario implements UIScenario {
             });
         });
 
+        // What an execution is made of in the editor: an animation section bent onto another object (its warp targets
+        // picked as an event's objects are), an event that the preview fires too, and where a role's stand-in stands
+        s.group(
+                "an animation is bent onto an object picked or dragged there, and an event is marked for the preview",
+                g -> {
+                    g.step("give the attacker an animation section, and unfold its rows", ctx -> {
+                        SequenceDocument document = view(ctx).state().document;
+                        view(ctx).edit("es.sequence.edit.add_track", () -> {
+                            SequenceDocument.Row lunge = SequenceRowTypes.create(SequenceRowTypes.ANIMATION);
+                            SequenceDocument.Point section = new SequenceDocument.Point(0.5f);
+                            section.duration = 1f;
+                            SequenceRowTypes.ANIMATION
+                                    .values()
+                                    .forEach(field -> section.values.put(field.key(), field.initial()));
+                            section.values.put("animation", "estest:lunge");
+                            lunge.points.add(section);
+                            document.addRow(document.slot(SequenceDemo.ATTACKER), lunge);
+                        });
+                        var timeline = view(ctx).timeline();
+                        timeline.stateOf(header(ctx, SequenceDemo.ATTACKER)).expanded = true;
+                        timeline.requestRebuild();
+                    });
+                    g.settleMs(300).step("pick the section", ctx -> {
+                        var timeline = view(ctx).timeline();
+                        timeline.dropSelections();
+                        for (ClipTrack row : timeline.rows()) {
+                            if (row instanceof SequenceTracks.TrackRow track
+                                    && track.row().type == SequenceRowTypes.ANIMATION
+                                    && track.slot() != null
+                                    && track.slot().name.equals(SequenceDemo.ATTACKER)) {
+                                float x = timeline.timeToScreenX(1f);
+                                row.editor().selectInRange(timeline, row, timeline.stateOf(row), x - 3f, x + 3f, false);
+                                timeline.inspectSelection();
+                            }
+                        }
+                    });
+                    g.timeoutMs(10_000)
+                            .waitUntil(
+                                    "⭐ the section has rows for how it carries the body and for its warp targets",
+                                    ctx -> shownAt(ctx, "#es_sequence_field_mix") != null
+                                            && shownAt(ctx, "#es_sequence_field_turn") != null
+                                            && shownAt(ctx, "#es_sequence_warp_add") != null);
+                    EsUiTest.clickPoint(g, "the warp targets' +", ctx -> shownAt(ctx, "#es_sequence_warp_add"));
+                    g.timeoutMs(10_000)
+                            .waitUntil(
+                                    "⭐ a warp target is added, at the one object it can bend toward, not its own body",
+                                    ctx -> attackerWarps(ctx).size() == 1
+                                            && attackerWarps(ctx)
+                                                    .getFirst()
+                                                    .object()
+                                                    .equals(victim(ctx).id))
+                            .step("set it to no object", ctx -> {
+                                @SuppressWarnings("unchecked")
+                                SelectorConfigurator<String> object =
+                                        ctx.el("#es_sequence_warp_object").as(SelectorConfigurator.class);
+                                object.selector.setSelected(EventTrack.NOBODY.toString(), true);
+                            });
+                    g.timeoutMs(10_000)
+                            .waitUntil(
+                                    "at nobody",
+                                    ctx -> attackerWarps(ctx).size() == 1
+                                            && EventTrack.NOBODY.equals(attackerWarps(ctx)
+                                                    .getFirst()
+                                                    .object()));
+                    // a real drag, as onto an event's object row
+                    float[] from = new float[2];
+                    g.step("the button down on the victim's title", ctx -> {
+                        var bounds = ElementBounds.of(ctx.el("#" + headerId(ctx, "_group_header_", SequenceDemo.VICTIM))
+                                .as(UIElement.class));
+                        from[0] = bounds.x() + 30;
+                        from[1] = bounds.centerY();
+                        ctx.input().moveTo(from[0], from[1]);
+                        ctx.input().mouseDown(from[0], from[1], Keys.MOUSE_LEFT);
+                    });
+                    g.step("out of it", ctx -> ctx.input().dragTo(from[0], from[1] + 40, Keys.MOUSE_LEFT));
+                    g.step("onto the warp target's object, and let go", ctx -> {
+                        float[] to = shownAt(ctx, "#es_sequence_warp_object");
+                        ctx.input().dragTo(to[0], to[1], Keys.MOUSE_LEFT);
+                        ctx.input().mouseUp(to[0], to[1], Keys.MOUSE_LEFT);
+                    });
+                    g.timeoutMs(10_000)
+                            .waitUntil(
+                                    "⭐ dropped there, it bends toward the victim",
+                                    ctx -> attackerWarps(ctx).size() == 1
+                                            && attackerWarps(ctx)
+                                                    .getFirst()
+                                                    .object()
+                                                    .equals(victim(ctx).id))
+                            .check("⭐ and the sequence played has it on the section", ctx -> {
+                                Sequence played = view(ctx).state().document.toSequence();
+                                for (SequenceTrack track :
+                                        played.binding(SequenceDemo.ATTACKER).tracks()) {
+                                    if (track instanceof AnimationTrack animation) {
+                                        return animation
+                                                                .sections()
+                                                                .getFirst()
+                                                                .warps()
+                                                                .size()
+                                                        == 1
+                                                && animation
+                                                        .sections()
+                                                        .getFirst()
+                                                        .warps()
+                                                        .getFirst()
+                                                        .object()
+                                                        .equals(victim(ctx).id);
+                                    }
+                                }
+                                return false;
+                            })
+                            .step("undo the drag, the none, the add and the section", ctx -> {
+                                var history = EsUiTest.editor(ctx).historyView;
+                                history.undo();
+                                history.undo();
+                                history.undo();
+                                history.undo();
+                            });
+                    g.timeoutMs(10_000)
+                            .waitUntil("⭐ each its own step: the attacker has no animation again", ctx -> {
+                                for (SequenceDocument.Row row :
+                                        view(ctx).state().document.slot(SequenceDemo.ATTACKER).rows) {
+                                    if (row.type == SequenceRowTypes.ANIMATION) {
+                                        return false;
+                                    }
+                                }
+                                return true;
+                            })
+                            .step("fold the attacker's rows, unfold the victim's", ctx -> {
+                                var timeline = view(ctx).timeline();
+                                timeline.stateOf(header(ctx, SequenceDemo.ATTACKER)).expanded = false;
+                                timeline.stateOf(header(ctx, SequenceDemo.VICTIM)).expanded = true;
+                                timeline.requestRebuild();
+                            });
+                    g.settleMs(300).step("pick the victim's event", ctx -> {
+                        var timeline = view(ctx).timeline();
+                        timeline.dropSelections();
+                        for (ClipTrack row : timeline.rows()) {
+                            if (row instanceof SequenceTracks.TrackRow track
+                                    && track.row().type == SequenceRowTypes.EVENT
+                                    && track.slot() != null
+                                    && track.slot().name.equals(SequenceDemo.VICTIM)) {
+                                float x = timeline.timeToScreenX(SequenceDemo.KILL_TIME);
+                                row.editor().selectInRange(timeline, row, timeline.stateOf(row), x - 3f, x + 3f, false);
+                                timeline.inspectSelection();
+                            }
+                        }
+                    });
+                    g.timeoutMs(10_000)
+                            .waitUntil(
+                                    "its switch for the preview is there, and off",
+                                    ctx -> shownAt(ctx, "#es_sequence_field_inPreview") != null
+                                            && !victimEvent(ctx).flag("inPreview"));
+                    EsUiTest.clickPoint(g, "the switch", ctx -> {
+                        var toggle = ctx.el("#es_sequence_field_inPreview").as(BooleanConfigurator.class).toggle;
+                        // the box, at the toggle's left; the rest of it is empty
+                        var bounds = ElementBounds.of(toggle);
+                        return new float[] {bounds.x() + bounds.height() / 2f, bounds.centerY()};
+                    });
+                    g.timeoutMs(10_000)
+                            .waitUntil("⭐ switched on, the key fires in the preview too", ctx -> {
+                                if (!victimEvent(ctx).flag("inPreview")) {
+                                    return false;
+                                }
+                                for (SequenceTrack track : view(ctx)
+                                        .state()
+                                        .document
+                                        .toSequence()
+                                        .binding(SequenceDemo.VICTIM)
+                                        .tracks()) {
+                                    if (track instanceof EventTrack events) {
+                                        return events.keys().getFirst().inPreview();
+                                    }
+                                }
+                                return false;
+                            })
+                            .step(
+                                    "undo",
+                                    ctx -> EsUiTest.editor(ctx).historyView.undo());
+                    g.timeoutMs(10_000).waitUntil("undone, it is off", ctx -> !victimEvent(ctx)
+                            .flag("inPreview"));
+                    EsUiTest.clickPoint(
+                            g,
+                            "the victim's title",
+                            ctx -> shownAt(ctx, "#" + headerId(ctx, "_group_header_", SequenceDemo.VICTIM)));
+                    g.timeoutMs(10_000)
+                            .waitUntil(
+                                    "its stand-in's place is in Details",
+                                    ctx -> shownAt(ctx, "#es_sequence_slot_stand_in_at") != null
+                                            && shownAt(ctx, "#es_sequence_slot_stand_in_yaw") != null)
+                            .step("type 2.5 into where it stands to the left", ctx -> numberIn(
+                                            ctx, "#es_sequence_slot_stand_in_at")
+                                    .textField
+                                    .setText("2.5", true));
+                    g.timeoutMs(10_000)
+                            .waitUntil(
+                                    "⭐ the role's stand-in stands there, saved with the sequence",
+                                    ctx -> view(ctx)
+                                                    .state()
+                                                    .document
+                                                    .toSequence()
+                                                    .binding(SequenceDemo.VICTIM)
+                                                    .standIn()
+                                                    .x()
+                                            == 2.5f)
+                            .step("undo, and fold the victim's rows away again", ctx -> {
+                                EsUiTest.editor(ctx).historyView.undo();
+                                view(ctx).timeline().stateOf(header(ctx, SequenceDemo.VICTIM)).expanded = false;
+                                view(ctx).timeline().requestRebuild();
+                            });
+                    g.timeoutMs(10_000).waitUntil("undone, it stands at the origin", ctx -> view(ctx)
+                            .state()
+                            .document
+                            .toSequence()
+                            .binding(SequenceDemo.VICTIM)
+                            .standIn()
+                            .equals(SequenceBinding.StandIn.ORIGIN));
+                });
+
         // The view flown as a camera is the camera's own: where a flight takes it the camera is keyed at the playhead,
         // the whole flight one step of History, and wherever the playhead goes the view is put where its keys have it.
         s.group(
@@ -2891,6 +3113,16 @@ public class SequenceEditorScenario implements UIScenario {
     }
 
     /** The victim's one event key. */
+    /** The warp targets of the attacker's first animation section; none without one. */
+    private static List<AnimationTrack.Warp> attackerWarps(TestContext ctx) {
+        for (SequenceDocument.Row row : view(ctx).state().document.slot(SequenceDemo.ATTACKER).rows) {
+            if (row.type == SequenceRowTypes.ANIMATION && !row.points.isEmpty()) {
+                return SequenceRowTypes.warpsOf(row.points.getFirst().values);
+            }
+        }
+        return List.of();
+    }
+
     private static SequenceDocument.Point victimEvent(TestContext ctx) {
         for (SequenceDocument.Row row : victim(ctx).rows) {
             if (row.type == SequenceRowTypes.EVENT && !row.points.isEmpty()) {

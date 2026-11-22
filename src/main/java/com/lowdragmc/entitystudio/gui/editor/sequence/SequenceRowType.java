@@ -61,7 +61,12 @@ public abstract class SequenceRowType {
          * parameter of the director's event of that name (the point's {@code payload} and {@code objects}), the
          * {@code payload} as NBT for any other.
          */
-        EVENT
+        EVENT,
+        /**
+         * The warp targets of an animation section ({@code AnimationTrack.Warp}), each at one of the sequence's
+         * objects; named after the Motion Warping windows of the animation in the point's {@code animation} field.
+         */
+        WARPS
     }
 
     /**
@@ -180,6 +185,10 @@ public abstract class SequenceRowType {
 
         public static Field event(String key, String initial) {
             return of(key, FieldKind.EVENT, initial, 0f, 0f, List.of());
+        }
+
+        public static Field warps(String key) {
+            return of(key, FieldKind.WARPS, List.of(), 0f, 0f, List.of());
         }
     }
 

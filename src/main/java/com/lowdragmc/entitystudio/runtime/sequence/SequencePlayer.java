@@ -34,6 +34,7 @@ import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
@@ -124,8 +125,8 @@ public final class SequencePlayer {
     /** How to take away what this side made for one of those, while it is there. */
     private final Map<UUID, Runnable> unmake = new HashMap<>();
 
-    /** Whether the sequence's director runs for this playing: not for an editor's preview. */
-    private boolean directed = true;
+    /** An editor's preview ({@link SequencePlayback#previewed}): events change the level only when their keys say so. */
+    private boolean previewed;
 
     /** While the director's tree is put into the level and its Begin Play runs ({@link #direct}). */
     private boolean directing;
@@ -136,6 +137,12 @@ public final class SequencePlayer {
     /** The director's tree ({@link Sequence#director}), standing at the origin on the server while this plays. */
     @Nullable
     private PrefabInstance director;
+
+    /**
+     * On the server: what hears a client's claim on an animation of an object ({@link SequencePayloads.Claim}), by the
+     * object.
+     */
+    private final Map<UUID, List<Consumer<SequencePayloads.Claim>>> claimants = new HashMap<>();
 
     /** The playing each director's tree directs: what an unwired playback pin in its script means. */
     private static final Map<PrefabInstance, SequencePlayer> DIRECTING =
@@ -202,8 +209,36 @@ public final class SequencePlayer {
         this.approach = Math.max(0f, seconds);
     }
 
-    void directed(boolean directed) {
-        this.directed = directed;
+    void previewed(boolean previewed) {
+        this.previewed = previewed;
+    }
+
+    void claimant(UUID binding, Consumer<SequencePayloads.Claim> claimant, boolean hears) {
+        if (hears) {
+            claimants.computeIfAbsent(binding, key -> new ArrayList<>()).add(claimant);
+            return;
+        }
+        List<Consumer<SequencePayloads.Claim>> heard = claimants.get(binding);
+        if (heard != null && heard.remove(claimant) && heard.isEmpty()) {
+            claimants.remove(binding);
+        }
+    }
+
+    /** Heard only from the player whose own body the object is: no client claims what it does not steer. */
+    void claimed(ServerPlayer from, SequencePayloads.Claim claim) {
+        SequenceTarget target = target(claim.binding());
+        List<Consumer<SequencePayloads.Claim>> heard = claimants.get(claim.binding());
+        if (target == null || target.entity() != from || heard == null || status == Status.FINISHED) {
+            return;
+        }
+        for (Consumer<SequencePayloads.Claim> claimant : List.copyOf(heard)) {
+            claimant.accept(claim);
+        }
+    }
+
+    /** Whether this is an editor's preview, on the server; a client's copy never says so. */
+    public boolean isPreview() {
+        return previewed;
     }
 
     /**
@@ -225,11 +260,21 @@ public final class SequencePlayer {
         protect.add(binding);
     }
 
-    /**
-     * Whether {@code entity} fills a slot the sequence moves or animates. Such a body does not move itself, and on its
-     * own player's client is not predicted either.
-     */
+    /** Whether {@code entity} fills a slot the sequence moves or animates: it does not go about its own business. */
     public boolean holds(Entity entity) {
+        return fills(entity, false);
+    }
+
+    /**
+     * Whether {@code entity} fills a slot the sequence puts somewhere ({@link SequenceHold#places}): such a body is not
+     * predicted by its own player's client, nor walked or turned by its player. One the sequence only animates is: its
+     * client plays the animation ahead of the server ({@code AnimationTrack}), and its travel rides that prediction.
+     */
+    public boolean places(Entity entity) {
+        return fills(entity, true);
+    }
+
+    private boolean fills(Entity entity, boolean placed) {
         if (status == Status.FINISHED) {
             return false;
         }
@@ -239,7 +284,7 @@ public final class SequencePlayer {
                     && target.local() == null
                     && target.entity() == entity
                     && isThere(binding.id())
-                    && SequenceHold.controls(binding)) {
+                    && (placed ? SequenceHold.places(binding) : SequenceHold.controls(binding))) {
                 return true;
             }
         }
@@ -787,7 +832,7 @@ public final class SequencePlayer {
      */
     private void direct() {
         String script = sequence.director();
-        if (!directed || script.isEmpty() || level.isClientSide() || status == Status.FINISHED) {
+        if (script.isEmpty() || level.isClientSide() || status == Status.FINISHED) {
             return;
         }
         ESObject root = new ESObject("Director");

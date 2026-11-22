@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.sequence;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.runtime.entity.ESPackets;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntities;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationNetwork;
@@ -31,6 +32,7 @@ import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 /**
  * A sequence being edited, played in the level in front of its editor (doc 69 §6): the preview is the game itself, so
@@ -154,8 +156,13 @@ public final class SequencePreviews {
         }
     }
 
-    /** Go to {@code time}, then play on or hold. */
-    public record Steer(float time, boolean playing) implements CustomPacketPayload {
+    /**
+     * Go to {@code time}, then play on or hold.
+     *
+     * @param jumped the author moved the playhead there: everything played on is stood back where it starts first. Not
+     *               for a pause or a play, whose time is only the editor's copy of where the preview had got to
+     */
+    public record Steer(float time, boolean playing, boolean jumped) implements CustomPacketPayload {
 
         public static final Type<Steer> TYPE =
                 new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "sequence_preview_steer"));
@@ -164,8 +171,9 @@ public final class SequencePreviews {
                 (buffer, steer) -> {
                     buffer.writeFloat(steer.time);
                     buffer.writeBoolean(steer.playing);
+                    buffer.writeBoolean(steer.jumped);
                 },
-                buffer -> new Steer(buffer.readFloat(), buffer.readBoolean()));
+                buffer -> new Steer(buffer.readFloat(), buffer.readBoolean(), buffer.readBoolean()));
 
         @Override
         public Type<Steer> type() {
@@ -414,12 +422,13 @@ public final class SequencePreviews {
         }
         cast(session, player, sequence, cast);
         standIn(session, sequence);
+        startOver(session, sequence);
         SequencePlayback playback = Sequences.play(level, sequence)
                 .origin(session.origin)
                 .viewers(player)
                 .paused()
                 .heldAtEnd()
-                .undirected();
+                .previewed();
         for (SequenceBinding binding : sequence.bindings()) {
             Cast real = session.cast.get(binding.id());
             Entity body = real != null ? real.body() : session.standIns.get(binding.id());
@@ -534,11 +543,12 @@ public final class SequencePreviews {
             if (prefab == null || binding.prefab().isEmpty()) {
                 continue;
             }
+            SequenceBinding.StandIn at = binding.standIn();
             Entity body = StudioEntities.spawn(
                     session.level,
                     prefab,
-                    session.origin.position(),
-                    new Quaternionf(session.origin.rotation()),
+                    session.origin.toLevel(at.x(), at.y(), at.z()),
+                    facing(session, at),
                     StudioEntities.Options.DEFAULT,
                     null);
             if (body != null) {
@@ -546,6 +556,29 @@ public final class SequencePreviews {
                 session.standInPrefabs.put(binding.id(), binding.prefab());
             }
         }
+    }
+
+    /** Which way a stand-in standing {@code at} faces in the level. */
+    private static Quaternionf facing(Session session, SequenceBinding.StandIn at) {
+        return session.origin.toLevel(Orientation.toQuaternion(at.yaw(), 0f, 0f, new Quaternionf()), new Quaternionf());
+    }
+
+    /**
+     * Every body the preview plays on, back where it starts: a stand-in where its role says it stands, a cast body
+     * where it stood. On every jump of the playhead, as a sequence played from there would find them — what moved a
+     * body as the preview played on (an animation's travel) is not undone by playing it backwards.
+     */
+    private static void startOver(Session session, Sequence sequence) {
+        session.standIns.forEach((id, body) -> {
+            SequenceBinding binding = sequence.binding(id);
+            if (binding == null || !body.isAlive()) {
+                return;
+            }
+            SequenceBinding.StandIn at = binding.standIn();
+            Vector3f angles = Orientation.yawPitchRollOf(facing(session, at), new Vector3f());
+            Simulations.moveTo(body, session.origin.toLevel(at.x(), at.y(), at.z()), angles.x, 0f);
+        });
+        session.cast.values().forEach(cast -> putBack(session, cast));
     }
 
     private static void steer(Steer steer, IPayloadContext context) {
@@ -562,6 +595,9 @@ public final class SequencePreviews {
             playing.pause();
         }
         if (Math.abs(playing.time() - steer.time()) > 1e-4f) {
+            if (steer.jumped()) {
+                startOver(session, playing.sequence());
+            }
             playing.seek(steer.time());
         }
         if (steer.playing()) {

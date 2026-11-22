@@ -4,8 +4,10 @@ import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AttachTrack;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Consumer;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.Level;
+import net.neoforged.neoforge.network.PacketDistributor;
 import org.jetbrains.annotations.Nullable;
 
 /** What a track plays with: its playback, and its binding if it has one. */
@@ -127,6 +129,38 @@ public final class TrackContext {
     /** To the playback's listeners and to the binding's own scripts. */
     public void fire(String name, CompoundTag payload) {
         fire(name, payload, Map.of());
+    }
+
+    /**
+     * On the server: hears the client steering this context's object claim one of its animations
+     * ({@link SequencePayloads.Claim}), until {@link #dropClaims}.
+     */
+    public void onClaim(Consumer<SequencePayloads.Claim> claimant) {
+        if (binding != null) {
+            player.claimant(binding.id(), claimant, true);
+        }
+    }
+
+    public void dropClaims(Consumer<SequencePayloads.Claim> claimant) {
+        if (binding != null) {
+            player.claimant(binding.id(), claimant, false);
+        }
+    }
+
+    /**
+     * On the client steering this context's object: tells the server it plays an animation section under a key, from
+     * {@code position} seconds into it.
+     */
+    public void claim(int track, int section, int key, float position) {
+        if (binding != null && isClient()) {
+            PacketDistributor.sendToServer(
+                    new SequencePayloads.Claim(player.id(), binding.id(), track, section, key, position));
+        }
+    }
+
+    /** Whether the sequence puts this context's object somewhere: keys where it stands, or has it follow another. */
+    public boolean placesBody() {
+        return binding != null && SequenceHold.places(binding);
     }
 
     /**

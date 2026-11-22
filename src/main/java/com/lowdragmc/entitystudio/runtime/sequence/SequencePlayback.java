@@ -49,7 +49,7 @@ public final class SequencePlayback {
     float rate = 1f;
     boolean paused;
     boolean heldAtEnd;
-    boolean undirected;
+    boolean previewed;
     float approach;
     float startAt;
     final List<String> protect = new ArrayList<>();
@@ -264,13 +264,16 @@ public final class SequencePlayback {
     }
 
     /**
-     * Played without its director ({@link Sequence#director}): an editor's preview, which shows the sequence and must
-     * not do what its script does to the level.
+     * An editor's preview, which shows the sequence and must not do to the level what its events do there: the
+     * director runs, but an event reaches it, the object's own scripts and the listeners only when its key says it is
+     * {@linkplain EventTrack.Key#inPreview for the preview too}. A cosmetic event, which changes nothing but what a
+     * client shows, fires as ever.
      *
-     * @implNote Unreal's Sequencer fires no event in the editor unless its endpoint is marked Call In Editor.
+     * @implNote Unreal's Sequencer makes the director in the editor too, and fires an event there only when its
+     *     endpoint is marked Call In Editor ({@code MovieSceneEventSystems.cpp}).
      */
-    SequencePlayback undirected() {
-        this.undirected = true;
+    SequencePlayback previewed() {
+        this.previewed = true;
         return this;
     }
 

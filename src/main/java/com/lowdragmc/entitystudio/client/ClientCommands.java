@@ -636,14 +636,19 @@ public class ClientCommands {
                                 + "it by Motion Warping), the camera cuts in beside you, and the blow kills it whatever "
                                 + "its health; nobody can hurt you while it plays",
                         "{k:G} with nothing weak enough near does nothing",
-                        "the ability is {n:" + its + "} (input id " + SnowSwordExecution.EXECUTE_INPUT
-                                + ", in the ability set {n:" + its + "}); its lunge the montage {n:" + its
-                                + "}, two Motion Warping windows on it; its shot the sequence {n:" + its
-                                + "} — open it under {n:Animation → Sequence}",
+                        "the ability {n:" + its + "} (input id " + SnowSwordExecution.EXECUTE_INPUT
+                                + ", in the ability set {n:" + its + "}) only finds the body and plays the sequence "
+                                + "{n:" + its + "}; all of the execution is the sequence's — open it under "
+                                + "{n:Animation → Sequence} and press {n:Preview in World}: the attacker's stand-in "
+                                + "lunges onto the victim's",
+                        "the lunge is the attacker's {n:Animation} section, the montage {n:" + its + "}; its "
+                                + "{n:Warp Targets} put both of its Motion Warping windows on the {n:Victim} — drag "
+                                + "an object's title onto a target's {n:Object} row to change it",
                         "the kill is the sequence's: its event key {n:" + SnowSwordExecution.EXECUTE_EVENT + "} picks "
                                 + "the {n:Custom Script Event} of that name in its {n:Director Script} {n:" + its
                                 + "Director}, and its {n:victim} and {n:attacker} rows pick which of the sequence's "
-                                + "objects each body parameter gets — drag an object's title onto a row to change it",
+                                + "objects each body parameter gets; {n:Also in the Preview} is off, so previewing "
+                                + "kills nobody",
                         "the prompt's script {n:" + its + "Prompt} uses {n:Get Local Player}: each client decides "
                                 + "for its own player whether to show it",
                         "⚠ on Peaceful hostile creatures vanish at once: practise on the dummy, a villager or a golem");

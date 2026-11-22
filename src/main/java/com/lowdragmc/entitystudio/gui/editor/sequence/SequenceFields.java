@@ -256,6 +256,7 @@ final class SequenceFields {
                     said(group, field, row);
                 }
                 case EVENT -> SequenceEventFields.add(group, field, values, document, slot, edit, merged);
+                case WARPS -> SequenceWarpFields.add(group, field, values, document, slot, edit);
                 case COMPONENT -> said(group, field, componentRow(field, fields, values, document, slot, edit));
                 case NUMBER_PROPERTY, COLOR_PROPERTY -> said(group, field, propertyRow(field, values, document, edit));
             }
@@ -266,6 +267,9 @@ final class SequenceFields {
     private static void said(ConfiguratorGroup group, Field field, Configurator row) {
         if (!field.tips().isEmpty()) {
             row.setTips(Component.translatable(field.tips()));
+        }
+        if (row.getId().isEmpty()) {
+            row.setId("es_sequence_field_" + field.key());
         }
         group.addConfigurator(row);
     }

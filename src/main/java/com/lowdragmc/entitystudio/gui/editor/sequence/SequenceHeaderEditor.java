@@ -14,9 +14,11 @@ import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceCamera;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ComponentPath;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.accessors.Vector3fAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
@@ -35,6 +37,7 @@ import java.util.function.Supplier;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3f;
 
 /**
  * The header row a slot's tracks hang under, and the one for the sequence's own: its name, an add-track button and,
@@ -426,9 +429,8 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                             // built-in kinds are always made by each client for itself
                             slot.clientOnly = to.isBuiltIn() || to == SequenceBinding.Kind.SPAWN && slot.clientOnly;
                             slot.keep = to == SequenceBinding.Kind.SPAWN && slot.keep;
-                            if (to != SequenceBinding.Kind.LIGHT) {
-                                slot.settings = new CompoundTag();
-                            }
+                            // a light's settings and a role's stand-in place mean nothing to another kind
+                            slot.settings = new CompoundTag();
                             document.touch();
                         }
                     }),
@@ -460,7 +462,40 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
             Configurator standIn = prefabRow(ctx, slot, document, "es.sequence.slot.stand_in");
             standIn.setId("es_sequence_slot_stand_in");
             standIn.setTips(Component.translatable("es.sequence.slot.stand_in.tip"));
-            group.addConfigurators(prefab, standIn);
+            Configurator standsAt = STAND_IN_AT.create(
+                    "es.sequence.slot.stand_in_at",
+                    () -> {
+                        SequenceBinding.StandIn at = standInOf(slot);
+                        return new Vector3f(at.x(), at.y(), at.z());
+                    },
+                    value -> {
+                        SequenceBinding.StandIn at = standInOf(slot);
+                        placeStandIn(
+                                ctx, slot, document, new SequenceBinding.StandIn(value.x, value.y, value.z, at.yaw()));
+                    },
+                    true,
+                    null,
+                    null);
+            standsAt.setId("es_sequence_slot_stand_in_at");
+            standsAt.setTips(Component.translatable("es.sequence.slot.stand_in_at.tips"));
+            NumberConfigurator faces = new NumberConfigurator(
+                    "es.sequence.slot.stand_in_yaw",
+                    () -> standInOf(slot).yaw(),
+                    value -> {
+                        SequenceBinding.StandIn at = standInOf(slot);
+                        placeStandIn(
+                                ctx,
+                                slot,
+                                document,
+                                new SequenceBinding.StandIn(at.x(), at.y(), at.z(), value.floatValue()));
+                    },
+                    0f,
+                    true);
+            faces.setRange(-360f, 360f);
+            faces.setWheel(5f);
+            faces.setId("es_sequence_slot_stand_in_yaw");
+            faces.setTips(Component.translatable("es.sequence.slot.stand_in_yaw.tips"));
+            group.addConfigurators(prefab, standIn, standsAt, faces);
             SequenceEditorPreview preview = previewOf(ctx);
             if (preview != null) {
                 // the tab's, not the sequence's: no step of History
@@ -535,12 +570,35 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
             Runnable ofKind = () -> {
                 prefab.setDisplay(slot.kind == SequenceBinding.Kind.SPAWN);
                 standIn.setDisplay(slot.kind == SequenceBinding.Kind.ROLE);
+                standsAt.setDisplay(slot.kind == SequenceBinding.Kind.ROLE);
+                faces.setDisplay(slot.kind == SequenceBinding.Kind.ROLE);
                 clientOnly.setDisplay(slot.kind == SequenceBinding.Kind.SPAWN);
                 keep.setDisplay(slot.kind == SequenceBinding.Kind.SPAWN);
                 light.setDisplay(slot.kind == SequenceBinding.Kind.LIGHT);
             };
             ofKind.run();
             group.addEventListener(UIEvents.TICK, e -> ofKind.run());
+        });
+    }
+
+    private static final Vector3fAccessor STAND_IN_AT = new Vector3fAccessor();
+
+    /** Where a role's stand-in stands, as its settings say ({@link SequenceBinding#standIn}). */
+    static SequenceBinding.StandIn standInOf(Slot slot) {
+        return slot.kind == SequenceBinding.Kind.ROLE
+                ? SequenceBinding.StandIn.of(slot.settings)
+                : SequenceBinding.StandIn.ORIGIN;
+    }
+
+    /** One step of History; the preview, sent the sequence again, stands the stand-in there. */
+    private static void placeStandIn(
+            ClipTimelineContext ctx, Slot slot, SequenceDocument document, SequenceBinding.StandIn at) {
+        if (slot.kind != SequenceBinding.Kind.ROLE || at.equals(standInOf(slot))) {
+            return;
+        }
+        SequenceSettingsRowEditor.edit(ctx, "es.sequence.edit.slot", () -> {
+            slot.settings = SequenceBinding.StandIn.settingsOf(at);
+            document.touch();
         });
     }
 

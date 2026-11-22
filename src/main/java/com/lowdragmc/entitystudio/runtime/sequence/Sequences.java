@@ -216,7 +216,7 @@ public final class Sequences {
         }
         player.approach(playback.approach);
         player.heldAtEnd(playback.heldAtEnd);
-        player.directed(!playback.undirected);
+        player.previewed(playback.previewed);
         for (String name : playback.protect) {
             SequenceBinding binding = sequence.binding(name);
             if (binding != null) {
@@ -326,6 +326,22 @@ public final class Sequences {
         }
         for (SequencePlayer player : playing(entity.level())) {
             if (player.holds(entity)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether a sequence playing in its level puts this body somewhere ({@link SequencePlayer#places}): then its own
+     * player's client does not predict it, and its player neither walks nor turns it.
+     */
+    public static boolean places(@Nullable Entity entity) {
+        if (entity == null) {
+            return false;
+        }
+        for (SequencePlayer player : playing(entity.level())) {
+            if (player.places(entity)) {
                 return true;
             }
         }
@@ -583,6 +599,13 @@ public final class Sequences {
         SequencePlayer player = byId(level, state.id());
         if (player != null) {
             player.sync(state.time(), state.rate(), state.paused(), state.seeks(), clientClock.getAsDouble());
+        }
+    }
+
+    static void receive(ServerPlayer from, SequencePayloads.Claim claim) {
+        SequencePlayer player = byId(from.level(), claim.id());
+        if (player != null) {
+            player.claimed(from, claim);
         }
     }
 

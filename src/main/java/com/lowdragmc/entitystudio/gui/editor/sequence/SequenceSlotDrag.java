@@ -1,10 +1,15 @@
 package com.lowdragmc.entitystudio.gui.editor.sequence;
 
+import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Slot;
+import com.lowdragmc.lowdraglib2.gui.ColorPattern;
+import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.TextTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
@@ -68,5 +73,36 @@ record SequenceSlotDrag(UUID id) {
     @Nullable
     static UUID idOf(@Nullable Object dragging) {
         return dragging instanceof SequenceSlotDrag drag ? drag.id : null;
+    }
+
+    /**
+     * Makes {@code row} take an object's title dropped on it: lit while one it {@code accepts} is over it, and that one
+     * handed to {@code dropped}.
+     */
+    static void into(UIElement row, SequenceDocument document, Predicate<Slot> accepts, Consumer<Slot> dropped) {
+        row.addEventListener(UIEvents.DRAG_PERFORM, e -> {
+            Slot to = slotOf(e.dragHandler == null ? null : e.dragHandler.getDraggingObject(), document);
+            if (to != null && accepts.test(to) && row.isActiveInHierarchy()) {
+                dropped.accept(to);
+            }
+            row.style(style -> style.overlayTexture(IGuiTexture.EMPTY));
+        });
+        row.addEventListener(
+                UIEvents.DRAG_ENTER,
+                e -> {
+                    Slot over = slotOf(e.dragHandler == null ? null : e.dragHandler.getDraggingObject(), document);
+                    if (over != null && accepts.test(over)) {
+                        row.style(style -> style.overlayTexture(ColorPattern.T_BLUE.rectTexture()));
+                    }
+                },
+                true);
+        row.addEventListener(
+                UIEvents.DRAG_LEAVE, e -> row.style(style -> style.overlayTexture(IGuiTexture.EMPTY)), true);
+    }
+
+    @Nullable
+    private static Slot slotOf(@Nullable Object dragging, SequenceDocument document) {
+        UUID id = idOf(dragging);
+        return id == null ? null : document.slot(id);
     }
 }

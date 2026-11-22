@@ -51,8 +51,9 @@ public final class ClientSequences {
         ShakeTrack.TYPE.playedOnClientBy(Shake::start);
         FadeTrack.TYPE.playedOnClientBy(Fade::start);
         ClientSequenceTracks.install();
-        // a body a sequence has taken is not client-predicted: its position is the server's to say
-        MovementHolds.register(Sequences::holds);
+        // a body a sequence puts somewhere is not client-predicted: its position is the server's to say. One it only
+        // animates is: its animation is played by its client ahead of the server, as an ability's montage
+        MovementHolds.register(Sequences::places);
         CameraShakes.installClient(ViewOverlays::shake);
         ShakeFunctions.install();
     }

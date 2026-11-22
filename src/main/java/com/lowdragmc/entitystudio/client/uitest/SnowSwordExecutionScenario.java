@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client.uitest;
 import com.lowdragmc.entitystudio.client.input.ClientKeys;
 import com.lowdragmc.entitystudio.client.sequence.SequenceEye;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.warp.WarpTarget;
 import com.lowdragmc.entitystudio.gui.editor.example.SnowSwordExecution;
 import com.lowdragmc.entitystudio.gui.editor.example.SnowSwordInput;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
@@ -13,6 +14,12 @@ import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
+import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer;
+import com.lowdragmc.entitystudio.runtime.sequence.SequencePreviews;
+import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
+import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
+import com.lowdragmc.entitystudio.runtime.warp.MotionWarpings;
 import com.lowdragmc.entitystudio.test.DevAssets;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
@@ -21,6 +28,7 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.util.Map;
 import net.minecraft.client.CameraType;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
@@ -125,6 +133,7 @@ public class SnowSwordExecutionScenario implements UIScenario {
         weakEnough(s);
         executed(s);
         nothingWeak(s);
+        previewed(s);
 
         s.teardown("give the keyboard back", ctx -> {
             ClientKeys.hold(LIGHT, 0f);
@@ -282,6 +291,72 @@ public class SnowSwordExecutionScenario implements UIScenario {
                             && villager != null
                             && villager.getHealth() == villager.getMaxHealth();
                 }));
+    }
+
+    private static final String PREVIEW = "es.execution.preview";
+    private static final String PREVIEW_FROM = "es.execution.preview_from";
+
+    /**
+     * The sequence by itself, as its editor previews it — no key, no ability: the attacker's stand-in lunges and is bent
+     * onto the victim's, which stands where its role says; the blow is not for the preview, so the victim's stand-in
+     * lives on.
+     */
+    private static void previewed(ScenarioBuilder s) {
+        s.group("previewed by itself, the stand-in lunges onto the other and the blow kills nobody", g -> {
+            g.server("preview the sequence in front of the player, playing", sc -> {
+                victimAway(sc);
+                Sequence sequence = Sequences.find(built(sc).sequenceRef(), false);
+                if (sequence == null) {
+                    throw new AssertionError("no sequence at " + built(sc).sequenceRef());
+                }
+                SequencePlayer shown = SequencePreviews.show(sc.player(), sequence, 0f, true, Map.of());
+                Entity attacker = shown == null ? null : shown.entity(SnowSwordExecution.ATTACKER);
+                Entity victim = shown == null ? null : shown.entity(SnowSwordExecution.VICTIM);
+                if (attacker == null || victim == null) {
+                    throw new AssertionError("not stood in for: " + attacker + ", " + victim);
+                }
+                sc.log("stand-ins " + attacker.position() + " and " + victim.position() + ", "
+                        + attacker.position().distanceTo(victim.position()) + " apart");
+                sc.put(PREVIEW, shown);
+                sc.put(PREVIEW_FROM, attacker.position());
+            });
+            g.timeoutMs(6_000).waitUntil("into the lunge", ctx -> {
+                SequencePlayer shown = ctx.get(PREVIEW);
+                return shown.isFinished() || shown.time() > 0.2f;
+            });
+            g.server("⭐ the lunge's warp target is on the stand-in, following the victim's", sc -> {
+                SequencePlayer shown = sc.get(PREVIEW);
+                Entity attacker = shown.entity(SnowSwordExecution.ATTACKER);
+                Entity victim = shown.entity(SnowSwordExecution.VICTIM);
+                MotionWarpingComponent warping = attacker == null ? null : MotionWarpings.of(attacker);
+                WarpTarget target = warping == null ? null : warping.findWarpTarget(SnowSwordExecution.WARP_TARGET);
+                if (target == null || victim == null || target.entityId() != victim.getId()) {
+                    throw new AssertionError("no warp target at the victim's stand-in: " + target);
+                }
+            });
+            g.timeoutMs(6_000).waitUntil("past the blow", ctx -> {
+                SequencePlayer shown = ctx.get(PREVIEW);
+                return shown.isFinished() || shown.time() > SnowSwordExecution.BLOW + 0.4f;
+            });
+            g.server("⭐ the stand-in lunged onto the victim's, and the victim's lives on", sc -> {
+                SequencePlayer shown = sc.get(PREVIEW);
+                Entity attacker = shown.entity(SnowSwordExecution.ATTACKER);
+                Entity victim = shown.entity(SnowSwordExecution.VICTIM);
+                if (attacker == null || victim == null) {
+                    throw new AssertionError("a stand-in is gone: " + attacker + ", " + victim);
+                }
+                Vec3 from = sc.get(PREVIEW_FROM);
+                double came = attacker.position().distanceTo(from);
+                double apart = attacker.position().subtract(victim.position()).horizontalDistance();
+                sc.log("came " + came + ", " + apart + " from the victim's stand-in");
+                boolean alive = victim.isAlive() && !(victim instanceof LivingEntity living && living.isDeadOrDying());
+                SequencePreviews.close(sc.player());
+                if (came < 2.0 || apart > 1.8 || !alive) {
+                    throw new AssertionError(
+                            "not bent onto it, or killed: came " + came + ", " + apart + " apart, alive " + alive);
+                }
+            });
+        });
     }
 
     /** Whether the execution has been seen running on this client since the group began watching. */

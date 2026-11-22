@@ -224,7 +224,10 @@ public final class SequenceEye {
         return suspended;
     }
 
-    /** The player is not to play just now: a shot has their view, or a sequence has their body. */
+    /**
+     * The player is not to play just now: a shot has their view, or a sequence puts their body somewhere. Only
+     * animated, it is theirs to steer: the animation's own lock windows say what is held meanwhile.
+     */
     private static boolean playerHeld() {
         if (suspended) {
             return false;
@@ -233,7 +236,7 @@ public final class SequenceEye {
             return true;
         }
         Minecraft minecraft = Minecraft.getInstance();
-        return minecraft.player != null && Sequences.holds(minecraft.player);
+        return minecraft.player != null && Sequences.places(minecraft.player);
     }
 
     /** If {@code by} holds the view, restores what was looked through before, with its camera type. */

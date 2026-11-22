@@ -27,8 +27,8 @@ import org.jetbrains.annotations.Nullable;
  * given back when the playback ends, however it ends.
  *
  * <ul>
- *   <li>a player's body ignores move and look input ({@code ControllerComponent.clientIgnoreMoveInput}), told to its
- *       own client, where its input is read</li>
+ *   <li>a player's body the sequence puts somewhere ({@link #places}) ignores move and look input
+ *       ({@code ControllerComponent.clientIgnoreMoveInput}), told to its own client, where its input is read</li>
  *   <li>a body with one of our brains has it paused ({@code BrainComponent.pauseLogic}) and its current move
  *       stopped</li>
  *   <li>a vanilla mob has its AI switched off</li>
@@ -89,8 +89,22 @@ final class SequenceHold implements TrackRuntime {
     /** Only a slot the sequence moves or animates has its body held. */
     static boolean controls(SequenceBinding binding) {
         for (SequenceTrack track : binding.tracks()) {
+            if (track instanceof AnimationTrack) {
+                return true;
+            }
+        }
+        return places(binding);
+    }
+
+    /**
+     * Whether the sequence puts the body somewhere ({@code TransformTrack}, a followed {@code AttachTrack}): then a
+     * player's walk and view are held too. An animation alone does not hold them — on a player's body it is played as
+     * that player's client predicts it ({@code AnimationTrack}), as an ability's montage is, and what it locks meanwhile
+     * is the animation's own lock windows; a look held from the server under it leaves the travel unrun.
+     */
+    static boolean places(SequenceBinding binding) {
+        for (SequenceTrack track : binding.tracks()) {
             if (track instanceof TransformTrack
-                    || track instanceof AnimationTrack
                     || track instanceof AttachTrack attach && !attach.sections().isEmpty()) {
                 return true;
             }
@@ -144,7 +158,7 @@ final class SequenceHold implements TrackRuntime {
         if (took) {
             // the controller counts its own locks, one per playback, so this is outside the per-body count
             ControllerComponent driving = ESEntityRuntime.drivingController(entity);
-            if (driving != null) {
+            if (driving != null && places(binding)) {
                 driving.clientIgnoreMoveInput(true);
                 driving.clientIgnoreLookInput(true);
                 controller = driving;

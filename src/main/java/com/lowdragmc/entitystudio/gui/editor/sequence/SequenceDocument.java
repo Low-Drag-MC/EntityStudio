@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceCodec;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.EventTrack;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -456,8 +457,33 @@ public final class SequenceDocument implements TimelineDocument {
         version++;
     }
 
-    /** An event key's parameter that took object {@code id} takes none now, not whichever comes to share its name. */
+    /**
+     * An event key's parameter that took object {@code id} takes none now, not whichever comes to share its name; an
+     * animation's warp target at it is at nobody.
+     */
     private static void forgetInEvents(Row row, String id) {
+        if (row.type == SequenceRowTypes.ANIMATION) {
+            for (Point point : row.points) {
+                List<AnimationTrack.Warp> warps = SequenceRowTypes.warpsOf(point.values);
+                if (warps.stream().anyMatch(warp -> warp.object().toString().equals(id))) {
+                    point.values.put(
+                            SequenceRowTypes.WARPS,
+                            warps.stream()
+                                    .map(warp -> warp.object().toString().equals(id)
+                                            ? new AnimationTrack.Warp(
+                                                    warp.name(),
+                                                    EventTrack.NOBODY,
+                                                    warp.part(),
+                                                    warp.follow(),
+                                                    warp.direction(),
+                                                    warp.offset(),
+                                                    warp.rotation())
+                                            : warp)
+                                    .toList());
+                }
+            }
+            return;
+        }
         if (row.type != SequenceRowTypes.EVENT) {
             return;
         }

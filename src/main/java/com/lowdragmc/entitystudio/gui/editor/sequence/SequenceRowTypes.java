@@ -7,6 +7,9 @@ import com.lowdragmc.entitystudio.core.curve.RichCurveInterpMode;
 import com.lowdragmc.entitystudio.core.curve.RichCurveKey;
 import com.lowdragmc.entitystudio.core.curve.RichCurveTangentMode;
 import com.lowdragmc.entitystudio.core.curve.VectorCurve;
+import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
+import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
+import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Point;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Row;
@@ -34,6 +37,7 @@ import com.lowdragmc.entitystudio.runtime.sequence.track.ShakeTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.SoundTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.TransformTrack;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -548,7 +552,12 @@ public final class SequenceRowTypes {
                             Field.number("blendIn", AnimationTrack.Section.DEFAULT_BLEND, 0f, 60f)
                                     .named("es.sequence.field.blend_in", "es.sequence.tip.animation.blend_in"),
                             Field.number("blendOut", AnimationTrack.Section.DEFAULT_BLEND, 0f, 60f)
-                                    .named("es.sequence.field.blend_out", "es.sequence.tip.animation.blend_out"));
+                                    .named("es.sequence.field.blend_out", "es.sequence.tip.animation.blend_out"),
+                            Field.choice(MIX, RootMotionMix.DEFAULT.mixMode().name(), MIX_MODES)
+                                    .named("es.sequence.field.root_motion_mix", "es.sequence.tip.animation.mix"),
+                            Field.choice(TURN, RootMotionMix.DEFAULT.turn().name(), TURNS)
+                                    .named("es.sequence.field.root_motion_turn", "es.sequence.tip.animation.turn"),
+                            Field.warps(WARPS).named("es.sequence.field.warps", "es.sequence.tip.animation.warps"));
                 }
 
                 @Override
@@ -576,6 +585,9 @@ public final class SequenceRowTypes {
                         point.values.put("rate", section.rate());
                         point.values.put("blendIn", section.blendIn());
                         point.values.put("blendOut", section.blendOut());
+                        point.values.put(MIX, section.mix().mixMode().name());
+                        point.values.put(TURN, section.mix().turn().name());
+                        point.values.put(WARPS, section.warps());
                         row.points.add(point);
                     }
                     return row;
@@ -592,7 +604,11 @@ public final class SequenceRowTypes {
                                 point.number("offset"),
                                 point.number("rate"),
                                 point.number("blendIn"),
-                                point.number("blendOut")));
+                                point.number("blendOut"),
+                                new RootMotionMix(
+                                        enumOf(MoveMixMode.class, point.text(MIX)),
+                                        enumOf(RootMotionTurn.class, point.text(TURN))),
+                                warpsOf(point.values)));
                     }
                     return new AnimationTrack(row.text("slot"), sections);
                 }
@@ -609,8 +625,11 @@ public final class SequenceRowTypes {
                 /** The name, and with it what it carries ({@code payload}, {@code objects}): see {@link FieldKind#EVENT}. */
                 @Override
                 public List<Field> values() {
-                    return List.of(Field.event("name", "event")
-                            .named("es.sequence.field.event_name", "es.sequence.tip.event.name"));
+                    return List.of(
+                            Field.event("name", "event")
+                                    .named("es.sequence.field.event_name", "es.sequence.tip.event.name"),
+                            Field.flag(IN_PREVIEW, false)
+                                    .named("es.sequence.field.in_preview", "es.sequence.tip.event.in_preview"));
                 }
 
                 @Override
@@ -632,6 +651,7 @@ public final class SequenceRowTypes {
                         CompoundTag objects = new CompoundTag();
                         key.objects().forEach((param, id) -> objects.putString(param, id.toString()));
                         point.values.put(OBJECTS, objects);
+                        point.values.put(IN_PREVIEW, key.inPreview());
                         row.points.add(point);
                     }
                     return row;
@@ -644,11 +664,19 @@ public final class SequenceRowTypes {
                         // a copy: the point's own is the editor's, and a key's is the playing sequence's
                         CompoundTag payload =
                                 point.values.get(PAYLOAD) instanceof CompoundTag tag ? tag.copy() : new CompoundTag();
-                        keys.add(new EventTrack.Key(point.time, point.text("name"), payload, objectsOf(point.values)));
+                        keys.add(new EventTrack.Key(
+                                point.time,
+                                point.text("name"),
+                                payload,
+                                objectsOf(point.values),
+                                Boolean.TRUE.equals(point.values.get(IN_PREVIEW))));
                     }
                     return new EventTrack(keys, row.flag("cosmetic"));
                 }
             };
+
+    /** An event key's: fired in an editor's preview too ({@link EventTrack.Key#inPreview}). */
+    static final String IN_PREVIEW = "inPreview";
 
     /** An event point's value parameters, by name, as their saved values ({@link FieldKind#EVENT}). */
     static final String PAYLOAD = "payload";
@@ -774,6 +802,34 @@ public final class SequenceRowTypes {
     @SuppressWarnings("unchecked")
     static List<FxDrive> drivesOf(Map<String, Object> values) {
         return values.get(DRIVES) instanceof List<?> drives ? (List<FxDrive>) drives : List.of();
+    }
+
+    /** An animation section's fields: how its travel mixes in, whether the body turns, its warp targets. */
+    static final String MIX = "mix";
+
+    static final String TURN = "turn";
+    static final String WARPS = "warps";
+
+    private static final List<String> MIX_MODES =
+            Arrays.stream(MoveMixMode.values()).map(Enum::name).toList();
+    private static final List<String> TURNS =
+            Arrays.stream(RootMotionTurn.values()).map(Enum::name).toList();
+
+    /** Empty for any point that is not an animation section with warp targets. */
+    @SuppressWarnings("unchecked")
+    public static List<AnimationTrack.Warp> warpsOf(Map<String, Object> values) {
+        return values.get(WARPS) instanceof List<?> warps ? (List<AnimationTrack.Warp>) warps : List.of();
+    }
+
+    /** Null for a name this build does not have: the section's default then. */
+    @Nullable
+    private static <E extends Enum<E>> E enumOf(Class<E> type, String name) {
+        for (E value : type.getEnumConstants()) {
+            if (value.name().equals(name)) {
+                return value;
+            }
+        }
+        return null;
     }
 
     public static final SequenceRowType SOUND =

@@ -680,9 +680,10 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
                 awaiting, state.document.snapshot(), state.playhead(), playing, castNow(), place));
     }
 
-    private void steer(boolean playing) {
+    /** @param jumped the author moved the playhead, rather than paused or played where the preview had got to */
+    private void steer(boolean playing, boolean jumped) {
         sentPlayhead = state.playhead();
-        send(new SequencePreviews.Steer(state.playhead(), playing));
+        send(new SequencePreviews.Steer(state.playhead(), playing, jumped));
     }
 
     /** Last seen origin; kept past the end of playback for as long as the preview is on. */
@@ -800,7 +801,7 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         if (awaiting >= 0 || copy == null || unsent() || held) {
             show(true);
         } else {
-            steer(true);
+            steer(true, false);
         }
     }
 
@@ -821,7 +822,7 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
             // the play request is unanswered: ask again, held
             show(false);
         } else if (playback() != null) {
-            steer(false);
+            steer(false, false);
         }
     }
 
@@ -877,7 +878,7 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         if (changed || playback == null && moved) {
             show(false);
         } else if (playback != null && moved) {
-            steer(false);
+            steer(false, true);
         }
     }
 

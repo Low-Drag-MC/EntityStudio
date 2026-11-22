@@ -4,14 +4,19 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertE
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.script.EventParams;
+import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceCodec;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePreviews;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AttachTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.TransformTrack;
+import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
@@ -19,6 +24,7 @@ import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -32,6 +38,8 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 /**
  * The server side of the editor's preview on bodies of the level (doc 69 §18): a role cast with a body is previewed on
@@ -533,6 +541,87 @@ public final class SequencePreviewGameTest {
             leave(helper, player, leader);
             helper.succeed();
         });
+    }
+
+    /**
+     * A role's stand-in stands where the role says, turned as it says, from the preview's origin; moved off it by the
+     * preview playing, it is stood back there when the preview is shown again.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aStandInStandsWhereItsRoleSaysAndIsStoodBackThereShownAgain(GameTestHelper helper) {
+        BuiltInPrefabs.register(STAND_IN, () -> new ESObject("StandIn"));
+        ServerPlayer player = player(helper);
+        Sequence sequence = Sequence.builder()
+                .duration(2f)
+                .role("body", STAND_IN.toString(), tracks -> tracks.standIn(1f, 0f, 3f, 90f))
+                .build();
+        SequencePlayer shown = SequencePreviews.show(player, sequence, 0f, false, Map.of());
+        Entity standIn = shown == null ? null : shown.entity("body");
+        assertTrue(helper, "it is stood in for", standIn != null);
+        Vec3 wanted = shown.origin().toLevel(1f, 0f, 3f);
+        float yaw = Orientation.yawPitchRollOf(
+                        shown.origin()
+                                .toLevel(Orientation.toQuaternion(90f, 0f, 0f, new Quaternionf()), new Quaternionf()),
+                        new Vector3f())
+                .x;
+        assertTrue(
+                helper,
+                "⭐ the stand-in stands where its role says, from the origin: " + standIn.position() + " for " + wanted,
+                standIn.position().subtract(wanted).horizontalDistance() < NEAR);
+        assertEq(helper, "⭐ turned as it says", 0f, Mth.wrapDegrees(Simulations.yawOf(standIn) - yaw), 0.5f);
+
+        standIn.moveTo(wanted.x + 3, wanted.y, wanted.z - 2, standIn.getYRot() + 40f, 0f);
+        SequencePlayer again = SequencePreviews.show(player, sequence, 0.5f, false, Map.of());
+        assertTrue(helper, "the same stand-in", again != null && again.entity("body") == standIn);
+        assertTrue(
+                helper,
+                "⭐ shown again, it is stood back there",
+                standIn.position().subtract(wanted).horizontalDistance() < NEAR
+                        && Math.abs(Mth.wrapDegrees(Simulations.yawOf(standIn) - yaw)) < 0.5f);
+        SequencePreviews.close(player);
+        helper.getLevel().getServer().getPlayerList().remove(player);
+        helper.succeed();
+    }
+
+    /**
+     * The preview runs the sequence's director, but plays through what changes the level unheard: of two keys of the
+     * director's event, only the one marked for the preview reaches it.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void aPreviewsDirectorHearsOnlyTheEventsMarkedForThePreview(GameTestHelper helper) {
+        SequenceScriptGameTest.installDirector();
+        ServerPlayer player = player(helper);
+        CompoundTag shownToo = new CompoundTag();
+        shownToo.put("at", EventParams.encode(TypeHandleHelpers.fromType(Vector3f.class), new Vector3f(1f, 2f, 3f)));
+        CompoundTag notShown = new CompoundTag();
+        notShown.put("at", EventParams.encode(TypeHandleHelpers.fromType(Vector3f.class), new Vector3f(9f, 9f, 9f)));
+        Sequence sequence = Sequence.builder()
+                .duration(1f)
+                .director(SequenceScriptGameTest.PICKER_REF)
+                .eventInPreview(0.1f, "picked", shownToo, Map.of())
+                .event(0.2f, "picked", notShown, Map.of())
+                .build();
+        SequencePlayer shown = SequencePreviews.show(player, sequence, 0f, true, Map.of());
+        assertTrue(
+                helper,
+                "⭐ the preview has its director",
+                shown != null && shown.isPreview() && shown.director() != null);
+        ScriptComponent script = shown.director().root().getComponent(ScriptComponent.class);
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "played past both keys", shown.time() > 0.4f))
+                .thenExecute(() -> {
+                    Object at = script.runner() == null ? null : script.runner().variable("at");
+                    assertEq(
+                            helper,
+                            "⭐ the key for the preview reached it, and the other did not after it",
+                            new Vector3f(1f, 2f, 3f),
+                            at);
+                    SequencePreviews.close(player);
+                    helper.getLevel().getServer().getPlayerList().remove(player);
+                })
+                .thenSucceed();
     }
 
     private static final ResourceLocation STAND_IN =

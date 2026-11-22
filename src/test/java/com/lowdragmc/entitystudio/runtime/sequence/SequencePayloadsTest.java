@@ -67,6 +67,13 @@ class SequencePayloadsTest {
     }
 
     @Test
+    void aClientsClaimOnAnAnimationIsReadAsWritten() {
+        SequencePayloads.Claim claim =
+                new SequencePayloads.Claim(7, SequenceBinding.idOf("attacker"), 1, 2, 40_000, 0.35f);
+        assertEquals(claim, sent(SequencePayloads.Claim.STREAM_CODEC, claim));
+    }
+
+    @Test
     void aBodyMadeOrTakenAwayWhilePlayingIsReadAsWritten() {
         SequencePayloads.Rebind made = new SequencePayloads.Rebind(7, SequenceBinding.idOf("prop"), 314);
         assertEquals(made, sent(SequencePayloads.Rebind.STREAM_CODEC, made));
@@ -86,8 +93,10 @@ class SequencePayloadsTest {
                 6, sequence, 0f, false, cast, new SequencePreviews.Placed(new Vec3(-12.5, 70.25, 3000.125), 135f));
         assertEquals(placed, sent(SequencePreviews.Show.STREAM_CODEC, placed));
 
-        SequencePreviews.Steer steer = new SequencePreviews.Steer(0.5f, false);
+        SequencePreviews.Steer steer = new SequencePreviews.Steer(0.5f, false, false);
         assertEquals(steer, sent(SequencePreviews.Steer.STREAM_CODEC, steer));
+        SequencePreviews.Steer jumped = new SequencePreviews.Steer(1.5f, true, true);
+        assertEquals(jumped, sent(SequencePreviews.Steer.STREAM_CODEC, jumped));
 
         SequencePreviews.Showing showing =
                 new SequencePreviews.Showing(5, 12, Set.of(SequenceBinding.idOf("victim")), Set.of(3, 99));

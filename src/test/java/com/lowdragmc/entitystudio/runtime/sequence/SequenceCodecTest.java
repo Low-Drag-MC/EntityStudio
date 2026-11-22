@@ -3,12 +3,18 @@ package com.lowdragmc.entitystudio.runtime.sequence;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
+import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
+import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
+import com.lowdragmc.entitystudio.core.warp.OffsetDirection;
+import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AttachTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.EventTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.LifetimeTrack;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
+import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /** Reading a file this version did not write: whatever of it can be played still is. */
@@ -67,6 +73,72 @@ class SequenceCodecTest {
                 .get(0);
         assertEquals(2, kept.objects().size());
         assertTrue(!kept.objects().containsKey("victim"));
+    }
+
+    @Test
+    void anAnimationsWarpTargetsAndMixAnEventForThePreviewAndAStandInsPlaceAreKept() {
+        AnimationTrack.Section lunge = AnimationTrack.Section.of("lunge", 0f, 1.5f)
+                .withMix(new RootMotionMix(MoveMixMode.OVERRIDE_VELOCITY, RootMotionTurn.LOCKED))
+                .withWarps(java.util.List.of(
+                        AnimationTrack.Warp.at("Reach", SequenceBinding.idOf("victim"))
+                                .offset(OffsetDirection.TARGET_TO_OWNER, new Vector3f(1.2f, 0f, 0f)),
+                        new AnimationTrack.Warp(
+                                "Face",
+                                SequenceBinding.idOf("victim"),
+                                "head",
+                                false,
+                                OffsetDirection.WORLD,
+                                null,
+                                15f)));
+        Sequence written = Sequence.builder()
+                .duration(2f)
+                .role("attacker", attacker -> attacker.animation("", track -> track.section(lunge)))
+                .role("victim", victim -> victim.standIn(0f, 0f, 4.5f, 180f))
+                .eventInPreview(1f, "struck", null, java.util.Map.of())
+                .event(1.2f, "killed", null, java.util.Map.of())
+                .build();
+        Sequence read = SequenceCodec.read(SequenceCodec.write(written));
+        assertEquals(written, read);
+
+        AnimationTrack.Section section = ((AnimationTrack)
+                        read.binding("attacker").tracks().get(0))
+                .sections()
+                .get(0);
+        assertEquals(RootMotionTurn.LOCKED, section.mix().turn());
+        assertEquals(MoveMixMode.OVERRIDE_VELOCITY, section.mix().mixMode());
+        assertEquals(2, section.warps().size());
+        assertEquals(new Vector3f(1.2f, 0f, 0f), section.warps().get(0).offset());
+        assertEquals("head", section.warps().get(1).part());
+        assertTrue(!section.warps().get(1).follow());
+
+        java.util.List<EventTrack.Key> keys = ((EventTrack) read.tracks().get(0)).keys();
+        assertTrue(keys.get(0).inPreview());
+        assertTrue(!keys.get(1).inPreview());
+
+        assertEquals(
+                new SequenceBinding.StandIn(0f, 0f, 4.5f, 180f),
+                read.binding("victim").standIn());
+        assertEquals(SequenceBinding.StandIn.ORIGIN, read.binding("attacker").standIn());
+    }
+
+    @Test
+    void anAnimationSaidNothingOfWritesNoneOfItsNewFields() {
+        CompoundTag tag = SequenceCodec.write(Sequence.builder()
+                .duration(1f)
+                .role(
+                        "attacker",
+                        attacker -> attacker.animation(
+                                "", track -> track.section(AnimationTrack.Section.of("walk", 0f, 1f))))
+                .build());
+        CompoundTag section = tag.getList("bindings", Tag.TAG_COMPOUND)
+                .getCompound(0)
+                .getList("tracks", Tag.TAG_COMPOUND)
+                .getCompound(0)
+                .getCompound("data")
+                .getList("sections", Tag.TAG_COMPOUND)
+                .getCompound(0);
+        assertTrue(!section.contains("mix") && !section.contains("turn") && !section.contains("warps"));
+        assertTrue(!tag.getList("bindings", Tag.TAG_COMPOUND).getCompound(0).contains("settings"));
     }
 
     @Test

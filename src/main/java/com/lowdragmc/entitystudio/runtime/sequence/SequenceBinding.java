@@ -4,6 +4,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.FloatTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 
 /**
  * A slot of a {@link Sequence}: somebody it moves, animates or looks through, without saying who. Who is decided at
@@ -21,8 +24,8 @@ import net.minecraft.nbt.CompoundTag;
  *                   of its tracks plays. What names it (a shot through it, a look-at at it) finds nobody, as with a
  *                   role nobody fills. Kept in the file, to be switched back on
  * @param settings   for {@link Kind#LIGHT}: its light component's fields as the component saves them — what is set
- *                   once rather than keyed (its type, its cone, its shadows). Empty for a light as it is made. Not to
- *                   be changed: copy it
+ *                   once rather than keyed (its type, its cone, its shadows). Empty for a light as it is made. For
+ *                   {@link Kind#ROLE}: where its stand-in stands ({@link #standIn}). Not to be changed: copy it
  * @implNote Unreal's object binding: {@link Kind#ROLE} is a replaceable binding resolved by the player's binding
  *     overrides ({@code ALevelSequenceActor::SetBinding}), {@link Kind#SPAWN} a spawnable, {@link Kind#CAMERA} a
  *     spawnable camera actor; {@code settings} is what a spawnable's template holds. {@code disabled} is Sequencer's
@@ -71,7 +74,7 @@ public record SequenceBinding(
     public SequenceBinding {
         name = name == null ? "" : name;
         prefab = prefab == null ? "" : prefab;
-        settings = settings == null || kind != Kind.LIGHT ? new CompoundTag() : settings.copy();
+        settings = settings == null || (kind != Kind.LIGHT && kind != Kind.ROLE) ? new CompoundTag() : settings.copy();
         tracks = List.copyOf(tracks);
         if (kind.isBuiltIn()) {
             clientOnly = true;
@@ -85,6 +88,50 @@ public record SequenceBinding(
     /** Each client makes its target for itself; no server ever has one. */
     public boolean isLocal() {
         return clientOnly;
+    }
+
+    /**
+     * Where a role's stand-in stands in an editor's preview, from the origin; at the origin for any other kind. Only
+     * the stand-in: who fills the role in the game stands where they stand.
+     */
+    public StandIn standIn() {
+        return kind == Kind.ROLE ? StandIn.of(settings) : StandIn.ORIGIN;
+    }
+
+    /**
+     * @param x   blocks, from the origin: its left
+     * @param y   up
+     * @param z   ahead
+     * @param yaw degrees the stand-in is turned from the origin's facing
+     * @implNote Unreal's preview spawnable of a replaceable binding stands where its template's transform has it.
+     */
+    public record StandIn(float x, float y, float z, float yaw) {
+
+        public static final StandIn ORIGIN = new StandIn(0f, 0f, 0f, 0f);
+
+        private static final String KEY = "standIn";
+
+        /** What a role's settings say; {@link #ORIGIN} for settings that say nothing of it. */
+        public static StandIn of(CompoundTag settings) {
+            ListTag at = settings.getList(KEY, Tag.TAG_FLOAT);
+            return at.size() == 4
+                    ? new StandIn(at.getFloat(0), at.getFloat(1), at.getFloat(2), at.getFloat(3))
+                    : ORIGIN;
+        }
+
+        /** A role's settings holding just this; empty for {@link #ORIGIN}, as a role made new has. */
+        public static CompoundTag settingsOf(StandIn at) {
+            CompoundTag settings = new CompoundTag();
+            if (!at.equals(ORIGIN)) {
+                ListTag list = new ListTag();
+                list.add(FloatTag.valueOf(at.x));
+                list.add(FloatTag.valueOf(at.y));
+                list.add(FloatTag.valueOf(at.z));
+                list.add(FloatTag.valueOf(at.yaw));
+                settings.put(KEY, list);
+            }
+            return settings;
+        }
     }
 
     /**

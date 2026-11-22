@@ -45,6 +45,11 @@ import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
+import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
+import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer;
+import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
+import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingWindowData;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpings;
@@ -64,7 +69,9 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.animal.Pig;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
@@ -311,6 +318,54 @@ public class MotionWarpingGameTest {
         runTheLunge();
         assertEq(helper, "twice as far as the control lunge, along −x", -8f * unit, (float) (body.getX() - x0), 0.3f);
         assertEq(helper, "and two blocks to the side of it", 2f * unit, (float) (body.getZ() - z0), 0.3f);
+        helper.succeed();
+    }
+
+    /**
+     * A sequence's animation section puts its warp target on the body as it begins — at another of the sequence's
+     * objects, followed — so the lunge lands on that object wherever it stands; ended, the section takes it off. The
+     * body is the server's to move (no client steers it), so the server plays the section alone.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aSequencesAnimationIsBentOntoAnotherOfItsObjects(GameTestHelper helper) {
+        Clip lunge = lunge();
+        Montage montage = montageOf("warp_lunge_sequenced", lunge, translationWindow());
+        var component = onAWarpingPig(helper, montage, true, lunge);
+        MotionWarpingComponent warping = MotionWarpings.of(body);
+        float unit = controlUnit(component, montage, helper);
+        double x0 = body.getX();
+        double z0 = body.getZ();
+        Pig victim = helper.spawnWithNoFreeWill(EntityType.PIG, new BlockPos(1, 2, 1));
+        victim.setNoGravity(true);
+        victim.moveTo(x0 - 8 * unit, body.getY(), z0 + 2 * unit, 0f, 0f);
+
+        AnimationTrack.Section section = AnimationTrack.Section.of(MONTAGE_REF, 0f, 1.2f)
+                .withWarps(List.of(AnimationTrack.Warp.at(TARGET, SequenceBinding.idOf("victim"))));
+        Sequence sequence = Sequence.builder()
+                .duration(1.5f)
+                .role("attacker", attacker -> attacker.animation("", track -> track.section(section)))
+                .role("victim", victimTracks -> {})
+                .build();
+        SequencePlayer playing = Sequences.play(helper.getLevel(), sequence)
+                .bind("attacker", body)
+                .bind("victim", victim)
+                .origin(body.position(), 0f)
+                .start();
+        assertTrue(helper, "it plays", playing != null && playing.isPlaying());
+        WarpTarget put = warping.findWarpTarget(TARGET);
+        assertTrue(
+                helper,
+                "⭐ the section put its warp target on the body, following the victim",
+                put != null && put.entityId() == victim.getId() && put.follow());
+
+        runTheLunge();
+        assertEq(helper, "⭐ the lunge landed on the victim, along −x", -8f * unit, (float) (body.getX() - x0), 0.3f);
+        assertEq(helper, "and two blocks to the side, where it stands", 2f * unit, (float) (body.getZ() - z0), 0.3f);
+
+        playing.stop();
+        assertTrue(helper, "⭐ ended, the section takes its warp target off", warping.findWarpTarget(TARGET) == null);
+        victim.discard();
         helper.succeed();
     }
 
