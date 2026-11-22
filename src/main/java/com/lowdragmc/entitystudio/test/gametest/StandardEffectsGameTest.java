@@ -111,6 +111,26 @@ public final class StandardEffectsGameTest {
         return body.system.grantAbility(def, 1);
     }
 
+    /**
+     * The timed state holds what its applier adds to that one application for its seconds, and nothing after — a tag
+     * held for a while with no effect written for it.
+     */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void aTimedStateHoldsTheTagItIsGivenForItsSeconds(GameTestHelper helper) {
+        Body body = body(helper, new BlockPos(3, 2, 3));
+        GameplayTag casting = GameplayTag.of("estest.std_fx.casting");
+        EffectSpec spec =
+                EffectSpec.of(standard(StandardEffects.TIMED_STATE)).setByCaller(EsGameplayTags.DATA_DURATION, 1f);
+        spec.addDynamicGrantedTags(GameplayTagContainer.of(casting));
+        assertTrue(helper, "it landed", body.system.applyEffect(spec, 0) > 0);
+        assertTrue(helper, "⭐ holding the tag it was given", body.system.hasTag(casting));
+        helper.runAfterDelay(30, () -> {
+            assertTrue(helper, "⭐ and not once its second is up", !body.system.hasTag(casting));
+            helper.succeed();
+        });
+    }
+
     // ---- crowd control ----
 
     /**
@@ -304,20 +324,47 @@ public final class StandardEffectsGameTest {
         int handle = apply(body, StandardEffects.KNOCKUP, EsGameplayTags.DATA_KNOCKUP, 2f);
         assertTrue(helper, "it landed", handle > 0);
         assertTrue(helper, "⭐ airborne", body.system.hasTag(EsGameplayTags.STATE_CC_AIRBORNE));
-        assertEq(
-                helper,
-                "for the flight a two-block throw takes",
-                (float) (2 * Math.sqrt(2 * 2f / 32f)),
-                body.system.getActiveGameplayEffectRemainingDuration(handle),
-                EPS);
+        // measured, not worked out: the tick it is back on the ground against the tick it stops being airborne
+        int[] ticks = {0};
+        int[] landed = {-1};
+        int[] released = {-1};
+        helper.onEachTick(() -> {
+            ticks[0]++;
+            if (ticks[0] > 3 && landed[0] < 0 && body.entity.getY() < ground + 0.05) {
+                landed[0] = ticks[0];
+            }
+            if (released[0] < 0 && !body.system.hasTag(EsGameplayTags.STATE_CC_AIRBORNE)) {
+                released[0] = ticks[0];
+            }
+        });
         helper.runAfterDelay(6, () -> {
             assertTrue(helper, "⭐ thrown up: " + ground + " -> " + body.entity.getY(), body.entity.getY() > ground + 1);
         });
         helper.runAfterDelay(40, () -> {
-            assertTrue(helper, "⭐ landed: no longer airborne", !body.system.hasTag(EsGameplayTags.STATE_CC_AIRBORNE));
-            assertTrue(helper, "and down again: " + body.entity.getY(), body.entity.getY() < ground + 0.3);
+            assertTrue(
+                    helper, "landed, and let go: " + landed[0] + ", " + released[0], landed[0] > 0 && released[0] > 0);
+            assertTrue(
+                    helper,
+                    "⭐ airborne exactly as long as the flight: down on tick " + landed[0] + ", let go on tick "
+                            + released[0],
+                    Math.abs(landed[0] - released[0]) <= 1);
             helper.succeed();
         });
+    }
+
+    /**
+     * A body Minecraft keeps from harm is not thrown, so the knock-up does not land at all — not airborne and held on the
+     * ground for a flight it never takes.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aKnockupDoesNotLandOnABodyMinecraftKeepsFromHarm(GameTestHelper helper) {
+        Body body = body(helper, new BlockPos(3, 2, 3));
+        body.entity.setInvulnerable(true);
+        assertTrue(helper, "⭐ refused", apply(body, StandardEffects.KNOCKUP) < 0);
+        assertTrue(helper, "not airborne", !body.system.hasTag(EsGameplayTags.STATE_CC_AIRBORNE));
+        assertTrue(helper, "nor held", !body.system.hasTag(EsGameplayTags.STATE_MOVEMENT_STOPPED));
+        helper.succeed();
     }
 
     /**

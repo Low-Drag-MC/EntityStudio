@@ -121,10 +121,14 @@ public class AresWitherQueenBossScenario implements UIScenario {
     private static final String TURNED_OFF = "es.boss.ultimate_turned_off";
     /** The wither skeletons her turn to phase two stood up — taken away once seen, and as the scenario ends. */
     private static final String SUMMONED = "es.boss.summoned";
-    /** How far into her turn they stood up, and where she faced then. */
+    /**
+     * How far into her turn they stood up, and where she stood and faced then — together, as the first stands up: her
+     * turn goes on moving her, and where she is a tick later puts both a block behind her.
+     */
     private static final String SUMMONED_AT = "es.boss.summoned_at";
 
     private static final String SUMMONED_FACING = "es.boss.summoned_facing";
+    private static final String SUMMONED_FROM = "es.boss.summoned_from";
     /**
      * How many abilities she had started as the last blow ({@link #blow}) landed; her health and poise before it, and
      * what it took.
@@ -676,6 +680,7 @@ public class AresWitherQueenBossScenario implements UIScenario {
             if (!two.isEmpty() && !sc.state().containsKey(SUMMONED_AT)) {
                 sc.put(SUMMONED_AT, position(boss(sc), AresWitherQueenBoss.PREFIX + AresWitherQueenBoss.TURN));
                 sc.put(SUMMONED_FACING, facing(boss(sc)));
+                sc.put(SUMMONED_FROM, boss(sc).position());
             }
             return two.size() >= 2;
         });
@@ -684,7 +689,7 @@ public class AresWitherQueenBossScenario implements UIScenario {
                 "⭐ two, one either side of her — to her left and right, two and a half blocks out — at the swipe",
                 sc -> {
                     List<Entity> two = summoned(sc);
-                    Vec3 her = boss(sc).position();
+                    Vec3 her = sc.get(SUMMONED_FROM);
                     double way = Math.toRadians(sc.<Float>get(SUMMONED_FACING));
                     Vec3 ahead = new Vec3(-Math.sin(way), 0, Math.cos(way));
                     float at = sc.get(SUMMONED_AT);

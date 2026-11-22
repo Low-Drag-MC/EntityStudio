@@ -274,6 +274,14 @@ public interface EffectComponent {
          */
         default void knockup(float height, EffectSpec spec) {}
 
+        /**
+         * Whether an effect's shove or throw would not move this body — one kept from harm. What a knock-up asks before
+         * it lands, so the airborne state it gives is not held by a body left on the ground.
+         */
+        default boolean refusesDisplacement() {
+            return false;
+        }
+
         /** What {@link #damage} and {@link #heal} come to when nothing knows better. */
         private void moveHealth(float delta) {
             String id = AttributeSets.HEALTH;

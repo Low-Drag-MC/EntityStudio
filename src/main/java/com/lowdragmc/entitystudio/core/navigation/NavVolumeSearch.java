@@ -147,7 +147,9 @@ public final class NavVolumeSearch {
             return NavPathfinder.Result.of(NavPathfinder.Status.NO_START, metUnknown);
         }
         long goalAt = anchorOf(query.goalX(), query.goalY(), query.goalZ());
-        long goal = nearestFree(goalAt, PROJECT_ACROSS, PROJECT_UP_DOWN);
+        // a goal where nobody knows is kept as asked, the way partial up to what is known: projected, it would be
+        // moved into the known section beside it — two blocks off and called reached
+        long goal = unknown(goalAt) ? Long.MIN_VALUE : nearestFree(goalAt, PROJECT_ACROSS, PROJECT_UP_DOWN);
         if (goal == Long.MIN_VALUE) {
             if (query.requireNavigableEndLocation() && !metUnknown) {
                 return NavPathfinder.Result.of(NavPathfinder.Status.NO_END, false);
@@ -879,7 +881,11 @@ public final class NavVolumeSearch {
             NavSectionSource source, NavAgent agent, double x, double y, double z, double extentXZ, double extentY) {
         try {
             begin(source, agent);
-            long at = nearestFree(anchorOf(x, y, z), (int) Math.ceil(extentXZ), (int) Math.ceil(extentY));
+            // nowhere for a point nobody knows, as for one with no room: not the nearest place in the known beside it
+            long anchor = anchorOf(x, y, z);
+            long at = unknown(anchor)
+                    ? Long.MIN_VALUE
+                    : nearestFree(anchor, (int) Math.ceil(extentXZ), (int) Math.ceil(extentY));
             return at == Long.MIN_VALUE ? null : location(at);
         } finally {
             end();
@@ -1000,6 +1006,26 @@ public final class NavVolumeSearch {
     private long anchorOf(double x, double y, double z) {
         return key(
                 (int) Math.floor(x - w / 2.0 + 0.5), (int) Math.floor(y + 1.0E-4), (int) Math.floor(z - w / 2.0 + 0.5));
+    }
+
+    /**
+     * Whether a body anchored at {@code at} is in a section nobody knows, neither built nor sky. {@link #free} cannot
+     * say: an unknown section is as closed to it as a solid one.
+     */
+    private boolean unknown(long at) {
+        int x = keyX(at);
+        int y = keyY(at);
+        int z = keyZ(at);
+        for (int sy = y >> 4; sy <= (y + h - 1) >> 4; sy++) {
+            for (int sz = z >> 4; sz <= (z + w - 1) >> 4; sz++) {
+                for (int sx = x >> 4; sx <= (x + w - 1) >> 4; sx++) {
+                    if (section(sx, sy, sz) == null) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     /** The free anchor nearest {@code at} within the extents, or {@link Long#MIN_VALUE}. */

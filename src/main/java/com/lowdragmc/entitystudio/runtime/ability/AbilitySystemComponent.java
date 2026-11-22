@@ -586,14 +586,14 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * The mover {@code es:move_speed} and {@code es:jump_height_scale} scale, the modifier kept queued there and the
-     * two scales it was queued at — see {@link #scaleMovement}.
+     * speed scale and jump speed scale it was queued at — see {@link #scaleMovement}.
      */
     @Nullable
     private MovementComponent scaledMover;
 
     private int moveAttributesModifier = MovementModifier.NO_HANDLE;
-    private float speedScale = 1f;
-    private float jumpHeightScale = 1f;
+    private float queuedSpeedScale = 1f;
+    private float queuedJumpScale = 1f;
 
     /**
      * Keeps {@code es:move_speed} and {@code es:jump_height_scale} on the mover that describes this body: one
@@ -604,13 +604,15 @@ public class AbilitySystemComponent extends ESComponent
      * has the same scales on its movement speed and jump strength ({@code VanillaAttributeBridge}).
      *
      * <p>Checked every tick as well: a body's saved state brings its mover's modifiers back and not its effects, so a
-     * restored copy would outlive the slow that made it, and the restore drops the one queued since.
+     * restored copy would outlive the slow that made it, and the restore drops the one queued since. And the jump's
+     * speed scale is worked out again, from the gravity and the authored jump speed as they are now.
      */
     private void scaleMovement() {
         MovementComponent want = isActive() && isAuthority() ? mirroredMover : null;
         float speed = want == null ? 1f : scaleOf(AttributeSets.MOVE_SPEED);
-        float jump = want == null ? 1f : scaleOf(AttributeSets.JUMP_HEIGHT_SCALE);
-        if (want == scaledMover && speed == speedScale && jump == jumpHeightScale && holdsOnlyOurs(want)) {
+        float jumpHeight = want == null ? 1f : scaleOf(AttributeSets.JUMP_HEIGHT_SCALE);
+        float jump = jumpHeight == 1f ? 1f : jumpSpeedScale(want, jumpHeight);
+        if (want == scaledMover && speed == queuedSpeedScale && jump == queuedJumpScale && holdsOnlyOurs(want)) {
             return;
         }
         // every one of the kind, ours and any a restore brought back — gone at once: the new one is not taken for the
@@ -622,11 +624,11 @@ public class AbilitySystemComponent extends ESComponent
             want.cancelModifiers(MoveAttributesModifier.TYPE);
         }
         scaledMover = want;
-        speedScale = speed;
-        jumpHeightScale = jump;
+        queuedSpeedScale = speed;
+        queuedJumpScale = jump;
         moveAttributesModifier = MovementModifier.NO_HANDLE;
         if (want != null && (speed != 1f || jump != 1f)) {
-            moveAttributesModifier = want.queueModifier(MoveAttributesModifier.of(speed, jumpSpeedScale(want, jump)));
+            moveAttributesModifier = want.queueModifier(MoveAttributesModifier.of(speed, jump));
         }
     }
 
@@ -4750,9 +4752,15 @@ public class AbilitySystemComponent extends ESComponent
      */
     @Nullable
     public static GameplayTagContainer cooldownTagsOf(@Nullable EffectDef cooldown, AbilitySettings settings) {
+        return cooldownTagsOf(cooldown, settings.cooldownTags());
+    }
+
+    /** The same for a combo move, or anything else with cooldown tags of its own beside the effect. */
+    @Nullable
+    public static GameplayTagContainer cooldownTagsOf(@Nullable EffectDef cooldown, GameplayTagContainer own) {
         GameplayTagContainer tags = cooldownTagsOf(cooldown);
         if (tags != null) {
-            tags.addAll(settings.cooldownTags());
+            tags.addAll(own);
         }
         return tags;
     }
@@ -4791,8 +4799,9 @@ public class AbilitySystemComponent extends ESComponent
             if (cooldownEffect != null) {
                 WarnOnce.warn(
                         "ability-cooldown-no-tags-" + cooldownEffect.id(),
-                        "the cooldown effect '{}' grants no tags, so nothing is ever cooling down by it — an effect is "
-                                + "a cooldown by the tags its Grant Tags To Target component grants",
+                        "the cooldown effect '{}' grants no tags and none were given beside it, so nothing is ever "
+                                + "cooling down by it — give the ability a Cooldown Tag (Cooldown Seconds alone does not "
+                                + "cool it down), or the effect a Grant Tags To Target component",
                         cooldownEffect.id());
             }
             return true;
@@ -4841,13 +4850,22 @@ public class AbilitySystemComponent extends ESComponent
             return;
         }
         AbilitySettings settings = run.spec().def().settings();
-        // the ability's own seconds and tags into the one shared effect, as a project's ApplyCooldown override does
-        run.applyGameplayEffectToOwner(cooldown, run.level(), 1, spec -> {
-            if (settings.cooldownSeconds() > 0f) {
-                spec.setByCaller(EsGameplayTags.DATA_DURATION, settings.cooldownSeconds());
-            }
-            spec.addDynamicGrantedTags(settings.cooldownTags());
-        });
+        run.applyGameplayEffectToOwner(
+                cooldown,
+                run.level(),
+                1,
+                spec -> fillCooldown(spec, settings.cooldownSeconds(), settings.cooldownTags()));
+    }
+
+    /**
+     * An ability's or a combo move's own seconds and tags into the one shared cooldown effect, as a project's
+     * {@code ApplyCooldown} override does: the seconds as its {@code data.duration}, the tags granted with it.
+     */
+    public static void fillCooldown(EffectSpec spec, float seconds, GameplayTagContainer tags) {
+        if (seconds > 0f) {
+            spec.setByCaller(EsGameplayTags.DATA_DURATION, seconds);
+        }
+        spec.addDynamicGrantedTags(tags);
     }
 
     /**
@@ -6984,6 +7002,7 @@ public class AbilitySystemComponent extends ESComponent
             attributeBridgeInstalled = VanillaAttributeBridge.install(this);
         } else if (isAuthority() && hostEntity() instanceof LivingEntity living) {
             VanillaAttributeBridge.reconcileVitals(this, living);
+            VanillaAttributeBridge.reconcileJump(this, living);
         }
     }
 
@@ -7488,7 +7507,8 @@ public class AbilitySystemComponent extends ESComponent
      * refuses them ({@link VanillaDamageBridge#onIncomingDamageInvulnerable}) — an effect's, moving the body with no
      * {@code hurt()}, has to be refused here.
      */
-    private boolean refusesDisplacement() {
+    @Override
+    public boolean refusesDisplacement() {
         Entity body = hostEntity();
         return hasTag(EsGameplayTags.STATE_INVULNERABLE) || body != null && Knockups.keptFromHarm(body);
     }

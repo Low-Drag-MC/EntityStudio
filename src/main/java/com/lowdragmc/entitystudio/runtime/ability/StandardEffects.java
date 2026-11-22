@@ -25,8 +25,8 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The effects that ship (doc 71): damage, healing, a shared cooldown, the crowd controls, burning and poison, the
- * defensive states and a cleanse — each the standard tag it gives together with the rules that make the tag mean
+ * The effects that ship (doc 71): damage, healing, a shared cooldown, a tag held for a while, the crowd controls,
+ * burning and poison, the defensive states and a cleanse — each the standard tag it gives together with the rules that make the tag mean
  * something, so a project does not build its own stun that one mod's dodge can escape and another's cannot.
  *
  * <p>Plain effects, registered as Java ones are ({@link GameplayEffects#define}): they show in the resource panel
@@ -44,7 +44,14 @@ public final class StandardEffects {
     public static final String DAMAGE = "es:damage";
     public static final String HEALING = "es:healing";
     public static final String COOLDOWN = AbilitySettings.BUILT_IN_COOLDOWN;
+    /**
+     * A tag held for a while and nothing else: lasts its {@code data.duration} (a second unsaid) and grants whatever the
+     * applier adds to that one application — a script's Add Granted Tag, Java's {@code addDynamicGrantedTags} — so
+     * holding {@code state.casting} for two seconds needs no effect of its own. Each application is a copy of its own.
+     * Not from an attack window or a combo move: those hand an effect numbers, not tags.
+     */
     public static final String TIMED_STATE = "es:timed_state";
+
     public static final String STUN = "es:stun";
     public static final String STAGGER = "es:stagger";
     public static final String KNOCKDOWN = "es:knockdown";
@@ -274,8 +281,7 @@ public final class StandardEffects {
 
         @Override
         public List<EffectParameter> parameters() {
-            return List.of(
-                    new EffectParameter(EsGameplayTags.DATA_KNOCKUP, null, "es.parameter.missing.knockup_height"));
+            return List.of(EffectParameter.fallingBackTo(EsGameplayTags.DATA_KNOCKUP, DEFAULT_KNOCKUP_HEIGHT));
         }
     }
 }

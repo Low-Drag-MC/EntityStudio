@@ -26,6 +26,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -805,6 +807,36 @@ public class VanillaRulesGameTest {
                 helper,
                 "with nothing of ours left on it",
                 !f.body().getAttribute(Attributes.JUMP_STRENGTH).hasModifier(VanillaAttributeBridge.ID));
+        helper.succeed();
+    }
+
+    /**
+     * Jump Boost is Minecraft's own, added on top of the jump strength: at 2 a pig under it rises twice as high as it
+     * did under it at 1; and the boost worn off while ours is at 2, it rises twice its plain jump — worked out again
+     * as the boost went, not left at what it was.
+     */
+    @GameTest(template = "empty", timeoutTicks = 400)
+    @PrefixGameTestTemplate(false)
+    public static void ourJumpHeightCountsJumpBoost(GameTestHelper helper) {
+        Fixture f = body(helper);
+        f.pig.addEffect(new MobEffectInstance(MobEffects.JUMP, 2000, 1));
+        float boosted = vanillaJumpRise(helper, f.pig);
+
+        f.system.attributes().addModifier(7, AttributeSets.JUMP_HEIGHT_SCALE, ModOp.ADD_BASE, 1f);
+        float doubled = vanillaJumpRise(helper, f.pig);
+        assertTrue(
+                helper,
+                "⭐ twice as high, boost and all: " + boosted + " against " + doubled,
+                Math.abs(doubled / boosted - 2f) < 0.06f);
+
+        f.pig.removeEffect(MobEffects.JUMP);
+        // the tick the bridge looks again on
+        frameThenTick(f.pig);
+        float plainDoubled = vanillaJumpRise(helper, f.pig);
+        assertTrue(
+                helper,
+                "⭐ the boost gone, twice the plain 1.2522: " + plainDoubled,
+                Math.abs(plainDoubled - 2f * 1.2522f) < 0.06f);
         helper.succeed();
     }
 

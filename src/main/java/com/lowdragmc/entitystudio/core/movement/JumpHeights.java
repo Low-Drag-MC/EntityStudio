@@ -34,6 +34,15 @@ public final class JumpHeights {
      * 0, and with no gravity to turn a jump round the smooth answer, the square root.
      */
     public static float speedScaleFor(float heightScale, float speed, float gravity, float drag) {
+        return speedScaleFor(heightScale, speed, 0f, gravity, drag);
+    }
+
+    /**
+     * The same for a take-off of {@code speed} scaled plus {@code added} not — Minecraft's jump strength and Jump
+     * Boost on top of it: the multiple of {@code speed} that, with {@code added} beside it, rises {@code heightScale}
+     * times as high as the two unscaled. Never below 0: what {@code added} lifts alone is not taken back.
+     */
+    public static float speedScaleFor(float heightScale, float speed, float added, float gravity, float drag) {
         if (heightScale == 1f) {
             return 1f;
         }
@@ -43,15 +52,15 @@ public final class JumpHeights {
         if (!(speed > 0f) || !(gravity > 0f)) {
             return (float) Math.sqrt(heightScale);
         }
-        float target = heightScale * apex(speed, gravity, drag);
+        float target = heightScale * apex(speed + added, gravity, drag);
         float low = 0f;
         float high = Math.max(1f, (float) Math.sqrt(heightScale)) * 2f;
-        while (apex(high * speed, gravity, drag) < target && high < 1e6f) {
+        while (apex(high * speed + added, gravity, drag) < target && high < 1e6f) {
             high *= 2f;
         }
         for (int i = 0; i < 40; i++) {
             float mid = (low + high) * 0.5f;
-            if (apex(mid * speed, gravity, drag) < target) {
+            if (apex(mid * speed + added, gravity, drag) < target) {
                 low = mid;
             } else {
                 high = mid;

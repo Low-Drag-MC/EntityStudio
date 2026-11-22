@@ -14,8 +14,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator;
-import com.lowdragmc.entitystudio.gui.editor.effects.EditorEffectLibrary;
-import com.lowdragmc.entitystudio.gui.editor.effects.EffectParameterReadout;
+import com.lowdragmc.entitystudio.gui.editor.effects.CooldownRows;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetPickers;
 import com.lowdragmc.entitystudio.runtime.asset.AbilityCodec;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
@@ -23,7 +22,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.EffectEntryRows;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsAbilityGraphNodes;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
-import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
@@ -364,36 +362,25 @@ public class AbilityDocument implements IConfigurable {
                             additionalCosts.addAll(list);
                         }),
                         "es_ability_additional_cost"));
-        // the cooldown: its seconds and tags first, what nearly every ability fills in (doc 71); an effect of its own
-        // tucked under them, for what those cannot say
-        NumberConfigurator seconds = new NumberConfigurator(
-                "es.ability.cooldown_seconds",
-                () -> cooldownSeconds,
-                changed(value -> cooldownSeconds = Math.max(0f, value.floatValue())),
-                0f,
-                true);
-        seconds.setRange(0, Float.MAX_VALUE).setWheel(0.1f);
-        seconds.setTips("es.ability.cooldown_seconds.tips");
-        seconds.setId("es_ability_cooldown_seconds");
-        ConfiguratorGroup ownCooldown = new ConfiguratorGroup("es.ability.cooldown_custom", cooldownEffect.isEmpty());
-        ownCooldown.setTips("es.ability.cooldown_custom.tips");
-        ownCooldown.setId("es_ability_cooldown_custom");
-        ownCooldown.addConfigurators(
-                AssetPickers.row(
+        costs.addConfigurators(CooldownRows.of(
+                        new CooldownRows.Keys(
+                                "es.ability.cooldown_seconds",
+                                "es.ability.cooldown_seconds.tips",
+                                "es.ability.cooldown_tags",
+                                "es.ability.cooldown_tags.tips",
+                                "es.ability.cooldown_custom",
+                                "es.ability.cooldown_custom.tips",
                                 "es.ability.cooldown",
-                                ESAssetKinds.EFFECT,
-                                () -> cooldownEffect,
-                                changed(value -> cooldownEffect = value))
-                        .setTips("es.ability.cooldown.tips"),
-                // the cooldown — its own, or the built-in one the seconds and tags put it on — and the seconds passed
-                new EffectParameterReadout(
-                        () -> EditorEffectLibrary.readsOf(toSettings().cooldownEffectRef()),
-                        () -> cooldownSeconds > 0f ? List.of(EsGameplayTags.DATA_DURATION) : List.of(),
-                        null));
-        costs.addConfigurators(
-                seconds,
-                tagRow("es.ability.cooldown_tags", "es.ability.cooldown_tags.tips", cooldownTags),
-                ownCooldown);
+                                "es.ability.cooldown.tips"),
+                        "es_ability_cooldown",
+                        () -> cooldownSeconds,
+                        this.<Number>changed(value -> cooldownSeconds = Math.max(0f, value.floatValue())),
+                        () -> cooldownTags,
+                        changed(edited -> {}),
+                        () -> cooldownEffect,
+                        changed(value -> cooldownEffect = value),
+                        () -> toSettings().cooldownEffectRef())
+                .toArray(Configurator[]::new));
         father.addConfigurators(costs);
 
         // Unreal files these under Advanced, collapsed: most abilities keep the defaults

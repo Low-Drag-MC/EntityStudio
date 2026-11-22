@@ -58,10 +58,7 @@ final class BuiltinCalculationDialog {
             String name = parameter.tag().name();
             body.addChild(wrapped(
                     Component.literal("  " + GameplayTagLabels.withShortName(name, name) + " — ")
-                            .append(Component.translatable(
-                                    parameter.whenMissingKey() == null
-                                            ? "es.parameter.missing.zero_quiet"
-                                            : parameter.whenMissingKey())),
+                            .append(parameter.whenMissing()),
                     Horizontal.LEFT,
                     0xFFFFFFFF));
         }

@@ -138,13 +138,18 @@ public final class EffectParameters {
 
     private EffectParameters() {}
 
-    /** What the effect {@code ref} names reads; nothing for a reference that names nothing. */
+    /**
+     * What the effect {@code ref} names reads; nothing for a reference that names nothing, and for one the library has
+     * not got, that what it reads is not known.
+     */
     public static Reads of(@Nullable String ref, Library library) {
         if (ref == null || ref.isEmpty()) {
             return Reads.NONE;
         }
         EffectDef def = library.effect(ref);
-        return def == null ? Reads.NONE : of(def, library);
+        return def == null
+                ? new Reads(List.of(), List.of(Component.translatable("es.parameter.unlisted.missing_effect", ref)))
+                : of(def, library);
     }
 
     /** What {@code def} reads, its follow-ups looked up in {@code library}. */
@@ -338,14 +343,12 @@ public final class EffectParameters {
                 if (!parameter.tag().isValid()) {
                     continue;
                 }
-                boolean fallsBack = parameter.whenMissingKey() != null;
                 reads.add(new Read(
                         parameter.tag(),
                         where,
                         parameter.descriptionKey(),
-                        Component.translatable(
-                                fallsBack ? parameter.whenMissingKey() : "es.parameter.missing.zero_quiet"),
-                        fallsBack));
+                        parameter.whenMissing(),
+                        parameter.fallsBack()));
             }
         }
 

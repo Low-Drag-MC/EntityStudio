@@ -464,10 +464,15 @@ public record AbilitySettings(
 
     /** The cooldown effect it is put on with: its own, else the built-in one when it sets a duration or tags. */
     public String cooldownEffectRef() {
-        if (!cooldownEffect.isEmpty()) {
-            return cooldownEffect;
+        return cooldownEffectRef(cooldownEffect, cooldownSeconds, cooldownTags);
+    }
+
+    /** The same rule for anything that cools down by an effect of its own or by seconds and tags — a combo move too. */
+    public static String cooldownEffectRef(String own, float seconds, GameplayTagContainer tags) {
+        if (!own.isEmpty()) {
+            return own;
         }
-        return cooldownSeconds > 0f || !cooldownTags.isEmpty() ? BUILT_IN_COOLDOWN : "";
+        return seconds > 0f || !tags.isEmpty() ? BUILT_IN_COOLDOWN : "";
     }
 
     /** Whether it runs a combo graph. */

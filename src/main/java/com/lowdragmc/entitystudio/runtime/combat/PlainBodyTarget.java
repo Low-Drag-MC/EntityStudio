@@ -336,9 +336,14 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
 
     @Override
     public void knockup(float height, EffectSpec spec) {
-        if (!Knockups.keptFromHarm(body)) {
+        if (!refusesDisplacement()) {
             Knockups.launch(body, height);
         }
+    }
+
+    @Override
+    public boolean refusesDisplacement() {
+        return Knockups.keptFromHarm(body);
     }
 
     /** Writing {@code es:health} writes the health bar, as it does for one of ours. */

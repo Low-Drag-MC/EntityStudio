@@ -345,6 +345,60 @@ class NavVolumeSearchTest {
         assertTrue(path.explored() < 1000, "by the pieces, toward the goal's section: " + path.explored());
     }
 
+    /**
+     * {@code world}, with known sky over sections y 4 to 7 of the chunks x −2 to 9, z −2 to 3 — but for the chunk
+     * ({@code missingCx}, {@code missingCz}), which nobody knows yet.
+     */
+    private static NavSectionSource skyOver(NavTestWorld world, int missingCx, int missingCz) {
+        return new NavSectionSource() {
+            @Override
+            public NavSection section(int sx, int sy, int sz) {
+                return world.section(sx, sy, sz);
+            }
+
+            @Override
+            public long sky(int sx, int sy, int sz) {
+                boolean loaded = sx >= -2 && sx <= 9 && sz >= -2 && sz <= 3 && !(sx == missingCx && sz == missingCz);
+                return loaded && sy >= 4 && sy <= 7 ? 1L : -1L;
+            }
+        };
+    }
+
+    /**
+     * A goal at chunk-local z 1 of a chunk nobody knows yet, the chunk beside it known sky: not moved two blocks into
+     * that one and called reached — partial, waiting at the edge; the chunk known, one straight flight to the goal.
+     */
+    @Test
+    void aGoalInAChunkNobodyKnowsIsNotMovedIntoTheKnownOneBeside() {
+        NavTestWorld world = new NavTestWorld().ground();
+        NavPathQuery query = NavPathQuery.of(FLYER, 8.5, 70, 17.5, 120.5, 70, 17.5);
+        NavSectionSource notLoaded = skyOver(world, 7, 1);
+
+        NavPathfinder.Result before = new NavVolumeSearch().find(notLoaded, query);
+        assertEquals(NavPathfinder.Status.PARTIAL, before.status(), "not a whole way: " + before);
+        assertTrue(before.metUnknown());
+        NavPath path = before.path();
+        assertNotNull(path);
+        int end = path.size() - 1;
+        assertTrue(path.x(end) < 112, "short of the chunk nobody knows: " + path.x(end));
+        assertEquals(17.5, path.z(end), 1.0E-9, "not moved into the chunk beside it");
+        assertTrue(path.isFrontier());
+        assertEquals(NavSection.key(7, 4, 1), path.sectionKey(0), "waiting for the goal's own section");
+        assertEquals(NavPath.UNBUILT, path.sectionVersion(0));
+        assertFalse(new NavVolumeSearch().test(notLoaded, query), "no whole way known yet");
+        assertEquals(
+                null,
+                new NavVolumeSearch().project(notLoaded, FLYER, 120.5, 70, 17.5, 2, 2),
+                "nor a place for it in the chunk beside");
+
+        NavPathfinder.Result after =
+                new NavVolumeSearch().find(skyOver(world, Integer.MIN_VALUE, Integer.MIN_VALUE), query);
+        assertEquals(NavPathfinder.Status.SUCCESS, after.status());
+        assertEquals(2, after.path().size(), "one straight flight");
+        assertEquals(120.5, after.path().x(1), 1.0E-9);
+        assertEquals(17.5, after.path().z(1), 1.0E-9);
+    }
+
     private static final NavAgent DIVER =
             NavAgent.of(0.6f, 0.6f, 0.5f, 0f, 3f, 4f, 2f, 2f, 2f, NavCapabilities.bits(NavCapabilities.DIVE));
 

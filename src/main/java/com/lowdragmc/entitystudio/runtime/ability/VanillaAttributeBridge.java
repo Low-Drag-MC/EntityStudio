@@ -243,14 +243,7 @@ public final class VanillaAttributeBridge {
                     case VALUE -> current - system.attributes().base(link.ours());
                     // × current on top of Minecraft's total, which "× total" with current − 1 is
                     case SCALE -> current - 1f;
-                    // against the strength everybody but us makes it, so a change of theirs is not scaled twice
-                    case JUMP_HEIGHT_SCALE ->
-                        JumpHeights.speedScaleFor(
-                                        Math.max(0f, current),
-                                        theirs(instance),
-                                        (float) living.getGravity(),
-                                        VANILLA_DRAG)
-                                - 1f;
+                    case JUMP_HEIGHT_SCALE -> jumpDelta(living, instance, current);
                 };
         if (delta == 0f) {
             // removed rather than pushed as zero: a modifier worth nothing still shows in the tooltip ("+0 Armor")
@@ -263,6 +256,46 @@ public final class VanillaAttributeBridge {
                 link.unit() == Unit.VALUE
                         ? AttributeModifier.Operation.ADD_VALUE
                         : AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+    }
+
+    /**
+     * What ours is on Minecraft's jump strength for a height of {@code heightScale}: against the strength everybody but
+     * us makes it, so a change of theirs is not scaled twice, with Jump Boost on top unscaled, as Minecraft adds it
+     * ({@code LivingEntity.getJumpPower}).
+     */
+    private static float jumpDelta(LivingEntity living, AttributeInstance strength, float heightScale) {
+        AttributeModifier ours = strength.getModifier(ID);
+        double theirs = strength.getValue();
+        if (ours != null && 1.0 + ours.amount() > 1e-6) {
+            theirs /= 1.0 + ours.amount();
+        }
+        return JumpHeights.speedScaleFor(
+                        Math.max(0f, heightScale),
+                        (float) theirs,
+                        living.getJumpBoostPower(),
+                        (float) living.getGravity(),
+                        VANILLA_DRAG)
+                - 1f;
+    }
+
+    /**
+     * Ours on Minecraft's jump strength again, when what it was worked out from has moved since — a Jump Boost put on
+     * or worn off, gravity, another mod's strength. Every tick on the authority; touches the attribute only on a change.
+     */
+    public static void reconcileJump(AbilitySystemComponent system, LivingEntity living) {
+        if (!system.attributes().has(AttributeSets.JUMP_HEIGHT_SCALE)) {
+            return;
+        }
+        AttributeInstance strength = living.getAttribute(Attributes.JUMP_STRENGTH);
+        if (strength == null) {
+            return;
+        }
+        float want = jumpDelta(living, strength, system.attributes().current(AttributeSets.JUMP_HEIGHT_SCALE));
+        AttributeModifier ours = strength.getModifier(ID);
+        float has = ours == null ? 0f : (float) ours.amount();
+        if (Math.abs(want - has) > 1e-6f) {
+            onChanged(system, AttributeSets.JUMP_HEIGHT_SCALE);
+        }
     }
 
     /** What has to happen on Minecraft's events rather than on a tick. */

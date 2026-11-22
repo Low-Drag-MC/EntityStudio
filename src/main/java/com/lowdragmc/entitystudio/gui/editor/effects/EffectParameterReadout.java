@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.effects;
 
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagLabels;
+import com.lowdragmc.entitystudio.gui.editor.configurator.ReadOnlyRows;
 import com.lowdragmc.entitystudio.runtime.ability.EffectParameters;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -31,7 +32,7 @@ import org.jetbrains.annotations.Nullable;
  * <p>Read again once a second and on every change to the numbers, not every tick: the effect can be edited in another
  * tab, and a lookup a frame would decode it sixty times a second for nothing.
  */
-public class EffectParameterReadout extends Configurator {
+public class EffectParameterReadout extends Configurator implements ReadOnlyRows.Row {
 
     private static final int TEXT_DIM = 0xFF9A9A9A;
     private static final int WARNING = 0xFFE8C14A;
@@ -44,6 +45,9 @@ public class EffectParameterReadout extends Configurator {
 
     @Nullable
     private final Consumer<GameplayTag> add;
+
+    /** On a page nothing may change: lines only, the Fill In buttons left out of every rebuild. */
+    private boolean readOnly;
 
     private final UIElement lines = new UIElement();
 
@@ -85,6 +89,13 @@ public class EffectParameterReadout extends Configurator {
         }
     }
 
+    /** Still ticked and rebuilt as the effect changes, without its buttons — a read-only page's readout keeps reading. */
+    @Override
+    public void readOnly() {
+        readOnly = true;
+        refresh(true);
+    }
+
     private void refresh(boolean force) {
         ticks = 0;
         EffectParameters.Reads now = reads.get();
@@ -115,7 +126,9 @@ public class EffectParameterReadout extends Configurator {
         for (GameplayTag tag : reads.tags()) {
             lines.addChild(parameter(reads, tag, passed.contains(tag)));
         }
-        if (given != null) {
+        // "does not read it" only when everything it reads is known: a wired tag, an effect or calculation the library
+        // has not got, may well be the one that reads a number passed here
+        if (given != null && reads.unlisted().isEmpty()) {
             for (GameplayTag tag : passed) {
                 if (tag.isValid() && !reads.reads(tag)) {
                     Label unread = line(Component.translatable("es.parameter.readout.not_read", tag.name()), WARNING);
@@ -142,7 +155,7 @@ public class EffectParameterReadout extends Configurator {
         name.layout(layout -> layout.flex(1));
         head.addChild(name);
         boolean missing = given != null && !isGiven && reads.needs(tag);
-        if (missing && add != null) {
+        if (missing && add != null && !readOnly) {
             Button fill = new Button();
             fill.setText("es.parameter.readout.add");
             fill.setOnClick(event -> add.accept(tag));

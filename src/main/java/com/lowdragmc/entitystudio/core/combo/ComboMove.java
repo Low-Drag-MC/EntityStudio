@@ -158,10 +158,7 @@ public final class ComboMove {
      * {@link AbilitySettings#BUILT_IN_COOLDOWN}; empty when it has no cooldown.
      */
     public String cooldownEffectRef() {
-        if (!cooldownEffect.isEmpty()) {
-            return cooldownEffect;
-        }
-        return cooldownSeconds > 0f || !cooldownTags.isEmpty() ? AbilitySettings.BUILT_IN_COOLDOWN : "";
+        return AbilitySettings.cooldownEffectRef(cooldownEffect, cooldownSeconds, cooldownTags);
     }
 
     /** Effects put on the body as it starts — a buff the move leaves behind — each with the numbers it is given. */

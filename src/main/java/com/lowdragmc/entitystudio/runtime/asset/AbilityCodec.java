@@ -63,7 +63,8 @@ public final class AbilityCodec {
         if (!settings.targetRequirements().isEmpty()) {
             tag.put("target", TagNbt.writeRequirements(settings.targetRequirements()));
         }
-        if (settings.hasCost()) {
+        // the numbers too when no effect is picked yet: typed before the effect, they are kept as an added row is
+        if (settings.hasCost() || !settings.cost().parameters().isEmpty()) {
             tag.put("cost", EffectEntryNbt.write(settings.cost()));
         }
         if (!settings.cooldownEffect().isEmpty()) {

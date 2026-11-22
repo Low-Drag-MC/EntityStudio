@@ -92,6 +92,14 @@ public abstract class MovementModifier {
     public abstract void applyTo(SharedSettings settings, MoveState state);
 
     /**
+     * Whether {@link #applyTo} sets a ceiling rather than scaling — applied after every modifier that is not, so a cap
+     * holds over a haste whichever started first ({@link MovementModifierGroup#deriveSettings}).
+     */
+    public boolean isCeiling() {
+        return false;
+    }
+
+    /**
      * Once, when it becomes active — Unreal's {@code OnStart}. Inside the simulation: see the class
      * note for what that allows.
      */

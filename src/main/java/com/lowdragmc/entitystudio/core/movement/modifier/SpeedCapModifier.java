@@ -53,6 +53,11 @@ public final class SpeedCapModifier extends MovementModifier {
     }
 
     @Override
+    public boolean isCeiling() {
+        return true;
+    }
+
+    @Override
     public void applyTo(SharedSettings settings, MoveState state) {
         float cap = Math.max(0f, maxSpeed);
         CharacterMovementSettings character = settings.characterMovement();

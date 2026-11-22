@@ -208,11 +208,22 @@ public final class MovementModifierGroup {
     /**
      * Derives this tick's settings: {@code into} is overwritten with {@code authored} and then every active modifier
      * gets to change it. The whole reason a modifier needs no cleanup — see {@link MovementModifier}.
+     *
+     * <p>Ceilings last ({@link MovementModifier#isCeiling}), the rest in the order they started: a haste and a cap
+     * give the cap whichever started first. Unreal's modifiers change the settings in the order they start, so which
+     * wins there is the order they happened to be queued in.
      */
     public void deriveSettings(SharedSettings authored, SharedSettings into, MoveState state) {
         into.copyFrom(authored);
         for (int i = 0; i < active.size(); i++) {
-            active.get(i).applyTo(into, state);
+            if (!active.get(i).isCeiling()) {
+                active.get(i).applyTo(into, state);
+            }
+        }
+        for (int i = 0; i < active.size(); i++) {
+            if (active.get(i).isCeiling()) {
+                active.get(i).applyTo(into, state);
+            }
         }
     }
 

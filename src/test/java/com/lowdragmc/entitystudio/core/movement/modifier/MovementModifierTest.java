@@ -80,6 +80,28 @@ class MovementModifierTest {
         assertEquals(wasSpeed, derived.characterMovement().maxSpeed, 1e-4f, "no cleanup was needed anywhere");
     }
 
+    /** A cap holds over a haste whichever started first: a ceiling is applied after every scale. */
+    @Test
+    void aCapHoldsOverAHasteWhicheverCameFirst() {
+        SharedSettings authored = SharedSettings.defaults();
+        float cap = authored.characterMovement().maxSpeed * 0.8f;
+
+        MoveState capFirst = new MoveState();
+        capFirst.modifiers.queue(SpeedCapModifier.of(cap, -1f));
+        tick(capFirst, authored, SharedSettings.defaults());
+        capFirst.modifiers.queue(ScaledSpeedModifier.of(1.5f, -1f));
+        SharedSettings afterHaste = tick(capFirst, authored, SharedSettings.defaults());
+
+        MoveState hasteFirst = new MoveState();
+        hasteFirst.modifiers.queue(ScaledSpeedModifier.of(1.5f, -1f));
+        tick(hasteFirst, authored, SharedSettings.defaults());
+        hasteFirst.modifiers.queue(SpeedCapModifier.of(cap, -1f));
+        SharedSettings afterCap = tick(hasteFirst, authored, SharedSettings.defaults());
+
+        assertEquals(cap, afterHaste.characterMovement().maxSpeed, 1e-4f, "the cap, though the haste came after it");
+        assertEquals(cap, afterCap.characterMovement().maxSpeed, 1e-4f, "the cap, the haste before it");
+    }
+
     /** Acceleration and braking move with the speed, or the slow reads as applying to the wrong thing. */
     @Test
     void aSlowScalesHowQuicklyTheSpeedIsReachedToo() {

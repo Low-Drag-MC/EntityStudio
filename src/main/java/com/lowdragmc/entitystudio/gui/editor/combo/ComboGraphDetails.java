@@ -11,17 +11,16 @@ import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator;
-import com.lowdragmc.entitystudio.gui.editor.effects.EditorEffectLibrary;
-import com.lowdragmc.entitystudio.gui.editor.effects.EffectParameterReadout;
+import com.lowdragmc.entitystudio.gui.editor.effects.CooldownRows;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetPickers;
 import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.EffectEntryRows;
-import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
@@ -132,40 +131,27 @@ final class ComboGraphDetails {
             group.addConfigurators(name, montage, rate, cancelAt, latePress, finisher, mix, turn);
 
             ConfiguratorGroup costs = new ConfiguratorGroup("es.combo.move.group.effects", false);
-            // the cooldown as an ability's is laid out: its seconds and tags first, an effect of its own tucked under
-            // them, for what those cannot say
-            ConfiguratorGroup ownCooldown = new ConfiguratorGroup(
-                    "es.combo.move.cooldown_custom", move.cooldownEffect().isEmpty());
-            ownCooldown.setTips("es.combo.move.cooldown_custom.tips");
-            ownCooldown.setId("es_combo_move_cooldown_custom");
-            var cooldown = AssetPickers.row(
-                    "es.combo.move.cooldown",
-                    ESAssetKinds.EFFECT,
-                    move::cooldownEffect,
-                    edit(host, "es.combo.undo.edit", move::setCooldownEffect));
-            cooldown.setTips("es.combo.move.cooldown.tips");
-            // the cooldown — its own, or the built-in one the seconds and tags put it on — and the seconds passed
-            ownCooldown.addConfigurators(
-                    cooldown,
-                    new EffectParameterReadout(
-                            () -> EditorEffectLibrary.readsOf(move.cooldownEffectRef()),
-                            () -> move.cooldownSeconds() > 0f ? List.of(EsGameplayTags.DATA_DURATION) : List.of(),
-                            null));
-            NumberConfigurator seconds = new NumberConfigurator(
-                    "es.combo.move.cooldown_seconds",
-                    move::cooldownSeconds,
-                    edit(host, "es.combo.undo.edit", value -> move.setCooldownSeconds(value.floatValue())),
-                    0f,
-                    true);
-            seconds.setRange(0, Float.MAX_VALUE).setWheel(0.1f);
-            seconds.setTips("es.combo.move.cooldown_seconds.tips");
-            seconds.setId("es_combo_move_cooldown_seconds");
-            var cooldownTags = GameplayTagContainerConfigurator.of(
-                            "es.combo.move.cooldown_tags",
+            // the cooldown as an ability's is laid out
+            costs.addConfigurators(CooldownRows.of(
+                            new CooldownRows.Keys(
+                                    "es.combo.move.cooldown_seconds",
+                                    "es.combo.move.cooldown_seconds.tips",
+                                    "es.combo.move.cooldown_tags",
+                                    "es.combo.move.cooldown_tags.tips",
+                                    "es.combo.move.cooldown_custom",
+                                    "es.combo.move.cooldown_custom.tips",
+                                    "es.combo.move.cooldown",
+                                    "es.combo.move.cooldown.tips"),
+                            "es_combo_move_cooldown",
+                            move::cooldownSeconds,
+                            ComboGraphDetails.<Number>edit(
+                                    host, "es.combo.undo.edit", value -> move.setCooldownSeconds(value.floatValue())),
                             move::cooldownTags,
                             edit(host, "es.combo.undo.edit", move::setCooldownTags),
-                            true)
-                    .setTips("es.combo.move.cooldown_tags.tips");
+                            move::cooldownEffect,
+                            edit(host, "es.combo.undo.edit", move::setCooldownEffect),
+                            move::cooldownEffectRef)
+                    .toArray(Configurator[]::new));
             var effects = EffectEntryRows.list(
                     "es.combo.move.start_effects",
                     "es.combo.move.start_effects.tips",
@@ -174,7 +160,7 @@ final class ComboGraphDetails {
                     move::startEffects,
                     edit(host, "es.combo.undo.edit", move::setStartEffects),
                     "es_combo_move_start_effect");
-            costs.addConfigurators(seconds, cooldownTags, ownCooldown, effects);
+            costs.addConfigurators(effects);
 
             ConfiguratorGroup tags = new ConfiguratorGroup("es.combo.move.group.tags", false);
             tags.addConfigurators(

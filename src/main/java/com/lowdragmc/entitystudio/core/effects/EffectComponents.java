@@ -356,7 +356,8 @@ public final class EffectComponents {
      * knockback there is an ability's root motion task, or a launch on the mover), and a component is what lets one
      * effect asset do it. The only shove an effect gives: its damage is dealt unshoved ({@code EsDamageSource#is}), so
      * a blow that should push lists this beside its damage. Once per application, whatever the effect's duration; on
-     * the authority, as an instant effect only executes there. Refused by a body in {@code state.invulnerable}.
+     * the authority, as an instant effect only executes there. A body in {@code state.invulnerable}, or one Minecraft
+     * keeps from harm, is not moved ({@link EffectTarget#refusesDisplacement}).
      *
      * @param strength how hard, in Minecraft's knockback units (its melee is 0.4) — a parameter ({@code data.knockback}),
      *                 a number, anything a magnitude can be. The receiver's knockback resistance and
@@ -391,7 +392,8 @@ public final class EffectComponents {
     /**
      * Throws the receiver straight up, as the effect lands — ours, for the same reason as {@link Knockback}: it lands
      * where it rose from, its own movement held for the flight, a body Minecraft moves lent a mover for it. Once per
-     * application, on the authority. Refused by a body in {@code state.invulnerable}.
+     * application, on the authority. The effect does not land at all on a body that would not be moved — see
+     * {@link #canApply}.
      *
      * @param height how high, in blocks — a parameter ({@code data.knockup}), a number, anything a magnitude can be; zero
      *               or less throws nothing
@@ -408,6 +410,15 @@ public final class EffectComponents {
         @Override
         public String kind() {
             return KIND;
+        }
+
+        /**
+         * Not on a body nothing can throw: whatever else the effect gives for the flight — the built-in knock-up's
+         * airborne state and its hold on the body's movement — is not held by a body left on the ground.
+         */
+        @Override
+        public boolean canApply(EffectTarget target, EffectSpec spec) {
+            return !target.refusesDisplacement();
         }
 
         @Override

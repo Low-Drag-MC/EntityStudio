@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
+import com.lowdragmc.entitystudio.core.effects.EffectEntry;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import org.junit.jupiter.api.Test;
@@ -33,5 +34,18 @@ class AbilityCodecTest {
         assertFalse(plain.hasCooldown());
         assertEquals("", plain.cooldownEffectRef());
         assertFalse(AbilityCodec.writeSettings(AbilitySettings.NONE).contains("cooldownSeconds"));
+    }
+
+    /** A cost's numbers typed before its effect is picked survive a save, as a new row of any effect list's do. */
+    @Test
+    void aCostsNumbersSurviveBeforeItsEffectIsPicked() {
+        GameplayTag amount = GameplayTag.of("data.estest_codec_cost");
+        AbilitySettings written = AbilitySettings.NONE.withCost(EffectEntry.EMPTY.with(amount, 5f));
+
+        AbilitySettings read = AbilityCodec.readSettings(AbilityCodec.writeSettings(written));
+
+        assertFalse(read.hasCost(), "still no effect");
+        assertEquals(1, read.cost().parameters().size(), "but the number is kept");
+        assertEquals(5f, read.cost().parameters().getFirst().value(), 1e-6f);
     }
 }

@@ -29,7 +29,6 @@ import com.lowdragmc.entitystudio.runtime.ability.GameplayAssets;
 import com.lowdragmc.entitystudio.runtime.ability.ScopedPredictionWindow;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.script.MontagePlays;
-import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import java.util.*;
 import org.jetbrains.annotations.Nullable;
 
@@ -675,14 +674,9 @@ public final class ComboRun implements AbilityTask {
         if (ref.isEmpty() || AbilitySystemCheats.ignoreCooldowns) {
             return false;
         }
-        GameplayTagContainer cooling = new GameplayTagContainer();
-        GameplayTagContainer granted =
-                AbilitySystemComponent.cooldownTagsOf(GameplayAssets.get(ESAssetKinds.EFFECT, system, ref));
-        if (granted != null) {
-            cooling.addAll(granted);
-        }
-        cooling.addAll(move.cooldownTags());
-        return !cooling.isEmpty() && system.hasAny(cooling);
+        GameplayTagContainer cooling = AbilitySystemComponent.cooldownTagsOf(
+                GameplayAssets.get(ESAssetKinds.EFFECT, system, ref), move.cooldownTags());
+        return cooling != null && !cooling.isEmpty() && system.hasAny(cooling);
     }
 
     /** Goes on along {@code link}, the move begun under {@code key} — see {@link #startMove}. */
@@ -834,13 +828,11 @@ public final class ComboRun implements AbilityTask {
         // (AbilitySystemComponent.commitAbilityCooldown)
         EffectDef cooldown = AbilitySystemCheats.ignoreCooldowns ? null : effect(next.cooldownEffectRef());
         if (cooldown != null) {
-            // the move's own seconds and tags into the one shared effect, as an ability's ApplyCooldown does
-            run.applyGameplayEffectToOwner(cooldown, run.level(), 1, spec -> {
-                if (next.cooldownSeconds() > 0f) {
-                    spec.setByCaller(EsGameplayTags.DATA_DURATION, next.cooldownSeconds());
-                }
-                spec.addDynamicGrantedTags(next.cooldownTags());
-            });
+            run.applyGameplayEffectToOwner(
+                    cooldown,
+                    run.level(),
+                    1,
+                    spec -> AbilitySystemComponent.fillCooldown(spec, next.cooldownSeconds(), next.cooldownTags()));
             if (!stillStarting(start)) {
                 return false;
             }
