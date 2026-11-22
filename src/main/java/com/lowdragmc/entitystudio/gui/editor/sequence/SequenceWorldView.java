@@ -364,7 +364,7 @@ final class SequenceWorldView {
         }
         if (slot == null) {
             pose = null;
-            gizmo.aimAt(null);
+            gizmo.aimAt((GameGizmo.Posed) null);
         } else if (pose == null || !pose.slot.id.equals(slot.id)) {
             pose = new SlotPose(slot);
             gizmo.aimAt(pose);

@@ -136,15 +136,15 @@ public class SequenceEditorView extends View implements TimelineHost {
         setDynamicName(this::tabName);
     }
 
-    /** Used until the tab is in an editor with a Scene: move, along the world's axes. */
+    /** Used until the tab is in an editor: move, along the world's axes. */
     private final TransformGizmo ownTools = new TransformGizmo();
 
     /**
-     * The Scene's gizmo, as the Game view uses: a tool chosen in one view is the tool in every other, and the keys that
+     * The editor's gizmo, as the Game view uses: a tool chosen in one view is the tool in every other, and the keys that
      * choose one in the Scene choose it here.
      */
     private TransformGizmo gizmoTools() {
-        return getEditor() instanceof ESEditor editor ? editor.sceneView.sceneEditor.getTransformGizmo() : ownTools;
+        return getEditor() instanceof ESEditor editor ? editor.gizmoTools() : ownTools;
     }
 
     private static View pane(String name, IGuiTexture icon, UIElement content) {

@@ -1115,9 +1115,8 @@ public class ESEditor extends Editor {
         super.initKeymap();
         var notTyping = KeyContext.notTyping();
         var gizmoUsable = notTyping.and(KeyContext.of(
-                context -> !viewportCameraMoving()
-                        && !gameView.isCameraMoving()
-                        && !SequenceScenePanel.isCameraMoving(),
+                context ->
+                        !viewportCameraMoving() && !gameView.isCameraMoving() && !SequenceScenePanel.isCameraMoving(),
                 KeyContext.SPECIFICITY_STATE));
 
         keymap.registerAll(

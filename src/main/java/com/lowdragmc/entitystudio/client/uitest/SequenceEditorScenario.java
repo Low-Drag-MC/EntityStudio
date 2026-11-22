@@ -1220,11 +1220,9 @@ public class SequenceEditorScenario implements UIScenario {
                 ctx.put(SHOWN_FIRST, shown(ctx).id());
             });
             // the tool is shared with the Scene, so set it rather than trust whatever was last used
-            g.step("the Move tool out", ctx -> EsUiTest.editor(ctx)
-                    .sceneView
-                    .sceneEditor
-                    .getTransformGizmo()
-                    .setMode(TransformGizmo.Mode.TRANSLATE));
+            g.step(
+                    "the Move tool out",
+                    ctx -> EsUiTest.editor(ctx).gizmoTools().setMode(TransformGizmo.Mode.TRANSLATE));
             g.step(
                     "pick the sequence's own header: no slot is being worked on",
                     ctx -> view(ctx).timeline().selectTrack(header(ctx, null)));
@@ -1535,7 +1533,7 @@ public class SequenceEditorScenario implements UIScenario {
             // ring about that axis, in local space as set on the Scene's bar.
             g.step("pick the light, and look along the way it shines", ctx -> {
                 view(ctx).timeline().selectSlot(view(ctx).state().document.slot(SequenceDemo.LIGHT));
-                EsUiTest.editor(ctx).sceneView.sceneEditor.getTransformGizmo().setSpace(TransformGizmo.Space.LOCAL);
+                EsUiTest.editor(ctx).gizmoTools().setSpace(TransformGizmo.Space.LOCAL);
                 var origin = shown(ctx).origin();
                 FreeCamera.put(origin.toLevel(1.2f, 2.6f, -3f), origin.yaw(), 0f);
             });
@@ -2891,7 +2889,7 @@ public class SequenceEditorScenario implements UIScenario {
 
     /** The Scene gizmo's tool, which the editor's bare keys change. */
     private static TransformGizmo.Mode sceneGizmo(TestContext ctx) {
-        return EsUiTest.editor(ctx).sceneView.sceneEditor.getTransformGizmo().getMode();
+        return EsUiTest.editor(ctx).gizmoTools().getMode();
     }
 
     /** Whether the camera the preview plays stands at {@code x, y, z} of the sequence, from where it is laid out. */
