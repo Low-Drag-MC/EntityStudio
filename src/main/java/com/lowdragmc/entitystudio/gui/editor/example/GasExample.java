@@ -295,12 +295,9 @@ public final class GasExample {
         root.addComponent(system);
         root.addChild(manaReadout(name));
 
-        // A mover, on a prefab with nothing to move: input is pulled, not pushed. A producer is asked for what it
-        // wants inside the mover's own tick (InputProducerComponent), so a prefab with no mover never asks and the
-        // key arrives nowhere, with nothing to see.
+        // A mover and the player's input to drive it, so the body moves as an ES body does. Its keys need neither:
+        // they reach the abilities by their input tags (ESClientInput), through the context below
         root.addComponent(new CharacterMovementComponent());
-        // the two halves of "a key reaches this prefab": the component that reads the player's
-        // input at all, and the context that says which key means what
         root.addComponent(new PlayerInputComponent());
         InputContextComponent controls = new InputContextComponent();
         controls.setContextRef(contextRef);

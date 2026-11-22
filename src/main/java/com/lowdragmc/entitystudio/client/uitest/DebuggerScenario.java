@@ -29,12 +29,12 @@ import com.lowdragmc.entitystudio.runtime.debug.DebugNetwork;
 import com.lowdragmc.entitystudio.runtime.debug.DebugReceiver;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
+import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import com.lowdragmc.entitystudio.runtime.movement.MoverReading;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
-import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
@@ -91,7 +91,7 @@ public class DebuggerScenario implements UIScenario {
     private static final String WINGS_TABS = "es.debug.wings_tabs";
     private static final String ROW_BEFORE = "es.debug.row_before";
     private static final String WINGS_ROW = "es.debug.wings_row";
-    private static final String SCRIPT_ROW = "es.debug.script_row";
+    private static final String CONTEXT_ROW = "es.debug.context_row";
     private static final String PIG_TICK = "es.debug.pig_tick";
     private static final String BUFF = "estest:debug_scenario_buff";
     private static final String BURNING = "state.burning";
@@ -125,9 +125,8 @@ public class DebuggerScenario implements UIScenario {
         });
         EsUiTest.clearSubjects(s);
         s.setGameMode(GameType.CREATIVE);
-        // ⚠️ The Gas example carries a mover as well as an ability system (GasExample says why: a key
-        // reaches an ability only through a mover's input), so one prefab feeds both kinds of panel —
-        // and worn twice, two of each.
+        // ⚠️ The Gas example carries a mover as well as an ability system, so one prefab feeds both kinds of
+        // panel — and worn twice, two of each.
         s.server("wear it as the body, and again as wings", sc -> {
             var commands = sc.server().getCommands();
             var source =
@@ -938,44 +937,43 @@ public class DebuggerScenario implements UIScenario {
      */
     private void aRowFoldedJustAsAChildLeft(ScenarioBuilder s) {
         s.step(
-                "take the script off the body's root on this client, and fold the root's row before the window has "
-                        + "ticked",
+                "take the input context off the body's root on this client, and fold the root's row before the "
+                        + "window has ticked",
                 ctx -> {
-                    ScriptComponent script = scriptOnRoot(ctx);
-                    ctx.require("the body's root has a script", script != null);
-                    DebugHierarchyNode row = DebugHierarchyNode.of(script);
+                    InputContextComponent context = contextOnRoot(ctx);
+                    ctx.require("the body's root has an input context", context != null);
+                    DebugHierarchyNode row = DebugHierarchyNode.of(context);
                     DebugHierarchyNode root = row.getParent();
                     ctx.require("its row is drawn", window().showsRowForTests(row));
-                    ctx.put(SCRIPT_ROW, row);
-                    script.owner().removeComponent(script);
-                    // the model answers afresh: the script is gone from it, its row not yet from the tree
+                    ctx.put(CONTEXT_ROW, row);
+                    context.owner().removeComponent(context);
+                    // the model answers afresh: the context is gone from it, its row not yet from the tree
                     DebugHierarchyNode.nextPeriodForTests();
                     ctx.require("the root still has children to fold", !root.isLeaf());
-                    // ⚠️ what its arrow does, called rather than clicked: a click is handled on the window's next
-                    // frame,
-                    // whose tick re-diffs the root first — and the fold has to land before that
+                    // ⚠️ what its arrow does, called rather than clicked: a click is handled on the window's
+                    // next frame, whose tick re-diffs the root first — and the fold has to land before that
                     window().hierarchyForTests().toggleNodeExpanded(root);
                     ctx.require(
                             "the root's row folded",
                             !window().hierarchyForTests().isNodeExpanded(root));
                 });
         s.check(
-                "⭐ and took every row it was showing with it — the script's, which had just left, too",
-                ctx -> !window().showsRowForTests(ctx.get(SCRIPT_ROW)));
-        s.step("give the body its script back", ctx -> ESLevelRuntime.reloadPrefabs(ctx.mc().level));
-        s.timeoutMs(10_000).waitUntil("it is back", ctx -> scriptOnRoot(ctx) != null);
+                "⭐ and took every row it was showing with it — the context's, which had just left, too",
+                ctx -> !window().showsRowForTests(ctx.get(CONTEXT_ROW)));
+        s.step("give the body its input context back", ctx -> ESLevelRuntime.reloadPrefabs(ctx.mc().level));
+        s.timeoutMs(10_000).waitUntil("it is back", ctx -> contextOnRoot(ctx) != null);
     }
 
-    /** This client's script on the body's root object itself — whose row sits right under the root's. */
+    /** This client's input context on the body's root object itself — whose row sits right under the root's. */
     @Nullable
-    private static ScriptComponent scriptOnRoot(TestContext ctx) {
+    private static InputContextComponent contextOnRoot(TestContext ctx) {
         PrefabInstance tree = ESEntityRuntime.instance(ctx.mc().player, BODY);
         if (tree == null || tree.root() == null) {
             return null;
         }
         for (ESComponent component : tree.root().components()) {
-            if (component instanceof ScriptComponent script) {
-                return script;
+            if (component instanceof InputContextComponent context) {
+                return context;
             }
         }
         return null;
