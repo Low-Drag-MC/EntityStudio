@@ -91,10 +91,15 @@ public final class AttributeSets {
     /** Seconds poise waits before coming back after it was worn — how long {@code es:poise_regen_pause} holds. */
     public static final String POISE_REGEN_DELAY = "es:poise_regen_delay";
 
-    /** The set every living thing has. */
+    /** The set every living thing has: its health. */
     public static final String VITALS = "es:vitals";
     /** The set anything that fights has. */
     public static final String COMBAT = "es:combat";
+    /**
+     * Stamina ({@link #STAMINA}) — granted by no default, as not every body runs on it: a project whose bodies spend
+     * stamina grants it to those that do.
+     */
+    public static final String STAMINA_SET = "es:stamina";
     /**
      * Poise ({@link #POISE}) — granted by no default: a project that wants its bodies worn down to a break grants it,
      * and one that does not never meets it.
@@ -117,7 +122,9 @@ public final class AttributeSets {
                 AttributeDef.of(MAX_HEALTH, 20f, 1f, Float.POSITIVE_INFINITY),
                 // The ceiling is max health (see installCeilings); the constant floor stays so that "health is never
                 // negative" does not depend on max health being there.
-                AttributeDef.atLeast(HEALTH, 20f, 0f).withMaxAttribute(MAX_HEALTH),
+                AttributeDef.atLeast(HEALTH, 20f, 0f).withMaxAttribute(MAX_HEALTH)));
+        define(AttributeSetDef.of(
+                STAMINA_SET,
                 AttributeDef.of(MAX_STAMINA, 20f, 1f, Float.POSITIVE_INFINITY),
                 AttributeDef.atLeast(STAMINA, 20f, 0f).withMaxAttribute(MAX_STAMINA),
                 AttributeDef.atLeast(STAMINA_REGEN, 4f, 0f),

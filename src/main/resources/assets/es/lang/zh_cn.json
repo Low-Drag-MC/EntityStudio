@@ -2117,7 +2117,7 @@
   "es.effect.magnitude": "数值",
   "es.effect.magnitude.tips": "这个数字——等级曲线有关键帧时，再乘以曲线在效果等级处的值。对乘、除运算的修饰器而言，这里填的是倍率而不是百分比：+50% 的增益填 1.5。",
   "es.ability_system.attribute_sets": "属性集",
-  "es.ability_system.attribute_sets.tips": "身体加载时获得哪些属性集。es:vitals 是生命值和耐力；es:combat 是攻击力、护甲和移动速度。授予的属性集若与已授予的属性集有共同属性，该属性不会重复添加，也不会被重置，因此同时带着两个集的身体会保留当前的生命值。",
+  "es.ability_system.attribute_sets.tips": "身体加载时获得哪些属性集。es:vitals 是生命值；es:combat 是攻击力、护甲和移动速度；es:vanilla 是 Minecraft 自己的规则保留多少。不在这里加就没有的：es:stamina（体力和它的回复）、es:poise（韧性），给用得到的身体加上。授予的属性集若与已授予的属性集有共同属性，该属性不会重复添加，也不会被重置，因此同时带着两个集的身体会保留当前的生命值。",
   "es.notify.type.es.tag_window": "标签窗口",
   "es.notify.type.es.collision_window": "碰撞窗口",
   "es.notify.collision.under": "所在对象",

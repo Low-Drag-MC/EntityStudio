@@ -100,7 +100,7 @@ public final class AbilityAsyncGameTest {
         PrefabInstance tree = MoverPrefabs.giveBody(entity, () -> {
             ESObject root = new ESObject("Body");
             AbilitySystemComponent system = new AbilitySystemComponent();
-            system.setAttributeSets(List.of(AttributeSets.VITALS, AttributeSets.COMBAT));
+            system.setAttributeSets(List.of(AttributeSets.VITALS, AttributeSets.STAMINA_SET, AttributeSets.COMBAT));
             root.addComponent(system);
             return root;
         });

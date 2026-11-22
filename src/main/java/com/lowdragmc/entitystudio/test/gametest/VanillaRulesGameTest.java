@@ -116,7 +116,7 @@ public class VanillaRulesGameTest {
             default -> null;
         });
         var component = giveBlueprintUnresolved(pig, montageSlotBlueprint("idle"), assets, root -> {
-            AbilitySystemComponent system = new AbilitySystemComponent();
+            AbilitySystemComponent system = withStamina(new AbilitySystemComponent());
             system.setIncomingDamageEffect(incomingEffect);
             if (!vanillaSet) {
                 system.setAttributeSets(List.of(AttributeSets.VITALS, AttributeSets.COMBAT));

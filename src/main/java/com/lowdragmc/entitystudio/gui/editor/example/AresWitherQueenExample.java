@@ -3036,8 +3036,11 @@ public final class AresWitherQueenExample {
             String guardRef,
             Looks looks,
             float size) {
-        ESObject root =
-                body(name, source, blueprintRef, List.of(setRef), null, guardRef, looks, true, size, steered -> {
+        // the defaults and stamina, which her guard spends
+        List<String> attributeSets =
+                List.of(AttributeSets.VITALS, AttributeSets.STAMINA_SET, AttributeSets.COMBAT, AttributeSets.VANILLA);
+        ESObject root = body(
+                name, source, blueprintRef, List.of(setRef), attributeSets, guardRef, looks, true, size, steered -> {
                     PlayerInputComponent playerInput = new PlayerInputComponent();
                     // the body faces the camera, so the angle between that and where she walks is the four-way axis;
                     // sprinting, her input script turns this on (InputExample.faceTravelWhileSprinting)

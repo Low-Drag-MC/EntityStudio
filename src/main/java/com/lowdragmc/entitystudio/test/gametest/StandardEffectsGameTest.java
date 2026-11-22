@@ -82,7 +82,7 @@ public final class StandardEffectsGameTest {
                 pig,
                 montageSlotBlueprint("idle"),
                 clipLibrary(ref -> null, ref -> null),
-                root -> root.addComponent(new AbilitySystemComponent()));
+                root -> root.addComponent(ESGameTestHelpers.withStamina(new AbilitySystemComponent())));
         return new Body(pig, component.owner().getComponent(AbilitySystemComponent.class));
     }
 
@@ -142,7 +142,7 @@ public final class StandardEffectsGameTest {
         var pig = withPlayerHealth(pig(helper, at));
         var component = giveBlueprintUnresolved(
                 pig, montageSlotBlueprint("idle"), clipLibrary(ref -> null, ref -> null), root -> {
-                    AbilitySystemComponent system = new AbilitySystemComponent();
+                    AbilitySystemComponent system = ESGameTestHelpers.withStamina(new AbilitySystemComponent());
                     system.setAttributeSets(List.of(
                             AttributeSets.VITALS,
                             AttributeSets.COMBAT,
@@ -656,7 +656,7 @@ public final class StandardEffectsGameTest {
                 "estest:std_fx_cost",
                 EffectModifier.of(
                         AttributeSets.STAMINA, ModOp.ADD_BASE, EffectMagnitude.setByCaller(COST_AMOUNT, -1f))));
-        AbilitySystemComponent system = loaded(new AbilitySystemComponent());
+        AbilitySystemComponent system = loaded(ESGameTestHelpers.withStamina(new AbilitySystemComponent()));
         system.attributes().setBase(AttributeSets.STAMINA, 20f);
         int paid = system.grantAbility(costing("paid", 8f, 4f), 1);
         assertTrue(helper, "it starts", system.tryActivateAbility(paid));

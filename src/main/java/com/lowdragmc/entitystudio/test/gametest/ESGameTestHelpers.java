@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.core.animgraph.CompiledAnimGraph;
 import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
 import com.lowdragmc.entitystudio.core.animgraph.compile.CompileResult;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.clip.*;
 import com.lowdragmc.entitystudio.core.combo.ComboGraph;
@@ -468,6 +469,16 @@ public final class ESGameTestHelpers {
         if (helper.getBlockState(at).isSuffocating(helper.getLevel(), helper.absolutePos(at))) {
             helper.setBlock(at, Blocks.AIR);
         }
+    }
+
+    /**
+     * {@code system} given the default sets and stamina, which no default grants — for a test that spends it, as
+     * nearly every cost in these tests does.
+     */
+    public static <T extends AbilitySystemComponent> T withStamina(T system) {
+        system.setAttributeSets(
+                List.of(AttributeSets.VITALS, AttributeSets.STAMINA_SET, AttributeSets.COMBAT, AttributeSets.VANILLA));
+        return system;
     }
 
     /**

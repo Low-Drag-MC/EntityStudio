@@ -153,7 +153,7 @@ public final class AbilitySurfaceGameTest {
 
     /** A body of its own, the authority, with stamina to spend — no entity, so no world and a clock at 0. */
     private static AbilitySystemComponent body() {
-        AbilitySystemComponent system = loaded(new AbilitySystemComponent());
+        AbilitySystemComponent system = loaded(ESGameTestHelpers.withStamina(new AbilitySystemComponent()));
         system.attributes().setBase(AttributeSets.STAMINA, 20f);
         return system;
     }
@@ -289,7 +289,7 @@ public final class AbilitySurfaceGameTest {
 
         // the player's own client: its end is not told to the server, as Unreal's bReplicateEndAbility is false there
         AbilityCopies.Telling owner = loaded(
-                new AbilityCopies.Telling(),
+                ESGameTestHelpers.withStamina(new AbilityCopies.Telling()),
                 ESGameTestHelpers.withAbilities(clipLibrary(), ref -> ref.equals(only.id()) ? only : null));
         tell(system, owner);
         Probes.seen.clear();
@@ -465,7 +465,7 @@ public final class AbilitySurfaceGameTest {
             }
         });
         AbilitySystemComponent server = body();
-        Copy owner = loaded(new AbilityCopies.Telling());
+        Copy owner = loaded(ESGameTestHelpers.withStamina(new AbilityCopies.Telling()));
         int handle = server.grantAbility(predicted, 1);
         tell(server, owner);
 
@@ -621,7 +621,7 @@ public final class AbilitySurfaceGameTest {
         AbilitySystemComponent server = loaded(new AbilityCopies.Answering());
         // a graph is the library's, and the client finds the grant's ability in its own
         Copy owner = loaded(
-                new AbilityCopies.Telling(),
+                ESGameTestHelpers.withStamina(new AbilityCopies.Telling()),
                 ESGameTestHelpers.withAbilities(
                         clipLibrary(),
                         ref -> ref.equals(branches.id())
@@ -678,7 +678,7 @@ public final class AbilitySurfaceGameTest {
     private static Body body(Entity entity) {
         var blueprint = giveBlueprintUnresolved(entity, montageSlotBlueprint("idle"), clipLibrary(), root -> {
             AbilitySystemComponent system = new AbilitySystemComponent();
-            system.setAttributeSets(List.of(AttributeSets.VITALS, AttributeSets.COMBAT));
+            system.setAttributeSets(List.of(AttributeSets.VITALS, AttributeSets.STAMINA_SET, AttributeSets.COMBAT));
             root.addComponent(system);
             root.addComponent(new ControllerComponent());
             ESObject mesh = new ESObject("mesh");
@@ -839,7 +839,7 @@ public final class AbilitySurfaceGameTest {
         assertTrue(helper, "and nothing taken off", system.effects().byHandle(effect) != null);
 
         // the owner's client, holding copies of the body's effects: Unreal's GrantedAbilityHandles is replicated
-        AbilityCopies.Telling owner = loaded(new AbilityCopies.Telling());
+        AbilityCopies.Telling owner = loaded(ESGameTestHelpers.withStamina(new AbilityCopies.Telling()));
         tell(system, owner);
         int copied = owner.findActiveGameplayEffectHandle(grant.handle());
         assertTrue(
@@ -1562,7 +1562,7 @@ public final class AbilitySurfaceGameTest {
                 "⭐ and its going cancels it",
                 system.activations(presentHandle).isEmpty() && ends.equals(List.of("ended, cancelled true")));
 
-        AbilityCopies.Telling owner = loaded(new AbilityCopies.Telling());
+        AbilityCopies.Telling owner = loaded(ESGameTestHelpers.withStamina(new AbilityCopies.Telling()));
         tell(system, owner);
         assertEq(
                 helper,

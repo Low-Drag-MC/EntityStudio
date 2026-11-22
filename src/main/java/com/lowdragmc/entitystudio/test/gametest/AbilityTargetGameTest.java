@@ -112,7 +112,8 @@ public class AbilityTargetGameTest {
                 ref -> ABILITY_REF.equals(ref) ? ability : null);
         var component = giveBlueprintUnresolved(pig, montageSlotBlueprint("idle"), assets, root -> {
             AbilitySystemComponent system = new AbilitySystemComponent();
-            system.setAttributeSets(List.of(AttributeSets.VITALS, AttributeSets.COMBAT, MARK_SET));
+            system.setAttributeSets(
+                    List.of(AttributeSets.VITALS, AttributeSets.STAMINA_SET, AttributeSets.COMBAT, MARK_SET));
             root.addComponent(system);
             if (trigger) {
                 ColliderComponent volume =

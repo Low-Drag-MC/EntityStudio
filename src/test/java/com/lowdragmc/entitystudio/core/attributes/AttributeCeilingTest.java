@@ -133,7 +133,7 @@ class AttributeCeilingTest {
     @Test
     void theVitalsSayTheirsTheSameWay() {
         AttributeDef health = AttributeSets.get(AttributeSets.VITALS).find(AttributeSets.HEALTH);
-        AttributeDef stamina = AttributeSets.get(AttributeSets.VITALS).find(AttributeSets.STAMINA);
+        AttributeDef stamina = AttributeSets.get(AttributeSets.STAMINA_SET).find(AttributeSets.STAMINA);
         assertNotNull(health);
         assertNotNull(stamina);
         assertEquals(AttributeSets.MAX_HEALTH, health.maxAttribute());

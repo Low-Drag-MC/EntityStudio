@@ -1612,7 +1612,7 @@ public class JavaAbilityGameTest {
                         ? EffectDef.instant(COST_REF, EffectModifier.of(AttributeSets.STAMINA, ModOp.ADD_BASE, -4f))
                         : null);
         var component = giveBlueprintUnresolved(pig, montageSlotBlueprint("idle"), assets, root -> {
-            AbilitySystemComponent system = new AbilitySystemComponent();
+            AbilitySystemComponent system = withStamina(new AbilitySystemComponent());
             system.setAbilityRefs(List.of(granted));
             root.addComponent(system);
         });
@@ -1797,7 +1797,7 @@ public class JavaAbilityGameTest {
                 // the impostor: same name, no gates at all
                 ref -> COSTLY.equals(ref) ? AbilityDef.of(COSTLY, null, AbilitySettings.NONE) : null);
         var component = giveBlueprintUnresolved(pig, montageSlotBlueprint("idle"), assets, root -> {
-            AbilitySystemComponent system = new AbilitySystemComponent();
+            AbilitySystemComponent system = withStamina(new AbilitySystemComponent());
             system.setAbilityRefs(List.of(COSTLY));
             root.addComponent(system);
         });
@@ -2242,8 +2242,8 @@ public class JavaAbilityGameTest {
     @PrefixGameTestTemplate(false)
     public static void theOwnersClientGivesItselfTheGrant(GameTestHelper helper) {
         register();
-        AbilitySystemComponent server = AbilityCopies.loaded(new AbilitySystemComponent());
-        AbilityCopies.Copy owner = AbilityCopies.loaded(new AbilityCopies.Copy(true));
+        AbilitySystemComponent server = AbilityCopies.loaded(withStamina(new AbilitySystemComponent()));
+        AbilityCopies.Copy owner = AbilityCopies.loaded(withStamina(new AbilityCopies.Copy(true)));
         int handle = server.grantAbility(GameplayAbilities.def(HOOKED_ONE), 1);
         assertTrue(helper, "the server's grant was given", HOOKS.equals(List.of("give", "avatar")));
         AbilityCopies.tell(server, owner);
@@ -2633,8 +2633,8 @@ public class JavaAbilityGameTest {
     @PrefixGameTestTemplate(false)
     public static void aSwitchedOffCopyRunsNothingTheServerStarts(GameTestHelper helper) {
         register();
-        AbilitySystemComponent server = AbilityCopies.loaded(new AbilitySystemComponent());
-        AbilityCopies.Copy owner = AbilityCopies.loaded(new AbilityCopies.Copy(true));
+        AbilitySystemComponent server = AbilityCopies.loaded(withStamina(new AbilitySystemComponent()));
+        AbilityCopies.Copy owner = AbilityCopies.loaded(withStamina(new AbilityCopies.Copy(true)));
         int handle = server.grantAbility(GameplayAbilities.def(SERVER_STARTED), 1);
         AbilityCopies.tell(server, owner);
         assertTrue(helper, "the owner has the grant", owner.ability(handle) != null);
@@ -2662,8 +2662,8 @@ public class JavaAbilityGameTest {
     @PrefixGameTestTemplate(false)
     public static void aClientCopyWhoseRunThrowsAsItStartsTellsTheServer(GameTestHelper helper) {
         register();
-        AbilitySystemComponent server = AbilityCopies.loaded(new AbilitySystemComponent());
-        AbilityCopies.Telling owner = AbilityCopies.loaded(new AbilityCopies.Telling());
+        AbilitySystemComponent server = AbilityCopies.loaded(withStamina(new AbilitySystemComponent()));
+        AbilityCopies.Telling owner = AbilityCopies.loaded(withStamina(new AbilityCopies.Telling()));
         int handle = server.grantAbility(GameplayAbilities.def(BREAKS_ON_CLIENT), 1);
         AbilityCopies.tell(server, owner);
         boolean threw = false;
@@ -2688,8 +2688,8 @@ public class JavaAbilityGameTest {
     @PrefixGameTestTemplate(false)
     public static void aClientCopySwitchedOffWhileSettingUpARunTellsTheServerNothing(GameTestHelper helper) {
         register();
-        AbilitySystemComponent server = AbilityCopies.loaded(new AbilitySystemComponent());
-        AbilityCopies.Telling owner = AbilityCopies.loaded(new AbilityCopies.Telling());
+        AbilitySystemComponent server = AbilityCopies.loaded(withStamina(new AbilitySystemComponent()));
+        AbilityCopies.Telling owner = AbilityCopies.loaded(withStamina(new AbilityCopies.Telling()));
         int handle = server.grantAbility(GameplayAbilities.def(SERVER_OWNING_K), 1);
         AbilityCopies.tell(server, owner);
         owner.addTagListener(
@@ -2716,8 +2716,8 @@ public class JavaAbilityGameTest {
     @PrefixGameTestTemplate(false)
     public static void aClientCopySwitchedOffTellsNothingOfWhatItsRunsDoAsTheyGo(GameTestHelper helper) {
         register();
-        AbilitySystemComponent server = AbilityCopies.loaded(new AbilitySystemComponent());
-        AbilityCopies.Telling owner = AbilityCopies.loaded(new AbilityCopies.Telling());
+        AbilitySystemComponent server = AbilityCopies.loaded(withStamina(new AbilitySystemComponent()));
+        AbilityCopies.Telling owner = AbilityCopies.loaded(withStamina(new AbilityCopies.Telling()));
         int handle = server.grantAbility(GameplayAbilities.def(ENDS_ON_CANCEL), 1);
         AbilityCopies.tell(server, owner);
         assertTrue(helper, "the owner predicts it", owner.tryActivateAbility(handle));
@@ -2740,8 +2740,8 @@ public class JavaAbilityGameTest {
     @PrefixGameTestTemplate(false)
     public static void aRunStartedAgainInsideTheServersCancelIsCancelledAndTheServerTold(GameTestHelper helper) {
         register();
-        AbilitySystemComponent server = AbilityCopies.loaded(new AbilitySystemComponent());
-        AbilityCopies.Telling owner = AbilityCopies.loaded(new AbilityCopies.Telling());
+        AbilitySystemComponent server = AbilityCopies.loaded(withStamina(new AbilitySystemComponent()));
+        AbilityCopies.Telling owner = AbilityCopies.loaded(withStamina(new AbilityCopies.Telling()));
         int handle = server.grantAbility(GameplayAbilities.def(RESTARTS_ON_CLIENT_CANCEL), 1);
         AbilityCopies.tell(server, owner);
         assertTrue(helper, "the owner predicts it", owner.tryActivateAbility(handle));
@@ -2774,8 +2774,8 @@ public class JavaAbilityGameTest {
     @PrefixGameTestTemplate(false)
     public static void aRunsConfirmListenerTakenBackByAnotherIsNotToldAfterIt(GameTestHelper helper) {
         register();
-        AbilitySystemComponent server = AbilityCopies.loaded(new AbilitySystemComponent());
-        AbilityCopies.Telling owner = AbilityCopies.loaded(new AbilityCopies.Telling());
+        AbilitySystemComponent server = AbilityCopies.loaded(withStamina(new AbilitySystemComponent()));
+        AbilityCopies.Telling owner = AbilityCopies.loaded(withStamina(new AbilityCopies.Telling()));
         int handle = server.grantAbility(GameplayAbilities.def(WAITING), 1);
         AbilityCopies.tell(server, owner);
         assertTrue(helper, "the owner predicts it", owner.tryActivateAbility(handle));
@@ -3234,7 +3234,7 @@ public class JavaAbilityGameTest {
     @PrefixGameTestTemplate(false)
     public static void anAuthoritySwitchedOffTellsItsOwnerItsRunWasCancelled(GameTestHelper helper) {
         register();
-        AbilityCopies.Answering server = AbilityCopies.loaded(new AbilityCopies.Answering());
+        AbilityCopies.Answering server = AbilityCopies.loaded(withStamina(new AbilityCopies.Answering()));
         int handle = server.grantAbility(GameplayAbilities.def(SERVER_STARTED), 1);
         assertTrue(helper, "it starts it for its player", server.tryActivateAbility(handle));
         int key = server.activation(handle).activationKey().current();
@@ -3259,7 +3259,7 @@ public class JavaAbilityGameTest {
     @PrefixGameTestTemplate(false)
     public static void anAuthoritySwitchedOffTellsItsOwnerWhatItsRunDoesAsItGoes(GameTestHelper helper) {
         register();
-        AbilityCopies.Answering server = AbilityCopies.loaded(new AbilityCopies.Answering());
+        AbilityCopies.Answering server = AbilityCopies.loaded(withStamina(new AbilityCopies.Answering()));
         int handle = server.grantAbility(GameplayAbilities.def(SERVER_ENDS_ON_CANCEL), 1);
         assertTrue(helper, "it starts it for its player", server.tryActivateAbility(handle));
         int key = server.activation(handle).activationKey().current();
@@ -3285,7 +3285,7 @@ public class JavaAbilityGameTest {
     @PrefixGameTestTemplate(false)
     public static void anAuthoritySwitchedOffWhileSettingUpARunTellsItsOwnerItEnded(GameTestHelper helper) {
         register();
-        AbilityCopies.Answering server = AbilityCopies.loaded(new AbilityCopies.Answering());
+        AbilityCopies.Answering server = AbilityCopies.loaded(withStamina(new AbilityCopies.Answering()));
         int handle = server.grantAbility(GameplayAbilities.def(SERVER_OWNING_K), 1);
         server.addTagListener(
                 GameplayTag.of(OWNED_K), GameplayTagCountContainer.EventType.NEW_OR_REMOVED, (tag, now, was) -> {
@@ -3315,7 +3315,7 @@ public class JavaAbilityGameTest {
     @PrefixGameTestTemplate(false)
     public static void anAuthorityThrownAwayTellsItsOwnerNothing(GameTestHelper helper) {
         register();
-        AbilityCopies.Answering server = AbilityCopies.loaded(new AbilityCopies.Answering());
+        AbilityCopies.Answering server = AbilityCopies.loaded(withStamina(new AbilityCopies.Answering()));
         int handle = server.grantAbility(GameplayAbilities.def(SERVER_ENDS_ON_CANCEL), 1);
         assertTrue(helper, "it starts it for its player", server.tryActivateAbility(handle));
         int key = server.activation(handle).activationKey().current();
@@ -3335,11 +3335,11 @@ public class JavaAbilityGameTest {
     public static void anAuthoritysObjectSwitchedOffTellsItsOwnerWhatGoesBeforeIt(GameTestHelper helper) {
         register();
         var root = new ESObject();
-        AbilitySystemComponent before = new AbilitySystemComponent();
+        AbilitySystemComponent before = withStamina(new AbilitySystemComponent());
         root.addComponent(before);
         var below = new ESObject();
         root.addChild(below);
-        AbilityCopies.Answering server = new AbilityCopies.Answering();
+        AbilityCopies.Answering server = withStamina(new AbilityCopies.Answering());
         below.addComponent(server);
         PrefabInstance.in(ESGameTestHelpers.clipLibrary()).editor(true).adopt(root);
         int handle = server.grantAbility(GameplayAbilities.def(SERVER_STARTED), 1);
@@ -3373,18 +3373,18 @@ public class JavaAbilityGameTest {
     @PrefixGameTestTemplate(false)
     public static void aClientCopyLetGoOfWithItsObjectTellsTheServerNothing(GameTestHelper helper) {
         register();
-        AbilitySystemComponent server = AbilityCopies.loaded(new AbilitySystemComponent());
+        AbilitySystemComponent server = AbilityCopies.loaded(withStamina(new AbilitySystemComponent()));
         int handle = server.grantAbility(GameplayAbilities.def(WAITING), 1);
         for (String how : List.of("an object above it switched off", "its tree thrown away", "its branch taken out")) {
             // root → branch (told first: another ability system) → leaf (the owner's copy)
             var root = new ESObject();
             var branch = new ESObject();
             root.addChild(branch);
-            AbilitySystemComponent before = new AbilitySystemComponent();
+            AbilitySystemComponent before = withStamina(new AbilitySystemComponent());
             branch.addComponent(before);
             var leaf = new ESObject();
             branch.addChild(leaf);
-            AbilityCopies.Telling owner = new AbilityCopies.Telling();
+            AbilityCopies.Telling owner = withStamina(new AbilityCopies.Telling());
             leaf.addComponent(owner);
             var tree = PrefabInstance.in(ESGameTestHelpers.clipLibrary())
                     .editor(true)
@@ -3425,8 +3425,8 @@ public class JavaAbilityGameTest {
     @PrefixGameTestTemplate(false)
     public static void aTagsChangeTellsItsParentsListenersAsTheyWereOnEveryPath(GameTestHelper helper) {
         Fixture f = body(helper);
-        AbilitySystemComponent server = AbilityCopies.loaded(new AbilitySystemComponent());
-        AbilityCopies.Copy client = AbilityCopies.loaded(new AbilityCopies.Copy(false));
+        AbilitySystemComponent server = AbilityCopies.loaded(withStamina(new AbilitySystemComponent()));
+        AbilityCopies.Copy client = AbilityCopies.loaded(withStamina(new AbilityCopies.Copy(false)));
         GameplayTag child = GameplayTag.of(CHAIN_CHILD);
         GameplayTag parent = GameplayTag.of(CHAIN_PARENT);
         var type = GameplayTagCountContainer.EventType.NEW_OR_REMOVED;
@@ -3705,7 +3705,7 @@ public class JavaAbilityGameTest {
     @PrefixGameTestTemplate(false)
     public static void aBodyBeingLetGoOfStartsNothing(GameTestHelper helper) {
         register();
-        AbilitySystemComponent server = AbilityCopies.loaded(new AbilitySystemComponent());
+        AbilitySystemComponent server = AbilityCopies.loaded(withStamina(new AbilitySystemComponent()));
         int serverStarted = server.grantAbility(GameplayAbilities.def(SERVER_STARTED), 1);
         server.grantAbility(GameplayAbilities.def(PICKY_STAYING), 1);
         for (boolean authority : new boolean[] {false, true}) {
@@ -3716,12 +3716,12 @@ public class JavaAbilityGameTest {
                 var root = new ESObject();
                 var branch = new ESObject();
                 root.addChild(branch);
-                AbilitySystemComponent before = new AbilitySystemComponent();
+                AbilitySystemComponent before = withStamina(new AbilitySystemComponent());
                 branch.addComponent(before);
                 var leaf = new ESObject();
                 branch.addChild(leaf);
-                AbilityCopies.Telling owner = authority ? null : new AbilityCopies.Telling();
-                AbilityCopies.Answering answering = authority ? new AbilityCopies.Answering() : null;
+                AbilityCopies.Telling owner = authority ? null : withStamina(new AbilityCopies.Telling());
+                AbilityCopies.Answering answering = authority ? withStamina(new AbilityCopies.Answering()) : null;
                 AbilitySystemComponent system = authority ? answering : owner;
                 leaf.addComponent(system);
                 var tree = PrefabInstance.in(ESGameTestHelpers.clipLibrary())
@@ -3875,7 +3875,7 @@ public class JavaAbilityGameTest {
     @PrefixGameTestTemplate(false)
     public static void anAuthoritySwitchedOffTellsItsOwnerItsPredictedRunWasCancelled(GameTestHelper helper) {
         register();
-        AbilityCopies.Answering server = AbilityCopies.loaded(new AbilityCopies.Answering());
+        AbilityCopies.Answering server = AbilityCopies.loaded(withStamina(new AbilityCopies.Answering()));
         int handle = server.grantAbility(GameplayAbilities.def(WAITING), 1);
         server.serverTryActivateAbility(handle, false, new PredictionKey(21, 0, false), null);
         assertTrue(
@@ -3976,9 +3976,9 @@ public class JavaAbilityGameTest {
     @PrefixGameTestTemplate(false)
     public static void aRetriggerWhoseEndLetsTheBodyGoAsksForNothing(GameTestHelper helper) {
         register();
-        AbilitySystemComponent server = AbilityCopies.loaded(new AbilitySystemComponent());
+        AbilitySystemComponent server = AbilityCopies.loaded(withStamina(new AbilitySystemComponent()));
         int predicted = server.grantAbility(GameplayAbilities.def(RETRIGGER_LETS_GO), 1);
-        AbilityCopies.Telling owner = AbilityCopies.loaded(new AbilityCopies.Telling());
+        AbilityCopies.Telling owner = AbilityCopies.loaded(withStamina(new AbilityCopies.Telling()));
         AbilityCopies.tell(server, owner);
         assertTrue(helper, "the owner predicts it", owner.tryActivateAbility(predicted));
         int k1 = owner.primaryInstance(predicted).activationKey().current();
@@ -3987,7 +3987,7 @@ public class JavaAbilityGameTest {
         assertEq(helper, "⭐ a client copy asked only for the first", List.of("try " + k1), owner.told);
 
         letGoOnEnd = false;
-        AbilityCopies.Answering authority = AbilityCopies.loaded(new AbilityCopies.Answering());
+        AbilityCopies.Answering authority = AbilityCopies.loaded(withStamina(new AbilityCopies.Answering()));
         int started = authority.grantAbility(GameplayAbilities.def(SERVER_RETRIGGER_LETS_GO), 1);
         assertTrue(helper, "the authority starts it for its player", authority.tryActivateAbility(started));
         int s1 = authority.primaryInstance(started).activationKey().current();
@@ -4118,8 +4118,8 @@ public class JavaAbilityGameTest {
     @PrefixGameTestTemplate(false)
     public static void aStartThatWaitedForItsGrantAndThrowsDoesNotStopTheRead(GameTestHelper helper) {
         register();
-        AbilitySystemComponent server = AbilityCopies.loaded(new AbilitySystemComponent());
-        AbilityCopies.Telling owner = AbilityCopies.loaded(new AbilityCopies.Telling());
+        AbilitySystemComponent server = AbilityCopies.loaded(withStamina(new AbilitySystemComponent()));
+        AbilityCopies.Telling owner = AbilityCopies.loaded(withStamina(new AbilityCopies.Telling()));
         int throwing = server.grantAbility(GameplayAbilities.def(BREAKS_ON_CLIENT), 1);
         int missing = server.grantAbility(GameplayAbilities.def(LINK_ON_CLIENT), 1);
         int kept = server.grantAbility(GameplayAbilities.def(SERVER_STARTED), 1);
@@ -4157,8 +4157,8 @@ public class JavaAbilityGameTest {
     @PrefixGameTestTemplate(false)
     public static void aServersStartOverAStaleRunWhoseEndLetsTheBodyGoStartsNothing(GameTestHelper helper) {
         register();
-        AbilitySystemComponent server = AbilityCopies.loaded(new AbilitySystemComponent());
-        AbilityCopies.Telling owner = AbilityCopies.loaded(new AbilityCopies.Telling());
+        AbilitySystemComponent server = AbilityCopies.loaded(withStamina(new AbilitySystemComponent()));
+        AbilityCopies.Telling owner = AbilityCopies.loaded(withStamina(new AbilityCopies.Telling()));
         int handle = server.grantAbility(GameplayAbilities.def(SERVER_OWNING_LETS_GO), 1);
         AbilityCopies.tell(server, owner);
         owner.clientActivateAbilitySucceed(handle, new PredictionKey(41, 0, true), null);
@@ -4224,10 +4224,10 @@ public class JavaAbilityGameTest {
     @PrefixGameTestTemplate(false)
     public static void aClientReadingTheTagsItIsToldGoesOnPastOneThatThrows(GameTestHelper helper) {
         register();
-        AbilitySystemComponent server = AbilityCopies.loaded(new AbilitySystemComponent());
+        AbilitySystemComponent server = AbilityCopies.loaded(withStamina(new AbilitySystemComponent()));
         server.grantAbility(GameplayAbilities.def(BREAKS_ON_CHILD), 1);
         server.grantAbility(GameplayAbilities.def(BREAKS_ON_OTHER), 1);
-        AbilityCopies.Telling owner = AbilityCopies.loaded(new AbilityCopies.Telling());
+        AbilityCopies.Telling owner = AbilityCopies.loaded(withStamina(new AbilityCopies.Telling()));
         AbilityCopies.tell(server, owner);
         server.addReplicatedTag(GameplayTag.of(CHAIN_CHILD));
         server.addReplicatedTag(GameplayTag.of(OTHER_TAG));
@@ -4611,8 +4611,8 @@ public class JavaAbilityGameTest {
                     WarnOnce.saidAny("asc-listener-threw-server-" + what));
         }
 
-        AbilitySystemComponent server = AbilityCopies.loaded(new AbilitySystemComponent());
-        AbilityCopies.Telling owner = AbilityCopies.loaded(new AbilityCopies.Telling());
+        AbilitySystemComponent server = AbilityCopies.loaded(withStamina(new AbilitySystemComponent()));
+        AbilityCopies.Telling owner = AbilityCopies.loaded(withStamina(new AbilityCopies.Telling()));
         int predicted = server.grantAbility(GameplayAbilities.def(WAITING), 1);
         AbilityCopies.tell(server, owner);
         assertTrue(helper, "the owner predicts it", owner.tryActivateAbility(predicted));
@@ -4667,7 +4667,7 @@ public class JavaAbilityGameTest {
     @PrefixGameTestTemplate(false)
     public static void aPressStartsEveryGrantOnItsInputWhateverOneThrows(GameTestHelper helper) {
         register();
-        AbilitySystemComponent body = AbilityCopies.loaded(new AbilitySystemComponent());
+        AbilitySystemComponent body = AbilityCopies.loaded(withStamina(new AbilitySystemComponent()));
         body.grantAbility(GameplayAbilities.def(MANY_SECOND), 1, 5);
         body.grantAbility(GameplayAbilities.def(MANY_FIRST), 1, 5);
         int kept = body.grantAbility(GameplayAbilities.def(MANY_KEPT), 1, 5);
@@ -4781,7 +4781,7 @@ public class JavaAbilityGameTest {
     @PrefixGameTestTemplate(false)
     public static void aStartItsClientAskedForThatThrowsIsSaidAndGonePast(GameTestHelper helper) {
         register();
-        AbilityCopies.Answering server = AbilityCopies.loaded(new AbilityCopies.Answering());
+        AbilityCopies.Answering server = AbilityCopies.loaded(withStamina(new AbilityCopies.Answering()));
         int throwing = server.grantAbility(GameplayAbilities.def(REMOTE_THROWS), 1);
         int unmade = server.grantAbility(GameplayAbilities.def(CANNOT_MAKE_ASKED), 1);
         boolean threw = false;
@@ -4815,8 +4815,8 @@ public class JavaAbilityGameTest {
     @PrefixGameTestTemplate(false)
     public static void aStartTheServerSentThatThrowsOnTheClientIsSaidAndGonePast(GameTestHelper helper) {
         register();
-        AbilitySystemComponent server = AbilityCopies.loaded(new AbilitySystemComponent());
-        AbilityCopies.Telling owner = AbilityCopies.loaded(new AbilityCopies.Telling());
+        AbilitySystemComponent server = AbilityCopies.loaded(withStamina(new AbilitySystemComponent()));
+        AbilityCopies.Telling owner = AbilityCopies.loaded(withStamina(new AbilityCopies.Telling()));
         int handed = server.grantAbility(GameplayAbilities.def(REMOTE_THROWS), 1);
         int started = server.grantAbility(GameplayAbilities.def(BREAKS_ON_CLIENT), 1);
         int unmade = server.grantAbility(GameplayAbilities.def(MADE_TWICE_SENT), 1);
@@ -4969,8 +4969,8 @@ public class JavaAbilityGameTest {
     @PrefixGameTestTemplate(false)
     public static void oneTheServerStartsThatItsClientCouldNotMakeIsToldItWasGivenAsItStarts(GameTestHelper helper) {
         register();
-        AbilitySystemComponent server = AbilityCopies.loaded(new AbilitySystemComponent());
-        AbilityCopies.Telling owner = AbilityCopies.loaded(new AbilityCopies.Telling());
+        AbilitySystemComponent server = AbilityCopies.loaded(withStamina(new AbilitySystemComponent()));
+        AbilityCopies.Telling owner = AbilityCopies.loaded(withStamina(new AbilityCopies.Telling()));
         int handle = server.grantAbility(GameplayAbilities.def(MIRROR_LATE), 1);
         HOOKS.clear();
         HOOKED_BY.clear();
@@ -5027,8 +5027,8 @@ public class JavaAbilityGameTest {
                                         ModOp.ADD_BASE,
                                         EffectMagnitude.custom(THROWING_MAGNITUDE)))
                         : null);
-        AbilitySystemComponent server = AbilityCopies.loaded(new AbilitySystemComponent(), library);
-        AbilityCopies.Telling owner = AbilityCopies.loaded(new AbilityCopies.Telling(), library);
+        AbilitySystemComponent server = AbilityCopies.loaded(withStamina(new AbilitySystemComponent()), library);
+        AbilityCopies.Telling owner = AbilityCopies.loaded(withStamina(new AbilityCopies.Telling()), library);
         int handle = server.grantAbility(GameplayAbilities.def(GATE_THROWS_SENT), 1);
         AbilityCopies.tell(server, owner);
         boolean threw = false;
@@ -5372,8 +5372,8 @@ public class JavaAbilityGameTest {
     @PrefixGameTestTemplate(false)
     public static void aClientCopyMadeLateThatSwitchesItsBodyOffAsItIsGivenIsNotRunThere(GameTestHelper helper) {
         register();
-        AbilitySystemComponent server = AbilityCopies.loaded(new AbilitySystemComponent());
-        AbilityCopies.Telling owner = AbilityCopies.loaded(new AbilityCopies.Telling());
+        AbilitySystemComponent server = AbilityCopies.loaded(withStamina(new AbilitySystemComponent()));
+        AbilityCopies.Telling owner = AbilityCopies.loaded(withStamina(new AbilityCopies.Telling()));
         int handle = server.grantAbility(GameplayAbilities.def(MIRROR_SWITCHES_OFF), 1);
         AbilityCopies.tell(server, owner);
         assertTrue(helper, "the client could not make it as it was given", MIRROR_SWITCH_MAKES.get() == 2);
@@ -5527,7 +5527,7 @@ public class JavaAbilityGameTest {
                                         ModOp.ADD_BASE,
                                         EffectMagnitude.custom(THROWING_MAGNITUDE)))
                         : null);
-        AbilityCopies.Answering server = AbilityCopies.loaded(new AbilityCopies.Answering(), library);
+        AbilityCopies.Answering server = AbilityCopies.loaded(withStamina(new AbilityCopies.Answering()), library);
         int handle = server.grantAbility(GameplayAbilities.def(GATE_THROWS), 1);
         boolean threw = false;
         try {

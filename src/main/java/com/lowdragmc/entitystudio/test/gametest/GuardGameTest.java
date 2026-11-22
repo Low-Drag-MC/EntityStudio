@@ -143,7 +143,7 @@ public final class GuardGameTest {
                 clipLibrary(ref -> null, ref -> SCRIPT_REF.equals(ref) ? script : null),
                 ref -> COST_REF.equals(ref) ? cost() : null);
         var component = giveBlueprintUnresolved(pig, montageSlotBlueprint("idle"), assets, root -> {
-            root.addComponent(new AbilitySystemComponent());
+            root.addComponent(withStamina(new AbilitySystemComponent()));
             ScriptComponent scripted = new ScriptComponent();
             scripted.setScriptRef(SCRIPT_REF);
             root.addComponent(scripted);

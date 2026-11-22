@@ -127,7 +127,7 @@ public final class AbilityCheatsGameTest {
 
     /** A body of its own with twenty stamina — no entity, and a library the cost and cooldown are read from. */
     private static AbilitySystemComponent body() {
-        AbilitySystemComponent system = loaded(new AbilitySystemComponent());
+        AbilitySystemComponent system = loaded(ESGameTestHelpers.withStamina(new AbilitySystemComponent()));
         system.attributes().setBase(AttributeSets.STAMINA, 20f);
         return system;
     }
@@ -305,7 +305,7 @@ public final class AbilityCheatsGameTest {
                 ref -> SWING.equals(ref) ? SWING_CLIP : null,
                 ref -> null,
                 ref -> MONTAGE.equals(ref) ? MONTAGE_ASSET : null);
-        AbilitySystemComponent system = new AbilitySystemComponent();
+        AbilitySystemComponent system = ESGameTestHelpers.withStamina(new AbilitySystemComponent());
         ESObject root = new ESObject();
         root.addComponent(system);
         root.addComponent(new AnimationBlueprintComponent());
@@ -375,7 +375,7 @@ public final class AbilityCheatsGameTest {
     private static AbilitySystemComponent mountSystem(Entity entity) {
         PrefabInstance instance = MoverPrefabs.giveBody(entity, () -> {
             ESObject root = new ESObject("cheats_body");
-            root.addComponent(new AbilitySystemComponent());
+            root.addComponent(ESGameTestHelpers.withStamina(new AbilitySystemComponent()));
             return root;
         });
         return instance == null ? null : instance.root().getComponent(AbilitySystemComponent.class);

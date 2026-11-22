@@ -301,7 +301,12 @@ public final class GasExample {
         // to "exactly as Minecraft does it", so the set changes nothing on its own, but the demo can turn one:
         // es:vanilla_healing at zero stops a fed player healing the damage back faster than they can press the key,
         // without a gamerule that changes the whole world.
-        system.setAttributeSets(List.of(AttributeSets.VITALS, AttributeSets.COMBAT, AttributeSets.VANILLA, manaSetRef));
+        system.setAttributeSets(List.of(
+                AttributeSets.VITALS,
+                AttributeSets.STAMINA_SET,
+                AttributeSets.COMBAT,
+                AttributeSets.VANILLA,
+                manaSetRef));
         system.setAbilityRefs(List.of(abilityRef, poisonAbilityRef, arcaneAbilityRef, wardAbilityRef));
         root.addComponent(system);
         root.addChild(manaReadout(name));

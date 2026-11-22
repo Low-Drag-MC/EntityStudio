@@ -285,7 +285,7 @@ public class BossBarGameTest {
         var instance = MoverPrefabs.giveBody(pig, () -> {
             ESObject root = new ESObject("boss");
             if (system) {
-                root.addComponent(new AbilitySystemComponent());
+                root.addComponent(withStamina(new AbilitySystemComponent()));
             }
             BossBarComponent bar = new BossBarComponent();
             setUp.accept(bar);

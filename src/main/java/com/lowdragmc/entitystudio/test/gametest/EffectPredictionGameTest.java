@@ -92,8 +92,8 @@ public class EffectPredictionGameTest {
         cost();
         cooldown();
         var spell = GameplayAbilities.define("estest:pred_spell", SPELL, () -> run -> {});
-        AbilitySystemComponent server = loaded(new AbilitySystemComponent());
-        Copy owner = loaded(new Copy(true));
+        AbilitySystemComponent server = loaded(withStamina(new AbilitySystemComponent()));
+        Copy owner = loaded(withStamina(new Copy(true)));
         long[] now = {100L};
         server.effects().setClock(() -> now[0]);
         owner.effects().setClock(() -> now[0]);
@@ -181,7 +181,7 @@ public class EffectPredictionGameTest {
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void aRejectedPredictionIsTakenBack(GameTestHelper helper) {
-        Copy owner = loaded(new Copy(true));
+        Copy owner = loaded(withStamina(new Copy(true)));
         try {
             PredictionKey key = predicting(owner, body -> {
                 body.applyEffectToSelf(cooldown());
@@ -210,7 +210,7 @@ public class EffectPredictionGameTest {
                 .every(1f, true)
                 .modifier(EffectModifier.of(AttributeSets.STAMINA, ModOp.ADD_BASE, -1f))
                 .build());
-        Copy owner = loaded(new Copy(true));
+        Copy owner = loaded(withStamina(new Copy(true)));
         try {
             assertTrue(helper, "outside a window nothing applies", !owner.applyEffectToSelf(cost()));
             predicting(
@@ -237,8 +237,8 @@ public class EffectPredictionGameTest {
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 3)
                 .modifier(EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 5f))
                 .build());
-        AbilitySystemComponent server = loaded(new AbilitySystemComponent());
-        Copy owner = loaded(new Copy(true));
+        AbilitySystemComponent server = loaded(withStamina(new AbilitySystemComponent()));
+        Copy owner = loaded(withStamina(new Copy(true)));
         long[] now = {100L};
         server.effects().setClock(() -> now[0]);
         owner.effects().setClock(() -> now[0]);
@@ -289,9 +289,9 @@ public class EffectPredictionGameTest {
                 .lasting(10f)
                 .component(new EffectComponents.AssetTags(GameplayTagContainer.parse("rep.anything")))
                 .build());
-        AbilitySystemComponent server = loaded(new AbilitySystemComponent());
-        Copy caster = loaded(new Copy(true));
-        Copy victim = loaded(new Copy(false));
+        AbilitySystemComponent server = loaded(withStamina(new AbilitySystemComponent()));
+        Copy caster = loaded(withStamina(new Copy(true)));
+        Copy victim = loaded(withStamina(new Copy(false)));
         try {
             server.applyEffectToSelf(anything);
             tell(server, victim);
@@ -343,7 +343,7 @@ public class EffectPredictionGameTest {
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 5)
                 .modifier(EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 1f))
                 .build());
-        Copy owner = loaded(new Copy(true));
+        Copy owner = loaded(withStamina(new Copy(true)));
         try {
             predicting(owner, body -> body.applyEffectToSelf(heap));
             predicting(owner, body -> body.applyEffectToSelf(heap));
@@ -364,7 +364,7 @@ public class EffectPredictionGameTest {
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void aPredictedLastingEffectRunsItsOwnClock(GameTestHelper helper) {
-        Copy owner = loaded(new Copy(true));
+        Copy owner = loaded(withStamina(new Copy(true)));
         try {
             predicting(owner, body -> body.applyEffectToSelf(cooldown()));
             ActiveEffect held = owner.active().getFirst();

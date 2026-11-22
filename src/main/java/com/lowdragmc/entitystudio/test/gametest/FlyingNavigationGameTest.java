@@ -496,7 +496,9 @@ public final class FlyingNavigationGameTest {
      * known air, so the way is one straight flight from the start, whole. A block put on that line far ahead, in a chunk
      * nobody built, raises that chunk's sky: the path goes stale, and a new one goes round it.
      */
-    @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 700)
+    // as long as the far one down to the ground: the wait for the chunks along the way is a real one — a goal where
+    // nobody knows is not taken for reached any more — and far out they are made as it waits
+    @GameTest(template = "nav_area", batch = BATCH, timeoutTicks = 1200)
     @PrefixGameTestTemplate(false)
     public static void fliesFarThroughTheSkyNobodyBuilt(GameTestHelper helper) {
         int high = 80;

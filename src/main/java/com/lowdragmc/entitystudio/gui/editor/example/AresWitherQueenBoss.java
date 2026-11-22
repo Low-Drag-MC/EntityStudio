@@ -587,7 +587,12 @@ public final class AresWitherQueenBoss {
                 queen.blueprintRef(),
                 List.of(queen.abilitySetRef(), setRef),
                 // hers first: an attribute two sets give is the first one's — her four hundred over the default twenty
-                List.of(vitalsRef, AttributeSets.VITALS, AttributeSets.COMBAT, AttributeSets.VANILLA),
+                List.of(
+                        vitalsRef,
+                        AttributeSets.VITALS,
+                        AttributeSets.STAMINA_SET,
+                        AttributeSets.COMBAT,
+                        AttributeSets.VANILLA),
                 // no bar over whatever she strikes: the player she fights keeps their own hearts
                 queen.guardScriptRef(),
                 queen.looks(),

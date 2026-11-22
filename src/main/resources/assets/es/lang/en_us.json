@@ -2129,7 +2129,7 @@
   "es.effect.magnitude": "Magnitude",
   "es.effect.magnitude.tips": "The number - multiplied by the level curve's value at the effect's level when the curve has keys. On a modifier that multiplies or divides it is the MULTIPLIER and not the fraction: a +50% buff is 1.5.",
   "es.ability_system.attribute_sets": "Attribute Sets",
-  "es.ability_system.attribute_sets.tips": "Which groups of attributes this body is given when it loads. es:vitals is health and stamina; es:combat is attack power, armour and move speed. Granting a set that shares an attribute with one already granted adds nothing and does not reset it, so a body carrying both keeps the health it has.",
+  "es.ability_system.attribute_sets.tips": "Which groups of attributes this body is given when it loads. es:vitals is health; es:combat is attack power, armour and move speed; es:vanilla is how much of Minecraft's own rules apply. Not given unless added here: es:stamina (stamina and its regeneration) and es:poise (poise), for bodies that use them. Granting a set that shares an attribute with one already granted adds nothing and does not reset it, so a body carrying both keeps the health it has.",
   "es.notify.type.es.tag_window": "Tag Window",
   "es.notify.type.es.collision_window": "Collision Window",
   "es.notify.collision.under": "Under",

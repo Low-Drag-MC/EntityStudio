@@ -78,7 +78,7 @@ public final class AbilityActivationApiGameTest {
 
     /** A body of its own: the authority, steered here. */
     private static AbilitySystemComponent body() {
-        AbilitySystemComponent system = loaded(new AbilitySystemComponent());
+        AbilitySystemComponent system = loaded(ESGameTestHelpers.withStamina(new AbilitySystemComponent()));
         system.attributes().setBase(AttributeSets.STAMINA, 10f);
         return system;
     }
@@ -563,7 +563,7 @@ public final class AbilityActivationApiGameTest {
                         .withNet(AbilityNetSettings.DEFAULT.withExecutionPolicy(NetExecutionPolicy.SERVER_INITIATED)));
         AbilitySystemComponent server = body();
         int handle = server.grantAbility(serverInitiated, 1);
-        AbilityCopies.Telling owner = loaded(new AbilityCopies.Telling());
+        AbilityCopies.Telling owner = loaded(ESGameTestHelpers.withStamina(new AbilityCopies.Telling()));
         tell(server, owner);
         List<AbilitySystemComponent.AbilityFailed> told = new ArrayList<>();
         owner.onAbilityFailed(told::add);
@@ -754,7 +754,7 @@ public final class AbilityActivationApiGameTest {
         AbilityDef steady = recorded("forced_steady", AbilitySettings.NONE);
         AbilitySystemComponent server = body();
         int handle = server.grantAbility(steady, 1);
-        AbilityCopies.Telling owner = loaded(new AbilityCopies.Telling());
+        AbilityCopies.Telling owner = loaded(ESGameTestHelpers.withStamina(new AbilityCopies.Telling()));
         tell(server, owner);
         List<String> changes = new ArrayList<>();
         owner.onAbilityCanBeCanceledChanged((tags, ability, can) -> changes.add(String.valueOf(can)));
@@ -1090,7 +1090,7 @@ public final class AbilityActivationApiGameTest {
                         "estest:api_dirtied idle"),
                 changed);
 
-        AbilityCopies.Telling owner = loaded(new AbilityCopies.Telling());
+        AbilityCopies.Telling owner = loaded(ESGameTestHelpers.withStamina(new AbilityCopies.Telling()));
         List<AbilitySpec> heard = new ArrayList<>();
         owner.onAbilitySpecDirtied(heard::add);
         tell(system, owner);
@@ -1765,7 +1765,7 @@ public final class AbilityActivationApiGameTest {
         ENDS.clear();
         AbilityDef predicted = recorded("refused_steady", AbilitySettings.NONE);
         int predictedHandle = system.grantAbility(predicted, 1);
-        AbilityCopies.Telling owner = loaded(new AbilityCopies.Telling());
+        AbilityCopies.Telling owner = loaded(ESGameTestHelpers.withStamina(new AbilityCopies.Telling()));
         tell(system, owner);
         owner.tryActivateAbility(predictedHandle);
         AbilityActivation run = owner.activation(predictedHandle);
