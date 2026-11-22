@@ -13,6 +13,8 @@ import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -249,6 +251,14 @@ public final class SequenceRowEditor extends PointLaneEditor<Point> {
             length.setRange(row.type.minDuration(), Float.MAX_VALUE);
             length.setWheel(0.05f);
             length.setTips(Component.translatable("es.sequence.point.duration.tips"));
+            if (row.type == SequenceRowTypes.ANIMATION) {
+                Button fit = fitToAnimation(ctx, document, row, point);
+                length.addInlineChild(fit);
+                // on the row, not the button: a button greyed out is not ticked, and would never come back
+                SequenceAnimationLength.Memo animation = new SequenceAnimationLength.Memo();
+                length.addEventListener(
+                        UIEvents.TICK, e -> fit.setActive(ctx.writable() && !Float.isNaN(animation.lengthOf(point))));
+            }
             group.addConfigurator(length);
         }
         SequenceFields.add(
@@ -258,7 +268,18 @@ public final class SequenceRowEditor extends PointLaneEditor<Point> {
                 document,
                 document.slotOf(row),
                 change -> {
-                    edit(ctx, "es.sequence.edit.value", change);
+                    if (row.type == SequenceRowTypes.ANIMATION) {
+                        // one step with the length it brings: a section fitted to its animation stays fitted
+                        edit(ctx, "es.sequence.edit.value", () -> {
+                            SequenceAnimationLength.Before before = SequenceAnimationLength.before(point);
+                            change.run();
+                            if (SequenceAnimationLength.follow(point, before, row.type.minDuration())) {
+                                document.touch();
+                            }
+                        });
+                    } else {
+                        edit(ctx, "es.sequence.edit.value", change);
+                    }
                     if (row.type == SequenceRowTypes.FX) {
                         // an effect section's drives have rows of their own under the effects row
                         ctx.requestRebuild();
@@ -274,6 +295,21 @@ public final class SequenceRowEditor extends PointLaneEditor<Point> {
                     }
                 },
                 (source, change) -> editMerged(ctx, "es.sequence.edit.value", source, change));
+    }
+
+    /** Sets an animation section's length to play its animation once through, as one step of History. */
+    private Button fitToAnimation(ClipTimelineContext ctx, SequenceDocument document, Row row, Point point) {
+        Button fit = new Button();
+        fit.setText("es.sequence.point.fit_animation")
+                .setOnClick(e -> edit(ctx, "es.sequence.edit.fit_animation", () -> {
+                    float length = SequenceAnimationLength.fitted(point);
+                    if (!Float.isNaN(length) && SequenceAnimationLength.fit(point, length, row.type.minDuration())) {
+                        document.touch();
+                    }
+                }))
+                .setId("es_sequence_fit_animation");
+        fit.style(style -> style.tooltips(Component.translatable("es.sequence.point.fit_animation.tips")));
+        return fit;
     }
 
     /**

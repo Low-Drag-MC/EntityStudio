@@ -5,13 +5,13 @@ import com.lowdragmc.entitystudio.client.notify.FxColorDrive;
 import com.lowdragmc.entitystudio.client.notify.FxDrive;
 import com.lowdragmc.entitystudio.client.notify.FxDriveRows;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;
-import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetPickers;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Slot;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceRowType.Field;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceRowType.FieldKind;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
+import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ComponentPath;
 import com.lowdragmc.lowdraglib2.configurator.accessors.Vector3fAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
@@ -19,12 +19,12 @@ import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ColorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.TagConfigurator;
-import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
 import com.lowdragmc.photon.gui.editor.resource.RenderGraphResource;
@@ -275,8 +275,8 @@ final class SequenceFields {
     }
 
     /**
-     * A clip or a montage: two rows over one value, each picking in its own library's dialog. The row whose library
-     * has the value shows it, the other is empty.
+     * A clip or a montage: which of the two first, then the one picker of that kind's library. Another kind puts the
+     * picked animation aside, as it is not one of the new kind's.
      */
     private static void addAnimation(
             ConfiguratorGroup group,
@@ -285,46 +285,39 @@ final class SequenceFields {
             SequenceDocument document,
             Consumer<Runnable> edit) {
         String key = field.key();
-        boolean[] montage = {false};
-        String[] asked = {null};
-        // looked up once per reference, not once a frame
-        Runnable sort = () -> {
-            String ref = values.get(key) instanceof String text ? text : "";
-            if (!ref.equals(asked[0])) {
-                asked[0] = ref;
-                Resource<?> montages = AssetPickers.resourceOf(ESAssetKinds.MONTAGE);
-                montage[0] = !ref.isEmpty() && montages != null && AssetLookup.findByRef(montages, ref) != null;
-            }
-        };
-        Configurator clip = AssetPickers.row(
-                "es.sequence.field.animation",
-                ESAssetKinds.CLIP,
-                () -> {
-                    sort.run();
-                    return montage[0] ? "" : asked[0];
-                },
-                value -> {
-                    // clearing this row while the other holds the value must not clear it
-                    if (!(value.isEmpty() && montage[0])) {
-                        set(values, key, value, document, edit);
+        ConfiguratorSelectorConfigurator<AnimationTrack.Kind> kind = new ConfiguratorSelectorConfigurator<>(
+                "es.sequence.field.animation_kind",
+                () -> SequenceRowTypes.animationKindOf(values),
+                chosen -> {
+                    if (chosen != SequenceRowTypes.animationKindOf(values)) {
+                        edit.accept(() -> {
+                            values.put(SequenceRowTypes.ANIMATION_KIND, chosen.name());
+                            values.put(key, "");
+                            document.touch();
+                        });
                     }
-                });
-        clip.setId("es_sequence_animation_clip");
-        said(group, field, clip);
-        Configurator other = AssetPickers.row(
-                "es.sequence.field.animation.montage",
-                ESAssetKinds.MONTAGE,
-                () -> {
-                    sort.run();
-                    return montage[0] ? asked[0] : "";
                 },
-                value -> {
-                    if (!(value.isEmpty() && !montage[0])) {
-                        set(values, key, value, document, edit);
-                    }
+                AnimationTrack.Kind.CLIP,
+                true,
+                List.of(AnimationTrack.Kind.values()),
+                each -> Component.translatable("es.sequence.choice." + each.name())
+                        .getString(),
+                (chosen, rows) -> {
+                    boolean montage = chosen == AnimationTrack.Kind.MONTAGE;
+                    Configurator picker = AssetPickers.row(
+                            montage ? "es.sequence.field.animation.montage" : "es.sequence.field.animation",
+                            montage ? ESAssetKinds.MONTAGE : ESAssetKinds.CLIP,
+                            () -> values.get(key) instanceof String text ? text : "",
+                            value -> set(values, key, value, document, edit));
+                    picker.setId(montage ? "es_sequence_animation_montage" : "es_sequence_animation_clip");
+                    picker.setTips(Component.translatable(
+                            montage ? "es.sequence.tip.animation.montage" : "es.sequence.tip.animation.animation"));
+                    rows.addConfigurator(picker);
                 });
-        other.setId("es_sequence_animation_montage");
-        said(group, field, other);
+        kind.selector.layout(l -> l.widthPercent(100));
+        kind.setId("es_sequence_animation_kind");
+        kind.setTips(Component.translatable("es.sequence.tip.animation.kind"));
+        group.addConfigurator(kind);
     }
 
     private static Configurator soundRow(

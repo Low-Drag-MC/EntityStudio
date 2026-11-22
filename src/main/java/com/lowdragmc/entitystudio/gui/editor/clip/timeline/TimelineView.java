@@ -41,6 +41,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
@@ -724,6 +725,17 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
      */
     protected ClipTrackUIState stateFor(ClipTrack track) {
         return states.computeIfAbsent(track.key(), k -> track.editor().createState());
+    }
+
+    /**
+     * Each row's view state under the key {@code rename} gives its old one: for a timeline whose keys say where a row
+     * is, after rows were moved, so that a row's state moves with it. Before the rebuild the move asks for.
+     */
+    protected void renameStates(UnaryOperator<String> rename) {
+        Map<String, ClipTrackUIState> renamed = new LinkedHashMap<>();
+        states.forEach((key, state) -> renamed.put(rename.apply(key), state));
+        states.clear();
+        states.putAll(renamed);
     }
 
     // ------------------------------------------------------------------ horizontal mapping

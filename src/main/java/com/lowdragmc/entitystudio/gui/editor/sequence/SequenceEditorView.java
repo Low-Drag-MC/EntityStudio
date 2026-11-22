@@ -209,6 +209,8 @@ public class SequenceEditorView extends View implements TimelineHost {
                 .setOnClick(e -> openPlaceMenu(e.x, e.y))
                 .setId("es_sequence_place");
         place.style(style -> style.tooltips(Component.translatable("es.sequence.place.tips")));
+        // marked while a body to place it on is being picked, as the timeline's casting button is
+        SequenceHeaderEditor.markWhile(place, () -> preview.isPlacing());
 
         Label status = new Label();
         status.setId("es_sequence_status");
@@ -405,6 +407,14 @@ public class SequenceEditorView extends View implements TimelineHost {
      * nothing changed or the sequence is read-only.
      */
     public void edit(String nameKey, Runnable mutation) {
+        edit(nameKey, mutation, () -> {}, () -> {});
+    }
+
+    /**
+     * As {@link #edit(String, Runnable)}, with what else a redo and an undo of it do once the sequence is put back: the
+     * timeline's view state of rows that moved, kept by where a row is.
+     */
+    public void edit(String nameKey, Runnable mutation, Runnable redone, Runnable undone) {
         if (!state.writable) {
             return;
         }
@@ -419,7 +429,15 @@ public class SequenceEditorView extends View implements TimelineHost {
         if (editor != null) {
             editor.historyView.pushHistory(
                     Component.translatable(nameKey),
-                    EditAction.of(() -> applySnapshot(after), () -> applySnapshot(before)),
+                    EditAction.of(
+                            () -> {
+                                applySnapshot(after);
+                                redone.run();
+                            },
+                            () -> {
+                                applySnapshot(before);
+                                undone.run();
+                            }),
                     null,
                     false);
         }

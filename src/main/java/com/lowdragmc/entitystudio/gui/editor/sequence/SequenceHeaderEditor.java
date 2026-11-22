@@ -24,6 +24,7 @@ import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource;
+import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
@@ -33,6 +34,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -157,6 +159,7 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                     .setId(ctx.idPrefix() + "_cast_" + ClipTimelineContext.safeKey(track))
                     .layout(l -> l.width(BUTTON).height(BUTTON));
             ShortcutTips.onHover(cast, editorOf(ctx), "es.sequence.timeline.cast", ESEditorActions.SEQUENCE_CAST);
+            markWhile(cast, () -> preview.isCasting(slot));
             row.addChild(cast);
         }
         if (ctx.writable()) {
@@ -246,6 +249,22 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                 ctx,
                 now.disabled ? "es.sequence.edit.enable" : "es.sequence.edit.disable",
                 () -> document.setDisabled(now, !now.disabled));
+    }
+
+    /**
+     * Marks {@code button} as switched on while {@code on} holds, as the editor's toggles are marked: for a button that
+     * starts something waiting on the author (picking a body in the picture), which is on until that is done.
+     */
+    static void markWhile(Button button, BooleanSupplier on) {
+        boolean[] marked = {false};
+        button.addEventListener(UIEvents.TICK, e -> {
+            boolean now = on.getAsBoolean();
+            if (now != marked[0]) {
+                marked[0] = now;
+                button.style(
+                        style -> style.overlayTexture(now ? ColorPattern.T_BLUE.rectTexture() : IGuiTexture.EMPTY));
+            }
+        });
     }
 
     /** Drawn on the button while its camera is the one flown: the red of something being recorded. */
@@ -508,9 +527,20 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                 who.style(style -> style.tooltips(Component.translatable("es.sequence.slot.cast.tip")));
                 Configurator cast = new Configurator("es.sequence.slot.cast").addInlineChild(who);
                 cast.setId("es_sequence_slot_cast");
+                // pressed again while picking, it stops: the same as the timeline's button and Esc
                 ButtonConfigurator pick =
-                        new ButtonConfigurator("", "es.sequence.slot.cast.pick", click -> preview.beginCasting(slot));
+                        new ButtonConfigurator("", "es.sequence.slot.cast.pick", click -> preview.toggleCasting(slot));
                 pick.button().setId("es_sequence_slot_cast_pick");
+                markWhile(pick.button(), () -> preview.isCasting(slot));
+                boolean[] picking = {false};
+                pick.addEventListener(UIEvents.TICK, e -> {
+                    boolean now = preview.isCasting(slot);
+                    if (now != picking[0]) {
+                        picking[0] = now;
+                        pick.setButtonLabel(Component.translatable(
+                                now ? "es.sequence.slot.cast.picking" : "es.sequence.slot.cast.pick"));
+                    }
+                });
                 ButtonConfigurator clear =
                         new ButtonConfigurator("", "es.sequence.slot.cast.clear", click -> preview.uncast(slot));
                 clear.button().setId("es_sequence_slot_cast_clear");

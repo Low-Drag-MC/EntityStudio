@@ -64,7 +64,19 @@ import org.joml.Vector3f;
 public record AnimationTrack(String slot, List<Section> sections) implements SequenceTrack {
 
     /**
-     * @param animation a clip or a montage
+     * What a section's {@code animation} names. Said, not guessed from the reference: a clip and a montage may be found
+     * under the same one.
+     */
+    public enum Kind {
+        /** Played as a montage made from it on the track's slot, looped to fill the section. */
+        CLIP,
+        /** Played once, on its own slots, with its own blends. */
+        MONTAGE
+    }
+
+    /**
+     * @param kind      whether {@code animation} is a clip or a montage
+     * @param animation the clip or the montage
      * @param start     seconds into the sequence
      * @param duration  seconds; a clip shorter than this loops
      * @param offset    seconds into the animation it starts from
@@ -77,6 +89,7 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
      *                  objects; put on the body as the section begins and taken off as it ends
      */
     public record Section(
+            Kind kind,
             String animation,
             float start,
             float duration,
@@ -90,47 +103,69 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
         public static final float DEFAULT_BLEND = 0.2f;
 
         public Section {
+            kind = kind == null ? Kind.CLIP : kind;
             mix = mix == null ? RootMotionMix.DEFAULT : mix;
             warps = warps == null ? List.of() : List.copyOf(warps);
         }
 
-        public Section(
-                String animation,
-                float start,
-                float duration,
-                float offset,
-                float rate,
-                float blendIn,
-                float blendOut) {
-            this(animation, start, duration, offset, rate, blendIn, blendOut, RootMotionMix.DEFAULT, List.of());
+        public static Section clip(String clip, float start, float duration) {
+            return new Section(
+                    Kind.CLIP,
+                    clip,
+                    start,
+                    duration,
+                    0f,
+                    1f,
+                    DEFAULT_BLEND,
+                    DEFAULT_BLEND,
+                    RootMotionMix.DEFAULT,
+                    List.of());
         }
 
-        public static Section of(String animation, float start, float duration) {
-            return new Section(animation, start, duration, 0f, 1f, DEFAULT_BLEND, DEFAULT_BLEND);
+        public static Section montage(String montage, float start, float duration) {
+            return new Section(
+                    Kind.MONTAGE,
+                    montage,
+                    start,
+                    duration,
+                    0f,
+                    1f,
+                    DEFAULT_BLEND,
+                    DEFAULT_BLEND,
+                    RootMotionMix.DEFAULT,
+                    List.of());
         }
 
         public float end() {
             return start + duration;
         }
 
+        /**
+         * How long a section runs to play an animation of {@code length} seconds once through, from its offset at its
+         * rate.
+         */
+        public static float lengthToPlay(float length, float offset, float rate) {
+            return Math.max(0f, length - offset) / Math.max(rate, 1e-3f);
+        }
+
         public Section withOffset(float offset) {
-            return new Section(animation, start, duration, offset, rate, blendIn, blendOut, mix, warps);
+            return new Section(kind, animation, start, duration, offset, rate, blendIn, blendOut, mix, warps);
         }
 
         public Section withRate(float rate) {
-            return new Section(animation, start, duration, offset, rate, blendIn, blendOut, mix, warps);
+            return new Section(kind, animation, start, duration, offset, rate, blendIn, blendOut, mix, warps);
         }
 
         public Section withBlend(float blendIn, float blendOut) {
-            return new Section(animation, start, duration, offset, rate, blendIn, blendOut, mix, warps);
+            return new Section(kind, animation, start, duration, offset, rate, blendIn, blendOut, mix, warps);
         }
 
         public Section withMix(RootMotionMix mix) {
-            return new Section(animation, start, duration, offset, rate, blendIn, blendOut, mix, warps);
+            return new Section(kind, animation, start, duration, offset, rate, blendIn, blendOut, mix, warps);
         }
 
         public Section withWarps(List<Warp> warps) {
-            return new Section(animation, start, duration, offset, rate, blendIn, blendOut, mix, warps);
+            return new Section(kind, animation, start, duration, offset, rate, blendIn, blendOut, mix, warps);
         }
 
         float positionAt(float time) {
@@ -260,6 +295,7 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
         ListTag sections = new ListTag();
         for (Section section : track.sections) {
             CompoundTag each = new CompoundTag();
+            each.putString("kind", section.kind.name());
             each.putString("animation", section.animation);
             each.putFloat("start", section.start);
             each.putFloat("duration", section.duration);
@@ -300,6 +336,7 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
                 }
             }
             sections.add(new Section(
+                    enumOr(Kind.class, each.getString("kind"), Kind.CLIP),
                     each.getString("animation"),
                     each.getFloat("start"),
                     each.getFloat("duration"),
@@ -334,8 +371,13 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
             this.slot = slot;
         }
 
-        public Builder play(String animation, float start, float duration) {
-            sections.add(Section.of(animation, start, duration));
+        public Builder clip(String clip, float start, float duration) {
+            sections.add(Section.clip(clip, start, duration));
+            return this;
+        }
+
+        public Builder montage(String montage, float start, float duration) {
+            sections.add(Section.montage(montage, start, duration));
             return this;
         }
 
@@ -573,13 +615,22 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
                 return false;
             }
             String ref = section.animation;
-            Montage montage = assets.get(ESAssetKinds.MONTAGE, ref);
-            if (montage == null) {
+            Montage montage;
+            if (section.kind == Kind.MONTAGE) {
+                montage = assets.get(ESAssetKinds.MONTAGE, ref);
+                if (montage == null) {
+                    WarnOnce.warn(
+                            "sequence-animation-missing:" + ref,
+                            "[es] a sequence plays the montage '{}', which is not here",
+                            ref);
+                    return false;
+                }
+            } else {
                 Clip clip = assets.get(ESAssetKinds.CLIP, ref);
                 if (clip == null || clip.duration() <= 0f) {
                     WarnOnce.warn(
                             "sequence-animation-missing:" + ref,
-                            "[es] a sequence plays '{}', which is neither a montage nor a clip with any length here",
+                            "[es] a sequence plays the clip '{}', which is not here or has no length",
                             ref);
                     return false;
                 }

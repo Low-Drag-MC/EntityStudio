@@ -339,8 +339,11 @@ public final class SequenceDocument implements TimelineDocument {
         return duration;
     }
 
+    /** The shortest a sequence can be set to. */
+    public static final float MIN_DURATION = 0.05f;
+
     public void setDuration(float seconds) {
-        float clamped = Math.max(0.05f, seconds);
+        float clamped = Math.max(MIN_DURATION, seconds);
         if (clamped != duration) {
             duration = clamped;
             version++;
@@ -644,6 +647,34 @@ public final class SequenceDocument implements TimelineDocument {
         track.children.add(channel);
         adopt(channel);
         version++;
+    }
+
+    /**
+     * Moves a track to {@code index} among its siblings (its object's, or the sequence's own): the place of the one
+     * there now, which moves up or down by one.
+     *
+     * @return whether it moved; false for a channel, which keeps the order its track gives it
+     */
+    public boolean moveRow(Row row, int index) {
+        List<Row> siblings = siblingsOf(row);
+        return siblings != null && move(siblings, row, index);
+    }
+
+    /** Moves an object to {@code index} among the objects. */
+    public boolean moveSlot(Slot slot, int index) {
+        return move(slots, slot, index);
+    }
+
+    private <T> boolean move(List<T> list, T item, int index) {
+        int from = list.indexOf(item);
+        int to = Math.max(0, Math.min(index, list.size() - 1));
+        if (from < 0 || from == to) {
+            return false;
+        }
+        list.remove(from);
+        list.add(to, item);
+        version++;
+        return true;
     }
 
     public void removeRow(Row row) {

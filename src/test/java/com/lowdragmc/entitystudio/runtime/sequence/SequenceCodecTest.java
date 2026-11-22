@@ -77,7 +77,7 @@ class SequenceCodecTest {
 
     @Test
     void anAnimationsWarpTargetsAndMixAnEventForThePreviewAndAStandInsPlaceAreKept() {
-        AnimationTrack.Section lunge = AnimationTrack.Section.of("lunge", 0f, 1.5f)
+        AnimationTrack.Section lunge = AnimationTrack.Section.montage("lunge", 0f, 1.5f)
                 .withMix(new RootMotionMix(MoveMixMode.OVERRIDE_VELOCITY, RootMotionTurn.LOCKED))
                 .withWarps(java.util.List.of(
                         AnimationTrack.Warp.at("Reach", SequenceBinding.idOf("victim"))
@@ -104,6 +104,7 @@ class SequenceCodecTest {
                         read.binding("attacker").tracks().get(0))
                 .sections()
                 .get(0);
+        assertEquals(AnimationTrack.Kind.MONTAGE, section.kind());
         assertEquals(RootMotionTurn.LOCKED, section.mix().turn());
         assertEquals(MoveMixMode.OVERRIDE_VELOCITY, section.mix().mixMode());
         assertEquals(2, section.warps().size());
@@ -128,7 +129,7 @@ class SequenceCodecTest {
                 .role(
                         "attacker",
                         attacker -> attacker.animation(
-                                "", track -> track.section(AnimationTrack.Section.of("walk", 0f, 1f))))
+                                "", track -> track.section(AnimationTrack.Section.clip("walk", 0f, 1f))))
                 .build());
         CompoundTag section = tag.getList("bindings", Tag.TAG_COMPOUND)
                 .getCompound(0)

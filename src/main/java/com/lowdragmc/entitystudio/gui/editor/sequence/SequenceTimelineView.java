@@ -8,10 +8,14 @@ import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.TaffyPosition;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.UnaryOperator;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -27,6 +31,7 @@ public class SequenceTimelineView extends TimelineView {
         super(state, view, "es_sequence");
         this.sequenceState = state;
         this.view = view;
+        addEventListener(UIEvents.TICK, e -> reselect());
     }
 
     /** Rows that key from where the author stands ask the preview where that is. */
@@ -48,9 +53,15 @@ public class SequenceTimelineView extends TimelineView {
     /** Laid over every row of a disabled object, its own and its tracks': {@code 0xAARRGGBB}. */
     static final int DISABLED_VEIL = 0x55E53935;
 
-    /** A disabled object's rows are red all over: the header, each track, their lanes and curves. */
+    /**
+     * A disabled object's rows are red all over: the header, each track, their lanes and curves. A track's header is
+     * dragged to another place among its siblings, an object's onto another object's header.
+     */
     @Override
     protected void decorateRow(ClipTrack track, UIElement part) {
+        if (sequenceState.writable && part.hasClass("es-clip-track-header")) {
+            reorderable(track, part);
+        }
         UUID id = slotOf(track);
         SequenceDocument.Slot slot = id == null ? null : sequenceState.document.slot(id);
         if (slot == null || !slot.disabled) {
@@ -69,6 +80,129 @@ public class SequenceTimelineView extends TimelineView {
         // seen through and clicked through: the row under it works as ever
         veil.setAllowHitTest(false);
         part.addChild(veil);
+    }
+
+    private void reorderable(ClipTrack track, UIElement header) {
+        SequenceDocument document = sequenceState.document;
+        if (track instanceof SequenceTracks.TrackRow at && document.siblingsOf(at.row()) != null) {
+            Row row = at.row();
+            SequenceRowDrag.from(header, row, () -> at.displayName().getString());
+            SequenceRowDrag.into(
+                    header,
+                    dragging -> dragging instanceof SequenceRowDrag drag
+                            && drag.row() != row
+                            && document.siblingsOf(drag.row()) != null
+                            && document.siblingsOf(drag.row()) == document.siblingsOf(row),
+                    dragging -> moveTrack(((SequenceRowDrag) dragging).row(), row));
+        } else if (track instanceof SequenceTracks.Header at && at.slot() != null) {
+            UUID id = at.slot().id;
+            SequenceRowDrag.into(
+                    header,
+                    dragging -> {
+                        UUID dragged = SequenceSlotDrag.idOf(dragging);
+                        return dragged != null && !dragged.equals(id) && document.slot(dragged) != null;
+                    },
+                    dragging -> moveObject(document.slot(SequenceSlotDrag.idOf(dragging)), document.slot(id)));
+        }
+    }
+
+    /**
+     * {@code moved} to the place of {@code onto}, among the same tracks. The view state of each row that moved (folded
+     * or not, how tall) goes with it, and back with it on an undo: it is kept by where a row is.
+     */
+    private void moveTrack(Row moved, Row onto) {
+        SequenceDocument document = sequenceState.document;
+        List<Row> siblings = document.siblingsOf(moved);
+        if (siblings == null) {
+            return;
+        }
+        String parent = SequenceTracks.parentKey(document.slotOf(moved));
+        Map<String, String> forward = new HashMap<>();
+        Map<String, String> back = new HashMap<>();
+        view.edit(
+                "es.sequence.edit.move_track",
+                () -> {
+                    List<Row> before = List.copyOf(siblings);
+                    if (!document.moveRow(moved, siblings.indexOf(onto))) {
+                        return;
+                    }
+                    for (int i = 0; i < before.size(); i++) {
+                        int now = siblings.indexOf(before.get(i));
+                        if (now != i) {
+                            String was = SequenceTracks.rowKey(parent, i, before.get(i));
+                            String is = SequenceTracks.rowKey(parent, now, before.get(i));
+                            forward.put(was, is);
+                            back.put(is, was);
+                        }
+                    }
+                },
+                () -> renameStates(renamer(forward)),
+                () -> renameStates(renamer(back)));
+        if (forward.isEmpty()) {
+            return;
+        }
+        renameStates(renamer(forward));
+        selectAfterRebuild = moved;
+        reselectFor = 5;
+        requestRebuild();
+    }
+
+    /** A row's key, and those of the rows under it, from where it was to where it is. */
+    private static UnaryOperator<String> renamer(Map<String, String> renamed) {
+        return key -> {
+            for (Map.Entry<String, String> each : renamed.entrySet()) {
+                String from = each.getKey();
+                if (key.equals(from) || key.startsWith(from + "_")) {
+                    return each.getValue() + key.substring(from.length());
+                }
+            }
+            return key;
+        };
+    }
+
+    /** {@code moved} to the place of {@code onto} among the objects. */
+    private void moveObject(@Nullable SequenceDocument.Slot moved, @Nullable SequenceDocument.Slot onto) {
+        SequenceDocument document = sequenceState.document;
+        if (moved == null || onto == null) {
+            return;
+        }
+        view.edit(
+                "es.sequence.edit.move_object",
+                () -> document.moveSlot(moved, document.slots().indexOf(onto)));
+        requestRebuild();
+    }
+
+    /** A track just moved, to be selected again once the rows are made anew; null when none is. */
+    @Nullable
+    private Row selectAfterRebuild;
+
+    /** Ticks left to find it in: the rebuild is a tick away, and an undo before then makes every row anew. */
+    private int reselectFor;
+
+    private void reselect() {
+        Row wanted = selectAfterRebuild;
+        if (wanted == null) {
+            return;
+        }
+        SequenceDocument document = sequenceState.document;
+        List<Row> siblings = document.siblingsOf(wanted);
+        // the row made by the rebuild, keyed by its new place: until then the rows of before still show it
+        String key = siblings == null
+                ? null
+                : SequenceTracks.rowKey(
+                        SequenceTracks.parentKey(document.slotOf(wanted)), siblings.indexOf(wanted), wanted);
+        for (ClipTrack row : rows()) {
+            if (row instanceof SequenceTracks.TrackRow track
+                    && track.row() == wanted
+                    && track.key().equals(key)) {
+                selectAfterRebuild = null;
+                selectTrack(row);
+                return;
+            }
+        }
+        if (--reselectFor <= 0) {
+            selectAfterRebuild = null;
+        }
     }
 
     /**

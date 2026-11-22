@@ -90,7 +90,7 @@ public final class SequenceGameTest {
                         "estest:stand_in",
                         tracks -> tracks.animation(
                                 "Upper",
-                                sections -> sections.section(AnimationTrack.Section.of("estest:clip", 0.5f, 2f)
+                                sections -> sections.section(AnimationTrack.Section.clip("estest:clip", 0.5f, 2f)
                                         .withOffset(0.25f)
                                         .withRate(1.5f)
                                         .withBlend(0f, 0.4f))))
@@ -580,7 +580,7 @@ public final class SequenceGameTest {
                         tracks -> tracks.animation(
                                 "",
                                 // no blend out, so a montage let go is gone at once rather than blending out
-                                sections -> sections.section(AnimationTrack.Section.of("swing", 0.1f, 1.5f)
+                                sections -> sections.section(AnimationTrack.Section.clip("swing", 0.1f, 1.5f)
                                         .withBlend(0f, 0f))))
                 .build();
         SequencePlayer playing =
@@ -1138,7 +1138,7 @@ public final class SequenceGameTest {
                         "body",
                         tracks -> tracks.animation(
                                 "",
-                                sections -> sections.section(AnimationTrack.Section.of("swing", 0f, 4f)
+                                sections -> sections.section(AnimationTrack.Section.clip("swing", 0f, 4f)
                                         .withBlend(0f, 0f))))
                 .build();
         SequencePlayer playing =

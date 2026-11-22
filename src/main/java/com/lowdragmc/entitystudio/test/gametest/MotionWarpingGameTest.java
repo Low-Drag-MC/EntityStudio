@@ -340,7 +340,7 @@ public class MotionWarpingGameTest {
         victim.setNoGravity(true);
         victim.moveTo(x0 - 8 * unit, body.getY(), z0 + 2 * unit, 0f, 0f);
 
-        AnimationTrack.Section section = AnimationTrack.Section.of(MONTAGE_REF, 0f, 1.2f)
+        AnimationTrack.Section section = AnimationTrack.Section.montage(MONTAGE_REF, 0f, 1.2f)
                 .withWarps(List.of(AnimationTrack.Warp.at(TARGET, SequenceBinding.idOf("victim"))));
         Sequence sequence = Sequence.builder()
                 .duration(1.5f)

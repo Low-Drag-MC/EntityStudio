@@ -565,6 +565,17 @@ public final class SequenceRowTypes {
                     return true;
                 }
 
+                /**
+                 * Every section says its kind, a new one on an empty row a clip: what is pasted onto a section takes
+                 * only the values it has, and a montage pasted onto one saying nothing would be played as a clip.
+                 */
+                @Override
+                public Point newPoint(Row row, float time) {
+                    Point point = super.newPoint(row, time);
+                    point.values.putIfAbsent(ANIMATION_KIND, AnimationTrack.Kind.CLIP.name());
+                    return point;
+                }
+
                 @Override
                 public String labelOf(Row row, Point point) {
                     return AssetLookup.assetName(point.text("animation"));
@@ -580,6 +591,7 @@ public final class SequenceRowTypes {
                     for (AnimationTrack.Section section : animation.sections()) {
                         Point point = new Point(section.start());
                         point.duration = section.duration();
+                        point.values.put(ANIMATION_KIND, section.kind().name());
                         point.values.put("animation", section.animation());
                         point.values.put("offset", section.offset());
                         point.values.put("rate", section.rate());
@@ -598,6 +610,7 @@ public final class SequenceRowTypes {
                     List<AnimationTrack.Section> sections = new ArrayList<>();
                     for (Point point : row.points) {
                         sections.add(new AnimationTrack.Section(
+                                animationKindOf(point.values),
                                 point.text("animation"),
                                 point.time,
                                 point.duration,
@@ -809,6 +822,16 @@ public final class SequenceRowTypes {
 
     static final String TURN = "turn";
     static final String WARPS = "warps";
+
+    /** Whether the section's {@code animation} is a clip or a montage: an {@code AnimationTrack.Kind} by name. */
+    public static final String ANIMATION_KIND = "kind";
+
+    /** A clip for a point that says nothing, as a section read without one is. */
+    public static AnimationTrack.Kind animationKindOf(Map<String, Object> values) {
+        AnimationTrack.Kind kind =
+                values.get(ANIMATION_KIND) instanceof String name ? enumOf(AnimationTrack.Kind.class, name) : null;
+        return kind == null ? AnimationTrack.Kind.CLIP : kind;
+    }
 
     private static final List<String> MIX_MODES =
             Arrays.stream(MoveMixMode.values()).map(Enum::name).toList();

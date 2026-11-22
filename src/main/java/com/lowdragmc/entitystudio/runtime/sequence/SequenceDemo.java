@@ -35,7 +35,7 @@ public final class SequenceDemo {
     /**
      * Laid out from the attacker: +Z is the way it faces, and the victim stands two blocks along it, facing back.
      *
-     * @param attackerAnimation a clip or a montage the attacker plays through the lunge, or empty for none
+     * @param attackerAnimation a clip the attacker plays through the lunge, or empty for none
      * @param victimAnimation   one the victim plays from the blow, or empty for none
      */
     public static Sequence build(String attackerAnimation, String victimAnimation) {
@@ -64,7 +64,8 @@ public final class SequenceDemo {
                     if (!attackerAnimation.isEmpty()) {
                         attacker.animation(
                                 "",
-                                sections -> sections.section(AnimationTrack.Section.of(attackerAnimation, 1.0f, 1.2f)));
+                                sections ->
+                                        sections.section(AnimationTrack.Section.clip(attackerAnimation, 1.0f, 1.2f)));
                     }
                 })
                 .role(VICTIM, victimStandIn, victim -> {
@@ -75,8 +76,8 @@ public final class SequenceDemo {
                     if (!victimAnimation.isEmpty()) {
                         victim.animation(
                                 "",
-                                sections ->
-                                        sections.section(AnimationTrack.Section.of(victimAnimation, KILL_TIME, 1.2f)));
+                                sections -> sections.section(
+                                        AnimationTrack.Section.clip(victimAnimation, KILL_TIME, 1.2f)));
                     }
                 })
                 // position only: the look-at aims it

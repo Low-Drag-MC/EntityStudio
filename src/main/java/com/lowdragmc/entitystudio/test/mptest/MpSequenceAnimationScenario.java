@@ -81,7 +81,7 @@ public class MpSequenceAnimationScenario implements MPScenario {
                     .role(
                             ROLE,
                             roller -> roller.animation(
-                                    "", track -> track.section(AnimationTrack.Section.of(DODGE, 0.1f, 0.9f))))
+                                    "", track -> track.section(AnimationTrack.Section.montage(DODGE, 0.1f, 0.9f))))
                     .build();
             SequencePlayer playing = Sequences.play(sc.server().overworld(), sequence)
                     .bind(ROLE, driver)

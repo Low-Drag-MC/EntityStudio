@@ -527,7 +527,13 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
 
     public void toggleCasting(SequenceDocument.Slot slot) {
         placing = false;
-        casting = casting == slot ? null : slot;
+        casting = isCasting(slot) ? null : slot;
+    }
+
+    /** Whether a body is being picked for {@code slot}: by id, as a slot is made anew by every undo. */
+    public boolean isCasting(SequenceDocument.Slot slot) {
+        SequenceDocument.Slot now = casting();
+        return now != null && now.id.equals(slot.id);
     }
 
     public void beginCasting(SequenceDocument.Slot slot) {

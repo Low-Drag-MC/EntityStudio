@@ -173,11 +173,25 @@ public final class SequenceTracks {
 
     public static List<ClipTrack> of(SequenceDocument document) {
         List<ClipTrack> roots = new ArrayList<>();
-        roots.add(new Header(null, rows("sequence", null, document.rows(), 1, -1)));
+        roots.add(new Header(null, rows(parentKey(null), null, document.rows(), 1, -1)));
         for (Slot slot : document.slots()) {
-            roots.add(new Header(slot, rows("slot:" + slot.id, slot, slot.rows, 1, -1)));
+            roots.add(new Header(slot, rows(parentKey(slot), slot, slot.rows, 1, -1)));
         }
         return roots;
+    }
+
+    /** What the keys of the tracks under {@code slot}'s header (the sequence's own, for null) start with. */
+    static String parentKey(@Nullable Slot slot) {
+        return slot == null ? "sequence" : "slot:" + slot.id;
+    }
+
+    /**
+     * The key of {@code row} at {@code index} under {@code parent}, which its channels' and curves' keys start with.
+     * The kind is in it too: the timeline keeps selection and expansion by key, and a row moving into the place of one
+     * of another kind must not inherit its state.
+     */
+    static String rowKey(String parent, int index, Row row) {
+        return parent + "_" + index + "_" + row.type.id();
     }
 
     /** @param track for a track's channels, the track's index under its header; -1 for the header's own rows */
@@ -185,9 +199,7 @@ public final class SequenceTracks {
         List<ClipTrack> tracks = new ArrayList<>();
         for (int i = 0; i < rows.size(); i++) {
             Row row = rows.get(i);
-            // the kind is in the key too: the timeline keeps selection and expansion by key, and a row moving into
-            // the place of one of another kind must not inherit its state
-            String key = parent + "_" + i + "_" + row.type.id();
+            String key = rowKey(parent, i, row);
             List<ClipTrack> under = rows(key, slot, row.children, depth + 1, track < 0 ? i : track);
             if (row.type == SequenceRowTypes.FX) {
                 under.addAll(drives(key, slot, i, row, depth + 1));

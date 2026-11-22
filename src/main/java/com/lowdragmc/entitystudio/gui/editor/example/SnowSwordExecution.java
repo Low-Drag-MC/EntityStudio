@@ -564,7 +564,7 @@ public final class SnowSwordExecution {
     static Sequence sequence(
             String attackerStandIn, String victimStandIn, String directorRef, String lungeRef, float lungeLength) {
         UUID victimId = SequenceBinding.idOf(VICTIM);
-        AnimationTrack.Section lunge = AnimationTrack.Section.of(lungeRef, 0f, Math.min(lungeLength, DURATION))
+        AnimationTrack.Section lunge = AnimationTrack.Section.montage(lungeRef, 0f, Math.min(lungeLength, DURATION))
                 .withMix(new RootMotionMix(SnowSwordExample.MOVE_MIX.mixMode(), RootMotionTurn.LOCKED))
                 .withWarps(List.of(
                         AnimationTrack.Warp.at(WARP_TARGET, victimId)

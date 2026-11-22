@@ -79,6 +79,9 @@ final class SequenceWarpFields {
 
     /** The names the section's animation's warp windows ask for, in its order; none for a clip or none found. */
     static List<String> windowsOf(Map<String, Object> values) {
+        if (SequenceRowTypes.animationKindOf(values) != AnimationTrack.Kind.MONTAGE) {
+            return List.of();
+        }
         String ref = values.get("animation") instanceof String text ? text : "";
         Montage montage = AssetLookup.findByRef(MontageResource.INSTANCE, ref);
         if (montage == null) {

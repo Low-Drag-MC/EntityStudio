@@ -75,7 +75,7 @@ class SequenceDocumentTest {
                                 keys.at(0f, 1f, 2f, 3f).facing(0.5f, 90f, -10f).roll(1f, 15f))
                         .animation(
                                 "Upper",
-                                sections -> sections.section(AnimationTrack.Section.of("estest:clip", 0.5f, 2f)
+                                sections -> sections.section(AnimationTrack.Section.clip("estest:clip", 0.5f, 2f)
                                         .withOffset(0.25f)
                                         .withRate(1.5f)
                                         .withBlend(0f, 0.4f)
@@ -849,7 +849,7 @@ class SequenceDocumentTest {
                         "attacker",
                         tracks -> tracks.animation(
                                 "",
-                                sections -> sections.section(AnimationTrack.Section.of("estest:lunge", 0f, 1f)
+                                sections -> sections.section(AnimationTrack.Section.montage("estest:lunge", 0f, 1f)
                                         .withWarps(List.of(
                                                 AnimationTrack.Warp.at("Reach", SequenceBinding.idOf("victim")),
                                                 AnimationTrack.Warp.at("Face", SequenceBinding.idOf("other")))))))
@@ -864,6 +864,87 @@ class SequenceDocumentTest {
                 .get(0);
         assertEquals(EventTrack.NOBODY, section.warps().get(0).object(), "⭐ the deleted object's warp is at nobody");
         assertEquals(SequenceBinding.idOf("other"), section.warps().get(1).object(), "the other's is left");
+        assertEquals(AnimationTrack.Kind.MONTAGE, section.kind(), "⭐ a montage's section is a montage's when edited");
+    }
+
+    @Test
+    void aSectionSaysWhichKindOfAnimationItPlaysAndASectionSayingNothingPlaysAClip() {
+        Sequence written = Sequence.builder()
+                .duration(2f)
+                .role(
+                        "actor",
+                        tracks -> tracks.animation(
+                                "", sections -> sections.clip("walk", 0f, 1f).montage("walk", 1f, 1f)))
+                .build();
+        SequenceDocument document = SequenceDocument.of(written);
+        Row row = document.slot("actor").rows.get(0);
+        assertEquals(
+                List.of(AnimationTrack.Kind.CLIP, AnimationTrack.Kind.MONTAGE),
+                row.points.stream()
+                        .map(point -> SequenceRowTypes.animationKindOf(point.values))
+                        .toList(),
+                "⭐ the same reference, one a clip and one a montage, each what it was said to be");
+        assertEquals(
+                AnimationTrack.Kind.CLIP.name(),
+                SequenceRowTypes.ANIMATION
+                        .newPoint(SequenceRowTypes.create(SequenceRowTypes.ANIMATION), 0f)
+                        .values
+                        .get(SequenceRowTypes.ANIMATION_KIND),
+                "⭐ a new section on an empty row says it is a clip: what is pasted onto it takes only what it has");
+        assertEquals(
+                AnimationTrack.Kind.MONTAGE.name(),
+                SequenceRowTypes.ANIMATION.newPoint(row, 1.5f).values.get(SequenceRowTypes.ANIMATION_KIND),
+                "one after a montage's section is a montage's, as its other values are the one before's");
+        row.points.get(1).values.remove(SequenceRowTypes.ANIMATION_KIND);
+        assertEquals(
+                AnimationTrack.Kind.CLIP,
+                ((AnimationTrack)
+                                document.toSequence().binding("actor").tracks().get(0))
+                        .sections()
+                        .get(1)
+                        .kind(),
+                "a point that says nothing plays a clip");
+        assertEquals(
+                0.6f,
+                AnimationTrack.Section.lengthToPlay(1.6f, 0.4f, 2f),
+                1e-6f,
+                "⭐ once through: from its offset, at its rate");
+        assertEquals(0f, AnimationTrack.Section.lengthToPlay(1f, 2f, 1f), "an offset past the end plays nothing");
+    }
+
+    @Test
+    void aTrackMovedTakesThePlaceOfTheOneItIsDroppedOnAmongItsObjectsTracksOnly() {
+        SequenceDocument document = SequenceDocument.of(everyKind());
+        Slot actor = document.slot("actor");
+        List<Row> before = List.copyOf(actor.rows);
+        int version = document.version();
+        Row last = before.getLast();
+        assertTrue(document.moveRow(last, 0), "moved to the first place");
+        assertEquals(last, actor.rows.getFirst(), "⭐ first now");
+        assertEquals(before.subList(0, before.size() - 1), actor.rows.subList(1, actor.rows.size()), "the rest after");
+        assertTrue(document.version() > version, "a change: saved, and one step of History");
+        assertTrue(!document.moveRow(last, 0), "no move to where it is");
+        assertTrue(document.moveRow(last, 99), "a place past the end is the last");
+        assertEquals(before, actor.rows, "⭐ back where it was");
+        Row channel = before.stream()
+                .filter(row -> !row.children.isEmpty())
+                .findFirst()
+                .orElseThrow()
+                .children
+                .getFirst();
+        assertTrue(!document.moveRow(channel, 0), "⭐ a channel keeps the place its track gives it");
+    }
+
+    @Test
+    void anObjectMovedTakesThePlaceOfTheOneItIsDroppedOnAndIsSavedInThatOrder() {
+        SequenceDocument document = SequenceDocument.of(SequenceDemo.build("", ""));
+        Slot camera = document.slot(SequenceDemo.CAMERA);
+        assertTrue(document.moveSlot(camera, 0));
+        assertEquals(camera, document.slots().getFirst(), "⭐ first now");
+        assertEquals(
+                SequenceDemo.CAMERA,
+                document.toSequence().bindings().getFirst().name(),
+                "⭐ and first in what is saved and played");
     }
 
     @Test

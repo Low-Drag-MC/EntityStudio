@@ -7,6 +7,7 @@ import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import net.minecraft.network.chat.Component;
@@ -77,6 +78,7 @@ public class SequenceDetailsPanel extends UIElement implements TimelineHost.Deta
                             duration.setRange(0.05f, 3600f);
                             duration.setWheel(0.5f);
                             duration.setTips(Component.translatable("es.sequence.duration.tips"));
+                            duration.addInlineChild(fitToContent(duration));
                             group.addConfigurator(duration);
                             NumberConfigurator frameRate = new NumberConfigurator(
                                     "es.sequence.frame_rate",
@@ -101,5 +103,26 @@ public class SequenceDetailsPanel extends UIElement implements TimelineHost.Deta
                             director.setTips(Component.translatable("es.sequence.director.tips"));
                             group.addConfigurator(director);
                         }));
+    }
+
+    /**
+     * Sets the length to where the last key, section or shot ends, as one step of History. Greyed out with nothing
+     * keyed, or the length there already: kept so from {@code row}'s tick, as a button greyed out is not ticked.
+     */
+    private Button fitToContent(UIElement row) {
+        Button fit = new Button();
+        fit.setText("es.sequence.duration.fit")
+                .setOnClick(e -> view.edit(
+                        "es.sequence.edit.fit_duration", () -> state.document.setDuration(state.document.contentEnd())))
+                .setId("es_sequence_fit_duration");
+        fit.style(style -> style.tooltips(Component.translatable("es.sequence.duration.fit.tips")));
+        row.addEventListener(UIEvents.TICK, e -> {
+            float end = state.document.contentEnd();
+            // as the length can be set: a sequence is never shorter than its shortest
+            fit.setActive(state.writable
+                    && end > 0f
+                    && Math.abs(Math.max(SequenceDocument.MIN_DURATION, end) - state.document.duration()) > 1e-4f);
+        });
+        return fit;
     }
 }

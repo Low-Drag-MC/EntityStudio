@@ -13,11 +13,15 @@ import com.lowdragmc.entitystudio.client.simulation.GameSelection;
 import com.lowdragmc.entitystudio.core.clip.ClipCurve;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.io.NbtFiles;
+import com.lowdragmc.entitystudio.core.montage.DynamicMontage;
+import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.gui.editor.clip.FxDriveChannel;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTimelineContext;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrack;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.PointLaneEditor;
 import com.lowdragmc.entitystudio.gui.editor.example.SequenceExample;
+import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SequenceResource;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDriveRowEditor;
@@ -56,6 +60,7 @@ import com.lowdragmc.entitystudio.runtime.sequence.track.LookAtTrack;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
@@ -65,6 +70,7 @@ import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceContainer;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.TransformGizmo;
+import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
@@ -136,6 +142,9 @@ public class SequenceEditorScenario implements UIScenario {
     private static final String DRAGGED_TO = "es.sequence_editor_dragged_to";
     private static final String TICKS_BEFORE = "es.sequence_editor_ticks_before";
     private static final String PLACED_ON = "es.sequence_editor_placed_on";
+    private static final String LENGTH_WAS = "es.sequence_editor_length_was";
+    private static final String FIT_MONTAGE = "es.sequence_editor_fit_montage";
+    private static final String FIT_MONTAGE_NAME = "es_uitest_fit_montage";
     private static final String FLEW_TO = "es.sequence_editor_flew_to";
     private static final String LAST_STOOD = "es.sequence_editor_last_stood";
     private static final String THROWN = "es.sequence_editor_thrown";
@@ -2352,6 +2361,7 @@ public class SequenceEditorScenario implements UIScenario {
                             SequenceRowTypes.ANIMATION
                                     .values()
                                     .forEach(field -> section.values.put(field.key(), field.initial()));
+                            section.values.put(SequenceRowTypes.ANIMATION_KIND, AnimationTrack.Kind.MONTAGE.name());
                             section.values.put("animation", "estest:lunge");
                             lunge.points.add(section);
                             document.addRow(document.slot(SequenceDemo.ATTACKER), lunge);
@@ -2722,6 +2732,294 @@ public class SequenceEditorScenario implements UIScenario {
                             .waitUntil("nothing is shown", ctx -> shown(ctx) == null && !FreeCamera.active());
                 });
 
+        // A length is fitted to what it holds: the sequence's to its last key or section, a section's to its animation.
+        // A section says which kind of animation it plays first, and is offered only that kind's picker
+        s.group("the sequence's length fits what is keyed, and a section's its animation, picked by its kind", g -> {
+            g.teardown("the montage taken out of the library", ctx -> {
+                var provider = EsUiTest.fileProvider(MontageResource.INSTANCE);
+                if (ctx.get(FIT_MONTAGE) instanceof IResourcePath path && provider != null) {
+                    provider.removeResource(path);
+                }
+            });
+            g.step("the sequence made 10 seconds long, and nothing picked", ctx -> {
+                ctx.put(LENGTH_WAS, view(ctx).state().document.duration());
+                view(ctx)
+                        .edit(
+                                "es.sequence.edit.duration",
+                                () -> view(ctx).state().document.setDuration(10f));
+                view(ctx).timeline().dropSelections();
+                view(ctx).timeline().inspectSelection();
+            });
+            g.timeoutMs(10_000)
+                    .waitUntil(
+                            "Details has the length, with a button to fit it",
+                            ctx -> shownAt(ctx, "#es_sequence_fit_duration") != null);
+            EsUiTest.clickPoint(g, "Fit to Content", ctx -> shownAt(ctx, "#es_sequence_fit_duration"));
+            g.timeoutMs(10_000).waitUntil("⭐ the length is where the last thing keyed ends", ctx -> {
+                SequenceDocument document = view(ctx).state().document;
+                ctx.log("length " + document.duration() + ", content " + document.contentEnd());
+                return document.duration() == document.contentEnd() && document.duration() < 10f;
+            });
+            g.step("undo the fit and the 10 seconds", ctx -> {
+                var history = EsUiTest.editor(ctx).historyView;
+                history.undo();
+                history.undo();
+            });
+            g.timeoutMs(10_000)
+                    .waitUntil(
+                            "⭐ each its own step: the length is the demo's again",
+                            ctx -> view(ctx).state().document.duration() == ctx.<Float>get(LENGTH_WAS));
+            g.step("a montage of 1.6 seconds in the library, and an empty section on the attacker", ctx -> {
+                var provider = EsUiTest.fileProvider(MontageResource.INSTANCE);
+                ctx.require("a library to write the montage into", provider != null);
+                IResourcePath path = provider.createSubPath(FIT_MONTAGE_NAME);
+                provider.addResource(
+                        path,
+                        new DynamicMontage("estest:fit_clip", MontageSlotTrack.DEFAULT_SLOT, 0f, 0f, 1f).build(1.6f));
+                ctx.put(FIT_MONTAGE, path);
+                SequenceDocument document = view(ctx).state().document;
+                view(ctx).edit("es.sequence.edit.add_track", () -> {
+                    SequenceDocument.Row row = SequenceRowTypes.create(SequenceRowTypes.ANIMATION);
+                    SequenceDocument.Point section = new SequenceDocument.Point(0.5f);
+                    section.duration = 1f;
+                    SequenceRowTypes.ANIMATION
+                            .values()
+                            .forEach(field -> section.values.put(field.key(), field.initial()));
+                    row.points.add(section);
+                    document.addRow(document.slot(SequenceDemo.ATTACKER), row);
+                });
+                view(ctx).timeline().stateOf(header(ctx, SequenceDemo.ATTACKER)).expanded = true;
+                view(ctx).timeline().requestRebuild();
+            });
+            g.settleMs(300).step("pick the section", ctx -> pickAttackerSection(ctx, 1f));
+            g.timeoutMs(10_000)
+                    .waitUntil(
+                            "⭐ a clip by default: its kind, and the clip picker alone",
+                            ctx -> shownAt(ctx, "#es_sequence_animation_kind") != null
+                                    && shownAt(ctx, "#es_sequence_animation_clip") != null
+                                    && !ctx.exists("#es_sequence_animation_montage"))
+                    .step(
+                            "make it a montage",
+                            ctx -> kindRow(ctx).selector.setSelected(AnimationTrack.Kind.MONTAGE, true));
+            g.timeoutMs(10_000)
+                    .waitUntil(
+                            "⭐ the montage picker alone, and the section a montage's",
+                            ctx -> shownAt(ctx, "#es_sequence_animation_montage") != null
+                                    && !ctx.exists("#es_sequence_animation_clip")
+                                    && SequenceRowTypes.animationKindOf(attackerSection(ctx).values)
+                                            == AnimationTrack.Kind.MONTAGE)
+                    .check("nothing to fit to yet: the button is greyed out", ctx -> !ctx.el(
+                                    "#es_sequence_fit_animation")
+                            .as(UIElement.class)
+                            .isActive());
+            EsUiTest.clickPoint(g, "the montage's box", ctx -> {
+                List<UIElement> boxes = EsUiTest.descendantsWithIdPrefix(
+                        ctx.el("#es_sequence_animation_montage").as(UIElement.class), "es_asset_pick");
+                if (boxes.isEmpty()) {
+                    return null;
+                }
+                var bounds = ElementBounds.of(boxes.getFirst());
+                return new float[] {bounds.centerX(), bounds.centerY()};
+            });
+            g.waitUntil("the library's picker", ctx -> picker(ctx) != null)
+                    .step("the montage picked in it", ctx -> pickMontage(ctx, (IResourcePath) ctx.get(FIT_MONTAGE)));
+            EsUiTest.clickPoint(g, "Confirm", EsUiTest.at(".__confirm-button__"));
+            g.timeoutMs(10_000).waitUntil("⭐ picked, the section is as long as the montage", ctx -> {
+                SequenceDocument.Point section = attackerSection(ctx);
+                ctx.log(section.text("animation") + " for " + section.duration);
+                return section.text("animation").contains(FIT_MONTAGE_NAME)
+                        && Math.abs(section.duration - 1.6f) < 1e-3f;
+            });
+            g.step(
+                    "play it twice as fast",
+                    ctx -> numberIn(ctx, "#es_sequence_field_rate").textField.setText("2", true));
+            g.timeoutMs(10_000)
+                    .waitUntil(
+                            "⭐ a length that was fitted stays fitted: half as long",
+                            ctx -> Math.abs(attackerSection(ctx).duration - 0.8f) < 1e-3f);
+            g.step("give it a length by hand, then the rate back", ctx -> {
+                SequenceDocument.Point section = attackerSection(ctx);
+                view(ctx).edit("es.sequence.edit.resize", () -> {
+                    section.duration = 1.2f;
+                    view(ctx).state().document.touch();
+                });
+                numberIn(ctx, "#es_sequence_field_rate").textField.setText("1", true);
+            });
+            g.timeoutMs(10_000)
+                    .waitUntil(
+                            "⭐ a length given by hand is left as it is",
+                            ctx -> Math.abs(attackerSection(ctx).duration - 1.2f) < 1e-3f
+                                    && attackerSection(ctx).number("rate") == 1f);
+            EsUiTest.clickPoint(g, "Fit to Animation", ctx -> shownAt(ctx, "#es_sequence_fit_animation"));
+            g.timeoutMs(10_000)
+                    .waitUntil("⭐ fitted again, and played as a montage of that length", ctx -> {
+                        if (Math.abs(attackerSection(ctx).duration - 1.6f) >= 1e-3f) {
+                            return false;
+                        }
+                        for (SequenceTrack track : view(ctx)
+                                .state()
+                                .document
+                                .toSequence()
+                                .binding(SequenceDemo.ATTACKER)
+                                .tracks()) {
+                            if (track instanceof AnimationTrack animation) {
+                                AnimationTrack.Section section =
+                                        animation.sections().getFirst();
+                                return section.kind() == AnimationTrack.Kind.MONTAGE
+                                        && Math.abs(section.duration() - 1.6f) < 1e-3f;
+                            }
+                        }
+                        return false;
+                    })
+                    .step("back to a clip", ctx -> kindRow(ctx).selector.setSelected(AnimationTrack.Kind.CLIP, true));
+            g.timeoutMs(10_000)
+                    .waitUntil(
+                            "⭐ the montage is put aside: it is no clip",
+                            ctx -> shownAt(ctx, "#es_sequence_animation_clip") != null
+                                    && attackerSection(ctx).text("animation").isEmpty());
+            g.step("undo the clip, the fit, the rate, the length, the rate, the pick and the montage", ctx -> {
+                var history = EsUiTest.editor(ctx).historyView;
+                for (int i = 0; i < 7; i++) {
+                    history.undo();
+                }
+            });
+            g.timeoutMs(10_000)
+                    .waitUntil(
+                            "undone, an empty clip section of a second",
+                            ctx -> attackerSection(ctx).text("animation").isEmpty()
+                                    && SequenceRowTypes.animationKindOf(attackerSection(ctx).values)
+                                            == AnimationTrack.Kind.CLIP
+                                    && attackerSection(ctx).duration == 1f);
+        });
+
+        // A track is dragged by its header among its object's tracks, an object by its title among the objects; and
+        // a button that waits for a body to be picked in the picture is lit while it waits
+        s.group("tracks and objects are dragged into another order, and picking a body is lit while it waits", g -> {
+            // folded, as it is not by default: a state lost on the way comes back unfolded
+            g.step("the attacker's movement folded", ctx -> {
+                var timeline = view(ctx).timeline();
+                timeline.stateOf(attackerTrack(ctx, SequenceRowTypes.TRANSFORM)).expanded = false;
+                timeline.requestRebuild();
+            });
+            float[] from = new float[2];
+            g.settleMs(300).step("the button down on the animation's header", ctx -> {
+                var bounds = ElementBounds.of(headerRow(ctx, attackerTrack(ctx, SequenceRowTypes.ANIMATION)));
+                from[0] = bounds.x() + 40;
+                from[1] = bounds.centerY();
+                ctx.input().moveTo(from[0], from[1]);
+                ctx.input().mouseDown(from[0], from[1], Keys.MOUSE_LEFT);
+            });
+            g.step("out of it", ctx -> ctx.input().dragTo(from[0], from[1] - 20, Keys.MOUSE_LEFT));
+            g.check(
+                    "the animation's track is being dragged",
+                    ctx -> view(ctx).getModularUI().getDragHandler().draggingObject != null);
+            g.step("onto the movement's header, and let go", ctx -> {
+                var bounds = ElementBounds.of(headerRow(ctx, attackerTrack(ctx, SequenceRowTypes.TRANSFORM)));
+                ctx.input().dragTo(bounds.x() + 40, bounds.centerY(), Keys.MOUSE_LEFT);
+                ctx.input().mouseUp(bounds.x() + 40, bounds.centerY(), Keys.MOUSE_LEFT);
+            });
+            g.timeoutMs(10_000)
+                    .waitUntil("⭐ the animation is the attacker's first track now, and still the one picked", ctx -> {
+                        List<SequenceDocument.Row> rows =
+                                view(ctx).state().document.slot(SequenceDemo.ATTACKER).rows;
+                        ClipTrack animation = attackerTrack(ctx, SequenceRowTypes.ANIMATION);
+                        ctx.log("rows "
+                                + rows.stream().map(row -> row.type.id()).toList() + ", picked "
+                                + (animation != null && view(ctx).timeline().isTrackSelected(animation)));
+                        return rows.getFirst().type == SequenceRowTypes.ANIMATION
+                                && animation != null
+                                && view(ctx).timeline().isTrackSelected(animation);
+                    })
+                    .check("⭐ the movement is still folded, in its new place", ctx -> !view(ctx)
+                            .timeline()
+                            .stateOf(attackerTrack(ctx, SequenceRowTypes.TRANSFORM))
+                            .expanded);
+            g.step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo());
+            g.timeoutMs(10_000)
+                    .waitUntil(
+                            "⭐ one step: the movement is first again, and still folded",
+                            ctx -> attackerTrack(ctx, SequenceRowTypes.TRANSFORM) != null
+                                    && !view(ctx)
+                                            .timeline()
+                                            .stateOf(attackerTrack(ctx, SequenceRowTypes.TRANSFORM))
+                                            .expanded
+                                    && view(ctx)
+                                                    .state()
+                                                    .document
+                                                    .slot(SequenceDemo.ATTACKER)
+                                                    .rows
+                                                    .getFirst()
+                                                    .type
+                                            == SequenceRowTypes.TRANSFORM);
+            g.settleMs(300).step("the button down on the victim's title", ctx -> {
+                var bounds = ElementBounds.of(ctx.el("#" + headerId(ctx, "_group_header_", SequenceDemo.VICTIM))
+                        .as(UIElement.class));
+                from[0] = bounds.x() + 30;
+                from[1] = bounds.centerY();
+                ctx.input().moveTo(from[0], from[1]);
+                ctx.input().mouseDown(from[0], from[1], Keys.MOUSE_LEFT);
+            });
+            g.step("out of it", ctx -> ctx.input().dragTo(from[0], from[1] - 20, Keys.MOUSE_LEFT));
+            g.step("onto the attacker's header, and let go", ctx -> {
+                var bounds = ElementBounds.of(headerRow(ctx, header(ctx, SequenceDemo.ATTACKER)));
+                ctx.input().dragTo(bounds.x() + 40, bounds.centerY(), Keys.MOUSE_LEFT);
+                ctx.input().mouseUp(bounds.x() + 40, bounds.centerY(), Keys.MOUSE_LEFT);
+            });
+            g.timeoutMs(10_000).waitUntil("⭐ the victim is the object before the attacker now", ctx -> {
+                List<SequenceDocument.Slot> slots = view(ctx).state().document.slots();
+                return slots.indexOf(victim(ctx))
+                        < slots.indexOf(view(ctx).state().document.slot(SequenceDemo.ATTACKER));
+            });
+            g.step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo());
+            g.timeoutMs(10_000).waitUntil("⭐ one step: the attacker is first again", ctx -> view(ctx)
+                    .state()
+                    .document
+                    .slots()
+                    .getFirst()
+                    .name
+                    .equals(SequenceDemo.ATTACKER));
+            EsUiTest.clickPoint(
+                    g,
+                    "the attacker's pick button",
+                    ctx -> shownAt(ctx, "#" + headerId(ctx, "_cast_", SequenceDemo.ATTACKER)));
+            g.timeoutMs(10_000)
+                    .waitUntil(
+                            "⭐ waiting for a body, the button is lit",
+                            ctx -> view(ctx)
+                                            .preview()
+                                            .isCasting(
+                                                    view(ctx).state().document.slot(SequenceDemo.ATTACKER))
+                                    && isLit(ctx, "#" + headerId(ctx, "_cast_", SequenceDemo.ATTACKER)));
+            EsUiTest.clickPoint(
+                    g, "it again", ctx -> shownAt(ctx, "#" + headerId(ctx, "_cast_", SequenceDemo.ATTACKER)));
+            g.timeoutMs(10_000)
+                    .waitUntil(
+                            "⭐ pressed again it waits no more, and is not lit",
+                            ctx -> view(ctx).preview().casting() == null
+                                    && !isLit(ctx, "#" + headerId(ctx, "_cast_", SequenceDemo.ATTACKER)))
+                    .step(
+                            "pick a body to lay the preview on",
+                            ctx -> view(ctx).preview().beginPlacing());
+            g.timeoutMs(10_000)
+                    .waitUntil("⭐ the toolbar's Place is lit meanwhile", ctx -> isLit(ctx, "#es_sequence_place"))
+                    .step("give it up", ctx -> view(ctx).preview().stopPlacing());
+            g.timeoutMs(10_000)
+                    .waitUntil("and not lit after", ctx -> !isLit(ctx, "#es_sequence_place"))
+                    .step("undo the section, and fold the attacker's rows away", ctx -> {
+                        EsUiTest.editor(ctx).historyView.undo();
+                        view(ctx).timeline().stateOf(header(ctx, SequenceDemo.ATTACKER)).expanded = false;
+                        view(ctx).timeline().requestRebuild();
+                    });
+            g.timeoutMs(10_000).waitUntil("the attacker has no animation again", ctx -> {
+                for (SequenceDocument.Row row : view(ctx).state().document.slot(SequenceDemo.ATTACKER).rows) {
+                    if (row.type == SequenceRowTypes.ANIMATION) {
+                        return false;
+                    }
+                }
+                return true;
+            });
+        });
+
         // Where the preview is laid out is the tab's to say: where its author stands, or on a body picked in the
         // picture; and in front of them again when it is asked for no more.
         s.group("the preview is laid out where its tab asks", g -> {
@@ -2965,6 +3263,80 @@ public class SequenceEditorScenario implements UIScenario {
             }
         }
         ctx.require("a post effect called " + name, false);
+    }
+
+    /** Picks the fixture montage at {@code path} in the open picker, as a click on its cell does. */
+    @SuppressWarnings("unchecked")
+    private static void pickMontage(TestContext ctx, IResourcePath path) {
+        var picker = (ResourceContainer<Montage>) picker(ctx);
+        ctx.require("a picker open", picker != null);
+        for (var entry : MontageResource.INSTANCE.getResourceInstance().listAllResourceEntries()) {
+            if (entry.path().equals(path)) {
+                ctx.require("located in the picker", picker.locateResource(entry.provider(), entry.path(), true));
+                return;
+            }
+        }
+        ctx.require("the montage " + path + " in the library", false);
+    }
+
+    /** The attacker's animation section, picked as a click on its lane at {@code time} does. */
+    private static void pickAttackerSection(TestContext ctx, float time) {
+        var timeline = view(ctx).timeline();
+        timeline.dropSelections();
+        ClipTrack row = attackerTrack(ctx, SequenceRowTypes.ANIMATION);
+        ctx.require("the attacker's animation row in the timeline", row != null);
+        float x = timeline.timeToScreenX(time);
+        row.editor().selectInRange(timeline, row, timeline.stateOf(row), x - 3f, x + 3f, false);
+        timeline.inspectSelection();
+    }
+
+    private static SequenceDocument.Point attackerSection(TestContext ctx) {
+        for (SequenceDocument.Row row : view(ctx).state().document.slot(SequenceDemo.ATTACKER).rows) {
+            if (row.type == SequenceRowTypes.ANIMATION) {
+                return row.points.getFirst();
+            }
+        }
+        throw new IllegalStateException("the attacker has no animation row");
+    }
+
+    /** The attacker's track of {@code type} as a timeline row; null while it is not one (folded away, or none). */
+    @Nullable
+    private static ClipTrack attackerTrack(TestContext ctx, Object type) {
+        for (ClipTrack row : view(ctx).timeline().rows()) {
+            if (row instanceof SequenceTracks.TrackRow track
+                    && track.row().type == type
+                    && track.slot() != null
+                    && track.slot().name.equals(SequenceDemo.ATTACKER)
+                    && view(ctx).state().document.siblingsOf(track.row()) != null) {
+                return row;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The whole header row of {@code track}: what a track or an object is dropped on. By its class as well as its id:
+     * a track's own part of the header has the same id.
+     */
+    private static UIElement headerRow(TestContext ctx, ClipTrack track) {
+        String id = view(ctx).timeline().idPrefix() + "_header_" + ClipTimelineContext.safeKey(track);
+        for (var ref : ctx.query().select("#" + id).list()) {
+            if (ref.element().hasClass("es-clip-track-header")) {
+                return ref.element();
+            }
+        }
+        throw new IllegalStateException("no header row " + id);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static ConfiguratorSelectorConfigurator<AnimationTrack.Kind> kindRow(TestContext ctx) {
+        return ctx.el("#es_sequence_animation_kind").as(ConfiguratorSelectorConfigurator.class);
+    }
+
+    /** Whether the button is marked as switched on, as one waiting for a pick is. */
+    private static boolean isLit(TestContext ctx, String selector) {
+        return ctx.exists(selector)
+                && ctx.el(selector).as(UIElement.class).getStyle().overlayTexture() != IGuiTexture.EMPTY;
     }
 
     private static List<String> menuSays(TestContext ctx, String selector) {
