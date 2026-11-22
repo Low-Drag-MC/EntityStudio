@@ -98,6 +98,14 @@ public final class StandardEffects {
      * puts on as a follow-up (Additional Effects), so it waits before coming back.
      */
     public static final String STAMINA_REGEN_PAUSE = "es:stamina_regen_pause";
+    /** {@code data.cost} stamina off at once, and its coming back paused — an ability's Cost, a dodge's. */
+    public static final String STAMINA_COST = "es:stamina_cost";
+    /** Mana back by {@code es:mana_regen} a second, as {@link #STAMINA_REGEN} does stamina. */
+    public static final String MANA_REGEN = "es:mana_regen";
+    /** {@code state.regen_paused.mana} for {@code es:mana_regen_delay} seconds — given by {@link #MANA_COST}. */
+    public static final String MANA_REGEN_PAUSE = "es:mana_regen_pause";
+    /** {@code data.cost} mana off at once, and its coming back paused — a spell's Cost. */
+    public static final String MANA_COST = "es:mana_cost";
 
     /** Poise a blow wears when it says nothing. */
     public static final float DEFAULT_POISE_DAMAGE = 10f;
@@ -239,29 +247,41 @@ public final class StandardEffects {
         GameplayEffects.define(EffectDef.builder(POISE_REFILL)
                 .modifier(EffectModifier.of(AttributeSets.POISE, ModOp.OVERRIDE, ofTarget(AttributeSets.MAX_POISE, 1f)))
                 .build());
-        GameplayEffects.define(regen(POISE_REGEN, AttributeSets.POISE, AttributeSets.POISE_REGEN)
-                .component(new EffectComponents.TargetTagRequirements(
-                        null,
-                        new GameplayTagRequirements(
-                                GameplayTagContainer.EMPTY,
-                                GameplayTagContainer.of(
-                                        EsGameplayTags.STATE_REGEN_PAUSED_POISE, EsGameplayTags.STATE_POISE_BROKEN),
-                                null),
-                        null))
-                .build());
+        GameplayEffects.define(regen(
+                POISE_REGEN,
+                AttributeSets.POISE,
+                AttributeSets.POISE_REGEN,
+                EsGameplayTags.STATE_REGEN_PAUSED_POISE,
+                EsGameplayTags.STATE_POISE_BROKEN));
         GameplayEffects.define(
                 pause(POISE_REGEN_PAUSE, AttributeSets.POISE_REGEN_DELAY, EsGameplayTags.STATE_REGEN_PAUSED_POISE));
-        GameplayEffects.define(regen(STAMINA_REGEN, AttributeSets.STAMINA, AttributeSets.STAMINA_REGEN)
-                .component(new EffectComponents.TargetTagRequirements(
-                        null,
-                        new GameplayTagRequirements(
-                                GameplayTagContainer.EMPTY,
-                                GameplayTagContainer.of(EsGameplayTags.STATE_REGEN_PAUSED_STAMINA),
-                                null),
-                        null))
-                .build());
+
+        // stamina and mana: each back over time while its regeneration is on, and spent by a cost that pauses it
+        GameplayEffects.define(regen(
+                STAMINA_REGEN,
+                AttributeSets.STAMINA,
+                AttributeSets.STAMINA_REGEN,
+                EsGameplayTags.STATE_REGEN_PAUSED_STAMINA));
         GameplayEffects.define(pause(
                 STAMINA_REGEN_PAUSE, AttributeSets.STAMINA_REGEN_DELAY, EsGameplayTags.STATE_REGEN_PAUSED_STAMINA));
+        GameplayEffects.define(cost(STAMINA_COST, AttributeSets.STAMINA, STAMINA_REGEN_PAUSE));
+        GameplayEffects.define(regen(
+                MANA_REGEN, AttributeSets.MANA, AttributeSets.MANA_REGEN, EsGameplayTags.STATE_REGEN_PAUSED_MANA));
+        GameplayEffects.define(
+                pause(MANA_REGEN_PAUSE, AttributeSets.MANA_REGEN_DELAY, EsGameplayTags.STATE_REGEN_PAUSED_MANA));
+        GameplayEffects.define(cost(MANA_COST, AttributeSets.MANA, MANA_REGEN_PAUSE));
+    }
+
+    /**
+     * {@code data.cost} off the target's {@code value} at once — nothing when unsaid, and said so once, as a cost that
+     * forgot its amount is a mistake — and {@code pause} put on, so it waits before coming back.
+     */
+    private static EffectDef cost(String id, String value, String pause) {
+        return EffectDef.builder(id)
+                .modifier(EffectModifier.of(
+                        value, ModOp.ADD_BASE, EffectMagnitude.setByCaller(EsGameplayTags.DATA_COST, -1f)))
+                .component(new EffectComponents.AdditionalEffects(List.of(pause), List.of()))
+                .build();
     }
 
     /** The target's {@code attribute}, times {@code coefficient}, as it is at each use. */
@@ -273,14 +293,20 @@ public final class StandardEffects {
     /**
      * For as long as it is on, {@code value} back by the target's {@code rate} a second, a share every
      * {@link #REGEN_PERIOD} — one of it on a body however often it is put on, the way an Unreal project's regeneration
-     * effect is applied once at spawn.
+     * effect is applied once at spawn — asleep while the target holds any of {@code asleepWhile}.
      */
-    private static EffectDef.Builder regen(String id, String value, String rate) {
+    private static EffectDef regen(String id, String value, String rate, GameplayTag... asleepWhile) {
         return EffectDef.builder(id)
                 .infinite()
                 .every(REGEN_PERIOD, false)
                 .modifier(EffectModifier.of(value, ModOp.ADD_BASE, ofTarget(rate, REGEN_PERIOD)))
-                .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 1);
+                .component(new EffectComponents.TargetTagRequirements(
+                        null,
+                        new GameplayTagRequirements(
+                                GameplayTagContainer.EMPTY, GameplayTagContainer.of(asleepWhile), null),
+                        null))
+                .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 1)
+                .build();
     }
 
     /** {@code tag} for the target's {@code delay} seconds, from the last time it was put on. */
@@ -314,6 +340,10 @@ public final class StandardEffects {
         return EffectDef.builder(id)
                 .lasting(lasting)
                 .component(assetTags(EsGameplayTags.EFFECT_DEBUFF, EsGameplayTags.EFFECT_REMOVE_ON_DEATH))
+                // the tag refuses it, as super armour's refuses a stagger: whatever put state.cc_immune on the body —
+                // es:cc_immune, a game's own effect, a loose tag. es:cc_immune's own immunity refuses any effect giving
+                // a state.cc tag besides, a mod's own crowd control among them
+                .component(unlessTargetHas(EsGameplayTags.STATE_CC_IMMUNE))
                 // given again, the clock starts over; the time does not add up
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 1)
                 .stackPolicies(

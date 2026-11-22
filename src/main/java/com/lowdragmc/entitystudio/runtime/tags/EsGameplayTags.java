@@ -130,8 +130,12 @@ public final class EsGameplayTags {
             tag("state.cc.silenced", "Silenced — cannot use skills, can move and attack");
     public static final GameplayTag STATE_SUPER_ARMOR =
             tag("state.super_armor", "Super armour — takes damage, but is neither interrupted nor staggered");
+    /**
+     * Immune to crowd control: every built-in crowd control is refused by a body holding it, as a stagger is by super
+     * armour — whatever put it there. Read by the built-in effects, not by the framework.
+     */
     public static final GameplayTag STATE_CC_IMMUNE =
-            tag("state.cc_immune", "Immune to crowd control — nothing that gives a state.cc tag lands");
+            tag("state.cc_immune", "Immune to crowd control — the built-in controls do not land while it is held");
     /**
      * Its poise ran out ({@code es:poise}): held by the built-in {@code es:poise_broken} the framework puts on, the poise
      * full again as it goes. The state alone — no movement stopped, no ability cancelled. Read by the framework.
@@ -148,6 +152,9 @@ public final class EsGameplayTags {
     /** Held by {@code es:stamina_regen_pause}, which a stamina cost puts on: {@code es:stamina_regen} sleeps. */
     public static final GameplayTag STATE_REGEN_PAUSED_STAMINA =
             tag("state.regen_paused.stamina", "Stamina waits before coming back — it was spent a moment ago");
+    /** Held by {@code es:mana_regen_pause}, which {@code es:mana_cost} puts on: {@code es:mana_regen} sleeps. */
+    public static final GameplayTag STATE_REGEN_PAUSED_MANA =
+            tag("state.regen_paused.mana", "Mana waits before coming back — it was spent a moment ago");
 
     // ---- what the framework holds back ----
 

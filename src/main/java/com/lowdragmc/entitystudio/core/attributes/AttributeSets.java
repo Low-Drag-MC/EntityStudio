@@ -40,6 +40,13 @@ public final class AttributeSets {
      * {@code es:stamina_regen_pause} holds, which a spending effect puts on as a follow-up.
      */
     public static final String STAMINA_REGEN_DELAY = "es:stamina_regen_delay";
+
+    public static final String MANA = "es:mana";
+    public static final String MAX_MANA = "es:max_mana";
+    /** Mana back each second while the built-in {@code es:mana_regen} is on the body, as {@link #STAMINA_REGEN} is. */
+    public static final String MANA_REGEN = "es:mana_regen";
+    /** Seconds mana waits before coming back after it was spent — how long {@code es:mana_regen_pause} holds. */
+    public static final String MANA_REGEN_DELAY = "es:mana_regen_delay";
     /**
      * A multiplier on how fast the body moves: 1 is its own speed, 0.7 a slow of 30 %, 1.2 a haste. One number for both
      * kinds of body — scaling its mover's speeds (a speed modifier its ability system keeps queued, Unreal Mover's own
@@ -100,6 +107,8 @@ public final class AttributeSets {
      * stamina grants it to those that do.
      */
     public static final String STAMINA_SET = "es:stamina";
+    /** Mana ({@link #MANA}) — granted by no default, as stamina is not. */
+    public static final String MANA_SET = "es:mana";
     /**
      * Poise ({@link #POISE}) — granted by no default: a project that wants its bodies worn down to a break grants it,
      * and one that does not never meets it.
@@ -129,6 +138,12 @@ public final class AttributeSets {
                 AttributeDef.atLeast(STAMINA, 20f, 0f).withMaxAttribute(MAX_STAMINA),
                 AttributeDef.atLeast(STAMINA_REGEN, 4f, 0f),
                 AttributeDef.atLeast(STAMINA_REGEN_DELAY, 1f, 0f)));
+        define(AttributeSetDef.of(
+                MANA_SET,
+                AttributeDef.of(MAX_MANA, 100f, 1f, Float.POSITIVE_INFINITY),
+                AttributeDef.atLeast(MANA, 100f, 0f).withMaxAttribute(MAX_MANA),
+                AttributeDef.atLeast(MANA_REGEN, 5f, 0f),
+                AttributeDef.atLeast(MANA_REGEN_DELAY, 1f, 0f)));
         define(AttributeSetDef.of(
                 COMBAT,
                 AttributeDef.atLeast(ATTACK_POWER, 1f, 0f),

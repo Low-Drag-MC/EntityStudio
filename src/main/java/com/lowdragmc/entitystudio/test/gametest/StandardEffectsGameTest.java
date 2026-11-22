@@ -138,16 +138,18 @@ public final class StandardEffectsGameTest {
 
     /** A body given the es:poise set beside the defaults — what a project that wants poise does. */
     private static Body poised(GameTestHelper helper, BlockPos at) {
+        return bodyWith(helper, at, AttributeSets.POISE_SET);
+    }
+
+    /** A body given {@code extra} beside the default sets. */
+    private static Body bodyWith(GameTestHelper helper, BlockPos at, String extra) {
         buildFloor(helper);
         var pig = withPlayerHealth(pig(helper, at));
         var component = giveBlueprintUnresolved(
                 pig, montageSlotBlueprint("idle"), clipLibrary(ref -> null, ref -> null), root -> {
-                    AbilitySystemComponent system = ESGameTestHelpers.withStamina(new AbilitySystemComponent());
-                    system.setAttributeSets(List.of(
-                            AttributeSets.VITALS,
-                            AttributeSets.COMBAT,
-                            AttributeSets.VANILLA,
-                            AttributeSets.POISE_SET));
+                    AbilitySystemComponent system = new AbilitySystemComponent();
+                    system.setAttributeSets(
+                            List.of(AttributeSets.VITALS, AttributeSets.COMBAT, AttributeSets.VANILLA, extra));
                     root.addComponent(system);
                 });
         return new Body(pig, component.owner().getComponent(AbilitySystemComponent.class));
@@ -257,6 +259,55 @@ public final class StandardEffectsGameTest {
             assertEq(helper, "⭐ and full, not past it", 20f, body.system.attribute(AttributeSets.STAMINA), EPS);
             helper.succeed();
         });
+    }
+
+    /**
+     * Mana: its cost takes what it is handed and pauses its coming back; back 5 a second after its second while
+     * es:mana_regen is on; and an ability whose cost it cannot pay is refused, by the same numbers.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void manaIsSpentByItsCostAndComesBackAfterItsDelay(GameTestHelper helper) {
+        Body body = bodyWith(helper, new BlockPos(3, 2, 3), AttributeSets.MANA_SET);
+        Body without = body(helper, new BlockPos(6, 2, 6));
+        assertTrue(helper, "the regeneration on", apply(body, StandardEffects.MANA_REGEN) > 0);
+        apply(body, StandardEffects.MANA_COST, EsGameplayTags.DATA_COST, 30f);
+        assertEq(helper, "⭐ thirty spent", 70f, body.system.attribute(AttributeSets.MANA), EPS);
+        assertTrue(helper, "⭐ and its coming back paused", body.system.hasTag(EsGameplayTags.STATE_REGEN_PAUSED_MANA));
+        int spell = body.system.grantAbility(
+                GameplayAbilities.define(
+                        "estest:std_fx_mana_spell",
+                        AbilitySettings.NONE.withCost(EffectEntry.EMPTY
+                                .withEffect(StandardEffects.MANA_COST)
+                                .with(EsGameplayTags.DATA_COST, 80f)),
+                        () -> run -> {}),
+                1);
+        assertTrue(helper, "⭐ eighty it cannot pay: refused", body.system.whyNotActivate(spell) != null);
+        assertTrue(
+                helper,
+                "no mana on a body without the set",
+                !without.system.attributes().has(AttributeSets.MANA));
+
+        helper.runAfterDelay(
+                10,
+                () -> assertEq(
+                        helper, "still spent inside its second", 70f, body.system.attribute(AttributeSets.MANA), EPS));
+        helper.runAfterDelay(50, () -> {
+            float at = body.system.attribute(AttributeSets.MANA);
+            assertTrue(helper, "⭐ coming back after it: " + at, at > 71f && at < 100f);
+            helper.succeed();
+        });
+    }
+
+    /** Stamina's own cost: what it is handed off at once, its coming back paused. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void staminasCostTakesWhatItIsHanded(GameTestHelper helper) {
+        Body body = bodyWith(helper, new BlockPos(3, 2, 3), AttributeSets.STAMINA_SET);
+        apply(body, StandardEffects.STAMINA_COST, EsGameplayTags.DATA_COST, 5f);
+        assertEq(helper, "⭐ five spent", 15f, body.system.attribute(AttributeSets.STAMINA), EPS);
+        assertTrue(helper, "and paused", body.system.hasTag(EsGameplayTags.STATE_REGEN_PAUSED_STAMINA));
+        helper.succeed();
     }
 
     /**
@@ -442,6 +493,29 @@ public final class StandardEffectsGameTest {
         }
         assertTrue(helper, "no control held", !body.system.hasTag(EsGameplayTags.STATE_CC));
         assertTrue(helper, "⭐ a burn is not control", apply(body, StandardEffects.BURNING) > 0);
+        helper.succeed();
+    }
+
+    /**
+     * The tag alone does it, whatever put it on the body — here a loose one, no es:cc_immune: every built-in control is
+     * refused while it is held, and lands again once it goes.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theImmunityTagAloneRefusesTheBuiltInControls(GameTestHelper helper) {
+        Body body = body(helper);
+        body.system.addLooseTag(EsGameplayTags.STATE_CC_IMMUNE);
+        for (String control : List.of(
+                StandardEffects.STUN,
+                StandardEffects.STAGGER,
+                StandardEffects.KNOCKDOWN,
+                StandardEffects.KNOCKUP,
+                StandardEffects.ROOT,
+                StandardEffects.SILENCE)) {
+            assertTrue(helper, "⭐ " + control + " refused by the tag alone", apply(body, control) < 0);
+        }
+        body.system.removeLooseTag(EsGameplayTags.STATE_CC_IMMUNE);
+        assertTrue(helper, "⭐ the tag gone, a stun lands", apply(body, StandardEffects.STUN) > 0);
         helper.succeed();
     }
 
