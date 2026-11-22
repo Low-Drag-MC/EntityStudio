@@ -22,7 +22,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
@@ -353,7 +352,7 @@ public record TransformTrack(
      * client's clock, as the sequence's camera is. The server still moves the entity itself (what collides, what is hit,
      * what other systems see), and the two agree to within the client's drift from its server.
      *
-     * <p>Not for a body its mover drives (the mover's own correction places it), nor a player.
+     * <p>Not for a body its mover drives (the mover's own correction places it).
      *
      * @implNote Unreal evaluates a sequence on every machine, and each puts its own copy of the actors.
      */
@@ -467,8 +466,14 @@ public record TransformTrack(
             }
         }
 
+        /**
+         * A player too: another's is eased as any living body is, and this client's own is put there outright (its
+         * client says where it is, so a target to ease to is never read; the server's teleport each tick lands between
+         * frames and is put right before the next is drawn). Not a body its mover drives: that copy is drawn from the
+         * mover's own state — the server's frames, or this client's prediction — which a frame's placing would fight.
+         */
         private static boolean ours(Entity entity) {
-            return !(entity instanceof Player) && ESEntityRuntime.drivingMover(entity) == null;
+            return ESEntityRuntime.drivingMover(entity) == null;
         }
 
         /**
@@ -510,14 +515,17 @@ public record TransformTrack(
             }
             if (entity instanceof LivingEntity living) {
                 // its lerp target, which is where the server's moves and turns land: what is keyed from here, the rest
-                // as the server sent it. A body of no life is put where a packet says at once, before this each frame
-                living.lerpTo(
-                        ahead != null ? ahead.x : living.lerpTargetX(),
-                        ahead != null ? ahead.y : living.lerpTargetY(),
-                        ahead != null ? ahead.z : living.lerpTargetZ(),
-                        turned ? yaw : living.lerpTargetYRot(),
-                        turned ? pitch : living.lerpTargetXRot(),
-                        1);
+                // as the server sent it. A body of no life is put where a packet says at once, before this each frame;
+                // so is this client's own player, which never eases toward a target
+                if (!living.isControlledByLocalInstance()) {
+                    living.lerpTo(
+                            ahead != null ? ahead.x : living.lerpTargetX(),
+                            ahead != null ? ahead.y : living.lerpTargetY(),
+                            ahead != null ? ahead.z : living.lerpTargetZ(),
+                            turned ? yaw : living.lerpTargetYRot(),
+                            turned ? pitch : living.lerpTargetXRot(),
+                            1);
+                }
                 if (turned) {
                     living.yBodyRot = yaw;
                     living.yBodyRotO = yaw;

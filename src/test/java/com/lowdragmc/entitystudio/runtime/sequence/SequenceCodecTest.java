@@ -38,6 +38,37 @@ class SequenceCodecTest {
         assertEquals(Sequence.DEFAULT_FRAME_RATE, SequenceCodec.read(tag).frameRate());
     }
 
+    /** Which object each body parameter of an event takes is kept, "none" included, and an entry that is no id dropped. */
+    @Test
+    void theObjectsAnEventKeyNamesAreKept() {
+        Sequence written = Sequence.builder()
+                .duration(2f)
+                .role("attacker", tracks -> {})
+                .role("victim", tracks -> {})
+                .event(1f, "execute", null, java.util.Map.of("victim", "victim", "attacker", "attacker", "nobody", ""))
+                .build();
+        CompoundTag tag = SequenceCodec.write(written);
+        Sequence read = SequenceCodec.read(tag);
+        assertEquals(written, read);
+        EventTrack.Key key = ((EventTrack) read.tracks().get(0)).keys().get(0);
+        assertEquals(SequenceBinding.idOf("victim"), key.objects().get("victim"));
+        assertEquals(EventTrack.NOBODY, key.objects().get("nobody"));
+
+        CompoundTag mangled = tag.copy();
+        mangled.getList("tracks", Tag.TAG_COMPOUND)
+                .getCompound(0)
+                .getCompound("data")
+                .getList("keys", Tag.TAG_COMPOUND)
+                .getCompound(0)
+                .getCompound("objects")
+                .putString("victim", "not an id");
+        EventTrack.Key kept = ((EventTrack) SequenceCodec.read(mangled).tracks().get(0))
+                .keys()
+                .get(0);
+        assertEquals(2, kept.objects().size());
+        assertTrue(!kept.objects().containsKey("victim"));
+    }
+
     @Test
     void aTrackOfAKindNobodyRegisteredIsLeftOutAndTheRestKept() {
         Sequence written = Sequence.builder()

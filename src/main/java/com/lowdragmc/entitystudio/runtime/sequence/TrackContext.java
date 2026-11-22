@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.sequence;
 
 import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AttachTrack;
+import java.util.Map;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.Level;
@@ -125,6 +126,14 @@ public final class TrackContext {
 
     /** To the playback's listeners and to the binding's own scripts. */
     public void fire(String name, CompoundTag payload) {
-        player.fire(name, binding, payload);
+        fire(name, payload, Map.of());
+    }
+
+    /**
+     * The same, with the objects a script event's body parameters take, by parameter name
+     * ({@link com.lowdragmc.entitystudio.runtime.sequence.track.EventTrack.Key#objects}).
+     */
+    public void fire(String name, CompoundTag payload, Map<String, UUID> objects) {
+        player.fire(name, binding, payload, objects);
     }
 }

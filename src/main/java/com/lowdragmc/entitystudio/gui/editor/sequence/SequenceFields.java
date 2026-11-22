@@ -255,6 +255,7 @@ final class SequenceFields {
                     row.tagField.textField.setId("es_sequence_tag_" + key + "_text");
                     said(group, field, row);
                 }
+                case EVENT -> SequenceEventFields.add(group, field, values, document, slot, edit, merged);
                 case COMPONENT -> said(group, field, componentRow(field, fields, values, document, slot, edit));
                 case NUMBER_PROPERTY, COLOR_PROPERTY -> said(group, field, propertyRow(field, values, document, edit));
             }

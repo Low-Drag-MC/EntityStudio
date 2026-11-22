@@ -30,8 +30,15 @@ import com.lowdragmc.entitystudio.gui.editor.simulation.GamePicture;
 import com.lowdragmc.entitystudio.runtime.camera.CameraShake;
 import com.lowdragmc.entitystudio.runtime.camera.ShakeValue;
 import com.lowdragmc.entitystudio.runtime.light.LightComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
+import com.lowdragmc.entitystudio.runtime.script.EventParams;
+import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceCamera;
@@ -44,6 +51,10 @@ import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
 import com.lowdragmc.entitystudio.runtime.sequence.track.FxTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.LookAtTrack;
+import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
+import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.TagConfigurator;
 import com.lowdragmc.lowdraglib2.editor.resource.BuiltinPath;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
@@ -52,6 +63,7 @@ import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceContainer;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.TransformGizmo;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ElementBounds;
@@ -77,6 +89,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
 import org.joml.Vector3f;
 import org.lwjgl.glfw.GLFW;
 
@@ -2140,6 +2153,104 @@ public class SequenceEditorScenario implements UIScenario {
                     });
         });
 
+        // The event picked from the director's own: a row per parameter of it, a body one an object picked or dragged
+        // there by its title, a number the field a pin of a number has
+        s.group("a director's event is picked from its script, each of its parameters a row of its own", g -> {
+            g.step("the sequence directed by a script with an event of two parameters", ctx -> {
+                registerStrikeDirector();
+                view(ctx)
+                        .edit(
+                                "es.sequence.edit.director",
+                                () -> view(ctx).state().document.setDirector(STRIKE_DIRECTOR));
+            });
+            g.step("pick the victim's event", ctx -> {
+                var timeline = view(ctx).timeline();
+                timeline.stateOf(header(ctx, SequenceDemo.VICTIM)).expanded = true;
+                timeline.requestRebuild();
+            });
+            g.settleMs(300).step("pick it", ctx -> {
+                var timeline = view(ctx).timeline();
+                timeline.dropSelections();
+                for (ClipTrack row : timeline.rows()) {
+                    if (row instanceof SequenceTracks.TrackRow track
+                            && track.row().type == SequenceRowTypes.EVENT
+                            && track.slot() != null
+                            && track.slot().name.equals(SequenceDemo.VICTIM)) {
+                        float x = timeline.timeToScreenX(SequenceDemo.KILL_TIME);
+                        row.editor().selectInRange(timeline, row, timeline.stateOf(row), x - 3f, x + 3f, false);
+                        timeline.inspectSelection();
+                    }
+                }
+            });
+            g.timeoutMs(10_000)
+                    .waitUntil(
+                            "its name is picked from a list, and its own name carries NBT: the director has no such event",
+                            ctx -> shownAt(ctx, "#es_sequence_event_name") != null
+                                    && shownAt(ctx, "#es_sequence_tag_payload_text") != null);
+            g.step("pick the director's event", ctx -> ctx.el("#es_sequence_event_name")
+                    .as(SearchComponentConfigurator.class)
+                    .searchComponent
+                    .setSelected(STRIKE, true));
+            g.timeoutMs(10_000)
+                    .waitUntil(
+                            "⭐ a row for each of its parameters, and no NBT row",
+                            ctx -> shownAt(ctx, "#es_sequence_event_object_" + STRUCK) != null
+                                    && shownAt(ctx, "#es_sequence_event_value_" + DAMAGE) != null
+                                    && !ctx.exists("#es_sequence_tag_payload_text"));
+            // the key is the victim's, and its parameter named as the attacker: by name, not the key's own object
+            g.check(
+                    "⭐ its body parameter takes the object of its own name before anything is picked",
+                    ctx -> attackerId(ctx)
+                            .equals(SequenceRowTypes.objectsOf(victimEvent(ctx).values)
+                                    .get(STRUCK)));
+            g.step("type 7 into its number", ctx -> numberIn(ctx, "#es_sequence_event_value_" + DAMAGE)
+                    .textField
+                    .setText("7", true));
+            g.timeoutMs(10_000).waitUntil("⭐ the number is the event's, as a pin saves one", ctx -> {
+                Object value = EventParams.decode(
+                        TypeHandles.FLOAT, payloadOf(victimEvent(ctx)).get(DAMAGE));
+                ctx.log("damage " + value + " in " + payloadOf(victimEvent(ctx)));
+                return value instanceof Float damage && damage == 7f;
+            });
+            // a real drag: down on the victim's title, out of it with the button held, up on the parameter's row
+            float[] from = new float[2];
+            g.step("the button down on the victim's title", ctx -> {
+                var bounds = ElementBounds.of(ctx.el("#" + headerId(ctx, "_group_header_", SequenceDemo.VICTIM))
+                        .as(UIElement.class));
+                from[0] = bounds.x() + 30;
+                from[1] = bounds.centerY();
+                ctx.input().moveTo(from[0], from[1]);
+                ctx.input().mouseDown(from[0], from[1], Keys.MOUSE_LEFT);
+            });
+            g.step("out of it", ctx -> ctx.input().dragTo(from[0], from[1] + 40, Keys.MOUSE_LEFT));
+            g.step("onto the parameter's row, and let go", ctx -> {
+                float[] to = shownAt(ctx, "#es_sequence_event_object_" + STRUCK);
+                ctx.input().dragTo(to[0], to[1], Keys.MOUSE_LEFT);
+                ctx.input().mouseUp(to[0], to[1], Keys.MOUSE_LEFT);
+            });
+            g.timeoutMs(10_000).waitUntil("⭐ dropped there, the parameter takes the victim", ctx -> victim(ctx)
+                    .id
+                    .equals(SequenceRowTypes.objectsOf(victimEvent(ctx).values).get(STRUCK)));
+            g.step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo());
+            g.timeoutMs(10_000).waitUntil("⭐ one step: undone, it takes the attacker again", ctx -> attackerId(ctx)
+                    .equals(SequenceRowTypes.objectsOf(victimEvent(ctx).values).get(STRUCK)));
+            g.step("undo the number, the pick and the director", ctx -> {
+                var history = EsUiTest.editor(ctx).historyView;
+                history.undo();
+                history.undo();
+                history.undo();
+            });
+            g.timeoutMs(10_000)
+                    .waitUntil(
+                            "the event is the demo's again",
+                            ctx -> view(ctx).state().document.director().isEmpty()
+                                    && SequenceDemo.KILL.equals(victimEvent(ctx).text("name")));
+            g.step("fold the victim's rows away again", ctx -> {
+                view(ctx).timeline().stateOf(header(ctx, SequenceDemo.VICTIM)).expanded = false;
+                view(ctx).timeline().requestRebuild();
+            });
+        });
+
         // The view flown as a camera is the camera's own: where a flight takes it the camera is keyed at the playhead,
         // the whole flight one step of History, and wherever the playhead goes the view is put where its keys have it.
         s.group(
@@ -2654,6 +2765,72 @@ public class SequenceEditorScenario implements UIScenario {
     /** The button of the Strength row that switches what kind of number function it is. */
     private static UIElement kindSwitch(TestContext ctx) {
         return ctx.el("#es_sequence_shake_scale").as(NumberFunctionConfigurator.class).numberFunctionButton;
+    }
+
+    /** A director the test gives the sequence: {@value #STRIKE}({@value #STRUCK}: body, {@value #DAMAGE}: number). */
+    private static final String STRIKE_DIRECTOR = "estest:sequence_editor_strike";
+
+    private static final String STRIKE = "strike";
+    /**
+     * Named as the demo's attacker while the key is the victim's: it takes the object of its name, not the key's own,
+     * before anything is picked.
+     */
+    private static final String STRUCK = SequenceDemo.ATTACKER;
+
+    private static UUID attackerId(TestContext ctx) {
+        return view(ctx).state().document.slot(SequenceDemo.ATTACKER).id;
+    }
+
+    private static final String DAMAGE = "damage";
+
+    private static boolean strikeRegistered;
+
+    private static synchronized void registerStrikeDirector() {
+        if (strikeRegistered) {
+            return;
+        }
+        strikeRegistered = true;
+        EsScriptGraph graph = new EsScriptGraph();
+        var model = graph.graphModel;
+        var strike = GraphAuthoring.addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 0));
+        GraphAuthoring.setOption(strike, "name", STRIKE);
+        GraphAuthoring.setOption(
+                strike,
+                EventParams.OPTION,
+                EventParams.write(List.of(
+                        new EventParams.Param(STRUCK, KGTypeHandles.ENTITY),
+                        new EventParams.Param(DAMAGE, TypeHandles.FLOAT))));
+        CompoundTag script = model.serializeNBT(Platform.getFrozenRegistry());
+        ESAssets.registerSource(
+                AssetSource.of(ESAssetKinds.SCRIPT, ref -> STRIKE_DIRECTOR.equals(ref) ? script : null));
+    }
+
+    /** The victim's one event key. */
+    private static SequenceDocument.Point victimEvent(TestContext ctx) {
+        for (SequenceDocument.Row row : victim(ctx).rows) {
+            if (row.type == SequenceRowTypes.EVENT && !row.points.isEmpty()) {
+                return row.points.get(0);
+            }
+        }
+        throw new IllegalStateException("the victim has no event");
+    }
+
+    private static CompoundTag payloadOf(SequenceDocument.Point point) {
+        return point.values.get("payload") instanceof CompoundTag tag ? tag : new CompoundTag();
+    }
+
+    /** The number field under {@code selector}. */
+    private static NumberConfigurator numberIn(TestContext ctx, String selector) {
+        java.util.ArrayDeque<UIElement> open = new java.util.ArrayDeque<>();
+        open.add(ctx.el(selector).as(UIElement.class));
+        while (!open.isEmpty()) {
+            UIElement each = open.poll();
+            if (each instanceof NumberConfigurator number) {
+                return number;
+            }
+            open.addAll(each.getChildren());
+        }
+        throw new IllegalStateException("no number under " + selector);
     }
 
     /** What the victim's one event carries. */

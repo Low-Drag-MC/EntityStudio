@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.core.effects.GameplayEffects;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.RegisteredRefs;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -53,6 +54,19 @@ class GameplayAssetsTest {
         // as the panel really spells one: its provider's name first (BuiltinResourceProvider.createSubPath) — the
         // spelling above was the only one tested, and nothing picked from the panel resolved
         assertNotNull(ESAssets.NONE.get(ESAssetKinds.EFFECT, "built-in(registered:" + REGISTERED + ")"));
+    }
+
+    /**
+     * As the registered folder's picker names it, the folder before the id ({@code built-in(registered:estest:…)}):
+     * the test above wrote the spelling without the folder, and so passed while every effect picked from that folder
+     * resolved to nothing. That this is LDLib2's own spelling is {@code RegisteredRefsGameTest}'s to show: its path
+     * classes need the mods loaded.
+     */
+    @Test
+    void anEffectPickedFromTheRegisteredFolderResolves() {
+        registerOne();
+        assertNotNull(ESAssets.NONE.get(ESAssetKinds.EFFECT, RegisteredRefs.pickerRef(REGISTERED)));
+        assertNotNull(ESAssets.NONE.get(ESAssetKinds.ATTRIBUTE_SET, RegisteredRefs.pickerRef(AttributeSets.VITALS)));
     }
 
     /** And an ordinary file reference is not mangled on the way past. */

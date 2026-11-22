@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.resource;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceProviderContainer;
+import com.lowdragmc.entitystudio.runtime.prefab.RegisteredRefs;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceCodec;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
@@ -49,7 +50,7 @@ public class SequenceResource extends Resource<Sequence> {
     public void buildBuiltin(ResourceInstance<Sequence> instance) {
         super.buildBuiltin(instance);
         instance.addBuiltinProvider(new RegistryBuiltinProvider<>(
-                Sequences.REGISTERED, instance, () -> new LinkedHashMap<>(Sequences.defined())));
+                RegisteredRefs.FOLDER, instance, () -> new LinkedHashMap<>(Sequences.defined())));
     }
 
     @Override

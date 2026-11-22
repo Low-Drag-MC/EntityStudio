@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
 import com.lowdragmc.kilagraph.graph.util.KGSearchConfigurators;
+import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
@@ -8,6 +9,8 @@ import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.constant.Constant;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.constant.TypeConstant;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
@@ -16,6 +19,8 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.wire.WireModel;
 import java.util.*;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -129,6 +134,35 @@ public final class EventParams {
             }
         }
         return Collections.unmodifiableMap(events);
+    }
+
+    /**
+     * A value of {@code type} as a saved tag — the way a graph saves a constant of that type on a pin, so whatever a pin
+     * can hold, a stored argument can (a sequence's event key carries its director event's arguments so). Null for a
+     * type with no saved form.
+     */
+    @Nullable
+    public static Tag encode(TypeHandle type, @Nullable Object value) {
+        TypeConstant constant = new TypeConstant();
+        constant.init(type);
+        if (value != null) {
+            constant.setValue(value);
+        }
+        return TypeConstant.serializeConstant(constant, Platform.getFrozenRegistry())
+                .get("value");
+    }
+
+    /** {@link #encode} read back: the value, or null for a tag that does not read as {@code type}. */
+    @Nullable
+    public static Object decode(TypeHandle type, @Nullable Tag tag) {
+        if (tag == null) {
+            return null;
+        }
+        CompoundTag saved = new CompoundTag();
+        saved.putString("type", type.getIdentification());
+        saved.put("value", tag);
+        Constant constant = TypeConstant.deserializeConstant(saved, Platform.getFrozenRegistry());
+        return constant == null || constant.isDeserializeFailed() ? null : constant.getValue();
     }
 
     /** The value {@code param} takes on a call with {@code args}: the one named, else the type's default. */

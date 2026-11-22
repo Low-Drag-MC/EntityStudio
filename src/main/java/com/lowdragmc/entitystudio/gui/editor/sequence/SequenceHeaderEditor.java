@@ -137,6 +137,8 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                     SequenceIcons.of(slot.kind),
                     kindName(slot.kind),
                     kindSays(slot.kind).copy().withStyle(style -> style.withColor(ColorPattern.LIGHT_GRAY.color)));
+            // dragged onto a field that takes an object: an event's body parameter
+            SequenceSlotDrag.from(row, slot.id, () -> slot.name, () -> ctx.selectTrack(track));
         }
         if (slot != null && slot.kind == SequenceBinding.Kind.ROLE && preview != null) {
             // casting is not an edit of the sequence, so it is offered on a read-only one too

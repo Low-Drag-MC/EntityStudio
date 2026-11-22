@@ -20,7 +20,9 @@ import com.lowdragmc.entitystudio.runtime.sequence.track.SoundTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.TransformTrack;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -330,6 +332,15 @@ public record Sequence(
             return this;
         }
 
+        /**
+         * The same, naming which object each body or prefab parameter of a script event called {@code name} takes:
+         * parameter name → object name, an empty name for none ({@link EventTrack.Key#objects}).
+         */
+        public Builder event(float time, String name, @Nullable CompoundTag payload, Map<String, String> objects) {
+            tracks.event(time, name, payload, objects);
+            return this;
+        }
+
         /** A track of any kind, an add-on's included. */
         public Builder track(SequenceTrack track) {
             tracks.add(track);
@@ -514,6 +525,13 @@ public record Sequence(
             return this;
         }
 
+        /** {@link Builder#event(float, String, CompoundTag, Map)}, about this object. */
+        public BindingBuilder event(
+                float time, String name, @Nullable CompoundTag payload, Map<String, String> objects) {
+            tracks.event(time, name, payload, objects);
+            return this;
+        }
+
         /** A track of any kind, an add-on's included. */
         public BindingBuilder track(SequenceTrack track) {
             tracks.add(track);
@@ -535,6 +553,14 @@ public record Sequence(
 
         void event(float time, String name, @Nullable CompoundTag payload) {
             events.add(new EventTrack.Key(time, name, payload == null ? new CompoundTag() : payload));
+        }
+
+        /** Objects by name, as {@link SequenceBinding#idOf} names a built binding. */
+        void event(float time, String name, @Nullable CompoundTag payload, Map<String, String> objects) {
+            Map<String, UUID> ids = new LinkedHashMap<>();
+            objects.forEach((param, object) ->
+                    ids.put(param, object.isEmpty() ? EventTrack.NOBODY : SequenceBinding.idOf(object)));
+            events.add(new EventTrack.Key(time, name, payload, ids));
         }
 
         void fx(FxTrack.Section section) {

@@ -504,6 +504,20 @@ public final class SnowSwordExample {
     /** {@link #install(String, String, String, String)} with another body, when {@code body} is given. */
     public static Installed install(
             String sourceFile, String prefix, String prefabName, String folder, @Nullable OtherModel body) {
+        return install(sourceFile, prefix, prefabName, folder, body, root -> {});
+    }
+
+    /**
+     * The same, with {@code also} adding to the character's root before it is written: what another example builds on
+     * the snow sword ({@link SnowSwordExecution}).
+     */
+    public static Installed install(
+            String sourceFile,
+            String prefix,
+            String prefabName,
+            String folder,
+            @Nullable OtherModel body,
+            Consumer<ESObject> also) {
         Registered registered = source(sourceFile);
         SourceModel source = registered.model();
         SourceClips clips = new SourceClips(source.uuid());
@@ -692,6 +706,7 @@ public final class SnowSwordExample {
             }
             body.dress().accept(root);
         }
+        also.accept(root);
         ResourceLocation prefabRef = CharacterExample.writePrefab(prefabName, root);
         ResourceLocation twinRef = physicsTwin(body, root);
         AssetLookup.invalidate();

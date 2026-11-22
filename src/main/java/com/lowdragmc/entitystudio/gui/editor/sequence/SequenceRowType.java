@@ -55,7 +55,13 @@ public abstract class SequenceRowType {
         /** A {@code ShakeValue}: a number, or one of Photon's number functions over the point's length. */
         SHAKE_VALUE,
         /** A {@code CompoundTag} written as NBT, never changed in place. */
-        TAG
+        TAG,
+        /**
+         * An event's name — one of the director script's events, or any other — and what it carries: a row per
+         * parameter of the director's event of that name (the point's {@code payload} and {@code objects}), the
+         * {@code payload} as NBT for any other.
+         */
+        EVENT
     }
 
     /**
@@ -170,6 +176,10 @@ public abstract class SequenceRowType {
 
         public static Field tag(String key) {
             return of(key, FieldKind.TAG, new CompoundTag(), 0f, 0f, List.of());
+        }
+
+        public static Field event(String key, String initial) {
+            return of(key, FieldKind.EVENT, initial, 0f, 0f, List.of());
         }
     }
 

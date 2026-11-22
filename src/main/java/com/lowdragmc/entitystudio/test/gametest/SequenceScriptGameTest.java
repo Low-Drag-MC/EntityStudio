@@ -37,6 +37,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -48,6 +49,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
+import org.joml.Vector3f;
 
 /**
  * Sequences played from a script (doc 69 §17): the playback setup nodes, Play Sequence and its outcomes, and events
@@ -736,6 +738,75 @@ public final class SequenceScriptGameTest {
     }
 
     /**
+     * An event key that names, for each body or prefab parameter of its director's event, which of the sequence's
+     * objects it takes: the one named, not the object the event is under, nor one of the parameter's name; none when
+     * it names none; a spawned object's prefab for a prefab parameter. A value parameter of a type with no number in
+     * it (a vector) takes the payload entry saved as a graph saves that type's constant.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void anEventKeyHandsItsDirectorTheObjectsItNames(GameTestHelper helper) {
+        installDirector();
+        CompoundTag payload = new CompoundTag();
+        payload.put("at", EventParams.encode(TypeHandleHelpers.fromType(Vector3f.class), new Vector3f(1f, 2f, 3f)));
+        // saved as text, as a graph saves an enum: read as the parameter's type, not dropped for not being a string one
+        payload.put("side", EventParams.encode(TypeHandleHelpers.fromType(Direction.class), Direction.EAST));
+        Sequence sequence = Sequence.builder()
+                .duration(2f)
+                .director(PICKER_REF)
+                // "chosen" is also the name of an object: the key's choice wins over the name
+                .role("chosen", tracks -> {})
+                .role("first", tracks -> tracks.transform(keys -> keys.at(0f, 0f, 0f, 0f))
+                        .event(
+                                0.1f,
+                                "picked",
+                                payload,
+                                java.util.Map.of("chosen", "second", "nobody", "", "prop", "made")))
+                .role("second", tracks -> {})
+                .spawn("made", PROP, tracks -> {})
+                .build();
+        LivingEntity first = helper.spawn(net.minecraft.world.entity.EntityType.PIG, new BlockPos(0, 2, 0));
+        LivingEntity second = helper.spawn(net.minecraft.world.entity.EntityType.PIG, new BlockPos(2, 2, 0));
+        LivingEntity named = helper.spawn(net.minecraft.world.entity.EntityType.PIG, new BlockPos(4, 2, 0));
+        SequencePlayer playing = Sequences.play(helper.getLevel(), sequence)
+                .bind("first", first)
+                .bind("second", second)
+                .bind("chosen", named)
+                .origin(first.position(), 0f)
+                .start();
+        assertTrue(helper, "it plays", playing != null && playing.isPlaying());
+        ScriptComponent script = playing.director().root().getComponent(ScriptComponent.class);
+        java.util.function.Function<String, Object> var =
+                name -> script.runner() == null ? null : script.runner().variable(name);
+        helper.startSequence()
+                .thenWaitUntil(() -> assertTrue(helper, "not said yet", var.apply("at") != null))
+                .thenExecute(() -> {
+                    assertEq(
+                            helper,
+                            "⭐ the body the key names, not its own nor one of the name",
+                            second,
+                            var.apply("chosen"));
+                    assertEq(helper, "⭐ none where the key names none, not the event's own", null, var.apply("nobody"));
+                    Entity made = playing.entity("made");
+                    assertTrue(
+                            helper,
+                            "⭐ a prefab parameter takes the spawned object's prefab: " + var.apply("prop"),
+                            made != null && var.apply("prop") instanceof ESObject prop && prop.hostEntity() == made);
+                    assertEq(
+                            helper,
+                            "⭐ a vector, saved as a graph saves one",
+                            new Vector3f(1f, 2f, 3f),
+                            var.apply("at"));
+                    assertEq(helper, "⭐ an enum, saved as its name", Direction.EAST, var.apply("side"));
+                    playing.stop();
+                    first.discard();
+                    second.discard();
+                    named.discard();
+                })
+                .thenSucceed();
+    }
+
+    /**
      * A director's Begin Play that seeks and pauses, and one that stops: asked before any track has started, so the
      * seek is the first place the playing is put and the pause holds what starts after it; and the stop takes the
      * director down with it once it is done beginning.
@@ -793,6 +864,7 @@ public final class SequenceScriptGameTest {
     private static final String DIRECTOR_REF = "estest:sequence_director";
     private static final String HOLDING_REF = "estest:sequence_director_holding";
     private static final String QUITTING_REF = "estest:sequence_director_quitting";
+    private static final String PICKER_REF = "estest:sequence_director_picker";
     private static final String PROP = "estest:sequence_director_prop";
 
     private static boolean directorInstalled;
@@ -808,6 +880,8 @@ public final class SequenceScriptGameTest {
                     holdingScript(),
                     QUITTING_REF,
                     quittingScript(),
+                    PICKER_REF,
+                    pickerScript(),
                     EXAMPLE_DIRECTOR_REF,
                     SequenceExample.director());
             ESAssets.registerSource(AssetSource.of(ESAssetKinds.SCRIPT, scripts::get));
@@ -826,6 +900,32 @@ public final class SequenceScriptGameTest {
         NodeModel pause =
                 GraphAuthoring.addFunction(model, SequencePlayer.class, "pauseSequence", new Vector2f(600, 0));
         chain(model, begin, seek, pause);
+        return model.serializeNBT(Platform.getFrozenRegistry());
+    }
+
+    /** {@code picked(chosen: body, nobody: body, prop: prefab, at: vector) → each kept by its name}. */
+    private static CompoundTag pickerScript() {
+        EsScriptGraph graph = new EsScriptGraph();
+        CustomGraphModelImpl model = graph.graphModel;
+        NodeModel picked = GraphAuthoring.addNode(model, EsLatentNodes.CustomScriptEvent.class, new Vector2f(0, 0));
+        GraphAuthoring.setOption(picked, "name", "picked");
+        List<String> names = List.of("chosen", "nobody", "prop", "side", "at");
+        GraphAuthoring.setOption(
+                picked,
+                EventParams.OPTION,
+                EventParams.write(List.of(
+                        new EventParams.Param("chosen", TypeHandleHelpers.fromType(Entity.class)),
+                        new EventParams.Param("nobody", TypeHandleHelpers.fromType(Entity.class)),
+                        new EventParams.Param("prop", TypeHandleHelpers.fromType(ESObject.class)),
+                        new EventParams.Param("side", TypeHandleHelpers.fromType(Direction.class)),
+                        new EventParams.Param("at", TypeHandleHelpers.fromType(Vector3f.class)))));
+        NodeModel[] kept = new NodeModel[names.size() + 1];
+        kept[0] = picked;
+        for (int i = 0; i < names.size(); i++) {
+            kept[i + 1] =
+                    ESGameTestHelpers.setFrom(model, names.get(i), picked, EventParams.portId(i), 300 * (i + 1), 0);
+        }
+        chain(model, kept);
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 

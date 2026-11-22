@@ -24,6 +24,7 @@ import com.lowdragmc.entitystudio.gui.editor.example.RibbonExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SequenceExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SkirtExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SnowSwordExample;
+import com.lowdragmc.entitystudio.gui.editor.example.SnowSwordExecution;
 import com.lowdragmc.entitystudio.gui.editor.example.SnowSwordMoves;
 import com.lowdragmc.entitystudio.gui.editor.example.SpiderExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SwordCharacterExample;
@@ -275,6 +276,7 @@ public class ClientCommands {
                 .then(createLiteral("ares_wither_queen_boss")
                         .executes(context -> install(context.getSource(), Which.ARES_WITHER_QUEEN_BOSS)))
                 .then(createLiteral("snow_sword").executes(context -> install(context.getSource(), Which.SNOW_SWORD)))
+                .then(createLiteral("execution").executes(context -> install(context.getSource(), Which.EXECUTION)))
                 .then(createLiteral("ribbon").executes(context -> install(context.getSource(), Which.RIBBON)))
                 .then(createLiteral("skirt").executes(context -> install(context.getSource(), Which.SKIRT)))
                 .then(createLiteral("knockup").executes(context -> install(context.getSource(), Which.KNOCK_UP)))
@@ -313,6 +315,11 @@ public class ClientCommands {
          * {@code SnowSwordExample}.
          */
         SNOW_SWORD,
+        /**
+         * The snow sword with an execution: {@code G} on something near at a fifth of its health, prompted over its
+         * head — a warped lunge and a sequence that kills — see {@code SnowSwordExecution}.
+         */
+        EXECUTION,
         /**
          * The physics ribbon. Needs no imported source: its rig and its mesh are built from code, so it works in an
          * empty project (see {@link RibbonExample}).
@@ -612,6 +619,34 @@ public class ClientCommands {
                                 + "{n:FollowCamera}'s {n:Hurt Tilt} is 0",
                         "⚠ the mouse is the blade's behind the shoulder: mining, placing and using items come back in "
                                 + "first person");
+            } else if (which == Which.EXECUTION) {
+                var built = SnowSwordExecution.install();
+                prefab = built.prefabRef().toString();
+                String its = SnowSwordExecution.PREFIX;
+                next = List.of(
+                        "press {k:F5} first — third person only; every key of {c:/es example snow_sword} is there too",
+                        "something to finish: {c:/es spawn alive " + built.dummyRef() + "} (a dummy), or any creature "
+                                + "— a villager, an iron golem; hit it with the blade until it is at a fifth of its "
+                                + "health or less ({c:/damage @e[type=minecraft:villager,limit=1,sort=nearest] 17} "
+                                + "takes a villager there at once)",
+                        "every body the blade strikes wears {n:" + SnowSwordExecution.PROMPT_PREFAB + "}: once it "
+                                + "is that weak and you are within " + (int) SnowSwordExecution.RANGE + " blocks, "
+                                + "{n:[G] Execute} shows over its head — on your screen only",
+                        "{k:G}: the nearest such body is executed — you lunge to it (the war art's lunge, bent onto "
+                                + "it by Motion Warping), the camera cuts in beside you, and the blow kills it whatever "
+                                + "its health; nobody can hurt you while it plays",
+                        "{k:G} with nothing weak enough near does nothing",
+                        "the ability is {n:" + its + "} (input id " + SnowSwordExecution.EXECUTE_INPUT
+                                + ", in the ability set {n:" + its + "}); its lunge the montage {n:" + its
+                                + "}, two Motion Warping windows on it; its shot the sequence {n:" + its
+                                + "} — open it under {n:Animation → Sequence}",
+                        "the kill is the sequence's: its event key {n:" + SnowSwordExecution.EXECUTE_EVENT + "} picks "
+                                + "the {n:Custom Script Event} of that name in its {n:Director Script} {n:" + its
+                                + "Director}, and its {n:victim} and {n:attacker} rows pick which of the sequence's "
+                                + "objects each body parameter gets — drag an object's title onto a row to change it",
+                        "the prompt's script {n:" + its + "Prompt} uses {n:Get Local Player}: each client decides "
+                                + "for its own player whether to show it",
+                        "⚠ on Peaceful hostile creatures vanish at once: practise on the dummy, a villager or a golem");
             } else if (which == Which.ARES_WITHER_QUEEN_BOSS) {
                 var built = AresWitherQueenBoss.install();
                 prefab = built.prefabRef().toString();

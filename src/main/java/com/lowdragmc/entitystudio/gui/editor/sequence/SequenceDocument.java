@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceCodec;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.EventTrack;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -446,9 +447,31 @@ public final class SequenceDocument implements TimelineDocument {
                 if (row.type == SequenceRowTypes.ATTACH) {
                     row.points.removeIf(section -> id.equals(section.text("target")));
                 }
+                forgetInEvents(row, id);
             }
         }
+        for (Row row : rows) {
+            forgetInEvents(row, id);
+        }
         version++;
+    }
+
+    /** An event key's parameter that took object {@code id} takes none now, not whichever comes to share its name. */
+    private static void forgetInEvents(Row row, String id) {
+        if (row.type != SequenceRowTypes.EVENT) {
+            return;
+        }
+        for (Point point : row.points) {
+            if (point.values.get(SequenceRowTypes.OBJECTS) instanceof CompoundTag objects) {
+                CompoundTag kept = objects.copy();
+                for (String param : objects.getAllKeys()) {
+                    if (id.equals(objects.getString(param))) {
+                        kept.putString(param, EventTrack.NOBODY.toString());
+                    }
+                }
+                point.values.put(SequenceRowTypes.OBJECTS, kept);
+            }
+        }
     }
 
     /** Has {@code slot} left out of every playing, or back in. */

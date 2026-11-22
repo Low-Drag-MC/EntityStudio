@@ -802,6 +802,33 @@ class SequenceDocumentTest {
         assertEquals(written, document.toSequence(), "switched back on, it is the sequence it was");
     }
 
+    /**
+     * Which object an event's body parameter takes is kept through the editor, and an object deleted leaves the
+     * parameter with none — not with whichever object later takes its name.
+     */
+    @Test
+    void theObjectsAnEventNamesAreKeptAndAnObjectDeletedIsNoneOfThem() {
+        Sequence written = Sequence.builder()
+                .duration(2f)
+                .role("attacker", tracks -> {})
+                .role("victim", tracks -> {})
+                .event(1f, "execute", null, java.util.Map.of("victim", "victim", "attacker", "attacker"))
+                .build();
+        SequenceDocument document = SequenceDocument.of(written);
+        assertEquals(written, document.toSequence(), "opened and put back, the same objects");
+        Row events = document.rows().get(0);
+        assertEquals(SequenceRowTypes.EVENT, events.type);
+        assertEquals(
+                document.slot("victim").id,
+                SequenceRowTypes.objectsOf(events.points.get(0).values).get("victim"));
+
+        document.removeSlot(document.slot("victim"));
+        EventTrack.Key key =
+                ((EventTrack) document.toSequence().tracks().get(0)).keys().get(0);
+        assertEquals(EventTrack.NOBODY, key.objects().get("victim"), "⭐ the deleted object's parameter takes none");
+        assertEquals(SequenceBinding.idOf("attacker"), key.objects().get("attacker"), "the other's is left");
+    }
+
     @Test
     void whatAnEventCarriesIsItsOwnDataAndIsSavedAsItIsSet() {
         CompoundTag hurt = new CompoundTag();

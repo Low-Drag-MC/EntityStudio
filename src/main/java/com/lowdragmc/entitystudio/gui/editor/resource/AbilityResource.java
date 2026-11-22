@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.ability.AbilityResourceProviderContainer;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
 import com.lowdragmc.entitystudio.runtime.asset.AbilityCodec;
+import com.lowdragmc.entitystudio.runtime.prefab.RegisteredRefs;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
@@ -60,7 +61,7 @@ public class AbilityResource extends Resource<CompoundTag> {
     @Override
     public void buildBuiltin(ResourceInstance<CompoundTag> instance) {
         super.buildBuiltin(instance);
-        instance.addBuiltinProvider(new RegistryBuiltinProvider<>("registered", instance, () -> {
+        instance.addBuiltinProvider(new RegistryBuiltinProvider<>(RegisteredRefs.FOLDER, instance, () -> {
             Map<String, CompoundTag> entries = new LinkedHashMap<>();
             for (String id : GameplayAbilities.all()) {
                 AbilityDef def = GameplayAbilities.def(id);

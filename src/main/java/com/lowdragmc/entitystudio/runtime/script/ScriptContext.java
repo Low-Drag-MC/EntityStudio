@@ -15,6 +15,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import java.util.function.BooleanSupplier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
@@ -263,6 +264,34 @@ public final class ScriptContext {
     public Level level() {
         PrefabInstance tree = tree();
         return tree == null ? world : tree.level();
+    }
+
+    /**
+     * The player playing on this machine, in this script's world: on a client, its own player; on a server, nobody —
+     * a server plays as no one. What a prompt shown to one player alone asks after (is it them who is near, who can
+     * do it?), since everything else a script holds is the same body on every machine.
+     *
+     * @return the player, or nothing on a server, in a world the player is not in, or in an editor's document
+     * @implNote Unreal's {@code GetPlayerCharacter(0)} on a client; on a server Unreal answers its first player,
+     *     here nobody: a dedicated server's "first player" is whoever joined first, and a script asking it there has
+     *     a mistake to be told of, not a stranger to act on.
+     */
+    @Nullable
+    @ScriptCallable(
+            name = "getLocalPlayer",
+            pure = true,
+            keywords = {"player character", "player pawn", "me"})
+    public Player localPlayer() {
+        Level level = level();
+        if (level == null || !level.isClientSide()) {
+            return null;
+        }
+        for (Player player : level.players()) {
+            if (player.isLocalPlayer()) {
+                return player;
+            }
+        }
+        return null;
     }
 
     // ---- which copy ----

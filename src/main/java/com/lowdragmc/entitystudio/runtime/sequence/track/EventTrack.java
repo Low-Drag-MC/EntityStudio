@@ -9,7 +9,11 @@ import com.lowdragmc.entitystudio.runtime.sequence.TrackContext;
 import com.lowdragmc.entitystudio.runtime.sequence.TrackRuntime;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -31,9 +35,26 @@ public record EventTrack(List<Key> keys, boolean cosmetic) implements SequenceTr
 
     /**
      * @param time    seconds into the sequence
-     * @param payload never null
+     * @param payload never null; what a script event's value parameters take, by name
+     * @param objects which of the sequence's objects a script event's body or prefab parameter takes, by the
+     *                parameter's name — {@link #NOBODY} for none. A parameter not named here takes the object of its own
+     *                name, else the object the event is under (see {@code SequencePlayer.arguments})
      */
-    public record Key(float time, String name, CompoundTag payload) {}
+    public record Key(float time, String name, CompoundTag payload, Map<String, UUID> objects) {
+
+        public Key {
+            name = name == null ? "" : name;
+            payload = payload == null ? new CompoundTag() : payload;
+            objects = objects == null ? Map.of() : Map.copyOf(objects);
+        }
+
+        public Key(float time, String name, CompoundTag payload) {
+            this(time, name, payload, Map.of());
+        }
+    }
+
+    /** A parameter given no object at all, rather than left to the defaults. */
+    public static final UUID NOBODY = new UUID(0L, 0L);
 
     public static final SequenceTrackType<EventTrack> TYPE = SequenceTrackTypes.register(
             new SequenceTrackType<>("es:event", EventTrack.class, EventTrack::write, EventTrack::read)
@@ -60,6 +81,12 @@ public record EventTrack(List<Key> keys, boolean cosmetic) implements SequenceTr
             if (!key.payload.isEmpty()) {
                 each.put("payload", key.payload);
             }
+            if (!key.objects.isEmpty()) {
+                CompoundTag objects = new CompoundTag();
+                // sorted: the same key writes the same bytes, so an untouched sequence saves unchanged
+                new TreeMap<>(key.objects).forEach((param, id) -> objects.putString(param, id.toString()));
+                each.put("objects", objects);
+            }
             keys.add(each);
         }
         tag.put("keys", keys);
@@ -74,7 +101,16 @@ public record EventTrack(List<Key> keys, boolean cosmetic) implements SequenceTr
         ListTag list = tag.getList("keys", Tag.TAG_COMPOUND);
         for (int i = 0; i < list.size(); i++) {
             CompoundTag each = list.getCompound(i);
-            keys.add(new Key(each.getFloat("time"), each.getString("name"), each.getCompound("payload")));
+            Map<String, UUID> objects = new LinkedHashMap<>();
+            CompoundTag named = each.getCompound("objects");
+            for (String param : named.getAllKeys()) {
+                try {
+                    objects.put(param, UUID.fromString(named.getString(param)));
+                } catch (IllegalArgumentException ignored) {
+                    // not an id: the parameter is left to the defaults
+                }
+            }
+            keys.add(new Key(each.getFloat("time"), each.getString("name"), each.getCompound("payload"), objects));
         }
         return new EventTrack(keys, tag.getBoolean("cosmetic"));
     }
@@ -131,7 +167,7 @@ public record EventTrack(List<Key> keys, boolean cosmetic) implements SequenceTr
                 }
                 if (begun.reaches(key.time, time)) {
                     // copied: the payload is the asset's, shared by every playback and in single player by both sides
-                    context.fire(key.name, key.payload.copy());
+                    context.fire(key.name, key.payload.copy(), key.objects);
                 }
             }
             begun.playedTo(time);

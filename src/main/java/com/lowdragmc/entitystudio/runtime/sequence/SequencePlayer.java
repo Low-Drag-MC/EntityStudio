@@ -16,8 +16,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.script.EventParams;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AttachTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.EventTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.LifetimeTrack;
-import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -458,7 +458,7 @@ public final class SequencePlayer {
         finished.remove(listener);
     }
 
-    void fire(String name, @Nullable SequenceBinding binding, CompoundTag payload) {
+    void fire(String name, @Nullable SequenceBinding binding, CompoundTag payload, Map<String, UUID> objects) {
         SequenceTarget target = binding == null ? null : target(binding.id());
         SequenceEvent event = new SequenceEvent(this, name, binding, target, payload);
         for (Consumer<SequenceEvent> listener : List.copyOf(everyEvent)) {
@@ -475,7 +475,8 @@ public final class SequencePlayer {
         Entity entity = target == null ? null : target.entity();
         if (entity != null) {
             for (ScriptComponent script : ESEntityRuntime.findAll(entity, ScriptComponent.class, new ArrayList<>())) {
-                script.callCustomScriptEvent(name, arguments(script.customScriptEventParams(name), payload, entity));
+                script.callCustomScriptEvent(
+                        name, arguments(script.customScriptEventParams(name), payload, objects, binding));
             }
         }
         PrefabInstance directing = director;
@@ -483,35 +484,53 @@ public final class SequencePlayer {
             for (ESComponent component : directing.root().components()) {
                 if (component instanceof ScriptComponent script) {
                     script.callCustomScriptEvent(
-                            name, arguments(script.customScriptEventParams(name), payload, entity));
+                            name, arguments(script.customScriptEventParams(name), payload, objects, binding));
                 }
             }
         }
     }
 
     /**
-     * The payload as the script event's arguments: each parameter the script's event declares takes the payload entry
-     * of the same name, read as that parameter's kind (number, switch, text). A body parameter takes the body of the
-     * sequence's object of the same name, else the body of the object the event is under. Any other parameter, or one
-     * nothing fills, keeps its default.
+     * The event as the script event's arguments. A body or prefab parameter takes one of the sequence's objects — its
+     * body, or the prefab it is (the tree a spawned object or a camera is, the body's own prefab for a role): the object
+     * the key names for it, else the object of the parameter's own name, else the object the event is under. Every
+     * other parameter takes the payload entry of its name, read as that parameter's type. A parameter nothing fills
+     * keeps its default.
      *
-     * @param own the body of the object the event is under; null for an event of the sequence itself
-     * @implNote Unreal's event payload: variables bound to the endpoint's parameters by name; and its bound object pin,
+     * @param objects the objects the key names, by parameter ({@link EventTrack.Key#objects})
+     * @param own     the object the event is under; null for an event of the sequence itself
+     * @implNote Unreal's event payload: variables bound to the endpoint's parameters by name; an object binding id
+     *     parameter picked from the sequence's bindings ({@code FMovieSceneObjectBindingID}); and the bound object pin,
      *     the parameter that takes the object of the binding the event track is on.
      */
-    Map<String, Object> arguments(List<EventParams.Param> params, CompoundTag payload, @Nullable Entity own) {
+    Map<String, Object> arguments(
+            List<EventParams.Param> params,
+            CompoundTag payload,
+            Map<String, UUID> objects,
+            @Nullable SequenceBinding own) {
         Map<String, Object> arguments = new HashMap<>();
         for (EventParams.Param param : params) {
-            if (KGTypeHandles.ENTITY.equals(param.type())) {
-                Entity body = sequence.binding(param.name()) != null ? entity(param.name()) : own;
-                if (body != null) {
-                    arguments.put(param.name(), body);
+            Class<?> type = param.type().resolve() instanceof Class<?> resolved ? resolved : null;
+            boolean body = type != null && Entity.class.isAssignableFrom(type);
+            if (body || type != null && ESObject.class.isAssignableFrom(type)) {
+                SequenceTarget given = argumentTarget(param.name(), objects, own);
+                Object value = given == null ? null : body ? given.entity() : prefabOf(given);
+                if (value != null && type.isInstance(value)) {
+                    arguments.put(param.name(), value);
                 }
                 continue;
             }
             Tag entry = payload.get(param.name());
             Object kind = param.type().getDefaultValue();
-            if (entry instanceof NumericTag number) {
+            boolean plain = kind instanceof Number || kind instanceof Boolean || kind instanceof String;
+            if (entry != null && !plain) {
+                // a vector, a tag, an enum, an item…: as a graph saves a constant of that type, which for many of them
+                // is text or a number too
+                Object value = EventParams.decode(param.type(), entry);
+                if (value != null) {
+                    arguments.put(param.name(), value);
+                }
+            } else if (entry instanceof NumericTag number) {
                 if (kind instanceof Float) {
                     arguments.put(param.name(), number.getAsFloat());
                 } else if (kind instanceof Double) {
@@ -520,6 +539,10 @@ public final class SequencePlayer {
                     arguments.put(param.name(), number.getAsInt());
                 } else if (kind instanceof Long) {
                     arguments.put(param.name(), number.getAsLong());
+                } else if (kind instanceof Short) {
+                    arguments.put(param.name(), number.getAsShort());
+                } else if (kind instanceof Byte) {
+                    arguments.put(param.name(), number.getAsByte());
                 } else if (kind instanceof Boolean) {
                     // any number but zero, whatever it was keyed as (256 as a byte is 0)
                     arguments.put(param.name(), number.getAsDouble() != 0);
@@ -529,6 +552,34 @@ public final class SequencePlayer {
             }
         }
         return arguments;
+    }
+
+    /** Which of the sequence's objects a body or prefab parameter takes — see {@link #arguments}. */
+    @Nullable
+    private SequenceTarget argumentTarget(String param, Map<String, UUID> objects, @Nullable SequenceBinding own) {
+        UUID chosen = objects.get(param);
+        if (chosen != null) {
+            return EventTrack.NOBODY.equals(chosen) ? null : target(chosen);
+        }
+        SequenceBinding named = sequence.binding(param);
+        // not one each client makes for itself, on a server, which has none of them: the editor offers those to no
+        // director's parameter either, and shows the key's own object for one named so
+        if (named != null && (isClient() || !named.isLocal())) {
+            return target(named.id());
+        }
+        return own == null ? null : target(own.id());
+    }
+
+    /** The prefab an object is here: its own tree, or the tree its body wears — the steering one first. */
+    @Nullable
+    private static ESObject prefabOf(SequenceTarget target) {
+        PrefabInstance local = target.local();
+        if (local != null) {
+            return local.isDestroyed() ? null : local.root();
+        }
+        Entity entity = target.entity();
+        ESEntityRuntime runtime = entity == null ? null : ESEntityRuntime.of(entity);
+        return runtime == null ? null : runtime.findIn(PrefabInstance::root);
     }
 
     private void hear(Consumer<SequenceEvent> listener, SequenceEvent event) {

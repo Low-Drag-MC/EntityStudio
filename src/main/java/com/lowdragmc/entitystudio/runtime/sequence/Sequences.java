@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.entity.ESPackets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.RegisteredRefs;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -91,29 +92,13 @@ public final class Sequences {
         if (ref == null || ref.isEmpty()) {
             return null;
         }
-        Sequence defined = DEFINED.get(registryId(ref).toLowerCase(Locale.ROOT));
+        Sequence defined = DEFINED.get(RegisteredRefs.idOf(ref).toLowerCase(Locale.ROOT));
         return defined != null ? defined : ESAssets.installed(clientSide).get(ESAssetKinds.SEQUENCE, ref);
     }
 
-    /** The asset library's folder of sequences registered in Java ({@code SequenceResource}). */
-    public static final String REGISTERED = "registered";
-
-    /**
-     * How the resource browser spells a built-in's path: {@code built-in(registered:id)}, its folder then its name
-     * ({@code BuiltinResourceProvider.createSubPath}, {@code IResourcePath.getPathWithType}); spelled out because the
-     * browser is an editor class and this runs on a dedicated server.
-     */
-    private static final String BUILTIN_PREFIX = "built-in(" + REGISTERED + ":";
-
-    /** {@code id} as the asset library's picker names a sequence registered under it. */
+    /** {@code id} as the asset library's picker names a sequence registered under it ({@link RegisteredRefs}). */
     public static String pickerRef(String id) {
-        return BUILTIN_PREFIX + id + ")";
-    }
-
-    private static String registryId(String ref) {
-        return ref.startsWith(BUILTIN_PREFIX) && ref.endsWith(")")
-                ? ref.substring(BUILTIN_PREFIX.length(), ref.length() - 1)
-                : ref;
+        return RegisteredRefs.pickerRef(id);
     }
 
     /** Every sequence registered from code ({@link #define}), by its name: what the asset library lists. */

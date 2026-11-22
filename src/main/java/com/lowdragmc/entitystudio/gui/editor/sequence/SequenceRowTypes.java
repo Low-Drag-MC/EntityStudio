@@ -34,6 +34,7 @@ import com.lowdragmc.entitystudio.runtime.sequence.track.ShakeTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.SoundTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.TransformTrack;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -605,12 +606,11 @@ public final class SequenceRowTypes {
                             .named("es.sequence.field.cosmetic", "es.sequence.tip.event.cosmetic"));
                 }
 
+                /** The name, and with it what it carries ({@code payload}, {@code objects}): see {@link FieldKind#EVENT}. */
                 @Override
                 public List<Field> values() {
-                    return List.of(
-                            Field.text("name", "event")
-                                    .named("es.sequence.field.event_name", "es.sequence.tip.event.name"),
-                            Field.tag("payload").named("es.sequence.field.payload", "es.sequence.tip.event.payload"));
+                    return List.of(Field.event("name", "event")
+                            .named("es.sequence.field.event_name", "es.sequence.tip.event.name"));
                 }
 
                 @Override
@@ -628,7 +628,10 @@ public final class SequenceRowTypes {
                     for (EventTrack.Key key : events.keys()) {
                         Point point = new Point(key.time());
                         point.values.put("name", key.name());
-                        point.values.put("payload", key.payload().copy());
+                        point.values.put(PAYLOAD, key.payload().copy());
+                        CompoundTag objects = new CompoundTag();
+                        key.objects().forEach((param, id) -> objects.putString(param, id.toString()));
+                        point.values.put(OBJECTS, objects);
                         row.points.add(point);
                     }
                     return row;
@@ -640,12 +643,33 @@ public final class SequenceRowTypes {
                     for (Point point : row.points) {
                         // a copy: the point's own is the editor's, and a key's is the playing sequence's
                         CompoundTag payload =
-                                point.values.get("payload") instanceof CompoundTag tag ? tag.copy() : new CompoundTag();
-                        keys.add(new EventTrack.Key(point.time, point.text("name"), payload));
+                                point.values.get(PAYLOAD) instanceof CompoundTag tag ? tag.copy() : new CompoundTag();
+                        keys.add(new EventTrack.Key(point.time, point.text("name"), payload, objectsOf(point.values)));
                     }
                     return new EventTrack(keys, row.flag("cosmetic"));
                 }
             };
+
+    /** An event point's value parameters, by name, as their saved values ({@link FieldKind#EVENT}). */
+    static final String PAYLOAD = "payload";
+
+    /** An event point's body and prefab parameters, by name, as the ids of the objects they take. */
+    static final String OBJECTS = "objects";
+
+    /** An event point's {@link #OBJECTS}, read; an entry that is not an id is left out. */
+    public static Map<String, UUID> objectsOf(Map<String, Object> values) {
+        Map<String, UUID> objects = new LinkedHashMap<>();
+        if (values.get(OBJECTS) instanceof CompoundTag tag) {
+            for (String param : tag.getAllKeys()) {
+                try {
+                    objects.put(param, UUID.fromString(tag.getString(param)));
+                } catch (IllegalArgumentException ignored) {
+                    // not an id
+                }
+            }
+        }
+        return objects;
+    }
 
     /**
      * Photon effects on a slot's body: a section for an effect that lasts a length, or a zero-length point (set in
