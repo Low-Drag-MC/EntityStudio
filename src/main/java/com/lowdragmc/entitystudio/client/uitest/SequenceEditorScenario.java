@@ -3322,12 +3322,20 @@ public class SequenceEditorScenario implements UIScenario {
                                     && ctx.mc().level.tickRateManager().isFrozen()
                                     && SequencePreviews.stillShown().isEmpty())
                     .step("no preview scene any more", ctx -> pickNothing(ctx));
-            g.waitUntil("the sequence's rows", ctx -> displayed(ctx, "#es_sequence_preview_scene"))
-                    .step("empty the scene row", ctx -> ctx.el("#es_sequence_preview_scene")
-                            .as(SearchComponentConfigurator.class)
-                            .searchComponent
-                            .setSelected("", true))
-                    .timeoutMs(40_000)
+            g.waitUntil(
+                            "the sequence's rows, the scene's own searched by a word of its name",
+                            ctx -> displayed(ctx, "#es_sequence_preview_scene_clear"))
+                    .check("⭐ the scene row is a search: a word of the scene's name finds it", ctx -> {
+                        List<String> found = new ArrayList<>();
+                        @SuppressWarnings("unchecked")
+                        SearchComponentConfigurator<String> row =
+                                ctx.el("#es_sequence_preview_scene").as(SearchComponentConfigurator.class);
+                        row.search("preview_sc", found::add);
+                        return found.contains(PREVIEW_SCENE.toString());
+                    });
+            EsUiTest.clickPoint(
+                    g, "⭐ Clear, beside the scene", ctx -> shownAt(ctx, "#es_sequence_preview_scene_clear"));
+            g.timeoutMs(40_000)
                     // nothing of the editor asked meanwhile: the game's loading screen is up on the way
                     .waitUntil("⭐ back where the player was, out of the scene", ctx -> SimulationState.previewing()
                             .isEmpty())

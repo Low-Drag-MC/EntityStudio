@@ -4,7 +4,10 @@ import com.lowdragmc.entitystudio.gui.editor.resource.AssetPickers;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
+import dev.vfyjxf.taffy.style.FlexDirection;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
@@ -25,6 +28,7 @@ final class SequencePreviewSceneRows {
 
     private SequencePreviewSceneRows() {}
 
+    /** Searched as a prefab is, a scene file dropped on it from the asset browser, and cleared with its button. */
     static Configurator scene(SequenceEditorView view, SequenceDocument document) {
         Configurator row = AssetPickers.row(
                 "es.sequence.preview_scene",
@@ -33,6 +37,20 @@ final class SequencePreviewSceneRows {
                 value -> view.edit("es.sequence.edit.preview_scene", () -> document.setPreviewScene(value)));
         row.setId("es_sequence_preview_scene");
         row.setTips(Component.translatable("es.sequence.preview_scene.tips"));
+        Button clear = new Button();
+        clear.setText("es.sequence.preview_scene.clear")
+                .setOnClick(e -> view.edit("es.sequence.edit.preview_scene", () -> document.setPreviewScene("")))
+                .setId("es_sequence_preview_scene_clear");
+        clear.layout(l -> l.flexShrink(0));
+        // on the row: an inactive element is not ticked, so the button would never turn itself back on
+        row.addEventListener(
+                UIEvents.TICK, e -> clear.setActive(!document.previewScene().isNone()));
+        clear.setActive(!document.previewScene().isNone());
+        row.inlineContainer.layout(l -> l.flexDirection(FlexDirection.ROW).gapAll(2));
+        if (row instanceof SearchComponentConfigurator<?> search) {
+            search.searchComponent.layout(l -> l.flexGrow(1).flexShrink(1).minWidth(0));
+        }
+        row.addInlineChild(clear);
         return row;
     }
 
