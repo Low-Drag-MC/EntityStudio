@@ -9,6 +9,8 @@ import com.lowdragmc.entitystudio.core.combo.ComboGraph;
 import com.lowdragmc.entitystudio.core.combo.ComboLatePress;
 import com.lowdragmc.entitystudio.core.combo.ComboLink;
 import com.lowdragmc.entitystudio.core.combo.ComboMove;
+import com.lowdragmc.entitystudio.core.combo.ComboPress;
+import com.lowdragmc.entitystudio.core.combo.ComboTiming;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectEntry;
@@ -222,7 +224,9 @@ public final class ComboGraphGameTest {
                                             ? ComboGraphGameTest.NET_GRAPH_ASSET
                                             : ComboGraphGameTest.RECOVERY_GRAPH.equals(ref)
                                                     ? ComboGraphGameTest.RECOVERY_GRAPH_ASSET
-                                                    : null);
+                                                    : ComboGraphGameTest.INPUT_GRAPH.equals(ref)
+                                                            ? ComboGraphGameTest.INPUT_GRAPH_ASSET
+                                                            : null);
 
     /** What each move of the recovery graph holds through its committed part — to its cancel point. */
     private static final GameplayTag SWINGING = GameplayTag.of("estest.combo.swinging");
@@ -323,6 +327,41 @@ public final class ComboGraphGameTest {
     }
 
     private static final ComboGraph NET_GRAPH_ASSET = netGraph();
+
+    private static final String INPUT_GRAPH = "estest:combo_graph_input";
+    private static final GameplayTag CHARGE_IN = GameplayTag.of("input.estest_combo.charge");
+    private static final GameplayTag HOLD_IN = GameplayTag.of("input.estest_combo.hold");
+
+    /**
+     * For the input tags: Charge, a long move with no window, let go of — Big if held half a second, else Small, tried in
+     * that order and gone on with at once; Hold1 to Hold2 while its key is still down as Hold1's "next" window opens.
+     */
+    private static ComboGraph inputGraph() {
+        ComboGraph graph = new ComboGraph();
+        ComboMove charge = graph.addMove(new ComboMove().setName("Charge").setMontage("estest:combo_long"));
+        ComboMove big = graph.addMove(new ComboMove().setName("Big").setMontage("estest:combo_heavy"));
+        ComboMove small = graph.addMove(new ComboMove().setName("Small").setMontage("estest:combo_l3"));
+        ComboMove hold1 = graph.addMove(new ComboMove().setName("Hold1").setMontage("estest:combo_l2"));
+        ComboMove hold2 = graph.addMove(new ComboMove().setName("Hold2").setMontage("estest:combo_l3"));
+        graph.addLink(new ComboLink(null, charge.id()).setInput(CHARGE_IN));
+        graph.addLink(new ComboLink(charge.id(), big.id())
+                .setInput(CHARGE_IN)
+                .setTiming(ComboTiming.RELEASE)
+                .setMinHeldSeconds(0.5f)
+                .setImmediate(true));
+        graph.addLink(new ComboLink(charge.id(), small.id())
+                .setInput(CHARGE_IN)
+                .setTiming(ComboTiming.RELEASE)
+                .setImmediate(true));
+        graph.addLink(new ComboLink(null, hold1.id()).setInput(HOLD_IN));
+        graph.addLink(new ComboLink(hold1.id(), hold2.id())
+                .setInput(HOLD_IN)
+                .setTiming(ComboTiming.HOLD)
+                .setWindow("next"));
+        return graph;
+    }
+
+    private static final ComboGraph INPUT_GRAPH_ASSET = inputGraph();
 
     /**
      * What the ability's own code heard: "+Move<From" as a move began, "-Move" as it ended, "!" when cut short — and, given
@@ -1695,6 +1734,123 @@ public final class ComboGraphGameTest {
                 helper,
                 "⭐ and the next combo on the same instance: " + playing(system),
                 "Heavy1".equals(playing(system)));
+        helper.succeed();
+    }
+
+    // ---- by input tags ----
+
+    private static AbilityDef inputMoves(Heard heard) {
+        return GameplayAbilities.define("estest:combo_input_moves", settings(INPUT_GRAPH), () -> heard);
+    }
+
+    /** The combo's grant, answering to both its keys' input tags — as an ability set's row lists them. */
+    private static int grantByTags(AbilitySystemComponent system) {
+        return system.grantAbility(AbilitySpec.Grant.of(inputMoves(new Heard()))
+                .withDynamicSpecSourceTags(GameplayTagContainer.of(CHARGE_IN, HOLD_IN)));
+    }
+
+    /**
+     * <b>A charge let go of</b>: the input tag's press starts the combo from its entry, and its release goes on by how
+     * long it was held — the first release link it was held long enough for, in the graph's order: the big one past
+     * half a second, the small one under it. A press of the key is never taken for a release.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aReleaseGoesOnByHowLongTheInputWasHeld(GameTestHelper helper) {
+        AbilitySystemComponent system = bare();
+        int handle = grantByTags(system);
+        system.abilityInputTagPressed(CHARGE_IN);
+        assertTrue(helper, "⭐ the press started it: " + playing(system), "Charge".equals(playing(system)));
+        advance(system, 0.3f);
+        ComboRun combo = combo(system, handle);
+        assertTrue(
+                helper, "a press is not a release", combo != null && !combo.press(ComboPress.inputPressed(CHARGE_IN)));
+        assertTrue(
+                helper,
+                "⭐ let go after 0.8 s: the big one — " + playing(system),
+                combo.press(ComboPress.release(CHARGE_IN, 0.8f)) && "Big".equals(playing(system)));
+
+        advance(system, 1.5f);
+        system.abilityInputTagReleased(CHARGE_IN);
+        system.abilityInputTagPressed(CHARGE_IN);
+        advance(system, 0.3f);
+        assertTrue(
+                helper,
+                "⭐ let go after 0.2 s: the small one — " + playing(system),
+                combo(system, handle).press(ComboPress.release(CHARGE_IN, 0.2f)) && "Small".equals(playing(system)));
+        helper.succeed();
+    }
+
+    /**
+     * The ability system's release reaches the combo going, as a release held as long as its clock says — the world's
+     * time, the clock a Wait Input Release times itself by, which a body in no world reads as 0: let go, the small one.
+     * Not asserted here: a longer hold by that clock, which only a body in a world could show.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theAbilitySystemsReleaseReachesTheComboGoing(GameTestHelper helper) {
+        AbilitySystemComponent system = bare();
+        grantByTags(system);
+        system.abilityInputTagPressed(CHARGE_IN);
+        assertTrue(helper, "started", "Charge".equals(playing(system)));
+        advance(system, 0.3f);
+        system.abilityInputTagReleased(CHARGE_IN);
+        assertTrue(helper, "⭐ let go: the release went on — " + playing(system), "Small".equals(playing(system)));
+        helper.succeed();
+    }
+
+    /**
+     * <b>Held through the move</b>: a hold link goes on while its input is still down as its window opens — at the
+     * cancel point, as a press there would; let go before the window, nothing.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aHoldLinkGoesOnWhileItsInputIsStillDown(GameTestHelper helper) {
+        AbilitySystemComponent system = bare();
+        int handle = grantByTags(system);
+        system.abilityInputTagPressed(HOLD_IN);
+        assertTrue(helper, "the press started it", "Hold1".equals(playing(system)));
+        advance(system, 0.3f);
+        assertTrue(
+                helper,
+                "before its window: nothing waits",
+                pending(system, handle).isEmpty());
+        advance(system, 0.15f);
+        assertTrue(
+                helper,
+                "⭐ held as the window opened: the next waits for the cancel point — " + pending(system, handle),
+                "Hold2".equals(pending(system, handle)));
+        advance(system, 0.2f);
+        assertTrue(helper, "⭐ and goes on there: " + playing(system), "Hold2".equals(playing(system)));
+
+        system.abilityInputTagReleased(HOLD_IN);
+        advance(system, 1.5f);
+        system.abilityInputTagPressed(HOLD_IN);
+        system.abilityInputTagReleased(HOLD_IN);
+        advance(system, 0.7f);
+        assertTrue(
+                helper,
+                "⭐ let go before the window: it stays — " + playing(system),
+                "Hold1".equals(playing(system)) && pending(system, handle).isEmpty());
+        helper.succeed();
+    }
+
+    /** An input tag is its own key: one under the link's tag, pressed as an input, takes nothing — sent as an event, it does. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anInputTagTakesOnlyALinkOfThatVeryTag(GameTestHelper helper) {
+        AbilitySystemComponent system = bare();
+        GameplayTag under = GameplayTag.of(LIGHT.name() + ".extra");
+        system.grantAbility(AbilitySpec.Grant.of(moves(new Heard()))
+                .withDynamicSpecSourceTags(GameplayTagContainer.of(LIGHT, under)));
+        system.abilityInputTagPressed(under);
+        assertTrue(
+                helper,
+                "⭐ pressed as an input, a tag under the link's starts nothing",
+                playing(system).isEmpty());
+        system.abilityInputTagReleased(under);
+        system.abilityInputTagPressed(LIGHT);
+        assertTrue(helper, "its own tag does: " + playing(system), "Light1".equals(playing(system)));
         helper.succeed();
     }
 }

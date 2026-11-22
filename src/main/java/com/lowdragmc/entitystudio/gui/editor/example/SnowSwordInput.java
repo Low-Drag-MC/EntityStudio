@@ -6,6 +6,7 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputC
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
 
 import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputActionResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputContextResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
@@ -38,8 +39,7 @@ import net.minecraft.nbt.CompoundTag;
 import org.joml.Vector2f;
 
 /**
- * The snow-parting blade's keys: which press is which row of the combo table, and the script that tells the ability
- * system so.
+ * The snow-parting blade's keys: which press is which row of the combo table.
  *
  * <pre>
  *   left mouse         light — tapped, or held past {@value #HOLD_SECONDS} s for the light charge
@@ -49,10 +49,10 @@ import org.joml.Vector2f;
  *   WASD, space, ctrl  walk four ways (the body faces the camera), jump, run
  * </pre>
  *
- * <p>The Wither Queen's arrangement ({@link AresWitherQueenInput}): a row of the table is an input action — a key
- * with a Tap or a Hold trigger — and the script passes each on as its Gameplay Event; which ability that starts is
- * the abilities' business ({@link SnowSwordMoves}). The block is the exception, an input id, because it has to hear
- * the key go up on the server as well.
+ * <p>A row of the table is an input action — a key with a Tap or a Hold trigger — carrying the input tag it presses
+ * ({@link SnowSwordMoves#LIGHT} …): the framework tells the body each press, and the combo ability, which answers to
+ * those tags, takes it. Which move that is is the abilities' business ({@link SnowSwordMoves}). The block's action
+ * carries the block's tag, so the block hears the key go up as well.
  *
  * <p>Tap and Hold share their threshold, so every press of a two-meaning key is exactly one of them: let go before it
  * and it was a tap, hold to it and it is a hold. A tap therefore fires as the key comes up. R means one thing and
@@ -73,27 +73,31 @@ public final class SnowSwordInput {
     /** Where a tap ends and a hold begins — the queen's. */
     public static final float HOLD_SECONDS = AresWitherQueenInput.HOLD_SECONDS;
 
-    /** What {@link #build} wrote: the context, the script, and an action per event — and the block's. */
+    /** What {@link #build} wrote: the context, the script, and an action per input tag — and the block's. */
     public record Built(String contextRef, String scriptRef, Map<String, String> actions, String blockAction) {}
 
     /** Writes the actions, the context and the script into {@code folder}. */
     public static Built build(String prefix, String folder) {
         Map<String, String> actions = new LinkedHashMap<>();
-        actions.put(SnowSwordMoves.LIGHT, action(folder, prefix + "Light"));
-        actions.put(SnowSwordMoves.CHARGE, action(folder, prefix + "Charge"));
-        actions.put(SnowSwordMoves.HEAVY, action(folder, prefix + "Heavy"));
-        actions.put(SnowSwordMoves.SKILL, action(folder, prefix + "Skill"));
-        actions.put(SnowSwordMoves.SPECIAL, action(folder, prefix + "Special"));
-        String block = action(folder, prefix + "Block");
+        actions.put(SnowSwordMoves.LIGHT, action(folder, prefix + "Light", SnowSwordMoves.LIGHT));
+        actions.put(SnowSwordMoves.CHARGE, action(folder, prefix + "Charge", SnowSwordMoves.CHARGE));
+        actions.put(SnowSwordMoves.HEAVY, action(folder, prefix + "Heavy", SnowSwordMoves.HEAVY));
+        actions.put(SnowSwordMoves.SKILL, action(folder, prefix + "Skill", SnowSwordMoves.SKILL));
+        actions.put(SnowSwordMoves.SPECIAL, action(folder, prefix + "Special", SnowSwordMoves.SPECIAL));
+        String block = action(folder, prefix + "Block", SnowSwordMoves.BLOCK_INPUT);
         String contextRef =
                 ComboGraphs.write(InputContextResource.INSTANCE, folder, prefix + "Controls", controls(actions, block));
-        String scriptRef = ComboGraphs.write(ScriptResource.INSTANCE, folder, prefix + "Input", script(actions, block));
+        String scriptRef = ComboGraphs.write(ScriptResource.INSTANCE, folder, prefix + "Input", script(block));
         return new Built(contextRef, scriptRef, actions, block);
     }
 
-    private static String action(String folder, String name) {
+    /** A button that presses {@code inputTag}. */
+    private static String action(String folder, String name, String inputTag) {
         return ComboGraphs.write(
-                InputActionResource.INSTANCE, folder, name, new InputActionDef().valueType(InputValueType.BOOL));
+                InputActionResource.INSTANCE,
+                folder,
+                name,
+                new InputActionDef().valueType(InputValueType.BOOL).inputTags(GameplayTag.of(inputTag)));
     }
 
     // ---- the context ----
@@ -156,21 +160,20 @@ public final class SnowSwordInput {
      * [Move] Triggered   ─► Set Movement Input(Move) ─► Send Gameplay Event(event.snow.move)
      * [Jump] / [Sprint] / [Toggle Fly] / [Sneak] Triggered ─► Set Movement Input
      * [Look] Triggered   ─► Add Control Rotation
-     * [row]  Triggered   ─► Send Gameplay Event(row)                     × 5
-     * [Block] Started    ─► Press Input ID(1)                 the block, from its opening
-     *         Completed  ─► Release Input ID(1) ─► Release Input ID(2)
-     *         Triggered  ─► Branch(Has Matching Gameplay Tag(acting)) ─no─► Press Input ID(2)   the held block
+     * [Block] Completed  ─► Release Input Tag(input.block.held)
+     *         Triggered  ─► Branch(Has Matching Gameplay Tag(acting)) ─no─► Press Input Tag(input.block.held)
      * </pre>
      *
-     * <p>No montage in it, no RPC, no state: everything a move does is its ability's.
+     * <p>No montage in it, no RPC, no state: everything a move does is its ability's. Nor any press of a move: each
+     * row's action carries its tag, and the framework presses it.
      *
      * <p>The block comes back up by itself while the key stays down: a move made out of it cuts it, and when that is
      * over — or a parry's deflection, or a knock back's slide, which hold nothing a held key waits for — the held key
-     * raises it again. On an input id of its own ({@link SnowSwordMoves#BLOCK_HELD_INPUT}), whose block goes straight
-     * into the loop: the opening is the parry, and a parry is "a blow within a quarter second of pressing", not of a
-     * block coming back.
+     * raises it again. On an input tag of its own ({@link SnowSwordMoves#BLOCK_HELD_INPUT}), pressed here rather than
+     * by the action, whose block goes straight into the loop: the opening is the parry, and a parry is "a blow within a
+     * quarter second of pressing", not of a block coming back.
      */
-    private static CompoundTag script(Map<String, String> actions, String block) {
+    private static CompoundTag script(String block) {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
 
@@ -192,32 +195,19 @@ public final class SnowSwordInput {
         wire(model, look, "value", turn, "look");
 
         float y = 600;
-        for (Map.Entry<String, String> row : actions.entrySet()) {
-            NodeModel pressed = InputExample.event(model, row.getValue(), y);
-            wire(model, pressed, "triggered", sendEvent(model, row.getKey(), 320, y), "trigger");
-            y += 140;
-        }
-
         NodeModel held = InputExample.event(model, block, y);
-        NodeModel raise = addFunction(model, AbilitySystemComponent.class, "pressInputID", new Vector2f(320, y));
-        setInputConstant(raise, "inputID", SnowSwordMoves.BLOCK_INPUT);
-        wire(model, held, "started", raise, "trigger");
-        NodeModel lower =
-                addFunction(model, AbilitySystemComponent.class, "releaseInputID", new Vector2f(320, y + 140));
-        setInputConstant(lower, "inputID", SnowSwordMoves.BLOCK_INPUT);
-        wire(model, held, "completed", lower, "trigger");
         NodeModel lowerHeld =
-                addFunction(model, AbilitySystemComponent.class, "releaseInputID", new Vector2f(560, y + 140));
-        setInputConstant(lowerHeld, "inputID", SnowSwordMoves.BLOCK_HELD_INPUT);
-        wire(model, lower, "next", lowerHeld, "trigger");
+                addFunction(model, AbilitySystemComponent.class, "releaseInputTag", new Vector2f(320, y + 140));
+        setInputConstant(lowerHeld, "inputTag", SnowSwordMoves.BLOCK_HELD_INPUT);
+        wire(model, held, "completed", lowerHeld, "trigger");
         NodeModel busy =
                 addFunction(model, AbilitySystemComponent.class, "hasMatchingGameplayTag", new Vector2f(320, y + 420));
         setInputConstant(busy, "tagToCheck", SnowSwordMoves.ACTING);
         NodeModel free = GraphAuthoring.addNode(model, BranchNode.class, new Vector2f(560, y + 280));
         wire(model, held, "triggered", free, "in");
         wire(model, busy, MemberNodes.RESULT, free, "cond");
-        NodeModel again = addFunction(model, AbilitySystemComponent.class, "pressInputID", new Vector2f(800, y + 280));
-        setInputConstant(again, "inputID", SnowSwordMoves.BLOCK_HELD_INPUT);
+        NodeModel again = addFunction(model, AbilitySystemComponent.class, "pressInputTag", new Vector2f(800, y + 280));
+        setInputConstant(again, "inputTag", SnowSwordMoves.BLOCK_HELD_INPUT);
         wire(model, free, "falseExec", again, "trigger");
 
         // the walk is four-way and the run forward only: running, the body faces where it goes

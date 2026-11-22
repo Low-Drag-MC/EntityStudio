@@ -1,6 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.rpc;
 
+import com.lowdragmc.entitystudio.core.combo.ComboPress;
 import com.lowdragmc.entitystudio.core.combo.ComboStart;
+import com.lowdragmc.entitystudio.core.combo.ComboTiming;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.debug.ComponentAddress;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
@@ -230,6 +233,41 @@ public final class NetObjects {
             @Override
             public Object read(CompoundTag from, @Nullable Level level) {
                 return new ComboStart(from.getString("move"));
+            }
+        });
+        // and the input a combo is started by when it is more than a press — the release of a charge, held this long —
+        // so
+        // the other side starts it at the same entry link
+        register(new Kind() {
+            @Override
+            public String id() {
+                return "combo_press";
+            }
+
+            @Override
+            public boolean handles(Object object) {
+                return object instanceof ComboPress;
+            }
+
+            @Override
+            public void write(Object object, CompoundTag into) {
+                ComboPress press = (ComboPress) object;
+                into.putString("input", press.input().name());
+                into.putString("timing", press.timing().name());
+                into.putFloat("held", press.heldSeconds());
+                into.putBoolean("exact", press.exact());
+            }
+
+            @Override
+            public Object read(CompoundTag from, @Nullable Level level) {
+                GameplayTag input = GameplayTag.tryOf(from.getString("input"));
+                ComboTiming timing;
+                try {
+                    timing = ComboTiming.valueOf(from.getString("timing"));
+                } catch (IllegalArgumentException unknown) {
+                    timing = ComboTiming.PRESS;
+                }
+                return new ComboPress(input, timing, from.getFloat("held"), from.getBoolean("exact"));
             }
         });
     }

@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
 import com.lowdragmc.entitystudio.core.combo.ComboLatePress;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagTable;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import java.util.ArrayList;
@@ -66,17 +68,18 @@ public final class SnowSwordMoves {
 
     private SnowSwordMoves() {}
 
-    // ---- the events the keys send ----
+    // ---- the input tags the keys press ----
 
-    public static final String LIGHT = "event.snow.light";
-    /** The left button held past the hold threshold: the light charge. */
-    public static final String CHARGE = "event.snow.charge";
-
-    public static final String HEAVY = "event.snow.heavy";
-    /** The back side button, tapped: the war arts. */
-    public static final String SKILL = "event.snow.skill";
-    /** The back side button, held: the special. */
-    public static final String SPECIAL = "event.snow.special";
+    /** The left button, tapped — the standard attack. */
+    public static final String LIGHT = EsGameplayTags.INPUT_ATTACK.name();
+    /** The left button held past the hold threshold: the light charge — the sword's own, under the attack. */
+    public static final String CHARGE = EsGameplayTags.INPUT_ATTACK.name() + ".charge";
+    /** R — the standard heavy attack. */
+    public static final String HEAVY = EsGameplayTags.INPUT_ATTACK_HEAVY.name();
+    /** The back side button, tapped: the war arts — the standard skill. */
+    public static final String SKILL = EsGameplayTags.INPUT_SKILL.name();
+    /** The back side button, held: the special — the sword's own, under the skill. */
+    public static final String SPECIAL = EsGameplayTags.INPUT_SKILL.name() + ".special";
     /**
      * The player is asking to move — sent every frame the move keys are held, and heard by the block as it is
      * lowered, which ends itself. A move walks out of its recovery by its montage's Input Lock Window instead
@@ -197,14 +200,14 @@ public final class SnowSwordMoves {
     public static final float BLOCK_PUSH = 0.5f;
 
     public static final float PARRY_PUSH = 1.0f;
-    /** The block's input id — the one grant in the set a key drives directly, because it has to hear the key go up. */
-    public static final int BLOCK_INPUT = 1;
+    /** The block's input tag — the standard block: the block hears the key go up through it. */
+    public static final String BLOCK_INPUT = EsGameplayTags.INPUT_BLOCK.name();
     /**
-     * The block raised again, with no press — the key held through something that cut it — on an input id of its own:
-     * it goes straight into the loop, past the opening, so only a press opens a parry ("a blow within a quarter second
-     * after pressing").
+     * The block raised again, with no press — the key held through something that cut it — on an input tag of its own,
+     * which the script presses: it goes straight into the loop, past the opening, so only a press opens a parry ("a
+     * blow within a quarter second after pressing").
      */
-    public static final int BLOCK_HELD_INPUT = 2;
+    public static final String BLOCK_HELD_INPUT = EsGameplayTags.INPUT_BLOCK.name() + ".held";
     /**
      * How long a block pressed during a side-button move waits for the move's cancel point to let it in — past the
      * longest of them, the special's 1.6 s.
@@ -853,11 +856,10 @@ public final class SnowSwordMoves {
         List<GameplayTagTable.Entry> rows = new ArrayList<>();
         BiConsumer<String, String> row = (name, comment) -> rows.add(new GameplayTagTable.Entry(name, comment));
 
-        row.accept(LIGHT, "The left button, tapped");
+        // the standard input tags (the attack, the heavy attack, the skill, the block) are declared already
         row.accept(CHARGE, "The left button, held past the hold threshold: the light charge");
-        row.accept(HEAVY, "R: the heavy chain, or the frost night slash when it is ready");
-        row.accept(SKILL, "The back side button, tapped: the war arts");
         row.accept(SPECIAL, "The back side button, held: the special");
+        row.accept(BLOCK_HELD_INPUT, "The block key, still held as nothing acts: the block raised again");
         row.accept(MOVE, "The player asks to move, every frame the move keys are held");
 
         row.accept(COMMITTED, "Something is in the part nothing may cut into");
@@ -884,14 +886,15 @@ public final class SnowSwordMoves {
         return rows;
     }
 
-    /** Every event the keys can send, for the scenario that presses them. */
-    public static List<String> events() {
-        List<String> events = new ArrayList<>();
+    /**
+     * Every input tag a move is pressed by — what the moves' combo ability answers to on its row, since a combo hears an
+     * input only through the tags its grant answers to.
+     */
+    public static GameplayTagContainer inputs() {
+        GameplayTagContainer inputs = new GameplayTagContainer();
         for (Move move : MOVES) {
-            if (!events.contains(move.event())) {
-                events.add(move.event());
-            }
+            inputs.add(GameplayTag.of(move.event()));
         }
-        return events;
+        return inputs;
     }
 }

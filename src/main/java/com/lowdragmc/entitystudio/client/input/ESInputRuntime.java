@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.input;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.input.ActionInstance;
 import com.lowdragmc.entitystudio.runtime.input.ActionRuntime;
 import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
@@ -30,6 +31,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -137,6 +139,21 @@ public final class ESInputRuntime {
     /** An action being evaluated, and likewise the definition it came from. */
     private record Bound(ActionRuntime runtime, InputActionDef def) {}
 
+    /**
+     * An action carrying input tags started or stopped triggering in the last evaluation — what the ability system of
+     * the body the player steers is told ({@link #drainTagEdges}).
+     *
+     * @param tags    the action's input tags, as its definition had them then
+     * @param pressed whether it started (down) or stopped (up)
+     */
+    public record TagEdge(GameplayTagContainer tags, boolean pressed) {}
+
+    /** The actions with input tags that were triggering at the end of the last evaluation. */
+    private final Set<String> triggering = new HashSet<>();
+
+    /** What {@link #advance} found since the last {@link #drainTagEdges}, in the order it found it. */
+    private final List<TagEdge> tagEdges = new ArrayList<>();
+
     /** One binding, with chains this runtime owns rather than shares with the asset. */
     private record Live(KeySpec key, String actionId, List<InputTrigger> triggers, List<InputModifier> modifiers) {}
 
@@ -238,6 +255,9 @@ public final class ESInputRuntime {
         actions.clear();
         unmapped.clear();
         retired.clear();
+        // nothing told of the keys that were down: the body they were down on is going with the world
+        triggering.clear();
+        tagEdges.clear();
         wanted = Set.of();
         liveByBinding.clear();
         heldOver.clear();
@@ -532,9 +552,48 @@ public final class ESInputRuntime {
         for (Bound bound : actions.values()) {
             bound.runtime().endEvaluation(context, deltaSeconds, withheld);
         }
+        noteTagEdges();
         retired.addAll(unmapped);
         unmapped.clear();
         ClientKeyEdges.drain();
+    }
+
+    /**
+     * Which actions carrying input tags started or stopped triggering — an edge each way, never one per frame held: a
+     * press is the action reaching Triggered, its release the action leaving it (Completed, or back to Ongoing). An
+     * unmapped action's last evaluation drops it to None, so a key held as its context goes still comes up.
+     */
+    private void noteTagEdges() {
+        for (Map.Entry<String, Bound> entry : actions.entrySet()) {
+            Bound bound = entry.getValue();
+            boolean now = bound.runtime().instance().state() == TriggerState.TRIGGERED;
+            if (now == triggering.contains(entry.getKey())) {
+                continue;
+            }
+            if (now) {
+                triggering.add(entry.getKey());
+            } else {
+                triggering.remove(entry.getKey());
+            }
+            if (!bound.def().inputTags().isEmpty()) {
+                tagEdges.add(new TagEdge(bound.def().inputTags(), now));
+            }
+        }
+    }
+
+    /**
+     * Hands over, in order, the input tag edges found since the last call, and forgets them — read once per evaluation,
+     * by {@code ESClientInput}, which tells the body the player steers.
+     */
+    public void drainTagEdges(Consumer<TagEdge> to) {
+        if (tagEdges.isEmpty()) {
+            return;
+        }
+        List<TagEdge> edges = List.copyOf(tagEdges);
+        tagEdges.clear();
+        for (TagEdge edge : edges) {
+            to.accept(edge);
+        }
     }
 
     /**

@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.combo.ComboGraph;
 import com.lowdragmc.entitystudio.core.combo.ComboLatePress;
 import com.lowdragmc.entitystudio.core.combo.ComboLink;
 import com.lowdragmc.entitystudio.core.combo.ComboMove;
+import com.lowdragmc.entitystudio.core.combo.ComboTiming;
 import com.lowdragmc.entitystudio.core.combo.ComboWindows;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
@@ -253,6 +254,34 @@ final class ComboGraphDetails {
             input.setTips("es.combo.link.input.tips");
             input.setId("es_combo_link_input");
             group.addConfigurator(input);
+            // the hold it asks for only means something to a release; a hold from the entry would start nothing
+            NumberConfigurator minHeld = new NumberConfigurator(
+                    "es.combo.link.min_held",
+                    link::minHeldSeconds,
+                    edit(host, "es.combo.undo.edit", value -> link.setMinHeldSeconds(value.floatValue())),
+                    0f,
+                    true);
+            minHeld.setRange(0f, 30f).setWheel(0.1f);
+            minHeld.setTips("es.combo.link.min_held.tips");
+            minHeld.textField.setId("es_combo_link_min_held");
+            minHeld.setDisplay(link.timing() == ComboTiming.RELEASE);
+            List<ComboTiming> timings =
+                    from == null ? List.of(ComboTiming.PRESS, ComboTiming.RELEASE) : List.of(ComboTiming.values());
+            SelectorConfigurator<ComboTiming> timing = new SelectorConfigurator<>(
+                    "es.combo.link.timing",
+                    link::timing,
+                    edit(host, "es.combo.undo.edit", chosen -> {
+                        link.setTiming(chosen);
+                        minHeld.setDisplay(link.timing() == ComboTiming.RELEASE);
+                    }),
+                    ComboTiming.PRESS,
+                    true,
+                    timings,
+                    chosen -> "es.combo.link.timing." + chosen.name().toLowerCase(Locale.ROOT));
+            timing.setTips("es.combo.link.timing.tips");
+            timing.selector.setId("es_combo_link_timing");
+            group.addConfigurator(timing);
+            group.addConfigurator(minHeld);
             if (from != null) {
                 List<String> windows = windowNames(from, link.window());
                 SelectorConfigurator<String> window = new SelectorConfigurator<>(

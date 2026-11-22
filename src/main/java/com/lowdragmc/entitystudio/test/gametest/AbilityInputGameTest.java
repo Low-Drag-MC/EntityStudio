@@ -11,6 +11,8 @@ import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
 import com.lowdragmc.entitystudio.core.ability.PredictionKey;
 import com.lowdragmc.entitystudio.core.ability.PredictionKeyDelegates;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
@@ -22,6 +24,7 @@ import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitNetSyncTask;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.entitystudio.test.gametest.AbilityCopies.Copy;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -175,6 +178,149 @@ public class AbilityInputGameTest {
                 helper,
                 "a client's copy grants nothing — the server's grants reach it",
                 client.abilities().isEmpty());
+        helper.succeed();
+    }
+
+    /**
+     * An input tag reaches the grants answering to it — Lyra's {@code AbilityInputTagPressed}: a press starts what is
+     * not running and tells what is; a release tells and starts nothing. Only the very tag: a tag under it is another
+     * key. Nothing at all while the body holds {@code state.ability_input_blocked}. Whether it is down is known while it
+     * is, and the grants are found by it.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void anInputTagReachesTheGrantsAnsweringToItExactly(GameTestHelper helper) {
+        AbilityDef def = charge();
+        AbilitySystemComponent body = loaded(new AbilitySystemComponent());
+        GameplayTag attack = GameplayTag.of("input.estest_tag.attack");
+        GameplayTag heavy = GameplayTag.of("input.estest_tag.attack.heavy");
+        int light =
+                body.grantAbility(AbilitySpec.Grant.of(def).withDynamicSpecSourceTags(GameplayTagContainer.of(attack)));
+        int strong =
+                body.grantAbility(AbilitySpec.Grant.of(def).withDynamicSpecSourceTags(GameplayTagContainer.of(heavy)));
+
+        body.abilityInputTagPressed(heavy);
+        assertTrue(helper, "the heavy's grant started", body.ability(strong).isActive());
+        assertTrue(
+                helper,
+                "⭐ not the attack's: a tag under it is another key",
+                !body.ability(light).isActive());
+        assertTrue(
+                helper,
+                "it is down",
+                body.isInputTagHeld(heavy) && body.ability(strong).isInputPressed());
+        assertEq(helper, "starting is not a press it hears", 0, PRESSES.get());
+        body.abilityInputTagReleased(heavy);
+        assertEq(helper, "running, it hears the release", 1, RELEASES.get());
+        assertTrue(
+                helper,
+                "and it is up",
+                !body.isInputTagHeld(heavy) && !body.ability(strong).isInputPressed());
+        body.abilityInputTagPressed(heavy);
+        assertEq(helper, "and a press", 1, PRESSES.get());
+        body.abilityInputTagReleased(heavy);
+
+        body.endAbility(strong);
+        body.abilityInputTagReleased(heavy);
+        assertTrue(helper, "a release starts nothing", !body.ability(strong).isActive());
+
+        body.addLooseTag(EsGameplayTags.STATE_ABILITY_INPUT_BLOCKED);
+        body.abilityInputTagPressed(attack);
+        assertTrue(
+                helper,
+                "⭐ input blocked: the press reaches nothing",
+                !body.ability(light).isActive() && !body.isInputTagHeld(attack));
+        body.removeLooseTag(EsGameplayTags.STATE_ABILITY_INPUT_BLOCKED);
+        body.abilityInputTagPressed(attack);
+        assertTrue(helper, "unblocked, it starts", body.ability(light).isActive());
+
+        assertEq(
+                helper,
+                "the grants on a tag are found by it",
+                1,
+                body.findAllAbilitySpecsFromInputTag(attack).size());
+        assertTrue(
+                helper,
+                "and none by a tag nothing answers to",
+                body.findAllAbilitySpecsFromInputTag(GameplayTag.of("input.estest_tag.nothing"))
+                        .isEmpty());
+        helper.succeed();
+    }
+
+    /**
+     * The confirm tag goes to what waits on a confirm, as the confirm input id does, and starts nothing then; with
+     * nothing waiting it is an ordinary tag. The cancel tag likewise. Either can be set to another tag.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void theConfirmTagGoesToWhatWaitsOnAConfirm(GameTestHelper helper) {
+        AbilityDef def = charge();
+        AbilitySystemComponent body = loaded(new AbilitySystemComponent());
+        int onConfirm = body.grantAbility(AbilitySpec.Grant.of(def)
+                .withDynamicSpecSourceTags(GameplayTagContainer.of(EsGameplayTags.INPUT_CONFIRM)));
+        int[] heard = new int[2];
+        body.addGenericLocalConfirmCallback(() -> heard[0]++);
+        body.addGenericLocalCancelCallback(() -> heard[1]++);
+
+        body.abilityInputTagPressed(EsGameplayTags.INPUT_CONFIRM);
+        assertEq(helper, "⭐ the confirm went to what waited", 1, heard[0]);
+        assertTrue(helper, "and started nothing", !body.ability(onConfirm).isActive());
+        body.abilityInputTagReleased(EsGameplayTags.INPUT_CONFIRM);
+        body.abilityInputTagPressed(EsGameplayTags.INPUT_CANCEL);
+        assertEq(helper, "the cancel likewise", 1, heard[1]);
+
+        body.abilityInputTagPressed(EsGameplayTags.INPUT_CONFIRM);
+        assertTrue(
+                helper,
+                "nothing waiting: an ordinary tag",
+                body.ability(onConfirm).isActive());
+        assertEq(helper, "and told nobody", 1, heard[0]);
+
+        GameplayTag other = GameplayTag.of("input.estest_tag.accept");
+        body.setGenericConfirmInputTag(other);
+        body.addGenericLocalConfirmCallback(() -> heard[0]++);
+        body.abilityInputTagPressed(other);
+        assertEq(helper, "set to another tag, that one confirms", 2, heard[0]);
+        helper.succeed();
+    }
+
+    /**
+     * The Ability System's own list grants each row as an ability set's row is — its input id and its input tags — so
+     * a key reaches a grant the list gave.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void theAbilitySystemsOwnRowsGrantWithTheirInputs(GameTestHelper helper) {
+        AbilityDef def = charge();
+        GameplayTag skill = GameplayTag.of("input.estest_tag.skill");
+        AbilitySystemComponent body = new AbilitySystemComponent();
+        body.setAbilityEntries(List.of(
+                new AbilitySetDef.Entry(CHARGE, 5, GameplayTagContainer.of(skill)),
+                new AbilitySetDef.Entry(CHARGE, AbilitySpec.NO_INPUT)));
+        adopt(clipLibrary(), body);
+        assertEq(helper, "both rows granted", 2, body.abilities().size());
+        assertEq(
+                helper,
+                "the first on its input id",
+                1,
+                body.findAllAbilitySpecsFromInputID(5).size());
+        assertEq(
+                helper,
+                "and on its tag",
+                1,
+                body.findAllAbilitySpecsFromInputTag(skill).size());
+        body.abilityInputTagPressed(skill);
+        assertTrue(
+                helper,
+                "⭐ the tag starts it",
+                body.findAllAbilitySpecsFromInputTag(skill).getFirst().isActive());
+        assertTrue(
+                helper, "and not the row on nothing", !body.abilities().get(1).isActive());
+        assertEq(
+                helper,
+                "the rows read back as written",
+                def.id(),
+                body.abilityEntries().getFirst().ability());
         helper.succeed();
     }
 

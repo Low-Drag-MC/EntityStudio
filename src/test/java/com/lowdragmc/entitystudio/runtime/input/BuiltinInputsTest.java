@@ -296,6 +296,43 @@ class BuiltinInputsTest {
         assertTrue(illegal.isEmpty(), "these cannot be written to disk, so copying one crashes: " + illegal);
     }
 
+    /**
+     * Each fighting action is a button carrying exactly its standard input tag — and none is bound by the default
+     * controls: which key a game fights with is the game's to say.
+     */
+    @Test
+    void theFightingActionsAreTheirInputTagsAndBoundByNoDefault() {
+        List<String> fighting = List.of(
+                BuiltinInputs.ATTACK,
+                BuiltinInputs.ATTACK_HEAVY,
+                BuiltinInputs.SKILL,
+                BuiltinInputs.DODGE,
+                BuiltinInputs.BLOCK,
+                BuiltinInputs.INTERACT,
+                BuiltinInputs.CONFIRM,
+                BuiltinInputs.CANCEL);
+        List<String> tags = List.of(
+                "input.attack",
+                "input.attack.heavy",
+                "input.skill",
+                "input.dodge",
+                "input.block",
+                "input.interact",
+                "input.confirm",
+                "input.cancel");
+        for (int i = 0; i < fighting.size(); i++) {
+            InputActionDef action = BuiltinInputs.action(fighting.get(i));
+            assertNotNull(action, fighting.get(i));
+            assertEquals(InputValueType.BOOL, action.valueType(), fighting.get(i) + " is a button");
+            assertEquals(1, action.inputTags().size(), fighting.get(i) + " is one tag");
+            assertEquals(tags.get(i), action.inputTags().iterator().next().name(), fighting.get(i) + "'s tag");
+        }
+        for (InputBinding binding :
+                BuiltinInputs.context(BuiltinInputs.DEFAULT_CONTROLS).bindings()) {
+            assertFalse(fighting.contains(binding.actionId()), binding.actionId() + " bound by the default controls");
+        }
+    }
+
     /** Every id the two built-in libraries are registered under. */
     private static List<String> allBuiltinIds() {
         List<String> ids = new ArrayList<>(BuiltinInputs.actions().keySet());

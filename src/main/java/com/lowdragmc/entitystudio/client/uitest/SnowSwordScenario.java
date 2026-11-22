@@ -213,10 +213,10 @@ public class SnowSwordScenario implements UIScenario {
             g.check("and the block pressed and the block held are the ones bound to their inputs", ctx -> {
                 AbilitySystemComponent system = clientSystem(ctx);
                 return system != null
-                        && system.findAllAbilitySpecsFromInputID(SnowSwordMoves.BLOCK_INPUT)
+                        && system.findAllAbilitySpecsFromInputTag(GameplayTag.of(SnowSwordMoves.BLOCK_INPUT))
                                         .size()
                                 == 1
-                        && system.findAllAbilitySpecsFromInputID(SnowSwordMoves.BLOCK_HELD_INPUT)
+                        && system.findAllAbilitySpecsFromInputTag(GameplayTag.of(SnowSwordMoves.BLOCK_HELD_INPUT))
                                         .size()
                                 == 1;
             });

@@ -7,6 +7,7 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
 
 import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputActionResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputContextResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
@@ -33,6 +34,7 @@ import com.lowdragmc.entitystudio.runtime.input.triggers.TapTrigger;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterEqualNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.compare.GreaterThanNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.compare.LessThanNode;
@@ -51,8 +53,7 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 /**
- * The Wither Queen's keys: which press is which row of the combo table, and the script that tells the ability system
- * so.
+ * The Wither Queen's keys: which press is which row of the combo table, and the script for what is more than a press.
  *
  * <pre>
  *   left mouse    attack — tapped, or held past {@value #HOLD_SECONDS} s
@@ -66,8 +67,12 @@ import org.joml.Vector2f;
  *
  * <p>A row of the table is an input action: ten of them, each a key with a Tap or a Hold trigger, the modifier rows
  * Chorded on a modifier action — Unreal's Enhanced Input, where "hold sprint and tap attack" is decided in that engine
- * too. The script only passes each one on as its Gameplay Event; which ability that starts is the abilities' business
- * ({@link AresMoves}). So the server never needs to know which modifiers were held: the event already says which row.
+ * too. Each carries the input tag of its row ({@link AresMoves#ATTACK_TAP} …), which the framework presses on her
+ * body; which ability that starts is the abilities' business ({@link AresMoves}). So the server never needs to know
+ * which modifiers were held: the tag already says which row.
+ *
+ * <p>What the script still does is what is more than a press: the dodge and the parry carry which way in their event,
+ * and the block key is a parry with a side held, a block without — so it presses the block's tag itself.
  *
  * <p>The modifiers are the physical keys, not the built-in Sprint and Sneak, which read vanilla's {@code key.sprint}
  * and {@code key.sneak}: with vanilla's Sprint or Sneak set to Toggle those say "held" from one press to the next, and
@@ -125,20 +130,26 @@ public final class AresWitherQueenInput {
 
     /** Writes her actions, context and script into {@code folder} — see {@code AresWitherQueenExample.install}. */
     public static Built build(String prefix, String folder) {
-        // the rows, by the event each sends — the action is named after it
+        // the rows, by the input tag each presses — the action is named after it
         Map<String, String> actions = new LinkedHashMap<>();
-        for (String event : AresMoves.events()) {
-            if (!event.equals(AresMoves.DODGE)) {
-                actions.put(event, action(folder, prefix + actionName(event)));
+        // the ultimate's key sends its event instead (AresMoves.startsByEvent): the script below
+        Map<String, String> byEvent = new LinkedHashMap<>();
+        for (String input : AresMoves.inputs()) {
+            boolean event = AresMoves.startsByEvent(input);
+            String action = action(folder, prefix + actionName(input), event ? null : input);
+            actions.put(input, action);
+            if (event) {
+                byEvent.put(input, action);
             }
         }
-        String sprinting = action(folder, prefix + "SprintModifier");
-        String crouching = action(folder, prefix + "CrouchModifier");
-        String dodge = action(folder, prefix + "Dodge");
-        String block = action(folder, prefix + "Block");
-        // the keys that mean confirm and cancel while an aimed move aims — the move adds them and takes them away
-        String confirm = action(folder, prefix + "ConfirmTarget");
-        String cancel = action(folder, prefix + "CancelTarget");
+        String sprinting = action(folder, prefix + "SprintModifier", null);
+        String crouching = action(folder, prefix + "CrouchModifier", null);
+        String dodge = action(folder, prefix + "Dodge", null);
+        String block = action(folder, prefix + "Block", null);
+        // the keys that mean confirm and cancel while an aimed move aims — the move adds them and takes them away.
+        // The standard confirm and cancel: whatever waits on her confirm hears the press
+        String confirm = action(folder, prefix + "ConfirmTarget", EsGameplayTags.INPUT_CONFIRM.name());
+        String cancel = action(folder, prefix + "CancelTarget", EsGameplayTags.INPUT_CANCEL.name());
         String targetingRef = ComboGraphs.write(
                 InputContextResource.INSTANCE,
                 folder,
@@ -147,15 +158,18 @@ public final class AresWitherQueenInput {
 
         InputContextDef context = controls(actions, sprinting, crouching, dodge, block);
         String contextRef = ComboGraphs.write(InputContextResource.INSTANCE, folder, prefix + "Controls", context);
-        String scriptRef = ComboGraphs.write(
-                ScriptResource.INSTANCE, folder, prefix + "Input", script(actions, dodge, block, confirm, cancel));
+        String scriptRef =
+                ComboGraphs.write(ScriptResource.INSTANCE, folder, prefix + "Input", script(byEvent, dodge, block));
         return new Built(
                 contextRef, scriptRef, actions, sprinting, crouching, dodge, block, targetingRef, confirm, cancel);
     }
 
-    /** {@code event.ares.attack.sprint_tap} → {@code AttackSprintTap}. */
-    static String actionName(String event) {
-        String[] parts = event.substring("event.ares.".length()).split("[._]");
+    /** {@code input.attack.sprint_tap} → {@code AttackSprintTap}; {@code event.ares.skill_hold} → {@code SkillHold}. */
+    static String actionName(String input) {
+        String bare = input.startsWith("event.ares.")
+                ? input.substring("event.ares.".length())
+                : input.substring(input.indexOf('.') + 1);
+        String[] parts = bare.split("[._]");
         StringBuilder name = new StringBuilder();
         for (String part : parts) {
             name.append(Character.toUpperCase(part.charAt(0))).append(part.substring(1));
@@ -163,9 +177,13 @@ public final class AresWitherQueenInput {
         return name.toString();
     }
 
-    private static String action(String folder, String name) {
-        return ComboGraphs.write(
-                InputActionResource.INSTANCE, folder, name, new InputActionDef().valueType(InputValueType.BOOL));
+    /** A button — pressing {@code inputTag} on her body, or nothing but what the script makes of it. */
+    private static String action(String folder, String name, @Nullable String inputTag) {
+        InputActionDef action = new InputActionDef().valueType(InputValueType.BOOL);
+        if (inputTag != null) {
+            action.inputTags(GameplayTag.of(inputTag));
+        }
+        return ComboGraphs.write(InputActionResource.INSTANCE, folder, name, action);
     }
 
     // ---- the context ----
@@ -268,24 +286,24 @@ public final class AresWitherQueenInput {
      * [Jump] Triggered   ─► Set Movement Input(Jump)
      * [Sprint] Triggered ─► Set Movement Input(Sprint)
      * [Look] Triggered   ─► Add Control Rotation
-     * [row]  Triggered   ─► Send Gameplay Event(row)                     × 10
+     * [Ultimate] Triggered ─► Send Gameplay Event(event.ares.skill_hold)    the one row an event starts — see below
      * [Dodge] Triggered  ─► Send Gameplay Event(event.ares.dodge, magnitude = which way)
      * [Block] Started    ─► Branch(a side held) ─yes─► Send Gameplay Event(event.ares.parry, magnitude = side)
-     *                                          ─no──► Press Input ID(1)
-     *         Completed  ─► Release Input ID(1)
-     *         Triggered  ─► Branch(Has Matching Gameplay Tag(acting)) ─no─► Press Input ID(1)
-     * [Confirm] Started  ─► Input Confirm      (left button, while an aimed move aims)
-     * [Cancel]  Started  ─► Input Cancel       (right button, likewise)
+     *                                          ─no──► Press Input Tag(input.block)
+     *         Completed  ─► Release Input Tag(input.block)
+     *         Triggered  ─► Branch(Has Matching Gameplay Tag(acting)) ─no─► Press Input Tag(input.block)
      * </pre>
      *
-     * <p>No montage in it, no RPC, no state: everything a move does is its ability's.
+     * <p>No montage in it, no RPC, no state: everything a move does is its ability's. Nor the rows, nor confirm and
+     * cancel while she aims: their actions carry their input tags, and the framework presses them. But the ultimate's:
+     * pressed again once its swing is spent, it starts over, which a trigger does to a running ability and an input
+     * press does not (it is told the press, as Unreal's input is) — so its key sends the event its trigger waits for.
      *
      * <p>The block comes back up by itself while the key stays down. A swing or a dodge made out of it cuts it, as it
      * should; when that is over and nothing is acting, the held key raises a new block — Triggered fires every frame
      * the key is held, and gated on {@link AresMoves#ACTING} it presses at most once per gap.
      */
-    private static CompoundTag script(
-            Map<String, String> actions, String dodge, String block, String confirm, String cancel) {
+    private static CompoundTag script(Map<String, String> byEvent, String dodge, String block) {
         EsScriptGraph graph = new EsScriptGraph();
         CustomGraphModelImpl model = graph.graphModel;
 
@@ -308,12 +326,11 @@ public final class AresWitherQueenInput {
         wire(model, look, "value", turn, "look");
 
         float y = 600;
-        for (Map.Entry<String, String> row : actions.entrySet()) {
+        for (Map.Entry<String, String> row : byEvent.entrySet()) {
             NodeModel pressed = InputExample.event(model, row.getValue(), y);
             wire(model, pressed, "triggered", ComboGraphs.sendEvent(model, row.getKey(), 320, y), "trigger");
             y += 140;
         }
-
         NodeModel dodged = InputExample.event(model, dodge, y);
         NodeModel toss =
                 ComboGraphs.sendEvent(model, AresMoves.DODGE, dodgeDirection(model, 320, y + 60), "out", 1100, y);
@@ -331,12 +348,12 @@ public final class AresWitherQueenInput {
         wire(model, sideways, "out", which, "cond");
         NodeModel parry = ComboGraphs.sendEvent(model, AresMoves.PARRY_EVENT, side, "out", 1100, y - 140);
         wire(model, which, "trueExec", parry, "trigger");
-        NodeModel raise = addFunction(model, AbilitySystemComponent.class, "pressInputID", new Vector2f(320, y));
-        setInputConstant(raise, "inputID", AresMoves.BLOCK_INPUT);
+        NodeModel raise = addFunction(model, AbilitySystemComponent.class, "pressInputTag", new Vector2f(320, y));
+        setInputConstant(raise, "inputTag", AresMoves.BLOCK_INPUT);
         wire(model, which, "falseExec", raise, "trigger");
         NodeModel lower =
-                addFunction(model, AbilitySystemComponent.class, "releaseInputID", new Vector2f(320, y + 140));
-        setInputConstant(lower, "inputID", AresMoves.BLOCK_INPUT);
+                addFunction(model, AbilitySystemComponent.class, "releaseInputTag", new Vector2f(320, y + 140));
+        setInputConstant(lower, "inputTag", AresMoves.BLOCK_INPUT);
         wire(model, held, "completed", lower, "trigger");
         NodeModel busy =
                 addFunction(model, AbilitySystemComponent.class, "hasMatchingGameplayTag", new Vector2f(320, y + 420));
@@ -344,29 +361,13 @@ public final class AresWitherQueenInput {
         NodeModel free = addNode(model, BranchNode.class, new Vector2f(560, y + 280));
         wire(model, held, "triggered", free, "in");
         wire(model, busy, MemberNodes.RESULT, free, "cond");
-        NodeModel again = addFunction(model, AbilitySystemComponent.class, "pressInputID", new Vector2f(800, y + 280));
-        setInputConstant(again, "inputID", AresMoves.BLOCK_INPUT);
+        NodeModel again = addFunction(model, AbilitySystemComponent.class, "pressInputTag", new Vector2f(800, y + 280));
+        setInputConstant(again, "inputTag", AresMoves.BLOCK_INPUT);
         wire(model, free, "falseExec", again, "trigger");
         y += 800;
 
-        // an aimed move's circle: put down, taken away — whatever waits on the player's confirm hears it
-        NodeModel confirmed = InputExample.event(model, confirm, y);
-        wire(
-                model,
-                confirmed,
-                "started",
-                addFunction(model, AbilitySystemComponent.class, "inputConfirm", new Vector2f(320, y)),
-                "trigger");
-        NodeModel cancelled = InputExample.event(model, cancel, y + 200);
-        wire(
-                model,
-                cancelled,
-                "started",
-                addFunction(model, AbilitySystemComponent.class, "inputCancel", new Vector2f(320, y + 200)),
-                "trigger");
-
         // her walk is four-way and her run forward only: running, she faces where she goes
-        InputExample.faceTravelWhileSprinting(model, y + 400);
+        InputExample.faceTravelWhileSprinting(model, y);
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 

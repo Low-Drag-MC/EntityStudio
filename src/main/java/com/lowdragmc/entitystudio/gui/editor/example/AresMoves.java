@@ -126,18 +126,23 @@ public final class AresMoves {
 
     private AresMoves() {}
 
-    // ---- the events the input context sends — one per way of pressing a key ----
+    // ---- the input tags her keys press — one per way of pressing a key: the standard attack and skill for the plain
+    // tap, her own under them for the rest ----
 
-    public static final String ATTACK_TAP = "event.ares.attack.tap";
-    public static final String ATTACK_HOLD = "event.ares.attack.hold";
-    public static final String SPRINT_ATTACK_TAP = "event.ares.attack.sprint_tap";
-    public static final String SPRINT_ATTACK_HOLD = "event.ares.attack.sprint_hold";
-    public static final String CROUCH_ATTACK_TAP = "event.ares.attack.crouch_tap";
-    public static final String CROUCH_ATTACK_HOLD = "event.ares.attack.crouch_hold";
-    public static final String SKILL_TAP = "event.ares.skill.tap";
-    public static final String SPRINT_SKILL_TAP = "event.ares.skill.sprint_tap";
-    public static final String CROUCH_SKILL_TAP = "event.ares.skill.crouch_tap";
-    public static final String SKILL_HOLD = "event.ares.skill.hold";
+    public static final String ATTACK_TAP = EsGameplayTags.INPUT_ATTACK.name();
+    public static final String ATTACK_HOLD = ATTACK_TAP + ".hold";
+    public static final String SPRINT_ATTACK_TAP = ATTACK_TAP + ".sprint_tap";
+    public static final String SPRINT_ATTACK_HOLD = ATTACK_TAP + ".sprint_hold";
+    public static final String CROUCH_ATTACK_TAP = ATTACK_TAP + ".crouch_tap";
+    public static final String CROUCH_ATTACK_HOLD = ATTACK_TAP + ".crouch_hold";
+    public static final String SKILL_TAP = EsGameplayTags.INPUT_SKILL.name();
+    public static final String SPRINT_SKILL_TAP = SKILL_TAP + ".sprint_tap";
+    public static final String CROUCH_SKILL_TAP = SKILL_TAP + ".crouch_tap";
+    /**
+     * The skill key held: the ultimate — an event, not an input tag ({@link #startsByEvent}), and not under the skill's
+     * tag, which a gameplay event would reach the skill's combo through as well.
+     */
+    public static final String SKILL_HOLD = "event.ares.skill_hold";
     /** The dodge — its magnitude is which way: see {@link #DODGE_SECTIONS}. */
     public static final String DODGE = "event.ares.dodge";
     // ---- the tags ----
@@ -1131,8 +1136,11 @@ public final class AresMoves {
     public static final String BLOCK_END = "end";
     /** How much of the opening is a parry rather than a block. */
     public static final float PARRY_SECONDS = 0.25f;
-    /** The block's input id — the one grant in the set a key drives directly, because it has to hear the key go up. */
-    public static final int BLOCK_INPUT = 1;
+    /**
+     * The block's input tag — the standard block, pressed by the script rather than the action, since the same key with
+     * a side held is a parry instead; the block hears the key go up through it.
+     */
+    public static final String BLOCK_INPUT = EsGameplayTags.INPUT_BLOCK.name();
 
     // ---- the parry: the block key with a side held ----
 
@@ -1295,13 +1303,13 @@ public final class AresMoves {
         List<GameplayTagTable.Entry> rows = new ArrayList<>();
         BiConsumer<String, String> row = (name, comment) -> rows.add(new GameplayTagTable.Entry(name, comment));
 
-        row.accept(ATTACK_TAP, "The attack key, tapped");
+        // the attack key tapped, and the skill key tapped, are the standard input.attack and input.skill, declared
+        // already
         row.accept(ATTACK_HOLD, "The attack key, held past the hold threshold");
         row.accept(SPRINT_ATTACK_TAP, "The attack key tapped with the sprint modifier held");
         row.accept(SPRINT_ATTACK_HOLD, "The attack key held with the sprint modifier held");
         row.accept(CROUCH_ATTACK_TAP, "The attack key tapped with the crouch modifier held");
         row.accept(CROUCH_ATTACK_HOLD, "The attack key held with the crouch modifier held");
-        row.accept(SKILL_TAP, "The skill key, tapped");
         row.accept(SPRINT_SKILL_TAP, "The skill key tapped with the sprint modifier held");
         row.accept(CROUCH_SKILL_TAP, "The skill key tapped with the crouch modifier held");
         row.accept(SKILL_HOLD, "The skill key, held past the hold threshold");
@@ -1344,15 +1352,28 @@ public final class AresMoves {
         return rows;
     }
 
-    /** Every event the input context can send, for the scenario that presses them. */
-    public static List<String> events() {
-        List<String> events = new ArrayList<>();
+    /**
+     * Whether the move {@code input} presses is started by an event of that tag rather than by the tag itself — the
+     * ultimate, which a press starts over once its swing is spent: a trigger starts a running ability again, an input
+     * pressed to it only tells it the press.
+     */
+    public static boolean startsByEvent(String input) {
         for (Move move : MOVES) {
-            if (!events.contains(move.event())) {
-                events.add(move.event());
+            if (move.aimed() != null && move.event().equals(input)) {
+                return true;
             }
         }
-        events.add(DODGE);
-        return events;
+        return false;
+    }
+
+    /** Every input tag a move is pressed by, in the table's order — one input action each. */
+    public static List<String> inputs() {
+        List<String> inputs = new ArrayList<>();
+        for (Move move : MOVES) {
+            if (!inputs.contains(move.event())) {
+                inputs.add(move.event());
+            }
+        }
+        return inputs;
     }
 }

@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.core.ability;
 
 import com.lowdragmc.entitystudio.core.effects.EffectEntry;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import java.util.List;
 
 /**
@@ -25,16 +27,30 @@ import java.util.List;
 public record AbilitySetDef(String id, List<Entry> abilities, List<EffectEntry> effects) {
 
     /**
-     * One row — Unreal's {@code FGameplayAbilityBindInfo}: the ability, and the input that starts it.
+     * One row — Unreal's {@code FGameplayAbilityBindInfo}: the ability, and the input that starts it, by id or by tag.
      *
-     * @param ability the ability's reference
-     * @param inputId the input id its grant carries; {@link AbilitySpec#NO_INPUT} for none
+     * @param ability   the ability's reference
+     * @param inputId   the input id its grant carries; {@link AbilitySpec#NO_INPUT} for none
+     * @param inputTags the input tags it answers to — Lyra's {@code InputTag}, put among the grant's dynamic tags. Several
+     *                  where Lyra's row has one: a combo takes the presses of every input its graph's links name, and
+     *                  hears them only through the tags its grant answers to
      */
-    public record Entry(String ability, int inputId) {
+    public record Entry(String ability, int inputId, GameplayTagContainer inputTags) {
 
         public Entry {
             ability = ability == null ? "" : ability;
             inputId = inputId < 0 ? AbilitySpec.NO_INPUT : inputId;
+            inputTags = inputTags == null ? GameplayTagContainer.EMPTY : inputTags.copy();
+        }
+
+        /** By an input id alone. */
+        public Entry(String ability, int inputId) {
+            this(ability, inputId, GameplayTagContainer.EMPTY);
+        }
+
+        /** By input tags alone. */
+        public Entry(String ability, GameplayTag... inputTags) {
+            this(ability, AbilitySpec.NO_INPUT, GameplayTagContainer.of(inputTags));
         }
     }
 

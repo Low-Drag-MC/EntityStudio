@@ -2,6 +2,9 @@ package com.lowdragmc.entitystudio.client.input;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.runtime.ESFrameDriver;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.input.*;
@@ -187,10 +190,44 @@ public final class ESClientInput {
         measureView();
         ClientLookDelta.tick();
         ESInputRuntime.get().advance(ESFrameDriver.lastDeltaSeconds());
+        tellInputTags(Minecraft.getInstance().player);
         // Cleared right after the one thing that reads it. The game zeroes its own mouse delta every frame whether
         // or not anybody used it; holding ours past the evaluation would let a frame with nothing bound count the
         // previous frame's motion twice.
         ClientMouse.clear();
+    }
+
+    /**
+     * The input tags of the actions that started or stopped triggering this frame, told to the ability system of the
+     * player's body — Lyra's hero component binding its ability actions to {@code AbilityInputTagPressed /
+     * Released}, here done for any action that carries input tags. Drained even with no ability system to tell, so an
+     * edge never waits for a body that arrives later.
+     *
+     * <p>What an ability started this way throws is logged, not thrown into the frame: a broken ability graph must not
+     * take the game down with it.
+     */
+    private static void tellInputTags(@Nullable LocalPlayer player) {
+        AbilitySystemComponent system = player == null ? null : AbilitySystems.of(player);
+        ESInputRuntime.get().drainTagEdges(edge -> {
+            if (system == null) {
+                return;
+            }
+            for (GameplayTag tag : edge.tags()) {
+                try {
+                    if (edge.pressed()) {
+                        system.abilityInputTagPressed(tag);
+                    } else {
+                        system.abilityInputTagReleased(tag);
+                    }
+                } catch (RuntimeException | LinkageError e) {
+                    EntityStudio.LOGGER.error(
+                            "[es] what the input tag {} {} threw",
+                            tag.name(),
+                            edge.pressed() ? "pressed" : "released",
+                            e);
+                }
+            }
+        });
     }
 
     /**

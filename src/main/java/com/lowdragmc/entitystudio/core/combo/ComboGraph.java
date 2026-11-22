@@ -156,6 +156,20 @@ public final class ComboGraph {
         return out;
     }
 
+    /**
+     * Every input a {@linkplain ComboTiming#PRESS press} link takes — what a gameplay event can press, since an event has
+     * no release and is never held: the triggers the graph gives its ability.
+     */
+    public Set<GameplayTag> pressInputs() {
+        Set<GameplayTag> out = new LinkedHashSet<>();
+        for (ComboLink link : links) {
+            if (!link.input().isNone() && link.timing() == ComboTiming.PRESS) {
+                out.add(link.input());
+            }
+        }
+        return out;
+    }
+
     /** Where the entry's box is on the editor's canvas. */
     public float entryX() {
         return entryX;

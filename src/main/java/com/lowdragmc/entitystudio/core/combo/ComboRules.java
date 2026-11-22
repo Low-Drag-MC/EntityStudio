@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.core.combo;
 
-import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import java.util.List;
 import java.util.function.Predicate;
 import org.jetbrains.annotations.Nullable;
@@ -27,7 +26,10 @@ import org.jetbrains.annotations.Nullable;
  * </ul>
  *
  * <p>A link takes a press of its own tag or of one under it ({@link #takes}), as a trigger does — the playing move's own
- * links before the entry's at any depth.
+ * links before the entry's at any depth — and only an input that did what its {@link ComboLink#timing} says: the rules
+ * above are a press's. A release or a hold asks less ({@link #decideReleaseOrHold}): the playing move's own links for it
+ * with their window open, the entry's for a release while nothing plays, and nothing else — no late press, no other
+ * string's start.
  */
 public final class ComboRules {
 
@@ -64,11 +66,14 @@ public final class ComboRules {
             @Nullable ComboMove current,
             float position,
             ComboWindows windows,
-            GameplayTag input,
+            @Nullable ComboPress input,
             Predicate<ComboLink> takeable,
             float slack) {
-        if (input == null || input.isNone()) {
+        if (input == null || input.input().isNone()) {
             return Decision.NONE;
+        }
+        if (input.timing() != ComboTiming.PRESS) {
+            return decideReleaseOrHold(graph, current, position, windows, input, takeable, slack);
         }
         if (current == null) {
             ComboLink entry = firstTakeable(graph.linksFrom(null), input, takeable);
@@ -126,8 +131,37 @@ public final class ComboRules {
         };
     }
 
+    /**
+     * A release or a hold: the playing move's first own link for it that may be taken with its window open — at once
+     * past the cancel point, at it before; while nothing plays, the entry's first for a release. A hold from nothing is
+     * a press, so it starts nothing.
+     */
+    private static Decision decideReleaseOrHold(
+            ComboGraph graph,
+            @Nullable ComboMove current,
+            float position,
+            ComboWindows windows,
+            ComboPress input,
+            Predicate<ComboLink> takeable,
+            float slack) {
+        if (current == null) {
+            if (input.timing() == ComboTiming.HOLD) {
+                return Decision.NONE;
+            }
+            ComboLink entry = firstTakeable(graph.linksFrom(null), input, takeable);
+            return entry == null ? Decision.NONE : new Decision(Kind.NOW, entry);
+        }
+        float cancel = windows.cancelPoint(current.cancelPointName());
+        for (ComboLink link : graph.linksFrom(current.id())) {
+            if (takes(link, input) && takeable.test(link) && windows.isOpen(link.window(), position, slack)) {
+                return at(cancel, position, link);
+            }
+        }
+        return Decision.NONE;
+    }
+
     /** Whether the entry starts {@code move} with a press of {@code input} — which makes it one of the move's own keys. */
-    private static boolean startsFromEntry(ComboGraph graph, ComboMove move, GameplayTag input) {
+    private static boolean startsFromEntry(ComboGraph graph, ComboMove move, ComboPress input) {
         for (ComboLink link : graph.linksFrom(null)) {
             if (link.to().equals(move.id()) && takes(link, input)) {
                 return true;
@@ -142,7 +176,7 @@ public final class ComboRules {
     }
 
     @Nullable
-    private static ComboLink firstTakeable(List<ComboLink> links, GameplayTag input, Predicate<ComboLink> takeable) {
+    private static ComboLink firstTakeable(List<ComboLink> links, ComboPress input, Predicate<ComboLink> takeable) {
         for (ComboLink link : links) {
             if (takes(link, input) && takeable.test(link)) {
                 return link;
@@ -152,10 +186,14 @@ public final class ComboRules {
     }
 
     /**
-     * Whether a press sent as {@code input} is one the link takes: its own tag, or one under it — as a trigger on a tag
-     * starts its ability for an event under it.
+     * Whether {@code input} is one the link takes: its own tag — or, for a gameplay event, one under it, as a trigger on
+     * a tag starts its ability for an event under it ({@link ComboPress#reaches}) — done as the link's timing says, and
+     * for a release held at least as long as the link asks.
      */
-    public static boolean takes(ComboLink link, GameplayTag input) {
-        return !link.input().isNone() && input.matches(link.input());
+    public static boolean takes(ComboLink link, ComboPress input) {
+        return link.timing() == input.timing()
+                && !link.input().isNone()
+                && input.reaches(link.input())
+                && (input.timing() != ComboTiming.RELEASE || input.heldSeconds() >= link.minHeldSeconds());
     }
 }

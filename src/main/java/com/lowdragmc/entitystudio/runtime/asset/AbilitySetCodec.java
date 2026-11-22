@@ -12,11 +12,12 @@ import net.minecraft.nbt.Tag;
  * NBT form of an {@link AbilitySetDef} — the {@code data} of an {@code es_ability_set} file.
  *
  * <pre>
- *   abilities: [ {ability: &lt;ability ref&gt;, input: 1}, {ability: &lt;ability ref&gt;}, … ]
+ *   abilities: [ {ability: &lt;ability ref&gt;, input: 1, inputTags: [input.attack, …]}, {ability: &lt;ability ref&gt;}, … ]
  *   effects:   [ {effect: &lt;effect ref&gt;, parameters: [{tag, value}, …]}, … ]   — left out when none
  * </pre>
  *
- * <p>A row with no input leaves {@code input} out rather than writing {@code -1}.
+ * <p>A row with no input id leaves {@code input} out rather than writing {@code -1}, and one with no input tags leaves
+ * {@code inputTags} out.
  */
 public final class AbilitySetCodec {
 
@@ -28,12 +29,7 @@ public final class AbilitySetCodec {
         CompoundTag tag = new CompoundTag();
         ListTag abilities = new ListTag();
         for (AbilitySetDef.Entry entry : set.abilities()) {
-            CompoundTag each = new CompoundTag();
-            each.putString("ability", entry.ability());
-            if (entry.inputId() != AbilitySpec.NO_INPUT) {
-                each.putInt("input", entry.inputId());
-            }
-            abilities.add(each);
+            abilities.add(writeEntry(entry));
         }
         tag.put("abilities", abilities);
         if (!set.effects().isEmpty()) {
@@ -47,11 +43,28 @@ public final class AbilitySetCodec {
         ListTag abilities = tag.getList("abilities", Tag.TAG_COMPOUND);
         List<AbilitySetDef.Entry> entries = new ArrayList<>(abilities.size());
         for (int i = 0; i < abilities.size(); i++) {
-            CompoundTag each = abilities.getCompound(i);
-            entries.add(new AbilitySetDef.Entry(
-                    each.getString("ability"),
-                    each.contains("input", Tag.TAG_INT) ? each.getInt("input") : AbilitySpec.NO_INPUT));
+            entries.add(readEntry(abilities.getCompound(i)));
         }
         return new AbilitySetDef(id, entries, EffectEntryNbt.readList(tag.getList("effects", Tag.TAG_COMPOUND)));
+    }
+
+    /** One row — also how the Ability System's own list saves its rows ({@code AbilityGrantRow}). */
+    public static CompoundTag writeEntry(AbilitySetDef.Entry entry) {
+        CompoundTag each = new CompoundTag();
+        each.putString("ability", entry.ability());
+        if (entry.inputId() != AbilitySpec.NO_INPUT) {
+            each.putInt("input", entry.inputId());
+        }
+        if (!entry.inputTags().isEmpty()) {
+            each.put("inputTags", TagNbt.writeTags(entry.inputTags()));
+        }
+        return each;
+    }
+
+    public static AbilitySetDef.Entry readEntry(CompoundTag each) {
+        return new AbilitySetDef.Entry(
+                each.getString("ability"),
+                each.contains("input", Tag.TAG_INT) ? each.getInt("input") : AbilitySpec.NO_INPUT,
+                TagNbt.readTags(each, "inputTags"));
     }
 }

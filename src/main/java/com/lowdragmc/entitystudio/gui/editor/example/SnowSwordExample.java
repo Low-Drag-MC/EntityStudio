@@ -558,7 +558,9 @@ public final class SnowSwordExample {
         String comboRef = write(ComboGraphResource.INSTANCE, folder, prefix + COMBO, comboGraph(montages, hotBloodRef));
         String moves = writeAbility(folder, prefix + MOVES, movesGraph(montages), movesSettings(comboRef));
         abilities.put(MOVES, moves);
-        rows.add(new AbilitySetDef.Entry(moves, AbilitySpec.NO_INPUT));
+        // every input a move is pressed by: the keys' actions press those tags, and the combo hears them through its
+        // row
+        rows.add(new AbilitySetDef.Entry(moves, AbilitySpec.NO_INPUT, SnowSwordMoves.inputs()));
 
         String blockMontage = writeBlockMontage(prefix, folder, clips);
         montages.put(BLOCK, blockMontage);
@@ -576,9 +578,9 @@ public final class SnowSwordExample {
                         SnowSwordMoves.BLOCK_START),
                 blockSettings(SnowSwordMoves.BLOCK_ABILITY));
         abilities.put(BLOCK, block);
-        rows.add(new AbilitySetDef.Entry(block, SnowSwordMoves.BLOCK_INPUT));
+        rows.add(new AbilitySetDef.Entry(block, GameplayTag.of(SnowSwordMoves.BLOCK_INPUT)));
         // and raised again by the key still held: straight into the loop — only a press opens a parry. A press as it
-        // lowers is the pressed block's (input 1, which this one's key is not), and cuts it
+        // lowers is the pressed block's (input.block, which this one's tag is not), and cuts it
         String blockHeld = writeAbility(
                 folder,
                 prefix + BLOCK_HELD,
@@ -592,7 +594,7 @@ public final class SnowSwordExample {
                         null),
                 blockSettings(SnowSwordMoves.BLOCK_HELD_ABILITY));
         abilities.put(BLOCK_HELD, blockHeld);
-        rows.add(new AbilitySetDef.Entry(blockHeld, SnowSwordMoves.BLOCK_HELD_INPUT));
+        rows.add(new AbilitySetDef.Entry(blockHeld, GameplayTag.of(SnowSwordMoves.BLOCK_HELD_INPUT)));
 
         // ---- struck: three reactions the server starts, and the script that decides which ----
         String blocked = writeAbility(

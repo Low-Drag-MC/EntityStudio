@@ -7,7 +7,9 @@ import com.lowdragmc.entitystudio.core.ability.PredictionKey;
 import com.lowdragmc.entitystudio.core.combo.ComboGraph;
 import com.lowdragmc.entitystudio.core.combo.ComboLink;
 import com.lowdragmc.entitystudio.core.combo.ComboMove;
+import com.lowdragmc.entitystudio.core.combo.ComboPress;
 import com.lowdragmc.entitystudio.core.combo.ComboRules;
+import com.lowdragmc.entitystudio.core.combo.ComboTiming;
 import com.lowdragmc.entitystudio.core.combo.ComboWindows;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectEntry;
@@ -85,7 +87,7 @@ public final class ComboRun implements AbilityTask {
     private final ComboGraph graph;
     /** The input that started it, or null when it was started at a move by name. */
     @Nullable
-    private final GameplayTag startedBy;
+    private final ComboPress startedBy;
 
     @Nullable
     private final String startAt;
@@ -130,7 +132,7 @@ public final class ComboRun implements AbilityTask {
     private float graceLeft;
 
     /** A press the owner's client went on with, as the server holds it until its own play can answer it. */
-    private record ClientPress(PredictionKey key, GameplayTag input, PredictionKey from, UUID link, float position) {}
+    private record ClientPress(PredictionKey key, ComboPress input, PredictionKey from, UUID link, float position) {}
 
     /** The playing move's held tags, as taken — given back exactly, however the move ends. */
     private final List<GameplayTag> held = new ArrayList<>(0);
@@ -152,15 +154,18 @@ public final class ComboRun implements AbilityTask {
     private RootMotionTurn turnForThisMove;
 
     private ComboRun(
-            AbilityActivation run, ComboGraph graph, @Nullable GameplayTag startedBy, @Nullable String startAt) {
+            AbilityActivation run, ComboGraph graph, @Nullable ComboPress startedBy, @Nullable String startAt) {
         this.run = run;
         this.graph = graph;
         this.startedBy = startedBy;
         this.startAt = startAt;
     }
 
-    /** A run started by a press of {@code input} — at the entry's first link for it that may be taken. */
-    public static ComboRun startedBy(AbilityActivation run, ComboGraph graph, GameplayTag input) {
+    /**
+     * A run started by {@code input} — a press, or the release of a charge — at the entry's first link for it that may
+     * be taken.
+     */
+    public static ComboRun startedBy(AbilityActivation run, ComboGraph graph, ComboPress input) {
         return new ComboRun(run, graph, input, null);
     }
 
@@ -271,13 +276,14 @@ public final class ComboRun implements AbilityTask {
     // ---- what it is told ----
 
     /**
-     * A press of {@code input} — the gameplay event it sent, taken by the run going rather than starting the
-     * ability again: goes on now, waits for the cancel point, or does nothing ({@link ComboRules}). Never on the
-     * server's run of a player's combo, which goes on by its client's word alone ({@link #clientPress}).
+     * What an input did — an input tag going down or up, or a gameplay event sent as a press — taken by the run going
+     * rather than starting the ability again: goes on now, waits for the cancel point, or does nothing
+     * ({@link ComboRules}). Never on the server's run of a player's combo, which goes on by its client's word alone
+     * ({@link #clientPress}).
      *
      * @return whether it went on, or will at the cancel point
      */
-    public boolean press(GameplayTag input) {
+    public boolean press(ComboPress input) {
         if (!going || move == null || pending != null || hearsClient()) {
             return false;
         }
@@ -414,6 +420,7 @@ public final class ComboRun implements AbilityTask {
     @Override
     public void tickTask(float deltaSeconds) {
         answerClientPresses(deltaSeconds, false);
+        goOnWhileHeld();
         if (going && move != null && (pending != null || !committed.isEmpty()) && position() >= cancelPoint()) {
             atCancelPoint(); // passed without its branching point: set after the playhead was there (see atCancelPoint)
         }
@@ -445,10 +452,11 @@ public final class ComboRun implements AbilityTask {
      * under the client's key or refused (see the class note). In the order made: one the server cannot answer yet holds
      * those after it.
      *
+     * @param input    what the input did — the release's hold as the client measured it, which the server takes as said
      * @param from     the key the play it was made in began under
      * @param position where that play was as it was made, seconds
      */
-    public void clientPress(PredictionKey key, GameplayTag input, PredictionKey from, UUID link, float position) {
+    public void clientPress(PredictionKey key, ComboPress input, PredictionKey from, UUID link, float position) {
         if (clientPresses.size() >= MAX_CLIENT_PRESSES_HELD || !Float.isFinite(position)) {
             run.system().rejectComboPress(run.spec().handle(), run.activationKey(), key);
             return;
@@ -631,11 +639,38 @@ public final class ComboRun implements AbilityTask {
 
     // ---- moves ----
 
-    private ComboRules.Decision decide(@Nullable GameplayTag input) {
+    private ComboRules.Decision decide(@Nullable ComboPress input) {
         if (input == null) {
             return ComboRules.Decision.NONE;
         }
         return ComboRules.decide(graph, move, position(), windowsOf(play), input, this::takeable, 0f);
+    }
+
+    /**
+     * The playing move's hold links, asked of what the body's inputs hold now — on the side that decides (the owner's
+     * client for a player's combo, the server for one nobody predicts), each tick while nothing waits: a link whose
+     * window has opened with its input still down goes on as a press of it would. Nothing to ask for a move with no hold
+     * link.
+     */
+    private void goOnWhileHeld() {
+        if (!going || move == null || pending != null || hearsClient() || !hasHoldLink(move)) {
+            return;
+        }
+        List<GameplayTag> heldInputs = run.system().heldInputTags();
+        for (int i = 0; i < heldInputs.size(); i++) {
+            if (press(ComboPress.held(heldInputs.get(i)))) {
+                return;
+            }
+        }
+    }
+
+    private boolean hasHoldLink(ComboMove from) {
+        for (ComboLink link : graph.linksFrom(from.id())) {
+            if (link.timing() == ComboTiming.HOLD) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static ComboWindows windowsOf(@Nullable MontageInstance play) {

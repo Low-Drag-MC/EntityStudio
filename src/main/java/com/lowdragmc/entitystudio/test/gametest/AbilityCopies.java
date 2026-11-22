@@ -2,8 +2,8 @@ package com.lowdragmc.entitystudio.test.gametest;
 
 import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.core.ability.PredictionKey;
+import com.lowdragmc.entitystudio.core.combo.ComboPress;
 import com.lowdragmc.entitystudio.core.state.ESStateBytes;
-import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -288,7 +288,7 @@ final class AbilityCopies {
                 PredictionKey activationKey,
                 PredictionKey key,
                 PredictionKey from,
-                GameplayTag input,
+                ComboPress input,
                 @Nullable UUID link,
                 float position) {
             this.link.toServer.add("combo " + key.current());

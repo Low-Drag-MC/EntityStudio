@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.combo.ComboGraph;
 import com.lowdragmc.entitystudio.core.combo.ComboLatePress;
 import com.lowdragmc.entitystudio.core.combo.ComboLink;
 import com.lowdragmc.entitystudio.core.combo.ComboMove;
+import com.lowdragmc.entitystudio.core.combo.ComboTiming;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
@@ -130,6 +131,12 @@ public final class ComboGraphCodec {
         }
         tag.putUUID("to", link.to());
         tag.putString("input", link.input().name());
+        if (link.timing() != ComboTiming.PRESS) {
+            tag.putString("timing", link.timing().name());
+        }
+        if (link.minHeldSeconds() > 0f) {
+            tag.putFloat("minHeld", link.minHeldSeconds());
+        }
         tag.putString("window", link.window());
         tag.put("requirements", TagNbt.writeRequirements(link.requirements()));
         tag.putBoolean("immediate", link.immediate());
@@ -141,6 +148,8 @@ public final class ComboGraphCodec {
                 new ComboLink(tag.getUUID("id"), tag.hasUUID("from") ? tag.getUUID("from") : null, tag.getUUID("to"));
         GameplayTag input = GameplayTag.tryOf(tag.getString("input"));
         link.setInput(input == null ? GameplayTag.NONE : input)
+                .setTiming(enumOf(ComboTiming.class, tag.getString("timing"), ComboTiming.PRESS))
+                .setMinHeldSeconds(tag.getFloat("minHeld"))
                 .setWindow(tag.getString("window"))
                 .setRequirements(TagNbt.readRequirements(tag.getCompound("requirements")))
                 .setImmediate(tag.getBoolean("immediate"));

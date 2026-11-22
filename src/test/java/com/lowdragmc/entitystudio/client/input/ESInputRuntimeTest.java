@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
 import com.lowdragmc.entitystudio.runtime.input.InputBinding;
 import com.lowdragmc.entitystudio.runtime.input.InputCodecs;
@@ -25,7 +26,9 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import net.minecraft.client.CameraType;
 import org.jetbrains.annotations.Nullable;
@@ -871,6 +874,83 @@ class ESInputRuntimeTest {
                 TriggerState.ONGOING,
                 runtime.state(PRONE).state(),
                 "the hold the author just typed is being counted, from now");
+    }
+
+    // ---- input tags ----
+
+    /**
+     * An action carrying input tags tells them once as it starts triggering and once as it stops — never once a frame
+     * for as long as it is held, where Lyra presses every frame. A hold's tags go down only when the hold is met, and an
+     * action without tags tells nothing.
+     */
+    @Test
+    void anActionsInputTagsGoDownAsItTriggersAndUpAsItStops() {
+        GameplayTag block = GameplayTag.of("input.estest_runtime.block");
+        GameplayTag charge = GameplayTag.of("input.estest_runtime.charge");
+        library.action(JUMP, new InputActionDef().inputTags(block));
+        library.action(PRONE, new InputActionDef().inputTags(charge).trigger(hold(0.12f)));
+        library.action(WALK, new InputActionDef());
+        library.context(
+                ON_FOOT,
+                new InputContextDef()
+                        .bind(new InputBinding(SPACE, new InputMappingDef(JUMP)))
+                        .bind(new InputBinding(C, new InputMappingDef(PRONE)))
+                        .bind(new InputBinding(W, new InputMappingDef(WALK))));
+        ClientKeys.hold(SPACE, 0f);
+        ClientKeys.hold(C, 0f);
+        ClientKeys.hold(W, 0f);
+        runtime.push(ON_FOOT);
+        runtime.advance(TICK);
+        assertTrue(edges().isEmpty(), "nothing down, nothing told");
+
+        ClientKeys.hold(SPACE, 1f);
+        ClientKeys.hold(W, 1f);
+        runtime.advance(TICK);
+        assertEquals(List.of("+input.estest_runtime.block"), edges(), "down: once, the untagged walk not at all");
+        runtime.advance(TICK);
+        runtime.advance(TICK);
+        assertTrue(edges().isEmpty(), "held: nothing more");
+        ClientKeys.hold(SPACE, 0f);
+        runtime.advance(TICK);
+        assertEquals(List.of("-input.estest_runtime.block"), edges(), "up: once");
+
+        ClientKeys.hold(C, 1f);
+        runtime.advance(TICK);
+        assertTrue(edges().isEmpty(), "a hold not yet met tells nothing");
+        runtime.advance(TICK);
+        runtime.advance(TICK);
+        assertEquals(List.of("+input.estest_runtime.charge"), edges(), "met: down");
+        ClientKeys.hold(C, 0f);
+        runtime.advance(TICK);
+        assertEquals(List.of("-input.estest_runtime.charge"), edges(), "let go: up");
+    }
+
+    /** A key held as its context goes still comes up: the action's last evaluation drops it, and its tags with it. */
+    @Test
+    void aTaggedActionWhoseContextGoesComesUp() {
+        GameplayTag block = GameplayTag.of("input.estest_runtime.block");
+        library.action(JUMP, new InputActionDef().inputTags(block));
+        library.context(ON_FOOT, new InputContextDef().bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
+        ClientKeys.hold(SPACE, 0f);
+        runtime.push(ON_FOOT);
+        runtime.advance(TICK);
+        ClientKeys.hold(SPACE, 1f);
+        runtime.advance(TICK);
+        assertEquals(List.of("+input.estest_runtime.block"), edges());
+        runtime.pop(ON_FOOT);
+        runtime.advance(TICK);
+        assertEquals(List.of("-input.estest_runtime.block"), edges(), "⭐ up as its context went, the key still down");
+    }
+
+    /** What the runtime would tell the body since the last read, as "+tag" for down and "-tag" for up. */
+    private List<String> edges() {
+        List<String> told = new ArrayList<>();
+        runtime.drainTagEdges(edge -> {
+            for (GameplayTag tag : edge.tags()) {
+                told.add((edge.pressed() ? "+" : "-") + tag.name());
+            }
+        });
+        return told;
     }
 
     // ---- helpers ----

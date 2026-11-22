@@ -25,7 +25,9 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.combo.ComboGraph;
 import com.lowdragmc.entitystudio.core.combo.ComboMove;
+import com.lowdragmc.entitystudio.core.combo.ComboPress;
 import com.lowdragmc.entitystudio.core.combo.ComboStart;
+import com.lowdragmc.entitystudio.core.combo.ComboTiming;
 import com.lowdragmc.entitystudio.core.effects.*;
 import com.lowdragmc.entitystudio.core.montage.DynamicMontage;
 import com.lowdragmc.entitystudio.core.montage.Montage;
@@ -90,9 +92,12 @@ import com.lowdragmc.entitystudio.runtime.script.EsTagTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.MontagePlays;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
+import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigList;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -105,6 +110,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.world.damagesource.DamageSource;
@@ -422,13 +428,12 @@ public class AbilitySystemComponent extends ESComponent
     private static final Random RANDOM = new Random();
 
     /**
-     * Which abilities this body is granted when it loads, with no input — the grants a script, a
-     * trigger or another ability starts. A grant a key starts comes from {@link #abilitySetRefs}.
+     * Which abilities this body is granted when it loads, each bound to its input as an ability set's row is — the same
+     * row ({@link AbilityGrantRow}), for a body whose grants are its own rather than a set's.
      */
     @Configurable(name = "es.ability_system.abilities", tips = "es.ability_system.abilities.tips")
-    @ConfigList(canReorder = false)
-    @ESAssetRef(ESAssetKinds.ABILITY_ID)
-    private List<AssetRef> abilityRefs = new ArrayList<>();
+    @ConfigList(configuratorMethod = "grantRow", addDefaultMethod = "newGrantRow", canReorder = false)
+    private List<AbilityGrantRow> abilityRows = new ArrayList<>();
 
     /**
      * Which ability sets this body is given when it loads — each row a grant bound to its input.
@@ -1588,14 +1593,16 @@ public class AbilitySystemComponent extends ESComponent
 
         // the server grants and its owner's client is told, as Unreal's GiveAbility refuses on a client: a client's
         // own grants would carry handles the server never made
-        for (String ref : isAuthority() ? abilityRefs() : List.<String>of()) {
-            AbilityDef ability = resolveAbility(ref);
+        for (AbilitySetDef.Entry entry : isAuthority() ? abilityEntries() : List.<AbilitySetDef.Entry>of()) {
+            AbilityDef ability = resolveAbility(entry.ability());
             if (ability == null) {
                 WarnOnce.warn(
-                        "ability-ref-" + ref, "[es] no ability asset called '%s' — this body was not granted it", ref);
+                        "ability-ref-" + entry.ability(),
+                        "[es] no ability asset called '%s' — this body was not granted it",
+                        entry.ability());
                 continue;
             }
-            grantAbility(ability, 1);
+            grantAbility(grantOf(ability, entry));
         }
         for (String ref : isAuthority() ? abilitySetRefs() : List.<String>of()) {
             AbilitySetDef set = assets().get(ESAssetKinds.ABILITY_SET, ref);
@@ -1895,13 +1902,60 @@ public class AbilitySystemComponent extends ESComponent
 
     // ---- the ability layer ----
 
-    /** Which abilities this body will be granted when it loads — for a prefab built in code. */
+    /** Which abilities this body will be granted when it loads, no input starting any — for a prefab built in code. */
     public void setAbilityRefs(List<String> refs) {
-        abilityRefs = wrap(refs);
+        List<AbilitySetDef.Entry> entries = new ArrayList<>(refs.size());
+        for (String ref : refs) {
+            entries.add(new AbilitySetDef.Entry(ref, AbilitySpec.NO_INPUT));
+        }
+        setAbilityEntries(entries);
     }
 
+    /** Which abilities this body will be granted when it loads, each with its input — for a prefab built in code. */
+    public void setAbilityEntries(List<AbilitySetDef.Entry> entries) {
+        abilityRows = new ArrayList<>(entries.size());
+        for (AbilitySetDef.Entry entry : entries) {
+            abilityRows.add(AbilityGrantRow.of(entry));
+        }
+    }
+
+    /** The rows of {@link #setAbilityEntries}, as written. */
+    public List<AbilitySetDef.Entry> abilityEntries() {
+        List<AbilitySetDef.Entry> entries = new ArrayList<>(abilityRows.size());
+        for (AbilityGrantRow row : abilityRows) {
+            entries.add(row.toEntry());
+        }
+        return entries;
+    }
+
+    /** The abilities of {@link #abilityEntries}, by reference. */
     public List<String> abilityRefs() {
-        return refs(abilityRefs);
+        List<String> refs = new ArrayList<>(abilityRows.size());
+        for (AbilityGrantRow row : abilityRows) {
+            refs.add(row.ability());
+        }
+        return refs;
+    }
+
+    /** A row's grant: at level 1, under its input id, answering to its input tags. */
+    private static AbilitySpec.Grant grantOf(AbilityDef ability, AbilitySetDef.Entry entry) {
+        return AbilitySpec.Grant.of(ability)
+                .withLevel(1)
+                .withInputId(entry.inputId())
+                .withDynamicSpecSourceTags(entry.inputTags());
+    }
+
+    private Configurator grantRow(Supplier<AbilityGrantRow> getter, Consumer<AbilityGrantRow> setter) {
+        ConfiguratorGroup row = new ConfiguratorGroup("es.ability_set.row", false);
+        AbilityGrantRow grant = getter.get();
+        if (grant != null) {
+            ConfiguratorParser.createConfigurators(row, grant);
+        }
+        return row;
+    }
+
+    private AbilityGrantRow newGrantRow() {
+        return new AbilityGrantRow();
     }
 
     /** Which ability sets this body will be given when it loads — for a prefab built in code. */
@@ -1946,7 +2000,7 @@ public class AbilitySystemComponent extends ESComponent
                         entry.ability());
                 continue;
             }
-            granted.add(grantAbility(ability, 1, entry.inputId()));
+            granted.add(grantAbility(grantOf(ability, entry)));
         }
         List<Integer> applied = new ArrayList<>(set.effects().size());
         for (EffectEntry entry : set.effects()) {
@@ -2510,7 +2564,7 @@ public class AbilitySystemComponent extends ESComponent
                     }
                     combos.add(spec);
                     // the event's own tag: a link takes a press of a tag under its own (ComboRules.takes)
-                    if (pressGoingCombo(spec, event.tag())) {
+                    if (pressGoingCombo(spec, ComboPress.press(event.tag()))) {
                         continue;
                     }
                 }
@@ -2883,7 +2937,7 @@ public class AbilitySystemComponent extends ESComponent
      *
      * @return whether a combo of the grant is going — the event is its, whether or not it went on
      */
-    private boolean pressGoingCombo(AbilitySpec spec, GameplayTag input) {
+    private boolean pressGoingCombo(AbilitySpec spec, ComboPress input) {
         if (!spec.def().settings().hasComboGraph()) {
             return false;
         }
@@ -2896,16 +2950,16 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * Tells the server the owner's combo went on (doc 57 §11.5): pressed {@code input} in the play begun under
-     * {@code from}, {@code position} seconds into it, along {@code link}, the next move predicted under {@code key} — at
-     * once, or at the move's cancel point ({@link #sendComboWentOn}).
+     * Tells the server the owner's combo went on (doc 57 §11.5): {@code input} went down, came up after a hold, or was
+     * held, in the play begun under {@code from}, {@code position} seconds into it, along {@code link}, the next move
+     * predicted under {@code key} — at once, or at the move's cancel point ({@link #sendComboWentOn}).
      */
     public void sendComboPress(
             int handle,
             PredictionKey activationKey,
             PredictionKey key,
             PredictionKey from,
-            GameplayTag input,
+            ComboPress input,
             UUID link,
             float position) {
         rpc(
@@ -2917,8 +2971,11 @@ public class AbilitySystemComponent extends ESComponent
                 from.current(),
                 from.isServerInitiated(),
                 position,
-                input.name(),
-                link.toString());
+                input.input().name(),
+                link.toString(),
+                input.timing().ordinal(),
+                input.heldSeconds(),
+                input.exact());
     }
 
     /**
@@ -2930,11 +2987,11 @@ public class AbilitySystemComponent extends ESComponent
             PredictionKey activationKey,
             PredictionKey key,
             PredictionKey from,
-            GameplayTag input,
+            ComboPress input,
             @Nullable UUID link,
             float position) {
         ComboRun combo = comboHeard(handle, activationKey);
-        if (combo == null || link == null || input.isNone() || !key.isLocalClientKey()) {
+        if (combo == null || link == null || input.input().isNone() || !key.isLocalClientKey()) {
             rejectComboPress(handle, activationKey, key);
             return;
         }
@@ -3030,8 +3087,10 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     /**
-     * The triggers a combo graph gives its ability: a gameplay event for every input its links take
-     * ({@code AbilitySettings.comboGraph}) — set on the grant as it arrives, on the server and on the owner's client.
+     * The triggers a combo graph gives its ability: a gameplay event for every input its press links take
+     * ({@code AbilitySettings.comboGraph}) — set on the grant as it arrives, on the server and on the owner's client. A
+     * release or hold link is reached by the input tags the grant answers to ({@link #abilityInputTagPressed}), not by an
+     * event.
      */
     private void giveComboTriggers(AbilitySpec spec) {
         if (!spec.def().settings().hasComboGraph()) {
@@ -3048,7 +3107,7 @@ public class AbilitySystemComponent extends ESComponent
             return;
         }
         List<AbilityTrigger> triggers = new ArrayList<>();
-        for (GameplayTag input : graph.inputs()) {
+        for (GameplayTag input : graph.pressInputs()) {
             triggers.add(new AbilityTrigger(input, AbilityTrigger.Source.GAMEPLAY_EVENT));
         }
         spec.setComboTriggers(triggers);
@@ -3380,6 +3439,31 @@ public class AbilitySystemComponent extends ESComponent
     @ScriptCallable
     public void releaseInputID(int inputID) {
         abilityLocalInputReleased(inputID);
+    }
+
+    /**
+     * The input tag went down: every grant answering to it that is not running starts, one running is told (a combo going
+     * takes the press), and the confirm or cancel tag goes to whatever waits on it. What an input action carrying the tag
+     * does by itself for the player's body; what an AI or a script calls to press it.
+     *
+     * @param inputTag the input tag — what the grants were given on their rows
+     * @implNote Lyra's {@code AbilityInputTagPressed}.
+     */
+    @ScriptCallable(keywords = {"press input", "input tag"})
+    public void pressInputTag(@Nullable GameplayTag inputTag) {
+        abilityInputTagPressed(inputTag);
+    }
+
+    /**
+     * The input tag came up: the release half of Press Input Tag — a running grant is told, a combo going hears the
+     * release and how long it was held.
+     *
+     * @param inputTag the input tag
+     * @implNote Lyra's {@code AbilityInputTagReleased}.
+     */
+    @ScriptCallable(keywords = {"release input", "input tag"})
+    public void releaseInputTag(@Nullable GameplayTag inputTag) {
+        abilityInputTagReleased(inputTag);
     }
 
     /**
@@ -5464,6 +5548,19 @@ public class AbilitySystemComponent extends ESComponent
         if (inputId != AbilitySpec.NO_INPUT) {
             for (AbilitySpec spec : abilities) {
                 if (spec.inputId() == inputId) {
+                    found.add(spec);
+                }
+            }
+        }
+        return found;
+    }
+
+    /** Every grant answering to the input tag {@code inputTag} — what a press of it reaches. */
+    public List<AbilitySpec> findAllAbilitySpecsFromInputTag(@Nullable GameplayTag inputTag) {
+        List<AbilitySpec> found = new ArrayList<>(1);
+        if (inputTag != null && !inputTag.isNone()) {
+            for (AbilitySpec spec : abilities) {
+                if (answersTo(spec, inputTag)) {
                     found.add(spec);
                 }
             }
@@ -9813,14 +9910,7 @@ public class AbilitySystemComponent extends ESComponent
             }
             spec.setInputPressed(true);
             if (spec.isActive()) {
-                if (spec.def().settings().net().replicateInputDirectly() && !isAuthority()) {
-                    rpc(SERVER_SET_INPUT_PRESSED, spec.handle());
-                }
-                abilitySpecInputPressed(spec);
-                // "This is not replicated here. If someone is listening, they may replicate the InputPressed event
-                // to the server."
-                invokeReplicatedEvent(
-                        GenericReplicatedEvent.INPUT_PRESSED, spec.handle(), activationKeyOf(spec), PredictionKey.NONE);
+                tellInputPressed(spec);
             } else {
                 try {
                     tryActivateAbility(spec.handle());
@@ -9843,17 +9933,207 @@ public class AbilitySystemComponent extends ESComponent
             }
             spec.setInputPressed(false);
             if (spec.isActive()) {
-                if (spec.def().settings().net().replicateInputDirectly() && !isAuthority()) {
-                    rpc(SERVER_SET_INPUT_RELEASED, spec.handle());
-                }
-                abilitySpecInputReleased(spec);
-                invokeReplicatedEvent(
-                        GenericReplicatedEvent.INPUT_RELEASED,
-                        spec.handle(),
-                        activationKeyOf(spec),
-                        PredictionKey.NONE);
+                tellInputReleased(spec);
             }
         }
+    }
+
+    /**
+     * A running grant's input went down, told as Unreal's {@code AbilityLocalInputPressed} tells it: to the server too
+     * when the ability replicates its input directly, then to its runs, then to whatever listens for the replicated
+     * event.
+     */
+    private void tellInputPressed(AbilitySpec spec) {
+        if (spec.def().settings().net().replicateInputDirectly() && !isAuthority()) {
+            rpc(SERVER_SET_INPUT_PRESSED, spec.handle());
+        }
+        abilitySpecInputPressed(spec);
+        // "This is not replicated here. If someone is listening, they may replicate the InputPressed event to the
+        // server."
+        invokeReplicatedEvent(
+                GenericReplicatedEvent.INPUT_PRESSED, spec.handle(), activationKeyOf(spec), PredictionKey.NONE);
+    }
+
+    /** And came up — Unreal's {@code AbilityLocalInputReleased}. */
+    private void tellInputReleased(AbilitySpec spec) {
+        if (spec.def().settings().net().replicateInputDirectly() && !isAuthority()) {
+            rpc(SERVER_SET_INPUT_RELEASED, spec.handle());
+        }
+        abilitySpecInputReleased(spec);
+        invokeReplicatedEvent(
+                GenericReplicatedEvent.INPUT_RELEASED, spec.handle(), activationKeyOf(spec), PredictionKey.NONE);
+    }
+
+    // -- the input tags a grant answers to: Lyra's InputTag --
+
+    /**
+     * The input tags down now, each with when it went down ({@link #worldTimeSeconds}, the clock a Wait Input Release
+     * times itself by) — on the side the input is made: the player's client for their keys, the server for an AI's.
+     * What a release measures its hold by, and what a combo's hold links ask ({@link #heldInputTags}). Neither saved
+     * nor replicated.
+     */
+    private final Map<GameplayTag, Double> heldInputs = new LinkedHashMap<>(0);
+
+    /** {@link #heldInputs}' keys, as a list made again only when they change — read every tick by a going combo. */
+    private List<GameplayTag> heldInputList = List.of();
+
+    private GameplayTag genericConfirmInputTag = EsGameplayTags.INPUT_CONFIRM;
+    private GameplayTag genericCancelInputTag = EsGameplayTags.INPUT_CANCEL;
+
+    /**
+     * Which input tag confirms while something waits on a confirm — the tag form of {@link #setGenericConfirmInputId},
+     * {@code input.confirm} unless set otherwise; none to confirm by no tag. While nothing waits, the tag is an ordinary
+     * one.
+     */
+    public void setGenericConfirmInputTag(@Nullable GameplayTag tag) {
+        genericConfirmInputTag = tag == null ? GameplayTag.NONE : tag;
+    }
+
+    /** Which input tag cancels while something waits on a cancel — {@code input.cancel} unless set otherwise. */
+    public void setGenericCancelInputTag(@Nullable GameplayTag tag) {
+        genericCancelInputTag = tag == null ? GameplayTag.NONE : tag;
+    }
+
+    public GameplayTag genericConfirmInputTag() {
+        return genericConfirmInputTag;
+    }
+
+    public GameplayTag genericCancelInputTag() {
+        return genericCancelInputTag;
+    }
+
+    /** Whether the grant answers to {@code inputTag} — carries it among its dynamic tags, exactly, as Lyra matches. */
+    private static boolean answersTo(AbilitySpec spec, GameplayTag inputTag) {
+        return spec.dynamicSpecSourceTags().hasTagExact(inputTag);
+    }
+
+    /**
+     * An input tag went down — Lyra's {@code AbilityInputTagPressed}, done as it happens rather than gathered for the
+     * frame. What an input action carrying the tag tells the body its player steers as it starts triggering; what an AI
+     * or a script calls to press it.
+     *
+     * <p>As the press of an input id ({@link #abilityLocalInputPressed}): nothing while the body holds
+     * {@code state.ability_input_blocked}; the confirm or cancel tag goes to whatever waits on it; otherwise every grant
+     * answering to the tag — given it on its row of an ability set or the Ability System's list — is marked held, a
+     * running one told (a combo going is pressed as well), one not running started. A combo starts from the entry link
+     * the press takes, as a gameplay event of the tag would start it; only where a trigger could start it
+     * ({@link #hasNetworkAuthorityToActivateTriggeredAbility}), since a start sent to the other side carries no event.
+     *
+     * @implNote Lyra presses on every frame its action triggers, so a held key presses a running ability every frame;
+     *           here a press is the action starting to trigger, once, and its release the action stopping.
+     */
+    public void abilityInputTagPressed(@Nullable GameplayTag inputTag) {
+        if (inputTag == null || inputTag.isNone() || hasTag(EsGameplayTags.STATE_ABILITY_INPUT_BLOCKED)) {
+            return;
+        }
+        if (inputTag.equals(genericConfirmInputTag) && isGenericConfirmBound()) {
+            localInputConfirm();
+            return;
+        }
+        if (inputTag.equals(genericCancelInputTag) && isGenericCancelBound()) {
+            localInputCancel();
+            return;
+        }
+        if (heldInputs.putIfAbsent(inputTag, worldTimeSeconds()) == null) {
+            heldInputList = List.copyOf(heldInputs.keySet());
+        }
+        ComboPress press = ComboPress.inputPressed(inputTag);
+        Throwable thrown = null;
+        for (AbilitySpec spec : List.copyOf(abilities)) {
+            if (!answersTo(spec, inputTag)) {
+                continue;
+            }
+            spec.setInputPressed(true);
+            try {
+                if (spec.isActive()) {
+                    tellInputPressed(spec);
+                    pressGoingCombo(spec, press);
+                } else {
+                    startByInput(spec, press);
+                }
+            } catch (Exception | LinkageError e) {
+                thrown = Thrown.first(thrown, e);
+            }
+        }
+        Thrown.handOn(thrown);
+    }
+
+    /**
+     * An input tag came up — Lyra's {@code AbilityInputTagReleased}: every grant answering to it marked not held, a
+     * running one told, and a combo going told of the release and how long the tag was held, which its release links
+     * choose by. A release starts nothing — but a combo whose entry has a release link for it, which starts as an
+     * event would.
+     */
+    public void abilityInputTagReleased(@Nullable GameplayTag inputTag) {
+        if (inputTag == null || inputTag.isNone()) {
+            return;
+        }
+        Double downAt = heldInputs.remove(inputTag);
+        if (downAt != null) {
+            heldInputList = List.copyOf(heldInputs.keySet());
+        }
+        float held = downAt == null ? 0f : (float) (worldTimeSeconds() - downAt);
+        ComboPress release = ComboPress.release(inputTag, held);
+        Throwable thrown = null;
+        for (AbilitySpec spec : List.copyOf(abilities)) {
+            if (!answersTo(spec, inputTag)) {
+                continue;
+            }
+            spec.setInputPressed(false);
+            try {
+                if (spec.isActive()) {
+                    tellInputReleased(spec);
+                    pressGoingCombo(spec, release);
+                } else if (downAt != null && spec.def().settings().hasComboGraph()) {
+                    startByInput(spec, release);
+                }
+            } catch (Exception | LinkageError e) {
+                thrown = Thrown.first(thrown, e);
+            }
+        }
+        Thrown.handOn(thrown);
+    }
+
+    /**
+     * Whether {@code inputTag} is down now, as this side was told ({@link #abilityInputTagPressed}).
+     *
+     * @param inputTag the input tag
+     */
+    @ScriptCallable(
+            pure = true,
+            keywords = {"input tag", "held"})
+    public boolean isInputTagHeld(@Nullable GameplayTag inputTag) {
+        return inputTag != null && heldInputs.containsKey(inputTag);
+    }
+
+    /** The input tags down now, in the order they went down. Read-only. */
+    public List<GameplayTag> heldInputTags() {
+        return heldInputList;
+    }
+
+    /**
+     * Starts a grant an input reached while it was not running: a combo from the entry link the input takes, carried
+     * on an event as a trigger carries it; anything else as a press of its input id starts it.
+     */
+    private void startByInput(AbilitySpec spec, ComboPress input) {
+        if (!spec.def().settings().hasComboGraph()) {
+            tryActivateAbility(spec.handle());
+            return;
+        }
+        if (!hasNetworkAuthorityToActivateTriggeredAbility(spec)) {
+            WarnOnce.warn(
+                    "combo-input-elsewhere-" + spec.def().id(),
+                    "the combo ability '{}' runs on the server, so an input tag pressed here cannot start it — run it "
+                            + "locally predicted, or press the tag where it runs",
+                    spec.def().id());
+            return;
+        }
+        // the input rides the event — its timing, its hold, and that its tag is taken exactly — so the other side
+        // starts
+        // at the same entry link
+        GameplayEventData start =
+                new GameplayEventData(input.input(), hostEntity(), null, 0f, null, null, null, null, input, null);
+        internalTryActivateAbility(spec.handle(), scopedPredictionKey, start);
     }
 
     /**
@@ -10153,13 +10433,17 @@ public class AbilitySystemComponent extends ESComponent
                                 RpcArgTypes.BOOL,
                                 RpcArgTypes.FLOAT,
                                 RpcArgTypes.STRING,
-                                RpcArgTypes.STRING),
+                                RpcArgTypes.STRING,
+                                RpcArgTypes.INT,
+                                RpcArgTypes.FLOAT,
+                                RpcArgTypes.BOOL),
                         (self, args, call) -> self.serverComboPress(
                                 (Integer) args[0],
                                 key(args[1], args[2]),
                                 key(args[3], false),
                                 key(args[4], args[5]),
-                                tagArg(args[7]),
+                                new ComboPress(
+                                        tagArg(args[7]), timingArg(args[9]), (Float) args[10], (Boolean) args[11]),
                                 uuidArg(args[8]),
                                 (Float) args[6]))
                 .server(
@@ -10302,6 +10586,14 @@ public class AbilitySystemComponent extends ESComponent
     private static GameplayTag tagArg(Object name) {
         GameplayTag tag = name instanceof String written && !written.isEmpty() ? GameplayTag.tryOf(written) : null;
         return tag == null ? GameplayTag.NONE : tag;
+    }
+
+    /** A client wrote it: a number that names no timing is a press. */
+    private static ComboTiming timingArg(Object written) {
+        ComboTiming[] timings = ComboTiming.values();
+        return written instanceof Integer ordinal && ordinal >= 0 && ordinal < timings.length
+                ? timings[ordinal]
+                : ComboTiming.PRESS;
     }
 
     /** A client wrote it too: what is not an id is none, not a thrown handler. */

@@ -488,20 +488,22 @@ public class AresWitherQueenScenario implements UIScenario {
                     ctx.log("lifting or loose: " + lifted);
                     return lifted.isEmpty();
                 })
-                .check("the set grants every one, and only the block from a key", ctx -> {
+                .check("the set grants every one, by input tags and no input id, the block on the block's", ctx -> {
                     AbilitySetDef set = AssetPickers.find(
                             ESAssetKinds.ABILITY_SET, built(ctx).abilitySetRef());
                     if (set == null) {
                         return false;
                     }
-                    List<AbilitySetDef.Entry> keyed = set.abilities().stream()
-                            .filter(e -> e.inputId() != AbilitySpec.NO_INPUT)
+                    GameplayTag blockTag = GameplayTag.of(AresMoves.BLOCK_INPUT);
+                    List<AbilitySetDef.Entry> blocking = set.abilities().stream()
+                            .filter(e -> e.inputTags().hasTagExact(blockTag))
                             .toList();
-                    ctx.log(set.abilities().size() + " rows, on an input " + keyed);
+                    boolean noIds = set.abilities().stream().allMatch(e -> e.inputId() == AbilitySpec.NO_INPUT);
+                    ctx.log(set.abilities().size() + " rows, on the block's tag " + blocking);
                     return set.abilities().size() == ABILITIES
-                            && keyed.size() == 1
-                            && keyed.getFirst().inputId() == AresMoves.BLOCK_INPUT
-                            && keyed.getFirst()
+                            && noIds
+                            && blocking.size() == 1
+                            && blocking.getFirst()
                                     .ability()
                                     .equals(built(ctx).abilities().get(AresWitherQueenExample.BLOCK));
                 })
@@ -906,7 +908,7 @@ public class AresWitherQueenScenario implements UIScenario {
             g.check("and the block is the one bound to its input", ctx -> {
                 AbilitySystemComponent system = clientSystem(ctx);
                 return system != null
-                        && system.findAllAbilitySpecsFromInputID(AresMoves.BLOCK_INPUT)
+                        && system.findAllAbilitySpecsFromInputTag(GameplayTag.of(AresMoves.BLOCK_INPUT))
                                         .size()
                                 == 1;
             });

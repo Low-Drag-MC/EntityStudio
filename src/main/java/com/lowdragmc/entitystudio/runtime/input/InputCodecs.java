@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.input;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.runtime.asset.TagNbt;
 import com.lowdragmc.entitystudio.runtime.prefab.ESRegistries;
 import com.lowdragmc.lowdraglib2.utils.PersistedParser;
 import java.util.List;
@@ -38,6 +39,7 @@ public final class InputCodecs {
     private static final String KEY_KIND = "keyKind";
     private static final String KEY = "key";
     private static final String ACTION = "action";
+    private static final String INPUT_TAGS = "inputTags";
 
     private InputCodecs() {}
 
@@ -49,6 +51,9 @@ public final class InputCodecs {
         tag.putString(ACCUMULATION, action.accumulation().name());
         tag.put(TRIGGERS, writeTriggers(action.triggers()));
         tag.put(MODIFIERS, writeModifiers(action.modifiers()));
+        if (!action.inputTags().isEmpty()) {
+            tag.put(INPUT_TAGS, TagNbt.writeTags(action.inputTags()));
+        }
         return tag;
     }
 
@@ -56,7 +61,8 @@ public final class InputCodecs {
         InputActionDef action = new InputActionDef()
                 .valueType(enumOf(InputValueType.class, tag.getString(VALUE_TYPE), InputValueType.BOOL))
                 .accumulation(enumOf(
-                        ActionAccumulation.class, tag.getString(ACCUMULATION), ActionAccumulation.HIGHEST_ABSOLUTE));
+                        ActionAccumulation.class, tag.getString(ACCUMULATION), ActionAccumulation.HIGHEST_ABSOLUTE))
+                .inputTags(TagNbt.readTags(tag, INPUT_TAGS));
         readTriggers(tag.getList(TRIGGERS, Tag.TAG_COMPOUND), action.triggers());
         readModifiers(tag.getList(MODIFIERS, Tag.TAG_COMPOUND), action.modifiers());
         return action;

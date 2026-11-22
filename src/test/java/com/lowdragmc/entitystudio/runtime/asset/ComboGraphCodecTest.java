@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.core.combo.ComboGraph;
 import com.lowdragmc.entitystudio.core.combo.ComboLatePress;
 import com.lowdragmc.entitystudio.core.combo.ComboLink;
 import com.lowdragmc.entitystudio.core.combo.ComboMove;
+import com.lowdragmc.entitystudio.core.combo.ComboTiming;
 import com.lowdragmc.entitystudio.core.effects.EffectEntry;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
@@ -122,5 +123,28 @@ class ComboGraphCodecTest {
         links.add(dangling);
         written.put("links", links);
         assertEquals(0, ComboGraphCodec.read(written).links().size());
+    }
+
+    /** A link's timing and the hold it asks for survive; a press link, the default, writes neither. */
+    @Test
+    void aLinksTimingAndItsHoldSurvive() {
+        ComboGraph graph = new ComboGraph();
+        ComboMove a = graph.addMove(new ComboMove().setName("A"));
+        ComboMove b = graph.addMove(new ComboMove().setName("B"));
+        GameplayTag charge = GameplayTag.of("input.estest_codec.charge");
+        graph.addLink(new ComboLink(a.id(), b.id())
+                .setInput(charge)
+                .setTiming(ComboTiming.RELEASE)
+                .setMinHeldSeconds(1.25f));
+        graph.addLink(new ComboLink(a.id(), b.id()).setInput(charge).setTiming(ComboTiming.HOLD));
+        graph.addLink(new ComboLink(null, a.id()).setInput(charge));
+
+        ComboGraph back = ComboGraphCodec.read(ComboGraphCodec.write(graph));
+        assertEquals(ComboTiming.RELEASE, back.links().get(0).timing());
+        assertEquals(1.25f, back.links().get(0).minHeldSeconds());
+        assertEquals(ComboTiming.HOLD, back.links().get(1).timing());
+        assertEquals(ComboTiming.PRESS, back.links().get(2).timing());
+        CompoundTag press = ComboGraphCodec.write(graph).getList("links", 10).getCompound(2);
+        assertTrue(!press.contains("timing") && !press.contains("minHeld"));
     }
 }

@@ -14,6 +14,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
@@ -151,12 +152,37 @@ public class ComboGraphCanvas extends BoxGraphCanvas<UUID, ComboLink> {
         return link.input().isNone();
     }
 
-    /** The press it takes — the tag's last part, which is what tells two presses apart — and its window. */
+    /**
+     * The input it takes — the tag's last part, which is what tells two inputs apart — said with its timing when it is not
+     * a press, and its window.
+     */
     @Nullable
     @Override
     protected String linkLabel(ComboLink link) {
         String input = link.input().isNone() ? "?" : shortName(link.input().name());
-        return link.window().isEmpty() ? input : input + " [" + link.window() + "]";
+        String taken =
+                switch (link.timing()) {
+                    case PRESS -> input;
+                    case RELEASE ->
+                        link.minHeldSeconds() > 0f
+                                ? Component.translatable(
+                                                "es.combo.link.label.release_after",
+                                                input,
+                                                seconds(link.minHeldSeconds()))
+                                        .getString()
+                                : Component.translatable("es.combo.link.label.release", input)
+                                        .getString();
+                    case HOLD ->
+                        Component.translatable("es.combo.link.label.hold", input)
+                                .getString();
+                };
+        return link.window().isEmpty() ? taken : taken + " [" + link.window() + "]";
+    }
+
+    /** {@code 1.5} as "1.5", {@code 2} as "2" — two decimals at most, none trailing. */
+    private static String seconds(float value) {
+        String written = String.format(Locale.ROOT, "%.2f", value);
+        return written.replaceAll("0+$", "").replaceAll("\\.$", "");
     }
 
     private static String shortName(String tag) {

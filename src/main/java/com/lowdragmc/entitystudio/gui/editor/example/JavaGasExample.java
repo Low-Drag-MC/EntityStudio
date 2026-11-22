@@ -2,11 +2,8 @@ package com.lowdragmc.entitystudio.gui.editor.example;
 
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.writeAsset;
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.writePrefab;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
-import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
 
+import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.attributes.AttributeDef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
@@ -22,36 +19,23 @@ import com.lowdragmc.entitystudio.core.effects.GameplayEffects;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTags;
-import com.lowdragmc.entitystudio.gui.editor.resource.InputActionResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputContextResource;
-import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbility;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
-import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
-import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
+import com.lowdragmc.entitystudio.runtime.input.BuiltinInputs;
 import com.lowdragmc.entitystudio.runtime.input.InputBinding;
 import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.input.InputContextDef;
 import com.lowdragmc.entitystudio.runtime.input.InputMappingDef;
-import com.lowdragmc.entitystudio.runtime.input.InputValueType;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
-import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
-import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
-import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
-import com.lowdragmc.lowdraglib2.Platform;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import java.util.List;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
-import org.joml.Vector2f;
 
 /**
  * The same gameplay layer, written entirely in Java (doc 33 §25).
@@ -77,13 +61,11 @@ import org.joml.Vector2f;
  * ship an {@code es_effect} file for each, which is not "Java is first-class" but "Java may do the parts nothing
  * refers to".
  *
- * <p>Still on disk, and a different layer: an input action, an input context and a two-block script. Those are the
- * input layer (doc 26): which key means what, and that a press on the client asks the server. They are files because
- * {@code BuiltinInputs} has no {@code define}: its actions and contexts are a closed, private set, so an add-on cannot
- * register one. The same gap the effect registry fixed, one layer over, written down rather than worked around.
- *
- * <p>The script is worth reading anyway: its {@code Try Activate Ability By Class} names an ability that only exists
- * in Java, and resolves registry-first, so a graph and a registration meet at the reference.
+ * <p>Still on disk, and a different layer: an input context, binding a key to the built-in attack action (doc 26).
+ * It is a file because {@code BuiltinInputs} has no {@code define}: its actions and contexts are a closed, private
+ * set, so an add-on cannot register one. The same gap the effect registry fixed, one layer over, written down rather
+ * than worked around. No script: the attack action presses {@code input.attack}, and the ability's grant answers to
+ * it — a grant naming an ability that only exists in Java, resolved registry-first, as an asset's would be.
  */
 public final class JavaGasExample {
 
@@ -91,8 +73,6 @@ public final class JavaGasExample {
 
     /** K: not a key any other example binds, and not one Minecraft uses. */
     public static final String SWING_KEY = "key.keyboard.k";
-
-    public static final String RPC_SWING = "JavaSwing";
 
     /** Everything this example registers is named under here, so a reader can grep one prefix. */
     private static final String NS = "esjava:";
@@ -198,32 +178,26 @@ public final class JavaGasExample {
     }
 
     /**
-     * Writes the three input-layer files and the prefab, and returns the prefab.
+     * Writes the two input-layer files and the prefab, and returns the prefab. No script: the key is the built-in attack
+     * action, which presses {@code input.attack}, and the grant answers to it.
      *
      * @param name the prefab's name
      */
     public static ResourceLocation install(String name) {
         register();
 
-        String actionRef = writeAsset(
-                InputActionResource.INSTANCE, name + "Swing", new InputActionDef().valueType(InputValueType.BOOL));
         InputContextDef context = new InputContextDef();
-        context.bind(new InputBinding(KeySpec.raw(SWING_KEY), new InputMappingDef(actionRef)));
+        context.bind(new InputBinding(KeySpec.raw(SWING_KEY), new InputMappingDef(BuiltinInputs.ATTACK)));
         String contextRef = writeAsset(InputContextResource.INSTANCE, name + "Keys", context);
-        String scriptRef = writeAsset(ScriptResource.INSTANCE, name + "Script", script(actionRef));
 
         ESObject root = new ESObject(name);
         AbilitySystemComponent system = new AbilitySystemComponent();
         // the Java-declared set beside the built-in ones: a body is granted both kinds the same way
         system.setAttributeSets(List.of(AttributeSets.VITALS, AttributeSets.COMBAT, AttributeSets.VANILLA, SET));
         // granted by reference, as an authored one would be; nothing says "a Java ability", the registry is asked
-        // first and the library second
-        system.setAbilityRefs(List.of(ABILITY));
+        // first and the library second — answering to the attack key
+        system.setAbilityEntries(List.of(new AbilitySetDef.Entry(ABILITY, EsGameplayTags.INPUT_ATTACK)));
         root.addComponent(system);
-
-        ScriptComponent scripted = new ScriptComponent();
-        scripted.setScriptRef(scriptRef);
-        root.addComponent(scripted);
 
         // input is pulled by the mover, so a prefab with no mover never asks and the key silently arrives nowhere
         root.addComponent(new CharacterMovementComponent());
@@ -233,33 +207,5 @@ public final class JavaGasExample {
         root.addComponent(controls);
 
         return writePrefab(name, root);
-    }
-
-    /**
-     * {@code [client] On Input Action(Swing).started → Call Server RPC} /
-     * {@code [server] Server RPC entry → Try Activate Ability By Class(esjava:swing)}.
-     *
-     * <p>The ability pin holds a reference to something that only exists in Java: a graph naming a registration,
-     * resolving through the same lookup an asset would.
-     */
-    private static CompoundTag script(String actionRef) {
-        EsScriptGraph graph = new EsScriptGraph();
-        CustomGraphModelImpl model = graph.graphModel;
-
-        // the entry first: a call node's argument pins are the entry's declaration
-        NodeModel entry = addNode(model, EsScriptNodes.ServerRpc.class, new Vector2f(0, 320));
-        setOption(entry, "name", RPC_SWING);
-
-        NodeModel key = addNode(model, EsInputNodes.InputActionEvent.class, new Vector2f(0, 0));
-        setOption(key, EsInputNodes.ACTION_OPTION, actionRef);
-        NodeModel ask = addNode(model, EsScriptNodes.CallServerRpc.class, new Vector2f(340, 0));
-        setOption(ask, "name", RPC_SWING);
-        wire(model, key, "started", ask, "trigger");
-
-        NodeModel activate = GraphAuthoring.addFunction(
-                model, AbilitySystemComponent.class, "tryActivateAbilityByClass", new Vector2f(340, 320));
-        setInputConstant(activate, "abilityToActivate", ABILITY);
-        wire(model, entry, "next", activate, "trigger");
-        return model.serializeNBT(Platform.getFrozenRegistry());
     }
 }

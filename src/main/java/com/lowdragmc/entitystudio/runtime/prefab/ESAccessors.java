@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.core.statetree.*;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
+import com.lowdragmc.entitystudio.runtime.ability.AbilityGrantRow;
 import com.lowdragmc.entitystudio.runtime.ai.perception.AISenseConfig;
 import com.lowdragmc.entitystudio.runtime.ai.perception.AISenseConfigs;
 import com.lowdragmc.entitystudio.runtime.ai.perception.SenseName;
@@ -238,6 +239,16 @@ public final class ESAccessors {
                         .codec(NavPointLink.CODEC)
                         .streamCodec(NavPointLink.STREAM_CODEC)
                         .copyMark(link -> link == null ? null : link.copy())
+                        .build(),
+                100);
+
+        // a grant row of an Ability System's list: its own fields, saved as an ability set's row is. Mutable: the
+        // Inspector edits it in place
+        AccessorRegistries.registerAccessor(
+                CustomDirectAccessor.builder(AbilityGrantRow.class)
+                        .codec(AbilityGrantRow.CODEC)
+                        .streamCodec(AbilityGrantRow.STREAM_CODEC)
+                        .copyMark(row -> row == null ? null : row.copy())
                         .build(),
                 100);
 

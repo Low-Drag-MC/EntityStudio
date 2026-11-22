@@ -7,14 +7,15 @@ import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.jetbrains.annotations.Nullable;
 
 /**
  * The actions every character already has — walk, look, jump, sneak, sprint, toggle flight — and the bindings that
- * feed them. They mean the same in every prefab; authored per project there would be several incompatible "Jump"s
- * and no way for a shared script to name one.
+ * feed them; and the fighting actions, each an input tag, which nothing binds. They mean the same in every prefab;
+ * authored per project there would be several incompatible "Jump"s and no way for a shared script to name one.
  *
  * <p>Built in rather than written into the project's folder: a built-in has the same id everywhere, exists on both
  * dists, resolves on a client that never opened the editor, and cannot be deleted from under a prefab. Authoring them
@@ -87,8 +88,24 @@ public final class BuiltinInputs {
     public static final String TOGGLE_FLY = "es_toggle_fly";
 
     /**
+     * The fighting actions — attack, heavy attack, skill, dodge, block, interact, confirm, cancel — each the standard
+     * input tag of its name ({@code input.attack} …), so pressing one presses that tag on the body the player steers and
+     * starts or tells whatever answers to it. Bound to no key, by anyone: which key a game fights with is the game's to
+     * say, in a context of its own.
+     */
+    public static final String ATTACK = "es_attack";
+
+    public static final String ATTACK_HEAVY = "es_attack_heavy";
+    public static final String SKILL = "es_skill";
+    public static final String DODGE = "es_dodge";
+    public static final String BLOCK = "es_block";
+    public static final String INTERACT = "es_interact";
+    public static final String CONFIRM = "es_confirm";
+    public static final String CANCEL = "es_cancel";
+
+    /**
      * The context binding movement, Jump, Sneak, Sprint and flight to the player's own key mappings — everything
-     * except {@link #LOOK}, which is the author's to bind.
+     * except {@link #LOOK}, which is the author's to bind, and the fighting actions, which no default binds.
      */
     public static final String DEFAULT_CONTROLS = "es_default_controls";
 
@@ -146,6 +163,16 @@ public final class BuiltinInputs {
         ACTIONS.put(SPRINT, button());
         // the only built-in with a trigger: it fires once, on the second press, not every frame the key is down
         ACTIONS.put(TOGGLE_FLY, button().trigger(new RepeatedPressTrigger()));
+
+        // down while held, so a running block hears its key come up; a tap or a hold is the binding's trigger to add
+        ACTIONS.put(ATTACK, button().inputTags(EsGameplayTags.INPUT_ATTACK));
+        ACTIONS.put(ATTACK_HEAVY, button().inputTags(EsGameplayTags.INPUT_ATTACK_HEAVY));
+        ACTIONS.put(SKILL, button().inputTags(EsGameplayTags.INPUT_SKILL));
+        ACTIONS.put(DODGE, button().inputTags(EsGameplayTags.INPUT_DODGE));
+        ACTIONS.put(BLOCK, button().inputTags(EsGameplayTags.INPUT_BLOCK));
+        ACTIONS.put(INTERACT, button().inputTags(EsGameplayTags.INPUT_INTERACT));
+        ACTIONS.put(CONFIRM, button().inputTags(EsGameplayTags.INPUT_CONFIRM));
+        ACTIONS.put(CANCEL, button().inputTags(EsGameplayTags.INPUT_CANCEL));
 
         CONTEXTS.put(DEFAULT_CONTROLS, defaultControls());
     }

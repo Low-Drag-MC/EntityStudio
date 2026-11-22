@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.input.modifiers.DeadZoneModifier;
 import com.lowdragmc.entitystudio.runtime.input.modifiers.NegateModifier;
 import com.lowdragmc.entitystudio.runtime.input.modifiers.SwizzleModifier;
@@ -90,6 +92,18 @@ class InputCodecsTest {
         assertEquals(ActionAccumulation.HIGHEST_ABSOLUTE, read.accumulation());
         assertTrue(read.triggers().isEmpty());
         assertTrue(read.modifiers().isEmpty());
+        assertTrue(read.inputTags().isEmpty());
+    }
+
+    /** An action's input tags survive the round trip; an action with none writes no list. */
+    @Test
+    void anActionKeepsItsInputTags() {
+        GameplayTag attack = GameplayTag.of("input.estest_codec.attack");
+        GameplayTag charge = GameplayTag.of("input.estest_codec.attack.charge");
+        InputActionDef read =
+                InputCodecs.readAction(InputCodecs.writeAction(new InputActionDef().inputTags(attack, charge)));
+        assertEquals(GameplayTagContainer.of(attack, charge), read.inputTags());
+        assertTrue(!InputCodecs.writeAction(new InputActionDef()).contains("inputTags"));
     }
 
     /**

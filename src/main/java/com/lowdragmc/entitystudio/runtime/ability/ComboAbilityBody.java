@@ -3,12 +3,12 @@ package com.lowdragmc.entitystudio.runtime.ability;
 import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
 import com.lowdragmc.entitystudio.core.ability.GameplayEventData;
 import com.lowdragmc.entitystudio.core.combo.ComboGraph;
+import com.lowdragmc.entitystudio.core.combo.ComboPress;
 import com.lowdragmc.entitystudio.core.combo.ComboRules;
 import com.lowdragmc.entitystudio.core.combo.ComboStart;
 import com.lowdragmc.entitystudio.core.combo.ComboWindows;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectSpec;
-import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.combo.ComboRun;
@@ -103,7 +103,7 @@ final class ComboAbilityBody implements AbilityBody {
         if (event != null && event.optionalObject() instanceof ComboStart start) {
             combo = ComboRun.startedAt(run, graph, start.move());
         } else if (event != null && !event.tag().isNone()) {
-            combo = ComboRun.startedBy(run, graph, event.tag());
+            combo = ComboRun.startedBy(run, graph, pressOf(event));
         } else {
             WarnOnce.warn(
                     "combo-no-start-" + run.spec().def().id(),
@@ -117,10 +117,19 @@ final class ComboAbilityBody implements AbilityBody {
     }
 
     /**
-     * Whether a press of {@code input} starts a move from the entry — a link for it, or for a tag above it, may be taken
-     * now.
+     * What started it: a press of the event's tag — what a gameplay event is — unless the event carries the input itself,
+     * as a start by an input tag does (its tag taken exactly; for a release, held so long).
      */
-    static boolean startsSomething(AbilitySystemComponent system, ComboGraph graph, GameplayTag input) {
+    static ComboPress pressOf(GameplayEventData event) {
+        return event.optionalObject() instanceof ComboPress press
+                ? new ComboPress(event.tag(), press.timing(), press.heldSeconds(), press.exact())
+                : ComboPress.press(event.tag());
+    }
+
+    /**
+     * Whether {@code input} starts a move from the entry — a link for it, or for a tag above it, may be taken now.
+     */
+    static boolean startsSomething(AbilitySystemComponent system, ComboGraph graph, ComboPress input) {
         return ComboRules.decide(
                         graph, null, 0f, ComboWindows.NONE, input, link -> ComboRun.takeable(system, graph, link), 0f)
                 .goesOn();
@@ -142,7 +151,7 @@ final class ComboAbilityBody implements AbilityBody {
             var move = graph.moveNamed(start.move());
             starts = move != null && !ComboRun.onCooldown(system, move);
         } else {
-            starts = startsSomething(system, graph, payload.tag());
+            starts = startsSomething(system, graph, pressOf(payload));
         }
         return starts && (inner == null || inner.shouldRespondToEvent(run, payload));
     }

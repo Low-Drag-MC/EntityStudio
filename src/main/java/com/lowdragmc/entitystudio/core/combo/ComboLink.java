@@ -10,9 +10,10 @@ import org.jetbrains.annotations.Nullable;
  * {@link #window} is open, and with what the body holds meeting {@link #requirements}, the combo goes on to {@link #to}.
  * From no move — the graph's entry — it says what a press starts while nothing is playing.
  *
- * <p>The input is the gameplay event the press sends — the input context's ({@code event.snow.light}). A
- * move's links for one input are tried in the graph's order; the first whose requirements are met and whose move is
- * off cooldown is the one taken.
+ * <p>The input is a tag: an input tag a body is told of as an input action goes down and up ({@code input.attack}), or
+ * a gameplay event sent as a press. When it takes it is its {@link #timing}: as it goes down, as it comes up after a
+ * hold of at least {@link #minHeldSeconds}, or while it is held. A move's links for one input are tried in the graph's
+ * order; the first whose requirements are met and whose move is off cooldown is the one taken.
  */
 public final class ComboLink {
 
@@ -23,6 +24,8 @@ public final class ComboLink {
 
     private UUID to;
     private GameplayTag input = GameplayTag.NONE;
+    private ComboTiming timing = ComboTiming.PRESS;
+    private float minHeldSeconds;
     private String window = "";
     private GameplayTagRequirements requirements = new GameplayTagRequirements();
     private boolean immediate;
@@ -68,13 +71,33 @@ public final class ComboLink {
         this.to = to;
     }
 
-    /** The gameplay event the press sends. */
+    /** The input it takes: an input tag, or the gameplay event a press sends. */
     public GameplayTag input() {
         return input;
     }
 
     public ComboLink setInput(@Nullable GameplayTag input) {
         this.input = input == null ? GameplayTag.NONE : input;
+        return this;
+    }
+
+    /** When the input takes it: down, up, or held — see {@link ComboTiming}. */
+    public ComboTiming timing() {
+        return timing;
+    }
+
+    public ComboLink setTiming(@Nullable ComboTiming timing) {
+        this.timing = timing == null ? ComboTiming.PRESS : timing;
+        return this;
+    }
+
+    /** For a {@link ComboTiming#RELEASE} link, how long the input must have been held, seconds; 0 for any release. */
+    public float minHeldSeconds() {
+        return minHeldSeconds;
+    }
+
+    public ComboLink setMinHeldSeconds(float seconds) {
+        this.minHeldSeconds = Float.isFinite(seconds) ? Math.max(0f, seconds) : 0f;
         return this;
     }
 

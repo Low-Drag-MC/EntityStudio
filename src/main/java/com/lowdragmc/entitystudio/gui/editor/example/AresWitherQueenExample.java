@@ -229,9 +229,10 @@ import org.joml.Vector3f;
  *             back into the loop) and the stagger
  * Combo graph the attack key's and the skill key's: a box per move, an arrow per way on ({@link AresMoves#WAYS})
  * Ability     one per key, running its combo graph; the ultimate, aimed first; the dodge and the parry by their own
- *             events; the block by its input id, because it has to hear the key go up;
+ *             events; the block by its input tag, through which it hears the key go up;
  *             two reactions the server starts on a blow: the block's reel, the stagger
- * Ability Set every one of them, the block bound to {@link AresMoves#BLOCK_INPUT}
+ * Ability Set every one of them: each combo and the ultimate answering to the input tags their keys press, the block
+ *             to {@link AresMoves#BLOCK_INPUT}
  * Effect      what a blow of hers does; what one her block takes costs her guard, its pause, its recovery
  * Input       see {@link AresWitherQueenInput}
  * Script      the keys ({@link AresWitherQueenInput}), her guard ({@link #guardScript}), and what she shows
@@ -749,21 +750,22 @@ public final class AresWitherQueenExample {
                             move.trails() ? trailRef : null),
                     ultimateSettings(move, cooldowns.getOrDefault(move.name(), "")));
             abilities.put(move.name(), ability);
+            // started by its key's event, not its input tag: pressed again once its swing is spent it starts over
+            // (Retrigger Instanced Ability), which a trigger does and an input pressed to a running ability does not —
+            // that is told the press, as Unreal's is
             rows.add(new AbilitySetDef.Entry(ability, AbilitySpec.NO_INPUT));
         }
-        // the two keys' combos: a graph each, and the ability that runs it
+        // the two keys' combos: a graph each, and the ability that runs it — answering to every input its graph takes
         for (AresMoves.Kind kind : AresMoves.Kind.values()) {
             String name = comboName(kind);
-            String comboRef = write(
-                    ComboGraphResource.INSTANCE,
-                    folder,
-                    prefix + name + COMBO_SUFFIX,
-                    comboGraph(kind, montages, cooldowns, trailRef));
+            ComboGraph graph = comboGraph(kind, montages, cooldowns, trailRef);
+            String comboRef = write(ComboGraphResource.INSTANCE, folder, prefix + name + COMBO_SUFFIX, graph);
             combos.put(name, comboRef);
             String ability =
                     writeAbility(folder, prefix + name, movesGraph(kind, healRef), comboSettings(kind, comboRef));
             abilities.put(name, ability);
-            rows.add(new AbilitySetDef.Entry(ability, AbilitySpec.NO_INPUT));
+            rows.add(new AbilitySetDef.Entry(
+                    ability, AbilitySpec.NO_INPUT, GameplayTagContainer.of(List.copyOf(graph.inputs()))));
         }
 
         String dodgeMontage = writeDodgeMontage(prefix, folder, clips);
@@ -784,7 +786,7 @@ public final class AresWitherQueenExample {
                 ComboGraphs.blockGraph(blockMontage, BLOCK_TURN, AresMoves.BLOCKING, AresMoves.BLOCK_END),
                 blockSettings());
         abilities.put(BLOCK, block);
-        rows.add(new AbilitySetDef.Entry(block, AresMoves.BLOCK_INPUT));
+        rows.add(new AbilitySetDef.Entry(block, GameplayTag.of(AresMoves.BLOCK_INPUT)));
 
         String parryMontage = writeParryMontage(prefix, folder, clips);
         montages.put(PARRY, parryMontage);
@@ -1832,10 +1834,13 @@ public final class AresWitherQueenExample {
     }
 
     /**
-     * The ultimate's gates: started by its key's event, and at a point an event gives — Unreal's several triggers
-     * of one ability; refused while its own committed part plays, so pressing it again restarts it only once the swing
-     * is spent; cooling down as it commits. It cancels nothing as it starts: it aims first, then waits for whatever is
+     * The ultimate's gates: started by its key's event, and at a point an event gives — Unreal's several triggers of
+     * one ability; refused while its own committed part plays, so pressing it again restarts it only once the swing is
+     * spent; cooling down as it commits. It cancels nothing as it starts: it aims first, then waits for whatever is
      * committed ({@link #ULTIMATE_TURN}) and plays over it.
+     *
+     * <p>An event, not an input tag, because of the restart: a trigger starts a running ability again (Retrigger
+     * Instanced Ability), and an input tag pressed to a running one only tells it the press, as Unreal's input does.
      */
     private static AbilitySettings ultimateSettings(AresMoves.Move move, String cooldownRef) {
         return new AbilitySettings(

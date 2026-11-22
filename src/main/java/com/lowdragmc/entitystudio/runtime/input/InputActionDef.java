@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.input;
 
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigList;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
@@ -52,6 +54,15 @@ public final class InputActionDef implements IConfigurable {
     @ConfigList(configuratorMethod = "modifierRow", addDefaultMethod = "newModifier")
     public final List<InputModifier> modifiers = new ArrayList<>();
 
+    /**
+     * The input tags this action is — Lyra's {@code InputConfig} row, kept on the action itself: as the action starts
+     * triggering, the ability system of the body the player steers is told each tag went down, and as it stops, that it
+     * came up ({@code AbilitySystemComponent.abilityInputTagPressed}), which starts or tells the grants answering to it.
+     * Empty: no ability hears the action but through a script.
+     */
+    @Configurable(name = "es.input.input_tags", tips = "es.input.input_tags.tip")
+    public GameplayTagContainer inputTags = new GameplayTagContainer();
+
     public InputValueType valueType() {
         return valueType;
     }
@@ -85,6 +96,20 @@ public final class InputActionDef implements IConfigurable {
 
     public InputActionDef modifier(InputModifier modifier) {
         modifiers.add(modifier);
+        return this;
+    }
+
+    public GameplayTagContainer inputTags() {
+        return inputTags;
+    }
+
+    public InputActionDef inputTags(GameplayTag... tags) {
+        inputTags = GameplayTagContainer.of(tags).copy();
+        return this;
+    }
+
+    public InputActionDef inputTags(GameplayTagContainer tags) {
+        inputTags = tags == null ? new GameplayTagContainer() : tags.copy();
         return this;
     }
 

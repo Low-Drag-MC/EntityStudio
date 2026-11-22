@@ -7,8 +7,6 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.gui.editor.example.GasExample;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
-import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
-import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -491,17 +489,15 @@ public class GasScenario implements UIScenario {
      * and "less than it was" would pass for either.
      */
     private static void press(ScenarioBuilder s, int number) {
-        s.step("press G (" + number + ")", ctx -> HeldKeys.raw(GasExample.SWING_KEY))
-                .settleMs(120)
-                .step("let go (" + number + ")", ctx -> HeldKeys.release(ctx.mc().player))
-                .settleMs(400);
+        s.step("press G (" + number + ")", ctx -> HeldKeys.raw(GasExample.SWING_KEY));
         // ⚠️ Before the health: which link broke is the question this scenario has to be able to
         // answer, and "the key never arrived" and "the server refused" both read as no damage.
-        s.check("the client heard the key (" + number + ")", ctx -> {
-            Object heard = clientPressed(ctx);
-            ctx.log("the client's script says " + GasExample.PRESSED_VAR + " = " + heard);
-            return heard instanceof Number;
-        });
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "the client's ability system was told the attack is down (" + number + ")",
+                        ctx -> clientHeld(ctx));
+        s.step("let go (" + number + ")", ctx -> HeldKeys.release(ctx.mc().player))
+                .settleMs(400);
         float expected = START - number * DAMAGE;
         s.timeoutMs(10_000)
                 .waitUntil(
@@ -534,14 +530,10 @@ public class GasScenario implements UIScenario {
         return mirror == null ? null : AbilitySystems.of(mirror);
     }
 
-    /** What the client's own script recorded when the key fired, or null if it never did. */
-    @Nullable
-    private static Object clientPressed(TestContext ctx) {
-        var player = ctx.mc().player;
-        var runtime = player == null ? null : ESEntityRuntime.of(player);
-        var script = runtime == null ? null : runtime.find(ScriptComponent.class);
-        var runner = script == null ? null : script.runner();
-        return runner == null ? null : runner.variable(GasExample.PRESSED_VAR);
+    /** Whether the player's own client's ability system holds the swing's input tag down — the key arrived. */
+    private static boolean clientHeld(TestContext ctx) {
+        AbilitySystemComponent system = AbilitySystems.of(ctx.mc().player);
+        return system != null && system.isInputTagHeld(GameplayTag.of(GasExample.SWING_INPUT));
     }
 
     /** ⚠️ NaN when there is nothing to read, so that every comparison on it is false. */

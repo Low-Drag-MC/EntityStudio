@@ -15,6 +15,7 @@ import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectDuration;
 import com.lowdragmc.entitystudio.core.effects.Stacking;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import com.lowdragmc.entitystudio.gui.editor.attributes.AttributeSetDocument;
@@ -31,7 +32,6 @@ import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitGameplayEffectRemovedTask;
 import com.lowdragmc.entitystudio.runtime.asset.AbilityCodec;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
-import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
 import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
 import com.lowdragmc.entitystudio.runtime.input.InputBinding;
 import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
@@ -54,7 +54,6 @@ import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import com.lowdragmc.kilagraph.blueprint.nodes.convert.NumberFormatNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.exec.BranchNode;
-import com.lowdragmc.kilagraph.blueprint.nodes.exec.SetVarNode;
 import com.lowdragmc.kilagraph.blueprint.nodes.mc.text.TextNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.ui.ctx.UIContextNodes;
 import com.lowdragmc.kilagraph.blueprint.nodes.ui.element.UIQueryNodes;
@@ -104,10 +103,13 @@ public final class GasExample {
 
     /** G: not a key any other example in this folder binds, and not one Minecraft uses. */
     public static final String SWING_KEY = "key.keyboard.g";
-    /** The script variable the client sets when the key fires (see {@link #script}). */
-    public static final String PRESSED_VAR = "Pressed";
-    /** The same reading for the second key. */
-    public static final String POISONED_VAR = "Envenomed";
+    /** What G presses: the standard attack, which the swing's grant answers to. */
+    public static final String SWING_INPUT = EsGameplayTags.INPUT_ATTACK.name();
+    /** What H presses — the example's own, under the standard skill; likewise J and K. */
+    public static final String POISON_INPUT = EsGameplayTags.INPUT_SKILL.name() + ".envenom";
+
+    public static final String ARCANE_INPUT = EsGameplayTags.INPUT_SKILL.name() + ".arcane";
+    public static final String WARD_INPUT = EsGameplayTags.INPUT_SKILL.name() + ".ward";
     /** How much health one press takes. */
     public static final float DAMAGE = 1f;
 
@@ -160,8 +162,6 @@ public final class GasExample {
      * twice, and a press while it cools down is refused right there.
      */
     public static final String ARCANE_KEY = "key.keyboard.j";
-
-    public static final String ARCANE_VAR = "Channelled";
     /** The example's own attribute, in its own set — what the arcane bolt costs. */
     public static final String MANA = "demo:mana";
 
@@ -199,7 +199,6 @@ public final class GasExample {
      */
     public static final String WARD_KEY = "key.keyboard.k";
 
-    public static final String WARD_VAR = "Warded";
     public static final float WARD_SECONDS = 6f;
     public static final String WARDED_TAG = "state.gas.warded";
     public static final String WARD_TAG = "ability.gas.ward";
@@ -216,7 +215,6 @@ public final class GasExample {
             String abilityRef,
             String actionRef,
             String contextRef,
-            String scriptRef,
             String poisonEffectRef,
             String poisonAbilityRef,
             String poisonActionRef,
@@ -233,7 +231,7 @@ public final class GasExample {
     private GasExample() {}
 
     /**
-     * Writes the effect, the ability, the input action and context, the script and the prefab.
+     * Writes the effect, the ability, the input action and context, and the prefab.
      *
      * @param name the prefab's name; every asset is named after it
      */
@@ -247,15 +245,13 @@ public final class GasExample {
                 AbilityResource.INSTANCE,
                 name + "Swing",
                 AbilityCodec.write(AbilityDef.of("", abilityGraph(effectRef, 0f), swingGates(costRef))));
-        String actionRef = writeAsset(
-                InputActionResource.INSTANCE, name + "Swing", new InputActionDef().valueType(InputValueType.BOOL));
+        String actionRef = writeAsset(InputActionResource.INSTANCE, name + "Swing", button(SWING_INPUT));
         String poisonEffectRef = writeAsset(EffectResource.INSTANCE, name + "Poison", poison());
         String poisonAbilityRef = writeAsset(
                 AbilityResource.INSTANCE,
                 name + "Envenom",
                 AbilityCodec.write(AbilityDef.of("", abilityGraph(poisonEffectRef, CAST_SECONDS), poisonGates())));
-        String poisonActionRef = writeAsset(
-                InputActionResource.INSTANCE, name + "Envenom", new InputActionDef().valueType(InputValueType.BOOL));
+        String poisonActionRef = writeAsset(InputActionResource.INSTANCE, name + "Envenom", button(POISON_INPUT));
         String manaSetRef = writeAsset(AttributeSetResource.INSTANCE, name + "Arcana", arcana());
         String arcaneCostRef = writeAsset(EffectResource.INSTANCE, name + "ArcaneCost", arcaneCost());
         String arcaneCooldownRef = writeAsset(EffectResource.INSTANCE, name + "ArcaneCooldown", arcaneCooldown());
@@ -264,8 +260,7 @@ public final class GasExample {
                 name + "Arcane",
                 AbilityCodec.write(AbilityDef.of(
                         "", abilityGraph(effectRef, CHANNEL_SECONDS), arcaneGates(arcaneCostRef, arcaneCooldownRef))));
-        String arcaneActionRef = writeAsset(
-                InputActionResource.INSTANCE, name + "Arcane", new InputActionDef().valueType(InputValueType.BOOL));
+        String arcaneActionRef = writeAsset(InputActionResource.INSTANCE, name + "Arcane", button(ARCANE_INPUT));
         // the cleanse is on no list of the body's: the ward grants it, and takes it back once it is not running
         String cleanseAbilityRef = writeAsset(
                 AbilityResource.INSTANCE,
@@ -276,24 +271,11 @@ public final class GasExample {
                 AbilityResource.INSTANCE,
                 name + "Ward",
                 AbilityCodec.write(AbilityDef.of("", wardGraph(wardEffectRef), wardGates())));
-        String wardActionRef = writeAsset(
-                InputActionResource.INSTANCE, name + "Ward", new InputActionDef().valueType(InputValueType.BOOL));
+        String wardActionRef = writeAsset(InputActionResource.INSTANCE, name + "Ward", button(WARD_INPUT));
         String contextRef = writeAsset(
                 InputContextResource.INSTANCE,
                 name + "Keys",
                 keys(actionRef, poisonActionRef, arcaneActionRef, wardActionRef));
-        String scriptRef = writeAsset(
-                ScriptResource.INSTANCE,
-                name + "Script",
-                script(
-                        actionRef,
-                        abilityRef,
-                        poisonActionRef,
-                        poisonAbilityRef,
-                        arcaneActionRef,
-                        arcaneAbilityRef,
-                        wardActionRef,
-                        wardAbilityRef));
 
         ESObject root = new ESObject(name);
         AbilitySystemComponent system = new AbilitySystemComponent();
@@ -307,13 +289,15 @@ public final class GasExample {
                 AttributeSets.COMBAT,
                 AttributeSets.VANILLA,
                 manaSetRef));
-        system.setAbilityRefs(List.of(abilityRef, poisonAbilityRef, arcaneAbilityRef, wardAbilityRef));
+        // which key starts which ability: each key's action presses its input tag, and each grant answers to one —
+        // where Unreal's projects name the input on the ability set's row (Lyra's InputTag)
+        system.setAbilityEntries(List.of(
+                new AbilitySetDef.Entry(abilityRef, GameplayTag.of(SWING_INPUT)),
+                new AbilitySetDef.Entry(poisonAbilityRef, GameplayTag.of(POISON_INPUT)),
+                new AbilitySetDef.Entry(arcaneAbilityRef, GameplayTag.of(ARCANE_INPUT)),
+                new AbilitySetDef.Entry(wardAbilityRef, GameplayTag.of(WARD_INPUT))));
         root.addComponent(system);
         root.addChild(manaReadout(name));
-
-        ScriptComponent scripted = new ScriptComponent();
-        scripted.setScriptRef(scriptRef);
-        root.addComponent(scripted);
 
         // A mover, on a prefab with nothing to move: input is pulled, not pushed. A producer is asked for what it
         // wants inside the mover's own tick (InputProducerComponent), so a prefab with no mover never asks and the
@@ -332,7 +316,6 @@ public final class GasExample {
                 abilityRef,
                 actionRef,
                 contextRef,
-                scriptRef,
                 poisonEffectRef,
                 poisonAbilityRef,
                 poisonActionRef,
@@ -792,63 +775,19 @@ public final class GasExample {
     }
 
     /**
-     * The character's script is one block per key, and where it runs is the lesson:
+     * A button that presses {@code inputTag} — and that is all the character says about its keys: which ability a press
+     * starts is the grant's, which answers to the tag.
      *
-     * <pre>
-     *   [the player's client]  On Input Action(Swing).started  →  Try Activate Ability(Swing)
-     * </pre>
+     * <p>Started where the key was pressed, as Unreal's are (doc 41 §17.10.2). The ability is predicted: the player's
+     * copy runs it at once and asks the server to run it too, and the server's copy's effect is the one that lands,
+     * because an attribute is the server's answer and a client that changed its own would be overwritten by the next
+     * update. That the ward runs on the server alone is its asset's: the press asks the server for it.
      *
-     * <p>The ability's body is not here (M4): it lives in the ability ({@link #abilityGraph}). What this keeps is the
-     * only part that is the character's business: which key asks for which ability.
-     *
-     * <p>Activated where the key was pressed, as Unreal's are (doc 41 §17.10.2). The ability is predicted: the
-     * player's copy runs it at once and asks the server to run it too, and the server's copy's effect is the one that
-     * lands, because an attribute is the server's answer and a client that changed its own would be overwritten by the
-     * next update. It used to be a server RPC that activated the ability there: a round trip before anything happened,
-     * and nothing predicted.
-     *
-     * <p>The key does not apply the effect: it activates the ability, whose own graph applies it. That is why a second
+     * <p>The key does not apply the effect: it starts the ability, whose own graph applies it. That is why a second
      * press while the first is still winding up does nothing, and why every gate (a cost, a cooldown, a blocking tag)
-     * lands on the ability rather than in every graph that presses a key.
+     * lands on the ability rather than on the key.
      */
-    private static CompoundTag script(
-            String actionRef,
-            String abilityRef,
-            String poisonActionRef,
-            String poisonAbilityRef,
-            String arcaneActionRef,
-            String arcaneAbilityRef,
-            String wardActionRef,
-            String wardAbilityRef) {
-        EsScriptGraph graph = new EsScriptGraph();
-        CustomGraphModelImpl model = graph.graphModel;
-        chain(model, actionRef, abilityRef, PRESSED_VAR, 0f);
-        // the second key is the same block with different names, which is the point: an ability that winds up and
-        // poisons is not a different kind of thing from one that takes a health at once, only another asset
-        chain(model, poisonActionRef, poisonAbilityRef, POISONED_VAR, 700f);
-        // and so is the third: its cost and its cooldown are the asset's, not this graph's
-        chain(model, arcaneActionRef, arcaneAbilityRef, ARCANE_VAR, 1400f);
-        // and the fourth: that it runs on the server alone is the asset's too; the press asks the server for it
-        chain(model, wardActionRef, wardAbilityRef, WARD_VAR, 2100f);
-        return model.serializeNBT(Platform.getFrozenRegistry());
-    }
-
-    /** One key → one ability, laid out below {@code y}. */
-    private static void chain(
-            CustomGraphModelImpl model, String actionRef, String abilityRef, String pressedVar, float y) {
-        NodeModel key = addNode(model, EsInputNodes.InputActionEvent.class, new Vector2f(0, y));
-        setOption(key, EsInputNodes.ACTION_OPTION, actionRef);
-        // A variable that records the press on the side it happened: every way this chain can break shows up as
-        // nothing happening, and this is the one reading that separates "the key never arrived" from "the key arrived
-        // and the server said no".
-        NodeModel pressed = addNode(model, SetVarNode.class, new Vector2f(340, y - 180));
-        setOption(pressed, "varName", pressedVar);
-        wire(model, key, "elapsedSeconds", pressed, "value");
-        wire(model, key, "started", pressed, "trigger");
-
-        NodeModel activate =
-                addFunction(model, AbilitySystemComponent.class, "tryActivateAbilityByClass", new Vector2f(680, y));
-        setInputConstant(activate, "abilityToActivate", abilityRef);
-        wire(model, pressed, "next", activate, "trigger");
+    private static InputActionDef button(String inputTag) {
+        return new InputActionDef().valueType(InputValueType.BOOL).inputTags(GameplayTag.of(inputTag));
     }
 }
