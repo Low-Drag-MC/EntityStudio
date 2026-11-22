@@ -1965,6 +1965,91 @@ public class SequenceEditorScenario implements UIScenario {
             g.timeoutMs(20_000).waitUntil("nothing is shown", ctx -> shown(ctx) == null && !SequenceEye.isHeld());
         });
 
+        // The toolbar's switches and the buttons on an object's title are keys of the editor's keymap, heard with the
+        // focus in the tab: real presses, through the keymap, on the object last clicked
+        s.group("the sequence tab's buttons are keys, on the object last picked", g -> {
+            CompoundTag[] before = {null};
+            g.check(
+                    "⭐ each button's tooltip names its key, a greyed-out one too",
+                    ctx -> !ctx.el("#es_sequence_free_view").as(UIElement.class).isActive()
+                            && tipsOf(ctx, "#es_sequence_preview").endsWith(" P")
+                            && tipsOf(ctx, "#es_sequence_free_view").endsWith(" V")
+                            && tipsOf(ctx, "#es_sequence_add_slot").endsWith(" Shift+A")
+                            && tipsOf(ctx, "#es_sequence_save").endsWith(" Ctrl+S")
+                            && tipsOf(ctx, "#" + headerId(ctx, "_key_", SequenceDemo.VICTIM))
+                                    .endsWith(" K")
+                            && tipsOf(ctx, "#" + headerId(ctx, "_disable_", SequenceDemo.VICTIM))
+                                    .endsWith(" H"));
+            EsUiTest.clickPoint(
+                    g,
+                    "the victim's title",
+                    ctx -> shownAt(ctx, "#" + headerId(ctx, "_group_header_", SequenceDemo.VICTIM)));
+            g.check(
+                            "the victim is the object picked, and nothing is previewed",
+                            ctx -> view(ctx).timeline().selectedSlot() == victim(ctx)
+                                    && !view(ctx).preview().isOn())
+                    .key(GLFW.GLFW_KEY_P);
+            g.timeoutMs(20_000).waitUntil("⭐ P: the preview is on", ctx -> {
+                SequencePlayer shown = shown(ctx);
+                return view(ctx).preview().isOn() && shown != null && shown.entity(SequenceDemo.VICTIM) != null;
+            });
+            g.key(GLFW.GLFW_KEY_V)
+                    .check("⭐ V: free view is on", ctx -> view(ctx).preview().isFreeView())
+                    .key(GLFW.GLFW_KEY_V)
+                    .check("and off again", ctx -> !view(ctx).preview().isFreeView())
+                    .key(GLFW.GLFW_KEY_H)
+                    .check("⭐ H: the victim is disabled, one step of History", ctx -> victim(ctx).disabled)
+                    .key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
+                    .check("and an undo has it back", ctx -> !victim(ctx).disabled)
+                    .key(GLFW.GLFW_KEY_C)
+                    .check(
+                            "C: a role is not flown, as it has no such button",
+                            ctx -> !view(ctx).preview().isPiloting(victim(ctx)))
+                    .key(GLFW.GLFW_KEY_B)
+                    .check(
+                            "⭐ B: a body of the level is being picked for the victim",
+                            ctx -> view(ctx).preview().casting() == victim(ctx))
+                    .key(GLFW.GLFW_KEY_B)
+                    .check(
+                            "and B again gives the picking up",
+                            ctx -> view(ctx).preview().casting() == null)
+                    .step(
+                            "note the sequence as it is",
+                            ctx -> before[0] = view(ctx).state().document.snapshot())
+                    .key(GLFW.GLFW_KEY_K)
+                    .check(
+                            "⭐ K: the victim is keyed where it stands",
+                            ctx -> !view(ctx).state().document.snapshot().equals(before[0])
+                                    && view(ctx).isDirty())
+                    .step("focus the picture", ctx -> ctx.requireUI().requestFocus(scene(ctx)))
+                    .check(
+                            "the focus is in the picture",
+                            ctx -> isInside(ctx.requireUI().getFocusedElement(), scene(ctx)))
+                    .key(GLFW.GLFW_KEY_S, GLFW.GLFW_MOD_CONTROL)
+                    .check("⭐ Ctrl+S from the picture saves the sequence", ctx -> !view(ctx)
+                            .isDirty())
+                    .key(GLFW.GLFW_KEY_Z, GLFW.GLFW_MOD_CONTROL)
+                    .check(
+                            "and an undo takes the key back off, one step of History",
+                            ctx -> view(ctx).state().document.snapshot().equals(before[0]))
+                    .step("focus the editor itself, outside the tab", ctx -> ctx.requireUI()
+                            .requestFocus(EsUiTest.editor(ctx)))
+                    .check(
+                            "the focus is outside the tab",
+                            ctx -> ctx.requireUI().getFocusedElement() != null
+                                    && !isInside(ctx.requireUI().getFocusedElement(), view(ctx)))
+                    .key(GLFW.GLFW_KEY_P)
+                    .check(
+                            "⭐ with the focus out of the tab, P is not the tab's",
+                            ctx -> view(ctx).preview().isOn())
+                    .step("focus the tab again", ctx -> ctx.requireUI().requestFocus(view(ctx)))
+                    .key(GLFW.GLFW_KEY_P);
+            g.timeoutMs(20_000)
+                    .waitUntil(
+                            "⭐ P again: the preview is off, and nothing is shown",
+                            ctx -> !view(ctx).preview().isOn() && shown(ctx) == null && !SequenceEye.isHeld());
+        });
+
         // A shake's amounts are Photon's number functions, set in Photon's own row. One read back and worked out by
         // the client is seen in the view itself: the same shake at the same moment, thrown as far as the curve says.
         s.group("a shake's amount is a number or a curve over its section, set in Photon's own row", g -> {
@@ -2959,6 +3044,25 @@ public class SequenceEditorScenario implements UIScenario {
     /** An element id in a slot's header row; {@code what} is e.g. {@code _group_header_} or a button's. */
     private static String headerId(TestContext ctx, String what, String slot) {
         return view(ctx).timeline().idPrefix() + what + ClipTimelineContext.safeKey(header(ctx, slot));
+    }
+
+    /** The first line of the element's tooltip, as hovering it shows it. */
+    private static String tipsOf(TestContext ctx, String selector) {
+        var tooltips = ctx.el(selector).as(UIElement.class).collectHoverTooltips();
+        String said = tooltips == null || tooltips.tooltipTexts().isEmpty()
+                ? ""
+                : tooltips.tooltipTexts().getFirst().getString();
+        ctx.log(selector + " says: " + said);
+        return said;
+    }
+
+    private static boolean isInside(@Nullable UIElement element, UIElement container) {
+        for (UIElement at = element; at != null; at = at.getParent()) {
+            if (at == container) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The element's centre; null while it is not laid out and displayed. */

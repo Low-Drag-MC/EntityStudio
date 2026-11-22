@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineView;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Point;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Row;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
+import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import dev.vfyjxf.taffy.style.TaffyPosition;
@@ -31,6 +32,12 @@ public class SequenceTimelineView extends TimelineView {
     /** Rows that key from where the author stands ask the preview where that is. */
     public SequenceEditorPreview preview() {
         return view.preview();
+    }
+
+    /** Null before the tab is in an editor. */
+    @Nullable
+    public Editor editor() {
+        return view.getEditor();
     }
 
     @Override
@@ -161,6 +168,12 @@ public class SequenceTimelineView extends TimelineView {
             }
         }
         return camera;
+    }
+
+    /** The slot of the row last worked in, and only that: {@link #selectedSlot} without the camera of a shot. */
+    @Nullable
+    public SequenceDocument.Slot pickedObject() {
+        return pickedSlot == null ? null : sequenceState.document.slot(pickedSlot);
     }
 
     /** Picks {@code slot} and its header, as a click on its body in the picture does. */

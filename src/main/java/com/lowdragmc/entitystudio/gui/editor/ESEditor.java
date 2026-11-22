@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.gui.editor.prefab.ESObjectInspector;
 import com.lowdragmc.entitystudio.gui.editor.scene.ESSceneProject;
 import com.lowdragmc.entitystudio.gui.editor.scene.SceneSession;
+import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceEditorView;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceScenePanel;
 import com.lowdragmc.entitystudio.gui.editor.simulation.AddEntityDialog;
 import com.lowdragmc.entitystudio.gui.editor.simulation.EditorSimulation;
@@ -1282,7 +1283,72 @@ public class ESEditor extends Editor {
                         .category(ESEditorActions.CATEGORY_SIMULATION)
                         .defaultChord(KeyChord.key(GLFW.GLFW_KEY_ESCAPE))
                         .onAction(context -> false)
-                        .build());
+                        .build(),
+                sequenceAction(
+                        ESEditorActions.SEQUENCE_PREVIEW,
+                        KeyChord.key(GLFW.GLFW_KEY_P),
+                        SequenceEditorView::togglePreview),
+                sequenceAction(
+                        ESEditorActions.SEQUENCE_FREE_VIEW,
+                        KeyChord.key(GLFW.GLFW_KEY_V),
+                        SequenceEditorView::toggleFreeView),
+                sequenceAction(
+                        ESEditorActions.SEQUENCE_ADD_OBJECT,
+                        KeyChord.shift(GLFW.GLFW_KEY_A),
+                        SequenceEditorView::addObject),
+                sequenceAction(ESEditorActions.SEQUENCE_PLACE_HERE, KeyChord.UNBOUND, SequenceEditorView::placeHere),
+                sequenceAction(
+                        ESEditorActions.SEQUENCE_PLACE_PICK, KeyChord.UNBOUND, SequenceEditorView::placeByPicking),
+                sequenceAction(
+                        ESEditorActions.SEQUENCE_PLACE_FRONT, KeyChord.UNBOUND, SequenceEditorView::placeInFront),
+                sequenceAction(
+                        ESEditorActions.SEQUENCE_KEY_FROM_VIEW,
+                        KeyChord.key(GLFW.GLFW_KEY_K),
+                        SequenceEditorView::keyPicked),
+                sequenceAction(
+                        ESEditorActions.SEQUENCE_PILOT, KeyChord.key(GLFW.GLFW_KEY_C), SequenceEditorView::pilotPicked),
+                sequenceAction(
+                        ESEditorActions.SEQUENCE_CAST, KeyChord.key(GLFW.GLFW_KEY_B), SequenceEditorView::castPicked),
+                sequenceAction(
+                        ESEditorActions.SEQUENCE_DISABLE,
+                        KeyChord.key(GLFW.GLFW_KEY_H),
+                        SequenceEditorView::disablePicked));
+    }
+
+    /**
+     * A key of the sequence tab: its toolbar, and the buttons on the title of the object last picked. Heard with the
+     * focus anywhere in that tab (its picture, timeline or Details), not while typing, and not while flying in its
+     * picture: Shift and the letters there are the fly controls, and any of these keys can be rebound onto them.
+     *
+     * <p>{@code action} reports whether it did anything; false — where its button would be greyed out or missing —
+     * passes the key on.
+     */
+    private static EditorAction sequenceAction(
+            ResourceLocation id, KeyChord chord, Predicate<SequenceEditorView> action) {
+        return EditorAction.builder(id)
+                .category(ESEditorActions.CATEGORY_SEQUENCE)
+                .defaultChord(chord)
+                .when(KeyContext.notTyping()
+                        .and(KeyContext.of(
+                                context -> !SequenceScenePanel.isCameraMoving(), KeyContext.SPECIFICITY_STATE))
+                        .and(KeyContext.focusWithin(SequenceEditorView.class)))
+                .onAction(context -> {
+                    SequenceEditorView view = focusedSequence(context);
+                    return view != null && action.test(view);
+                })
+                .build();
+    }
+
+    @Nullable
+    private static SequenceEditorView focusedSequence(KeymapContext context) {
+        UIElement focused =
+                context instanceof EditorKeymapDispatcher dispatcher ? dispatcher.getFocusedElement() : null;
+        for (UIElement at = focused; at != null; at = at.getParent()) {
+            if (at instanceof SequenceEditorView view) {
+                return view;
+            }
+        }
+        return null;
     }
 
     /**

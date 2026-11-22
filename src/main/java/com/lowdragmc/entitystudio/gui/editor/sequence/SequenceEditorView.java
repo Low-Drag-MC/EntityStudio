@@ -3,10 +3,13 @@ package com.lowdragmc.entitystudio.gui.editor.sequence;
 import com.lowdragmc.entitystudio.gui.editor.DocumentFocus;
 import com.lowdragmc.entitystudio.gui.editor.DocumentPanes;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
+import com.lowdragmc.entitystudio.gui.editor.ESEditorActions;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineHost;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
+import com.lowdragmc.entitystudio.gui.editor.simulation.ShortcutTips;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.lowdraglib2.configurator.EditAction;
+import com.lowdragmc.lowdraglib2.editor.keymap.EditorActions;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.editor.ui.SplittableWindow;
@@ -22,6 +25,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.gui.ui.event.CommandEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import dev.vfyjxf.taffy.style.AlignItems;
@@ -33,6 +37,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import org.appliedenergistics.yoga.YogaEdge;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
@@ -115,6 +120,14 @@ public class SequenceEditorView extends View implements TimelineHost {
                 e.stopPropagation();
             }
         });
+        // Ctrl+S from the picture or Details too, not only the timeline: the editor's save goes to the focus first, and
+        // otherwise saves the prefab project instead
+        addEventListener(UIEvents.EXECUTE_COMMAND, e -> {
+            if (CommandEvents.SAVE.equals(e.command)) {
+                saveDocument();
+                e.stopPropagation();
+            }
+        });
         // No REMOVED listener ends the preview: a tab dragged to another pane or out to its own window is removed and
         // added again in the same breath. One removed for good is in no editor, which the preview's own watch
         // (editorShownBy) takes for put away.
@@ -149,6 +162,9 @@ public class SequenceEditorView extends View implements TimelineHost {
         }
     }
 
+    private final Button addSlot = new Button();
+    private final Button place = new Button();
+
     private UIElement buildToolbar() {
         UIElement row = new UIElement();
         row.addClass("es-clip-toolbar");
@@ -162,61 +178,35 @@ public class SequenceEditorView extends View implements TimelineHost {
         });
         Button save = new Button();
         save.setText("es.sequence.save").setOnClick(e -> saveDocument()).setId("es_sequence_save");
-        save.style(style -> style.tooltips(Component.translatable("es.sequence.save.tips")));
+        ShortcutTips.onHover(save, this::getEditor, "es.sequence.save.tips", EditorActions.SAVE);
         row.addEventListener(UIEvents.TICK, e -> save.setActive(state.writable && isDirty()));
 
-        Button addSlot = new Button();
         addSlot.setText("es.sequence.add_slot")
-                .setOnClick(e -> {
-                    TreeBuilder.Menu menu = TreeBuilder.Menu.start();
-                    for (SequenceBinding.Kind kind : SequenceBinding.Kind.values()) {
-                        menu.leaf(
-                                SequenceIcons.of(kind),
-                                SequenceHeaderEditor.kindName(kind),
-                                () -> edit(
-                                        "es.sequence.edit.add_slot",
-                                        () -> state.document.addSlot(kind, nameFor(kind))));
-                    }
-                    Editor editor = getEditor();
-                    if (editor != null) {
-                        editor.openMenu(this, e.x, e.y, menu);
-                    }
-                })
+                .setOnClick(e -> openAddMenu(e.x, e.y))
                 .setId("es_sequence_add_slot");
-        addSlot.style(style -> style.tooltips(Component.translatable("es.sequence.add_slot.tips")));
+        ShortcutTips.onHover(
+                addSlot, this::getEditor, "es.sequence.add_slot.tips", ESEditorActions.SEQUENCE_ADD_OBJECT);
         addSlot.setActive(state.writable);
 
         Button show = new Button();
-        show.setOnClick(e -> preview.setOn(!preview.isOn())).setId("es_sequence_preview");
-        show.style(style -> style.tooltips(Component.translatable("es.sequence.preview.tips")));
+        show.setOnClick(e -> togglePreview()).setId("es_sequence_preview");
+        ShortcutTips.onHover(show, this::getEditor, "es.sequence.preview.tips", ESEditorActions.SEQUENCE_PREVIEW);
         row.addEventListener(
                 UIEvents.TICK,
                 e -> show.setText(preview.isOn() ? "es.sequence.preview.on" : "es.sequence.preview.off"));
         show.setText("es.sequence.preview.off");
 
         Button free = new Button();
-        free.setOnClick(e -> preview.setFreeView(!preview.isFreeView())).setId("es_sequence_free_view");
-        free.style(style -> style.tooltips(Component.translatable("es.sequence.free_view.tips")));
+        free.setOnClick(e -> toggleFreeView()).setId("es_sequence_free_view");
+        ShortcutTips.onHover(free, this::getEditor, "es.sequence.free_view.tips", ESEditorActions.SEQUENCE_FREE_VIEW);
         free.setText("es.sequence.free_view.off");
         row.addEventListener(UIEvents.TICK, e -> {
             free.setActive(preview.isOn());
             free.setText(preview.isFreeView() ? "es.sequence.free_view.on" : "es.sequence.free_view.off");
         });
 
-        Button place = new Button();
         place.setText("es.sequence.place")
-                .setOnClick(e -> {
-                    TreeBuilder.Menu menu = TreeBuilder.Menu.start();
-                    menu.leaf(Component.translatable("es.sequence.place.here"), preview::layOutHere);
-                    menu.leaf(Component.translatable("es.sequence.place.pick"), preview::beginPlacing);
-                    if (preview.place() != null) {
-                        menu.leaf(Component.translatable("es.sequence.place.front"), preview::layOutInFront);
-                    }
-                    Editor editor = getEditor();
-                    if (editor != null) {
-                        editor.openMenu(this, e.x, e.y, menu);
-                    }
-                })
+                .setOnClick(e -> openPlaceMenu(e.x, e.y))
                 .setId("es_sequence_place");
         place.style(style -> style.tooltips(Component.translatable("es.sequence.place.tips")));
 
@@ -234,6 +224,124 @@ public class SequenceEditorView extends View implements TimelineHost {
         status.layout(l -> l.flex(1).heightPercent(100));
         row.addChildren(save, addSlot, show, free, place, status);
         return row;
+    }
+
+    private void openAddMenu(float x, float y) {
+        TreeBuilder.Menu menu = TreeBuilder.Menu.start();
+        for (SequenceBinding.Kind kind : SequenceBinding.Kind.values()) {
+            menu.leaf(
+                    SequenceIcons.of(kind),
+                    SequenceHeaderEditor.kindName(kind),
+                    () -> edit("es.sequence.edit.add_slot", () -> state.document.addSlot(kind, nameFor(kind))));
+        }
+        Editor editor = getEditor();
+        if (editor != null) {
+            editor.openMenu(this, x, y, menu);
+        }
+    }
+
+    private void openPlaceMenu(float x, float y) {
+        TreeBuilder.Menu menu = TreeBuilder.Menu.start();
+        menu.leaf(placeLabel("es.sequence.place.here", ESEditorActions.SEQUENCE_PLACE_HERE), preview::layOutHere);
+        menu.leaf(placeLabel("es.sequence.place.pick", ESEditorActions.SEQUENCE_PLACE_PICK), preview::beginPlacing);
+        if (preview.place() != null) {
+            menu.leaf(
+                    placeLabel("es.sequence.place.front", ESEditorActions.SEQUENCE_PLACE_FRONT),
+                    preview::layOutInFront);
+        }
+        Editor editor = getEditor();
+        if (editor != null) {
+            editor.openMenu(this, x, y, menu);
+        }
+    }
+
+    /** A menu entry with the key that does the same, as the editor's own menus show it. */
+    private Component placeLabel(String key, ResourceLocation action) {
+        Editor editor = getEditor();
+        return editor == null ? Component.translatable(key) : editor.getKeymap().menuLabel(action, key);
+    }
+
+    // What the sequence shortcuts do (ESEditor#initKeymap): each the same as its button, and false — the key passed on
+    // — where the button would be greyed out or not there.
+
+    public boolean togglePreview() {
+        preview.setOn(!preview.isOn());
+        return true;
+    }
+
+    public boolean toggleFreeView() {
+        if (!preview.isOn()) {
+            return false;
+        }
+        preview.setFreeView(!preview.isFreeView());
+        return true;
+    }
+
+    /** Opened under its button, as a click there would. */
+    public boolean addObject() {
+        if (!state.writable) {
+            return false;
+        }
+        openAddMenu(addSlot.getPositionX(), addSlot.getPositionY() + addSlot.getSizeHeight());
+        return true;
+    }
+
+    public boolean placeHere() {
+        preview.layOutHere();
+        return true;
+    }
+
+    public boolean placeByPicking() {
+        preview.beginPlacing();
+        return true;
+    }
+
+    public boolean placeInFront() {
+        if (preview.place() == null) {
+            return false;
+        }
+        preview.layOutInFront();
+        return true;
+    }
+
+    /** The K of the object last picked in the timeline or the picture. */
+    public boolean keyPicked() {
+        SequenceDocument.Slot slot = timeline.selectedSlot();
+        if (slot == null || !state.writable) {
+            return false;
+        }
+        SequenceHeaderEditor.keyFromView(timeline, slot);
+        return true;
+    }
+
+    /** Flying as the camera or light last picked; again to land. */
+    public boolean pilotPicked() {
+        SequenceDocument.Slot slot = timeline.selectedSlot();
+        if (slot == null || !slot.kind.isBuiltIn() || !state.writable) {
+            return false;
+        }
+        preview.togglePilot(slot);
+        return true;
+    }
+
+    /** Picking a body in the picture for the role last picked; again to stop picking. */
+    public boolean castPicked() {
+        SequenceDocument.Slot slot = timeline.selectedSlot();
+        if (slot == null || slot.kind != SequenceBinding.Kind.ROLE) {
+            return false;
+        }
+        preview.toggleCasting(slot);
+        return true;
+    }
+
+    /** Only an object picked itself: not the camera a picked camera-cuts row stands for, which has no such button. */
+    public boolean disablePicked() {
+        SequenceDocument.Slot slot = timeline.pickedObject();
+        if (slot == null || !state.writable) {
+            return false;
+        }
+        SequenceHeaderEditor.toggleDisabled(timeline, slot);
+        return true;
     }
 
     private static String nameFor(SequenceBinding.Kind kind) {

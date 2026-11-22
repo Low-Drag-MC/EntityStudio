@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.sequence;
 
+import com.lowdragmc.entitystudio.gui.editor.ESEditorActions;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTimelineContext;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrack;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrackEditor;
@@ -7,6 +8,7 @@ import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrackUIState;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ButtonConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.PrefabRefRow;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Slot;
+import com.lowdragmc.entitystudio.gui.editor.simulation.ShortcutTips;
 import com.lowdragmc.entitystudio.runtime.light.LightComponent;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceCamera;
@@ -17,6 +19,7 @@ import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
+import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
@@ -28,6 +31,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import java.util.List;
+import java.util.function.Supplier;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
@@ -149,7 +153,7 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                     .setOnClick(e -> preview.toggleCasting(slot))
                     .setId(ctx.idPrefix() + "_cast_" + ClipTimelineContext.safeKey(track))
                     .layout(l -> l.width(BUTTON).height(BUTTON));
-            cast.style(style -> style.tooltips(Component.translatable("es.sequence.timeline.cast")));
+            ShortcutTips.onHover(cast, editorOf(ctx), "es.sequence.timeline.cast", ESEditorActions.SEQUENCE_CAST);
             row.addChild(cast);
         }
         if (ctx.writable()) {
@@ -164,8 +168,8 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                     .layout(l -> l.width(BUTTON).height(BUTTON));
             add.style(style -> style.tooltips(Component.translatable("es.sequence.timeline.add_track")));
             if (slot != null && slot.kind.isBuiltIn() && preview != null) {
-                row.addChild(
-                        pilotButton(ctx.idPrefix() + "_pilot_" + ClipTimelineContext.safeKey(track), slot, preview));
+                row.addChild(pilotButton(
+                        ctx, ctx.idPrefix() + "_pilot_" + ClipTimelineContext.safeKey(track), slot, preview));
             }
             if (slot != null) {
                 Button key = new Button();
@@ -173,7 +177,11 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                         .setOnClick(e -> keyFromView(ctx, slot))
                         .setId(ctx.idPrefix() + "_key_" + ClipTimelineContext.safeKey(track))
                         .layout(l -> l.width(BUTTON).height(BUTTON));
-                key.style(style -> style.tooltips(Component.translatable("es.sequence.timeline.key_from_view")));
+                ShortcutTips.onHover(
+                        key,
+                        editorOf(ctx),
+                        "es.sequence.timeline.key_from_view",
+                        ESEditorActions.SEQUENCE_KEY_FROM_VIEW);
                 row.addChild(key);
             }
             row.addChild(add);
@@ -208,16 +216,24 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
         disable.noText().setOnClick(e -> toggleDisabled(ctx, slot)).setId(id).layout(l -> l.width(BUTTON)
                 .height(BUTTON));
         disable.addChildAt(sign, 0);
-        disable.style(style -> style.tooltips(Component.translatable(
-                slot.disabled ? "es.sequence.timeline.enable" : "es.sequence.timeline.disable")));
+        ShortcutTips.onHover(
+                disable,
+                editorOf(ctx),
+                slot.disabled ? "es.sequence.timeline.enable" : "es.sequence.timeline.disable",
+                ESEditorActions.SEQUENCE_DISABLE);
         return disable;
+    }
+
+    /** For a tooltip naming the key that does what its button does: the editor holds the keymap. */
+    private static Supplier<@Nullable Editor> editorOf(ClipTimelineContext ctx) {
+        return () -> ctx instanceof SequenceTimelineView timeline ? timeline.editor() : null;
     }
 
     /**
      * One step of History. On the slot as the document has it now: a menu left open over an undo still holds the slot
      * of before, which is in no document.
      */
-    private static void toggleDisabled(ClipTimelineContext ctx, Slot slot) {
+    static void toggleDisabled(ClipTimelineContext ctx, Slot slot) {
         SequenceDocument document = SequenceEditorState.documentOf(ctx);
         Slot now = document.slot(slot.id);
         if (now == null) {
@@ -236,14 +252,14 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
      * The button that has the view flown as {@code slot} ({@link SequenceEditorPreview#togglePilot}); its mark is red
      * while it is.
      */
-    private static Button pilotButton(String id, Slot slot, SequenceEditorPreview preview) {
+    private static Button pilotButton(ClipTimelineContext ctx, String id, Slot slot, SequenceEditorPreview preview) {
         UIElement plane = new UIElement();
         plane.layout(l -> l.heightPercent(100).setAspectRatio(1f));
         Button pilot = new Button();
         pilot.noText().setOnClick(e -> preview.togglePilot(slot)).setId(id).layout(l -> l.width(BUTTON)
                 .height(BUTTON));
         pilot.addChildAt(plane, 0);
-        pilot.style(style -> style.tooltips(Component.translatable("es.sequence.timeline.pilot")));
+        ShortcutTips.onHover(pilot, editorOf(ctx), "es.sequence.timeline.pilot", ESEditorActions.SEQUENCE_PILOT);
         boolean[] flown = {false};
         // dark like the text of the buttons beside it, on a light button
         plane.style(style -> style.backgroundTexture(SequenceIcons.pilot(ColorPattern.BLACK.color)));

@@ -19,6 +19,7 @@ public final class ESEditorActions {
     public static final String CATEGORY_PLAYBACK = "keymap.category.es.playback";
     public static final String CATEGORY_SCENE = "keymap.category.es.scene";
     public static final String CATEGORY_SIMULATION = "keymap.category.es.simulation";
+    public static final String CATEGORY_SEQUENCE = "keymap.category.es.sequence";
 
     // Playback — act on the transport of whichever pane the author is in
     public static final ResourceLocation PLAY_PAUSE = id("playback.play_pause");
@@ -47,4 +48,16 @@ public final class ESEditorActions {
     public static final ResourceLocation SIMULATION_DELETE = id("simulation.delete");
     public static final ResourceLocation SIMULATION_FOCUS = id("simulation.focus");
     public static final ResourceLocation SIMULATION_TO_FLOOR = id("simulation.to_floor");
+
+    // Sequence — the sequence tab's toolbar, and its object buttons on the object last picked; heard in that tab
+    public static final ResourceLocation SEQUENCE_PREVIEW = id("sequence.preview");
+    public static final ResourceLocation SEQUENCE_FREE_VIEW = id("sequence.free_view");
+    public static final ResourceLocation SEQUENCE_ADD_OBJECT = id("sequence.add_object");
+    public static final ResourceLocation SEQUENCE_PLACE_HERE = id("sequence.place_here");
+    public static final ResourceLocation SEQUENCE_PLACE_PICK = id("sequence.place_pick");
+    public static final ResourceLocation SEQUENCE_PLACE_FRONT = id("sequence.place_front");
+    public static final ResourceLocation SEQUENCE_KEY_FROM_VIEW = id("sequence.key_from_view");
+    public static final ResourceLocation SEQUENCE_PILOT = id("sequence.pilot");
+    public static final ResourceLocation SEQUENCE_CAST = id("sequence.cast");
+    public static final ResourceLocation SEQUENCE_DISABLE = id("sequence.disable");
 }
