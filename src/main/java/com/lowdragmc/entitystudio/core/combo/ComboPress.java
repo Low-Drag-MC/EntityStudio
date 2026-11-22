@@ -28,17 +28,14 @@ public record ComboPress(GameplayTag input, ComboTiming timing, float heldSecond
         return new ComboPress(input, ComboTiming.PRESS, 0f, false);
     }
 
-    /** The input tag {@code input} went down. */
     public static ComboPress inputPressed(GameplayTag input) {
         return new ComboPress(input, ComboTiming.PRESS, 0f, true);
     }
 
-    /** The input tag {@code input} came up after {@code heldSeconds}. */
     public static ComboPress release(GameplayTag input, float heldSeconds) {
         return new ComboPress(input, ComboTiming.RELEASE, heldSeconds, true);
     }
 
-    /** The input tag {@code input} is still down. */
     public static ComboPress held(GameplayTag input) {
         return new ComboPress(input, ComboTiming.HOLD, 0f, true);
     }

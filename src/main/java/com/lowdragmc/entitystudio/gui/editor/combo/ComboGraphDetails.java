@@ -254,7 +254,6 @@ final class ComboGraphDetails {
             input.setTips("es.combo.link.input.tips");
             input.setId("es_combo_link_input");
             group.addConfigurator(input);
-            // the hold it asks for only means something to a release; a hold from the entry would start nothing
             NumberConfigurator minHeld = new NumberConfigurator(
                     "es.combo.link.min_held",
                     link::minHeldSeconds,
@@ -265,6 +264,7 @@ final class ComboGraphDetails {
             minHeld.setTips("es.combo.link.min_held.tips");
             minHeld.textField.setId("es_combo_link_min_held");
             minHeld.setDisplay(link.timing() == ComboTiming.RELEASE);
+            // a hold from the entry would start nothing
             List<ComboTiming> timings =
                     from == null ? List.of(ComboTiming.PRESS, ComboTiming.RELEASE) : List.of(ComboTiming.values());
             SelectorConfigurator<ComboTiming> timing = new SelectorConfigurator<>(

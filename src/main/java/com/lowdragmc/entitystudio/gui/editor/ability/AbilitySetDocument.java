@@ -4,15 +4,11 @@ import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
 import com.lowdragmc.entitystudio.core.effects.EffectEntry;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityGrantRow;
 import com.lowdragmc.entitystudio.runtime.prefab.EffectEntryRows;
-import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
-import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Consumer;
-import java.util.function.Supplier;
 
 /**
  * An {@code es_ability_set} while an author is editing it — the abilities a body is given, each with the input that
@@ -60,8 +56,9 @@ public class AbilitySetDocument implements IConfigurable {
 
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
-        ArrayConfiguratorGroup<AbilityGrantRow> abilities =
-                new ArrayConfiguratorGroup<>("es.ability_set.abilities", false, () -> rows, this::abilityRow, true);
+        ArrayConfiguratorGroup<AbilityGrantRow> abilities = new ArrayConfiguratorGroup<>(
+                "es.ability_set.abilities", false, () -> rows, (get, set) -> AbilityGrantRow.configurator(get), true);
+        abilities.setTips("es.ability_set.abilities.tips");
         abilities.setAddDefault(AbilityGrantRow::new);
         abilities.setCanAdd(true);
         abilities.setCanRemove(true);
@@ -73,7 +70,6 @@ public class AbilitySetDocument implements IConfigurable {
         abilities.addButton.setId("es_ability_set_add");
         abilities.removeButton.setId("es_ability_set_remove");
         father.addConfigurators(abilities);
-        // the effects in the rows every field naming an effect has: the picker, what it reads, the numbers handed it
         father.addConfigurators(EffectEntryRows.list(
                 "es.ability_set.effects",
                 "es.ability_set.effects.tips",
@@ -85,15 +81,5 @@ public class AbilitySetDocument implements IConfigurable {
                     effects.addAll(list);
                 },
                 "es_ability_set_effect"));
-    }
-
-    /** The row's own fields, as the Ability System's list draws them — edited in place, its changes bubbling up. */
-    private Configurator abilityRow(Supplier<AbilityGrantRow> get, Consumer<AbilityGrantRow> set) {
-        ConfiguratorGroup row = new ConfiguratorGroup("es.ability_set.row", false);
-        AbilityGrantRow grant = get.get();
-        if (grant != null) {
-            ConfiguratorParser.createConfigurators(row, grant);
-        }
-        return row;
     }
 }

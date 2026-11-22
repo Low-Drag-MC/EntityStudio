@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.preload;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.montage.MontageSegment;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent;
 import com.lowdragmc.entitystudio.runtime.asset.CalculationCodec;
 import com.lowdragmc.entitystudio.runtime.asset.SenseCodec;
@@ -71,8 +72,13 @@ public final class BuiltinPreloads {
             settings.additionalCosts().forEach(cost -> context.asset(ESAssetKinds.EFFECT, cost.effect()));
             context.asset(ESAssetKinds.COMBO_GRAPH, settings.comboGraph());
         });
-        Preloads.kind(ESAssetKinds.ABILITY_SET, (set, ref, context) -> set.abilities()
-                .forEach(entry -> context.asset(ESAssetKinds.ABILITY, entry.ability())));
+        Preloads.kind(ESAssetKinds.ABILITY_SET, (set, ref, context) -> {
+            set.abilities().forEach(entry -> context.asset(ESAssetKinds.ABILITY, entry.ability()));
+            set.effects().forEach(entry -> context.asset(ESAssetKinds.EFFECT, entry.effect()));
+        });
+        // its own rows are objects, which the annotated-field walk does not go into
+        Preloads.object(AbilitySystemComponent.class, (system, context) -> system.abilityRefs()
+                .forEach(ability -> context.asset(ESAssetKinds.ABILITY, ability)));
         Preloads.kind(ESAssetKinds.COMBO_GRAPH, (graph, ref, context) -> graph.moves()
                 .forEach(move -> context.asset(ESAssetKinds.MONTAGE, move.montage())));
         Preloads.kind(ESAssetKinds.EFFECT, (effect, ref, context) -> {

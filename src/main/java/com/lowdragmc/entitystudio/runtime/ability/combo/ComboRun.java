@@ -278,13 +278,13 @@ public final class ComboRun implements AbilityTask {
     /**
      * What an input did — an input tag going down or up, or a gameplay event sent as a press — taken by the run going
      * rather than starting the ability again: goes on now, waits for the cancel point, or does nothing
-     * ({@link ComboRules}). Never on the server's run of a player's combo, which goes on by its client's word alone
-     * ({@link #clientPress}).
+     * ({@link ComboRules}). Only on the side that picks the next move: not the server's run of a player's combo, which
+     * goes on by its client's word alone ({@link #clientPress}), nor a client's copy of one the server starts.
      *
      * @return whether it went on, or will at the cancel point
      */
     public boolean press(ComboPress input) {
-        if (!going || move == null || pending != null || hearsClient()) {
+        if (!going || move == null || pending != null || !decidesHere()) {
             return false;
         }
         ComboRules.Decision decision = decide(input);
@@ -380,6 +380,11 @@ public final class ComboRun implements AbilityTask {
     private boolean tellsServer() {
         return !run.system().isAuthority()
                 && run.spec().def().settings().net().executionPolicy() == NetExecutionPolicy.LOCAL_PREDICTED;
+    }
+
+    /** Whether this side picks the next move — where a trigger may start the combo. */
+    private boolean decidesHere() {
+        return run.system().hasNetworkAuthorityToActivateTriggeredAbility(run.spec());
     }
 
     /** Whether this run is the server's of one a player's client predicts — which goes on as that client says. */
@@ -653,7 +658,7 @@ public final class ComboRun implements AbilityTask {
      * link.
      */
     private void goOnWhileHeld() {
-        if (!going || move == null || pending != null || hearsClient() || !hasHoldLink(move)) {
+        if (!going || move == null || pending != null || !hasHoldLink(move) || !decidesHere()) {
             return;
         }
         List<GameplayTag> heldInputs = run.system().heldInputTags();

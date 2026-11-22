@@ -7,10 +7,14 @@ import com.lowdragmc.entitystudio.runtime.asset.AbilitySetCodec;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
+import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.mojang.serialization.Codec;
 import io.netty.buffer.ByteBuf;
+import java.util.function.Supplier;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -60,5 +64,15 @@ public final class AbilityGrantRow {
 
     public String ability() {
         return ability.ref();
+    }
+
+    /** One row of a list of them, as both lists draw it: its own fields, edited in place. */
+    public static Configurator configurator(Supplier<AbilityGrantRow> row) {
+        ConfiguratorGroup group = new ConfiguratorGroup("es.ability_set.row", false);
+        AbilityGrantRow grant = row.get();
+        if (grant != null) {
+            ConfiguratorParser.createConfigurators(group, grant);
+        }
+        return group;
     }
 }

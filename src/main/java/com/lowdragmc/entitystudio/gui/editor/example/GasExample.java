@@ -230,11 +230,7 @@ public final class GasExample {
 
     private GasExample() {}
 
-    /**
-     * Writes the effect, the ability, the input action and context, and the prefab.
-     *
-     * @param name the prefab's name; every asset is named after it
-     */
+    /** @param name the prefab's name; every asset is named after it */
     public static Built install(String name) {
         String effectRef = writeAsset(EffectResource.INSTANCE, name + "Damage", damage());
         String costRef = writeAsset(EffectResource.INSTANCE, name + "SwingCost", cost());

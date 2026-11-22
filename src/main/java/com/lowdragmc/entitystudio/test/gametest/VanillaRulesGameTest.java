@@ -776,6 +776,52 @@ public class VanillaRulesGameTest {
     }
 
     /**
+     * An ability system switched off takes what it put on Minecraft's attributes with it — a slowed pig whose ability
+     * system goes moves at its own speed again — and puts it back as it runs again.
+     */
+    @GameTest(template = "empty", timeoutTicks = 400)
+    @PrefixGameTestTemplate(false)
+    public static void anAbilitySystemSwitchedOffTakesItsScalesOffMinecraft(GameTestHelper helper) {
+        Fixture f = body(helper);
+        double before = f.body().getAttributeValue(Attributes.MOVEMENT_SPEED);
+        f.system.attributes().addModifier(7, AttributeSets.MOVE_SPEED, ModOp.ADD_BASE, -0.5f);
+        f.system.attributes().addModifier(8, AttributeSets.JUMP_HEIGHT_SCALE, ModOp.ADD_BASE, 1f);
+        assertTrue(
+                helper,
+                "slowed and jumping higher",
+                f.body().getAttribute(Attributes.MOVEMENT_SPEED).hasModifier(VanillaAttributeBridge.ID)
+                        && f.body().getAttribute(Attributes.JUMP_STRENGTH).hasModifier(VanillaAttributeBridge.ID));
+
+        f.system.setEnabled(false);
+        assertTrue(
+                helper,
+                "⭐ off, nothing of ours on either",
+                !f.body().getAttribute(Attributes.MOVEMENT_SPEED).hasModifier(VanillaAttributeBridge.ID)
+                        && !f.body().getAttribute(Attributes.JUMP_STRENGTH).hasModifier(VanillaAttributeBridge.ID));
+        assertEq(
+                helper,
+                "its own speed",
+                (float) before,
+                (float) f.body().getAttributeValue(Attributes.MOVEMENT_SPEED),
+                1e-4f);
+        f.system.attributes().addModifier(9, AttributeSets.MOVE_SPEED, ModOp.ADD_BASE, -0.1f);
+        assertTrue(
+                helper,
+                "nor pushed while off",
+                !f.body().getAttribute(Attributes.MOVEMENT_SPEED).hasModifier(VanillaAttributeBridge.ID));
+
+        f.system.setEnabled(true);
+        frameThenTick(f.pig);
+        assertEq(
+                helper,
+                "⭐ on again, slowed again, by all it has now",
+                (float) before * 0.4f,
+                (float) f.body().getAttributeValue(Attributes.MOVEMENT_SPEED),
+                1e-4f);
+        helper.succeed();
+    }
+
+    /**
      * Ours is a scale on how high Minecraft's jump rises: at 2 the pig, jumping as Minecraft jumps it, rises twice as
      * high as it did at 1 — measured, not worked out, so the drag Minecraft's fall has is in it; back to 1, nothing of
      * ours is left on its jump strength.

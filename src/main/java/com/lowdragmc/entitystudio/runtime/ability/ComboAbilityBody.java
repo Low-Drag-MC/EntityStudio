@@ -135,6 +135,12 @@ final class ComboAbilityBody implements AbilityBody {
                 .goesOn();
     }
 
+    /** Whether the entry has a link for {@code input} at all, takeable now or not (on cooldown). */
+    static boolean entryHasLinkFor(ComboGraph graph, ComboPress input) {
+        return ComboRules.decide(graph, null, 0f, ComboWindows.NONE, input, link -> true, 0f)
+                .goesOn();
+    }
+
     /**
      * An event starts it only when the entry has a way it may take for it now — or, asked to start at a move
      * ({@link ComboStart}), when the graph has the move and it is off cooldown — and its own body agrees.

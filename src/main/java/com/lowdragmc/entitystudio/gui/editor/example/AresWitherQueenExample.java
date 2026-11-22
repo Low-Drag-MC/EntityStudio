@@ -750,9 +750,7 @@ public final class AresWitherQueenExample {
                             move.trails() ? trailRef : null),
                     ultimateSettings(move, cooldowns.getOrDefault(move.name(), "")));
             abilities.put(move.name(), ability);
-            // started by its key's event, not its input tag: pressed again once its swing is spent it starts over
-            // (Retrigger Instanced Ability), which a trigger does and an input pressed to a running ability does not —
-            // that is told the press, as Unreal's is
+            // started by its key's event, not its input tag (AresMoves.startsByEvent)
             rows.add(new AbilitySetDef.Entry(ability, AbilitySpec.NO_INPUT));
         }
         // the two keys' combos: a graph each, and the ability that runs it — answering to every input its graph takes
@@ -1838,9 +1836,6 @@ public final class AresWitherQueenExample {
      * one ability; refused while its own committed part plays, so pressing it again restarts it only once the swing is
      * spent; cooling down as it commits. It cancels nothing as it starts: it aims first, then waits for whatever is
      * committed ({@link #ULTIMATE_TURN}) and plays over it.
-     *
-     * <p>An event, not an input tag, because of the restart: a trigger starts a running ability again (Retrigger
-     * Instanced Ability), and an input tag pressed to a running one only tells it the press, as Unreal's input does.
      */
     private static AbilitySettings ultimateSettings(AresMoves.Move move, String cooldownRef) {
         return new AbilitySettings(
@@ -2702,8 +2697,7 @@ public final class AresWitherQueenExample {
      * Her guard coming back: a point of stamina every {@link AresMoves#GUARD_RECOVERY_PERIOD} for as
      * long as she lives — four a second, so an empty guard is whole again in five — and none while her block is up
      * ({@link AresMoves#BLOCKING}) or {@link AresMoves#GUARD_SHAKEN} is held (its ongoing requirement: an inhibited
-     * effect's ticks do nothing, as Unreal's). Her stamina is the vitals' {@code es:stamina}, twenty, never above
-     * its maximum.
+     * effect's ticks do nothing, as Unreal's). Her guard is her {@code es:stamina}, twenty, never above its maximum.
      */
     static EffectDocument guardRecovery() {
         EffectDocument document = new EffectDocument();

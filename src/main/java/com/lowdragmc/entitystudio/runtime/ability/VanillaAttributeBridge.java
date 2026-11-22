@@ -113,6 +113,22 @@ public final class VanillaAttributeBridge {
     }
 
     /**
+     * Takes ours off every attribute it drives, as the ability system stops: what its effects made of the body goes
+     * with them. The ceiling's base stays — that is the body's own number now, as a permanent change of ours is.
+     */
+    public static void withdraw(AbilitySystemComponent system) {
+        if (!(system.hostEntity() instanceof LivingEntity living)) {
+            return;
+        }
+        for (Link link : LINKS) {
+            AttributeInstance instance = living.getAttribute(link.theirs());
+            if (instance != null) {
+                instance.removeModifier(ID);
+            }
+        }
+    }
+
+    /**
      * A body starts at its sets' health (doc 52 §4.18.3 item 4, the user's "有属性集就以属性集为准") — once, the first
      * time an ability system that has {@code es:max_health} or {@code es:health} is on it: Minecraft's ceiling and
      * health are set to the sets' starting numbers, the default set's 20 of 20 included, so a vanilla mob given a

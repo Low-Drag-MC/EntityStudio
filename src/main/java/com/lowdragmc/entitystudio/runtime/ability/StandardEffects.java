@@ -27,8 +27,9 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * The effects that ship (doc 71): damage, healing, a shared cooldown, a tag held for a while, the crowd controls,
- * burning and poison, the defensive states, a cleanse, and poise worn and broken — each the standard tag it gives together with the rules that make the tag mean
- * something, so a project does not build its own stun that one mod's dodge can escape and another's cannot.
+ * burning and poison, the defensive states, a cleanse, poise worn and broken, and the resources coming back and spent —
+ * each the standard tag it gives together with the rules that make the tag mean something, so a project does not build
+ * its own stun that one mod's dodge can escape and another's cannot.
  *
  * <p>Plain effects, registered as Java ones are ({@link GameplayEffects#define}): they show in the resource panel
  * beside the authored ones, an attack window or an ability names them like any other, and a project that wants its
@@ -221,8 +222,7 @@ public final class StandardEffects {
                 .build());
 
         // poise: worn, broken at 0 (the one rule in code, AbilitySystemComponent.breakPoise), refilled as the break
-        // ends,
-        // and back over time while a game has put the regeneration on — every step an effect but the break
+        // ends, and back over time while a game has put the regeneration on — every step an effect but the break
         GameplayEffects.define(EffectDef.builder(POISE_DAMAGE)
                 .modifier(EffectModifier.of(
                         AttributeSets.POISE,

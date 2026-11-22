@@ -190,8 +190,8 @@ import org.joml.Vector3f;
  * Montage     one per move — the charge two clips, its wind-up and its release; the block (start → loop, end;
  *             a hit back into the loop); the two parries; the knock back
  * Combo       the moves and the ways on ({@link #comboGraph})
- * Ability     the moves — the combo graph's, started by the events the presses send, aiming each move as it starts
- *             ({@link #movesGraph}); the block by its input id; three reactions the server starts on a blow: the
+ * Ability     the moves — the combo graph's, started by the input tags the presses carry, aiming each move as it
+ *             starts ({@link #movesGraph}); the block by its input tag; three reactions the server starts on a blow: the
  *             block's hit, a parry, a knock back
  * Effect      what a blow does; hot blood
  * Input       see {@link SnowSwordInput}

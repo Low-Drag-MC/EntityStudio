@@ -92,12 +92,10 @@ import com.lowdragmc.entitystudio.runtime.script.EsTagTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.MontagePlays;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
-import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigList;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
-import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -1617,7 +1615,9 @@ public class AbilitySystemComponent extends ESComponent
         }
         // once, here, not inside install(): install is retried until the body is in a world
         attributes.addListener((owner, def, oldValue, newValue) -> {
-            VanillaAttributeBridge.onChanged(this, def.id());
+            if (attributeBridgeInstalled) {
+                VanillaAttributeBridge.onChanged(this, def.id());
+            }
             if (AttributeSets.MOVE_SPEED.equals(def.id()) || AttributeSets.JUMP_HEIGHT_SCALE.equals(def.id())) {
                 scaleMovement();
             } else if (AttributeSets.POISE.equals(def.id()) && oldValue > 0f && newValue <= 0f) {
@@ -1655,6 +1655,11 @@ public class AbilitySystemComponent extends ESComponent
         GameplayCueManager.endCuesFor(owner());
         // a switched-off body mirrors no mover: off, it finds none
         mirrorMover(null);
+        // nor does it go on scaling Minecraft's attributes; the tick pushes them again once it runs
+        if (attributeBridgeInstalled) {
+            VanillaAttributeBridge.withdraw(this);
+            attributeBridgeInstalled = false;
+        }
         super.onDisable();
     }
 
@@ -1666,13 +1671,8 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     @Override
-    public void moverStarted(MovementComponent mover) {
-        mirrorMover(null);
-    }
-
-    @Override
-    public void moverStopped(MovementComponent mover) {
-        mirrorMover(mover);
+    public void moversChanged(@Nullable MovementComponent leaving) {
+        mirrorMover(leaving);
     }
 
     /**
@@ -1919,7 +1919,6 @@ public class AbilitySystemComponent extends ESComponent
         }
     }
 
-    /** The rows of {@link #setAbilityEntries}, as written. */
     public List<AbilitySetDef.Entry> abilityEntries() {
         List<AbilitySetDef.Entry> entries = new ArrayList<>(abilityRows.size());
         for (AbilityGrantRow row : abilityRows) {
@@ -1928,7 +1927,6 @@ public class AbilitySystemComponent extends ESComponent
         return entries;
     }
 
-    /** The abilities of {@link #abilityEntries}, by reference. */
     public List<String> abilityRefs() {
         List<String> refs = new ArrayList<>(abilityRows.size());
         for (AbilityGrantRow row : abilityRows) {
@@ -1937,7 +1935,6 @@ public class AbilitySystemComponent extends ESComponent
         return refs;
     }
 
-    /** A row's grant: at level 1, under its input id, answering to its input tags. */
     private static AbilitySpec.Grant grantOf(AbilityDef ability, AbilitySetDef.Entry entry) {
         return AbilitySpec.Grant.of(ability)
                 .withLevel(1)
@@ -1946,12 +1943,7 @@ public class AbilitySystemComponent extends ESComponent
     }
 
     private Configurator grantRow(Supplier<AbilityGrantRow> getter, Consumer<AbilityGrantRow> setter) {
-        ConfiguratorGroup row = new ConfiguratorGroup("es.ability_set.row", false);
-        AbilityGrantRow grant = getter.get();
-        if (grant != null) {
-            ConfiguratorParser.createConfigurators(row, grant);
-        }
-        return row;
+        return AbilityGrantRow.configurator(getter);
     }
 
     private AbilityGrantRow newGrantRow() {
@@ -4845,6 +4837,15 @@ public class AbilitySystemComponent extends ESComponent
             }
             String id = modifier.attribute().id();
             if (attributes.current(id) + spec.magnitudeOf(modifier, attributes) < 0f) {
+                if (!attributes.has(id)) {
+                    // stamina and mana are sets a body is given or not: say why it can never pay
+                    WarnOnce.warn(
+                            "ability-cost-no-attribute-" + cost.id() + "/" + id,
+                            "[es] the cost '%s' spends '%s', which this body has no attribute set for — it can never "
+                                    + "pay it",
+                            cost.id(),
+                            id);
+                }
                 return false;
             }
         }
@@ -10016,8 +10017,8 @@ public class AbilitySystemComponent extends ESComponent
      * {@code state.ability_input_blocked}; the confirm or cancel tag goes to whatever waits on it; otherwise every grant
      * answering to the tag — given it on its row of an ability set or the Ability System's list — is marked held, a
      * running one told (a combo going is pressed as well), one not running started. A combo starts from the entry link
-     * the press takes, as a gameplay event of the tag would start it; only where a trigger could start it
-     * ({@link #hasNetworkAuthorityToActivateTriggeredAbility}), since a start sent to the other side carries no event.
+     * the press takes, as a gameplay event of the tag would start it, and only where such an event could
+     * ({@link #hasNetworkAuthorityToActivateTriggeredAbility}).
      *
      * @implNote Lyra presses on every frame its action triggers, so a held key presses a running ability every frame;
      *           here a press is the action starting to trigger, once, and its release the action stopping.
@@ -10063,6 +10064,10 @@ public class AbilitySystemComponent extends ESComponent
      * running one told, and a combo going told of the release and how long the tag was held, which its release links
      * choose by. A release starts nothing — but a combo whose entry has a release link for it, which starts as an
      * event would.
+     *
+     * <p>A combo is told only of the release of a press it could have seen: not while the body holds
+     * {@code state.ability_input_blocked}, nor of a press that block or a confirm took. A running ability is told
+     * regardless, so nothing waits on a key that is up.
      */
     public void abilityInputTagReleased(@Nullable GameplayTag inputTag) {
         if (inputTag == null || inputTag.isNone()) {
@@ -10072,8 +10077,9 @@ public class AbilitySystemComponent extends ESComponent
         if (downAt != null) {
             heldInputList = List.copyOf(heldInputs.keySet());
         }
-        float held = downAt == null ? 0f : (float) (worldTimeSeconds() - downAt);
-        ComboPress release = ComboPress.release(inputTag, held);
+        ComboPress release = downAt == null || hasTag(EsGameplayTags.STATE_ABILITY_INPUT_BLOCKED)
+                ? null
+                : ComboPress.release(inputTag, (float) (worldTimeSeconds() - downAt));
         Throwable thrown = null;
         for (AbilitySpec spec : List.copyOf(abilities)) {
             if (!answersTo(spec, inputTag)) {
@@ -10083,8 +10089,10 @@ public class AbilitySystemComponent extends ESComponent
             try {
                 if (spec.isActive()) {
                     tellInputReleased(spec);
-                    pressGoingCombo(spec, release);
-                } else if (downAt != null && spec.def().settings().hasComboGraph()) {
+                    if (release != null) {
+                        pressGoingCombo(spec, release);
+                    }
+                } else if (release != null && spec.def().settings().hasComboGraph()) {
                     startByInput(spec, release);
                 }
             } catch (Exception | LinkageError e) {
@@ -10113,11 +10121,17 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * Starts a grant an input reached while it was not running: a combo from the entry link the input takes, carried
-     * on an event as a trigger carries it; anything else as a press of its input id starts it.
+     * on an event as a trigger carries it; anything else as a press of its input id starts it. An input the entry has
+     * no link for is not tried, so it is not told as a failed start.
      */
     private void startByInput(AbilitySpec spec, ComboPress input) {
         if (!spec.def().settings().hasComboGraph()) {
             tryActivateAbility(spec.handle());
+            return;
+        }
+        ComboGraph graph = GameplayAssets.get(
+                ESAssetKinds.COMBO_GRAPH, this, spec.def().settings().comboGraph());
+        if (graph == null || !ComboAbilityBody.entryHasLinkFor(graph, input)) {
             return;
         }
         if (!hasNetworkAuthorityToActivateTriggeredAbility(spec)) {

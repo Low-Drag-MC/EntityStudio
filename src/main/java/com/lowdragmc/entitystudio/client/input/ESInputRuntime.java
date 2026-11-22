@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.input;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.input.ActionInstance;
 import com.lowdragmc.entitystudio.runtime.input.ActionRuntime;
@@ -140,16 +141,25 @@ public final class ESInputRuntime {
     private record Bound(ActionRuntime runtime, InputActionDef def) {}
 
     /**
-     * An action carrying input tags started or stopped triggering in the last evaluation — what the ability system of
-     * the body the player steers is told ({@link #drainTagEdges}).
+     * An input tag went down or came up in the last evaluation — what the ability system of the body the player steers
+     * is told ({@link #drainTagEdges}).
      *
-     * @param tags    the action's input tags, as its definition had them then
-     * @param pressed whether it started (down) or stopped (up)
+     * @param tag     the input tag
+     * @param pressed whether it went down or came up
      */
-    public record TagEdge(GameplayTagContainer tags, boolean pressed) {}
+    public record TagEdge(GameplayTag tag, boolean pressed) {}
 
-    /** The actions with input tags that were triggering at the end of the last evaluation. */
-    private final Set<String> triggering = new HashSet<>();
+    /**
+     * The actions triggering at the end of the last evaluation, each with the input tags it went down with — what its
+     * release lets go of, even if its definition has changed since.
+     */
+    private final Map<String, GameplayTagContainer> triggering = new HashMap<>();
+
+    /**
+     * How many triggering actions hold each input tag: two actions sharing a tag press it once, and it comes up when
+     * the last lets go.
+     */
+    private final Map<GameplayTag, Integer> tagHolders = new HashMap<>();
 
     /** What {@link #advance} found since the last {@link #drainTagEdges}, in the order it found it. */
     private final List<TagEdge> tagEdges = new ArrayList<>();
@@ -257,6 +267,7 @@ public final class ESInputRuntime {
         retired.clear();
         // nothing told of the keys that were down: the body they were down on is going with the world
         triggering.clear();
+        tagHolders.clear();
         tagEdges.clear();
         wanted = Set.of();
         liveByBinding.clear();
@@ -559,24 +570,52 @@ public final class ESInputRuntime {
     }
 
     /**
-     * Which actions carrying input tags started or stopped triggering — an edge each way, never one per frame held: a
-     * press is the action reaching Triggered, its release the action leaving it (Completed, or back to Ongoing). An
-     * unmapped action's last evaluation drops it to None, so a key held as its context goes still comes up.
+     * Which actions started or stopped triggering, as edges of their input tags — one each way, never one per frame
+     * held: a press is the action reaching Triggered, its release the action leaving it (Completed, or back to
+     * Ongoing). An unmapped action's last evaluation drops it to None, so a key held as its context goes still comes
+     * up; an action dropped altogether lets go of its tags too.
      */
     private void noteTagEdges() {
         for (Map.Entry<String, Bound> entry : actions.entrySet()) {
-            Bound bound = entry.getValue();
-            boolean now = bound.runtime().instance().state() == TriggerState.TRIGGERED;
-            if (now == triggering.contains(entry.getKey())) {
+            boolean now = entry.getValue().runtime().instance().state() == TriggerState.TRIGGERED;
+            boolean was = triggering.containsKey(entry.getKey());
+            if (now && !was) {
+                GameplayTagContainer tags = entry.getValue().def().inputTags().copy();
+                triggering.put(entry.getKey(), tags);
+                for (GameplayTag tag : tags) {
+                    if (tagHolders.merge(tag, 1, Integer::sum) == 1) {
+                        tagEdges.add(new TagEdge(tag, true));
+                    }
+                }
+            } else if (!now && was) {
+                letGo(triggering.remove(entry.getKey()));
+            }
+        }
+        if (triggering.isEmpty()) {
+            return;
+        }
+        for (Iterator<Map.Entry<String, GameplayTagContainer>> it =
+                        triggering.entrySet().iterator();
+                it.hasNext(); ) {
+            Map.Entry<String, GameplayTagContainer> held = it.next();
+            if (!actions.containsKey(held.getKey())) {
+                it.remove();
+                letGo(held.getValue());
+            }
+        }
+    }
+
+    private void letGo(GameplayTagContainer tags) {
+        for (GameplayTag tag : tags) {
+            Integer holders = tagHolders.get(tag);
+            if (holders == null) {
                 continue;
             }
-            if (now) {
-                triggering.add(entry.getKey());
+            if (holders > 1) {
+                tagHolders.put(tag, holders - 1);
             } else {
-                triggering.remove(entry.getKey());
-            }
-            if (!bound.def().inputTags().isEmpty()) {
-                tagEdges.add(new TagEdge(bound.def().inputTags(), now));
+                tagHolders.remove(tag);
+                tagEdges.add(new TagEdge(tag, false));
             }
         }
     }

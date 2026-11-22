@@ -236,8 +236,7 @@ public final class NetObjects {
             }
         });
         // and the input a combo is started by when it is more than a press — the release of a charge, held this long —
-        // so
-        // the other side starts it at the same entry link
+        // so the other side starts it at the same entry link
         register(new Kind() {
             @Override
             public String id() {

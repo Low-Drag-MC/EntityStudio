@@ -2861,16 +2861,6 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Tells every watcher on its entity again that it runs — for when a tree has joined the entity. A tree is enabled
-     * before it is put on its entity, so a mover and a watcher in two of its mounts each met only their own tree.
-     */
-    public void announceRunning() {
-        if (isActive()) {
-            tellWatchers(true);
-        }
-    }
-
-    /**
      * Tells the running {@link MoverWatcher}s on this body — every tree on its entity, and its own tree, which a tree
      * not yet on an entity is all of — that this mover started or stopped.
      */
@@ -2894,11 +2884,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
             if (watcher instanceof ESComponent component && !component.isActive()) {
                 continue;
             }
-            if (started) {
-                watcher.moverStarted(this);
-            } else {
-                watcher.moverStopped(this);
-            }
+            watcher.moversChanged(started ? null : this);
         }
     }
 

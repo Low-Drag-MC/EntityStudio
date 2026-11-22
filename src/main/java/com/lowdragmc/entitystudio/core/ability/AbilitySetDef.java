@@ -60,7 +60,6 @@ public record AbilitySetDef(String id, List<Entry> abilities, List<EffectEntry> 
         effects = effects == null ? List.of() : List.copyOf(effects);
     }
 
-    /** Abilities only. */
     public AbilitySetDef(String id, List<Entry> abilities) {
         this(id, abilities, List.of());
     }

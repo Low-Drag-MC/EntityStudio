@@ -295,9 +295,8 @@ public final class AresWitherQueenInput {
      * </pre>
      *
      * <p>No montage in it, no RPC, no state: everything a move does is its ability's. Nor the rows, nor confirm and
-     * cancel while she aims: their actions carry their input tags, and the framework presses them. But the ultimate's:
-     * pressed again once its swing is spent, it starts over, which a trigger does to a running ability and an input
-     * press does not (it is told the press, as Unreal's input is) — so its key sends the event its trigger waits for.
+     * cancel while she aims: their actions carry their input tags, and the framework presses them. But the ultimate's,
+     * whose key sends the event its trigger waits for ({@link AresMoves#startsByEvent}).
      *
      * <p>The block comes back up by itself while the key stays down. A swing or a dodge made out of it cuts it, as it
      * should; when that is over and nothing is acting, the held key raises a new block — Triggered fires every frame

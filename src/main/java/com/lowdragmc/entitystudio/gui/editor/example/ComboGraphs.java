@@ -460,7 +460,7 @@ final class ComboGraphs {
      * On End ─► Branch(queued) ─► Remove Loose Tag(its marker);  Branch(blocking) ─► Remove Loose Tag(blocking)
      * </pre>
      *
-     * <p>Started by its input id, not by an event: {@code Wait Input Release} is told on the server as well, so the
+     * <p>Started by its input, not by an event: {@code Wait Input Release} is told on the server as well, so the
      * server's copy jumps to the end at the same moment and everybody watching sees it lowered. An event is heard only
      * where it is sent.
      *

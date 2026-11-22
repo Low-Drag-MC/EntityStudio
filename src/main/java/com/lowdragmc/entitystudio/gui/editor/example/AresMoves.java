@@ -270,7 +270,7 @@ public final class AresMoves {
      * @param name           the asset suffix — {@code "Light1"} is {@code <prefix>Light1}
      * @param clip           the animation, by its name in the file
      * @param kind           attack key or skill key
-     * @param event          the event that asks for it
+     * @param event          the tag that asks for it: an input tag, or the event of a move started by one
      * @param committedUntil seconds: the end of the part nothing may cut into — its cancel point, where a
      *                       move pressed during it starts
      * @param chainUntil     where its {@link #NEXT} window closes — it opens at {@link #CHAIN_OPEN};
@@ -1174,7 +1174,7 @@ public final class AresMoves {
     // what she does about it is the reactions' business, started by those events on the server and
     // mirrored on her player's client (Server Initiated).
 
-    // Her guard is the vitals' stamina, twenty: a blocked blow costs its damage, from any side, and an empty guard
+    // Her guard is her es:stamina, twenty: a blocked blow costs its damage, from any side, and an empty guard
     // blocks nothing, so every blow lands and staggers her until it has come back.
 
     /**

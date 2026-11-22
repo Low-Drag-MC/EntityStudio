@@ -942,14 +942,67 @@ class ESInputRuntimeTest {
         assertEquals(List.of("-input.estest_runtime.block"), edges(), "⭐ up as its context went, the key still down");
     }
 
+    /**
+     * Two actions sharing a tag press it once: it goes down with the first and up with the last, so letting go of one
+     * key while the other is held does not let go of the tag.
+     */
+    @Test
+    void aTagTwoActionsShareGoesDownOnceAndUpWithTheLast() {
+        GameplayTag attack = GameplayTag.of("input.estest_runtime.attack");
+        library.action(JUMP, new InputActionDef().inputTags(attack));
+        library.action(WALK, new InputActionDef().inputTags(attack));
+        library.context(
+                ON_FOOT,
+                new InputContextDef()
+                        .bind(new InputBinding(SPACE, new InputMappingDef(JUMP)))
+                        .bind(new InputBinding(W, new InputMappingDef(WALK))));
+        ClientKeys.hold(SPACE, 0f);
+        ClientKeys.hold(W, 0f);
+        runtime.push(ON_FOOT);
+        runtime.advance(TICK);
+
+        ClientKeys.hold(SPACE, 1f);
+        runtime.advance(TICK);
+        ClientKeys.hold(W, 1f);
+        runtime.advance(TICK);
+        assertEquals(List.of("+input.estest_runtime.attack"), edges(), "down once, for two keys");
+        ClientKeys.hold(SPACE, 0f);
+        runtime.advance(TICK);
+        assertTrue(edges().isEmpty(), "⭐ one let go, the other still holds it");
+        ClientKeys.hold(W, 0f);
+        runtime.advance(TICK);
+        assertEquals(List.of("-input.estest_runtime.attack"), edges(), "up with the last");
+    }
+
+    /** An action whose tags are edited while its key is held lets go of the tags it went down with. */
+    @Test
+    void anActionEditedWhileHeldLetsGoOfTheTagsItPressed() {
+        GameplayTag before = GameplayTag.of("input.estest_runtime.before");
+        GameplayTag after = GameplayTag.of("input.estest_runtime.after");
+        library.action(JUMP, new InputActionDef().inputTags(before));
+        library.context(ON_FOOT, new InputContextDef().bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
+        ClientKeys.hold(SPACE, 0f);
+        runtime.push(ON_FOOT);
+        runtime.advance(TICK);
+        ClientKeys.hold(SPACE, 1f);
+        runtime.advance(TICK);
+        assertEquals(List.of("+input.estest_runtime.before"), edges());
+
+        library.action(JUMP, new InputActionDef().inputTags(after));
+        runtime.advance(TICK);
+        ClientKeys.hold(SPACE, 0f);
+        runtime.advance(TICK);
+        runtime.advance(TICK);
+        List<String> told = edges();
+        assertTrue(told.contains("-input.estest_runtime.before"), "⭐ the tag it went down with comes up: " + told);
+        assertTrue(!told.contains("-input.estest_runtime.after"), "not one it never pressed: " + told);
+    }
+
     /** What the runtime would tell the body since the last read, as "+tag" for down and "-tag" for up. */
     private List<String> edges() {
         List<String> told = new ArrayList<>();
-        runtime.drainTagEdges(edge -> {
-            for (GameplayTag tag : edge.tags()) {
-                told.add((edge.pressed() ? "+" : "-") + tag.name());
-            }
-        });
+        runtime.drainTagEdges(
+                edge -> told.add((edge.pressed() ? "+" : "-") + edge.tag().name()));
         return told;
     }
 

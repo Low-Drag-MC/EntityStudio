@@ -38,6 +38,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.rpc.NetObjects;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import java.util.ArrayList;
 import java.util.List;
@@ -331,10 +332,12 @@ public final class ComboGraphGameTest {
     private static final String INPUT_GRAPH = "estest:combo_graph_input";
     private static final GameplayTag CHARGE_IN = GameplayTag.of("input.estest_combo.charge");
     private static final GameplayTag HOLD_IN = GameplayTag.of("input.estest_combo.hold");
+    private static final GameplayTag UP_IN = GameplayTag.of("input.estest_combo.up");
 
     /**
      * For the input tags: Charge, a long move with no window, let go of — Big if held half a second, else Small, tried in
-     * that order and gone on with at once; Hold1 to Hold2 while its key is still down as Hold1's "next" window opens.
+     * that order and gone on with at once; Hold1 to Hold2 while its key is still down as Hold1's "next" window opens;
+     * and Small from nothing as its own key comes up.
      */
     private static ComboGraph inputGraph() {
         ComboGraph graph = new ComboGraph();
@@ -358,6 +361,7 @@ public final class ComboGraphGameTest {
                 .setInput(HOLD_IN)
                 .setTiming(ComboTiming.HOLD)
                 .setWindow("next"));
+        graph.addLink(new ComboLink(null, small.id()).setInput(UP_IN).setTiming(ComboTiming.RELEASE));
         return graph;
     }
 
@@ -1355,6 +1359,76 @@ public final class ComboGraphGameTest {
     }
 
     /**
+     * A player's combo started by an input tag and gone on by its release: the client starts it and lets go, and the
+     * server, told the start and then the release, takes the same entry link and the same release link.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aReleaseTheClientTakesTheServerTakesToo(GameTestHelper helper) {
+        AbilityCopies.Link link = linked(helper, 3);
+        link.server.grantAbility(AbilitySpec.Grant.of(inputMoves(new Heard()))
+                .withDynamicSpecSourceTags(GameplayTagContainer.of(CHARGE_IN)));
+        AbilityCopies.tell(link.server, link.client);
+        link.client.abilityInputTagPressed(CHARGE_IN);
+        assertTrue(helper, "started on the client by the tag", "Charge".equals(playing(link.client)));
+        advance(link, 0.3f);
+        assertTrue(helper, "and on the server: " + link.toClient, "Charge".equals(playing(link.server)));
+        link.client.abilityInputTagReleased(CHARGE_IN);
+        assertTrue(helper, "let go: the client's release link", "Small".equals(playing(link.client)));
+        advance(link, 0.3f);
+        assertTrue(
+                helper,
+                "⭐ the server told it as a release, not a press: " + playing(link.server) + ", told " + link.toServer,
+                "Small".equals(playing(link.server)));
+        assertTrue(helper, "nobody refused: " + link.toClient, !refusedAny(link));
+        helper.succeed();
+    }
+
+    /** What a combo is pressed with crosses as it was: its tag, its timing, its hold and how its tag is matched. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aComboPressCrossesTheWireWhole(GameTestHelper helper) {
+        for (ComboPress sent : List.of(
+                ComboPress.press(CHARGE_IN),
+                ComboPress.inputPressed(CHARGE_IN),
+                ComboPress.release(CHARGE_IN, 0.75f),
+                ComboPress.held(HOLD_IN))) {
+            Object read = NetObjects.read(NetObjects.write(sent), helper.getLevel());
+            assertTrue(helper, "⭐ " + sent + " read back as " + read, sent.equals(read));
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A combo the server starts goes on by the server's word alone: the copy its player's client runs takes no press of
+     * its own — it would go on where the server never hears of it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aServerStartedCombosClientCopyTakesNoPress(GameTestHelper helper) {
+        AbilityCopies.Link link = linked(helper, 3);
+        link.server.grantAbility(
+                GameplayAbilities.define(
+                        "estest:combo_server_initiated",
+                        settings(GRAPH)
+                                .withNet(AbilityNetSettings.DEFAULT.withExecutionPolicy(
+                                        NetExecutionPolicy.SERVER_INITIATED)),
+                        Heard::new),
+                1);
+        AbilityCopies.tell(link.server, link.client);
+        press(link.server, LIGHT);
+        advance(link, 0.5f);
+        ComboRun copy = comboOn(link.client);
+        assertTrue(
+                helper,
+                "running on both: " + playing(link.server) + " / " + playing(link.client),
+                "Light1".equals(playing(link.server)) && copy != null);
+        assertTrue(helper, "⭐ the client's copy takes no press", !copy.press(ComboPress.press(LIGHT)));
+        assertTrue(helper, "the server's does", comboOn(link.server).press(ComboPress.press(LIGHT)));
+        helper.succeed();
+    }
+
+    /**
      * <b>A press the server will not go on with is taken back</b>: the client holds the tag a way on needs and goes on
      * at once; the server's body does not — it refuses the key, and the client's predicted move stops, ending its combo.
      * The server never plays it.
@@ -1746,7 +1820,7 @@ public final class ComboGraphGameTest {
     /** The combo's grant, answering to both its keys' input tags — as an ability set's row lists them. */
     private static int grantByTags(AbilitySystemComponent system) {
         return system.grantAbility(AbilitySpec.Grant.of(inputMoves(new Heard()))
-                .withDynamicSpecSourceTags(GameplayTagContainer.of(CHARGE_IN, HOLD_IN)));
+                .withDynamicSpecSourceTags(GameplayTagContainer.of(CHARGE_IN, HOLD_IN, UP_IN)));
     }
 
     /**
@@ -1796,6 +1870,79 @@ public final class ComboGraphGameTest {
         advance(system, 0.3f);
         system.abilityInputTagReleased(CHARGE_IN);
         assertTrue(helper, "⭐ let go: the release went on — " + playing(system), "Small".equals(playing(system)));
+        helper.succeed();
+    }
+
+    /**
+     * A combo whose entry has a release link starts as its key comes up, and not as it goes down; a key whose entry
+     * link is a press starts nothing as it comes up, and is not told anybody as a refused start.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aReleaseStartsFromAnEntryReleaseLinkAndNothingElse(GameTestHelper helper) {
+        AbilitySystemComponent system = bare();
+        grantByTags(system);
+        List<AbilitySystemComponent.AbilityFailed> failed = new ArrayList<>();
+        system.onAbilityFailed(failed::add);
+
+        system.abilityInputTagPressed(UP_IN);
+        assertTrue(
+                helper,
+                "down: nothing yet — " + playing(system),
+                playing(system).isEmpty());
+        system.abilityInputTagReleased(UP_IN);
+        assertTrue(helper, "⭐ up: the entry's release link — " + playing(system), "Small".equals(playing(system)));
+
+        AbilitySystemComponent idle = bare();
+        GameplayTag unlinked = GameplayTag.of("input.estest_combo.unlinked");
+        idle.grantAbility(AbilitySpec.Grant.of(inputMoves(new Heard()))
+                .withDynamicSpecSourceTags(GameplayTagContainer.of(CHARGE_IN, unlinked)));
+        List<AbilitySystemComponent.AbilityFailed> idleFailed = new ArrayList<>();
+        idle.onAbilityFailed(idleFailed::add);
+        idle.abilityInputTagReleased(CHARGE_IN);
+        assertTrue(
+                helper,
+                "a release with no press before it starts nothing",
+                playing(idle).isEmpty());
+        idle.abilityInputTagPressed(unlinked);
+        idle.abilityInputTagReleased(unlinked);
+        assertTrue(
+                helper,
+                "⭐ nor is a key the entry has no link for told as a failed start: " + idleFailed + failed,
+                playing(idle).isEmpty() && idleFailed.isEmpty() && failed.isEmpty());
+        helper.succeed();
+    }
+
+    /**
+     * A release goes on a combo only after a press it could have seen: not while input is blocked, nor after a press the
+     * block swallowed — though the running ability is still told its key is up.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBlockedOrUnseenReleaseTakesNoReleaseLink(GameTestHelper helper) {
+        AbilitySystemComponent system = bare();
+        int handle = grantByTags(system);
+        system.abilityInputTagPressed(CHARGE_IN);
+        assertTrue(helper, "started", "Charge".equals(playing(system)));
+        advance(system, 0.3f);
+        system.addLooseTag(EsGameplayTags.STATE_ABILITY_INPUT_BLOCKED);
+        system.abilityInputTagReleased(CHARGE_IN);
+        assertTrue(
+                helper,
+                "⭐ blocked: let go, but no release link — " + playing(system),
+                "Charge".equals(playing(system)));
+        assertTrue(
+                helper,
+                "the grant is told its key is up",
+                !system.ability(handle).isInputPressed());
+
+        system.abilityInputTagPressed(CHARGE_IN);
+        system.removeLooseTag(EsGameplayTags.STATE_ABILITY_INPUT_BLOCKED);
+        system.abilityInputTagReleased(CHARGE_IN);
+        assertTrue(
+                helper,
+                "⭐ a press the block swallowed: its release takes nothing either — " + playing(system),
+                "Charge".equals(playing(system)));
         helper.succeed();
     }
 

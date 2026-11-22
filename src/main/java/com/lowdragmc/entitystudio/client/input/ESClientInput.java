@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.client.input;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.runtime.ESFrameDriver;
-import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
@@ -212,20 +211,18 @@ public final class ESClientInput {
             if (system == null) {
                 return;
             }
-            for (GameplayTag tag : edge.tags()) {
-                try {
-                    if (edge.pressed()) {
-                        system.abilityInputTagPressed(tag);
-                    } else {
-                        system.abilityInputTagReleased(tag);
-                    }
-                } catch (RuntimeException | LinkageError e) {
-                    EntityStudio.LOGGER.error(
-                            "[es] what the input tag {} {} threw",
-                            tag.name(),
-                            edge.pressed() ? "pressed" : "released",
-                            e);
+            try {
+                if (edge.pressed()) {
+                    system.abilityInputTagPressed(edge.tag());
+                } else {
+                    system.abilityInputTagReleased(edge.tag());
                 }
+            } catch (RuntimeException | LinkageError e) {
+                EntityStudio.LOGGER.error(
+                        "[es] what the input tag {} {} threw",
+                        edge.tag().name(),
+                        edge.pressed() ? "pressed" : "released",
+                        e);
             }
         });
     }

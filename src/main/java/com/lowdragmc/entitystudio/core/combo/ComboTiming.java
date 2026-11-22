@@ -9,7 +9,7 @@ package com.lowdragmc.entitystudio.core.combo;
  * .abilityInputTagReleased}, {@code isInputTagHeld}).
  */
 public enum ComboTiming {
-    /** As the input goes down — what every link was before there were others. */
+    /** As the input goes down. */
     PRESS,
     /**
      * As the input comes up, held for at least the link's {@link ComboLink#minHeldSeconds} — a charge let go of. A

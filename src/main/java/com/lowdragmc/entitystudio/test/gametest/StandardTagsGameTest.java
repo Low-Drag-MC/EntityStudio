@@ -448,6 +448,12 @@ public final class StandardTagsGameTest {
         system.attributes().addModifier(7, AttributeSets.MOVE_SPEED, ModOp.ADD_BASE, -0.5f);
         ticks(system, 2);
         assertTrue(helper, "⭐ and its speed scale reaches the mover", attributesModifier(system) != null);
+
+        // the mover's tree leaves the entity before its mover stops, so only the entity can tell the other mount
+        IESEntity.of(entity).removeESMount(MoverPrefabs.MOUNT);
+        frameThenTick(entity);
+        assertTrue(helper, "the mover gone", ESEntityRuntime.mover(entity) == null);
+        assertTrue(helper, "⭐ and its tags with it: " + system.ownedTags(), !system.hasTag(MoverTags.MOVER));
         helper.succeed();
     }
 

@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.runtime.animation.ESUpdateRate;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.MoverWatcher;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -670,8 +671,10 @@ public final class ESEntityRuntime {
         if (treesChanged) {
             ticking.clear();
             builtShape = Integer.MIN_VALUE;
-            for (MovementComponent mover : findAll(MovementComponent.class, new ArrayList<>(1))) {
-                mover.announceRunning();
+            // a tree is enabled before it joins the entity, and has left it before it is disabled: its movers and the
+            // watchers in other mounts never met
+            for (MoverWatcher watcher : findAll(MoverWatcher.class, new ArrayList<>(1))) {
+                watcher.moversChanged(null);
             }
             if (entity instanceof StudioEntity) {
                 // its box is its trees' to decide — a mover came or went (StudioEntity.getDimensions)

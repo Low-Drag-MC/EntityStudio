@@ -91,7 +91,6 @@ public final class SnowSwordInput {
         return new Built(contextRef, scriptRef, actions, block);
     }
 
-    /** A button that presses {@code inputTag}. */
     private static String action(String folder, String name, String inputTag) {
         return ComboGraphs.write(
                 InputActionResource.INSTANCE,
