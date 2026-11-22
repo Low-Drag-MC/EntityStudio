@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.ability;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
+import com.lowdragmc.entitystudio.core.movement.JumpHeights;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
 import java.util.List;
 import net.minecraft.core.Holder;
@@ -44,14 +45,27 @@ public final class VanillaAttributeBridge {
     /** The one modifier we own on any of Minecraft's attributes. */
     public static final ResourceLocation ID = ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "gas");
 
-    /**
-     * One of our attributes driving one of Minecraft's.
-     *
-     * @param scales whether ours is a multiplier on Minecraft's ({@link AttributeSets#MOVE_SPEED}) rather than a number
-     *               in its unit: pushed as Minecraft's own "× total", and the whole of it rather than the difference
-     *               from our base — a body its sets start at 1.2 moves a fifth faster
-     */
-    public record Link(String ours, Holder<Attribute> theirs, boolean scales) {}
+    /** One of our attributes driving one of Minecraft's, read as {@code unit}. */
+    public record Link(String ours, Holder<Attribute> theirs, Unit unit) {}
+
+    /** What one of our numbers is to the Minecraft attribute it drives. */
+    public enum Unit {
+        /** A number in Minecraft's own unit: the difference from our base is added. */
+        VALUE,
+        /**
+         * A multiplier on Minecraft's ({@link AttributeSets#MOVE_SPEED}): pushed as Minecraft's own "× total", and the
+         * whole of it rather than the difference from our base — a body its sets start at 1.2 moves a fifth faster.
+         */
+        SCALE,
+        /**
+         * A multiplier on how high Minecraft's jump rises ({@link AttributeSets#JUMP_HEIGHT_SCALE}), pushed as the
+         * "× total" on its jump strength that rises that much higher ({@link JumpHeights}, Minecraft's drag of 0.98).
+         */
+        JUMP_HEIGHT_SCALE
+    }
+
+    /** What Minecraft keeps of a falling body's speed each tick ({@code LivingEntity.travel}). */
+    private static final float VANILLA_DRAG = 0.98f;
 
     /**
      * Health is not here: in Minecraft it is a value on the entity, not an attribute — {@link #reconcileVitals} keeps
@@ -59,13 +73,14 @@ public final class VanillaAttributeBridge {
      * ({@link #reconcileVitals} too): what the sets start a body at, and a permanent change of ours, has to be its base.
      */
     public static final List<Link> LINKS = List.of(
-            new Link(AttributeSets.MAX_HEALTH, Attributes.MAX_HEALTH, false),
-            new Link(AttributeSets.MOVE_SPEED, Attributes.MOVEMENT_SPEED, true),
-            new Link(AttributeSets.ATTACK_POWER, Attributes.ATTACK_DAMAGE, false),
-            new Link(AttributeSets.ARMOR, Attributes.ARMOR, false),
-            new Link(AttributeSets.ARMOR_TOUGHNESS, Attributes.ARMOR_TOUGHNESS, false),
-            new Link(AttributeSets.KNOCKBACK_RESISTANCE, Attributes.KNOCKBACK_RESISTANCE, false),
-            new Link(AttributeSets.ATTACK_SPEED, Attributes.ATTACK_SPEED, false));
+            new Link(AttributeSets.MAX_HEALTH, Attributes.MAX_HEALTH, Unit.VALUE),
+            new Link(AttributeSets.MOVE_SPEED, Attributes.MOVEMENT_SPEED, Unit.SCALE),
+            new Link(AttributeSets.JUMP_HEIGHT_SCALE, Attributes.JUMP_STRENGTH, Unit.JUMP_HEIGHT_SCALE),
+            new Link(AttributeSets.ATTACK_POWER, Attributes.ATTACK_DAMAGE, Unit.VALUE),
+            new Link(AttributeSets.ARMOR, Attributes.ARMOR, Unit.VALUE),
+            new Link(AttributeSets.ARMOR_TOUGHNESS, Attributes.ARMOR_TOUGHNESS, Unit.VALUE),
+            new Link(AttributeSets.KNOCKBACK_RESISTANCE, Attributes.KNOCKBACK_RESISTANCE, Unit.VALUE),
+            new Link(AttributeSets.ATTACK_SPEED, Attributes.ATTACK_SPEED, Unit.VALUE));
 
     private VanillaAttributeBridge() {}
 
@@ -223,9 +238,20 @@ public final class VanillaAttributeBridge {
             return;
         }
         float current = system.attributes().current(link.ours());
-        // a scale: × current on top of Minecraft's total, which "× total" with current − 1 is
         float delta =
-                link.scales() ? current - 1f : current - system.attributes().base(link.ours());
+                switch (link.unit()) {
+                    case VALUE -> current - system.attributes().base(link.ours());
+                    // × current on top of Minecraft's total, which "× total" with current − 1 is
+                    case SCALE -> current - 1f;
+                    // against the strength everybody but us makes it, so a change of theirs is not scaled twice
+                    case JUMP_HEIGHT_SCALE ->
+                        JumpHeights.speedScaleFor(
+                                        Math.max(0f, current),
+                                        theirs(instance),
+                                        (float) living.getGravity(),
+                                        VANILLA_DRAG)
+                                - 1f;
+                };
         if (delta == 0f) {
             // removed rather than pushed as zero: a modifier worth nothing still shows in the tooltip ("+0 Armor")
             instance.removeModifier(ID);
@@ -234,9 +260,9 @@ public final class VanillaAttributeBridge {
         instance.addOrUpdateTransientModifier(new AttributeModifier(
                 ID,
                 delta,
-                link.scales()
-                        ? AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL
-                        : AttributeModifier.Operation.ADD_VALUE));
+                link.unit() == Unit.VALUE
+                        ? AttributeModifier.Operation.ADD_VALUE
+                        : AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
     }
 
     /** What has to happen on Minecraft's events rather than on a tick. */

@@ -1635,8 +1635,6 @@
   "es.tag.mover.skip_vertical_anim_root_motion.desc": "根运动不管竖直方向，重力照常。",
   "es.tag.mover.disable_landing": "禁止落地",
   "es.tag.mover.disable_landing.desc": "持有期间下落不会落地。",
-  "es.tag.mover.speed_scaled": "速度被缩放",
-  "es.tag.mover.speed_scaled.desc": "移动速度被 es:move_speed 缩放了；倍率不是 1 时持有。",
   "es.import.list_folder": "列入资源面板",
   "es.import.list_folder.tips": "把这个文件夹加进写入的每一类资源的面板，面板上会多出它的标签页，选择器也会列出这些资产。勾不勾都按路径引用，从资源浏览器拖出来都能用。",
   "es.import.settings": "设置",

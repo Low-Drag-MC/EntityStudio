@@ -38,6 +38,12 @@ public final class AttributeSets {
      * attribute has no unit that maps to blocks per second.
      */
     public static final String MOVE_SPEED = "es:move_speed";
+    /**
+     * A multiplier on how high the body jumps: 1 its own jump, 2 twice as high, 0 no jump. The same two kinds of body
+     * as {@link #MOVE_SPEED} — its mover's jump speed and, for a body Minecraft moves, Minecraft's jump strength — each
+     * given the speed that rises that much higher, not the height scale itself ({@code JumpHeights}).
+     */
+    public static final String JUMP_HEIGHT_SCALE = "es:jump_height_scale";
     /** The attacker's side of a damage execution. */
     public static final String ATTACK_POWER = "es:attack_power";
     /** The victim's side of it. */
@@ -95,6 +101,7 @@ public final class AttributeSets {
                 AttributeDef.of(KNOCKBACK_RESISTANCE, 0f, 0f, 1f),
                 AttributeDef.atLeast(ATTACK_SPEED, 4f, 0f),
                 AttributeDef.atLeast(MOVE_SPEED, 1f, 0f),
+                AttributeDef.atLeast(JUMP_HEIGHT_SCALE, 1f, 0f),
                 AttributeDef.meta(DAMAGE),
                 AttributeDef.meta(HEALING)));
         define(AttributeSetDef.of(VANILLA, VanillaRule.defs().toArray(AttributeDef[]::new)));

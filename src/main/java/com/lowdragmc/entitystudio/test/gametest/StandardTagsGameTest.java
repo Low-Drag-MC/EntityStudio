@@ -19,6 +19,8 @@ import com.lowdragmc.entitystudio.core.movement.CharacterIntentBlock;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.core.movement.instant.ApplyVelocityEffect;
+import com.lowdragmc.entitystudio.core.movement.modifier.MoveAttributesModifier;
+import com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
@@ -273,9 +275,10 @@ public final class StandardTagsGameTest {
     }
 
     /**
-     * {@code es:move_speed} scales the body's mover: at 0.5 it moves at about half the speed of one beside it, holding
-     * {@code mover.speed_scaled}; back at 1 the modifier is gone and it keeps up again. Measured as speed reached, as
-     * {@code MovementModifierGameTest.aSlowIsFeltByTheSolver} does: what is in question is whether the solver feels it.
+     * {@code es:move_speed} scales the body's mover: at 0.5 it moves at about half the speed of one beside it, with
+     * nothing among its tags to say so; back at 1 the modifier is gone and it keeps up again. Measured as speed
+     * reached, as {@code MovementModifierGameTest.aSlowIsFeltByTheSolver} does: what is in question is whether the
+     * solver feels it.
      */
     @GameTest(template = "empty", timeoutTicks = 400)
     @PrefixGameTestTemplate(false)
@@ -291,18 +294,84 @@ public final class StandardTagsGameTest {
                 helper,
                 "⭐ about half the speed: free " + freeSpeed + " against slowed " + slowedSpeed,
                 slowedSpeed > freeSpeed * 0.4f && slowedSpeed < freeSpeed * 0.6f);
-        assertTrue(helper, "it holds the scale's tag", slowed.hasTag(MoverTags.SPEED_SCALED));
-        assertTrue(helper, "the other does not", !free.hasTag(MoverTags.SPEED_SCALED));
+        assertTrue(
+                helper,
+                "the attributes' modifier is on its mover",
+                mover(slowed).state().modifiers.find(MoveAttributesModifier.class) != null);
+        GameplayTagContainer given = new GameplayTagContainer();
+        mover(slowed).state().modifiers.collectActiveTags(given);
+        assertTrue(helper, "⭐ and it gives the body no tag: " + given, given.isEmpty());
 
         slowed.attributes().removeSource(7);
         walk(free, slowed, 10);
-        assertTrue(helper, "⭐ back at 1: the modifier is gone", !slowed.hasTag(MoverTags.SPEED_SCALED));
+        assertTrue(
+                helper,
+                "⭐ back at 1: the modifier is gone",
+                mover(slowed).state().modifiers.find(MoveAttributesModifier.class) == null);
         float again = mover(slowed).horizontalSpeed();
         assertTrue(
                 helper,
                 "and it keeps up again: free " + mover(free).horizontalSpeed() + " against " + again,
                 again > mover(free).horizontalSpeed() * 0.9f);
         helper.succeed();
+    }
+
+    /**
+     * A slow a script queues — the same kind of speed modifier, untagged — and the body's {@code es:move_speed} both
+     * count: half of a half is a quarter. Neither is taken for the other and dropped, as two of one kind with the same
+     * tags would be ({@code MovementModifier.matches}).
+     */
+    @GameTest(template = "empty", timeoutTicks = 400)
+    @PrefixGameTestTemplate(false)
+    public static void aScriptsOwnSlowCountsBesideTheMoveSpeed(GameTestHelper helper) {
+        AbilitySystemComponent free = moverBody(helper, 1);
+        AbilitySystemComponent slowed = moverBody(helper, 3);
+        slowed.attributes().addModifier(7, AttributeSets.MOVE_SPEED, ModOp.ADD_BASE, -0.5f);
+        ticks(slowed, 1);
+        mover(slowed).queueModifier(ScaledSpeedModifier.of(0.5f, -1f));
+        walk(free, slowed, 10);
+        float freeSpeed = mover(free).horizontalSpeed();
+        float slowedSpeed = mover(slowed).horizontalSpeed();
+        assertTrue(
+                helper,
+                "⭐ about a quarter of the speed: free " + freeSpeed + " against slowed " + slowedSpeed,
+                slowedSpeed > freeSpeed * 0.15f && slowedSpeed < freeSpeed * 0.35f);
+        helper.succeed();
+    }
+
+    /**
+     * {@code es:jump_height_scale} scales how high the body's mover jumps: at 2 it rises twice as high as one beside it
+     * at 1, measured from where each stood to the top of its jump.
+     */
+    @GameTest(template = "empty", timeoutTicks = 400)
+    @PrefixGameTestTemplate(false)
+    public static void theJumpHeightScaleIsFeltByTheMover(GameTestHelper helper) {
+        AbilitySystemComponent plain = moverBody(helper, 1);
+        AbilitySystemComponent high = moverBody(helper, 3);
+        high.attributes().addModifier(7, AttributeSets.JUMP_HEIGHT_SCALE, ModOp.ADD_BASE, 1f);
+        ticks(high, 1);
+        float plainRise = jumpRise(helper, plain);
+        float highRise = jumpRise(helper, high);
+        EntityStudio.LOGGER.info("[es] jump height scale: plain {} against doubled {}", plainRise, highRise);
+        assertTrue(helper, "the plain one jumped: " + plainRise, plainRise > 0.5f);
+        assertTrue(
+                helper,
+                "⭐ twice as high: plain " + plainRise + " against doubled " + highRise,
+                Math.abs(highRise / plainRise - 2f) < 0.06f);
+        helper.succeed();
+    }
+
+    /** How far {@code system}'s body rises in one jump from where it stands. */
+    private static float jumpRise(GameTestHelper helper, AbilitySystemComponent system) {
+        Entity body = system.hostEntity();
+        double ground = body.getY();
+        double top = ground;
+        assertTrue(helper, "it jumps", ((CharacterMovementComponent) mover(system)).jump());
+        for (int i = 0; i < 40; i++) {
+            frameThenTick(body);
+            top = Math.max(top, body.getY());
+        }
+        return (float) (top - ground);
     }
 
     /** Both bodies pushed forward for {@code ticks}, by intent as a player's or a path's would be. */

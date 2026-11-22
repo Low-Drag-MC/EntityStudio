@@ -195,6 +195,19 @@ public final class MoveEnvSampler {
         env.swimSpeedFactor = shed <= 1e-4f ? 1f : (1f - WATER_RETENTION) / shed;
     }
 
+    /**
+     * The pull {@code entity}'s mover falls it with, blocks a second each second: a living body's own (its gravity
+     * attribute), vanilla's for any other — Minecraft gives a plain entity none of its own — and none with no gravity.
+     */
+    public static float gravity(Entity entity) {
+        if (entity.isNoGravity()) {
+            return 0f;
+        }
+        return entity instanceof LivingEntity living
+                ? (float) (living.getGravity() * 20.0 * 20.0)
+                : MoveEnv.VANILLA_GRAVITY;
+    }
+
     /** {@link #sample(Entity, MoveEnv, SharedSettings, Vector3fc)} for a body standing the world's way up. */
     public static void sample(Entity entity, MoveEnv env, SharedSettings settings) {
         sample(entity, env, settings, MovementUtils.WORLD_UP);
@@ -226,7 +239,7 @@ public final class MoveEnvSampler {
 
         // attributes and effects exist on LivingEntity only; for a plain Entity the authored settings are the answer
         if (entity instanceof LivingEntity living) {
-            env.gravity = (float) (living.getGravity() * 20.0 * 20.0);
+            env.gravity = gravity(living);
             env.descentGravity = env.gravity;
             sampleSpeedFactor(living, env);
             sampleEffects(living, env);

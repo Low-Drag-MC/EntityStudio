@@ -31,13 +31,15 @@ import com.lowdragmc.entitystudio.core.montage.DynamicMontage;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
+import com.lowdragmc.entitystudio.core.movement.JumpHeights;
+import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInputField;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBlocks;
-import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
+import com.lowdragmc.entitystudio.core.movement.modifier.MoveAttributesModifier;
 import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier;
-import com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier;
+import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.core.rpc.ESRpcSchema;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgTypes;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgs;
@@ -70,6 +72,7 @@ import com.lowdragmc.entitystudio.runtime.cue.GameplayCueParameters;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
+import com.lowdragmc.entitystudio.runtime.movement.MoveEnvSampler;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MoverWatcher;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
@@ -580,39 +583,60 @@ public class AbilitySystemComponent extends ESComponent
         }
     }
 
-    /** The mover {@code es:move_speed} scales, the modifier it keeps queued there and its scale — see {@link #scaleMovement}. */
+    /**
+     * The mover {@code es:move_speed} and {@code es:jump_height_scale} scale, the modifier kept queued there and the
+     * two scales it was queued at — see {@link #scaleMovement}.
+     */
     @Nullable
     private MovementComponent scaledMover;
 
-    private int speedModifier = MovementModifier.NO_HANDLE;
+    private int moveAttributesModifier = MovementModifier.NO_HANDLE;
     private float speedScale = 1f;
+    private float jumpHeightScale = 1f;
 
     /**
-     * Keeps {@code es:move_speed} on the mover that describes this body: a speed modifier at that scale
-     * ({@link ScaledSpeedModifier}), queued again whenever the scale or the mover changes, none while it is 1. Unreal
-     * Mover's own way to change the terms a mode moves under, and mover state: it replicates and rolls back with the
-     * rest, so a client's prediction runs the same speeds. The authority's to queue, as every modifier is
+     * Keeps {@code es:move_speed} and {@code es:jump_height_scale} on the mover that describes this body: one
+     * {@link MoveAttributesModifier} at those scales, queued again whenever either or the mover changes, none while both
+     * are 1. Unreal Mover's own way to change the terms a mode moves under, and mover state: it replicates and rolls
+     * back with the rest, so a client's prediction runs the same speeds. The authority's to queue, as every modifier is
      * ({@code MovementComponent.queueMovementModifier}); clients have it with the mover's state. A body Minecraft moves
-     * has the same scale on its movement speed ({@code VanillaAttributeBridge}).
+     * has the same scales on its movement speed and jump strength ({@code VanillaAttributeBridge}).
      */
     private void scaleMovement() {
-        MovementComponent want =
-                isActive() && isAuthority() && attributes.has(AttributeSets.MOVE_SPEED) ? mirroredMover : null;
-        float scale = want == null ? 1f : Math.max(0f, attributes.current(AttributeSets.MOVE_SPEED));
-        if (want == scaledMover && scale == speedScale) {
+        MovementComponent want = isActive() && isAuthority() ? mirroredMover : null;
+        float speed = want == null ? 1f : scaleOf(AttributeSets.MOVE_SPEED);
+        float jump = want == null ? 1f : scaleOf(AttributeSets.JUMP_HEIGHT_SCALE);
+        if (want == scaledMover && speed == speedScale && jump == jumpHeightScale) {
             return;
         }
         // gone at once: the new one is not taken for the same modifier as it starts (MovementModifier.matches)
-        if (scaledMover != null && speedModifier != MovementModifier.NO_HANDLE) {
-            scaledMover.cancelModifier(speedModifier);
+        if (scaledMover != null && moveAttributesModifier != MovementModifier.NO_HANDLE) {
+            scaledMover.cancelModifier(moveAttributesModifier);
         }
         scaledMover = want;
-        speedScale = scale;
-        speedModifier = MovementModifier.NO_HANDLE;
-        if (want != null && scale != 1f) {
-            speedModifier =
-                    want.queueModifier(ScaledSpeedModifier.of(scale, -1f).tagged(MoverTags.SPEED_SCALED));
+        speedScale = speed;
+        jumpHeightScale = jump;
+        moveAttributesModifier = MovementModifier.NO_HANDLE;
+        if (want != null && (speed != 1f || jump != 1f)) {
+            moveAttributesModifier = want.queueModifier(MoveAttributesModifier.of(speed, jumpSpeedScale(want, jump)));
         }
+    }
+
+    /** {@code attribute}'s current value as a scale: never below 0, and 1 on a body not granted it. */
+    private float scaleOf(String attribute) {
+        return attributes.has(attribute) ? Math.max(0f, attributes.current(attribute)) : 1f;
+    }
+
+    /**
+     * The scale on {@code mover}'s jump speed that rises {@code heightScale} times as high under this body's gravity,
+     * read as it is queued. The mover's fall has no drag ({@code CharacterMovementComponent.jumpApex}).
+     */
+    private float jumpSpeedScale(MovementComponent mover, float heightScale) {
+        CharacterMovementSettings character = mover.settings().characterMovement();
+        Entity body = hostEntity();
+        float speed = character == null ? 0f : character.jumpUpwardsSpeed / 20f;
+        float gravity = (body == null ? MoveEnv.VANILLA_GRAVITY : MoveEnvSampler.gravity(body)) / 400f;
+        return JumpHeights.speedScaleFor(heightScale, speed, gravity, 1f);
     }
 
     private final MovementComponent.GameplayTagListener moverTagListener = new MovementComponent.GameplayTagListener() {
@@ -1559,7 +1583,7 @@ public class AbilitySystemComponent extends ESComponent
         // once, here, not inside install(): install is retried until the body is in a world
         attributes.addListener((owner, def, oldValue, newValue) -> {
             VanillaAttributeBridge.onChanged(this, def.id());
-            if (AttributeSets.MOVE_SPEED.equals(def.id())) {
+            if (AttributeSets.MOVE_SPEED.equals(def.id()) || AttributeSets.JUMP_HEIGHT_SCALE.equals(def.id())) {
                 scaleMovement();
             }
         });

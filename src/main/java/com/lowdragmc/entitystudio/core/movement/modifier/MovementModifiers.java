@@ -21,22 +21,28 @@ public final class MovementModifiers {
 
     private static final Map<String, MovementModifierType<?>> BY_ID = new LinkedHashMap<>();
     private static final Set<String> bootstrapped = new LinkedHashSet<>();
+    /** The kinds {@link #registerInternal} declared: they travel like any other and no picker offers them. */
+    private static final Set<String> internal = new LinkedHashSet<>();
+
     private static List<MovementModifierType<?>> sorted = List.of();
 
     private MovementModifiers() {}
 
     public static synchronized void bootstrap() {
+        touch(MoveAttributesModifier.TYPE);
         touch(PlaneConstraintModifier.TYPE);
         touch(ScaledSpeedModifier.TYPE);
         touch(ScaledTurnModifier.TYPE);
         touch(SpeedCapModifier.TYPE);
     }
 
-    /** Every registered kind's id, in the order they travel — what a kind picker offers. */
+    /** Every registered kind's id but the internal ones, in the order they travel — what a kind picker offers. */
     public static synchronized List<String> ids() {
         List<String> out = new ArrayList<>(sorted.size());
         for (MovementModifierType<?> type : sorted) {
-            out.add(type.id());
+            if (!internal.contains(type.id())) {
+                out.add(type.id());
+            }
         }
         return List.copyOf(out);
     }
@@ -68,6 +74,17 @@ public final class MovementModifiers {
         List<MovementModifierType<?>> rebuilt = new ArrayList<>(BY_ID.values());
         rebuilt.sort(Comparator.comparing(MovementModifierType::id));
         sorted = List.copyOf(rebuilt);
+        return type;
+    }
+
+    /**
+     * {@link #register}, for a kind the framework queues itself and nobody picks — kept out of {@link #ids}, so a
+     * script cannot queue one and be taken for it.
+     */
+    public static synchronized <T extends MovementModifier> MovementModifierType<T> registerInternal(
+            String id, Supplier<T> factory) {
+        MovementModifierType<T> type = register(id, factory);
+        internal.add(id);
         return type;
     }
 

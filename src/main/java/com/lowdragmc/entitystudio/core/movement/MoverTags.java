@@ -69,12 +69,6 @@ public final class MoverTags {
      * within a step height, so a body walking over a slab edge with it held stays in the air mode until it is let go.
      */
     public static final GameplayTag DISABLE_LANDING = GameplayTag.of("mover.disable_landing");
-    /**
-     * Ours — moving at a speed the body's {@code es:move_speed} scales: carried by the speed modifier its ability system
-     * keeps queued while the scale is not 1. Its own tag so that no other speed modifier is taken for the same one
-     * ({@code MovementModifier.matches}).
-     */
-    public static final GameplayTag SPEED_SCALED = GameplayTag.of("mover.speed_scaled");
 
     private static boolean bootstrapped;
 
@@ -104,6 +98,5 @@ public final class MoverTags {
                 "Root motion that overrides everything leaves the mode's vertical alone",
                 SOURCE);
         GameplayTags.define(DISABLE_LANDING.name(), "Falling does not land while this is held", SOURCE);
-        GameplayTags.define(SPEED_SCALED.name(), "Moving at a speed es:move_speed scales", SOURCE);
     }
 }

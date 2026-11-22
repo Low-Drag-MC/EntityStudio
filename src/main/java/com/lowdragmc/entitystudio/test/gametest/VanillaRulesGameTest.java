@@ -763,4 +763,55 @@ public class VanillaRulesGameTest {
                 !f.body().getAttribute(Attributes.MOVEMENT_SPEED).hasModifier(VanillaAttributeBridge.ID));
         helper.succeed();
     }
+
+    /**
+     * Ours is a scale on how high Minecraft's jump rises: at 2 the pig, jumping as Minecraft jumps it, rises twice as
+     * high as it did at 1 — measured, not worked out, so the drag Minecraft's fall has is in it; back to 1, nothing of
+     * ours is left on its jump strength.
+     */
+    @GameTest(template = "empty", timeoutTicks = 400)
+    @PrefixGameTestTemplate(false)
+    public static void ourJumpHeightScalesHowHighMinecraftJumps(GameTestHelper helper) {
+        Fixture f = body(helper);
+        double strength = f.body().getAttributeValue(Attributes.JUMP_STRENGTH);
+        float plain = vanillaJumpRise(helper, f.pig);
+
+        f.system.attributes().addModifier(7, AttributeSets.JUMP_HEIGHT_SCALE, ModOp.ADD_BASE, 1f);
+        float doubled = vanillaJumpRise(helper, f.pig);
+        EntityStudio.LOGGER.info("[es] vanilla jump height scale: plain {} against doubled {}", plain, doubled);
+        assertTrue(helper, "it jumped at all: " + plain, plain > 1f);
+        assertTrue(
+                helper,
+                "⭐ twice as high: plain " + plain + " against doubled " + doubled,
+                Math.abs(doubled / plain - 2f) < 0.06f);
+
+        f.system.attributes().removeSource(7);
+        assertEq(
+                helper,
+                "back to 1: Minecraft's own strength again",
+                (float) strength,
+                (float) f.body().getAttributeValue(Attributes.JUMP_STRENGTH),
+                1e-4f);
+        assertTrue(
+                helper,
+                "with nothing of ours left on it",
+                !f.body().getAttribute(Attributes.JUMP_STRENGTH).hasModifier(VanillaAttributeBridge.ID));
+        helper.succeed();
+    }
+
+    /** How far {@code pig} rises in one jump Minecraft makes for it, from the ground it stands on, and lands again. */
+    private static float vanillaJumpRise(GameTestHelper helper, Pig pig) {
+        for (int i = 0; i < 40 && !pig.onGround(); i++) {
+            frameThenTick(pig);
+        }
+        assertTrue(helper, "standing before it jumps", pig.onGround());
+        double ground = pig.getY();
+        double top = ground;
+        pig.getJumpControl().jump();
+        for (int i = 0; i < 40; i++) {
+            frameThenTick(pig);
+            top = Math.max(top, pig.getY());
+        }
+        return (float) (top - ground);
+    }
 }

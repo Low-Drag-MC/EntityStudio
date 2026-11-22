@@ -23,7 +23,7 @@ import com.lowdragmc.entitystudio.core.state.ESStateOut;
  * speed instantly and takes just as long to stop, which reads as the slow applied to something other than what the
  * player is looking at.
  */
-public final class ScaledSpeedModifier extends MovementModifier {
+public class ScaledSpeedModifier extends MovementModifier {
 
     public static final MovementModifierType<ScaledSpeedModifier> TYPE =
             MovementModifiers.register("es:scaled_speed", ScaledSpeedModifier::new);
@@ -114,7 +114,12 @@ public final class ScaledSpeedModifier extends MovementModifier {
 
     @Override
     public MovementModifier copy() {
-        ScaledSpeedModifier copy = copyBaseTo(new ScaledSpeedModifier());
+        return copyScalesTo(new ScaledSpeedModifier());
+    }
+
+    /** The base's fields and the three scales, onto {@code copy} — for a kind that is this one under another name. */
+    protected final <T extends ScaledSpeedModifier> T copyScalesTo(T copy) {
+        copyBaseTo(copy);
         copy.speedScale = speedScale;
         copy.accelerationScale = accelerationScale;
         copy.jumpScale = jumpScale;

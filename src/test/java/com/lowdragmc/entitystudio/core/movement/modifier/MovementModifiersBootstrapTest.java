@@ -46,15 +46,19 @@ class MovementModifiersBootstrapTest {
                 "and an index past the end is null rather than an exception");
     }
 
-    /** The picker's list is the wire order, so a kind missing from one is missing from both. */
+    /**
+     * The picker's list is the wire order with the internal kinds left out, so a kind missing from one is missing from
+     * both — and a kind only the framework queues is never offered.
+     */
     @Test
-    void idsAreTheWireOrder() {
+    void idsAreTheWireOrderLessTheInternalKinds() {
         MovementModifiers.bootstrap();
-        List<String> ids = MovementModifiers.ids();
-        assertEquals(MovementModifiers.sorted().size(), ids.size());
-        for (int i = 0; i < ids.size(); i++) {
-            assertEquals(MovementModifiers.sorted().get(i).id(), ids.get(i));
+        List<String> wire = new ArrayList<>();
+        for (MovementModifierType<?> type : MovementModifiers.sorted()) {
+            wire.add(type.id());
         }
+        assertTrue(wire.remove(MoveAttributesModifier.TYPE.id()), "the internal kind travels");
+        assertEquals(wire, MovementModifiers.ids());
     }
 
     /**
