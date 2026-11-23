@@ -85,6 +85,12 @@ public final class SequenceRowTypes {
 
     private static final List<String> KEEP_OR_RESTORE = List.of(WhenFinished.KEEP.name(), WhenFinished.RESTORE.name());
 
+    /** A transform row's setting: what its keys are measured from ({@link TransformTrack.From}). */
+    private static final String MEASURED_FROM = "measuredFrom";
+
+    private static final List<String> ORIGIN_OR_START =
+            List.of(TransformTrack.From.ORIGIN.name(), TransformTrack.From.START.name());
+
     /** Distinct key times across {@code curves}, sorted. */
     private static List<Float> times(RichCurve... curves) {
         TreeSet<Float> times = new TreeSet<>();
@@ -349,8 +355,15 @@ public final class SequenceRowTypes {
 
                 @Override
                 public List<Field> settings() {
-                    return List.of(Field.choice(WHEN_FINISHED, WhenFinished.KEEP.name(), KEEP_OR_RESTORE)
-                            .named("es.sequence.field.when_finished", "es.sequence.tip.transform.when_finished"));
+                    return List.of(
+                            Field.choice(MEASURED_FROM, TransformTrack.From.ORIGIN.name(), ORIGIN_OR_START)
+                                    .named(
+                                            "es.sequence.field.measured_from",
+                                            "es.sequence.tip.transform.measured_from"),
+                            Field.choice(WHEN_FINISHED, WhenFinished.KEEP.name(), KEEP_OR_RESTORE)
+                                    .named(
+                                            "es.sequence.field.when_finished",
+                                            "es.sequence.tip.transform.when_finished"));
                 }
 
                 @Override
@@ -365,6 +378,7 @@ public final class SequenceRowTypes {
                     }
                     Row row = blank();
                     VectorCurve at = transform.position();
+                    row.settings.put(MEASURED_FROM, transform.from().name());
                     row.settings.put(WHEN_FINISHED, transform.whenFinished().name());
                     for (float time : times(at.x, at.y, at.z)) {
                         Point point = new Point(time);
@@ -403,9 +417,17 @@ public final class SequenceRowTypes {
                             curve(facing, "yaw"),
                             curve(facing, "pitch"),
                             curve(row.children.get(2), VALUE),
-                            whenFinished(row));
+                            whenFinished(row),
+                            measuredFrom(row));
                 }
             };
+
+    /** What a transform row's keys are measured from (doc 69 §34). */
+    public static TransformTrack.From measuredFrom(Row row) {
+        return TransformTrack.From.START.name().equals(row.text(MEASURED_FROM))
+                ? TransformTrack.From.START
+                : TransformTrack.From.ORIGIN;
+    }
 
     /** A transform row with its three empty channels. */
     private static Row blank() {

@@ -11,6 +11,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.RegisteredRefs;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
+import com.lowdragmc.entitystudio.runtime.sequence.track.TransformTrack;
+import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -211,6 +213,7 @@ public final class Sequences {
                 player.bind(binding.id(), SequenceTarget.of(entity));
             }
         });
+        originsOf(player, playback);
         for (ServerPlayer viewer : playback.viewers) {
             player.addViewer(viewer.getUUID());
         }
@@ -233,6 +236,38 @@ public final class Sequences {
             tell(player);
         }
         return player;
+    }
+
+    /**
+     * The bindings measured from an origin of their own (doc 69 §34), before anything is placed: one the playback gives,
+     * else where a body bound to a binding whose transform track is measured from its start stands and faces now.
+     * What the playback makes itself (a spawn, a camera) begins at the origin, so its start is that.
+     */
+    private static void originsOf(SequencePlayer player, SequencePlayback playback) {
+        playback.roleOrigins.forEach((name, own) -> {
+            SequenceBinding binding = player.sequence().binding(name);
+            if (binding == null) {
+                WarnOnce.warn(
+                        "sequence-role-origin:" + playback.ref + ":" + name,
+                        "[es] sequence '{}' has no binding '{}' to give an origin",
+                        playback.ref,
+                        name);
+            } else {
+                player.origin(binding.id(), own);
+            }
+        });
+        for (SequenceBinding binding : player.sequence().bindings()) {
+            TransformTrack transform = TransformTrack.of(binding);
+            // the body bound, whether or not its lifetime has it in yet: it starts from where it stands now
+            SequenceTarget target = player.targets().get(binding.id());
+            Entity body = target == null ? null : target.entity();
+            if (transform != null
+                    && transform.from() == TransformTrack.From.START
+                    && body != null
+                    && !playback.roleOrigins.containsKey(binding.name())) {
+                player.origin(binding.id(), SequenceOrigin.at(body.position(), Simulations.yawOf(body)));
+            }
+        }
     }
 
     /**
@@ -456,6 +491,10 @@ public final class Sequences {
                 bound.add(new SequencePayloads.Bound(binding, entity.getId()));
             }
         });
+        List<SequencePayloads.Origin> origins = new ArrayList<>();
+        player.origins()
+                .forEach((binding, own) -> origins.add(
+                        new SequencePayloads.Origin(binding, own.position(), new Quaternionf(own.rotation()))));
         for (ServerPlayer each : audience(player)) {
             if (player.told().contains(each.getUUID())) {
                 continue;
@@ -475,7 +514,8 @@ public final class Sequences {
                             player.viewers().contains(each.getUUID()),
                             player.approach(),
                             player.seeks(),
-                            bound));
+                            bound,
+                            origins));
         }
     }
 
@@ -580,6 +620,9 @@ public final class Sequences {
                 start.viewer());
         for (SequencePayloads.Bound bound : start.bindings()) {
             player.bind(bound.binding(), SequenceTarget.ofNetworkId(level, bound.entity()));
+        }
+        for (SequencePayloads.Origin own : start.origins()) {
+            player.origin(own.binding(), new SequenceOrigin(own.position(), own.rotation()));
         }
         player.approach(start.approach());
         add(player);

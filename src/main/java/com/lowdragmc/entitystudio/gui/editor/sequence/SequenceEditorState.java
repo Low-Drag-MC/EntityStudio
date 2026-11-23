@@ -20,6 +20,17 @@ public final class SequenceEditorState extends TimelineState {
         return document;
     }
 
+    /** The preview played to its end starts over from the top; off, it is held on its last moment. The tab's alone. */
+    private boolean loopPlayback = true;
+
+    public boolean loopPlayback() {
+        return loopPlayback;
+    }
+
+    public void setLoopPlayback(boolean loop) {
+        this.loopPlayback = loop;
+    }
+
     public static SequenceDocument documentOf(ClipTimelineContext ctx) {
         return ((SequenceEditorState) ctx.state()).document;
     }

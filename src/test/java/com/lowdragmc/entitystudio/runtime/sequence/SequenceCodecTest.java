@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AttachTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.EventTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.LifetimeTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.TransformTrack;
 import java.util.List;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
@@ -96,7 +97,9 @@ class SequenceCodecTest {
         Sequence written = Sequence.builder()
                 .duration(2f)
                 .role("attacker", attacker -> attacker.animation("", track -> track.section(lunge)))
-                .role("victim", victim -> victim.standIn(0f, 0f, 4.5f, 180f))
+                .role("victim", victim -> victim.standIn(0f, 0f, 4.5f, 180f)
+                        // doc 69 §34: stepping back from wherever it stands
+                        .transform(keys -> keys.at(1f, 0f, 0f, -1f).fromStart()))
                 .eventInPreview(1f, "struck", null, java.util.Map.of())
                 .event(1.2f, "killed", null, java.util.Map.of())
                 .build();
@@ -123,6 +126,10 @@ class SequenceCodecTest {
                 new SequenceBinding.StandIn(0f, 0f, 4.5f, 180f),
                 read.binding("victim").standIn());
         assertEquals(SequenceBinding.StandIn.ORIGIN, read.binding("attacker").standIn());
+        assertEquals(
+                TransformTrack.From.START,
+                TransformTrack.of(read.binding("victim")).from(),
+                "measured from where it starts, read back so");
     }
 
     @Test

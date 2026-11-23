@@ -73,6 +73,7 @@ import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.EventTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.FxTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.LookAtTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.TransformTrack;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxLevel;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationState;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
@@ -884,8 +885,24 @@ public class SequenceEditorScenario implements UIScenario {
                         && shown.sequence().duration() == SequenceDemo.DURATION + 2f
                         && Math.abs(shown.time() - 2.0f) < 1e-3f;
             });
+            // doc 69 §34: the transport's loop, on unless switched off
+            g.check(
+                    "⭐ it loops unless told not to, its button in the transport",
+                    ctx -> view(ctx).preview().canLoop() && view(ctx).preview().isLooping());
             g.step("play it", ctx -> view(ctx).preview().play());
             g.timeoutMs(30_000)
+                    .waitUntil(
+                            "the playhead moves with the game, near its end",
+                            ctx -> view(ctx).state().playhead() > SequenceDemo.DURATION + 1.5f)
+                    .waitUntil("⭐ looping, at its end it goes round again from the top", ctx -> {
+                        SequencePlayer shown = shown(ctx);
+                        return view(ctx).state().isPlaying()
+                                && shown != null
+                                && !shown.isPaused()
+                                && shown.time() < 1.5f
+                                && view(ctx).state().playhead() < 1.5f;
+                    })
+                    .step("loop off", ctx -> view(ctx).preview().setLooping(false))
                     .waitUntil(
                             "the playhead moves with the game",
                             ctx -> view(ctx).state().playhead() > 2.5f)
@@ -936,7 +953,10 @@ public class SequenceEditorScenario implements UIScenario {
                                 && shown.time() < 2.5f
                                 && view(ctx).state().playhead() < 2.5f;
                     })
-                    .step("hold it", ctx -> view(ctx).preview().pause());
+                    .step("hold it, looping again as it began", ctx -> {
+                        view(ctx).preview().pause();
+                        view(ctx).preview().setLooping(true);
+                    });
         });
 
         s.group("free view is flown in the tab's picture, and a camera is keyed where it has flown to", g -> {
@@ -3808,6 +3828,68 @@ public class SequenceEditorScenario implements UIScenario {
                             ctx -> ctx.query().type(Dialog.class).count() > 0);
             g.click("in this editor", ctx -> dialogButton(ctx, 1), Keys.MOUSE_LEFT);
             g.timeoutMs(40_000).waitUntil("no longer editing", ctx -> !SceneEditState.editing());
+        });
+
+        // doc 69 §34: a transform measured from where its body starts, not the origin
+        s.group("a role measured from where it starts is played and drawn from where it stands", g -> {
+            g.timeoutMs(20_000).waitUntil("the sequence's tab", ctx -> ctx.exists("#es_sequence_view"));
+            g.step(
+                    "the victim's stand-in off to the side and turned, its transform measured from where it starts",
+                    ctx -> {
+                        EsUiTest.bringToFront(view(ctx));
+                        SequenceDocument.Slot victim =
+                                view(ctx).state().document.slot(SequenceDemo.VICTIM);
+                        view(ctx).preview().uncast(victim);
+                        view(ctx).edit("es.sequence.edit.setting", () -> {
+                            victim.settings = SequenceBinding.StandIn.with(
+                                    victim.settings, new SequenceBinding.StandIn(3f, 0f, 1f, 90f));
+                            for (SequenceDocument.Row row : victim.rows) {
+                                if (row.type == SequenceRowTypes.TRANSFORM) {
+                                    row.settings.put("measuredFrom", TransformTrack.From.START.name());
+                                }
+                            }
+                        });
+                        view(ctx).state().setPlayhead(1.0f);
+                        view(ctx).preview().setOn(true);
+                    });
+            g.timeoutMs(20_000)
+                    .waitUntil(
+                            "⭐ measured from where its stand-in stands, on the server and this client alike", ctx -> {
+                                SequencePlayer shown = shown(ctx);
+                                SequenceDocument.Slot victim =
+                                        view(ctx).state().document.slot(SequenceDemo.VICTIM);
+                                Entity body = shown == null ? null : shown.entity(SequenceDemo.VICTIM);
+                                if (body == null || Math.abs(shown.time() - 1f) > 1e-3f) {
+                                    return false;
+                                }
+                                SequenceOrigin own = shown.originOf(victim.id);
+                                Vec3 stands = shown.origin().toLevel(3f, 0f, 1f);
+                                // its one key: two ahead of the way it faces as it stands
+                                Vec3 keyed = own.toLevel(0f, 0f, 2f);
+                                SequenceOrigin drawn = view(ctx).preview().originOf(victim);
+                                ctx.log("its own origin " + own.position() + " for " + stands + ", drawn from "
+                                        + (drawn == null ? null : drawn.position()) + ", the body at "
+                                        + body.position() + " for " + keyed);
+                                // turned as its stand-in stands, a quarter turn from the origin
+                                return own.position().distanceTo(stands) < 0.05
+                                        && Mth.degreesDifferenceAbs(
+                                                        own.yaw(),
+                                                        shown.origin().yaw() + 90f)
+                                                < 0.5f
+                                        && drawn != null
+                                        && drawn.position().distanceTo(own.position()) < 1e-3
+                                        && body.position().distanceTo(keyed) < 0.1;
+                            });
+            g.step("its own rows", ctx -> view(ctx).timeline().selectTrack(header(ctx, SequenceDemo.VICTIM)));
+            g.timeoutMs(10_000)
+                    .waitUntil(
+                            "⭐ Details says its keys are from where it starts",
+                            ctx -> displayed(ctx, "#es_sequence_slot_start")
+                                    && EsUiTest.textOf(ctx.el("#es_sequence_slot_start")
+                                                    .as(UIElement.class))
+                                            .contains("from where it starts"));
+            g.step("preview off", ctx -> view(ctx).preview().setOn(false));
+            g.timeoutMs(20_000).waitUntil("nothing is shown", ctx -> shown(ctx) == null);
         });
     }
 

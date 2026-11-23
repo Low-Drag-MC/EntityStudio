@@ -18,6 +18,7 @@ import com.lowdragmc.entitystudio.runtime.scene.ScenePlacing;
 import com.lowdragmc.entitystudio.runtime.scene.SceneSettings;
 import com.lowdragmc.entitystudio.runtime.scene.SceneTerrain;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
+import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceOrigin;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayerComponent;
@@ -213,6 +214,113 @@ public final class SequencePlayerComponentGameTest {
                             helper,
                             "⭐ a body loaded again does not play it again",
                             Sequences.playing(world).isEmpty());
+                    try {
+                        Files.deleteIfExists(SceneLoader.fileFor(scene).toPath());
+                    } catch (IOException e) {
+                        throw new UncheckedIOException(e);
+                    }
+                    Sandboxes.close(world);
+                    server.getPlayerList().remove(owner);
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * Played round twice, a role measured from where it starts (doc 69 §34) goes round from where it began the first
+     * round, as the editor's preview loops: a step back is one step back after both rounds, not two.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 600)
+    @PrefixGameTestTemplate(false)
+    public static void aRoleMeasuredFromItsStartGoesRoundFromWhereItFirstStood(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        MinecraftServer server = level.getServer();
+        String cutscene = "estest:scene_step_back";
+        Sequences.define(
+                cutscene,
+                Sequence.builder()
+                        .duration(0.5f)
+                        .role(
+                                "hero",
+                                tracks -> tracks.transform(keys -> keys.at(0f, 0f, 0f, 0f)
+                                        .at(0.5f, 0f, 0f, -1f)
+                                        .fromStart()))
+                        .build());
+        BlockPos base = helper.absolutePos(new BlockPos(0, 2, 0));
+        ArmorStand hero = sceneObject(EntityType.ARMOR_STAND.create(level), base, 1.5, 1.5, 0f);
+        ResourceLocation prefab = ResourceLocation.fromNamespaceAndPath("estest", "scene_step_back_director");
+        BuiltInPrefabs.register(prefab, () -> {
+            ESObject root = new ESObject("Director");
+            SequencePlayerComponent player = root.addComponent(new SequencePlayerComponent());
+            player.setSequenceRef(cutscene);
+            player.setRoleObject("hero", hero.getUUID());
+            player.setLoops(2);
+            player.setViewers(SequencePlayerComponent.Viewers.NOBODY);
+            return root;
+        });
+        StudioEntity director = sceneObject(ESEntities.STUDIO_ENTITY.get().create(level), base, 0.5, 0.5, 0f);
+        director.setPrefabRef(prefab);
+        level.addFreshEntity(director);
+        BoundingBox bounds = BoundingBox.fromCorners(base, base.offset(3, 1, 3));
+        ListTag objects = new ListTag();
+        for (Entity entity : List.<Entity>of(director, hero)) {
+            objects.add(SceneObjects.save(entity));
+        }
+        director.discard();
+        ResourceLocation scene = ResourceLocation.fromNamespaceAndPath(
+                EntityStudio.MODID,
+                "gametest/step_back_" + UUID.randomUUID().toString().substring(0, 8));
+        assertTrue(
+                helper,
+                "the scene written",
+                SceneFile.write(
+                        SceneLoader.fileFor(scene),
+                        SceneFile.compose(
+                                SceneSettings.DEFAULT.withBounds(bounds),
+                                SceneTerrain.capture(level, bounds).write(level.registryAccess()),
+                                objects)));
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        SandboxLevel world = Sandboxes.create(server, SimulationStage.FLAT, SimulationMode.PLAY, owner);
+        world.setChunkForced(0, 0, true);
+        @SuppressWarnings("unchecked")
+        CompletableFuture<ScenePlacement>[] placing = new CompletableFuture[1];
+        SequencePlayer[] first = new SequencePlayer[1];
+        Vec3[] stood = new Vec3[1];
+        Entity[] heroIn = new Entity[1];
+        UUID heroRole = SequenceBinding.idOf("hero");
+        helper.startSequence()
+                .thenExecute(() -> placing[0] =
+                        ScenePlacing.place(world, scene, new BlockPos(2, -60, 2), Rotation.NONE, Mirror.NONE))
+                .thenWaitUntil(() -> assertTrue(helper, "all in", placing[0].isDone()))
+                .thenWaitUntil(() -> {
+                    List<SequencePlayer> playing = Sequences.playing(world);
+                    assertEq(helper, "the first round plays", 1, playing.size());
+                    first[0] = playing.getFirst();
+                    stood[0] = first[0].originOf(heroRole).position();
+                    heroIn[0] = first[0].entity("hero");
+                    assertTrue(helper, "the scene's hero plays the hero", heroIn[0] != null);
+                    assertTrue(
+                            helper,
+                            "measured from where the hero stands",
+                            first[0].originOf(heroRole) != first[0].origin());
+                })
+                .thenWaitUntil(() -> {
+                    List<SequencePlayer> playing = Sequences.playing(world);
+                    assertTrue(helper, "the second round plays", playing.size() == 1 && playing.getFirst() != first[0]);
+                    Vec3 again = playing.getFirst().originOf(heroRole).position();
+                    assertTrue(
+                            helper,
+                            "⭐ the second round measured from where the first began: " + again + " for " + stood[0],
+                            again.distanceTo(stood[0]) < 1e-3);
+                })
+                .thenWaitUntil(() -> assertTrue(
+                        helper, "both rounds over", Sequences.playing(world).isEmpty()))
+                .thenExecute(() -> {
+                    // facing south: a step back is north, -Z
+                    Vec3 back = stood[0].add(0, 0, -1);
+                    assertTrue(
+                            helper,
+                            "⭐ one step back after both rounds, not two: " + heroIn[0].position() + " for " + back,
+                            heroIn[0].position().subtract(back).horizontalDistance() < 1e-2);
                     try {
                         Files.deleteIfExists(SceneLoader.fileFor(scene).toPath());
                     } catch (IOException e) {

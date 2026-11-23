@@ -32,8 +32,10 @@ import com.lowdragmc.entitystudio.runtime.sequence.track.EventTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.FxTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.LifetimeTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.SoundTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.TransformTrack;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -43,6 +45,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -447,6 +450,83 @@ public final class SequenceGameTest {
                     body.position().distanceTo(expected) < NEAR);
             assertEq(helper, "faces the way the origin does", 90f, body.getYRot(), 0.01f);
             playing.stop();
+            helper.succeed();
+        });
+    }
+
+    /**
+     * A transform measured from where its body starts (doc 69 §34): two bodies far apart, turned different ways, each
+     * step one block back from wherever it stands, wherever the sequence is laid out. A role its playback gives an
+     * origin of its own is measured from that instead of the sequence's.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aTransformMeasuredFromItsStartMovesItsBodyFromWhereItStands(GameTestHelper helper) {
+        Pig near = pig(helper, new BlockPos(1, 2, 1));
+        near.moveTo(near.getX(), near.getY(), near.getZ(), 90f, 0f);
+        Pig far = pig(helper, new BlockPos(4, 2, 4));
+        far.moveTo(far.getX(), far.getY(), far.getZ(), 0f, 0f);
+        Pig given = pig(helper, new BlockPos(1, 2, 4));
+        Vec3 nearFrom = near.position();
+        Vec3 farFrom = far.position();
+        // the origin the playback gives the third role: a marker standing two blocks off it, facing north
+        ArmorStand marker = EntityType.ARMOR_STAND.create(helper.getLevel());
+        Vec3 markedAt = helper.absoluteVec(new Vec3(3.5, 2, 1.5));
+        marker.moveTo(markedAt.x, markedAt.y, markedAt.z, 180f, 0f);
+        // a step back, turned a little: the facing keyed from its own facing too
+        Consumer<TransformTrack.Builder> stepBack =
+                keys -> keys.at(0f, 0f, 0f, 0f).at(1f, 0f, 0f, -1f).facing(0f, 30f, 0f);
+        Sequence sequence = Sequence.builder()
+                .duration(1f)
+                .role("near", tracks -> tracks.transform(keys -> stepBack.accept(keys.fromStart())))
+                .role("far", tracks -> tracks.transform(keys -> stepBack.accept(keys.fromStart())))
+                .role("given", tracks -> tracks.transform(stepBack))
+                .build();
+        SequencePlayer playing = Sequences.play(helper.getLevel(), sequence)
+                .bind("near", near)
+                .bind("far", far)
+                .bind("given", given)
+                // somewhere none of them is, turned another way: theirs, not this, is what they move from
+                .origin(helper.absoluteVec(new Vec3(0.5, 2, 0.5)), 45f)
+                .roleOrigin("given", marker)
+                .start();
+        assertTrue(helper, "played", playing != null);
+        helper.runAfterDelay(30, () -> {
+            assertTrue(helper, "played out", playing.isFinished());
+            // yaw 90 faces -X: a step back is +X
+            Vec3 nearTo = nearFrom.add(1, 0, 0);
+            assertTrue(
+                    helper,
+                    "⭐ one block back from where it stood, its own way: " + near.position() + " for " + nearTo,
+                    // across only: let go at the end, a body falls to the floor
+                    near.position().subtract(nearTo).horizontalDistance() < NEAR);
+            assertTrue(
+                    helper,
+                    "⭐ turned 30 from the way it stood: " + near.getYRot(),
+                    Mth.degreesDifferenceAbs(near.getYRot(), 120f) < 0.5f);
+            // yaw 0 faces +Z: a step back is -Z
+            Vec3 farTo = farFrom.add(0, 0, -1);
+            assertTrue(
+                    helper,
+                    "⭐ and the other from where it stood: " + far.position() + " for " + farTo,
+                    far.position().subtract(farTo).horizontalDistance() < NEAR);
+            assertTrue(
+                    helper,
+                    "⭐ turned 30 from the way it stood: " + far.getYRot(),
+                    Mth.degreesDifferenceAbs(far.getYRot(), 30f) < 0.5f);
+            // the marker faces north (-Z): a step back is +Z, from the marker
+            Vec3 givenTo = markedAt.add(0, 0, 1);
+            assertTrue(
+                    helper,
+                    "⭐ the role given an origin is measured from it: " + given.position() + " for " + givenTo,
+                    given.position().subtract(givenTo).horizontalDistance() < NEAR);
+            assertTrue(
+                    helper,
+                    "⭐ turned 30 from the way the marker faces: " + given.getYRot(),
+                    Mth.degreesDifferenceAbs(given.getYRot(), 210f) < 0.5f);
+            near.discard();
+            far.discard();
+            given.discard();
             helper.succeed();
         });
     }

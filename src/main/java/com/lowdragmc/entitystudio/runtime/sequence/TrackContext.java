@@ -64,6 +64,14 @@ public final class TrackContext {
         return player.origin();
     }
 
+    /**
+     * What the binding's keys are measured from outside an attach section: an origin of its own (given by its playback,
+     * or where it stood as that began), else the playback's ({@link SequencePlayer#originOf}).
+     */
+    public SequenceOrigin bindingOrigin() {
+        return binding == null ? player.origin() : player.originOf(binding.id());
+    }
+
     /** The moment a track looks its sections up at ({@link Sequence#within}). */
     public float within(float time) {
         return player.sequence().within(time);
@@ -81,9 +89,9 @@ public final class TrackContext {
     public record Frame(SequenceOrigin from, boolean following, boolean turned, boolean awaited) {}
 
     /**
-     * What the binding's transform keys are measured from at {@code time}: where the sequence is laid out, or inside a
-     * section of its attach track what it follows, as that stands this moment (placed first: a follower is played
-     * after what it follows). Following the place only, the axes stay the sequence's own.
+     * What the binding's transform keys are measured from at {@code time}: its origin ({@link #bindingOrigin}), or inside
+     * a section of its attach track what it follows, as that stands this moment (placed first: a follower is played
+     * after what it follows). Following the place only, the axes stay its origin's.
      *
      * <p>With what it follows gone since, where that last was: one frame measured from the origin instead would be a
      * jump across the level and back. One that has never been here ({@link Frame#awaited}) is not measured from the
@@ -91,10 +99,11 @@ public final class TrackContext {
      */
     public Frame frameAt(float time) {
         AttachTrack.Section section = binding == null ? null : AttachTrack.followedAt(player.sequence(), binding, time);
+        SequenceOrigin own = bindingOrigin();
         if (section == null) {
             followed = null;
             followedIn = null;
-            return new Frame(origin(), false, false, false);
+            return new Frame(own, false, false, false);
         }
         if (!section.equals(followedIn)) {
             // another section, of something else: where the last one's stood is not where this one's does
@@ -105,10 +114,10 @@ public final class TrackContext {
         SequenceOrigin frame = target == null ? null : target.frame(section.object(), partialTicks());
         if (frame == null) {
             boolean known = followed != null;
-            return new Frame(known ? followed : origin(), known, known && section.followRotation(), !known);
+            return new Frame(known ? followed : own, known, known && section.followRotation(), !known);
         }
         if (!section.followRotation()) {
-            frame = new SequenceOrigin(frame.position(), origin().rotation());
+            frame = new SequenceOrigin(frame.position(), own.rotation());
         }
         followed = frame;
         return new Frame(frame, true, section.followRotation(), false);

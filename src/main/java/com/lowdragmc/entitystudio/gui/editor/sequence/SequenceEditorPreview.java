@@ -199,6 +199,7 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         sentCast = -1;
         sentPlace = -1;
         origin = null;
+        ownOrigins.clear();
         piloted = null;
         if (active == this) {
             active = null;
@@ -909,7 +910,7 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
      */
     @Nullable
     public SequenceOrigin frameOf(SequenceDocument.Slot slot) {
-        SequenceOrigin origin = origin();
+        SequenceOrigin origin = originOf(slot);
         float playhead = state.playhead();
         AttachTrack.Section section = origin == null ? null : followedBy(slot);
         SequenceDocument.Slot followed = section == null ? null : state.document.slot(section.target());
@@ -920,14 +921,43 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         SequenceOrigin frame = target == null ? null : target.frame(section.object(), FrameTime.partialTicks());
         if (frame == null) {
             SequencePoses.Track keyed = new SequencePoses(state.document).of(followed);
-            if (keyed == null) {
+            SequenceOrigin from = originOf(followed);
+            if (keyed == null || from == null) {
                 return origin;
             }
             Vector3f at = keyed.position(playhead);
-            frame = SequenceOrigin.at(origin.toLevel(at.x, at.y, at.z), origin.yaw() + keyed.yaw(playhead));
+            frame = SequenceOrigin.at(from.toLevel(at.x, at.y, at.z), from.yaw() + keyed.yaw(playhead));
         }
         return section.followRotation() ? frame : new SequenceOrigin(frame.position(), origin.rotation());
     }
+
+    /**
+     * What {@code slot}'s keys are measured from outside an attach section (doc 69 §34): an origin of its own in what
+     * the server shows (where its body stood as it began, its transform measured from there), else the preview's.
+     * Null with no preview laid out.
+     */
+    @Nullable
+    public SequenceOrigin originOf(SequenceDocument.Slot slot) {
+        SequenceOrigin origin = origin();
+        if (origin == null) {
+            return null;
+        }
+        SequencePlayer playback = playback();
+        if (playback != null) {
+            SequenceOrigin own = playback.originOf(slot.id);
+            if (own == playback.origin()) {
+                ownOrigins.remove(slot.id);
+            } else {
+                ownOrigins.put(slot.id, own);
+            }
+            return own;
+        }
+        // between one playback and the next (shown again), as origin() keeps the last
+        return ownOrigins.getOrDefault(slot.id, origin);
+    }
+
+    /** Last seen origins of slots measured from their own; kept with {@link #origin} past the end of a playback. */
+    private final Map<UUID, SequenceOrigin> ownOrigins = new HashMap<>();
 
     /**
      * What plays {@code slot} on this client now (the body, or the camera or light this client made for it), for
@@ -1010,6 +1040,21 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
     @Override
     public void refresh() {}
 
+    @Override
+    public boolean canLoop() {
+        return true;
+    }
+
+    @Override
+    public boolean isLooping() {
+        return state.loopPlayback();
+    }
+
+    @Override
+    public void setLooping(boolean looping) {
+        state.setLoopPlayback(looping);
+    }
+
     /** The tab's UI tick. */
     public void tick() {
         if (!on || leftItsLevel()) {
@@ -1038,6 +1083,14 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
             if (changed) {
                 show(true);
             } else if (playback == null || playback.isPaused() && atEnd(playback.time())) {
+                // round again only from its end: one gone at once (a track that threw, stopped from outside) would be
+                // shown again for ever
+                if (state.loopPlayback() && playback != null) {
+                    // round again from the top, everything stood back where it starts, as Play from the end does
+                    state.setPlayhead(0f);
+                    show(true);
+                    return;
+                }
                 // played out: the server holds it on its last moment, and so does the playhead
                 state.setPlaying(false);
                 state.setPlayhead(state.document.duration());

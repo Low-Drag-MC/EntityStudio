@@ -19,7 +19,9 @@ import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BiConsumer;
@@ -306,8 +308,33 @@ public class SequencePlayerComponent extends ESComponent {
                 again = true;
             }
         });
+        if (round > 0) {
+            // round again from where the first round began, as the editor's preview loops: measured from where each
+            // stands now, a step back would be a step further every round
+            firstRound.forEach(playback::roleOrigin);
+        }
         playing = playback.start();
+        if (round == 0) {
+            firstRound = ownOrigins(playing);
+        }
         return playing;
+    }
+
+    /** Each role's own origin as the first round took it (doc 69 §34), by role name. */
+    private transient Map<String, SequenceOrigin> firstRound = Map.of();
+
+    private static Map<String, SequenceOrigin> ownOrigins(@Nullable SequencePlayer playing) {
+        if (playing == null) {
+            return Map.of();
+        }
+        Map<String, SequenceOrigin> own = new HashMap<>();
+        playing.origins().forEach((id, origin) -> {
+            SequenceBinding binding = playing.sequence().binding(id);
+            if (binding != null) {
+                own.put(binding.name(), origin);
+            }
+        });
+        return own;
     }
 
     /**

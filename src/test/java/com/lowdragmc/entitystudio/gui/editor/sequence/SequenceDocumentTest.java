@@ -74,8 +74,11 @@ class SequenceDocumentTest {
         return Sequence.builder()
                 .duration(4f)
                 .frameRate(24f)
-                .role("actor", "estest:stand_in", tracks -> tracks.transform(keys ->
-                                keys.at(0f, 1f, 2f, 3f).facing(0.5f, 90f, -10f).roll(1f, 15f))
+                .role("actor", "estest:stand_in", tracks -> tracks.transform(keys -> keys.at(0f, 1f, 2f, 3f)
+                                .facing(0.5f, 90f, -10f)
+                                .roll(1f, 15f)
+                                // doc 69 §34: measured from where it starts, kept through the editor
+                                .fromStart())
                         .animation(
                                 "Upper",
                                 sections -> sections.section(AnimationTrack.Section.clip("estest:clip", 0.5f, 2f)

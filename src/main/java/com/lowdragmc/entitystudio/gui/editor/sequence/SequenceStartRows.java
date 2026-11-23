@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Slot;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceOrigin;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTarget;
+import com.lowdragmc.entitystudio.runtime.sequence.track.TransformTrack;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource;
@@ -87,12 +88,15 @@ final class SequenceStartRows {
             float first = track.firstKey();
             Vector3f at = track.position(first);
             return Component.translatable(
-                    "es.sequence.slot.start.keyed",
+                    fromItsStart(slot) ? "es.sequence.slot.start.keyed_own" : "es.sequence.slot.start.keyed",
                     String.format(Locale.ROOT, "%.2f", first),
                     String.format(Locale.ROOT, "%.2f, %.2f, %.2f", at.x, at.y, at.z));
         }
         if (followsAtStart(slot, preview)) {
             return Component.translatable("es.sequence.slot.start.follows");
+        }
+        if (fromItsStart(slot)) {
+            return Component.translatable("es.sequence.slot.start.own");
         }
         return Component.translatable(
                 switch (slot.kind) {
@@ -117,6 +121,10 @@ final class SequenceStartRows {
     private static Spot spotOf(Slot slot, SequenceDocument document, @Nullable SequenceEditorPreview preview) {
         if (slot.kind != SequenceBinding.Kind.ROLE) {
             return null;
+        }
+        if (fromItsStart(slot)) {
+            // measured from where it stands as the sequence begins: that is nought, whoever plays it
+            return new Spot(new Vector3f(), 0f);
         }
         if (preview != null && preview.inScene() && document.sceneObject(slot) != null) {
             SequenceSceneObjects.Entry object =
@@ -143,6 +151,22 @@ final class SequenceStartRows {
      */
     private static boolean followsAtStart(Slot slot, @Nullable SequenceEditorPreview preview) {
         return preview != null && preview.followedAt(slot, 0f) != null;
+    }
+
+    /**
+     * Its transform measured from where its body stands as the sequence begins, not the origin (doc 69 §34). A role's
+     * alone: what the sequence makes (a spawn, a camera, a light) begins at the origin, where it is measured from anyway.
+     */
+    private static boolean fromItsStart(Slot slot) {
+        if (slot.kind != SequenceBinding.Kind.ROLE) {
+            return false;
+        }
+        for (SequenceDocument.Row row : slot.rows) {
+            if (row.type == SequenceRowTypes.TRANSFORM) {
+                return SequenceRowTypes.measuredFrom(row) == TransformTrack.From.START;
+            }
+        }
+        return false;
     }
 
     private static Spot measured(SequenceOrigin origin, Vec3 at, float yaw) {

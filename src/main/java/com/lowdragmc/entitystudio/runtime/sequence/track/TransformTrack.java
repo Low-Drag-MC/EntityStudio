@@ -35,12 +35,29 @@ import org.joml.Vector3f;
  * <p>A part with no keys is left alone: a position-only track does not turn its target, an angle-only one does not
  * move it. An entity takes yaw and pitch; roll is for what stands in the level by itself (a camera).
  *
- * @implNote Unreal's 3D transform track on an Absolute section under a Transform Origin. No scale: nothing here scales
- *     an entity.
+ * <p>Measured from the playback's origin, or ({@link From#START}) from where the binding's body stands and faces as the
+ * playback begins (doc 69 §34): a step back from wherever it is. A playback can give a binding an origin of its own
+ * either way ({@link com.lowdragmc.entitystudio.runtime.sequence.SequencePlayback#roleOrigin}).
+ *
+ * @implNote Unreal's 3D transform track on an Absolute section under a Transform Origin; {@link From#START} its
+ *     Relative blend type, the keys added to the value before the section. No scale: nothing here scales an entity.
  */
 public record TransformTrack(
-        VectorCurve position, RichCurve yaw, RichCurve pitch, RichCurve roll, WhenFinished whenFinished)
+        VectorCurve position, RichCurve yaw, RichCurve pitch, RichCurve roll, WhenFinished whenFinished, From from)
         implements SequenceTrack {
+
+    /** What the keys are measured from. */
+    public enum From {
+        /** Where the playback is laid out. */
+        ORIGIN,
+        /** Where the binding's body stands and the way it faces as the playback begins. */
+        START
+    }
+
+    public TransformTrack(
+            VectorCurve position, RichCurve yaw, RichCurve pitch, RichCurve roll, WhenFinished whenFinished) {
+        this(position, yaw, pitch, roll, whenFinished, From.ORIGIN);
+    }
 
     public static final SequenceTrackType<TransformTrack> TYPE = SequenceTrackTypes.register(
             new SequenceTrackType<>("es:transform", TransformTrack.class, TransformTrack::write, TransformTrack::read)
@@ -49,6 +66,17 @@ public record TransformTrack(
     @Override
     public SequenceTrackType<?> type() {
         return TYPE;
+    }
+
+    /** The transform track of {@code binding}, if it has one. */
+    @Nullable
+    public static TransformTrack of(SequenceBinding binding) {
+        for (SequenceTrack track : binding.tracks()) {
+            if (track instanceof TransformTrack transform) {
+                return transform;
+            }
+        }
+        return null;
     }
 
     /** What moves a binding that follows another and has no transform track: a transform with no keys, on its mark. */
@@ -79,6 +107,9 @@ public record TransformTrack(
         if (track.whenFinished != WhenFinished.KEEP) {
             tag.putString("whenFinished", track.whenFinished.name());
         }
+        if (track.from != From.ORIGIN) {
+            tag.putString("from", track.from.name());
+        }
         return tag;
     }
 
@@ -92,7 +123,8 @@ public record TransformTrack(
                 getCurve(tag, "yaw"),
                 getCurve(tag, "pitch"),
                 getCurve(tag, "roll"),
-                "RESTORE".equals(tag.getString("whenFinished")) ? WhenFinished.RESTORE : WhenFinished.KEEP);
+                "RESTORE".equals(tag.getString("whenFinished")) ? WhenFinished.RESTORE : WhenFinished.KEEP,
+                From.START.name().equals(tag.getString("from")) ? From.START : From.ORIGIN);
     }
 
     static void putCurve(CompoundTag tag, String key, RichCurve curve) {
@@ -119,6 +151,7 @@ public record TransformTrack(
         private final RichCurve pitch = new RichCurve();
         private final RichCurve roll = new RichCurve();
         private WhenFinished whenFinished = WhenFinished.KEEP;
+        private From from = From.ORIGIN;
         private boolean smooth;
 
         public Builder at(float time, float x, float y, float z) {
@@ -155,6 +188,12 @@ public record TransformTrack(
             return this;
         }
 
+        /** Measured from where the body stands and faces as the playback begins, not the origin. */
+        public Builder fromStart() {
+            this.from = From.START;
+            return this;
+        }
+
         public TransformTrack build() {
             if (smooth) {
                 TransformTrack.smooth(position.x);
@@ -164,7 +203,7 @@ public record TransformTrack(
                 TransformTrack.smooth(pitch);
                 TransformTrack.smooth(roll);
             }
-            return new TransformTrack(position, yaw, pitch, roll, whenFinished);
+            return new TransformTrack(position, yaw, pitch, roll, whenFinished, from);
         }
     }
 

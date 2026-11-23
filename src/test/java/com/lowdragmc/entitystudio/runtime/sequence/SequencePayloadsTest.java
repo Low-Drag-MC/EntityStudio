@@ -47,11 +47,14 @@ class SequencePayloadsTest {
                 3,
                 List.of(
                         new SequencePayloads.Bound(SequenceBinding.idOf("attacker"), 41),
-                        new SequencePayloads.Bound(SequenceBinding.idOf("victim"), 42)));
+                        new SequencePayloads.Bound(SequenceBinding.idOf("victim"), 42)),
+                // the victim measured from where it stood (doc 69 §34)
+                List.of(new SequencePayloads.Origin(
+                        SequenceBinding.idOf("victim"), new Vec3(4.5, 64, 2.5), new Quaternionf().rotationY(-0.7f))));
         assertEquals(whole, sent(SequencePayloads.Start.STREAM_CODEC, whole));
 
         SequencePayloads.Start named = new SequencePayloads.Start(
-                8, "es:finisher", null, Vec3.ZERO, new Quaternionf(), 0f, 1f, false, true, 0f, 0, List.of());
+                8, "es:finisher", null, Vec3.ZERO, new Quaternionf(), 0f, 1f, false, true, 0f, 0, List.of(), List.of());
         assertEquals(named, sent(SequencePayloads.Start.STREAM_CODEC, named));
     }
 

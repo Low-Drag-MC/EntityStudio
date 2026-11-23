@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.sequence;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
+import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -117,6 +118,50 @@ public final class SequencePlayback {
 
     public SequencePlayback origin(SequenceOrigin origin) {
         this.origin = origin;
+        return this;
+    }
+
+    /** By role name: what those roles' keys are measured from instead of the sequence's origin (doc 69 §34). */
+    final Map<String, SequenceOrigin> roleOrigins = new LinkedHashMap<>();
+
+    /**
+     * Gives one role an origin of its own: its position keys are measured from where a body stands and faces now, not
+     * from the sequence's origin. Its own body is the usual one to give — the role then moves from wherever it stands.
+     * Inside a section of its attach track it still follows what that names.
+     *
+     * @param role   the role's name, as the sequence's editor shows it
+     * @param entity the body to measure from; unwired, the script's own
+     * @return the same playback
+     */
+    @ScriptCallable(
+            name = "setSequenceRoleOrigin",
+            keywords = {"origin", "role", "relative", "offset", "where"})
+    public SequencePlayback roleOrigin(String role, @ScriptPin(defaultToSelf = true) @Nullable Entity entity) {
+        return entity == null
+                ? this
+                : roleOrigin(role, SequenceOrigin.at(entity.position(), Simulations.yawOf(entity)));
+    }
+
+    /**
+     * Gives one role an origin of its own at a place in the world: its position keys are measured from there, facing
+     * {@code yaw}, not from the sequence's origin.
+     *
+     * @param role     the role's name, as the sequence's editor shows it
+     * @param position the place
+     * @param yaw      the way forward is, in degrees as an entity's facing
+     * @return the same playback
+     */
+    @ScriptCallable(
+            name = "setSequenceRoleOriginAt",
+            keywords = {"origin", "role", "relative", "offset", "where"})
+    public SequencePlayback roleOriginAt(String role, Vector3fc position, float yaw) {
+        return roleOrigin(role, SequenceOrigin.at(new Vec3(position.x(), position.y(), position.z()), yaw));
+    }
+
+    public SequencePlayback roleOrigin(String role, SequenceOrigin origin) {
+        if (role != null && !role.isEmpty() && origin != null) {
+            roleOrigins.put(role, origin);
+        }
         return this;
     }
 

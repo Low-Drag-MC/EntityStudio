@@ -190,6 +190,27 @@ public final class SequencePlayer {
         return origin;
     }
 
+    /**
+     * Bindings measured from an origin of their own (doc 69 §34): given one by the playback, or by their transform track
+     * where their body stood as this began. Told to clients with the rest of the start.
+     */
+    private final Map<UUID, SequenceOrigin> origins = new HashMap<>();
+
+    /** What {@code binding}'s keys are measured from outside an attach section: its own origin, else the playback's. */
+    public SequenceOrigin originOf(UUID binding) {
+        SequenceOrigin own = origins.get(binding);
+        return own != null ? own : origin;
+    }
+
+    /** The bindings with an origin of their own; for the start a client is sent. */
+    Map<UUID, SequenceOrigin> origins() {
+        return origins;
+    }
+
+    void origin(UUID binding, SequenceOrigin own) {
+        origins.put(binding, own);
+    }
+
     /** On a client: whether this playback's camera is this player's to look through. */
     public boolean isViewer() {
         return viewer;

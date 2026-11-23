@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.sequence;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import io.netty.handler.codec.DecoderException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -24,12 +25,16 @@ public final class SequencePayloads {
     /** @param entity the network id of the entity the slot stands for */
     public record Bound(UUID binding, int entity) {}
 
+    /** A binding measured from an origin of its own (doc 69 §34). */
+    public record Origin(UUID binding, Vec3 position, Quaternionf rotation) {}
+
     /**
      * @param id       the playback's id on both sides from here on
      * @param ref      the sequence, as the library names it; empty for one sent whole
      * @param inline   the sequence itself, when it has no name a client could look it up by
      * @param viewer   whether the receiving player looks through its cameras
      * @param bindings who the slots filled on the server stand for
+     * @param origins  the bindings measured from an origin of their own, as the server has it
      */
     public record Start(
             int id,
@@ -43,8 +48,12 @@ public final class SequencePayloads {
             boolean viewer,
             float approach,
             int seeks,
-            List<Bound> bindings)
+            List<Bound> bindings,
+            List<Origin> origins)
             implements CustomPacketPayload {
+
+        /** Decoding cap: more than any sequence has bindings is no server's start. */
+        private static final int MAX_ORIGINS = 1024;
 
         public static final Type<Start> TYPE =
                 new Type<>(ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "sequence_start"));
@@ -69,6 +78,12 @@ public final class SequencePayloads {
                 buffer.writeUUID(bound.binding);
                 buffer.writeVarInt(bound.entity);
             }
+            buffer.writeVarInt(start.origins.size());
+            for (Origin own : start.origins) {
+                buffer.writeUUID(own.binding);
+                buffer.writeVec3(own.position);
+                buffer.writeQuaternion(own.rotation);
+            }
         }
 
         private static Start read(FriendlyByteBuf buffer) {
@@ -88,7 +103,16 @@ public final class SequencePayloads {
             for (int i = 0; i < count; i++) {
                 bindings.add(new Bound(buffer.readUUID(), buffer.readVarInt()));
             }
-            return new Start(id, ref, inline, origin, rotation, time, rate, paused, viewer, approach, seeks, bindings);
+            int owns = buffer.readVarInt();
+            if (owns < 0 || owns > MAX_ORIGINS) {
+                throw new DecoderException("a sequence start with " + owns + " origins of bindings");
+            }
+            List<Origin> origins = new ArrayList<>(owns);
+            for (int i = 0; i < owns; i++) {
+                origins.add(new Origin(buffer.readUUID(), buffer.readVec3(), buffer.readQuaternion()));
+            }
+            return new Start(
+                    id, ref, inline, origin, rotation, time, rate, paused, viewer, approach, seeks, bindings, origins);
         }
 
         @Override
