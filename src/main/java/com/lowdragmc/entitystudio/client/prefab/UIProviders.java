@@ -51,12 +51,16 @@ public final class UIProviders {
     private UIProviders() {}
 
     /** Registering twice under one id keeps the first. */
+    public static Factory register(String id, Factory factory) {
+        return REGISTRY.register(id, factory);
+    }
+
     public static Factory register(ResourceLocation id, Factory factory) {
         return REGISTRY.register(id, factory);
     }
 
-    public static void unregister(ResourceLocation id) {
-        REGISTRY.unregister(id.toString());
+    public static void unregister(String id) {
+        REGISTRY.unregister(id);
     }
 
     /** The factory under this reference, or null: then it is a template file. */

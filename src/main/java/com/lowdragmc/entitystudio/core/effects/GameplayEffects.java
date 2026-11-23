@@ -14,7 +14,7 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>Registry first, library second, like every other kind
  * ({@link com.lowdragmc.entitystudio.core.attributes.AttributeSets#register}, {@code GameplayAbilities.register},
- * {@link Executions#register}, {@code VanillaRule.define}): a file dropped into a pack must not silently take over
+ * {@link Executions#register}, {@code VanillaRule.register}): a file dropped into a pack must not silently take over
  * behaviour a mod registered under that name.
  *
  * <p>An effect is data, so this holds definitions rather than factories — unlike {@code GameplayAbilities}, which

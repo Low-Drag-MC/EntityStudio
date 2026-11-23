@@ -1984,8 +1984,4 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         int base = program.resultRegister();
         return dest.set(exprRegs[base], exprRegs[base + 1], exprRegs[base + 2]);
     }
-
-    public boolean runExprBool(ExprProgram program) {
-        return program.run(params, exprCtx, exprRegs, host) > 0.5f;
-    }
 }

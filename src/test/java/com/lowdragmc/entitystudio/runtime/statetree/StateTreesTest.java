@@ -2,17 +2,21 @@ package com.lowdragmc.entitystudio.runtime.statetree;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lowdragmc.entitystudio.core.statetree.PropertyBindingPath;
 import com.lowdragmc.entitystudio.core.statetree.StateTree;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeAssets;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeCommonConditions;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCompilerLog;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeDelayTask;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorNode;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorState;
+import com.lowdragmc.entitystudio.core.statetree.StateTreeSchemas;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTaskBase;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateType;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.TransitionTrigger;
@@ -34,6 +38,7 @@ class StateTreesTest {
     static void setUp() {
         HeadlessAccessors.registerAll();
         StateTreeBuiltins.bootstrap();
+        StateTreeSchemas.register("estest:no_enter_conditions", NoEnterConditions.class, NoEnterConditions::new);
     }
 
     /** Root ─ Idle (waits {@code Wait} seconds) ─ completed → Chase. */
@@ -102,6 +107,60 @@ class StateTreesTest {
         self.type = StateType.LINKED_ASSET;
         self.linkedAsset = "estest:links_itself";
         assertThrows(IllegalArgumentException.class, () -> StateTrees.register("estest:links_itself", tree));
+    }
+
+    /** A node the schema forbids would be cleared by validation, so the tree would not run as written: refused. */
+    @Test
+    void aNodeTheSchemaWouldDropIsRefused() {
+        StateTreeEditorData tree = guard();
+        tree.schema = new NoEnterConditions();
+        tree.subTrees.getFirst().children.getFirst().addEnterCondition(new StateTreeCommonConditions.CompareInt());
+        assertThrows(IllegalArgumentException.class, () -> StateTrees.register("estest:schema_drops", tree));
+    }
+
+    @Test
+    void registeringLeavesTheTreeAsItWasWritten() {
+        StateTreeEditorData tree = guard();
+        StateTrees.register("estest:untouched", tree);
+        assertNull(tree.ref, "not named by the registration");
+        assertSame(StateTreeAssets.NONE, tree.assets, "and not compiled in place");
+    }
+
+    /** A second registration of an id is not even compiled: the first stays. */
+    @Test
+    void registeringAnIdTwiceKeepsTheFirst() {
+        StateTrees.register("estest:twice", guard());
+        StateTreeEditorData broken = guard();
+        broken.subTrees.getFirst().addChildState("Self").type = StateType.LINKED_ASSET;
+        broken.subTrees.getFirst().children.getLast().linkedAsset = "estest:twice";
+        StateTrees.register("estest:twice", broken);
+        assertEquals(
+                3,
+                ESAssets.of()
+                        .get(ESAssetKinds.COMPILED_STATE_TREE, "estest:twice")
+                        .numStates());
+    }
+
+    /** A Linked Asset state is checked against the trees registered before it: a schema of another kind is refused. */
+    @Test
+    void aLinkToARegisteredTreeOfAnotherSchemaIsRefused() {
+        StateTreeEditorData other = new StateTreeEditorData();
+        other.schema = new NoEnterConditions();
+        other.addSubTree("Root").addTask(new StateTreeDelayTask());
+        StateTrees.register("estest:other_kind", other);
+
+        StateTreeEditorData tree = guard();
+        StateTreeEditorState link = tree.subTrees.getFirst().addChildState("Link");
+        link.type = StateType.LINKED_ASSET;
+        link.linkedAsset = "estest:other_kind";
+        assertThrows(IllegalArgumentException.class, () -> StateTrees.register("estest:links_other_kind", tree));
+    }
+
+    public static final class NoEnterConditions extends StateTreeComponentSchema {
+        @Override
+        public boolean allowEnterConditions() {
+            return false;
+        }
     }
 
     /** A task of a class nothing registered could not be saved, so it is not registered either. */

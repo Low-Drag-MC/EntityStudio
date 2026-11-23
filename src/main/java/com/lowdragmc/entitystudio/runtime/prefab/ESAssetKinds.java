@@ -57,16 +57,20 @@ import org.jetbrains.annotations.Nullable;
  * <p>An unregistered id on an annotation falls back to the mesh picker ({@code AssetRefAccessor}): an editable row
  * pointed at the wrong library.
  *
- * <p>What Java registers is named by id wherever a file would be, each kind through its own class's {@code register}:
+ * <p>What Java registers is named by id wherever a file would be, each kind through its own class's {@code register},
+ * and listed in the editor's {@code registered} folder of the kind:
  * <ul>
  *   <li>values of the kind: {@code Meshes}, {@code Skeletons}, {@code Clips}, {@code BlendSpaces}, {@code Montages},
  *       {@code Materials}, {@code InputActions}, {@code InputContexts}, {@code ComboGraphs}, {@code PhysicsAssets},
  *       {@code PhysicalMaterials}, {@code TargetingPresets}, {@code AbilitySets}, {@code Sequences},
  *       {@code ControlRigs}, {@code StateTrees}; the effect system's {@code GameplayEffects}, {@code AttributeSets}
  *   <li>Java standing where a graph would: {@code Blueprints} (an Animation Blueprint), {@code MoveGraphs} (a layered
- *       move), {@code UIProviders} (an interface), {@code Executions} (a calculation), {@code GameplayAbilities},
- *       {@code AISenses} (a sense); {@code Prefabs} for a prefab
+ *       move), {@code UIProviders} (an interface), {@code Executions} (a calculation), {@code GameplayAbilities}
  * </ul>
+ * Registering an id twice keeps the first, but in the effect system's registries, where it replaces it. Java made for
+ * the rest is registered by type and has no folder: a cue's notify ({@code GameplayCueManager.register}, by tag), a
+ * sense ({@code AISenses.register}), a state tree node ({@code StateTreeNodeTypes.register}), a prefab
+ * ({@code Prefabs.register}); a script has no Java form yet.
  */
 public final class ESAssetKinds {
 

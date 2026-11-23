@@ -432,6 +432,11 @@ class AnimGraphBuilderTest {
         assertEquals(7f, speed.pin().eval(instance), EPS);
         assertEquals(new org.joml.Vector3f(4f, 5f, 6f), aim.pin().eval(instance, new org.joml.Vector3f()));
         assertEquals(0f, armed.pin().eval(instance), EPS);
+        // what the nodes read is the vector they passed in, so a Java pin writes into it
+        org.joml.Vector3f dest = new org.joml.Vector3f();
+        com.lowdragmc.entitystudio.core.animgraph.nodes.VectorPin.dynamic((i, d) -> d.set(speed.get(i), 0f, 1f))
+                .eval(instance, dest);
+        assertEquals(new org.joml.Vector3f(7f, 0f, 1f), dest);
     }
 
     /** A rule written in Java reads what a rule graph's State Time node reads. */

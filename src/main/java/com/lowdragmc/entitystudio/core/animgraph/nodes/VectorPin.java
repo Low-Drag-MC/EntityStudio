@@ -15,10 +15,10 @@ import org.joml.Vector3f;
  */
 public final class VectorPin {
 
-    /** A vector a Java-assembled graph computes, on the threads {@link ValuePin.Dynamic#eval} names. */
+    /** A vector a Java-assembled graph computes into {@code dest}, on the threads {@link ValuePin.Dynamic#eval} names. */
     @FunctionalInterface
     public interface Dynamic {
-        Vector3f eval(AnimGraphInstance instance, Vector3f dest);
+        void eval(AnimGraphInstance instance, Vector3f dest);
     }
 
     @Nullable
@@ -69,6 +69,10 @@ public final class VectorPin {
         if (expr != null) {
             return instance.runExprVector(expr, dest);
         }
-        return dynamic == null ? dest.set(x, y, z) : dynamic.eval(instance, dest);
+        if (dynamic == null) {
+            return dest.set(x, y, z);
+        }
+        dynamic.eval(instance, dest);
+        return dest;
     }
 }

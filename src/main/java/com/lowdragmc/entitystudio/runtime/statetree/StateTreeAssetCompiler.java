@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.runtime.statetree;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.statetree.StateTree;
-import com.lowdragmc.entitystudio.core.statetree.StateTreeAssets;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCompiler;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeCompilerLog;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeEditorData;
@@ -65,13 +64,15 @@ public final class StateTreeAssetCompiler {
      * The one path from a tree as edited to one that runs, an asset's and one Java made alike ({@code StateTrees}):
      * validated first, as Unreal's compile is and as the editor's is — a binding that no longer resolves (a node's
      * field renamed by a mod update) dropped here too, so what the editor shows compiling is what runs. Linked assets
-     * are found in the library deriving it, none outside one. Null when it does not compile, said in {@code log}.
+     * are found in the library deriving it, outside one among the trees registered from Java. Null when it does not
+     * compile, said in {@code log}.
      */
     @Nullable
     public static StateTree compile(String ref, StateTreeEditorData data, StateTreeCompilerLog log) {
         data.ref = ref;
-        ESAssets library = ESAssets.deriving();
-        data.assets = library == null ? StateTreeAssets.NONE : linked -> linked(library, ref, linked);
+        ESAssets deriving = ESAssets.deriving();
+        ESAssets library = deriving == null ? ESAssets.NONE : deriving;
+        data.assets = linked -> linked(library, ref, linked);
         StateTree tree;
         COMPILING.get().push(ref);
         try {

@@ -12,7 +12,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * <p>The unit is not always a fraction: {@link #HURT_COOLDOWN} is in ticks and defaults to 20, so {@link #defaultValue}
  * is part of the rule.
  *
- * <p>{@link #define} takes a rule from anywhere: an add-on declares one, grants the attribute, and reads
+ * <p>{@link #register} takes a rule from anywhere: an add-on declares one, grants the attribute, and reads
  * {@code AbilitySystemComponent.vanillaFactor(rule)} in its own event handler.
  *
  * @param attribute    the attribute that carries the number
@@ -88,12 +88,12 @@ public record VanillaRule(String id, String attribute, float defaultValue, float
                 DAMAGE_TAKEN,
                 HURT_COOLDOWN,
                 HURT_SOUND)) {
-            define(rule);
+            register(rule);
         }
     }
 
     /** Registers a rule, replacing any earlier one with the same id. */
-    public static VanillaRule define(VanillaRule rule) {
+    public static VanillaRule register(VanillaRule rule) {
         RULES.put(rule.id(), rule);
         return rule;
     }

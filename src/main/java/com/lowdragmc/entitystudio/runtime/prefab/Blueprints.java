@@ -24,12 +24,16 @@ public final class Blueprints {
      * The source is asked for a graph per rebuild, not once: a host may ask again with a different root motion mode,
      * which is a different graph. Registering twice under one id keeps the first.
      */
+    public static AnimBlueprintSource register(String id, AnimBlueprintSource source) {
+        return REGISTRY.register(id, source);
+    }
+
     public static AnimBlueprintSource register(ResourceLocation id, AnimBlueprintSource source) {
         return REGISTRY.register(id, source);
     }
 
-    public static void unregister(ResourceLocation id) {
-        REGISTRY.unregister(id.toString());
+    public static void unregister(String id) {
+        REGISTRY.unregister(id);
     }
 
     /** The source under this reference, or null: then it is a blueprint file. */

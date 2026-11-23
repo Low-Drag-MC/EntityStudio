@@ -19,12 +19,16 @@ public final class ControlRigs {
     private ControlRigs() {}
 
     /** Registering twice under one id keeps the first. */
+    public static ControlRigDefinition register(String id, ControlRigDefinition definition) {
+        return REGISTRY.register(id, definition);
+    }
+
     public static ControlRigDefinition register(ResourceLocation id, ControlRigDefinition definition) {
         return REGISTRY.register(id, definition);
     }
 
-    public static void unregister(ResourceLocation id) {
-        REGISTRY.unregister(id.toString());
+    public static void unregister(String id) {
+        REGISTRY.unregister(id);
     }
 
     @Nullable

@@ -152,7 +152,10 @@ public final class StateMachineBuilder {
         private boolean hasExitTime;
         private float exitTime = 1f;
         private int priority;
-        private int profileIndex = -1;
+
+        @Nullable
+        private String blendProfile;
+
         private AlphaBlendOption blendMode = AlphaBlendOption.DEFAULT;
         private RichCurve blendCurve = new RichCurve();
         private float minTimeBeforeReentry = -1f;
@@ -190,8 +193,7 @@ public final class StateMachineBuilder {
 
         /** Crossfades per bone by the skeleton's blend profile of this name. */
         public Transition blendProfile(String profileRef) {
-            this.profileIndex =
-                    graph.profileSlot(BlendProfileSlot.named(profileRef, BlendProfileSlot.Usage.TRANSITION));
+            this.blendProfile = profileRef;
             return this;
         }
 
@@ -219,6 +221,9 @@ public final class StateMachineBuilder {
         }
 
         private CompiledTransition compile(int target) {
+            int profileIndex = blendProfile == null
+                    ? -1
+                    : graph.profileSlot(BlendProfileSlot.named(blendProfile, BlendProfileSlot.Usage.TRANSITION));
             return new CompiledTransition(
                     target,
                     rule,

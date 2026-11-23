@@ -244,13 +244,17 @@ public final class MoveGraphs {
      * registers has them too. Each starts at what a fresh move of that kind holds, as a {@code Make} node starts at the
      * struct's constructor.
      */
-    public static Entry register(ResourceLocation id, Entry entry) {
-        Entry registered = REGISTRY.get(id.toString());
+    public static Entry register(String id, Entry entry) {
+        Entry registered = REGISTRY.get(id);
         return registered != null ? registered : REGISTRY.register(id, withBaseProperties(entry));
     }
 
-    public static void unregister(ResourceLocation id) {
-        REGISTRY.unregister(id.toString());
+    public static Entry register(ResourceLocation id, Entry entry) {
+        return register(id.toString(), entry);
+    }
+
+    public static void unregister(String id) {
+        REGISTRY.unregister(id);
     }
 
     /** Unreal's {@code FLayeredMoveBase} properties, as the pins after a built-in's own. */
