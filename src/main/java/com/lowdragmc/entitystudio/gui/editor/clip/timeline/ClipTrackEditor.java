@@ -130,7 +130,7 @@ public abstract class ClipTrackEditor {
                     content.draw(graphics, x, y, w, h);
                 })
                 .overlayTexture((graphics, mx, my, x, y, w, h, partialTick) -> ctx.drawPlayhead(graphics, x, y, w, h)));
-        lane.addEventListener(UIEvents.MOUSE_WHEEL, ctx::zoom);
+        lane.addEventListener(UIEvents.MOUSE_WHEEL, ctx::wheel);
         return lane;
     }
 

@@ -97,8 +97,11 @@ public interface ClipTimelineContext {
     /** The ruler's current label interval in seconds, so a panel can align gridlines to the ruler. */
     float majorInterval();
 
-    /** Mouse-wheel zoom anchored under the cursor. Shared by the ruler and every lane. */
-    void zoom(UIEvent event);
+    /**
+     * The mouse wheel, shared by the ruler and every lane: zoom about the cursor, Shift to scroll the rows, Ctrl to pan
+     * along time.
+     */
+    void wheel(UIEvent event);
 
     // ------------------------------------------------------------------ playhead
 

@@ -92,6 +92,7 @@ import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.Transfo
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
@@ -108,6 +109,7 @@ import com.lowdragmc.photon.client.gameobject.emitter.data.number.curve.ECBCurve
 import com.lowdragmc.photon.gui.editor.resource.RenderGraphResource;
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -161,6 +163,8 @@ public class SequenceEditorScenario implements UIScenario {
     private static final ResourceLocation LAMPS = PrefabLoader.defaultId("ui_test_sequence_lamps");
 
     private static final String KEY_WAS = "es.sequence_editor_key_was";
+    private static final String WHEEL_WAS = "es.sequence_editor_wheel_was";
+    private static final String VIEW_WAS = "es.sequence_editor_view_was";
     private static final String KEYS_WAS = "es.sequence_editor_keys_was";
     private static final String PIXELS_BEFORE = "es.sequence_editor_pixels_before";
     private static final String NUMBERS_WERE = "es.sequence_editor_numbers_were";
@@ -327,6 +331,108 @@ public class SequenceEditorScenario implements UIScenario {
                             "⭐ and an undo puts it back, as one step",
                             ctx -> Math.abs(keysRow(ctx).row().points.get(2).number("z") - ctx.<Float>get(KEY_WAS))
                                     < 1e-4f);
+            // doc 69 §35: over the lanes the wheel zooms, Shift scrolls the rows, Ctrl pans along time, Alt scales a
+            // graph's values. Each turned over the lunge's key in the curves' box — the one place there sure to be on
+            // the screen — and each seen doing its one thing only
+            g.check("the rows are taller than their pane: there is somewhere to scroll them", ctx -> {
+                ScrollerView lanes = scrollerOf(curveBoxElement(ctx));
+                ctx.log("the rows " + lanes.getContainerHeight() + " high in a pane of "
+                        + lanes.viewPort.getContentHeight());
+                return lanes.getContainerHeight() > lanes.viewPort.getContentHeight() + 10;
+            });
+            g.step(
+                    "where the lunge's key is drawn, and how far the rows are scrolled",
+                    ctx -> ctx.put(WHEEL_WAS, wheelSeen(ctx)));
+            g.keyDown(GLFW.GLFW_KEY_LEFT_SHIFT);
+            g.step("Shift and the wheel over the key, the way the rows can go", ctx -> {
+                float[] was = ctx.get(WHEEL_WAS);
+                ElementBounds key = lungeKey(ctx);
+                ctx.input().scroll(key.centerX(), key.centerY(), was[4] > 0 ? 1 : -1);
+            });
+            g.keyUp(GLFW.GLFW_KEY_LEFT_SHIFT);
+            g.timeoutMs(5_000)
+                    .waitUntil(
+                            "⭐ Shift and the wheel scroll the rows, the names with them, neither zooming nor scaling",
+                            ctx -> {
+                                float[] was = ctx.get(WHEEL_WAS);
+                                float[] now = wheelSeen(ctx);
+                                ctx.log("wheel: " + Arrays.toString(was) + " -> " + Arrays.toString(now));
+                                return now[4] != was[4]
+                                        && now[5] == now[4]
+                                        && Math.abs(now[1] - was[1]) > 1f
+                                        && Math.abs(now[0] - was[0]) < 0.5f
+                                        && Math.abs(now[2] - was[2]) < 0.5f
+                                        && Math.abs(now[3] - was[3]) < 0.5f;
+                            });
+            g.keyDown(GLFW.GLFW_KEY_LEFT_SHIFT);
+            g.step("and back", ctx -> {
+                float[] was = ctx.get(WHEEL_WAS);
+                ElementBounds key = lungeKey(ctx);
+                ctx.input().scroll(key.centerX(), key.centerY(), was[4] > 0 ? -1 : 1);
+            });
+            g.keyUp(GLFW.GLFW_KEY_LEFT_SHIFT);
+            g.timeoutMs(5_000).waitUntil("the rows where they were", ctx -> {
+                float[] now = wheelSeen(ctx);
+                return Math.abs(now[4] - ctx.<float[]>get(WHEEL_WAS)[4]) < 1e-4f && now[5] == now[4];
+            });
+            g.step("the wheel alone, three notches over the key", ctx -> {
+                ElementBounds key = lungeKey(ctx);
+                for (int i = 0; i < 3; i++) {
+                    ctx.input().scroll(key.centerX(), key.centerY(), 1);
+                }
+            });
+            g.timeoutMs(5_000).waitUntil("⭐ the wheel alone zooms in, scrolling nothing", ctx -> {
+                float[] was = ctx.get(WHEEL_WAS);
+                float[] now = wheelSeen(ctx);
+                return now[3] > was[3] * 1.4f && Math.abs(now[4] - was[4]) < 1e-4f && Math.abs(now[1] - was[1]) < 0.5f;
+            });
+            g.step("where it is zoomed to", ctx -> {
+                ctx.put(WHEEL_WAS, wheelSeen(ctx));
+                ctx.put(VIEW_WAS, viewStart(ctx));
+            });
+            g.keyDown(GLFW.GLFW_KEY_LEFT_CONTROL);
+            g.step("Ctrl and the wheel over the key, the way time can go", ctx -> {
+                ElementBounds key = lungeKey(ctx);
+                ctx.input().scroll(key.centerX(), key.centerY(), ctx.<Float>get(VIEW_WAS) > 0.01f ? 1 : -1);
+            });
+            g.keyUp(GLFW.GLFW_KEY_LEFT_CONTROL);
+            g.timeoutMs(5_000)
+                    .waitUntil("⭐ Ctrl and the wheel pan along time, at the same zoom, scrolling nothing", ctx -> {
+                        float[] was = ctx.get(WHEEL_WAS);
+                        float[] now = wheelSeen(ctx);
+                        float from = ctx.get(VIEW_WAS);
+                        float to = viewStart(ctx);
+                        ctx.log("the view starts at " + from + " and now " + to);
+                        boolean earlier = from > 0.01f;
+                        return (earlier ? to < from - 1e-3f : to > from + 1e-3f)
+                                && (earlier ? now[0] > was[0] + 1f : now[0] < was[0] - 1f)
+                                && Math.abs(now[3] - was[3]) < 0.5f
+                                && Math.abs(now[4] - was[4]) < 1e-4f;
+                    });
+            g.step("where it is panned to", ctx -> {
+                ctx.put(WHEEL_WAS, wheelSeen(ctx));
+                ctx.put(VIEW_WAS, viewStart(ctx));
+            });
+            g.keyDown(GLFW.GLFW_KEY_LEFT_ALT);
+            g.step("Alt and the wheel over the key", ctx -> {
+                ElementBounds key = lungeKey(ctx);
+                ctx.input().scroll(key.centerX(), key.centerY(), -1);
+            });
+            g.keyUp(GLFW.GLFW_KEY_LEFT_ALT);
+            g.timeoutMs(5_000)
+                    .waitUntil(
+                            "⭐ Alt and the wheel scale the graph's values, its keys where they were in time", ctx -> {
+                                float[] was = ctx.get(WHEEL_WAS);
+                                float[] now = wheelSeen(ctx);
+                                return Math.abs(now[2] - was[2]) > 0.5f
+                                        && Math.abs(now[0] - was[0]) < 0.5f
+                                        && Math.abs(now[3] - was[3]) < 0.5f
+                                        && Math.abs(viewStart(ctx) - ctx.<Float>get(VIEW_WAS)) < 1e-4f
+                                        && Math.abs(now[4] - was[4]) < 1e-4f;
+                            });
+            g.step(
+                    "the whole sequence in view again",
+                    ctx -> view(ctx).timeline().fitToClip());
             g.step("shut it again, and open the sequence's own tracks", ctx -> {
                 var timeline = view(ctx).timeline();
                 timeline.stateOf(keysRow(ctx)).expanded = false;
@@ -4352,6 +4458,55 @@ public class SequenceEditorScenario implements UIScenario {
         SequenceTracks.TrackRow keys = keysRow(ctx);
         SequenceTracks.CurveRow curves = keys == null ? null : keys.curves();
         return curves != null && view(ctx).timeline().rows().contains(curves) ? curves : null;
+    }
+
+    /**
+     * Of the attacker's open position, as drawn: its lunge key's x and y, that y within its box, how far it is from the
+     * key before it, and how far the lane column and the header column are scrolled.
+     */
+    private static float[] wheelSeen(TestContext ctx) {
+        ElementBounds lunge = lungeKey(ctx);
+        ElementBounds before = ElementBounds.of(
+                ctx.el("#" + curveId(ctx, "_key_", curvesRow(ctx)) + "_2_1").as(UIElement.class));
+        UIElement names = ctx.el("#" + headerId(ctx, "_group_header_", SequenceDemo.ATTACKER))
+                .as(UIElement.class);
+        return new float[] {
+            lunge.centerX(),
+            lunge.centerY(),
+            lunge.centerY() - curveBox(ctx).y(),
+            lunge.centerX() - before.centerX(),
+            scrollerOf(curveBoxElement(ctx)).verticalScroller.getValue(),
+            scrollerOf(names).verticalScroller.getValue()
+        };
+    }
+
+    /** The lunge's key on the z curve of the attacker's open position, as drawn. */
+    private static ElementBounds lungeKey(TestContext ctx) {
+        return ElementBounds.of(
+                ctx.el("#" + curveId(ctx, "_key_", curvesRow(ctx)) + "_2_2").as(UIElement.class));
+    }
+
+    private static UIElement curveBoxElement(TestContext ctx) {
+        return ctx.el("#" + curveId(ctx, "_curve_box_", curvesRow(ctx))).as(UIElement.class);
+    }
+
+    private static ElementBounds curveBox(TestContext ctx) {
+        return ElementBounds.of(curveBoxElement(ctx));
+    }
+
+    /** The scroller {@code element} is in. */
+    private static ScrollerView scrollerOf(UIElement element) {
+        UIElement at = element;
+        while (!(at instanceof ScrollerView)) {
+            at = at.getParent();
+        }
+        return (ScrollerView) at;
+    }
+
+    /** The time at the timeline's left edge. */
+    private static float viewStart(TestContext ctx) {
+        var timeline = view(ctx).timeline();
+        return timeline.xToTime(timeline.originX());
     }
 
     /** An element id in a curve row's box; {@code what} is e.g. {@code _curve_box_} or {@code _key_}. */

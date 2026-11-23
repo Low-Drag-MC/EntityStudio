@@ -70,7 +70,7 @@ public class GroupTrackEditor extends ClipTrackEditor {
         lane.setOverflowVisible(false);
         // a header's lane is a plain band: no items, but it still has to exist so the header column
         // and the lane column stay row-for-row aligned. Its colour is `.es-clip-lane-group`.
-        lane.addEventListener(UIEvents.MOUSE_WHEEL, ctx::zoom);
+        lane.addEventListener(UIEvents.MOUSE_WHEEL, ctx::wheel);
         return lane;
     }
 }

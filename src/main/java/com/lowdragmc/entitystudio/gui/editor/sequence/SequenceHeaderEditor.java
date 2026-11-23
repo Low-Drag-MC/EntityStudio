@@ -306,7 +306,7 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
             l.height(ClipTimelineContext.ROW_HEIGHT);
         });
         lane.setOverflowVisible(false);
-        lane.addEventListener(UIEvents.MOUSE_WHEEL, ctx::zoom);
+        lane.addEventListener(UIEvents.MOUSE_WHEEL, ctx::wheel);
         return lane;
     }
 

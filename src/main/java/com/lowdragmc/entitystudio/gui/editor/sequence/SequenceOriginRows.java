@@ -10,6 +10,7 @@ import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
@@ -76,7 +77,8 @@ final class SequenceOriginRows {
 
         Label says = new Label();
         says.bindDataSource(SupplierDataSource.of(() -> says(preview, document)));
-        says.textStyle(style -> style.textWrap(TextWrap.HOVER_ROLL));
+        // centred as the row's name is: a Label's own text sits at its top
+        says.textStyle(style -> style.textWrap(TextWrap.HOVER_ROLL).textAlignVertical(Vertical.CENTER));
         says.setOverflowVisible(false);
         says.layout(l -> l.flex(1).minWidth(0).height(14));
         Configurator laidOut = new Configurator("es.sequence.origin.laid_out").addInlineChild(says);

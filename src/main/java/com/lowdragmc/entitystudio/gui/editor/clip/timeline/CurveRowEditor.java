@@ -456,7 +456,7 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
 
     /**
      * Grows the row's value range to fit every key, once, and never shrinks it: the range is view
-     * state and the author's own Shift+wheel zoom is theirs to keep.
+     * state and the author's own Alt+wheel zoom is theirs to keep.
      *
      * <p>Not fitted while the row has no keys at all: an additive row is created empty and filled by
      * Key, so latching on the first draw would pin it at the default ±1 and no correction added
@@ -579,7 +579,7 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
         List<Vector2f> points = new ArrayList<>(times.size());
         for (float t : times) {
             // clamped to the box: a background texture is drawn outside its element's own overflow
-            // scissor, so a value past the range (one Shift+wheel zoom is enough) would draw across
+            // scissor, so a value past the range (one Alt+wheel zoom is enough) would draw across
             // the rows above and below. Flat at the edge reads as "it leaves the graph here"
             float py = valueToY(document.sampleComponent(channel, curve.component(), t), y, height, min, max);
             points.add(new Vector2f(ctx.timeToScreenX(t), Math.max(y, Math.min(y + height, py))));
@@ -964,10 +964,10 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
         return best;
     }
 
-    /** Shift + wheel scales the value axis; a plain wheel is the timeline's own zoom. */
+    /** Alt + wheel scales the value axis; any other wheel is the timeline's own, Shift scrolling the rows. */
     private void onGraphWheel(ClipTimelineContext ctx, CurveRowUIState st, UIEvent e) {
-        if (!e.isShiftDown()) {
-            ctx.zoom(e);
+        if (!e.isAltDown()) {
+            ctx.wheel(e);
             return;
         }
         float factor = e.deltaY > 0 ? 1f / 1.1f : 1.1f;

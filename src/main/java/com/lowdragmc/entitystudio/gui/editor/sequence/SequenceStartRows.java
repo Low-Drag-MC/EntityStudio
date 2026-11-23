@@ -10,6 +10,7 @@ import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
@@ -42,7 +43,7 @@ final class SequenceStartRows {
         SequencePoses poses = new SequencePoses(document);
         Label says = new Label();
         says.bindDataSource(SupplierDataSource.of(() -> says(slot, document, poses, preview)));
-        says.textStyle(style -> style.textWrap(TextWrap.HOVER_ROLL));
+        says.textStyle(style -> style.textWrap(TextWrap.HOVER_ROLL).textAlignVertical(Vertical.CENTER));
         says.setOverflowVisible(false);
         says.layout(l -> l.flex(1).height(14));
         Configurator start = new Configurator("es.sequence.slot.start").addInlineChild(says);

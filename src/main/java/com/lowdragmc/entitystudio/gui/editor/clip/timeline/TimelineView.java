@@ -84,6 +84,8 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
     private static final float MIN_SCALE = 4f;
     private static final float MAX_SCALE = 4000f;
     private static final float DEFAULT_SCALE = 120f;
+    /** Of what is in view, how much a notch of the wheel pans. */
+    private static final float PAN_STEP = 0.1f;
     /** Extra time past the content so the last item is not flush against the right edge. */
     private static final float CONTENT_PAD = 0.25f;
 
@@ -392,7 +394,7 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
             }
         });
         ruler.addEventListener(UIEvents.DRAG_SOURCE_UPDATE, this::scrubTo);
-        ruler.addEventListener(UIEvents.MOUSE_WHEEL, this::zoom);
+        ruler.addEventListener(UIEvents.MOUSE_WHEEL, this::wheel);
 
         laneScroller.scrollerStyle(style -> style.mode(ScrollerMode.VERTICAL)
                 .verticalScrollDisplay(ScrollDisplay.AUTO)
@@ -804,15 +806,41 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
         return Math.max(MIN_SCALE, Math.min(MAX_SCALE, value));
     }
 
+    /**
+     * On its own the wheel zooms about the cursor; with Shift it scrolls the rows up and down, as the header column's
+     * wheel does; with Ctrl it pans along time, as a sideways wheel does. A wheel a modifier turns sideways (Shift on
+     * some systems) still counts by its turn.
+     */
     @Override
-    public void zoom(UIEvent event) {
+    public void wheel(UIEvent event) {
+        float turn = event.deltaY != 0 ? event.deltaY : event.deltaX;
+        if (event.isShiftDown()) {
+            laneScroller.verticalScroller.scrollByWheel(turn);
+        } else if (event.isCtrlDown() || event.deltaY == 0) {
+            panBy(turn);
+        } else {
+            zoomAt(event);
+        }
+        event.stopPropagation();
+    }
+
+    private void zoomAt(UIEvent event) {
         float anchor = xToTime(event.x);
         float factor = event.deltaY > 0 ? 1.15f : 1f / 1.15f;
         scale = clampScale(scale * factor);
         viewStart = Math.max(0f, anchor - (event.x - originX()) / scale);
         updateHScroll();
         refreshLaneLayout();
-        event.stopPropagation();
+    }
+
+    /** A notch of the wheel: a tenth of what is in view, earlier for a turn away from you. */
+    private void panBy(float turn) {
+        if (turn == 0) {
+            return;
+        }
+        viewStart = Math.max(0f, viewStart - Math.signum(turn) * laneWidth() / scale * PAN_STEP);
+        updateHScroll();
+        refreshLaneLayout();
     }
 
     private void zoomBy(float factor) {
