@@ -11,10 +11,10 @@ import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.MountStates;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
 import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
 import com.lowdragmc.entitystudio.runtime.preload.PreloadHandle;
 import com.lowdragmc.entitystudio.runtime.scene.PlaceSceneTask;
@@ -2018,7 +2018,7 @@ public final class ScenePlacingGameTest {
             ResourceLocation.fromNamespaceAndPath("estest", "scene_played_as");
 
     private static void registerPlayedAs() {
-        BuiltInPrefabs.register(PLAYED_AS, () -> new ESObject("PlayedAs"));
+        Prefabs.register(PLAYED_AS, () -> new ESObject("PlayedAs"));
     }
 
     private static boolean wears(Entity entity, ResourceLocation prefab) {

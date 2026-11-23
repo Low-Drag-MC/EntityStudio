@@ -92,7 +92,7 @@ public final class SpawnParameters {
         if (prefabClass == null) {
             return null;
         }
-        ESObject builtIn = BuiltInPrefabs.instantiate(prefabClass);
+        ESObject builtIn = Prefabs.instantiate(prefabClass);
         return builtIn != null ? builtIn : assets.get(ESAssetKinds.PREFAB, prefabClass.toString());
     }
 

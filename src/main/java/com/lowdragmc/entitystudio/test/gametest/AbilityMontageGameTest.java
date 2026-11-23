@@ -156,7 +156,7 @@ public final class AbilityMontageGameTest {
     }
 
     private static AbilityDef idle(String name, AbilitySettings settings) {
-        return GameplayAbilities.define("estest:montage_" + name, settings, () -> run -> {});
+        return GameplayAbilities.register("estest:montage_" + name, settings, () -> run -> {});
     }
 
     /** Grants {@code ability} and starts it — a test that cannot start it has nothing to test. */
@@ -589,7 +589,7 @@ public final class AbilityMontageGameTest {
     @PrefixGameTestTemplate(false)
     public static void theClientDoesItHereAndAsksTheServer(GameTestHelper helper) {
         AbilitySystemComponent server = server();
-        AbilityDef plays = GameplayAbilities.define(
+        AbilityDef plays = GameplayAbilities.register(
                 "estest:montage_owner_plays",
                 AbilitySettings.NONE,
                 () -> run -> run.system().playMontage(run, COMBO, 1f, "", 0f));

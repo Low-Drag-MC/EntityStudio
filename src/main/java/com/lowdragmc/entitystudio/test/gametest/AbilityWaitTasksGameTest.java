@@ -87,7 +87,7 @@ public final class AbilityWaitTasksGameTest {
     private static final String SCRIPT_REF = "estest:wait_tasks_script";
 
     static {
-        AttributeSets.define(
+        AttributeSets.register(
                 AttributeSetDef.of(SET, AttributeDef.atLeast(HP, 0f, 0f), AttributeDef.atLeast(HP_MAX, 0f, 0f)));
     }
 
@@ -146,7 +146,7 @@ public final class AbilityWaitTasksGameTest {
      * as the class loads is gone from the registry by the time a test runs.
      */
     private static AbilityDef idle() {
-        return GameplayAbilities.define("estest:wait_tasks_idle", AbilitySettings.NONE, () -> run -> {});
+        return GameplayAbilities.register("estest:wait_tasks_idle", AbilitySettings.NONE, () -> run -> {});
     }
 
     /** {@link #idle}, running on {@code system}. */

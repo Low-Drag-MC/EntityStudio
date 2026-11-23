@@ -109,7 +109,7 @@ public class EffectNodesGameTest {
      * <b>the level</b> — so one effect answers four questions at once.
      */
     private static EffectDef poison() {
-        CustomMagnitudes.define(PER_LEVEL, (level, source, target, caller) -> -level);
+        CustomMagnitudes.register(PER_LEVEL, (level, source, target, caller) -> -level);
         return EffectDef.builder(POISON_REF)
                 .lasting(30f)
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 2)

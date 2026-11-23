@@ -11,9 +11,9 @@ import org.joml.Vector2f;
  * Putting a movement graph together in code: what the examples that draw one share (the boss's turn, the leash turn,
  * the knock-up), a node of an editor node class and a reading of the body's state by its name.
  */
-final class MoveGraphs {
+final class MoveGraphExamples {
 
-    private MoveGraphs() {}
+    private MoveGraphExamples() {}
 
     /** A node of the editor node class {@code type}, at {@code (x, y)}. */
     static NodeModel node(CustomGraphModelImpl model, Class<?> type, float x, float y) {

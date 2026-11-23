@@ -99,9 +99,9 @@ import org.joml.Vector2f;
  * its montage holds the body to (no jumping while it swings, moving walks out of its recovery) is the montage's own
  * Input Lock Window ({@link #lockWindow}).
  */
-final class ComboGraphs {
+final class ComboGraphExamples {
 
-    private ComboGraphs() {}
+    private ComboGraphExamples() {}
 
     /**
      * The ability graphs' variables: whether this run still waits its turn (and holds its marker, if it has one), and

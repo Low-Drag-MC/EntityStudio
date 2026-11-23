@@ -105,7 +105,7 @@ public class GameplayCueGameTest {
     }
 
     private static EffectDef cued(String id, GameplayTag cue) {
-        return GameplayEffects.define(EffectDef.builder(id)
+        return GameplayEffects.register(EffectDef.builder(id)
                 .lasting(30f)
                 .modifier(EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 4f))
                 .cue(new EffectCue(GameplayTagContainer.of(cue), AttributeRef.of(AttributeSets.MAX_HEALTH), 1f, 3f))
@@ -173,11 +173,11 @@ public class GameplayCueGameTest {
         Recording notify = new Recording(true, true);
         GameplayCueManager.register(tag, notify);
         try {
-            EffectDef burn = GameplayEffects.define(EffectDef.builder("estest:cgt_burn")
+            EffectDef burn = GameplayEffects.register(EffectDef.builder("estest:cgt_burn")
                     .lasting(30f)
                     .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(burning)))
                     .build());
-            EffectDef holy = GameplayEffects.define(EffectDef.builder("estest:cgt_holy")
+            EffectDef holy = GameplayEffects.register(EffectDef.builder("estest:cgt_holy")
                     .lasting(30f)
                     .modifier(EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 4f))
                     .component(new EffectComponents.TargetTagRequirements(
@@ -223,7 +223,7 @@ public class GameplayCueGameTest {
         try {
             AbilitySystemComponent body = loaded(new AbilitySystemComponent());
             body.applyEffect(
-                    EffectSpec.of(GameplayEffects.define(EffectDef.builder("estest:cgt_route")
+                    EffectSpec.of(GameplayEffects.register(EffectDef.builder("estest:cgt_route")
                             .cue(EffectCue.of(GameplayTagContainer.of(child)))
                             .build())),
                     0);
@@ -260,7 +260,7 @@ public class GameplayCueGameTest {
         try {
             AbilitySystemComponent body = loaded(new AbilitySystemComponent());
             body.applyEffect(
-                    EffectSpec.of(GameplayEffects.define(EffectDef.builder("estest:cgt_loop_instant")
+                    EffectSpec.of(GameplayEffects.register(EffectDef.builder("estest:cgt_loop_instant")
                             .cue(EffectCue.of(GameplayTagContainer.of(tag)))
                             .build())),
                     0);
@@ -362,7 +362,7 @@ public class GameplayCueGameTest {
             int handle = system.applyEffect(EffectSpec.of(cued("estest:cgt_server", tag)), 0);
             assertTrue(helper, "it holds the cue's tag while the effect is on, as every copy does", system.hasTag(tag));
             system.applyEffect(
-                    EffectSpec.of(GameplayEffects.define(EffectDef.builder("estest:cgt_server_hit")
+                    EffectSpec.of(GameplayEffects.register(EffectDef.builder("estest:cgt_server_hit")
                             .cue(EffectCue.of(GameplayTagContainer.of(tag)))
                             .build())),
                     0);

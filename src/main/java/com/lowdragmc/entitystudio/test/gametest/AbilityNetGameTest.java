@@ -170,40 +170,40 @@ public final class AbilityNetGameTest {
         ACTIVATIONS.set(0);
         ENDS.set(0);
         CANCELLED_ENDS.set(0);
-        GameplayAbilities.define(PREDICTED, Waiting::new);
-        GameplayAbilities.define(
+        GameplayAbilities.register(PREDICTED, Waiting::new);
+        GameplayAbilities.register(
                 LOCAL_ONLY, net(NetExecutionPolicy.LOCAL_ONLY, NetSecurityPolicy.CLIENT_OR_SERVER, true), Waiting::new);
-        GameplayAbilities.define(
+        GameplayAbilities.register(
                 SERVER_INITIATED,
                 net(NetExecutionPolicy.SERVER_INITIATED, NetSecurityPolicy.CLIENT_OR_SERVER, true),
                 Waiting::new);
-        GameplayAbilities.define(
+        GameplayAbilities.register(
                 SERVER_ONLY,
                 net(NetExecutionPolicy.SERVER_ONLY, NetSecurityPolicy.CLIENT_OR_SERVER, true),
                 Waiting::new);
-        GameplayAbilities.define(
+        GameplayAbilities.register(
                 SERVER_STARTS,
                 net(NetExecutionPolicy.LOCAL_PREDICTED, NetSecurityPolicy.SERVER_ONLY_EXECUTION, true),
                 Waiting::new);
-        GameplayAbilities.define(
+        GameplayAbilities.register(
                 SERVER_ENDS,
                 net(NetExecutionPolicy.LOCAL_PREDICTED, NetSecurityPolicy.SERVER_ONLY_TERMINATION, true),
                 Waiting::new);
-        GameplayAbilities.define(
+        GameplayAbilities.register(
                 STUBBORN,
                 net(NetExecutionPolicy.LOCAL_PREDICTED, NetSecurityPolicy.CLIENT_OR_SERVER, false),
                 Waiting::new);
-        GameplayAbilities.define(
+        GameplayAbilities.register(
                 STUBBORN_ONE,
                 perActor(net(NetExecutionPolicy.LOCAL_PREDICTED, NetSecurityPolicy.CLIENT_OR_SERVER, false)),
                 Waiting::new);
-        GameplayAbilities.define(WAITS_ONE, perActor(AbilitySettings.NONE), WaitsForPlayer::new);
+        GameplayAbilities.register(WAITS_ONE, perActor(AbilitySettings.NONE), WaitsForPlayer::new);
         PRESSES.set(0);
-        GameplayAbilities.define(
+        GameplayAbilities.register(
                 HEARING,
                 net(NetExecutionPolicy.SERVER_INITIATED, NetSecurityPolicy.CLIENT_OR_SERVER, true),
                 Hearing::new);
-        GameplayAbilities.define(
+        GameplayAbilities.register(
                 GATED,
                 AbilitySettings.of(
                         null,
@@ -215,10 +215,10 @@ public final class AbilityNetGameTest {
                         "",
                         ""),
                 Waiting::new);
-        GameplayAbilities.define(WAITS_FOR_PLAYER, WaitsForPlayer::new);
-        GameplayAbilities.define(
+        GameplayAbilities.register(WAITS_FOR_PLAYER, WaitsForPlayer::new);
+        GameplayAbilities.register(
                 TRIGGERED_PREDICTED, AbilitySettings.triggeredBy(AbilityTrigger.onEvent(EVENT)), Waiting::new);
-        GameplayAbilities.define(
+        GameplayAbilities.register(
                 TRIGGERED_SERVER,
                 AbilitySettings.triggeredBy(AbilityTrigger.onEvent(EVENT))
                         .withNet(AbilityNetSettings.DEFAULT.withExecutionPolicy(NetExecutionPolicy.SERVER_INITIATED)),

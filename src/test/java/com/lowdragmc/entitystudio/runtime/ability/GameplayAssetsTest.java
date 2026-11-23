@@ -28,7 +28,7 @@ class GameplayAssetsTest {
     private static final String REGISTERED = "estest:assets_damage";
 
     private static EffectDef registerOne() {
-        return GameplayEffects.define(
+        return GameplayEffects.register(
                 EffectDef.instant(REGISTERED, EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f)));
     }
 

@@ -69,7 +69,7 @@ public final class AbilityTasksGameTest {
     private static final GameplayTag WAITED = GameplayTag.of("test.tasks.waited");
 
     static {
-        AttributeSets.define(AttributeSetDef.of(SET, AttributeDef.atLeast(POWER, 0f, 0f)));
+        AttributeSets.register(AttributeSetDef.of(SET, AttributeDef.atLeast(POWER, 0f, 0f)));
     }
 
     private AbilityTasksGameTest() {}
@@ -89,7 +89,7 @@ public final class AbilityTasksGameTest {
     /** An ability that does nothing but run, for tasks to be started in. */
     private static AbilityActivation running(GameTestHelper helper, AbilitySystemComponent system) {
         AbilityDef idle =
-                GameplayAbilities.define("estest:task_idle", AbilitySettings.NONE, () -> new GameplayAbility() {
+                GameplayAbilities.register("estest:task_idle", AbilitySettings.NONE, () -> new GameplayAbility() {
                     @Override
                     public void onActivate(AbilityActivation run) {}
                 });

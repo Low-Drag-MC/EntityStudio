@@ -56,6 +56,17 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>An unregistered id on an annotation falls back to the mesh picker ({@code AssetRefAccessor}): an editable row
  * pointed at the wrong library.
+ *
+ * <p>What Java registers is named by id wherever a file would be, each kind through its own class's {@code register}:
+ * <ul>
+ *   <li>values of the kind: {@code Meshes}, {@code Skeletons}, {@code Clips}, {@code BlendSpaces}, {@code Montages},
+ *       {@code Materials}, {@code InputActions}, {@code InputContexts}, {@code ComboGraphs}, {@code PhysicsAssets},
+ *       {@code PhysicalMaterials}, {@code TargetingPresets}, {@code AbilitySets}, {@code Sequences},
+ *       {@code ControlRigs}, {@code StateTrees}; the effect system's {@code GameplayEffects}, {@code AttributeSets}
+ *   <li>Java standing where a graph would: {@code Blueprints} (an Animation Blueprint), {@code MoveGraphs} (a layered
+ *       move), {@code UIProviders} (an interface), {@code Executions} (a calculation), {@code GameplayAbilities},
+ *       {@code AISenses} (a sense); {@code Prefabs} for a prefab
+ * </ul>
  */
 public final class ESAssetKinds {
 
@@ -176,7 +187,7 @@ public final class ESAssetKinds {
             register(ESAssetKind.builder(ABILITY_SET_ID, AbilitySetDef.class)
                     .file(AbilitySetCodec.TYPE, AbilitySetCodec::read)
                     .build());
-    /** A group of attributes (doc 33 §4.2) — the authored route; the other is {@code AttributeSets.define}. */
+    /** A group of attributes (doc 33 §4.2) — the authored route; the other is {@code AttributeSets.register}. */
     public static final ESAssetKind<AttributeSetDef> ATTRIBUTE_SET =
             register(ESAssetKind.builder(ATTRIBUTE_SET_ID, AttributeSetDef.class)
                     .file(AttributeSetCodec.TYPE, AttributeSetCodec::read)
@@ -247,7 +258,7 @@ public final class ESAssetKinds {
     /**
      * A Control Rig (doc 70): the hierarchy, variables and logic every instance of it starts from. From a rig asset's
      * file, whose graph is compiled as it is read ({@code ControlRigCodec}), or registered in Java
-     * ({@code BuiltInControlRigs}), which is asked first. Rigs are evaluated where poses are, on the client.
+     * ({@code ControlRigs}), which is asked first. Rigs are evaluated where poses are, on the client.
      */
     public static final ESAssetKind<ControlRigDefinition> CONTROL_RIG =
             register(ESAssetKind.builder(CONTROL_RIG_ID, ControlRigDefinition.class)

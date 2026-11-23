@@ -7,10 +7,10 @@ import com.lowdragmc.entitystudio.core.effects.Executions;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagLabels;
 import com.lowdragmc.entitystudio.gui.editor.controlrig.graph.RigTypeHandles;
 import com.lowdragmc.entitystudio.gui.editor.effects.EditorEffectLibrary;
-import com.lowdragmc.entitystudio.runtime.controlrig.BuiltInControlRigs;
+import com.lowdragmc.entitystudio.runtime.controlrig.ControlRigs;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
-import com.lowdragmc.entitystudio.runtime.script.BuiltInMoveGraphs;
 import com.lowdragmc.entitystudio.runtime.script.EventParams;
+import com.lowdragmc.entitystudio.runtime.script.MoveGraphs;
 import java.util.List;
 import java.util.function.Consumer;
 import net.minecraft.network.chat.Component;
@@ -48,7 +48,7 @@ final class RegisteredDescriptions {
     }
 
     private static void move(String id, Consumer<Component> lines) {
-        BuiltInMoveGraphs.Entry entry = BuiltInMoveGraphs.get(id);
+        MoveGraphs.Entry entry = MoveGraphs.get(id);
         if (entry == null || entry.parameters().isEmpty()) {
             return;
         }
@@ -59,7 +59,7 @@ final class RegisteredDescriptions {
     }
 
     private static void rig(String id, Consumer<Component> lines) {
-        ControlRigDefinition definition = BuiltInControlRigs.get(id);
+        ControlRigDefinition definition = ControlRigs.get(id);
         if (definition == null) {
             return;
         }

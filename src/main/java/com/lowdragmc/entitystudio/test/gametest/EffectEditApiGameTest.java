@@ -55,7 +55,7 @@ public final class EffectEditApiGameTest {
 
     /** +5 max health a stack for thirty seconds, stacking to four on the target — registered, so a copy finds it. */
     private static EffectDef might() {
-        return GameplayEffects.define(EffectDef.builder("estest:edit_might")
+        return GameplayEffects.register(EffectDef.builder("estest:edit_might")
                 .lasting(30f)
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 4)
                 .modifier(EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 5f))
@@ -65,7 +65,7 @@ public final class EffectEditApiGameTest {
     /** As much max health as the Set By Caller says, times the level's curve (1 at level 1, 3 at level 3). */
     private static EffectDef blessing() {
         ClipCurve byLevel = new ClipCurve("level", Interpolation.LINEAR, new float[] {1f, 3f}, new float[] {1f, 3f});
-        return GameplayEffects.define(EffectDef.builder("estest:edit_blessing")
+        return GameplayEffects.register(EffectDef.builder("estest:edit_blessing")
                 .lasting(30f)
                 .modifier(EffectModifier.of(
                         AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, EffectMagnitude.setByCaller(AMOUNT)))
@@ -87,7 +87,7 @@ public final class EffectEditApiGameTest {
         if (granted != null) {
             builder.component(granted);
         }
-        return GameplayEffects.define(builder.build());
+        return GameplayEffects.register(builder.build());
     }
 
     /**
@@ -256,7 +256,7 @@ public final class EffectEditApiGameTest {
                 })
                 .root()
                 .getComponent(AbilitySystemComponent.class);
-        GameplayEffects.define(EffectDef.instant(
+        GameplayEffects.register(EffectDef.instant(
                 "estest:edit_shatter",
                 new EffectModifier(
                         AttributeRef.of(AttributeSets.ARMOR),
@@ -264,7 +264,7 @@ public final class EffectEditApiGameTest {
                         EffectMagnitude.constant(5f),
                         GameplayTagContainer.of(HEXED),
                         GameplayTagContainer.EMPTY)));
-        EffectDef freeze = GameplayEffects.define(EffectDef.builder("estest:edit_freeze")
+        EffectDef freeze = GameplayEffects.register(EffectDef.builder("estest:edit_freeze")
                 .lasting(30f)
                 .component(new EffectComponents.AdditionalEffects(List.of(), List.of("estest:edit_shatter")))
                 .build());
@@ -382,7 +382,7 @@ public final class EffectEditApiGameTest {
         AbilitySystemComponent server = loaded(new AbilitySystemComponent());
         int handle = server.applyEffect(EffectSpec.of(might()), 0);
         int forever = server.applyEffect(
-                EffectSpec.of(GameplayEffects.define(
+                EffectSpec.of(GameplayEffects.register(
                         EffectDef.builder("estest:edit_forever").infinite().build())),
                 0);
         assertEq(helper, "its limit", 4, server.getActiveGameplayEffectStackLimitCount(handle));

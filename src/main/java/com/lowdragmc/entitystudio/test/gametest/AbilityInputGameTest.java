@@ -56,7 +56,7 @@ public class AbilityInputGameTest {
     private static AbilityDef charge() {
         PRESSES.set(0);
         RELEASES.set(0);
-        return GameplayAbilities.define(CHARGE, AbilitySettings.NONE, () -> new GameplayAbility() {
+        return GameplayAbilities.register(CHARGE, AbilitySettings.NONE, () -> new GameplayAbility() {
             @Override
             public void onActivate(AbilityActivation run) {}
 

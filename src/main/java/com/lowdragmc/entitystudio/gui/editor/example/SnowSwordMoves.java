@@ -83,7 +83,7 @@ public final class SnowSwordMoves {
     /**
      * The player is asking to move — sent every frame the move keys are held, and heard by the block as it is
      * lowered, which ends itself. A move walks out of its recovery by its montage's Input Lock Window instead
-     * ({@code ComboGraphs.lockWindow}), whoever asks it to move.
+     * ({@code ComboGraphExamples.lockWindow}), whoever asks it to move.
      */
     public static final String MOVE = "event.snow.move";
 
@@ -112,7 +112,7 @@ public final class SnowSwordMoves {
     public static final String KNOCKED_COMMITTED = FIRM_COMMITTED + ".knocked";
     /** A knock back's committed window: the slide. */
     public static final String KNOCKED_BACK = KNOCKED_COMMITTED + ".back";
-    /** A block waiting behind something firm — its place in the queue ({@code ComboGraphs.waitBehind}). */
+    /** A block waiting behind something firm — its place in the queue ({@code ComboGraphExamples.waitBehind}). */
     public static final String REACTION_WAITING = COMMITTED + ".reaction";
 
     /** Held from the play until the reaction's own committed window has opened — see {@code AresMoves.startingTag}. */
@@ -769,7 +769,7 @@ public final class SnowSwordMoves {
     // ---- aiming: what a move bends its travel toward (Motion Warping) ----
 
     /**
-     * The warp target a thing a move locks onto is set as, as the move starts ({@code ComboGraphs.aimFunction}): followed, and
+     * The warp target a thing a move locks onto is set as, as the move starts ({@code ComboGraphExamples.aimFunction}): followed, and
      * carried to, stopped short of it ({@link Move#stopShort}).
      */
     public static final String AIM_TARGET = "Target";

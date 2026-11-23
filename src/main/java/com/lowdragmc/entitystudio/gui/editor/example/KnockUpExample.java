@@ -197,10 +197,10 @@ public final class KnockUpExample {
     }
 
     private static NodeModel reading(CustomGraphModelImpl model, Class<?> type, String reading, float x, float y) {
-        return MoveGraphs.reading(model, type, reading, x, y);
+        return MoveGraphExamples.reading(model, type, reading, x, y);
     }
 
     private static NodeModel add(CustomGraphModelImpl model, Class<?> type, float x, float y) {
-        return MoveGraphs.node(model, type, x, y);
+        return MoveGraphExamples.node(model, type, x, y);
     }
 }

@@ -283,7 +283,7 @@ public class LooseGameplayCueGameTest {
                 // one clock, so the owner's copy finds the effect fresh, as a client a tick behind does
                 each.effects().setClock(() -> now[0]);
             }
-            EffectDef def = GameplayEffects.define(EffectDef.builder("estest:lcgt_mixed")
+            EffectDef def = GameplayEffects.register(EffectDef.builder("estest:lcgt_mixed")
                     .lasting(30f)
                     .modifier(EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 4f))
                     .cue(new EffectCue(GameplayTagContainer.of(tag), AttributeRef.of(AttributeSets.MAX_HEALTH), 1f, 3f))
@@ -313,7 +313,7 @@ public class LooseGameplayCueGameTest {
             // two effects playing the one cue: the first coming off leaves it on for the others too
             int first = server.applyEffect(EffectSpec.of(def), 0);
             int second = server.applyEffect(
-                    EffectSpec.of(GameplayEffects.define(EffectDef.builder("estest:lcgt_mixed_b")
+                    EffectSpec.of(GameplayEffects.register(EffectDef.builder("estest:lcgt_mixed_b")
                             .lasting(30f)
                             .cue(EffectCue.of(GameplayTagContainer.of(tag)))
                             .build())),
@@ -349,8 +349,8 @@ public class LooseGameplayCueGameTest {
         GameplayCueManager.register(tracked, trackedNotify);
         GameplayCueManager.register(kept, new Recording());
         try {
-            AbilityDef def =
-                    GameplayAbilities.define("estest:lcgt_tracked", AbilitySettings.NONE, () -> new GameplayAbility() {
+            AbilityDef def = GameplayAbilities.register(
+                    "estest:lcgt_tracked", AbilitySettings.NONE, () -> new GameplayAbility() {
                         @Override
                         public void onActivate(AbilityActivation run) {
                             run.addGameplayCueWithParamsToOwner(tracked, null, true);

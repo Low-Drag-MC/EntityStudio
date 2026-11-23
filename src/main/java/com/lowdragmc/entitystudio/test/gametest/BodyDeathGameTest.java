@@ -92,7 +92,7 @@ public class BodyDeathGameTest {
 
     /** A death ability doing {@code onActivate} as it starts. */
     private static AbilityDef dying(String name, GameplayAbility onActivate) {
-        return GameplayAbilities.define(
+        return GameplayAbilities.register(
                 "estest:death_" + name,
                 new AbilitySettings(
                         GameplayTagContainer.of(EsGameplayTags.ABILITY_DEATH),
@@ -392,11 +392,11 @@ public class BodyDeathGameTest {
         Fixture f = body(helper, 1, 1, false);
         Pig killer = pig(helper, new BlockPos(5, 2, 5));
         int plain = f.system.grantAbility(
-                GameplayAbilities.define(
+                GameplayAbilities.register(
                         "estest:death_plain", AbilitySettings.NONE, () -> run -> run.end(false, false)),
                 1);
         int death = f.system.grantAbility(
-                GameplayAbilities.define(
+                GameplayAbilities.register(
                         "estest:death_kind",
                         new AbilitySettings(
                                 GameplayTagContainer.of(EsGameplayTags.ABILITY_DEATH),
@@ -434,9 +434,9 @@ public class BodyDeathGameTest {
         Pig killer = pig(helper, new BlockPos(5, 2, 5));
         f.system.setClearsOnDeath(true);
         int ordinary = f.system.grantAbility(
-                GameplayAbilities.define("estest:death_ordinary", AbilitySettings.NONE, () -> run -> {}), 1);
+                GameplayAbilities.register("estest:death_ordinary", AbilitySettings.NONE, () -> run -> {}), 1);
         int surviving = f.system.grantAbility(
-                GameplayAbilities.define(
+                GameplayAbilities.register(
                         "estest:death_surviving",
                         new AbilitySettings(
                                 GameplayTagContainer.of(EsGameplayTags.ABILITY_BEHAVIOR_SURVIVES_DEATH),
@@ -517,7 +517,7 @@ public class BodyDeathGameTest {
         Pig killer = pig(helper, new BlockPos(5, 2, 5));
         f.system.setClearsOnDeath(true);
         int running = f.system.grantAbility(
-                GameplayAbilities.define(
+                GameplayAbilities.register(
                         "estest:death_running",
                         new AbilitySettings(
                                 null, null, GameplayTagContainer.of(WEARING), null, null, "", "", null, null),

@@ -63,7 +63,7 @@ public class MpEffectEditScenario implements MPScenario {
 
     /** Max health as the Set By Caller says, a stack, stacking to four — registered from Java on every side. */
     private static EffectDef blessing() {
-        return GameplayEffects.define(EffectDef.builder("estest:mp_edit_blessing")
+        return GameplayEffects.register(EffectDef.builder("estest:mp_edit_blessing")
                 .lasting(120f)
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 4)
                 .modifier(EffectModifier.of(

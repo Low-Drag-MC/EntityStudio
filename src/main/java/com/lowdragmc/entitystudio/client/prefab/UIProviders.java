@@ -1,15 +1,10 @@
 package com.lowdragmc.entitystudio.client.prefab;
 
-import com.lowdragmc.entitystudio.core.util.RegistryRefs;
-import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
-import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetRegistry;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
-import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.lowdraglib2.gui.ui.UI;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
@@ -24,8 +19,7 @@ import org.jetbrains.annotations.Nullable;
  * in Java, with that instance in scope. So a component needs a {@link UI}, and where it came from is an implementation
  * detail.
  *
- * <p>The lookup {@code BuiltInPrefabs} puts in front of the prefab library, with the same rule: a registered id
- * shadows a file sharing it, because an id in here is one the code relies on.
+ * <p>A registered id shadows a file sharing it, because an id in here is one the code relies on.
  *
  * <p>Client only, and that is not a limitation: an interface is drawn by the machine that has a screen. Unreal draws
  * the same line (neither {@code UUserWidget} nor {@code UWidgetComponent} replicates anything); the data an interface
@@ -51,49 +45,27 @@ public final class UIProviders {
         UI create(ESComponent component);
     }
 
-    private static final Map<ResourceLocation, Factory> BY_ID = new LinkedHashMap<>();
+    /** A factory is code, not a template: listed in the editor, and asked by a component before the library. */
+    private static final AssetRegistry<Factory> REGISTRY = AssetRegistry.listing(ESAssetKinds.UI);
 
     private UIProviders() {}
 
-    /**
-     * Declares an interface built in code. Registering twice under one id keeps the first, so a class initialiser that
-     * runs twice cannot split one interface in two — {@code BuiltInPrefabs.register}'s rule.
-     */
-    public static synchronized void register(ResourceLocation id, Factory factory) {
-        BY_ID.putIfAbsent(id, factory);
+    /** Registering twice under one id keeps the first. */
+    public static Factory register(ResourceLocation id, Factory factory) {
+        return REGISTRY.register(id, factory);
     }
 
-    /** Every id registered here, in registration order. */
-    public static synchronized List<ResourceLocation> ids() {
-        return List.copyOf(BY_ID.keySet());
+    public static void unregister(ResourceLocation id) {
+        REGISTRY.unregister(id.toString());
     }
 
-    /** The factory under this reference, bare id or panel spelling; null for a library asset. */
+    /** The factory under this reference, or null: then it is a template file. */
     @Nullable
-    public static synchronized Factory find(@Nullable String ref) {
-        if (ref == null || ref.isEmpty()) {
-            return null;
-        }
-        ResourceLocation id = ResourceLocation.tryParse(RegistryRefs.bareId(ref));
-        return id == null ? null : BY_ID.get(id);
+    public static Factory get(@Nullable String ref) {
+        return REGISTRY.get(ref);
     }
 
-    /** Lists the ids ({@link ESAssets#registeredRefs}) but hands nothing over: a factory is not a template. */
-    public static final AssetSource SOURCE = new AssetSource() {
-        @Nullable
-        @Override
-        public <T> T find(ESAssetKind<T> kind, String ref) {
-            return null;
-        }
-
-        @Override
-        public List<String> refs(ESAssetKind<?> kind) {
-            if (kind != ESAssetKinds.UI) {
-                return List.of();
-            }
-            synchronized (UIProviders.class) {
-                return BY_ID.keySet().stream().map(ResourceLocation::toString).toList();
-            }
-        }
-    };
+    public static List<String> ids() {
+        return REGISTRY.ids();
+    }
 }

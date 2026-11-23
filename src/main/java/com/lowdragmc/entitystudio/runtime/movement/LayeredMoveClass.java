@@ -7,9 +7,9 @@ import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
-import com.lowdragmc.entitystudio.runtime.script.BuiltInMoveGraphs;
 import com.lowdragmc.entitystudio.runtime.script.EventParams;
 import com.lowdragmc.entitystudio.runtime.script.MoveGraphAssets;
+import com.lowdragmc.entitystudio.runtime.script.MoveGraphs;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberFunction.MemberParam;
 import com.lowdragmc.entitystudio.runtime.script.member.PinExpansion;
 import com.lowdragmc.entitystudio.runtime.script.member.PinExpansions;
@@ -30,7 +30,7 @@ import org.joml.Vector3f;
 /**
  * A layered move to start, and what its parameters carry — what Unreal's {@code Queue Layered Move}
  * ({@code K2_QueueLayeredMove}) is handed as the move's struct: a movement graph somebody drew, or one of Unreal's
- * shipped moves ({@link BuiltInMoveGraphs}), with its parameters by name.
+ * shipped moves ({@link MoveGraphs}), with its parameters by name.
  *
  * <p>A script function taking one is drawn as that node is ({@link PinExpansion}): the move is picked on the node, and
  * the parameters it declares become the pins (a {@code height} parameter gives a {@code height} pin), so a new kind of
@@ -69,7 +69,7 @@ public record LayeredMoveClass(String move, Map<String, Object> parameters) {
      */
     @Nullable
     public LayeredMove create(@Nullable Entity body) {
-        BuiltInMoveGraphs.Entry builtIn = BuiltInMoveGraphs.get(move);
+        MoveGraphs.Entry builtIn = MoveGraphs.get(move);
         if (builtIn != null) {
             return builtIn.create(new Arguments(parameters, builtIn.parameters(), body));
         }
@@ -121,7 +121,7 @@ public record LayeredMoveClass(String move, Map<String, Object> parameters) {
      * Java caller that left it out) reads as the move's declared default.
      */
     private record Arguments(Map<String, Object> values, List<EventParams.Param> declared, @Nullable Entity body)
-            implements BuiltInMoveGraphs.Arguments {
+            implements MoveGraphs.Arguments {
 
         @Nullable
         @Override

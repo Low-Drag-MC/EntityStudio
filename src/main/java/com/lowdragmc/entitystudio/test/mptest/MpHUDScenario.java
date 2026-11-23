@@ -4,10 +4,10 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
-import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.HUDComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegister;
 import com.lowdragmc.lowdraglib2.uitest.ServerContext;
@@ -123,7 +123,7 @@ public class MpHUDScenario implements MPScenario {
     }
 
     private static void registerPrefab() {
-        BuiltInPrefabs.register(PREFAB, () -> {
+        Prefabs.register(PREFAB, () -> {
             ESObject root = new ESObject("UitestMpHud");
             HUDComponent hud = new HUDComponent();
             hud.setTemplate(AssetRef.of(PANEL.toString()));

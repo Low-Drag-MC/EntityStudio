@@ -1,6 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.sendEvent;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.sendEvent;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
 import com.lowdragmc.entitystudio.runtime.input.InputBinding;
 import com.lowdragmc.entitystudio.runtime.input.InputCodecs;
 import com.lowdragmc.entitystudio.runtime.input.InputContextDef;
+import com.lowdragmc.entitystudio.runtime.input.InputContexts;
 import com.lowdragmc.entitystudio.runtime.input.InputMappingDef;
 import com.lowdragmc.entitystudio.runtime.input.InputValueType;
 import com.lowdragmc.entitystudio.runtime.input.KeyCatalogue;
@@ -85,14 +86,14 @@ public final class SnowSwordInput {
         actions.put(SnowSwordMoves.SKILL, action(folder, prefix + "Skill", SnowSwordMoves.SKILL));
         actions.put(SnowSwordMoves.SPECIAL, action(folder, prefix + "Special", SnowSwordMoves.SPECIAL));
         String block = action(folder, prefix + "Block", SnowSwordMoves.BLOCK_INPUT);
-        String contextRef =
-                ComboGraphs.write(InputContextResource.INSTANCE, folder, prefix + "Controls", controls(actions, block));
-        String scriptRef = ComboGraphs.write(ScriptResource.INSTANCE, folder, prefix + "Input", script(block));
+        String contextRef = ComboGraphExamples.write(
+                InputContextResource.INSTANCE, folder, prefix + "Controls", controls(actions, block));
+        String scriptRef = ComboGraphExamples.write(ScriptResource.INSTANCE, folder, prefix + "Input", script(block));
         return new Built(contextRef, scriptRef, actions, block);
     }
 
     private static String action(String folder, String name, String inputTag) {
-        return ComboGraphs.write(
+        return ComboGraphExamples.write(
                 InputActionResource.INSTANCE,
                 folder,
                 name,
@@ -104,8 +105,8 @@ public final class SnowSwordInput {
     private static InputContextDef controls(Map<String, String> actions, String block) {
         // a copy of the built-in controls, keeping the walk, the jump, the sprint, creative flight's double tap and
         // the sneak — the sneak only to sink while flying, as the queen's
-        InputContextDef context = InputCodecs.readContext(
-                InputCodecs.writeContext(BuiltinInputs.context(BuiltinInputs.DEFAULT_CONTROLS)));
+        InputContextDef context =
+                InputCodecs.readContext(InputCodecs.writeContext(InputContexts.get(BuiltinInputs.DEFAULT_CONTROLS)));
         context.bindings()
                 .removeIf(binding -> !BuiltinInputs.MOVE.equals(binding.actionId())
                         && !BuiltinInputs.JUMP.equals(binding.actionId())

@@ -546,7 +546,7 @@ class ActiveEffectsTest {
         // read by a formula, which is handed the source's tags with the spec's in them — Unreal's
         // FGameplayEffectCustomExecutionParameters. Not by an instant modifier's tag requirement: Unreal asks that of
         // the applier's own tags alone (ExecuteActiveEffectsFrom), see ActiveEffects.sourceTags
-        Executions.define(
+        Executions.register(
                 "test:flare",
                 (context, output) -> fromFire.add(context.sourceTags().hasTag(FIRE)));
         try {
@@ -2405,7 +2405,7 @@ class ActiveEffectsTest {
 
     @Test
     void aCustomMagnitudeRunsRegisteredCode() {
-        CustomMagnitudes.define("es:always_four", (level, source, target, caller) -> -4f);
+        CustomMagnitudes.register("es:always_four", (level, source, target, caller) -> -4f);
         Body body = new Body();
         EffectDef odd = EffectDef.builder("es:odd")
                 .modifier(EffectModifier.of(

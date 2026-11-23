@@ -85,7 +85,7 @@ public final class AbilityGrantSourceGameTest {
     private static final GameplayTag OTHER_NUMBER = GameplayTag.of("test.source.other_number");
 
     /** Lasting, and changing nothing: there to be looked at, context and all. */
-    private static final EffectDef STAIN = GameplayEffects.define(
+    private static final EffectDef STAIN = GameplayEffects.register(
             EffectDef.builder("estest:source_stain").lasting(30f).build());
 
     private AbilityGrantSourceGameTest() {}
@@ -103,7 +103,7 @@ public final class AbilityGrantSourceGameTest {
     }
 
     private static AbilityDef ability(String name, AbilitySettings settings, Supplier<GameplayAbility> body) {
-        return GameplayAbilities.define("estest:source_" + name, settings, body);
+        return GameplayAbilities.register("estest:source_" + name, settings, body);
     }
 
     private static AbilitySettings tagged(GameplayTag tag) {
@@ -239,7 +239,7 @@ public final class AbilityGrantSourceGameTest {
     @PrefixGameTestTemplate(false)
     public static void anEffectsGrantComesFromWhatTheEffectCameFrom(GameTestHelper helper) {
         AbilityDef granted = ability("from_effect", AbilitySettings.NONE, () -> run -> {});
-        EffectDef granting = GameplayEffects.define(EffectDef.builder("estest:source_granting")
+        EffectDef granting = GameplayEffects.register(EffectDef.builder("estest:source_granting")
                 .lasting(30f)
                 .component(new EffectComponents.GrantAbilities(
                         List.of(EffectComponents.GrantAbilities.AbilityGrant.of(granted.id()))))
@@ -629,13 +629,13 @@ public final class AbilityGrantSourceGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void whatARunAppliesSaysWhereItsGrantCameFrom(GameTestHelper helper) {
-        EffectDef cooldown = GameplayEffects.define(EffectDef.builder("estest:source_cooldown")
+        EffectDef cooldown = GameplayEffects.register(EffectDef.builder("estest:source_cooldown")
                 .lasting(5f)
                 .component(new EffectComponents.GrantTagsToTarget(
                         GameplayTagContainer.of(GameplayTag.of("test.source.cooling"))))
                 .build());
         // lasting, so what it was applied with can be looked at afterwards
-        EffectDef cost = GameplayEffects.define(
+        EffectDef cost = GameplayEffects.register(
                 EffectDef.builder("estest:source_cost").lasting(5f).build());
         AbilityDef def = ability(
                 "applies",

@@ -99,16 +99,16 @@ public final class AbilitySurfaceGameTest {
     private static final GameplayTag EVENT = GameplayTag.of(EVENT_NAME);
 
     /** Stamina, by as much as the spec's {@link #AMOUNT} says. */
-    private static final EffectDef BY_CALLER = GameplayEffects.define(EffectDef.instant(
+    private static final EffectDef BY_CALLER = GameplayEffects.register(EffectDef.instant(
             "estest:surface_by_caller",
             EffectModifier.of(AttributeSets.STAMINA, ModOp.ADD_BASE, EffectMagnitude.setByCaller(AMOUNT))));
     /** {@link #COOLING} for as long as the spec's {@link #DURATION} says. */
-    private static final EffectDef COOLDOWN = GameplayEffects.define(EffectDef.builder("estest:surface_cooldown")
+    private static final EffectDef COOLDOWN = GameplayEffects.register(EffectDef.builder("estest:surface_cooldown")
             .lasting(EffectMagnitude.setByCaller(DURATION))
             .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(COOLING)))
             .build());
     /** Lasting, and changing nothing: there to be looked at, context and all. */
-    private static final EffectDef STAIN = GameplayEffects.define(
+    private static final EffectDef STAIN = GameplayEffects.register(
             EffectDef.builder("estest:surface_stain").lasting(30f).build());
 
     private AbilitySurfaceGameTest() {}
@@ -163,7 +163,7 @@ public final class AbilitySurfaceGameTest {
     }
 
     private static AbilityDef ability(String name, AbilitySettings settings, Supplier<GameplayAbility> body) {
-        return GameplayAbilities.define("estest:surface_" + name, settings, body);
+        return GameplayAbilities.register("estest:surface_" + name, settings, body);
     }
 
     /** An ability that starts, and runs until something ends it. */
@@ -808,7 +808,7 @@ public final class AbilitySurfaceGameTest {
     @PrefixGameTestTemplate(false)
     public static void theGrantedByEffectContextAndRemoveGrantedByEffect(GameTestHelper helper) {
         AbilityDef granted = idle("granted", AbilitySettings.NONE);
-        EffectDef granting = GameplayEffects.define(EffectDef.builder("estest:surface_granting")
+        EffectDef granting = GameplayEffects.register(EffectDef.builder("estest:surface_granting")
                 .lasting(30f)
                 .component(new EffectComponents.GrantAbilities(
                         List.of(EffectComponents.GrantAbilities.AbilityGrant.of(granted.id()))))
@@ -1006,9 +1006,9 @@ public final class AbilitySurfaceGameTest {
         buildFloor(helper);
         Body b = body(helper, new BlockPos(1, 2, 1));
         frameThenTick(b.pig);
-        EffectDef cost = GameplayEffects.define(EffectDef.instant(
+        EffectDef cost = GameplayEffects.register(EffectDef.instant(
                 "estest:surface_plain_cost", EffectModifier.of(AttributeSets.STAMINA, ModOp.ADD_BASE, -1f)));
-        EffectDef cooldown = GameplayEffects.define(EffectDef.builder("estest:surface_plain_cooldown")
+        EffectDef cooldown = GameplayEffects.register(EffectDef.builder("estest:surface_plain_cooldown")
                 .lasting(2f)
                 .component(new EffectComponents.GrantTagsToTarget(
                         GameplayTagContainer.of(tag("test.surface.plain_cooling"))))

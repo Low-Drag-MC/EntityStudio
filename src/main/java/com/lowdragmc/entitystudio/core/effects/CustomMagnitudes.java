@@ -54,7 +54,7 @@ public final class CustomMagnitudes {
     private CustomMagnitudes() {}
 
     /** Registers a calculation, replacing any earlier one of the same name. */
-    public static void define(String id, Calculation calculation) {
+    public static void register(String id, Calculation calculation) {
         if (id != null && !id.isEmpty() && calculation != null) {
             REGISTERED.put(id.toLowerCase(Locale.ROOT), calculation);
         }

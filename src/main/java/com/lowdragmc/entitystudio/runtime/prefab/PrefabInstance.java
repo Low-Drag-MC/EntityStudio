@@ -259,12 +259,12 @@ public final class PrefabInstance {
         }
 
         /**
-         * A fresh tree of the named prefab: a built-in built anew ({@link BuiltInPrefabs}, which shadows a
+         * A fresh tree of the named prefab: a built-in built anew ({@link Prefabs}, which shadows a
          * file of the same id), else a copy of this environment's template. Null when neither has it.
          */
         @Nullable
         public PrefabInstance instantiate(ResourceLocation ref) {
-            ESObject tree = BuiltInPrefabs.instantiate(ref);
+            ESObject tree = Prefabs.instantiate(ref);
             ESObject template = null;
             if (tree == null) {
                 template = assets.get(ESAssetKinds.PREFAB, ref.toString());
@@ -301,7 +301,7 @@ public final class PrefabInstance {
 
         @Nullable
         private ESObject templateOf(ResourceLocation ref) {
-            ESObject builtIn = BuiltInPrefabs.instantiate(ref);
+            ESObject builtIn = Prefabs.instantiate(ref);
             return builtIn != null ? builtIn : assets.get(ESAssetKinds.PREFAB, ref.toString());
         }
 
@@ -338,9 +338,9 @@ public final class PrefabInstance {
             return keptTemplate;
         }
         ESObject held = template == null ? null : template.get();
-        if (held == null && prefabRef != null && BuiltInPrefabs.has(prefabRef)) {
+        if (held == null && prefabRef != null && Prefabs.has(prefabRef)) {
             // made anew, the tree's own: nothing anyone else would let go of
-            keptTemplate = BuiltInPrefabs.instantiate(prefabRef);
+            keptTemplate = Prefabs.instantiate(prefabRef);
             return keptTemplate;
         }
         return held;

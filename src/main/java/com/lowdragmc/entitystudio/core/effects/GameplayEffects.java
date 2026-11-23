@@ -13,8 +13,8 @@ import org.jetbrains.annotations.Nullable;
  * through ({@code AbilitySystemComponent.incomingDamageEffect}).
  *
  * <p>Registry first, library second, like every other kind
- * ({@link com.lowdragmc.entitystudio.core.attributes.AttributeSets#define}, {@code GameplayAbilities.define},
- * {@link Executions#define}, {@code VanillaRule.define}): a file dropped into a pack must not silently take over
+ * ({@link com.lowdragmc.entitystudio.core.attributes.AttributeSets#register}, {@code GameplayAbilities.register},
+ * {@link Executions#register}, {@code VanillaRule.define}): a file dropped into a pack must not silently take over
  * behaviour a mod registered under that name.
  *
  * <p>An effect is data, so this holds definitions rather than factories — unlike {@code GameplayAbilities}, which
@@ -31,7 +31,7 @@ public final class GameplayEffects {
      *
      * @return the definition, so a caller can register and use it in one expression
      */
-    public static EffectDef define(EffectDef def) {
+    public static EffectDef register(EffectDef def) {
         if (def == null || def.id().isEmpty()) {
             throw new IllegalArgumentException("an effect needs a name to be registered under");
         }

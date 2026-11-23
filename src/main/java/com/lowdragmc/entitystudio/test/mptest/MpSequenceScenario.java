@@ -4,8 +4,8 @@ import com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.light.LightComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceDemo;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer;
@@ -203,7 +203,7 @@ public class MpSequenceScenario implements MPScenario {
     private static final float LIT = 3f;
 
     private static void registerProp() {
-        BuiltInPrefabs.register(PROP, () -> {
+        Prefabs.register(PROP, () -> {
             ESObject prop = new ESObject("Prop");
             prop.addComponent(new LightComponent());
             return prop;

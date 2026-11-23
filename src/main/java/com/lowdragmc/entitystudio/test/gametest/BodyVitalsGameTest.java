@@ -75,18 +75,18 @@ public class BodyVitalsGameTest {
     private static ServerPlayer player;
 
     private static void defineSets() {
-        AttributeSets.define(AttributeSetDef.of(
+        AttributeSets.register(AttributeSetDef.of(
                 BOSS,
                 AttributeDef.of(AttributeSets.MAX_HEALTH, 400f, 1f, Float.POSITIVE_INFINITY),
                 AttributeDef.atLeast(AttributeSets.HEALTH, 400f, 0f).withMaxAttribute(AttributeSets.MAX_HEALTH)));
-        AttributeSets.define(AttributeSetDef.of(
+        AttributeSets.register(AttributeSetDef.of(
                 WOUNDED,
                 AttributeDef.of(AttributeSets.MAX_HEALTH, 400f, 1f, Float.POSITIVE_INFINITY),
                 AttributeDef.atLeast(AttributeSets.HEALTH, 250f, 0f).withMaxAttribute(AttributeSets.MAX_HEALTH)));
-        AttributeSets.define(AttributeSetDef.of(
+        AttributeSets.register(AttributeSetDef.of(
                 CEILING_ONLY, AttributeDef.of(AttributeSets.MAX_HEALTH, 50f, 1f, Float.POSITIVE_INFINITY)));
         ClipCurve byLevel = new ClipCurve("level", Interpolation.LINEAR, new float[] {1f, 5f}, new float[] {1f, 5f});
-        AttributeSets.define(AttributeSetDef.of(
+        AttributeSets.register(AttributeSetDef.of(
                 LEVELLED,
                 AttributeDef.of(AttributeSets.MAX_HEALTH, 100f, 1f, Float.POSITIVE_INFINITY)
                         .withBaseCurve(byLevel, false),

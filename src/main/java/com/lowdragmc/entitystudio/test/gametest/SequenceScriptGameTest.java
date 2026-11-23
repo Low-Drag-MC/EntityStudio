@@ -4,16 +4,17 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertE
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.util.RegistryRefs;
 import com.lowdragmc.entitystudio.gui.editor.example.SequenceExample;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
-import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
+import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
 import com.lowdragmc.entitystudio.runtime.script.EsLatentNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
@@ -86,8 +87,8 @@ public final class SequenceScriptGameTest {
         payload.putInt("damage", 7);
         payload.putString("label", "heavy");
         // here and below: a failed earlier run may have left it registered
-        Sequences.undefine(ref);
-        Sequences.define(
+        Sequences.unregister(ref);
+        Sequences.register(
                 ref,
                 Sequence.builder()
                         .duration(0.5f)
@@ -144,7 +145,7 @@ public final class SequenceScriptGameTest {
                     assertTrue(helper, "and the one that played it did not hear that", player.var("damage") == null);
                     assertTrue(helper, "On Stopped was never said", player.var("stopped") == null);
                     assertTrue(helper, "the body is its own again", !Sequences.holds(victim.entity));
-                    Sequences.undefine(ref);
+                    Sequences.unregister(ref);
                     player.entity.discard();
                     victim.entity.discard();
                 })
@@ -162,15 +163,15 @@ public final class SequenceScriptGameTest {
         CompoundTag payload = new CompoundTag();
         payload.putInt("damage", 7);
         payload.putString("label", "heavy");
-        Sequences.undefine(ref);
-        Sequences.define(
+        Sequences.unregister(ref);
+        Sequences.register(
                 ref,
                 Sequence.builder()
                         .duration(0.5f)
                         .role(SLOT, tracks -> tracks.transform(keys -> keys.at(0f, 0f, 0f, 2f))
                                 .event(0.2f, STRUCK, payload))
                         .build());
-        Body player = Body.at(helper, readingScript(Sequences.pickerRef(ref)));
+        Body player = Body.at(helper, readingScript(RegistryRefs.pickerRef(ref)));
         Body victim = Body.at(helper, playScript("estest:unused", true));
         helper.startSequence()
                 .thenWaitUntil(() -> assertTrue(helper, "not running yet", player.script.runner() != null))
@@ -185,7 +186,7 @@ public final class SequenceScriptGameTest {
                             helper,
                             "⭐ with the body of the object whose track said it",
                             player.var("body") == victim.entity);
-                    Sequences.undefine(ref);
+                    Sequences.unregister(ref);
                     player.entity.discard();
                     victim.entity.discard();
                 })
@@ -200,8 +201,8 @@ public final class SequenceScriptGameTest {
     @PrefixGameTestTemplate(false)
     public static void aScriptStartsAPlayingHeldListsWhatPlaysAndStopsItAll(GameTestHelper helper) {
         String ref = "estest:held_and_stopped";
-        Sequences.undefine(ref);
-        Sequences.define(ref, Sequence.builder().duration(5f).build());
+        Sequences.unregister(ref);
+        Sequences.register(ref, Sequence.builder().duration(5f).build());
         Body body = Body.at(helper, heldScript(ref));
         helper.startSequence()
                 .thenWaitUntil(() -> assertTrue(helper, "not running yet", body.script.runner() != null))
@@ -226,7 +227,7 @@ public final class SequenceScriptGameTest {
                             "over",
                             ((SequencePlayer) body.var("playing")).isFinished()
                                     && Sequences.playing(helper.getLevel()).isEmpty());
-                    Sequences.undefine(ref);
+                    Sequences.unregister(ref);
                     body.entity.discard();
                 })
                 .thenSucceed();
@@ -243,8 +244,8 @@ public final class SequenceScriptGameTest {
     @PrefixGameTestTemplate(false)
     public static void theExampleFinisherSpawnsItsBladeForItsLifetimeAndItsDirectorStrikes(GameTestHelper helper) {
         installDirector();
-        if (!Sequences.defined().containsKey(SequenceExample.LURCH)) {
-            Sequences.define(SequenceExample.LURCH, SequenceDemo.clip());
+        if (!Sequences.has(SequenceExample.LURCH)) {
+            Sequences.register(SequenceExample.LURCH, SequenceDemo.clip());
         }
         LivingEntity attacker = helper.spawn(net.minecraft.world.entity.EntityType.PIG, new BlockPos(0, 2, 0));
         LivingEntity victim = helper.spawn(net.minecraft.world.entity.EntityType.PIG, new BlockPos(0, 2, 2));
@@ -279,7 +280,7 @@ public final class SequenceScriptGameTest {
                     helper,
                     "⭐ and the camera move registered in Java played by its picker's name",
                     Sequences.playing(helper.getLevel()).stream()
-                            .anyMatch(each -> each.ref().equals(Sequences.pickerRef(SequenceExample.LURCH))));
+                            .anyMatch(each -> each.ref().equals(RegistryRefs.pickerRef(SequenceExample.LURCH))));
         });
         helper.runAfterDelay(54, () -> {
             assertTrue(helper, "⭐ the blade gone after its lifetime", playing.entity(SequenceExample.BLADE) == null);
@@ -405,8 +406,8 @@ public final class SequenceScriptGameTest {
     @PrefixGameTestTemplate(false)
     public static void theSequenceIsStoppedWithTheScriptThatPlayedItUnlessToldToPlayOn(GameTestHelper helper) {
         String ref = "estest:scripted_long";
-        Sequences.undefine(ref);
-        Sequences.define(
+        Sequences.unregister(ref);
+        Sequences.register(
                 ref,
                 Sequence.builder()
                         .duration(30f)
@@ -449,7 +450,7 @@ public final class SequenceScriptGameTest {
                             "⭐ the one told to play on is playing still, its body held",
                             playing[1].isPlaying() && Sequences.holds(alsoHeld.entity));
                     playing[1].stop();
-                    Sequences.undefine(ref);
+                    Sequences.unregister(ref);
                     held.entity.discard();
                     alsoHeld.entity.discard();
                 })
@@ -462,8 +463,8 @@ public final class SequenceScriptGameTest {
     public static void aPlaybackBegunPartWayInSaysNothingOfWhatCameBeforeAndIsSteeredByItsHandle(
             GameTestHelper helper) {
         String ref = "estest:scripted_steered";
-        Sequences.undefine(ref);
-        Sequences.define(
+        Sequences.unregister(ref);
+        Sequences.register(
                 ref,
                 Sequence.builder()
                         .duration(10f)
@@ -507,7 +508,7 @@ public final class SequenceScriptGameTest {
                             helper,
                             "⭐ On Stopped for one stopped before its end, and no On Finished",
                             player.var("stopped") != null && player.var("finished") == null);
-                    Sequences.undefine(ref);
+                    Sequences.unregister(ref);
                     player.entity.discard();
                 })
                 .thenSucceed();
@@ -521,8 +522,8 @@ public final class SequenceScriptGameTest {
     @PrefixGameTestTemplate(false)
     public static void aScriptWaitsOnThePlayingItBeganAndOnNoOtherOfTheSamePlayback(GameTestHelper helper) {
         String ref = "estest:scripted_twice";
-        Sequences.undefine(ref);
-        Sequences.define(
+        Sequences.unregister(ref);
+        Sequences.register(
                 ref, Sequence.builder().duration(30f).event(0f, "first").build());
         Body player = Body.at(helper, handedScript());
         helper.startSequence()
@@ -546,7 +547,7 @@ public final class SequenceScriptGameTest {
                             player.var("stopped") == null && mine.isPlaying());
                     mine.stop();
                     assertTrue(helper, "its own end does", player.var("stopped") != null);
-                    Sequences.undefine(ref);
+                    Sequences.unregister(ref);
                     player.entity.discard();
                 })
                 .thenSucceed();
@@ -560,8 +561,8 @@ public final class SequenceScriptGameTest {
     @PrefixGameTestTemplate(false)
     public static void aSequenceWhoseFirstMomentEndsTheScriptThatPlaysItIsStopped(GameTestHelper helper) {
         String ref = "estest:scripted_ends_owner";
-        Sequences.undefine(ref);
-        Sequences.define(
+        Sequences.unregister(ref);
+        Sequences.register(
                 ref, Sequence.builder().duration(30f).event(0f, "first").build());
         Body player = Body.at(helper, handedScript());
         SequencePlayer[] began = new SequencePlayer[1];
@@ -581,7 +582,7 @@ public final class SequenceScriptGameTest {
                             helper,
                             "nothing of it left playing",
                             !Sequences.playing(helper.getLevel()).contains(began[0]));
-                    Sequences.undefine(ref);
+                    Sequences.unregister(ref);
                     player.entity.discard();
                 })
                 .thenSucceed();
@@ -595,8 +596,8 @@ public final class SequenceScriptGameTest {
     @PrefixGameTestTemplate(false)
     public static void theExampleScriptPlaysTheFinisherOnWhoeverHurtsItsBodyAndNotTwiceOver(GameTestHelper helper) {
         String ref = "estest:example_finisher";
-        Sequences.undefine(ref);
-        Sequences.define(ref, SequenceDemo.build("", ""));
+        Sequences.unregister(ref);
+        Sequences.register(ref, SequenceDemo.build("", ""));
         Body victim = Body.at(helper, SequenceExample.script(ref));
         StudioLivingEntity attacker = helper.spawn(ESEntities.STUDIO_LIVING.get(), new BlockPos(0, 2, 0));
         SequencePlayer[] playing = new SequencePlayer[2];
@@ -674,7 +675,7 @@ public final class SequenceScriptGameTest {
                             "⭐ let go and hurt again, a finisher of its own",
                             again != playing[0] && again.isPlaying());
                     again.stop();
-                    Sequences.undefine(ref);
+                    Sequences.unregister(ref);
                     attacker.discard();
                     victim.entity.discard();
                 })
@@ -885,8 +886,8 @@ public final class SequenceScriptGameTest {
                     EXAMPLE_DIRECTOR_REF,
                     SequenceExample.director());
             ESAssets.registerSource(AssetSource.of(ESAssetKinds.SCRIPT, scripts::get));
-            BuiltInPrefabs.register(ResourceLocation.parse(PROP), () -> new ESObject("Prop"));
-            BuiltInPrefabs.register(ResourceLocation.parse(BLADE), () -> SequenceExample.blade("Blade"));
+            Prefabs.register(ResourceLocation.parse(PROP), () -> new ESObject("Prop"));
+            Prefabs.register(ResourceLocation.parse(BLADE), () -> SequenceExample.blade("Blade"));
         }
     }
 

@@ -1,13 +1,13 @@
 package com.lowdragmc.entitystudio.runtime.preload;
 
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
-import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabClass;
+import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.SharedScriptGraphs;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
@@ -126,9 +126,9 @@ final class PreloadBatch implements PreloadContext {
         if (prefab == null || stale() || !seen.add("prefab|" + prefab)) {
             return;
         }
-        if (BuiltInPrefabs.has(prefab)) {
+        if (Prefabs.has(prefab)) {
             // built in code each time: built where it will be used
-            onGameThread(() -> walk(prefab, BuiltInPrefabs.instantiate(prefab)), "prefab", prefab.toString());
+            onGameThread(() -> walk(prefab, Prefabs.instantiate(prefab)), "prefab", prefab.toString());
         } else {
             onWorker(
                     () -> {

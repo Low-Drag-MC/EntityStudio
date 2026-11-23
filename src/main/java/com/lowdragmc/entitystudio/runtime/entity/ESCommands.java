@@ -108,7 +108,7 @@ public final class ESCommands {
                         true);
         // said here: a mount is a name and is accepted whatever it says, and a prefab the server cannot open gives an
         // entity that looks mounted and shows nothing, indistinguishable from a model invisible for any other reason
-        if (!BuiltInPrefabs.has(prefab) && ESAssets.server().get(ESAssetKinds.PREFAB, prefab.toString()) == null) {
+        if (!Prefabs.has(prefab) && ESAssets.server().get(ESAssetKinds.PREFAB, prefab.toString()) == null) {
             context.getSource()
                     .sendFailure(Component.literal("...but the server cannot read that prefab. It looked in "
                             + PrefabLoader.fileFor(prefab)

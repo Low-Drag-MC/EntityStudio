@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.client.sequence.SequenceEye;
 import com.lowdragmc.entitystudio.core.clip.ClipCurve;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
+import com.lowdragmc.entitystudio.core.util.RegistryRefs;
 import com.lowdragmc.entitystudio.gui.editor.example.SequenceExample;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.SequenceResource;
@@ -746,7 +747,7 @@ public class SequenceScenario implements UIScenario {
                         "⭐ the camera move it registers in Java is in the library's registered folder, as a picker"
                                 + " names it",
                         ctx -> AssetLookup.listRefs(SequenceResource.INSTANCE).stream()
-                                .anyMatch(ref -> ref.getKey().equals(Sequences.pickerRef(SequenceExample.LURCH))));
+                                .anyMatch(ref -> ref.getKey().equals(RegistryRefs.pickerRef(SequenceExample.LURCH))));
         s.step("close the editor", ctx -> ctx.mc().setScreen(null));
         s.teardown("take the dummy away", ctx -> {
             var server = ctx.mc().getSingleplayerServer();

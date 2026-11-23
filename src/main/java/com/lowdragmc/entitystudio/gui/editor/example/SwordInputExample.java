@@ -39,6 +39,7 @@ import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
 import com.lowdragmc.entitystudio.runtime.input.InputBinding;
 import com.lowdragmc.entitystudio.runtime.input.InputCodecs;
 import com.lowdragmc.entitystudio.runtime.input.InputContextDef;
+import com.lowdragmc.entitystudio.runtime.input.InputContexts;
 import com.lowdragmc.entitystudio.runtime.input.InputMappingDef;
 import com.lowdragmc.entitystudio.runtime.input.InputValueType;
 import com.lowdragmc.entitystudio.runtime.input.KeyCatalogue;
@@ -315,8 +316,8 @@ public final class SwordInputExample {
      * context, because they are only meaningful in one perspective — {@link #combat}.
      */
     private static InputContextDef controls() {
-        InputContextDef context = InputCodecs.readContext(
-                InputCodecs.writeContext(BuiltinInputs.context(BuiltinInputs.DEFAULT_CONTROLS)));
+        InputContextDef context =
+                InputCodecs.readContext(InputCodecs.writeContext(InputContexts.get(BuiltinInputs.DEFAULT_CONTROLS)));
         context.bind(new InputBinding(KeySpec.axis(KeyCatalogue.MOUSE_X), new InputMappingDef(BuiltinInputs.LOOK)));
         context.bind(new InputBinding(
                 KeySpec.axis(KeyCatalogue.MOUSE_Y),
@@ -824,7 +825,8 @@ public final class SwordInputExample {
         // Aimed here too, by the server's own search: what the client's pick, riding its requests, is held to
         // (MotionWarpingIntentBlock.hold) — the same thing goes the client's way, one too far from the server's goes
         // the server's, and one the server did not find is taken only on a body the server has where the client says.
-        // The snow sword's moves look on the steering client alone instead (ComboGraphs.aimFunction, doc 54 §10).
+        // The snow sword's moves look on the steering client alone instead (ComboGraphExamples.aimFunction, doc 54
+        // §10).
         NodeModel aimed = aim(model, which, "falseExec", 760, y + 200);
         NodeModel serveLight = InputExample.playMontage(model, montages.light(), 1980, y + 200);
         wire(model, lightRequest, EventParams.portId(1), serveLight, "startingSection");

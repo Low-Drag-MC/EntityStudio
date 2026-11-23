@@ -341,7 +341,7 @@ public final class MoveWindowsGameTest {
     public static void moveEndsTheAbilityOnceItsLockWindowHasPassed(GameTestHelper helper) {
         Body body = body(helper);
         int handle = body.system()
-                .grantAbility(GameplayAbilities.define("estest:mw_swing", AbilitySettings.NONE, () -> run -> {}), 1);
+                .grantAbility(GameplayAbilities.register("estest:mw_swing", AbilitySettings.NONE, () -> run -> {}), 1);
         assertTrue(helper, "set up: it starts", body.system().tryActivateAbility(handle));
         AbilityActivation run = body.system().activation(handle);
         body.system().playMontage(run, WALK_OUT, 1f, "", 0f);
@@ -628,7 +628,7 @@ public final class MoveWindowsGameTest {
     }
 
     private static AbilityDef ability(String name, String tag, List<String> cancels, float buffer) {
-        return GameplayAbilities.define(
+        return GameplayAbilities.register(
                 "estest:mw_" + name,
                 new AbilitySettings(
                                 GameplayTagContainer.ofNames(List.of(tag)),
@@ -839,7 +839,7 @@ public final class MoveWindowsGameTest {
         int move = system.grantAbility(
                 ability("waiting_move", "estest.mw.move", List.of("estest.mw.attack", "estest.mw.parry"), 3f), 1);
         int parry = system.grantAbility(
-                GameplayAbilities.define(
+                GameplayAbilities.register(
                         "estest:mw_parry",
                         new AbilitySettings(
                                 GameplayTagContainer.ofNames(List.of("estest.mw.parry")),
@@ -1181,7 +1181,7 @@ public final class MoveWindowsGameTest {
 
     /** An attack whose own body plays the swing — on whichever side starts it. */
     private static AbilityDef playingAttack() {
-        return GameplayAbilities.define(
+        return GameplayAbilities.register(
                 "estest:mw_playing_attack",
                 new AbilitySettings(
                         GameplayTagContainer.ofNames(List.of("estest.mw.attack")),
@@ -1327,7 +1327,7 @@ public final class MoveWindowsGameTest {
 
     /** A dodge the server runs (Server Initiated), asked for by the player's client — Unreal's way: no prediction. */
     private static AbilityDef serverDodge(float buffer) {
-        return GameplayAbilities.define(
+        return GameplayAbilities.register(
                 "estest:mw_server_dodge_" + (buffer > 0f ? "waits" : "not"),
                 new AbilitySettings(
                                 GameplayTagContainer.ofNames(List.of("estest.mw.dodge")),

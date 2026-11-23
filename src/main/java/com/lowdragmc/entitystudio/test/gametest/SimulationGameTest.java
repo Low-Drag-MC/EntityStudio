@@ -19,8 +19,8 @@ import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
 import com.lowdragmc.entitystudio.runtime.scene.SceneBackground;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
 import com.lowdragmc.entitystudio.runtime.scene.SceneRecovery;
@@ -124,7 +124,7 @@ public final class SimulationGameTest {
     private static final int CLOSE_TICKS = 20_000;
 
     private static void register() {
-        BuiltInPrefabs.register(EMPTY, () -> new ESObject("Empty"));
+        Prefabs.register(EMPTY, () -> new ESObject("Empty"));
     }
 
     private static ServerPlayer player(GameTestHelper helper) {
@@ -484,7 +484,7 @@ public final class SimulationGameTest {
     @PrefixGameTestTemplate(false)
     public static void aBodyPutSomewhereKeepsItsFacingAndPitch(GameTestHelper helper) {
         register();
-        BuiltInPrefabs.register(WALKER, () -> {
+        Prefabs.register(WALKER, () -> {
             ESObject root = new ESObject("Walker");
             CharacterMovementComponent mover = new CharacterMovementComponent();
             mover.settings().get(CharacterMovementSettings.TYPE).shouldRemainVertical = false;
@@ -588,7 +588,7 @@ public final class SimulationGameTest {
     @PrefixGameTestTemplate(false)
     public static void aPlayerTheirMoverDrivesIsPlacedByIt(GameTestHelper helper) {
         register();
-        BuiltInPrefabs.register(PLAYED, () -> {
+        Prefabs.register(PLAYED, () -> {
             ESObject root = new ESObject("Played");
             root.addComponent(new PlayerInputComponent());
             root.addComponent(new CharacterMovementComponent());

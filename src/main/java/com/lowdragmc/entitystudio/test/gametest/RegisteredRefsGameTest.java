@@ -41,9 +41,10 @@ public final class RegisteredRefsGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void whatIsPickedFromTheRegisteredFolderResolves(GameTestHelper helper) {
-        GameplayEffects.define(EffectDef.instant(EFFECT, EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f)));
-        if (!Sequences.defined().containsKey(SEQUENCE)) {
-            Sequences.define(SEQUENCE, Sequence.builder().duration(1f).build());
+        GameplayEffects.register(
+                EffectDef.instant(EFFECT, EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f)));
+        if (!Sequences.has(SEQUENCE)) {
+            Sequences.register(SEQUENCE, Sequence.builder().duration(1f).build());
         }
         assertEq(helper, "⭐ the spelling is LDLib2's", picked(EFFECT), RegistryRefs.pickerRef(EFFECT));
         assertTrue(helper, "⭐ an effect", ESAssets.NONE.get(ESAssetKinds.EFFECT, picked(EFFECT)) != null);

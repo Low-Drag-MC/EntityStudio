@@ -17,7 +17,7 @@ import org.jetbrains.annotations.NotNull;
 /**
  * The damage-formula picker: every calculation the project has, from either route.
  *
- * <p>A formula is either registered from Java ({@link Executions#define}, as the four built-in ones are) or authored as
+ * <p>A formula is either registered from Java ({@link Executions#register}, as the four built-in ones are) or authored as
  * an {@code es_calculation} asset. Both are first-class, so the field lists both and the list, not the field, says
  * which is which. The field holds the value; the list explains it.
  *

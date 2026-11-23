@@ -117,7 +117,7 @@ class GameplayCueEventsTest {
 
     @Test
     void aCalculationThatPlayedTheCuesItselfStopsTheEngineFromPlayingThem() {
-        Executions.define("estest:cue_handled", (context, output) -> {
+        Executions.register("estest:cue_handled", (context, output) -> {
             output.add(AttributeSets.HEALTH, -1f);
             output.markGameplayCuesHandledManually();
         });

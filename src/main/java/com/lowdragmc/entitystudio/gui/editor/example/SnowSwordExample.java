@@ -5,25 +5,25 @@ import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.FAC
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.GROUNDED;
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.SPEED;
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.VERTICAL_SPEED;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.STARTING_VAR;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.applyToSelf;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.endAbility;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.flags;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.knockBack;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.letGo;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.looseTag;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.namedComboWindow;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.net;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.numbered;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.reactionSettings;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.rooted;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.sendEvent;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.sequence;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.setFlag;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.sound;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.tagWindow;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.write;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.writeAbility;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.STARTING_VAR;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.applyToSelf;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.endAbility;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.flags;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.knockBack;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.letGo;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.looseTag;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.namedComboWindow;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.net;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.numbered;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.reactionSettings;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.rooted;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.sendEvent;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.sequence;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.setFlag;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.sound;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.tagWindow;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.write;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.writeAbility;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.port;
@@ -93,7 +93,7 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SlotEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.StrideWarpingEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.effects.EffectComponentRow;
 import com.lowdragmc.entitystudio.gui.editor.effects.EffectDocument;
-import com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.Turn;
+import com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.Turn;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportSelection;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportSettings;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportedKind;
@@ -182,7 +182,7 @@ import org.joml.Vector3f;
  * The snow-parting blade (斩雪刀法), worn by a player — {@code snow_sword.glb} built into a prefab whose every attack,
  * war art and special is a move of one combo graph ({@link SnowSwordMoves}, doc 57 §11), run by one Gameplay Ability,
  * and whose block and reactions to a blow are abilities of their own. The Wither Queen's construction
- * ({@link AresWitherQueenExample}), out of the same pieces ({@link ComboGraphs}).
+ * ({@link AresWitherQueenExample}), out of the same pieces ({@link ComboGraphExamples}).
  *
  * <pre>
  * Blueprint   Locomotion machine → Slot → Output Pose
@@ -228,7 +228,7 @@ import org.joml.Vector3f;
  * "light a或者放技能的时候不能够通过w + 鼠标移动 + turn 来调整montage播放时的朝向了"). Between moves the body faces the
  * camera as it walks, as hers does.
  *
- * <p>Except a move that is aimed (user's ask, 2026-10-03 — {@code ComboGraphs.aimFunction}): one that has locked onto
+ * <p>Except a move that is aimed (user's ask, 2026-10-03 — {@code ComboGraphExamples.aimFunction}): one that has locked onto
  * a thing near where it would land, or been asked a way by a key held to the side or back, is turned by its warp
  * windows alone and holds that facing until it is done ({@link #movesGraph}); one with nothing to aim at is steered as
  * above.
@@ -338,7 +338,7 @@ public final class SnowSwordExample {
     };
     /**
      * What a move's committed part holds back: jumping and crouching (the user, 2026-10-27: 攻击的时候不可以一边打一边跳).
-     * Not the walk — see {@code ComboGraphs.lockWindow}.
+     * Not the walk — see {@code ComboGraphExamples.lockWindow}.
      */
     static final List<MoveInputField> LOCKED_WHILE_SWINGING =
             List.of(CharacterIntentBlock.JUMP, CharacterIntentBlock.CROUCH);
@@ -410,7 +410,7 @@ public final class SnowSwordExample {
 
     /**
      * The block's turn: behind a parry or a knock back — holding its {@code starting} tag from being let go until its
-     * montage plays ({@link ComboGraphs#blockGraph}). A move it cuts or waits for says so on the move's montage
+     * montage plays ({@link ComboGraphExamples#blockGraph}). A move it cuts or waits for says so on the move's montage
      * (an Interruptible Window — see {@link SnowSwordMoves}, "What cuts a move").
      */
     static final Turn BLOCK_TURN = new Turn(
@@ -582,7 +582,7 @@ public final class SnowSwordExample {
         String block = writeAbility(
                 folder,
                 prefix + BLOCK,
-                ComboGraphs.blockGraph(
+                ComboGraphExamples.blockGraph(
                         blockMontage,
                         BLOCK_TURN,
                         SnowSwordMoves.BLOCKING,
@@ -598,7 +598,7 @@ public final class SnowSwordExample {
         String blockHeld = writeAbility(
                 folder,
                 prefix + BLOCK_HELD,
-                ComboGraphs.blockGraph(
+                ComboGraphExamples.blockGraph(
                         blockMontage,
                         BLOCK_TURN,
                         SnowSwordMoves.BLOCKING,
@@ -614,7 +614,7 @@ public final class SnowSwordExample {
         String blocked = writeAbility(
                 folder,
                 prefix + BLOCKED,
-                ComboGraphs.sectionJumpGraph(blockMontage, SnowSwordMoves.BLOCK_LOOP, SnowSwordMoves.BLOCK_HIT),
+                ComboGraphExamples.sectionJumpGraph(blockMontage, SnowSwordMoves.BLOCK_LOOP, SnowSwordMoves.BLOCK_HIT),
                 reactionSettings(
                         SnowSwordMoves.BLOCKED_ABILITY,
                         SnowSwordMoves.BLOCKED_EVENT,
@@ -793,7 +793,7 @@ public final class SnowSwordExample {
     /**
      * The clip as an editable copy that holds its root at its first frame — {@link Clip#forceRootLock}, for a clip a
      * state machine plays (see the class javadoc). The cache is regenerated on every import, so the switch cannot live
-     * there; hence the copy, as for a move's root motion ({@link ComboGraphs#rooted}).
+     * there; hence the copy, as for a move's root motion ({@link ComboGraphExamples#rooted}).
      */
     private static String locked(String folder, String assetName, String ref) {
         Clip clip = AssetLookup.findByRef(ClipResource.INSTANCE, ref);
@@ -1240,7 +1240,7 @@ public final class SnowSwordExample {
         List<NotifyEvent> notifies = new ArrayList<>();
         float committed = Math.min(move.committedUntil(), length);
         // no jumping or crouching while it swings (LOCKED_WHILE_SWINGING); moving walks out of what follows
-        notifies.add(ComboGraphs.lockWindow(0f, committed, LOCK_TRACK, LOCKED_WHILE_SWINGING, SteeredBy.ANYONE));
+        notifies.add(ComboGraphExamples.lockWindow(0f, committed, LOCK_TRACK, LOCKED_WHILE_SWINGING, SteeredBy.ANYONE));
         if (move.kind() == SnowSwordMoves.Kind.SKILL && committed < length) {
             // the block waits for a side-button move's cancel point: let in from there on, and nowhere before
             notifies.add(NotifyEvent.state(
@@ -1317,7 +1317,7 @@ public final class SnowSwordExample {
 
     /**
      * A stretch bent toward what the move is aimed at — a Motion Warping window (Unreal's skew warp) on one of the
-     * three targets {@code ComboGraphs.aimFunction} sets, from {@code start} to {@code end}, montage seconds: when
+     * three targets {@code ComboGraphExamples.aimFunction} sets, from {@code start} to {@code end}, montage seconds: when
      * {@code carries}, carries the body there by {@code end} — stopped short by the target's own offset; when
      * {@code turns} is a rotation type, turns it at {@value SnowSwordMoves#AIM_TURN_RATE}°/s ({@code ConstantRate}) —
      * round early and held, so the swing leading into a contact is already aimed at it, where a {@code Slerp} would
@@ -1431,7 +1431,7 @@ public final class SnowSwordExample {
             float slide = Math.min(SnowSwordMoves.PARRY_SLIDE, length);
             notifies.add(tagWindow(at, slide, SnowSwordMoves.PARRY_SWING, COMMITTED_TRACK));
             // and walking out of the parry once its slide is over — one a section, as only one of them plays
-            notifies.add(ComboGraphs.lockWindow(at, at + slide, 1, LOCKED_WHILE_SWINGING, SteeredBy.ANYONE));
+            notifies.add(ComboGraphExamples.lockWindow(at, at + slide, 1, LOCKED_WHILE_SWINGING, SteeredBy.ANYONE));
             // a move pressed during the slide waits for it
             notifies.add(movesLetIn(at + slide, at + length));
             at += length;
@@ -1472,7 +1472,7 @@ public final class SnowSwordExample {
                 0,
                 numbered(List.of(
                         tagWindow(0f, Math.min(committed, length), window, COMMITTED_TRACK),
-                        ComboGraphs.lockWindow(
+                        ComboGraphExamples.lockWindow(
                                 0f, Math.min(committed, length), 1, LOCKED_WHILE_SWINGING, SteeredBy.ANYONE),
                         movesLetIn(Math.min(committed, length), length))),
                 new NotifyTrack[] {new NotifyTrack("Committed"), new NotifyTrack("Lock"), new NotifyTrack("Interrupt")
@@ -1636,7 +1636,7 @@ public final class SnowSwordExample {
 
     /**
      * What the moves' ability does beside playing the graph: aims each move as it starts, before its montage plays —
-     * what it looks for to bend its travel toward ({@link ComboGraphs#aimFunction}), around where that move would land
+     * what it looks for to bend its travel toward ({@link ComboGraphExamples#aimFunction}), around where that move would land
      * — and locks the turning of a play that found something to aim at, so its warp windows alone turn the body. The
      * aim is one function of the graph's, each move's branch a call of it with that move's own montage, how far it
      * lands by and how far short it stops.
@@ -1648,7 +1648,7 @@ public final class SnowSwordExample {
      * </pre>
      *
      * <p>Aimed as the move starts, not as it was pressed: a move waiting for the cancel point looks where the body is
-     * by then. And only on the copy the body is steered from (doc 54 §10) — see {@link ComboGraphs#aimFunction}.
+     * by then. And only on the copy the body is steered from (doc 54 §10) — see {@link ComboGraphExamples#aimFunction}.
      *
      * <p>Why the lock: a warp window does not take the turning by itself. With {@code allowTurnDuringRootMotion} on,
      * the mover's turn composes with root motion, the warped turn included — Unreal's {@code PhysicsRotation} under
@@ -1661,7 +1661,7 @@ public final class SnowSwordExample {
     private static CompoundTag movesGraph(Map<String, String> montages) {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
-        ComboGraphs.AimFunction aim = ComboGraphs.aimFunction(model, AIM);
+        ComboGraphExamples.AimFunction aim = ComboGraphExamples.aimFunction(model, AIM);
         NodeModel starting = addNode(model, EsAbilityGraphNodes.OnComboMoveStarting.class, new Vector2f(0, 0));
         NodeModel from = starting;
         String pin = "next";
@@ -1673,7 +1673,7 @@ public final class SnowSwordExample {
             NodeModel which = addNode(model, BranchNode.class, new Vector2f(480, y));
             wire(model, from, pin, which, "in");
             wire(model, named, "out", which, "cond");
-            NodeModel aimed = ComboGraphs.callAim(
+            NodeModel aimed = ComboGraphExamples.callAim(
                     model, aim, which, "trueExec", montages.get(move.name()), move.landsBy(), move.stopShort(), 720, y);
             // found something: its play is the warp windows' to turn
             NodeModel found = addNode(model, BranchNode.class, new Vector2f(960, y));
@@ -1697,7 +1697,7 @@ public final class SnowSwordExample {
      * Activate ─► Sequence
      *   ├─► Add Loose Tag(starting) ─► Play Montage And Wait(section from the event, for a parry)
      *   │                                 ─► On Completed / On Interrupted ─► End Ability
-     *   └─► (its window opening lets its starting tag go — ComboGraphs.windowOpens)
+     *   └─► (its window opening lets its starting tag go — ComboGraphExamples.windowOpens)
      * On End ─► Branch(starting) ─► Remove Loose Tag(starting)
      * </pre>
      *
@@ -1719,7 +1719,12 @@ public final class SnowSwordExample {
         setInputConstant(play, "rootMotionMixMode", REACTION_MIX.mixMode());
         setInputConstant(play, "turnDuringRootMotion", REACTION_MIX.turn());
         if (sections != null) {
-            wire(model, ComboGraphs.sectionFromMagnitude(model, sections, 1200, 360), "out", play, "startSection");
+            wire(
+                    model,
+                    ComboGraphExamples.sectionFromMagnitude(model, sections, 1200, 360),
+                    "out",
+                    play,
+                    "startSection");
         }
         NodeModel bridge = looseTag(model, true, turn.starting(), 480, 0);
         wire(model, fork, PortIds.out(1), bridge, "trigger");
@@ -1728,7 +1733,7 @@ public final class SnowSwordExample {
         wire(model, play, "onInterrupted", endAbility(model, new Vector2f(1800, 120)), "trigger");
 
         // its window opening lets the starting tag go; walking out of the recovery is its montage's Input Lock Window
-        ComboGraphs.windowOpens(model, fork, PortIds.out(2), window, turn.starting(), 480, 600);
+        ComboGraphExamples.windowOpens(model, fork, PortIds.out(2), window, turn.starting(), 480, 600);
 
         NodeModel after = sequence(
                 model, addNode(model, EsAbilityGraphNodes.OnEnd.class, new Vector2f(0, 1200)), "next", 1, 240, 1200);
@@ -1741,7 +1746,7 @@ public final class SnowSwordExample {
      * ({@link SnowSwordMoves.Move#landsBy}), stopping where its blade's tip goes into what it found
      * ({@link SnowSwordMoves.Move#stopShort}): those two are each move's own, put on its call.
      */
-    private static final ComboGraphs.Aim AIM = new ComboGraphs.Aim(
+    private static final ComboGraphExamples.Aim AIM = new ComboGraphExamples.Aim(
             SnowSwordMoves.AIM_TARGET,
             SnowSwordMoves.AIM_FACE,
             SnowSwordMoves.AIM_WAY,
@@ -2035,7 +2040,8 @@ public final class SnowSwordExample {
         abilities.setAbilitySetRefs(List.of(setRef));
         abilities.setAttributeSets(List.of(AttributeSets.VITALS, AttributeSets.COMBAT, AttributeSets.VANILLA));
         root.addComponent(abilities);
-        // what each move is aimed at as it plays — the warp targets its windows bend toward (ComboGraphs.aimFunction)
+        // what each move is aimed at as it plays — the warp targets its windows bend toward
+        // (ComboGraphExamples.aimFunction)
         root.addComponent(new MotionWarpingComponent());
 
         CharacterMovementComponent mover = new CharacterMovementComponent();

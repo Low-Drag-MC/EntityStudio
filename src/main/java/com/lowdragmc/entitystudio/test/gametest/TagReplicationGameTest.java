@@ -157,7 +157,7 @@ public class TagReplicationGameTest {
     @PrefixGameTestTemplate(false)
     public static void anEffectsTagsAreToldOnlyWhenItsEffectIsNot(GameTestHelper helper) {
         GameplayTag burning = tag("rep.burning");
-        EffectDef burn = GameplayEffects.define(EffectDef.builder(BURNING_REF)
+        EffectDef burn = GameplayEffects.register(EffectDef.builder(BURNING_REF)
                 .lasting(30f)
                 .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(burning)))
                 .build());
@@ -284,7 +284,7 @@ public class TagReplicationGameTest {
     public static void activationOwnedTagsAreCountedToTheOwner(GameTestHelper helper) {
         GameplayAbilities.resetForTests();
         GameplayTag charging = tag("rep.charging");
-        AbilityDef def = GameplayAbilities.define(
+        AbilityDef def = GameplayAbilities.register(
                 CHARGING_REF,
                 AbilitySettings.of(null, null, GameplayTagContainer.of(charging), null, null, "", ""),
                 () -> new GameplayAbility() {

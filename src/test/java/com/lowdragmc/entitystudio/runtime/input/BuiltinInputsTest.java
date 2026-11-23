@@ -36,6 +36,7 @@ class BuiltinInputsTest {
     @BeforeAll
     static void registerAccessors() {
         HeadlessAccessors.registerAll();
+        BuiltinInputs.bootstrap();
     }
 
     @AfterEach
@@ -53,19 +54,18 @@ class BuiltinInputsTest {
      */
     @Test
     void aBuiltinAnswersTheSameObjectEveryTime() {
-        InputActionDef first = BuiltinInputs.action(BuiltinInputs.JUMP);
+        InputActionDef first = InputActions.get(BuiltinInputs.JUMP);
         assertNotNull(first);
-        assertSame(first, BuiltinInputs.action(BuiltinInputs.JUMP));
+        assertSame(first, InputActions.get(BuiltinInputs.JUMP));
         assertSame(
-                BuiltinInputs.context(BuiltinInputs.DEFAULT_CONTROLS),
-                BuiltinInputs.context(BuiltinInputs.DEFAULT_CONTROLS));
+                InputContexts.get(BuiltinInputs.DEFAULT_CONTROLS), InputContexts.get(BuiltinInputs.DEFAULT_CONTROLS));
     }
 
     /** An id nothing declared is not a built-in, rather than an empty one. */
     @Test
     void anUnknownIdIsNotABuiltin() {
-        assertNull(BuiltinInputs.action("estest:not_a_builtin"));
-        assertNull(BuiltinInputs.context("estest:not_a_builtin"));
+        assertNull(InputActions.get("estest:not_a_builtin"));
+        assertNull(InputContexts.get("estest:not_a_builtin"));
     }
 
     /**
@@ -78,7 +78,7 @@ class BuiltinInputsTest {
      */
     @Test
     void moveIsATwoDimensionalCumulativeAxis() {
-        InputActionDef move = BuiltinInputs.action(BuiltinInputs.MOVE);
+        InputActionDef move = InputActions.get(BuiltinInputs.MOVE);
         assertEquals(InputValueType.AXIS2, move.valueType());
         assertEquals(ActionAccumulation.CUMULATIVE, move.accumulation());
     }
@@ -89,7 +89,7 @@ class BuiltinInputsTest {
      * fired on.
      */
     private static List<Integer> flightTogglesOf(int untilMs, int[]... downs) {
-        ActionRuntime runtime = new ActionRuntime(BuiltinInputs.action(BuiltinInputs.TOGGLE_FLY));
+        ActionRuntime runtime = new ActionRuntime(InputActions.get(BuiltinInputs.TOGGLE_FLY));
         TestContext context = new TestContext();
         float frame = 1f / 60f;
         List<Integer> fired = new ArrayList<>();
@@ -141,7 +141,7 @@ class BuiltinInputsTest {
     @Test
     void theButtonsAreButtons() {
         for (String id : List.of(BuiltinInputs.JUMP, BuiltinInputs.SNEAK, BuiltinInputs.SPRINT)) {
-            assertEquals(InputValueType.BOOL, BuiltinInputs.action(id).valueType(), id);
+            assertEquals(InputValueType.BOOL, InputActions.get(id).valueType(), id);
         }
     }
 
@@ -156,7 +156,7 @@ class BuiltinInputsTest {
      */
     @Test
     void everyBuiltinBindingGoesThroughThePlayersOwnControls() {
-        InputContextDef controls = BuiltinInputs.context(BuiltinInputs.DEFAULT_CONTROLS);
+        InputContextDef controls = InputContexts.get(BuiltinInputs.DEFAULT_CONTROLS);
         assertFalse(controls.bindings().isEmpty(), "the default controls bind nothing at all");
 
         for (InputBinding binding : controls.bindings()) {
@@ -188,10 +188,10 @@ class BuiltinInputsTest {
      */
     @Test
     void theDefaultControlsLeaveLookToTheAuthor() {
-        InputContextDef controls = BuiltinInputs.context(BuiltinInputs.DEFAULT_CONTROLS);
+        InputContextDef controls = InputContexts.get(BuiltinInputs.DEFAULT_CONTROLS);
 
         assertNotNull(
-                BuiltinInputs.action(BuiltinInputs.LOOK),
+                InputActions.get(BuiltinInputs.LOOK),
                 "the action itself must stay, or a shared script has no name for aiming");
 
         for (InputBinding binding : controls.bindings()) {
@@ -208,7 +208,7 @@ class BuiltinInputsTest {
     /** All four movement keys feed one action, which is what makes Move a single 2D axis. */
     @Test
     void theFourMovementKeysFeedOneAction() {
-        InputContextDef controls = BuiltinInputs.context(BuiltinInputs.DEFAULT_CONTROLS);
+        InputContextDef controls = InputContexts.get(BuiltinInputs.DEFAULT_CONTROLS);
         List<KeySpec> movementKeys = List.of(
                 KeySpec.vanilla("key.forward"),
                 KeySpec.vanilla("key.back"),
@@ -242,7 +242,7 @@ class BuiltinInputsTest {
         InputActionDef impostor = new InputActionDef().valueType(InputValueType.AXIS3);
         ESAssets.installClient(ESAssets.of(AssetSource.of(ESAssetKinds.INPUT_ACTION, ref -> impostor)));
 
-        assertSame(BuiltinInputs.action(BuiltinInputs.JUMP), action(BuiltinInputs.JUMP));
+        assertSame(InputActions.get(BuiltinInputs.JUMP), action(BuiltinInputs.JUMP));
         assertSame(impostor, action("estest:something_authored"), "and an authored asset still resolves");
     }
 
@@ -321,22 +321,22 @@ class BuiltinInputsTest {
                 "input.confirm",
                 "input.cancel");
         for (int i = 0; i < fighting.size(); i++) {
-            InputActionDef action = BuiltinInputs.action(fighting.get(i));
+            InputActionDef action = InputActions.get(fighting.get(i));
             assertNotNull(action, fighting.get(i));
             assertEquals(InputValueType.BOOL, action.valueType(), fighting.get(i) + " is a button");
             assertEquals(1, action.inputTags().size(), fighting.get(i) + " is one tag");
             assertEquals(tags.get(i), action.inputTags().iterator().next().name(), fighting.get(i) + "'s tag");
         }
         for (InputBinding binding :
-                BuiltinInputs.context(BuiltinInputs.DEFAULT_CONTROLS).bindings()) {
+                InputContexts.get(BuiltinInputs.DEFAULT_CONTROLS).bindings()) {
             assertFalse(fighting.contains(binding.actionId()), binding.actionId() + " bound by the default controls");
         }
     }
 
     /** Every id the two built-in libraries are registered under. */
     private static List<String> allBuiltinIds() {
-        List<String> ids = new ArrayList<>(BuiltinInputs.actions().keySet());
-        ids.addAll(BuiltinInputs.contexts().keySet());
+        List<String> ids = new ArrayList<>(InputActions.ids());
+        ids.addAll(InputContexts.ids());
         assertFalse(ids.isEmpty(), "no built-ins at all, so this would assert nothing");
         return ids;
     }

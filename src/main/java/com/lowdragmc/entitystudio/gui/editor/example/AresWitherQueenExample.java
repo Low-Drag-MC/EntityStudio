@@ -4,32 +4,32 @@ import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.DIR
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.FACING;
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.SPEED;
 import static com.lowdragmc.entitystudio.gui.editor.example.CharacterExample.writeAsset;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.FLYING_VAR;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.QUEUED_VAR;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.STARTING_VAR;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.applyToSelf;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.attribute;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.cancelAbility;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.endAbility;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.flags;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.hasTag;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.knockBack;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.letGo;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.looseTag;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.named;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.net;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.numbered;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.reactionSettings;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.rooted;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.sendEvent;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.sequence;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.setFlag;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.sound;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.specToSelf;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.tagWindow;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.waitBehind;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.write;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.writeAbility;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.FLYING_VAR;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.QUEUED_VAR;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.STARTING_VAR;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.applyToSelf;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.attribute;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.cancelAbility;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.endAbility;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.flags;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.hasTag;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.knockBack;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.letGo;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.looseTag;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.named;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.net;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.numbered;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.reactionSettings;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.rooted;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.sendEvent;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.sequence;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.setFlag;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.sound;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.specToSelf;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.tagWindow;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.waitBehind;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.write;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.writeAbility;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.port;
@@ -101,7 +101,7 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SlotEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.effects.EffectComponentRow;
 import com.lowdragmc.entitystudio.gui.editor.effects.EffectDocument;
 import com.lowdragmc.entitystudio.gui.editor.effects.GameplayCueDocument;
-import com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.Turn;
+import com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.Turn;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportSettings;
 import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
@@ -378,7 +378,7 @@ public final class AresWitherQueenExample {
     /**
      * What her committed parts hold back — a move's, the dodge's travel, a parry's swing, a stagger: jumping. Not
      * crouching — a crouch held is how several of her moves are asked for ({@link AresMoves#CROUCH_ATTACK_HOLD}) — and
-     * not the walk (see {@code ComboGraphs.lockWindow}). For whoever wears her only: the boss's brain decides where
+     * not the walk (see {@code ComboGraphExamples.lockWindow}). For whoever wears her only: the boss's brain decides where
      * she goes and when a move is over ({@link SteeredBy#PLAYER}).
      */
     static final List<MoveInputField> LOCKED_WHILE_SWINGING = List.of(CharacterIntentBlock.JUMP);
@@ -565,7 +565,7 @@ public final class AresWitherQueenExample {
             AresMoves.FIRM_COMMITTED, AresMoves.REACTION_WAITING, AresMoves.startingTag(AresMoves.DODGE_COMMITTED));
     /**
      * The block's: the dodge's, with no window of its own to open — its {@code starting} tag is given back as its
-     * montage plays ({@link ComboGraphs#blockGraph}), so the ultimate waiting behind the same skill goes after it.
+     * montage plays ({@link ComboGraphExamples#blockGraph}), so the ultimate waiting behind the same skill goes after it.
      */
     static final Turn BLOCK_TURN = new Turn(
             AresMoves.FIRM_COMMITTED, AresMoves.REACTION_WAITING, AresMoves.startingTag(AresMoves.REACTION_WAITING));
@@ -781,7 +781,7 @@ public final class AresWitherQueenExample {
         String block = writeAbility(
                 folder,
                 prefix + BLOCK,
-                ComboGraphs.blockGraph(blockMontage, BLOCK_TURN, AresMoves.BLOCKING, AresMoves.BLOCK_END),
+                ComboGraphExamples.blockGraph(blockMontage, BLOCK_TURN, AresMoves.BLOCKING, AresMoves.BLOCK_END),
                 blockSettings());
         abilities.put(BLOCK, block);
         rows.add(new AbilitySetDef.Entry(block, GameplayTag.of(AresMoves.BLOCK_INPUT)));
@@ -804,7 +804,7 @@ public final class AresWitherQueenExample {
         String blocked = writeAbility(
                 folder,
                 prefix + BLOCKED,
-                ComboGraphs.sectionJumpGraph(blockMontage, AresMoves.BLOCK_LOOP, AresMoves.BLOCK_HIT),
+                ComboGraphExamples.sectionJumpGraph(blockMontage, AresMoves.BLOCK_LOOP, AresMoves.BLOCK_HIT),
                 blockedSettings());
         abilities.put(BLOCKED, blocked);
         rows.add(new AbilitySetDef.Entry(blocked, AbilitySpec.NO_INPUT));
@@ -1355,11 +1355,11 @@ public final class AresWitherQueenExample {
             notifies.add(NotifyEvent.instant(0, committed, COMMITTED_TRACK, new ComboCancelPointNotify()));
         }
         // no jumping while it swings; moving walks out of what follows — for whoever wears her
-        notifies.add(ComboGraphs.lockWindow(0f, committed, LOCK_TRACK, LOCKED_WHILE_SWINGING, SteeredBy.PLAYER));
+        notifies.add(ComboGraphExamples.lockWindow(0f, committed, LOCK_TRACK, LOCKED_WHILE_SWINGING, SteeredBy.PLAYER));
         if (move.aimed() == null && move.chained()) {
             // a box of its key's combo graph: the chain's window, which the ways name — a tap after it starts the chain
             // over from the entry, as the stage is set to (AresMoves.LATE_PRESS)
-            notifies.add(ComboGraphs.namedComboWindow(
+            notifies.add(ComboGraphExamples.namedComboWindow(
                     AresMoves.CHAIN_OPEN, move.nextUntil(duration), AresMoves.NEXT, NEXT_TRACK));
         }
         for (AresMoves.Blow blow : move.blows()) {
@@ -1629,7 +1629,7 @@ public final class AresWitherQueenExample {
             float travel = Math.min(AresMoves.DODGE_COMMITTED_UNTIL.get(i), duration);
             notifies.add(tagWindow(at, travel, AresMoves.DODGE_TRAVEL, COMMITTED_TRACK));
             // and moving walks out of the rest — one a section, as only one of them plays
-            notifies.add(ComboGraphs.lockWindow(at, at + travel, 1, LOCKED_WHILE_SWINGING, SteeredBy.PLAYER));
+            notifies.add(ComboGraphExamples.lockWindow(at, at + travel, 1, LOCKED_WHILE_SWINGING, SteeredBy.PLAYER));
             recoveries[i * 2] = at + travel;
             recoveries[i * 2 + 1] = at + duration;
             at += duration;
@@ -1679,7 +1679,7 @@ public final class AresWitherQueenExample {
             notifies.add(tagWindow(at, duration, AresMoves.PARRY_SWING, COMMITTED_TRACK));
             notifies.add(tagWindow(at, duration, AresMoves.PARRY, 1));
             // no jumping out of it; the whole swing is committed, so there is no tail to walk out of
-            notifies.add(ComboGraphs.lockWindow(at, at + duration, 2, LOCKED_WHILE_SWINGING, SteeredBy.PLAYER));
+            notifies.add(ComboGraphExamples.lockWindow(at, at + duration, 2, LOCKED_WHILE_SWINGING, SteeredBy.PLAYER));
             at += duration;
         }
         List<NotifyTrack> tracks = new ArrayList<>(
@@ -1707,7 +1707,7 @@ public final class AresWitherQueenExample {
      *
      * <p>And a hit, after the end: {@code block_hit}, the blade taking a blow, drawn from the loop's pose back to it —
      * so it links back into the loop, and a blow the block takes is a jump there and nothing else
-     * ({@link ComboGraphs#sectionJumpGraph}). The end has no link, so a montage lowered never runs on into it.
+     * ({@link ComboGraphExamples#sectionJumpGraph}). The end has no link, so a montage lowered never runs on into it.
      */
     private static String writeBlockMontage(String prefix, String folder, SourceClips clips) {
         String start = rooted(folder, prefix + BLOCK + "Start", clips.require("block_start", BLOCK + " start"));
@@ -1766,7 +1766,7 @@ public final class AresWitherQueenExample {
         List<NotifyEvent> notifies = new ArrayList<>(List.of(
                 tagWindow(0f, held, window, COMMITTED_TRACK),
                 // and moving walks out of the recovery, as out of a move's
-                ComboGraphs.lockWindow(0f, held, 1, LOCKED_WHILE_SWINGING, SteeredBy.PLAYER)));
+                ComboGraphExamples.lockWindow(0f, held, 1, LOCKED_WHILE_SWINGING, SteeredBy.PLAYER)));
         List<NotifyTrack> tracks = new ArrayList<>(List.of(new NotifyTrack("Committed"), new NotifyTrack("Lock")));
         interruptible(
                 notifies,
@@ -2365,7 +2365,7 @@ public final class AresWitherQueenExample {
             // which way: 0 forward, 1 back, 2 left, 3 right, as the input counts them
             wire(
                     model,
-                    ComboGraphs.sectionFromMagnitude(model, AresMoves.DODGE_SECTIONS, 3120, 360),
+                    ComboGraphExamples.sectionFromMagnitude(model, AresMoves.DODGE_SECTIONS, 3120, 360),
                     "out",
                     play,
                     "startSection");
@@ -2401,7 +2401,7 @@ public final class AresWitherQueenExample {
         }
 
         // its window opening lets the starting tag go; walking out of the recovery is its montage's Input Lock Window
-        ComboGraphs.windowOpens(model, fork, PortIds.out(2), window, turn.starting(), 480, 600);
+        ComboGraphExamples.windowOpens(model, fork, PortIds.out(2), window, turn.starting(), 480, 600);
 
         int marked = turn.marker() != null ? 1 : 0;
         int aimedEnds = aiming == null ? 0 : 1;
@@ -2578,7 +2578,7 @@ public final class AresWitherQueenExample {
 
     /**
      * What an aimed move puts away as it ends, however it ends: the targeting keys, if it is still aiming — and
-     * the flag down with them, as {@link ComboGraphs#letGo} puts its own: the move keeps its variables between runs.
+     * the flag down with them, as {@link ComboGraphExamples#letGo} puts its own: the move keeps its variables between runs.
      */
     private static void putAway(
             CustomGraphModelImpl model,
@@ -2844,7 +2844,7 @@ public final class AresWitherQueenExample {
      * </ul>
      *
      * <p>Decided here and done by abilities: this sends events, and what she does about them — the reel, the stagger —
-     * are abilities the server starts and her player's client runs after it ({@link ComboGraphs#reactionSettings}).
+     * are abilities the server starts and her player's client runs after it ({@link ComboGraphExamples#reactionSettings}).
      * Nothing here plays a montage.
      */
     private static CompoundTag guardScript(String recoveryRef, String costRef, String shakenRef) {

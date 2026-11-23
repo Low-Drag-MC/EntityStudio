@@ -7,6 +7,7 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputConstant;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
 
+import com.lowdragmc.entitystudio.core.util.RegistryRefs;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SequenceResource;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
@@ -106,8 +107,8 @@ public final class SequenceExample {
      */
     public static Installed install(String name) {
         // a sequence built in Java, in the library's "registered" folder: what a script picks it from
-        if (!Sequences.defined().containsKey(LURCH)) {
-            Sequences.define(LURCH, SequenceDemo.clip());
+        if (!Sequences.has(LURCH)) {
+            Sequences.register(LURCH, SequenceDemo.clip());
         }
         // The dummy stands in for both roles in the editor's preview, which shows nobody for a role with no prefab.
         // Its id is worked out before it is written: the prefab needs the script, and the script the sequence.
@@ -210,7 +211,7 @@ public final class SequenceExample {
 
         NodeModel create = addFunction(model, Sequences.class, "createSequencePlayback", new Vector2f(800, 0));
         // as the library's picker spells a sequence registered in Java
-        setInputConstant(create, "sequence", Sequences.pickerRef(LURCH));
+        setInputConstant(create, "sequence", RegistryRefs.pickerRef(LURCH));
         wire(model, damage, "next", create, "trigger");
         NodeModel origin = addFunction(model, SequencePlayback.class, "setSequenceOrigin", new Vector2f(1100, 0));
         wire(model, create, "next", origin, "trigger");

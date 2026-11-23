@@ -5,8 +5,8 @@ import com.lowdragmc.entitystudio.core.movement.layered.LayeredMove;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
-import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -46,15 +46,15 @@ public final class TemporaryMovers {
      */
     public static final String MOUNT_ID = "es_temporary_mover";
 
-    /** The built-in tree, needing no file ({@link BuiltInPrefabs}). */
+    /** The built-in tree, needing no file ({@link Prefabs}). */
     public static final ResourceLocation PREFAB =
             ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "temporary_mover");
 
     private TemporaryMovers() {}
 
-    /** Declares {@link #PREFAB}. Called by {@code BuiltInPrefabs.bootstrap} on both dists. */
+    /** Declares {@link #PREFAB}. Called by {@code Prefabs.bootstrap} on both dists. */
     public static void register() {
-        BuiltInPrefabs.register(PREFAB, TemporaryMovers::build);
+        Prefabs.register(PREFAB, TemporaryMovers::build);
     }
 
     /**

@@ -15,7 +15,7 @@ import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.TemporaryMoverComponent;
 import com.lowdragmc.entitystudio.runtime.movement.TemporaryMovers;
-import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
+import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -161,14 +161,14 @@ public final class TemporaryMoverGameTest {
     }
 
     /**
-     * The built-in resolves with no file anywhere — which is the whole reason {@link BuiltInPrefabs}
+     * The built-in resolves with no file anywhere — which is the whole reason {@link Prefabs}
      * exists, and the thing a dedicated server with an empty asset library depends on.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void theLentPrefabNeedsNoFile(GameTestHelper helper) {
-        assertTrue(helper, "it is registered", BuiltInPrefabs.has(TemporaryMovers.PREFAB));
-        var built = BuiltInPrefabs.instantiate(TemporaryMovers.PREFAB);
+        assertTrue(helper, "it is registered", Prefabs.has(TemporaryMovers.PREFAB));
+        var built = Prefabs.instantiate(TemporaryMovers.PREFAB);
         assertTrue(helper, "and it builds a tree", built != null);
         assertTrue(helper, "with a mover on it", built.getComponent(MovementComponent.class) != null);
         assertTrue(
@@ -176,7 +176,7 @@ public final class TemporaryMoverGameTest {
                 "and the passenger that takes it away again",
                 built.getComponent(TemporaryMoverComponent.class) != null);
 
-        var second = BuiltInPrefabs.instantiate(TemporaryMovers.PREFAB);
+        var second = Prefabs.instantiate(TemporaryMovers.PREFAB);
         assertTrue(helper, "and every instantiation is its own tree", second != built);
         helper.succeed();
     }

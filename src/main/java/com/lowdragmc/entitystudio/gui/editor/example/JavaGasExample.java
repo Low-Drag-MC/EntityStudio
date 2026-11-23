@@ -47,12 +47,12 @@ import net.minecraft.resources.ResourceLocation;
  * {@code es_calculation}); registered instead:
  *
  * <ul>
- *   <li>an attribute set: {@link AttributeSets#define}</li>
+ *   <li>an attribute set: {@link AttributeSets#register}</li>
  *   <li>no tags: the two it uses are standard ones ({@code ability.attack}, {@code state.burning}), which the framework
  *       declares — a mod's own would be {@link GameplayTags#define}d here</li>
- *   <li>a damage formula: {@link Executions#define}</li>
- *   <li>three effects, by name: {@link GameplayEffects#define}</li>
- *   <li>an ability: {@link GameplayAbilities#define}, a {@link GameplayAbility} class below</li>
+ *   <li>a damage formula: {@link Executions#register}</li>
+ *   <li>three effects, by name: {@link GameplayEffects#register}</li>
+ *   <li>an ability: {@link GameplayAbilities#register}, a {@link GameplayAbility} class below</li>
  * </ul>
  *
  * <p>The effect registry is what made this possible; it was added for this example. Everything else had two routes
@@ -61,11 +61,10 @@ import net.minecraft.resources.ResourceLocation;
  * ship an {@code es_effect} file for each, which is not "Java is first-class" but "Java may do the parts nothing
  * refers to".
  *
- * <p>Still on disk, and a different layer: an input context, binding a key to the built-in attack action (doc 26).
- * It is a file because {@code BuiltinInputs} has no {@code define}: its actions and contexts are a closed, private
- * set, so an add-on cannot register one. The same gap the effect registry fixed, one layer over, written down rather
- * than worked around. No script: the attack action presses {@code input.attack}, and the ability's grant answers to
- * it — a grant naming an ability that only exists in Java, resolved registry-first, as an asset's would be.
+ * <p>Still on disk, and a different layer: an input context, binding a key to the built-in attack action (doc 26),
+ * written before contexts could be registered from Java ({@code InputContexts.register}). No script: the attack action
+ * presses {@code input.attack}, and the ability's grant answers to it — a grant naming an ability that only exists in
+ * Java, resolved registry-first, as an asset's would be.
  */
 public final class JavaGasExample {
 
@@ -126,7 +125,7 @@ public final class JavaGasExample {
 
     /**
      * Everything this example puts in a registry. Idempotent, so running the command twice is harmless: every
-     * {@code define} replaces any earlier registration of the same name.
+     * effect-system {@code register} replaces any earlier registration of the same name.
      *
      * <p>Separate from {@link #install} on purpose: a mod would call this from its own initialisation and never call
      * {@code install}, because the prefab is the example's business and the registrations are the framework's.
@@ -135,11 +134,11 @@ public final class JavaGasExample {
         // its two tags are standard ones, which the framework declares (EsGameplayTags): nothing to define
 
         // a set of the project's own, which Unreal cannot do without a C++ class and a recompile
-        AttributeSets.define(AttributeSetDef.of(SET, AttributeDef.of(VIGOUR, 10f, 0f, 10f)));
+        AttributeSets.register(AttributeSetDef.of(SET, AttributeDef.of(VIGOUR, 10f, 0f, 10f)));
 
         // The formula: attack power against armour, plus a flat bonus while the body is burning. The same shape
         // es_calculation draws, in the language the engine's own are written in.
-        Executions.define(FORMULA, (context, output) -> {
+        Executions.register(FORMULA, (context, output) -> {
             float power = context.captureSource(AttributeSets.ATTACK_POWER);
             float armour = context.captureTarget(AttributeSets.ARMOR);
             float bonus = context.targetTags().hasTag(GameplayTag.of(BURNING_TAG)) ? 2f : 0f;
@@ -148,23 +147,23 @@ public final class JavaGasExample {
 
         // a cost is an effect like any other, and this is the reference an ability's settings name; before
         // GameplayEffects existed this line could not be written
-        GameplayEffects.define(EffectDef.instant(COST_EFFECT, EffectModifier.of(VIGOUR, ModOp.ADD_BASE, -COST)));
+        GameplayEffects.register(EffectDef.instant(COST_EFFECT, EffectModifier.of(VIGOUR, ModOp.ADD_BASE, -COST)));
 
-        GameplayEffects.define(EffectDef.builder(BURN_EFFECT)
+        GameplayEffects.register(EffectDef.builder(BURN_EFFECT)
                 .lasting(5f)
                 .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.parse(BURNING_TAG)))
                 .build());
 
         // an effect whose execution names a Java formula and whose conditional names a Java effect: three
         // registrations meeting at two references, none of them a file
-        GameplayEffects.define(EffectDef.builder(DAMAGE_EFFECT)
+        GameplayEffects.register(EffectDef.builder(DAMAGE_EFFECT)
                 .execution(new ExecutionDef(
                         FORMULA, GameplayTagContainer.EMPTY, List.of(), List.of(ConditionalEffect.of(BURN_EFFECT))))
                 .build());
 
         // the settings are registered with the ability, as Unreal's class defaults are set in the C++ constructor:
         // an ability that needed a companion asset to say what it costs would not really be written in Java
-        GameplayAbilities.define(
+        GameplayAbilities.register(
                 ABILITY,
                 AbilitySettings.of(
                         GameplayTagContainer.parse(SWUNG_TAG), // what it is

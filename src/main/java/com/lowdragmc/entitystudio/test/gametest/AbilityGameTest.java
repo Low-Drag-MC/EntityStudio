@@ -119,7 +119,7 @@ public class AbilityGameTest {
     private static final String PAST_BROKEN_MARK_REF = "estest:ability_past_broken";
 
     static {
-        AttributeSets.define(AttributeSetDef.of(
+        AttributeSets.register(AttributeSetDef.of(
                 MARK_SET,
                 AttributeDef.atLeast(MARK_ENDS, 0f, 0f),
                 AttributeDef.atLeast(MARK_CANCELLATIONS, 0f, 0f),

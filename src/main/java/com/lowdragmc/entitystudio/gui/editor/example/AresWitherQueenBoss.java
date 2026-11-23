@@ -479,17 +479,19 @@ public final class AresWitherQueenBoss {
         String folder = queen.folder();
         SourceClips clips = new SourceClips(queen.source().uuid());
 
-        String vitalsRef = ComboGraphs.write(AttributeSetResource.INSTANCE, folder, PREFIX + "Vitals", vitals());
+        String vitalsRef = ComboGraphExamples.write(AttributeSetResource.INSTANCE, folder, PREFIX + "Vitals", vitals());
         // her poise: what keeps her standing while she moves, what a blow costs it, and her whole again
         Map<String, String> effects = new LinkedHashMap<>();
         effects.put(
-                UNFLINCHING, ComboGraphs.write(EffectResource.INSTANCE, folder, PREFIX + UNFLINCHING, unflinching()));
+                UNFLINCHING,
+                ComboGraphExamples.write(EffectResource.INSTANCE, folder, PREFIX + UNFLINCHING, unflinching()));
         effects.put(
-                POISE_DAMAGE, ComboGraphs.write(EffectResource.INSTANCE, folder, PREFIX + POISE_DAMAGE, poiseDamage()));
+                POISE_DAMAGE,
+                ComboGraphExamples.write(EffectResource.INSTANCE, folder, PREFIX + POISE_DAMAGE, poiseDamage()));
         effects.put(
                 POISE_RESTORED,
-                ComboGraphs.write(EffectResource.INSTANCE, folder, PREFIX + POISE_RESTORED, poiseRestored()));
-        String toughnessRef = ComboGraphs.write(
+                ComboGraphExamples.write(EffectResource.INSTANCE, folder, PREFIX + POISE_RESTORED, poiseRestored()));
+        String toughnessRef = ComboGraphExamples.write(
                 ScriptResource.INSTANCE,
                 folder,
                 PREFIX + TOUGHNESS,
@@ -497,21 +499,21 @@ public final class AresWitherQueenBoss {
 
         Map<String, String> montages = new LinkedHashMap<>();
         Map<String, String> abilities = new LinkedHashMap<>();
-        String introClip = ComboGraphs.rooted(folder, PREFIX + INTRO + "Clip", clips.require(INTRO_CLIP, INTRO));
-        String deathClip = ComboGraphs.rooted(folder, PREFIX + DEATH + "Clip", clips.require(DEATH_CLIP, DEATH));
-        String turnClip = ComboGraphs.rooted(folder, PREFIX + TURN + "Clip", clips.require(TURN_CLIP, TURN));
-        String breakClip = ComboGraphs.rooted(folder, PREFIX + BREAK + "Clip", clips.require(BREAK_CLIP, BREAK));
+        String introClip = ComboGraphExamples.rooted(folder, PREFIX + INTRO + "Clip", clips.require(INTRO_CLIP, INTRO));
+        String deathClip = ComboGraphExamples.rooted(folder, PREFIX + DEATH + "Clip", clips.require(DEATH_CLIP, DEATH));
+        String turnClip = ComboGraphExamples.rooted(folder, PREFIX + TURN + "Clip", clips.require(TURN_CLIP, TURN));
+        String breakClip = ComboGraphExamples.rooted(folder, PREFIX + BREAK + "Clip", clips.require(BREAK_CLIP, BREAK));
         montages.put(
                 INTRO,
-                ComboGraphs.write(
+                ComboGraphExamples.write(
                         MontageResource.INSTANCE, folder, PREFIX + INTRO, montage(PREFIX + INTRO, introClip, true)));
         montages.put(
                 DEATH,
-                ComboGraphs.write(
+                ComboGraphExamples.write(
                         MontageResource.INSTANCE, folder, PREFIX + DEATH, montage(PREFIX + DEATH, deathClip, false)));
         montages.put(
                 TURN,
-                ComboGraphs.write(
+                ComboGraphExamples.write(
                         MontageResource.INSTANCE,
                         folder,
                         PREFIX + TURN,
@@ -526,28 +528,30 @@ public final class AresWitherQueenBoss {
                                         new MontageNotify(SUMMON)))));
         montages.put(
                 BREAK,
-                ComboGraphs.write(
+                ComboGraphExamples.write(
                         MontageResource.INSTANCE, folder, PREFIX + BREAK, montage(PREFIX + BREAK, breakClip, true)));
         abilities.put(
                 INTRO,
-                ComboGraphs.writeAbility(folder, PREFIX + INTRO, introGraph(montages.get(INTRO)), introSettings()));
+                ComboGraphExamples.writeAbility(
+                        folder, PREFIX + INTRO, introGraph(montages.get(INTRO)), introSettings()));
         abilities.put(
                 DEATH,
-                ComboGraphs.writeAbility(
+                ComboGraphExamples.writeAbility(
                         folder,
                         PREFIX + DEATH,
                         deathGraph(montages.get(DEATH), SourceClips.durationOf(deathClip) + DEATH_LINGER),
                         deathSettings()));
         abilities.put(
-                TURN, ComboGraphs.writeAbility(folder, PREFIX + TURN, turnGraph(montages.get(TURN)), turnSettings()));
+                TURN,
+                ComboGraphExamples.writeAbility(folder, PREFIX + TURN, turnGraph(montages.get(TURN)), turnSettings()));
         abilities.put(
                 BREAK,
-                ComboGraphs.writeAbility(
+                ComboGraphExamples.writeAbility(
                         folder,
                         PREFIX + BREAK,
                         breakGraph(montages.get(BREAK), effects.get(POISE_RESTORED)),
                         breakSettings()));
-        String setRef = ComboGraphs.write(
+        String setRef = ComboGraphExamples.write(
                 AbilitySetResource.INSTANCE,
                 folder,
                 PREFIX + "Moves",
@@ -559,7 +563,7 @@ public final class AresWitherQueenBoss {
                                 new AbilitySetDef.Entry(abilities.get(TURN), AbilitySpec.NO_INPUT),
                                 new AbilitySetDef.Entry(abilities.get(BREAK), AbilitySpec.NO_INPUT)))));
 
-        String rotateRef = ComboGraphs.write(
+        String rotateRef = ComboGraphExamples.write(
                 MoveGraphResource.INSTANCE,
                 folder,
                 PREFIX + ROTATE_TO_LOOK,
@@ -567,18 +571,19 @@ public final class AresWitherQueenBoss {
         Map<String, CompoundTag> graphs = nodeGraphs(rotateRef);
         Map<String, String> nodes = new LinkedHashMap<>();
         graphs.forEach((name, graph) -> nodes.put(name, StateTreeGraphs.write(folder, PREFIX + name, graph)));
-        String treeRef = ComboGraphs.write(
+        String treeRef = ComboGraphExamples.write(
                 StateTreeResource.INSTANCE, folder, PREFIX + "Brain", StateTreeCodec.write(tree(nodes, graphs)));
 
         GameplayTagTable tags = tagTable();
         String tagsRef =
-                ComboGraphs.write(TagTableResource.INSTANCE, folder, PREFIX + "Tags", TagTableDocument.of(tags));
+                ComboGraphExamples.write(TagTableResource.INSTANCE, folder, PREFIX + "Tags", TagTableDocument.of(tags));
         tags.applyTo("example:" + PREFAB);
         TeamSettings teams = new TeamSettings(
                 List.of(new TeamSettings.TeamDef(
                         GameplayTag.of(TEAM), false, "The Wither Queen and her summons: none of them hurts another")),
                 List.of());
-        ComboGraphs.write(TeamSettingsResource.INSTANCE, folder, PREFIX + "Teams", TeamSettingsDocument.of(teams));
+        ComboGraphExamples.write(
+                TeamSettingsResource.INSTANCE, folder, PREFIX + "Teams", TeamSettingsDocument.of(teams));
         Teams.declare("example:" + PREFAB, teams);
 
         ESObject root = AresWitherQueenExample.body(
@@ -754,7 +759,7 @@ public final class AresWitherQueenBoss {
         NodeModel begin = addNode(model, EsScriptNodes.BeginPlay.class, at(0, 0));
         NodeModel server = addNode(model, EsScriptNodes.SwitchHasAuthority.class, at(260, 0));
         wire(model, begin, "next", server, "trigger");
-        wire(model, server, "authority", ComboGraphs.applyToSelf(model, unflinchingRef, 520, 0), "trigger");
+        wire(model, server, "authority", ComboGraphExamples.applyToSelf(model, unflinchingRef, 520, 0), "trigger");
 
         NodeModel damaged = GraphAuthoring.addEvent(model, Body.ON_ANY_DAMAGE, at(0, 400));
         NodeModel struck = addNode(model, NotNullNode.class, at(0, 600));
@@ -763,20 +768,20 @@ public final class AresWitherQueenBoss {
         wire(model, damaged, "next", bySomebody, "in");
         wire(model, struck, "out", bySomebody, "cond");
         // what got through, a positive amount: the poise effect takes it off
-        NodeModel[] cost = ComboGraphs.specToSelf(model, poiseDamageRef, POISE_COST, 520, 400);
+        NodeModel[] cost = ComboGraphExamples.specToSelf(model, poiseDamageRef, POISE_COST, 520, 400);
         wire(model, bySomebody, "trueExec", cost[0], "trigger");
         wire(model, damaged, "amount", cost[0], "magnitude");
-        NodeModel poise = ComboGraphs.attribute(model, POISE, 1300, 600);
+        NodeModel poise = ComboGraphExamples.attribute(model, POISE, 1300, 600);
         NodeModel left = addNode(model, GreaterThanNode.class, at(1560, 600));
         wire(model, poise, MemberNodes.RESULT, left, "a");
         setInputConstant(left, "b", 0f);
         NodeModel standing = addNode(model, BranchNode.class, at(1560, 400));
         wire(model, cost[1], "next", standing, "in");
         wire(model, left, "out", standing, "cond");
-        wire(model, standing, "falseExec", ComboGraphs.sendEvent(model, BREAK_EVENT, 1820, 400), "trigger");
+        wire(model, standing, "falseExec", ComboGraphExamples.sendEvent(model, BREAK_EVENT, 1820, 400), "trigger");
 
         NodeModel incoming = GraphAuthoring.addEvent(model, Body.ON_DAMAGE_INCOMING, at(0, 1100));
-        NodeModel entering = ComboGraphs.hasTag(model, EsGameplayTags.STATE_INVULNERABLE.name(), 0, 1300);
+        NodeModel entering = ComboGraphExamples.hasTag(model, EsGameplayTags.STATE_INVULNERABLE.name(), 0, 1300);
         NodeModel shut = addNode(model, BranchNode.class, at(260, 1100));
         wire(model, incoming, "next", shut, "in");
         wire(model, entering, MemberNodes.RESULT, shut, "cond");
@@ -830,7 +835,7 @@ public final class AresWitherQueenBoss {
 
     /** End Ability as {@code play} lets go — blended out, interrupted or cancelled: one node, wired from all three. */
     private static void endsAsItLetsGo(CustomGraphModelImpl model, NodeModel play, float x, float y) {
-        NodeModel end = ComboGraphs.endAbility(model, at(x, y));
+        NodeModel end = ComboGraphExamples.endAbility(model, at(x, y));
         for (String pin : List.of("onBlendOut", "onInterrupted", "onCancelled")) {
             wire(model, play, pin, end, "trigger");
         }
@@ -844,7 +849,7 @@ public final class AresWitherQueenBoss {
         EsAbilityGraph graph = new EsAbilityGraph();
         CustomGraphModelImpl model = graph.graphModel;
         NodeModel activate = addNode(model, EsAbilityGraphNodes.OnActivate.class, new Vector2f(0, 0));
-        NodeModel both = ComboGraphs.sequence(model, activate, "next", 2, 260, 0);
+        NodeModel both = ComboGraphExamples.sequence(model, activate, "next", 2, 260, 0);
         NodeModel play = InputExample.playMontageAndWait(model, montageRef, 520, 0);
         setInputConstant(play, "stopWhenAbilityEnds", false);
         setInputConstant(play, "rootMotionMixMode", AresWitherQueenExample.REACTION_MIX.mixMode());
@@ -852,7 +857,7 @@ public final class AresWitherQueenBoss {
         NodeModel wait = addFunction(model, WaitDelayTask.class, "waitDelay", new Vector2f(520, 300));
         setInputConstant(wait, "time", seconds);
         wire(model, both, PortIds.out(2), wait, "trigger");
-        wire(model, wait, "onFinish", ComboGraphs.endAbility(model, new Vector2f(800, 300)), "trigger");
+        wire(model, wait, "onFinish", ComboGraphExamples.endAbility(model, new Vector2f(800, 300)), "trigger");
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 
@@ -872,7 +877,7 @@ public final class AresWitherQueenBoss {
         wire(model, activate, "next", play, "trigger");
         endsAsItLetsGo(model, play, 700, 0);
         // the summons, at the swipe: what the world keeps is the server's to make
-        NodeModel swipe = ComboGraphs.named(model, play, play, "onNotifyBegin", SUMMON, 700, 400);
+        NodeModel swipe = ComboGraphExamples.named(model, play, play, "onNotifyBegin", SUMMON, 700, 400);
         NodeModel server = addNode(model, EsScriptNodes.SwitchHasAuthority.class, at(960, 400));
         wire(model, swipe, "trueExec", server, "trigger");
         NodeModel level = addFunction(model, ScriptContext.class, "getLevel", at(960, 700));
@@ -1131,9 +1136,9 @@ public final class AresWitherQueenBoss {
             readInto(model, distance, some, "a", 520, 900);
             setInputConstant(some, "b", FAR_AWAY - 1f);
             NodeModel has = set(model, each, "completed", HAS_TARGET, some, "out", 780, 700);
-            NodeModel health = ComboGraphs.attribute(model, AttributeSets.HEALTH, 780, 1100);
+            NodeModel health = ComboGraphExamples.attribute(model, AttributeSets.HEALTH, 780, 1100);
             readInto(model, abilities, health, ScriptTargets.PORT, 520, 1100);
-            NodeModel most = ComboGraphs.attribute(model, AttributeSets.MAX_HEALTH, 780, 1300);
+            NodeModel most = ComboGraphExamples.attribute(model, AttributeSets.MAX_HEALTH, 780, 1300);
             readInto(model, abilities, most, ScriptTargets.PORT, 520, 1300);
             NodeModel share = addNode(model, DivideNode.class, at(1040, 1100));
             wire(model, health, MemberNodes.RESULT, share, "a");
@@ -1632,11 +1637,11 @@ public final class AresWitherQueenBoss {
     }
 
     private static NodeModel reading(CustomGraphModelImpl model, String reading, float x, float y) {
-        return MoveGraphs.reading(model, reading, x, y);
+        return MoveGraphExamples.reading(model, reading, x, y);
     }
 
     private static NodeModel moveNode(CustomGraphModelImpl model, Class<?> type, float x, float y) {
-        return MoveGraphs.node(model, type, x, y);
+        return MoveGraphExamples.node(model, type, x, y);
     }
 
     /** Try Activate Abilities By Tag on her own ability system, after {@code after}'s {@code port}. */

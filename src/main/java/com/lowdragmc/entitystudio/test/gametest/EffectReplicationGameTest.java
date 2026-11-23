@@ -52,7 +52,7 @@ public class EffectReplicationGameTest {
 
     /** +5 max health for thirty seconds, stacking to three, granting a tag — registered, so a client can find it. */
     private static EffectDef might() {
-        return GameplayEffects.define(EffectDef.builder("estest:rep_might")
+        return GameplayEffects.register(EffectDef.builder("estest:rep_might")
                 .lasting(30f)
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 3)
                 .modifier(EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 5f))
@@ -180,7 +180,7 @@ public class EffectReplicationGameTest {
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void aCopyKeepsTheServersNumbersAndClock(GameTestHelper helper) {
-        EffectDef boon = GameplayEffects.define(EffectDef.builder("estest:rep_boon")
+        EffectDef boon = GameplayEffects.register(EffectDef.builder("estest:rep_boon")
                 .lasting(10f)
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 2)
                 .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, EffectMagnitude.setByCaller(AMOUNT)))
@@ -269,7 +269,7 @@ public class EffectReplicationGameTest {
     @PrefixGameTestTemplate(false)
     public static void aStackWithANewApplicationReachesTheCopyInPlace(GameTestHelper helper) {
         ClipCurve byLevel = new ClipCurve("level", Interpolation.LINEAR, new float[] {1f, 2f}, new float[] {1f, 3f});
-        EffectDef rally = GameplayEffects.define(EffectDef.builder("estest:rep_rally")
+        EffectDef rally = GameplayEffects.register(EffectDef.builder("estest:rep_rally")
                 .lasting(30f)
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 0)
                 .factorInStackCount(false)
@@ -331,7 +331,7 @@ public class EffectReplicationGameTest {
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void aCopyIsReMadeOnlyWhenItsApplicationChanged(GameTestHelper helper) {
-        EffectDef mark = GameplayEffects.define(EffectDef.builder("estest:rep_mark")
+        EffectDef mark = GameplayEffects.register(EffectDef.builder("estest:rep_mark")
                 .lasting(30f)
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 0)
                 .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 1f))
@@ -417,7 +417,7 @@ public class EffectReplicationGameTest {
         var host = helper.spawn(EntityType.SHEEP, new BlockPos(1, 2, 1));
         var struck = helper.spawn(EntityType.SHEEP, new BlockPos(2, 2, 1));
         try {
-            EffectDef mark = GameplayEffects.define(EffectDef.builder("estest:rep_struck")
+            EffectDef mark = GameplayEffects.register(EffectDef.builder("estest:rep_struck")
                     .lasting(30f)
                     .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 1f))
                     .build());
@@ -452,7 +452,7 @@ public class EffectReplicationGameTest {
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void anEffectIsFoundByTheTagsItsApplicationGrants(GameTestHelper helper) {
-        EffectDef cooldown = GameplayEffects.define(
+        EffectDef cooldown = GameplayEffects.register(
                 EffectDef.builder("estest:rep_shared_cooldown").lasting(3f).build());
         AbilitySystemComponent server = loaded(new AbilitySystemComponent());
         server.applyEffect(EffectSpec.of(cooldown).addDynamicGrantedTags(GameplayTagContainer.of(FROSTED)), 0);
@@ -539,7 +539,7 @@ public class EffectReplicationGameTest {
                 !new String(shared(server), StandardCharsets.UTF_8).contains(mana));
 
         server.applyEffect(
-                EffectSpec.of(GameplayEffects.define(EffectDef.builder("estest:rep_owner_focus")
+                EffectSpec.of(GameplayEffects.register(EffectDef.builder("estest:rep_owner_focus")
                         .lasting(30f)
                         .modifier(EffectModifier.of(mana, ModOp.ADD_BASE, 10f))
                         .build())),
@@ -560,11 +560,11 @@ public class EffectReplicationGameTest {
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void aCopyDecidesItsOwnInhibitionAndNothingElse(GameTestHelper helper) {
-        EffectDef afterglow = GameplayEffects.define(EffectDef.builder("estest:rep_afterglow")
+        EffectDef afterglow = GameplayEffects.register(EffectDef.builder("estest:rep_afterglow")
                 .lasting(5f)
                 .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 1f))
                 .build());
-        EffectDef ward = GameplayEffects.define(EffectDef.builder("estest:rep_ward")
+        EffectDef ward = GameplayEffects.register(EffectDef.builder("estest:rep_ward")
                 .lasting(1f)
                 .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, 4f))
                 .component(new EffectComponents.TargetTagRequirements(
@@ -575,7 +575,7 @@ public class EffectReplicationGameTest {
                 .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(MIGHTY)))
                 .component(new EffectComponents.AdditionalEffects(List.of(), List.of(afterglow.id())))
                 .build());
-        EffectDef bleed = GameplayEffects.define(EffectDef.builder("estest:rep_bleed")
+        EffectDef bleed = GameplayEffects.register(EffectDef.builder("estest:rep_bleed")
                 .infinite()
                 .every(0.5f, false)
                 .modifier(EffectModifier.of(AttributeSets.ARMOR, ModOp.ADD_BASE, -1f))

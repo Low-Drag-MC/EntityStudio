@@ -1141,7 +1141,7 @@ public class JavaAbilityGameTest {
         EVENTS.set(0);
         ASKED.set(0);
         AbilitySettings onPing = AbilitySettings.triggeredBy(AbilityTrigger.onEvent(PING));
-        GameplayAbilities.define(
+        GameplayAbilities.register(
                 SIDED,
                 onPing.withSourceRequirements(new GameplayTagRequirements(
                                 GameplayTagContainer.parse("team.red"),
@@ -1150,8 +1150,8 @@ public class JavaAbilityGameTest {
                         .withTargetRequirements(new GameplayTagRequirements(
                                 GameplayTagContainer.parse("state.exposed"), GameplayTagContainer.EMPTY, null)),
                 Quick::new);
-        GameplayAbilities.define(PICKY, onPing, Picky::new);
-        GameplayAbilities.define(
+        GameplayAbilities.register(PICKY, onPing, Picky::new);
+        GameplayAbilities.register(
                 PICKY_GATED,
                 AbilitySettings.of(
                                 null,
@@ -1164,42 +1164,42 @@ public class JavaAbilityGameTest {
                                 "")
                         .withTriggers(List.of(AbilityTrigger.onEvent(PING))),
                 Picky::new);
-        GameplayAbilities.define(
+        GameplayAbilities.register(
                 PICKY_STAYING,
                 onPing.withNet(
                         new AbilityNetSettings(null, null, true, true, false, InstancingPolicy.INSTANCED_PER_ACTOR)),
                 PickyStaying::new);
-        GameplayAbilities.define(TOUCHY, onPing, Touchy::new);
-        GameplayAbilities.define(PLAIN, Swing::new);
-        GameplayAbilities.define(WAITING, Waiting::new);
+        GameplayAbilities.register(TOUCHY, onPing, Touchy::new);
+        GameplayAbilities.register(PLAIN, Swing::new);
+        GameplayAbilities.register(WAITING, Waiting::new);
         AbilitySettings perActor = AbilitySettings.NONE.withNet(
                 AbilityNetSettings.DEFAULT.withInstancingPolicy(InstancingPolicy.INSTANCED_PER_ACTOR));
-        GameplayAbilities.define(WAITING_ONE, perActor, Waiting::new);
+        GameplayAbilities.register(WAITING_ONE, perActor, Waiting::new);
         HOOKS.clear();
         HOOKED_OBJECTS.clear();
         HOOKED_BY.clear();
-        GameplayAbilities.define(HOOKED_ONE, perActor, Hooked::new);
-        GameplayAbilities.define(HOOKED_EACH, Hooked::new);
+        GameplayAbilities.register(HOOKED_ONE, perActor, Hooked::new);
+        GameplayAbilities.register(HOOKED_EACH, Hooked::new);
         STARTED.clear();
         COMMITTED.clear();
         RESTARTED.clear();
         abandoned = null;
         AbilitySettings perActorRetriggering = perActor.withNet(perActor.net().withRetriggerInstancedAbility(true));
-        GameplayAbilities.define(GIVE_THROWS, GiveThrows::new);
-        GameplayAbilities.define(RESTARTS_FROM_END, perActorRetriggering, RestartsFromEnd::new);
-        GameplayAbilities.define(COMMITTER, Committer::new);
-        GameplayAbilities.define(ABANDONS, perActor, Abandons::new);
-        GameplayAbilities.define(RETRIGGERS_ONE, perActorRetriggering, Waiting::new);
+        GameplayAbilities.register(GIVE_THROWS, GiveThrows::new);
+        GameplayAbilities.register(RESTARTS_FROM_END, perActorRetriggering, RestartsFromEnd::new);
+        GameplayAbilities.register(COMMITTER, Committer::new);
+        GameplayAbilities.register(ABANDONS, perActor, Abandons::new);
+        GameplayAbilities.register(RETRIGGERS_ONE, perActorRetriggering, Waiting::new);
         GIVEN_BY_EFFECT.clear();
         FACTORY_CALLS.set(0);
-        GameplayAbilities.define(GIVE_RECORDER, RecordsItsEffect::new);
-        GameplayAbilities.define(
+        GameplayAbilities.register(GIVE_RECORDER, RecordsItsEffect::new);
+        GameplayAbilities.register(
                 OWNS_TWO,
                 AbilitySettings.of(null, null, GameplayTagContainer.parse(OWNED_A + "," + OWNED_B), null, null, "", ""),
                 Waiting::new);
-        GameplayAbilities.define(
+        GameplayAbilities.register(
                 THROWS_ON_A, AbilitySettings.triggeredBy(AbilityTrigger.onTagAdded(OWNED_A)), BreaksOnActivate::new);
-        GameplayAbilities.define(
+        GameplayAbilities.register(
                 COUNTED,
                 AbilitySettings.of(
                         null,
@@ -1214,17 +1214,17 @@ public class JavaAbilityGameTest {
                     FACTORY_CALLS.incrementAndGet();
                     return new Waiting();
                 });
-        GameplayAbilities.define(EVENT_ONE, onPing.withNet(perActor.net()), Waiting::new);
-        GameplayAbilities.define(
+        GameplayAbilities.register(EVENT_ONE, onPing.withNet(perActor.net()), Waiting::new);
+        GameplayAbilities.register(
                 ENDS_BADLY,
                 AbilitySettings.of(null, null, GameplayTagContainer.parse(HELD_TAG), null, null, "", "")
                         .withNet(perActor.net()),
                 EndsBadly::new);
-        GameplayAbilities.define(LISTENING, Listening::new);
+        GameplayAbilities.register(LISTENING, Listening::new);
         CUT_INS.set(0);
         left = null;
         dataKey = null;
-        GameplayAbilities.define(
+        GameplayAbilities.register(
                 SET_OFF,
                 AbilitySettings.of(
                         GameplayTagContainer.parse(SET_OFF_TAG),
@@ -1235,43 +1235,43 @@ public class JavaAbilityGameTest {
                         "",
                         ""),
                 Waiting::new);
-        GameplayAbilities.define(
+        GameplayAbilities.register(
                 SET_OFF_ONE,
                 AbilitySettings.of(null, null, GameplayTagContainer.parse(OWNED_F), null, null, "", "")
                         .withNet(perActor.net()),
                 Waiting::new);
-        GameplayAbilities.define(
+        GameplayAbilities.register(
                 HOOKED_OWNING,
                 AbilitySettings.of(null, null, GameplayTagContainer.parse(OWNED_G), null, null, "", "")
                         .withNet(perActor.net()),
                 Hooked::new);
-        GameplayAbilities.define(ENDS_ON_CANCEL, EndsOnItsCancel::new);
-        GameplayAbilities.define(RESTARTS_ON_CANCEL, perActor, RestartsOnItsCancel::new);
-        GameplayAbilities.define(LEAVES_BROKEN_WAIT, LeavesABrokenWait::new);
+        GameplayAbilities.register(ENDS_ON_CANCEL, EndsOnItsCancel::new);
+        GameplayAbilities.register(RESTARTS_ON_CANCEL, perActor, RestartsOnItsCancel::new);
+        GameplayAbilities.register(LEAVES_BROKEN_WAIT, LeavesABrokenWait::new);
         setOffRunningWhenCutIn = null;
         SECOND_TIME_STARTS.set(0);
         secondUnbound = false;
-        GameplayAbilities.define(
+        GameplayAbilities.register(
                 OWNS_H,
                 AbilitySettings.of(null, null, GameplayTagContainer.parse(OWNED_H), null, null, "", ""),
                 Waiting::new);
-        GameplayAbilities.define(
+        GameplayAbilities.register(
                 THROWS_SECOND_TIME,
                 AbilitySettings.triggeredBy(AbilityTrigger.onTagAdded(OWNED_H)),
                 ThrowsTheSecondTime::new);
-        GameplayAbilities.define(LEAVES_BROKEN_BINDING, LeavesABrokenBinding::new);
+        GameplayAbilities.register(LEAVES_BROKEN_BINDING, LeavesABrokenBinding::new);
         RESTART_THROWS_STARTS.set(0);
-        GameplayAbilities.define(REVOKES_ITSELF, perActor, RevokesItself::new);
-        GameplayAbilities.define(
+        GameplayAbilities.register(REVOKES_ITSELF, perActor, RevokesItself::new);
+        GameplayAbilities.register(
                 HOOKED_OWNING_J,
                 AbilitySettings.of(null, null, GameplayTagContainer.parse(OWNED_J), null, null, "", "")
                         .withNet(perActor.net()),
                 Hooked::new);
-        GameplayAbilities.define(
+        GameplayAbilities.register(
                 THROWS_ON_J, AbilitySettings.triggeredBy(AbilityTrigger.onTagAdded(OWNED_J)), BreaksOnActivate::new);
-        GameplayAbilities.define(RESTARTS_THEN_THROWS, perActor, RestartsThenThrows::new);
+        GameplayAbilities.register(RESTARTS_THEN_THROWS, perActor, RestartsThenThrows::new);
         SERVER_STARTED_MADE.set(0);
-        GameplayAbilities.define(
+        GameplayAbilities.register(
                 SERVER_STARTED,
                 AbilitySettings.NONE.withNet(
                         AbilityNetSettings.DEFAULT.withExecutionPolicy(NetExecutionPolicy.SERVER_INITIATED)),
@@ -1279,132 +1279,132 @@ public class JavaAbilityGameTest {
                     SERVER_STARTED_MADE.incrementAndGet();
                     return new Waiting();
                 });
-        GameplayAbilities.define(ENDS_AS_IT_STARTS, EndsAsItStarts::new);
+        GameplayAbilities.register(ENDS_AS_IT_STARTS, EndsAsItStarts::new);
         AbilitySettings serverStarted = AbilitySettings.NONE.withNet(
                 AbilityNetSettings.DEFAULT.withExecutionPolicy(NetExecutionPolicy.SERVER_INITIATED));
-        GameplayAbilities.define(BREAKS_ON_CLIENT, serverStarted, BreaksOnClient::new);
-        GameplayAbilities.define(
+        GameplayAbilities.register(BREAKS_ON_CLIENT, serverStarted, BreaksOnClient::new);
+        GameplayAbilities.register(
                 SERVER_OWNING_K,
                 AbilitySettings.of(null, null, GameplayTagContainer.parse(OWNED_K), null, null, "", "")
                         .withNet(serverStarted.net()),
                 Waiting::new);
-        GameplayAbilities.define(RESTARTS_ON_CLIENT_CANCEL, perActor, RestartsOnClientCancel::new);
+        GameplayAbilities.register(RESTARTS_ON_CLIENT_CANCEL, perActor, RestartsOnClientCancel::new);
         TOLD.clear();
         toEnd = null;
-        GameplayAbilities.define(ENDS_ANOTHER, EndsAnotherAsItEnds::new);
-        GameplayAbilities.define(SERVER_ENDS_ON_CANCEL, serverStarted, EndsOnItsCancel::new);
-        GameplayAbilities.define(
+        GameplayAbilities.register(ENDS_ANOTHER, EndsAnotherAsItEnds::new);
+        GameplayAbilities.register(SERVER_ENDS_ON_CANCEL, serverStarted, EndsOnItsCancel::new);
+        GameplayAbilities.register(
                 WAITS_ON_PARENT,
                 AbilitySettings.triggeredBy(AbilityTrigger.onTagAdded(CHAIN_CHILD)),
                 WaitsOnTheParent::new);
-        GameplayAbilities.define(
+        GameplayAbilities.register(
                 BY_PARENT,
                 AbilitySettings.triggeredBy(AbilityTrigger.onEvent(LEVEL_PARENT)),
                 () -> new SaysItsName("by parent"));
-        GameplayAbilities.define(
+        GameplayAbilities.register(
                 BY_CHILD,
                 AbilitySettings.triggeredBy(AbilityTrigger.onEvent(LEVEL_CHILD)),
                 () -> new SaysItsName("by child"));
-        GameplayAbilities.define(
+        GameplayAbilities.register(
                 BY_BOTH,
                 AbilitySettings.NONE.withTriggers(
                         List.of(AbilityTrigger.onEvent(LEVEL_PARENT), AbilityTrigger.onEvent(LEVEL_CHILD))),
                 () -> new SaysItsName("by both"));
-        GameplayAbilities.define(
+        GameplayAbilities.register(
                 ORDERED,
                 AbilitySettings.triggeredBy(AbilityTrigger.onTagAdded(ORDER_TAG)),
                 () -> new SaysItsName("ability"));
         toStart = null;
-        GameplayAbilities.define(STARTS_ANOTHER, StartsAnotherAsItEnds::new);
-        GameplayAbilities.define(
+        GameplayAbilities.register(STARTS_ANOTHER, StartsAnotherAsItEnds::new);
+        GameplayAbilities.register(
                 BREAKS_ON_CHILD,
                 AbilitySettings.triggeredBy(AbilityTrigger.onTagAdded(CHAIN_CHILD)),
                 ThrowsOnActivate::new);
-        GameplayAbilities.define(
+        GameplayAbilities.register(
                 SAYS_ON_CHILD,
                 AbilitySettings.triggeredBy(AbilityTrigger.onTagAdded(CHAIN_CHILD)),
                 () -> new SaysItsName("started by the child"));
-        GameplayAbilities.define(BREAKS_ON_PING, onPing, ThrowsOnActivate::new);
-        GameplayAbilities.define(SAYS_ON_PING, onPing, () -> new SaysItsName("started by the event"));
-        GameplayAbilities.define(
+        GameplayAbilities.register(BREAKS_ON_PING, onPing, ThrowsOnActivate::new);
+        GameplayAbilities.register(SAYS_ON_PING, onPing, () -> new SaysItsName("started by the event"));
+        GameplayAbilities.register(
                 STARTED_AND_KEPT,
                 AbilitySettings.NONE
                         .withTriggers(
                                 List.of(AbilityTrigger.onTagAdded(KEPT_TAG), AbilityTrigger.whileTagPresent(KEPT_TAG)))
                         .withNet(perActor.net()),
                 Waiting::new);
-        GameplayAbilities.define(
+        GameplayAbilities.register(
                 GRANTS_BY_PARENT, AbilitySettings.triggeredBy(AbilityTrigger.onEvent(LEVEL_CHILD)), GrantsAnother::new);
-        GameplayAbilities.define(SERVER_ON_PING, onPing.withNet(serverStarted.net()), PickyStaying::new);
+        GameplayAbilities.register(SERVER_ON_PING, onPing.withNet(serverStarted.net()), PickyStaying::new);
         first = new IllegalStateException("the first one thrown");
         second = new IllegalStateException("the second one thrown");
         same = new IllegalStateException("one thrown twice");
         letGoOnEnd = false;
-        GameplayAbilities.define(RETRIGGER_LETS_GO, perActorRetriggering, LetsItsBodyGoAsItEnds::new);
-        GameplayAbilities.define(
+        GameplayAbilities.register(RETRIGGER_LETS_GO, perActorRetriggering, LetsItsBodyGoAsItEnds::new);
+        GameplayAbilities.register(
                 SERVER_RETRIGGER_LETS_GO,
                 perActorRetriggering.withNet(
                         perActorRetriggering.net().withExecutionPolicy(NetExecutionPolicy.SERVER_INITIATED)),
                 LetsItsBodyGoAsItEnds::new);
-        GameplayAbilities.define(
+        GameplayAbilities.register(
                 OWNS_FIRSTS,
                 AbilitySettings.of(null, null, GameplayTagContainer.parse(FIRSTS_TAG), null, null, "", ""),
                 Waiting::new);
         AbilitySettings onFirsts = AbilitySettings.triggeredBy(AbilityTrigger.onTagAdded(FIRSTS_TAG));
-        GameplayAbilities.define(FIRST_ON_TAG, onFirsts, () -> new ThrowsThat(() -> first));
-        GameplayAbilities.define(SECOND_ON_TAG, onFirsts, () -> new ThrowsThat(() -> second));
-        GameplayAbilities.define(FIRST_AGAIN_ON_TAG, onFirsts, () -> new ThrowsThat(() -> first));
-        GameplayAbilities.define(SAYS_ON_FIRSTS, onFirsts, () -> new SaysItsName("started by the owned tag"));
-        GameplayAbilities.define(
+        GameplayAbilities.register(FIRST_ON_TAG, onFirsts, () -> new ThrowsThat(() -> first));
+        GameplayAbilities.register(SECOND_ON_TAG, onFirsts, () -> new ThrowsThat(() -> second));
+        GameplayAbilities.register(FIRST_AGAIN_ON_TAG, onFirsts, () -> new ThrowsThat(() -> first));
+        GameplayAbilities.register(SAYS_ON_FIRSTS, onFirsts, () -> new SaysItsName("started by the owned tag"));
+        GameplayAbilities.register(
                 FIRST_ON_PARENT,
                 AbilitySettings.triggeredBy(AbilityTrigger.onTagAdded(FIRSTS_PARENT)),
                 () -> new ThrowsThat(() -> first));
-        GameplayAbilities.define(SAME_ON_PING, onPing, () -> new ThrowsThat(() -> same));
-        GameplayAbilities.define(SAME_AGAIN_ON_PING, onPing, () -> new ThrowsThat(() -> same));
-        GameplayAbilities.define(
+        GameplayAbilities.register(SAME_ON_PING, onPing, () -> new ThrowsThat(() -> same));
+        GameplayAbilities.register(SAME_AGAIN_ON_PING, onPing, () -> new ThrowsThat(() -> same));
+        GameplayAbilities.register(
                 NESTED_ON_FIRSTS,
                 AbilitySettings.of(null, null, GameplayTagContainer.parse(NESTED_TAG), null, null, "", "")
                         .withTriggers(List.of(AbilityTrigger.onTagAdded(FIRSTS_TAG))),
                 Waiting::new);
-        GameplayAbilities.define(
+        GameplayAbilities.register(
                 THROWS_ON_NESTED,
                 AbilitySettings.triggeredBy(AbilityTrigger.onTagAdded(NESTED_TAG)),
                 () -> new ThrowsThat(() -> second));
-        GameplayAbilities.define(
+        GameplayAbilities.register(
                 BREAKS_ON_OTHER,
                 AbilitySettings.triggeredBy(AbilityTrigger.onTagAdded(OTHER_TAG)),
                 ThrowsOnActivate::new);
-        GameplayAbilities.define(
+        GameplayAbilities.register(
                 SERVER_OWNING_LETS_GO,
                 AbilitySettings.of(null, null, GameplayTagContainer.parse(LETGO_TAG), null, null, "", "")
                         .withNet(AbilityNetSettings.DEFAULT
                                 .withExecutionPolicy(NetExecutionPolicy.SERVER_INITIATED)
                                 .withInstancingPolicy(InstancingPolicy.INSTANCED_PER_ACTOR)),
                 LetsItsBodyGoAsItEnds::new);
-        GameplayAbilities.define(
+        GameplayAbilities.register(
                 LINK_ON_TAG, AbilitySettings.triggeredBy(AbilityTrigger.onTagAdded(LINK_TAG)), MissingOnActivate::new);
-        GameplayAbilities.define(
+        GameplayAbilities.register(
                 SAYS_ON_LINK_TAG,
                 AbilitySettings.triggeredBy(AbilityTrigger.onTagAdded(LINK_TAG)),
                 () -> new SaysItsName("started by the link tag"));
         AbilitySettings onLink = AbilitySettings.triggeredBy(AbilityTrigger.onEvent(LINK_EVENT));
-        GameplayAbilities.define(LINK_ON_EVENT, onLink, MissingOnActivate::new);
-        GameplayAbilities.define(SAYS_ON_LINK_EVENT, onLink, () -> new SaysItsName("started by the link event"));
-        GameplayAbilities.define(LINK_ON_GIVE, MissingOnGive::new);
-        GameplayAbilities.define(LINK_ON_INPUT, perActor, MissingOnInput::new);
-        GameplayAbilities.define(LINK_HOOKS, onLink.withNet(perActor.net()), MissingEverywhereElse::new);
-        GameplayAbilities.define(LINK_ON_CLIENT, serverStarted, MissingOnClient::new);
+        GameplayAbilities.register(LINK_ON_EVENT, onLink, MissingOnActivate::new);
+        GameplayAbilities.register(SAYS_ON_LINK_EVENT, onLink, () -> new SaysItsName("started by the link event"));
+        GameplayAbilities.register(LINK_ON_GIVE, MissingOnGive::new);
+        GameplayAbilities.register(LINK_ON_INPUT, perActor, MissingOnInput::new);
+        GameplayAbilities.register(LINK_HOOKS, onLink.withNet(perActor.net()), MissingEverywhereElse::new);
+        GameplayAbilities.register(LINK_ON_CLIENT, serverStarted, MissingOnClient::new);
         AbilitySettings many = AbilitySettings.of(GameplayTagContainer.parse(MANY_TAG), null, null, null, null, "", "");
         missingSecond = new NoClassDefFoundError("com/example/missing/Class, the second one thrown");
-        GameplayAbilities.define(MANY_FIRST, many, () -> new ThrowsThat(() -> first));
-        GameplayAbilities.define(MANY_SECOND, many, () -> new BreaksThat(() -> missingSecond));
-        GameplayAbilities.define(MANY_FIRST_AGAIN, many, () -> new ThrowsThat(() -> first));
-        GameplayAbilities.define(MANY_KEPT, many, Waiting::new);
+        GameplayAbilities.register(MANY_FIRST, many, () -> new ThrowsThat(() -> first));
+        GameplayAbilities.register(MANY_SECOND, many, () -> new BreaksThat(() -> missingSecond));
+        GameplayAbilities.register(MANY_FIRST_AGAIN, many, () -> new ThrowsThat(() -> first));
+        GameplayAbilities.register(MANY_KEPT, many, Waiting::new);
         MAKES.set(0);
-        GameplayAbilities.define(CANNOT_MAKE, perActor, () -> {
+        GameplayAbilities.register(CANNOT_MAKE, perActor, () -> {
             throw missing("its constructor");
         });
-        GameplayAbilities.define(
+        GameplayAbilities.register(
                 MADE_SECOND_TIME, AbilitySettings.triggeredBy(AbilityTrigger.onTagAdded(MADE_TAG)), () -> {
                     if (MAKES.getAndIncrement() == 0) {
                         throw missing("its first making");
@@ -1413,20 +1413,20 @@ public class JavaAbilityGameTest {
                 });
         LATE_MAKES.set(0);
         SENT_MAKES.set(0);
-        GameplayAbilities.define(MADE_LATE, perActor, () -> {
+        GameplayAbilities.register(MADE_LATE, perActor, () -> {
             if (LATE_MAKES.getAndIncrement() == 0) {
                 throw missing("its first making");
             }
             return new Hooked();
         });
-        GameplayAbilities.define(MADE_LATE_EACH, () -> {
+        GameplayAbilities.register(MADE_LATE_EACH, () -> {
             if (LATE_MAKES.getAndIncrement() == 0) {
                 throw missing("its first making");
             }
             return new HookedAsked();
         });
         MIRROR_MAKES.set(0);
-        GameplayAbilities.define(
+        GameplayAbilities.register(
                 MIRROR_LATE,
                 AbilitySettings.NONE.withNet(
                         serverStarted.net().withInstancingPolicy(InstancingPolicy.INSTANCED_PER_ACTOR)),
@@ -1437,39 +1437,39 @@ public class JavaAbilityGameTest {
                     return new Hooked();
                 });
         MIRROR_EACH_MAKES.set(0);
-        GameplayAbilities.define(MIRROR_LATE_EACH, serverStarted, () -> {
+        GameplayAbilities.register(MIRROR_LATE_EACH, serverStarted, () -> {
             if (MIRROR_EACH_MAKES.getAndIncrement() == 1) {
                 throw missing("its making as the client is given it");
             }
             return new Hooked();
         });
-        GameplayAbilities.define(
+        GameplayAbilities.register(
                 GATE_THROWS_SENT,
                 AbilitySettings.of(null, null, null, null, null, THROWING_COST, "")
                         .withNet(serverStarted.net()),
                 Waiting::new);
-        GameplayAbilities.define(CONFIRM_WAIT_BREAKS, BreaksAroundTheConfirmWait::new);
+        GameplayAbilities.register(CONFIRM_WAIT_BREAKS, BreaksAroundTheConfirmWait::new);
         REVOKE_MAKES.set(0);
         RUN_MAKES.set(0);
-        GameplayAbilities.define(REVOKES_LATE, perActor, () -> {
+        GameplayAbilities.register(REVOKES_LATE, perActor, () -> {
             if (REVOKE_MAKES.getAndIncrement() == 0) {
                 throw missing("its first making");
             }
             return new RevokesAsItIsGiven();
         });
-        GameplayAbilities.define(REVOKES_LATE_EACH, () -> {
+        GameplayAbilities.register(REVOKES_LATE_EACH, () -> {
             if (REVOKE_MAKES.getAndIncrement() == 0) {
                 throw missing("its first making");
             }
             return new RevokesAsItIsGiven();
         });
-        GameplayAbilities.define(RUN_CANNOT_MAKE, () -> {
+        GameplayAbilities.register(RUN_CANNOT_MAKE, () -> {
             if (RUN_MAKES.getAndIncrement() >= 1) {
                 throw missing("a run's making");
             }
             return new Waiting();
         });
-        GameplayAbilities.define(
+        GameplayAbilities.register(
                 MADE_LATE_GATED,
                 AbilitySettings.of(
                         null,
@@ -1486,17 +1486,17 @@ public class JavaAbilityGameTest {
                     }
                     return new Hooked();
                 });
-        GameplayAbilities.define(
+        GameplayAbilities.register(
                 COMMIT_BREAKS, AbilitySettings.of(null, null, null, null, null, COST_REF, ""), BreaksAsItCommits::new);
         SWITCH_MAKES.set(0);
-        GameplayAbilities.define(SWITCHES_OFF_LATE, () -> {
+        GameplayAbilities.register(SWITCHES_OFF_LATE, () -> {
             if (SWITCH_MAKES.getAndIncrement() == 0) {
                 throw missing("its first making");
             }
             return new SwitchesOffAsItIsGiven();
         });
         MIRROR_SWITCH_MAKES.set(0);
-        GameplayAbilities.define(
+        GameplayAbilities.register(
                 MIRROR_SWITCHES_OFF,
                 AbilitySettings.of(null, null, GameplayTagContainer.parse(OWNED_M), null, null, "", "")
                         .withNet(serverStarted.net().withInstancingPolicy(InstancingPolicy.INSTANCED_PER_ACTOR)),
@@ -1507,58 +1507,59 @@ public class JavaAbilityGameTest {
                     }
                     return made == 0 ? new Hooked() : new SwitchesOffAsItIsGiven();
                 });
-        GameplayAbilities.define(MAKES_NOTHING, () -> null);
-        GameplayAbilities.define(CANNOT_MAKE_EACH, () -> {
+        GameplayAbilities.register(MAKES_NOTHING, () -> null);
+        GameplayAbilities.register(CANNOT_MAKE_EACH, () -> {
             throw missing("its constructor, each time");
         });
-        GameplayAbilities.define(CANNOT_MAKE_ASKED, perActor, () -> {
+        GameplayAbilities.register(CANNOT_MAKE_ASKED, perActor, () -> {
             throw missing("its constructor, as its client asks");
         });
-        GameplayAbilities.define(MADE_TWICE_SENT, serverStarted, () -> {
+        GameplayAbilities.register(MADE_TWICE_SENT, serverStarted, () -> {
             if (SENT_MAKES.getAndIncrement() >= 2) {
                 throw missing("its third making");
             }
             return new Waiting();
         });
-        GameplayAbilities.define(
+        GameplayAbilities.register(
                 GATE_THROWS, AbilitySettings.of(null, null, null, null, null, THROWING_COST, ""), Waiting::new);
-        GameplayAbilities.define(LINK_ON_REMOVE, MissingOnRemove::new);
-        GameplayAbilities.define(REMOTE_THROWS, ThrowsOnActivate::new);
-        GameplayAbilities.define(
+        GameplayAbilities.register(LINK_ON_REMOVE, MissingOnRemove::new);
+        GameplayAbilities.register(REMOTE_THROWS, ThrowsOnActivate::new);
+        GameplayAbilities.register(
                 BY_TWIN_BOTH,
                 AbilitySettings.NONE.withTriggers(
                         List.of(AbilityTrigger.onTagAdded(TWIN), AbilityTrigger.onEvent(TWIN))),
                 Quick::new);
-        GameplayAbilities.define(BY_TWIN_EVENT, AbilitySettings.triggeredBy(AbilityTrigger.onEvent(TWIN)), Quick::new);
-        GameplayAbilities.define(
+        GameplayAbilities.register(
+                BY_TWIN_EVENT, AbilitySettings.triggeredBy(AbilityTrigger.onEvent(TWIN)), Quick::new);
+        GameplayAbilities.register(
                 UNSET_TRIGGER,
                 AbilitySettings.NONE.withTriggers(
                         List.of(new AbilityTrigger(GameplayTag.NONE, AbilityTrigger.Source.GAMEPLAY_EVENT))),
                 Quick::new);
-        GameplayAbilities.define(
+        GameplayAbilities.register(
                 CUTS_IN,
                 AbilitySettings.of(null, null, null, GameplayTagContainer.parse(SET_OFF_TAG), null, "", "")
                         .withTriggers(List.of(AbilityTrigger.onTagAdded(OWNED_C))),
                 CutsIn::new);
-        GameplayAbilities.define(GOES_WITH_BODY, GoesWithItsBody::new);
-        GameplayAbilities.define(LEAVES_BROKEN_TASK, LeavesABrokenTask::new);
-        GameplayAbilities.define(THROWS_WAITING, ThrowsWaitingForData::new);
+        GameplayAbilities.register(GOES_WITH_BODY, GoesWithItsBody::new);
+        GameplayAbilities.register(LEAVES_BROKEN_TASK, LeavesABrokenTask::new);
+        GameplayAbilities.register(THROWS_WAITING, ThrowsWaitingForData::new);
         // Both hold the same tag, and neither ends itself: the only shape in which a count of two is reachable, and so
         // the only one in which a double removal shows.
-        GameplayAbilities.define(
+        GameplayAbilities.register(
                 EXPLODING,
                 AbilitySettings.of(null, null, GameplayTagContainer.parse(HELD_TAG), null, null, "", ""),
                 Exploding::new);
         for (String ref : List.of(HOLDER_A, HOLDER_B)) {
-            GameplayAbilities.define(
+            GameplayAbilities.register(
                     ref,
                     AbilitySettings.of(null, null, GameplayTagContainer.parse(HELD_TAG), null, null, "", ""),
                     Waiting::new);
         }
         // The settings are registered with it, as Unreal's class defaults are set in the C++ constructor: an ability
         // that needed a companion asset to say what it costs would not really be written in Java.
-        GameplayAbilities.define(COSTLY, AbilitySettings.of(null, null, null, null, null, COST_REF, ""), Swing::new);
-        GameplayAbilities.define(
+        GameplayAbilities.register(COSTLY, AbilitySettings.of(null, null, null, null, null, COST_REF, ""), Swing::new);
+        GameplayAbilities.register(
                 GATED,
                 AbilitySettings.of(
                         null,
@@ -1570,7 +1571,7 @@ public class JavaAbilityGameTest {
                         "",
                         ""),
                 Swing::new);
-        GameplayAbilities.define(
+        GameplayAbilities.register(
                 OPENER,
                 AbilitySettings.of(
                         GameplayTagContainer.parse("ability.swing.opener"),
@@ -1582,7 +1583,7 @@ public class JavaAbilityGameTest {
                         "",
                         ""),
                 Waiting::new);
-        GameplayAbilities.define(
+        GameplayAbilities.register(
                 FOLLOW_UP,
                 AbilitySettings.of(
                         GameplayTagContainer.parse("ability.swing.follow_up"),
@@ -1594,7 +1595,7 @@ public class JavaAbilityGameTest {
                         "",
                         ""),
                 Waiting::new);
-        GameplayAbilities.define(
+        GameplayAbilities.register(
                 UNRELATED,
                 AbilitySettings.of(GameplayTagContainer.parse("ability.cast"), null, null, null, null, "", ""),
                 Waiting::new);
@@ -5014,7 +5015,7 @@ public class JavaAbilityGameTest {
     @PrefixGameTestTemplate(false)
     public static void aPressOnAClientWhoseGateThrowsIsRefusedThere(GameTestHelper helper) {
         register();
-        CustomMagnitudes.define(THROWING_MAGNITUDE, (level, source, target, caller) -> {
+        CustomMagnitudes.register(THROWING_MAGNITUDE, (level, source, target, caller) -> {
             throw new IllegalStateException("a cost that cannot be worked out");
         });
         var library = withEffects(
@@ -5514,7 +5515,7 @@ public class JavaAbilityGameTest {
     @PrefixGameTestTemplate(false)
     public static void aStartWhoseGateThrowsIsRefusedAndItsClientAnswered(GameTestHelper helper) {
         register();
-        CustomMagnitudes.define(THROWING_MAGNITUDE, (level, source, target, caller) -> {
+        CustomMagnitudes.register(THROWING_MAGNITUDE, (level, source, target, caller) -> {
             throw new IllegalStateException("a cost that cannot be worked out");
         });
         var library = withEffects(

@@ -47,7 +47,7 @@ public final class AttributeLevelGameTest {
      */
     private static String arcana() {
         ClipCurve byLevel = new ClipCurve("level", Interpolation.LINEAR, new float[] {1f, 5f}, new float[] {1f, 5f});
-        AttributeSets.define(AttributeSetDef.of(
+        AttributeSets.register(AttributeSetDef.of(
                 "estest:level_arcana",
                 AttributeDef.atLeast(MAX_MANA, 20f, 0f).withBaseCurve(byLevel, false),
                 AttributeDef.atLeast(MANA, 20f, 0f).withMaxAttribute(MAX_MANA).withBaseCurve(byLevel, true),

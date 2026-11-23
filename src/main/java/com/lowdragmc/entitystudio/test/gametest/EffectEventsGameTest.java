@@ -281,7 +281,7 @@ public class EffectEventsGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void anApplicationsOwnGrantedTagsReachAClientsCopy(GameTestHelper helper) {
-        EffectDef buff = GameplayEffects.define(
+        EffectDef buff = GameplayEffects.register(
                 EffectDef.builder("estest:events_totem_buff").lasting(30f).build());
         AbilitySystemComponent server = loaded(new AbilitySystemComponent());
         Copy other = loaded(new Copy(false));

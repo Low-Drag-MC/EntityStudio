@@ -1935,7 +1935,7 @@ public final class AresWitherQueenBossGameTest {
         defs.add(standIn(TURN, AresWitherQueenBoss.turnSettings(), TURN_SECONDS));
         defs.add(standIn(BREAK, AresWitherQueenBoss.breakSettings(), BREAK_SECONDS));
         for (AresMoves.Kind kind : AresMoves.Kind.values()) {
-            defs.add(GameplayAbilities.define(
+            defs.add(GameplayAbilities.register(
                     comboId(kind), AresWitherQueenExample.comboSettings(kind, comboRef(kind)), ComboStandIn::new));
         }
         defs.add(standIn(
@@ -1963,7 +1963,7 @@ public final class AresWitherQueenBossGameTest {
 
     /** One of hers on {@code settings} — what it carries, holds, cuts, refuses and is started by — {@code seconds} long. */
     private static AbilityDef standIn(String name, AbilitySettings settings, float seconds) {
-        return GameplayAbilities.define(STAND_IN + name.toLowerCase(Locale.ROOT), settings, () -> run -> {
+        return GameplayAbilities.register(STAND_IN + name.toLowerCase(Locale.ROOT), settings, () -> run -> {
             WaitDelayTask over = WaitDelayTask.waitDelay(run, seconds);
             over.onFinish.add(nothing -> run.endAbility());
             run.beginTask(over);
@@ -1976,7 +1976,7 @@ public final class AresWitherQueenBossGameTest {
      */
     private static AbilityDef standIn(
             String name, String tag, float seconds, @Nullable String window, @Nullable List<AbilityTrigger> triggers) {
-        return GameplayAbilities.define(
+        return GameplayAbilities.register(
                 STAND_IN + name.toLowerCase(Locale.ROOT),
                 new AbilitySettings(
                         GameplayTagContainer.ofNames(List.of(tag)),

@@ -5,10 +5,10 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.setFrom;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.HealthBarPrefab;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabClass;
+import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
@@ -122,7 +122,7 @@ public class SharedScriptGraphsGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aTemplateCopiesAsItWouldSerialized(GameTestHelper helper) {
-        ESObject template = BuiltInPrefabs.instantiate(HealthBarPrefab.PREFAB);
+        ESObject template = Prefabs.instantiate(HealthBarPrefab.PREFAB);
         assertTrue(
                 helper,
                 "the health bar is built in",

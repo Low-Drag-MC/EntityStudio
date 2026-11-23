@@ -1,10 +1,10 @@
 package com.lowdragmc.entitystudio.gui.editor.configurator;
 
 import com.lowdragmc.entitystudio.gui.editor.resource.DraggedFiles;
-import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.SpawnParameters;
 import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
 import java.util.ArrayList;
@@ -40,7 +40,7 @@ public final class PrefabRefRow {
      */
     public static SearchComponentConfigurator<String> classRow(
             String name, @Nullable Predicate<ESObject> accepts, Supplier<String> getter, Consumer<String> setter) {
-        List<ResourceLocation> ids = new ArrayList<>(BuiltInPrefabs.ids());
+        List<ResourceLocation> ids = new ArrayList<>(Prefabs.ids());
         for (ResourceLocation id : PrefabLoader.list()) {
             if (!ids.contains(id)) {
                 ids.add(id);

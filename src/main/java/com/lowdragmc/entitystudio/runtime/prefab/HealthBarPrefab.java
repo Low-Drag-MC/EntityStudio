@@ -9,7 +9,7 @@ import org.joml.Vector3f;
  *
  * <pre>{@code /es mount @e[type=villager,limit=1] hud es:health_bar additive}</pre>
  *
- * <p>A built-in for the reason {@code BuiltInPrefabs} gives. Mounted {@code additive} ({@code ESMountFlags} zero,
+ * <p>A built-in for the reason {@code Prefabs} gives. Mounted {@code additive} ({@code ESMountFlags} zero,
  * "draw it and touch nothing"): the point of the example is that a world UI goes on a plain vanilla mob whose own AI,
  * rendering and movement carry on untouched.
  *
@@ -33,7 +33,7 @@ public final class HealthBarPrefab {
     private HealthBarPrefab() {}
 
     public static void register() {
-        BuiltInPrefabs.register(PREFAB, HealthBarPrefab::build);
+        Prefabs.register(PREFAB, HealthBarPrefab::build);
     }
 
     private static ESObject build() {

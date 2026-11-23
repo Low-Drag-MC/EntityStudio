@@ -69,7 +69,7 @@ public class EffectComponentsGameTest {
     private static final String MARKS = "estest:granted_runs";
 
     static {
-        AttributeSets.define(AttributeSetDef.of(MARK_SET, AttributeDef.atLeast(MARKS, 0f, 0f)));
+        AttributeSets.register(AttributeSetDef.of(MARK_SET, AttributeDef.atLeast(MARKS, 0f, 0f)));
     }
 
     private EffectComponentsGameTest() {}

@@ -228,7 +228,7 @@ public class AbilityDebugGameTest {
      * {@link #BLOCKED} from starting.
      */
     private static AbilityDef waiting() {
-        return GameplayAbilities.define(
+        return GameplayAbilities.register(
                 "estest:debug_waiting",
                 AbilitySettings.of(null, null, null, null, GameplayTagContainer.parse(BLOCKED), "", ""),
                 () -> new GameplayAbility() {
@@ -241,7 +241,7 @@ public class AbilityDebugGameTest {
 
     /** One whose cooldown is whatever grants {@link #COOLING}. */
     private static AbilityDef resting() {
-        return GameplayAbilities.define("estest:debug_resting", () -> new GameplayAbility() {
+        return GameplayAbilities.register("estest:debug_resting", () -> new GameplayAbility() {
             @Override
             public void onActivate(AbilityActivation run) {
                 run.end(false);
@@ -329,7 +329,7 @@ public class AbilityDebugGameTest {
     @PrefixGameTestTemplate(false)
     public static void aReadingSaysWhatEachEffectIsDoing(GameTestHelper helper) {
         AbilitySystemComponent system = body(helper, new BlockPos(1, 2, 1));
-        GameplayAbilities.define("estest:debug_granted", () -> new GameplayAbility() {
+        GameplayAbilities.register("estest:debug_granted", () -> new GameplayAbility() {
             @Override
             public void onActivate(AbilityActivation run) {}
         });
@@ -506,7 +506,7 @@ public class AbilityDebugGameTest {
     @PrefixGameTestTemplate(false)
     public static void aTaskThatSaysTooMuchOrNothingCostsOnlyItsLine(GameTestHelper helper) {
         AbilitySystemComponent system = body(helper, new BlockPos(1, 2, 1));
-        AbilityDef chatty = GameplayAbilities.define("estest:debug_chatty", () -> new GameplayAbility() {
+        AbilityDef chatty = GameplayAbilities.register("estest:debug_chatty", () -> new GameplayAbility() {
             @Override
             public void onActivate(AbilityActivation run) {
                 run.beginTask(new AbilityTask() {

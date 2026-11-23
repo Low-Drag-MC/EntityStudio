@@ -150,13 +150,13 @@ public class MpAbilityNetScenario implements MPScenario {
 
     /** On every process, before any tree resolves the grants. Defined, not reset: other scenarios share the registry. */
     static void register() {
-        GameplayAbilities.define(PREDICTED, Waiting::new);
-        GameplayAbilities.define(
+        GameplayAbilities.register(PREDICTED, Waiting::new);
+        GameplayAbilities.register(
                 SERVER_INITIATED,
                 AbilitySettings.NONE.withNet(
                         AbilityNetSettings.DEFAULT.withExecutionPolicy(NetExecutionPolicy.SERVER_INITIATED)),
                 Waiting::new);
-        GameplayAbilities.define(
+        GameplayAbilities.register(
                 GATED,
                 AbilitySettings.of(
                         null,
@@ -168,13 +168,13 @@ public class MpAbilityNetScenario implements MPScenario {
                         "",
                         ""),
                 Waiting::new);
-        GameplayAbilities.define(CONFIRMER, Confirmer::new);
-        GameplayAbilities.define(
+        GameplayAbilities.register(CONFIRMER, Confirmer::new);
+        GameplayAbilities.register(
                 RESTARTER,
                 AbilitySettings.NONE.withNet(
                         AbilityNetSettings.DEFAULT.withInstancingPolicy(InstancingPolicy.INSTANCED_PER_ACTOR)),
                 RestartsOnCancel::new);
-        GameplayAbilities.define(
+        GameplayAbilities.register(
                 BREAKS_ON_OWNER,
                 AbilitySettings.NONE.withNet(
                         AbilityNetSettings.DEFAULT.withExecutionPolicy(NetExecutionPolicy.SERVER_INITIATED)),

@@ -37,7 +37,7 @@ public final class MoveGraphAssets {
 
     /** Whether the reference names a move this side can queue — a built-in, or a graph that compiles. */
     public static boolean resolves(@Nullable String ref) {
-        return BuiltInMoveGraphs.get(ref) != null || compiled(ref) != null;
+        return MoveGraphs.get(ref) != null || compiled(ref) != null;
     }
 
     /**
@@ -52,7 +52,7 @@ public final class MoveGraphAssets {
      */
     public static List<EventParams.Param> parameters(@Nullable String ref, String mirror) {
         // one of Unreal's shipped moves, in Java: its pins are its own, and it has no graph to compile
-        BuiltInMoveGraphs.Entry builtIn = BuiltInMoveGraphs.get(ref);
+        MoveGraphs.Entry builtIn = MoveGraphs.get(ref);
         if (builtIn != null) {
             return builtIn.parameters();
         }

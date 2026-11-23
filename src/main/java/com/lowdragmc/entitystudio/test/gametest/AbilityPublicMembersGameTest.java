@@ -86,11 +86,11 @@ public class AbilityPublicMembersGameTest {
 
     /** A two-second cooldown granting {@link #COOLING}, and an ability that commits it as it starts. */
     private static AbilityDef cooling(String name) {
-        GameplayEffects.define(EffectDef.builder(COOLDOWN)
+        GameplayEffects.register(EffectDef.builder(COOLDOWN)
                 .lasting(2f)
                 .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(COOLING)))
                 .build());
-        return GameplayAbilities.define(
+        return GameplayAbilities.register(
                 "estest:public_" + name,
                 AbilitySettings.of(null, null, null, null, null, "", COOLDOWN),
                 () -> AbilityActivation::commitAbility);
@@ -315,12 +315,12 @@ public class AbilityPublicMembersGameTest {
     @PrefixGameTestTemplate(false)
     public static void aScriptCancelsAndCommitsARunningAbilityThroughTheTargetPin(GameTestHelper helper) {
         Fixture f = fixture(helper);
-        GameplayEffects.define(EffectDef.builder(COOLDOWN)
+        GameplayEffects.register(EffectDef.builder(COOLDOWN)
                 .lasting(2f)
                 .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(COOLING)))
                 .build());
         int handle = f.system.grantAbility(
-                GameplayAbilities.define(
+                GameplayAbilities.register(
                         "estest:public_running",
                         perActor(AbilitySettings.of(null, null, null, null, null, "", COOLDOWN)),
                         () -> run -> {}),

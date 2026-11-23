@@ -10,8 +10,9 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Prefabs the mod itself builds, addressed like any other: a {@code ResourceLocation} that resolves to a tree made in
- * code rather than a file in the project library.
+ * Prefabs built in Java, addressed like any other: a {@code ResourceLocation} that resolves to a tree made in code
+ * rather than a file in the project library. This class registers the ones the mod itself needs ({@link #bootstrap()});
+ * another mod registers its own.
  *
  * <p>A mount carries a name and each side resolves it against its own library ({@link ESMount}). Right for authored
  * content, useless for a prefab the engine needs ({@code TemporaryMovers}' mover-only tree), which has to exist on a
@@ -27,11 +28,11 @@ import org.jetbrains.annotations.Nullable;
  * had not loaded the class would end up without a mount the server has, and the two sides would silently disagree
  * about whether a body is being driven.
  */
-public final class BuiltInPrefabs {
+public final class Prefabs {
 
     private static final Map<ResourceLocation, Supplier<ESObject>> BY_ID = new LinkedHashMap<>();
 
-    private BuiltInPrefabs() {}
+    private Prefabs() {}
 
     /** Every built-in, so that both ends of a connection have the same set. Idempotent. */
     public static synchronized void bootstrap() {
@@ -50,6 +51,10 @@ public final class BuiltInPrefabs {
      */
     public static synchronized void register(ResourceLocation id, Supplier<ESObject> build) {
         BY_ID.putIfAbsent(id, build);
+    }
+
+    public static synchronized void unregister(ResourceLocation id) {
+        BY_ID.remove(id);
     }
 
     /**

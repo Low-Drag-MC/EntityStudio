@@ -80,6 +80,7 @@ class ESInputRuntimeTest {
     @BeforeAll
     static void registerAccessors() {
         HeadlessAccessors.registerAll();
+        BuiltinInputs.bootstrap();
     }
 
     private final Library library = new Library();

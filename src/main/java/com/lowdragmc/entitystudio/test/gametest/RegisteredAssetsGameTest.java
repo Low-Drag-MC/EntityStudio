@@ -9,12 +9,13 @@ import com.lowdragmc.entitystudio.core.effects.Executions;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.util.RegistryRefs;
 import com.lowdragmc.entitystudio.runtime.input.BuiltinInputs;
+import com.lowdragmc.entitystudio.runtime.input.InputActions;
 import com.lowdragmc.entitystudio.runtime.input.InputMappingDef;
-import com.lowdragmc.entitystudio.runtime.prefab.BuiltInBlueprints;
+import com.lowdragmc.entitystudio.runtime.prefab.Blueprints;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
-import com.lowdragmc.entitystudio.runtime.script.BuiltInMoveGraphs;
+import com.lowdragmc.entitystudio.runtime.script.MoveGraphs;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
 import java.util.ArrayList;
@@ -81,7 +82,7 @@ public final class RegisteredAssetsGameTest {
         assertTrue(
                 helper,
                 "the Java moves",
-                ESAssets.registeredRefs(ESAssetKinds.MOVE_GRAPH).contains(BuiltInMoveGraphs.LAUNCH.toString()));
+                ESAssets.registeredRefs(ESAssetKinds.MOVE_GRAPH).contains(MoveGraphs.LAUNCH.toString()));
         assertTrue(
                 helper,
                 "the built-in materials",
@@ -98,8 +99,9 @@ public final class RegisteredAssetsGameTest {
     @PrefixGameTestTemplate(false)
     public static void aDefinedSequenceIsARegisteredAsset(GameTestHelper helper) {
         String id = "estest:registered/sequence";
-        Sequences.undefine(id);
-        Sequence sequence = Sequences.define(id, Sequence.builder().duration(1f).build());
+        Sequences.unregister(id);
+        Sequence sequence =
+                Sequences.register(id, Sequence.builder().duration(1f).build());
         assertTrue(
                 helper, "listed", ESAssets.registeredRefs(ESAssetKinds.SEQUENCE).contains(id));
         assertTrue(
@@ -109,7 +111,7 @@ public final class RegisteredAssetsGameTest {
                         && ESAssets.NONE.get(ESAssetKinds.SEQUENCE, RegistryRefs.pickerRef(id)) == sequence
                         && Sequences.find(RegistryRefs.pickerRef(id), false) == sequence
                         && Sequences.find("EStest:Registered/Sequence", false) == sequence);
-        Sequences.undefine(id);
+        Sequences.unregister(id);
         assertTrue(
                 helper,
                 "and gone once undefined",
@@ -125,7 +127,7 @@ public final class RegisteredAssetsGameTest {
     @PrefixGameTestTemplate(false)
     public static void codeIsFoundByItsOwnRegistryInBothSpellings(GameTestHelper helper) {
         AnimBlueprintSource source = rootMotion -> null;
-        BuiltInBlueprints.register(BLUEPRINT, source);
+        Blueprints.register(BLUEPRINT, source);
         String blueprint = BLUEPRINT.toString();
         assertTrue(
                 helper,
@@ -136,15 +138,13 @@ public final class RegisteredAssetsGameTest {
                 "and is not handed over as a blueprint file",
                 ESAssets.NONE.get(ESAssetKinds.BLUEPRINT, blueprint) == null);
         assertTrue(
-                helper,
-                "a blueprint in both spellings",
-                BuiltInBlueprints.get(RegistryRefs.pickerRef(blueprint)) == source);
-        String launch = BuiltInMoveGraphs.LAUNCH.toString();
+                helper, "a blueprint in both spellings", Blueprints.get(RegistryRefs.pickerRef(blueprint)) == source);
+        String launch = MoveGraphs.LAUNCH.toString();
         assertTrue(
                 helper,
                 "a move in both spellings",
-                BuiltInMoveGraphs.get(RegistryRefs.pickerRef(launch)) == BuiltInMoveGraphs.get(launch)
-                        && BuiltInMoveGraphs.get(launch) != null);
+                MoveGraphs.get(RegistryRefs.pickerRef(launch)) == MoveGraphs.get(launch)
+                        && MoveGraphs.get(launch) != null);
         assertTrue(
                 helper,
                 "a formula in both spellings",
@@ -154,9 +154,9 @@ public final class RegisteredAssetsGameTest {
         assertTrue(
                 helper,
                 "an input in both spellings",
-                BuiltinInputs.action(BuiltinInputs.MOVE) != null
-                        && BuiltinInputs.action(RegistryRefs.pickerRef(BuiltinInputs.MOVE))
-                                == BuiltinInputs.action(BuiltinInputs.MOVE));
+                InputActions.get(BuiltinInputs.MOVE) != null
+                        && InputActions.get(RegistryRefs.pickerRef(BuiltinInputs.MOVE))
+                                == InputActions.get(BuiltinInputs.MOVE));
         assertTrue(
                 helper,
                 "and a binding naming it either way binds the one action the input runtime keys it by",
@@ -166,8 +166,8 @@ public final class RegisteredAssetsGameTest {
         assertTrue(
                 helper,
                 "a file reference is none of them",
-                BuiltInBlueprints.get("file(./ldlib2/assets/es/blueprint.es_blueprint)") == null
-                        && BuiltInMoveGraphs.get("file(./ldlib2/assets/es/move.es_move)") == null);
+                Blueprints.get("file(./ldlib2/assets/es/blueprint.es_blueprint)") == null
+                        && MoveGraphs.get("file(./ldlib2/assets/es/move.es_move)") == null);
         helper.succeed();
     }
 }

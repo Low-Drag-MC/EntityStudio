@@ -50,7 +50,7 @@ class ExecutionsTest {
      */
     @Test
     void resettingForTestsForgetsWhatATestAddedAndKeepsTheBuiltIns() {
-        Executions.define("test:temporary", (context, output) -> {});
+        Executions.register("test:temporary", (context, output) -> {});
         assertTrue(Executions.has("test:temporary"));
 
         Executions.resetForTests();
@@ -86,7 +86,7 @@ class ExecutionsTest {
     void anExecutionSeesWhatTheModifiersAlreadyDid() {
         Body body = new Body().with(AttributeSets.ARMOR, 10f);
         List<Float> armourSeen = new ArrayList<>();
-        Executions.define(
+        Executions.register(
                 "test:watch_armour", (context, output) -> armourSeen.add(context.captureTarget(AttributeSets.ARMOR)));
 
         EffectDef effect = EffectDef.builder("es:sunder")
@@ -116,7 +116,7 @@ class ExecutionsTest {
             }
         });
         List<Float> seenByCalculation = new ArrayList<>();
-        Executions.define(
+        Executions.register(
                 "test:watch_armour",
                 (context, output) -> seenByCalculation.add(context.captureTarget(AttributeSets.ARMOR)));
 
@@ -149,7 +149,7 @@ class ExecutionsTest {
         Body victim = new Body().with(AttributeSets.ARMOR, 10f);
         List<Float> sourceSide = new ArrayList<>();
         List<Float> targetSide = new ArrayList<>();
-        Executions.define("test:both_sides", (context, output) -> {
+        Executions.register("test:both_sides", (context, output) -> {
             sourceSide.add(
                     context.capture(AttributeCapture.of(AttributeSets.ARMOR, AttributeCapture.Side.SOURCE, true)));
             targetSide.add(
@@ -177,7 +177,7 @@ class ExecutionsTest {
     void aTransientCarriesAPerEffectParameterIntoASharedCalculation() {
         Body body = new Body();
         List<Float> seen = new ArrayList<>();
-        Executions.define(
+        Executions.register(
                 "test:read_transient", (context, output) -> seen.add(context.transientValue("multiplier", 1f)));
 
         ExecutionDef def = new ExecutionDef(
@@ -197,7 +197,7 @@ class ExecutionsTest {
     void aTransientNobodySetReadsAsTheFallback() {
         Body body = new Body();
         List<Float> seen = new ArrayList<>();
-        Executions.define(
+        Executions.register(
                 "test:read_transient", (context, output) -> seen.add(context.transientValue("multiplier", 1f)));
 
         body.effects.apply(
@@ -215,7 +215,7 @@ class ExecutionsTest {
     void theRowsPassedInTagsReachTheCalculation() {
         Body body = new Body();
         List<Boolean> sawIt = new ArrayList<>();
-        Executions.define(
+        Executions.register(
                 "test:read_tags",
                 (context, output) -> sawIt.add(context.passedInTags().hasTag(BURNING)));
 
@@ -230,7 +230,7 @@ class ExecutionsTest {
     void theCalculationReadsWhatTheAbilitySetByTag() {
         Body body = new Body();
         List<Float> seen = new ArrayList<>();
-        Executions.define(
+        Executions.register(
                 "test:read_caller",
                 (context, output) -> seen.add(context.setByCaller(DamageExecution.DAMAGE_CALLER, -1f)));
 
@@ -248,7 +248,7 @@ class ExecutionsTest {
     @Test
     void anOutputModifierMovesTheBaseValue() {
         Body body = new Body();
-        Executions.define("test:burn", (context, output) -> output.add(AttributeSets.HEALTH, -4f));
+        Executions.register("test:burn", (context, output) -> output.add(AttributeSets.HEALTH, -4f));
 
         body.effects.apply(
                 EffectSpec.of(
@@ -262,7 +262,7 @@ class ExecutionsTest {
     @Test
     void anOutputModifierForAnAttributeTheBodyLacksIsSkipped() {
         Body body = new Body();
-        Executions.define("test:exotic", (context, output) -> output.add("mod:mana", -4f));
+        Executions.register("test:exotic", (context, output) -> output.add("mod:mana", -4f));
 
         body.effects.apply(
                 EffectSpec.of(
@@ -284,7 +284,7 @@ class ExecutionsTest {
     @Test
     void theStackCountScalesWhatAnExecutionEmitted() {
         Body body = new Body();
-        Executions.define("test:tick", (context, output) -> output.add(AttributeSets.HEALTH, -1f));
+        Executions.register("test:tick", (context, output) -> output.add(AttributeSets.HEALTH, -1f));
 
         EffectDef effect = EffectDef.builder("es:bleed")
                 .lasting(10f)
@@ -308,7 +308,7 @@ class ExecutionsTest {
     @Test
     void aCalculationThatHandledStacksItselfIsNotScaledAgain() {
         Body body = new Body();
-        Executions.define("test:flat", (context, output) -> output.add(AttributeSets.HEALTH, -1f)
+        Executions.register("test:flat", (context, output) -> output.add(AttributeSets.HEALTH, -1f)
                 .markStackCountHandledManually());
 
         EffectDef effect = EffectDef.builder("es:flat")
@@ -329,7 +329,7 @@ class ExecutionsTest {
     void theCalculationIsToldHowManyStacksAreExecuting() {
         Body body = new Body();
         List<Integer> stacks = new ArrayList<>();
-        Executions.define("test:count", (context, output) -> stacks.add(context.stacks()));
+        Executions.register("test:count", (context, output) -> stacks.add(context.stacks()));
 
         EffectDef effect = EffectDef.builder("es:count")
                 .lasting(10f)
@@ -356,7 +356,7 @@ class ExecutionsTest {
                         .infinite()
                         .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(BURNING)))
                         .build());
-        Executions.define("test:hit", (context, output) -> output.add(AttributeSets.HEALTH, -1f));
+        Executions.register("test:hit", (context, output) -> output.add(AttributeSets.HEALTH, -1f));
 
         ExecutionDef def = new ExecutionDef(
                 "test:hit", GameplayTagContainer.EMPTY, List.of(), List.of(ConditionalEffect.of("es:ignite")));
@@ -376,7 +376,7 @@ class ExecutionsTest {
                         .infinite()
                         .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(BURNING)))
                         .build());
-        Executions.define("test:blocked", (context, output) -> output.setTriggerConditionalEffects(false));
+        Executions.register("test:blocked", (context, output) -> output.setTriggerConditionalEffects(false));
 
         ExecutionDef def = new ExecutionDef(
                 "test:blocked", GameplayTagContainer.EMPTY, List.of(), List.of(ConditionalEffect.of("es:ignite")));
@@ -442,7 +442,7 @@ class ExecutionsTest {
                         .infinite()
                         .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(BURNING)))
                         .build());
-        Executions.define("test:hit", (context, output) -> output.add(AttributeSets.HEALTH, -1f));
+        Executions.register("test:hit", (context, output) -> output.add(AttributeSets.HEALTH, -1f));
 
         ExecutionDef def = new ExecutionDef(
                 "test:hit",
@@ -461,7 +461,7 @@ class ExecutionsTest {
      */
     @Test
     void aConditionalEffectReadsTheAppliersOwnTagsNotTheSpecs() {
-        Executions.define("test:hit", (context, output) -> output.add(AttributeSets.HEALTH, -1f));
+        Executions.register("test:hit", (context, output) -> output.add(AttributeSets.HEALTH, -1f));
         ExecutionDef def = new ExecutionDef(
                 "test:hit",
                 GameplayTagContainer.EMPTY,
@@ -503,7 +503,7 @@ class ExecutionsTest {
                 .infinite()
                 .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(BURNING)))
                 .build();
-        Executions.define("test:hit", (context, output) -> output.add(AttributeSets.HEALTH, -1f));
+        Executions.register("test:hit", (context, output) -> output.add(AttributeSets.HEALTH, -1f));
 
         ExecutionDef def = new ExecutionDef(
                 "test:hit", GameplayTagContainer.EMPTY, List.of(), List.of(ConditionalEffect.of("es:ignite")));
@@ -525,7 +525,7 @@ class ExecutionsTest {
                         .infinite()
                         .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(BURNING)))
                         .build());
-        Executions.define("test:hit", (context, output) -> output.add(AttributeSets.HEALTH, -1f));
+        Executions.register("test:hit", (context, output) -> output.add(AttributeSets.HEALTH, -1f));
 
         ExecutionDef def = new ExecutionDef(
                 "test:hit", GameplayTagContainer.EMPTY, List.of(), List.of(ConditionalEffect.of("es:ignite")));
@@ -545,7 +545,7 @@ class ExecutionsTest {
     @Test
     void writingTheDamageMetaAttributeTakesHealth() {
         Body body = new Body();
-        Executions.define("test:raw", (context, output) -> output.add(AttributeSets.DAMAGE, 6f));
+        Executions.register("test:raw", (context, output) -> output.add(AttributeSets.DAMAGE, 6f));
 
         body.effects.apply(
                 EffectSpec.of(EffectDef.builder("es:true_damage")
@@ -560,7 +560,7 @@ class ExecutionsTest {
     @Test
     void writingTheHealingMetaAttributeGivesHealthBack() {
         Body body = new Body().with(AttributeSets.HEALTH, 10f);
-        Executions.define("test:mend", (context, output) -> output.add(AttributeSets.HEALING, 6f));
+        Executions.register("test:mend", (context, output) -> output.add(AttributeSets.HEALING, 6f));
 
         body.effects.apply(
                 EffectSpec.of(
@@ -578,7 +578,7 @@ class ExecutionsTest {
     @Test
     void theDamageScratchpadIsConsumedOnceAfterEverythingHasWrittenToIt() {
         Body body = new Body();
-        Executions.define("test:two_writes", (context, output) -> output.add(AttributeSets.DAMAGE, 10f)
+        Executions.register("test:two_writes", (context, output) -> output.add(AttributeSets.DAMAGE, 10f)
                 .addOutputModifier(AttributeSets.DAMAGE, ModOp.MULTIPLY_ADDITIVE, 0.5f));
 
         body.effects.apply(
@@ -594,7 +594,7 @@ class ExecutionsTest {
     @Test
     void theScratchpadDoesNotCarryIntoTheNextEffect() {
         Body body = new Body();
-        Executions.define("test:raw", (context, output) -> output.add(AttributeSets.DAMAGE, 6f));
+        Executions.register("test:raw", (context, output) -> output.add(AttributeSets.DAMAGE, 6f));
         EffectDef hit = EffectDef.builder("es:hit").execution("test:raw").build();
         EffectDef nudge = EffectDef.builder("es:nudge")
                 .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f))

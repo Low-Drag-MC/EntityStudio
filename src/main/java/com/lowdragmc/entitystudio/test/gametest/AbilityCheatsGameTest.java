@@ -93,14 +93,14 @@ public final class AbilityCheatsGameTest {
 
     /** Ten stamina, paid at once. */
     private static EffectDef cost() {
-        return GameplayEffects.define(EffectDef.instant(
+        return GameplayEffects.register(EffectDef.instant(
                 "estest:cheats_cost",
                 EffectModifier.of(AttributeSets.STAMINA, ModOp.ADD_BASE, EffectMagnitude.constant(-10f))));
     }
 
     /** {@link #COOLING} for five seconds. */
     private static EffectDef cooldown() {
-        return GameplayEffects.define(EffectDef.builder("estest:cheats_cooldown")
+        return GameplayEffects.register(EffectDef.builder("estest:cheats_cooldown")
                 .lasting(5f)
                 .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(COOLING)))
                 .build());
@@ -108,13 +108,13 @@ public final class AbilityCheatsGameTest {
 
     /** Lasting, and changing nothing. */
     private static EffectDef stain() {
-        return GameplayEffects.define(
+        return GameplayEffects.register(
                 EffectDef.builder("estest:cheats_stain").lasting(30f).build());
     }
 
     /** An ability that pays {@link #cost} and cools down by {@link #cooldown}, and runs until something ends it. */
     private static AbilityDef paid() {
-        return GameplayAbilities.define(
+        return GameplayAbilities.register(
                 "estest:cheats_paid",
                 AbilitySettings.of(
                         null, null, null, null, null, cost().id(), cooldown().id()),
@@ -122,7 +122,7 @@ public final class AbilityCheatsGameTest {
     }
 
     private static AbilityDef idle(String name, AbilitySettings settings) {
-        return GameplayAbilities.define("estest:" + name, settings, () -> run -> {});
+        return GameplayAbilities.register("estest:" + name, settings, () -> run -> {});
     }
 
     /** A body of its own with twenty stamina — no entity, and a library the cost and cooldown are read from. */

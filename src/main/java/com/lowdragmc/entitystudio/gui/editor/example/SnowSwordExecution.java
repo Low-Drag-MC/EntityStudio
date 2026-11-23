@@ -1,9 +1,9 @@
 package com.lowdragmc.entitystudio.gui.editor.example;
 
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.endAbility;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.numbered;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.write;
-import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphs.writeAbility;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.endAbility;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.numbered;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.write;
+import static com.lowdragmc.entitystudio.gui.editor.example.ComboGraphExamples.writeAbility;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addBlock;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addFunction;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.addNode;
@@ -319,7 +319,7 @@ public final class SnowSwordExecution {
      */
     static Montage montage(String folder, SourceClips clips) {
         SnowSwordMoves.Move lunge = SnowSwordMoves.move(LUNGE);
-        String clip = ComboGraphs.rooted(
+        String clip = ComboGraphExamples.rooted(
                 folder, PREFIX + "Clip", clips.require(lunge.clips().getFirst(), "the execution's lunge"));
         float length = Math.min(lunge.ends().getFirst(), SourceClips.durationOf(clip));
         List<NotifyEvent> notifies = new ArrayList<>();
@@ -390,7 +390,7 @@ public final class SnowSwordExecution {
                 "",
                 null,
                 null,
-                ComboGraphs.net(false));
+                ComboGraphExamples.net(false));
     }
 
     /**
@@ -503,7 +503,7 @@ public final class SnowSwordExecution {
         NodeModel found = addNode(model, BranchNode.class, new Vector2f(1200, -200));
         wire(model, each, "completed", found, "in");
         wire(model, valid, "out", found, "cond");
-        wire(model, found, "falseExec", ComboGraphs.cancelAbility(model, new Vector2f(1440, -100)), "trigger");
+        wire(model, found, "falseExec", ComboGraphExamples.cancelAbility(model, new Vector2f(1440, -100)), "trigger");
 
         // the sequence, the server's
         NodeModel server = addNode(model, EsAbilityGraphNodes.HasAuthority.class, new Vector2f(1700, -300));

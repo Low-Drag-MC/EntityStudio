@@ -8,10 +8,10 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
-import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
 import com.lowdragmc.entitystudio.runtime.scene.SceneAnchor;
 import com.lowdragmc.entitystudio.runtime.scene.SceneFile;
 import com.lowdragmc.entitystudio.runtime.scene.SceneLoader;
@@ -88,7 +88,7 @@ public final class SequencePlayerComponentGameTest {
         ServerLevel level = helper.getLevel();
         MinecraftServer server = level.getServer();
         // the hero a step back from where it is laid out, the boss a step ahead
-        Sequences.define(
+        Sequences.register(
                 CUTSCENE,
                 Sequence.builder()
                         .duration(1f)
@@ -101,7 +101,7 @@ public final class SequencePlayerComponentGameTest {
         boss.addTag(SceneObjects.SPAWN_LATER);
         SceneAnchor spot = sceneObject(ESEntities.SCENE_ANCHOR.get().create(level), base, 1.5, 2.5, 90f);
         spot.setCustomName(Component.literal("cut_spot"));
-        BuiltInPrefabs.register(DIRECTOR, () -> {
+        Prefabs.register(DIRECTOR, () -> {
             ESObject root = new ESObject("Director");
             SequencePlayerComponent player = root.addComponent(new SequencePlayerComponent());
             player.setSequenceRef(CUTSCENE);
@@ -241,7 +241,7 @@ public final class SequencePlayerComponentGameTest {
         ServerLevel level = helper.getLevel();
         MinecraftServer server = level.getServer();
         String cutscene = "estest:scene_step_back";
-        Sequences.define(
+        Sequences.register(
                 cutscene,
                 Sequence.builder()
                         .duration(0.5f)
@@ -254,7 +254,7 @@ public final class SequencePlayerComponentGameTest {
         BlockPos base = helper.absolutePos(new BlockPos(0, 2, 0));
         ArmorStand hero = sceneObject(EntityType.ARMOR_STAND.create(level), base, 1.5, 1.5, 0f);
         ResourceLocation prefab = ResourceLocation.fromNamespaceAndPath("estest", "scene_step_back_director");
-        BuiltInPrefabs.register(prefab, () -> {
+        Prefabs.register(prefab, () -> {
             ESObject root = new ESObject("Director");
             SequencePlayerComponent player = root.addComponent(new SequencePlayerComponent());
             player.setSequenceRef(cutscene);
@@ -349,8 +349,8 @@ public final class SequencePlayerComponentGameTest {
         ServerLevel level = helper.getLevel();
         MinecraftServer server = level.getServer();
         String cutscene = "estest:scene_step_back_for_ever";
-        if (!Sequences.defined().containsKey(cutscene)) {
-            Sequences.define(
+        if (!Sequences.has(cutscene)) {
+            Sequences.register(
                     cutscene,
                     Sequence.builder()
                             .duration(0.5f)
@@ -364,7 +364,7 @@ public final class SequencePlayerComponentGameTest {
         BlockPos base = helper.absolutePos(new BlockPos(0, 2, 0));
         ArmorStand hero = sceneObject(EntityType.ARMOR_STAND.create(level), base, 1.5, 1.5, 0f);
         ResourceLocation prefab = ResourceLocation.fromNamespaceAndPath("estest", "scene_step_back_for_ever_director");
-        BuiltInPrefabs.register(prefab, () -> {
+        Prefabs.register(prefab, () -> {
             ESObject root = new ESObject("Director");
             SequencePlayerComponent player = root.addComponent(new SequencePlayerComponent());
             player.setSequenceRef(cutscene);
@@ -488,20 +488,20 @@ public final class SequencePlayerComponentGameTest {
         ResourceLocation flash = ResourceLocation.fromNamespaceAndPath("estest", "scene_blink_flash");
         ResourceLocation directorRef = ResourceLocation.fromNamespaceAndPath("estest", "scene_blink_director");
         ESComponents.register(CountsItsBeginnings.TYPE, CountsItsBeginnings::new);
-        BuiltInPrefabs.register(flash, () -> {
+        Prefabs.register(flash, () -> {
             ESObject root = new ESObject("Flash");
             root.addComponent(new CountsItsBeginnings());
             return root;
         });
-        if (!Sequences.defined().containsKey(blink)) {
-            Sequences.define(
+        if (!Sequences.has(blink)) {
+            Sequences.register(
                     blink,
                     Sequence.builder()
                             .duration(0f)
                             .spawn("flash", flash.toString(), tracks -> {})
                             .build());
         }
-        BuiltInPrefabs.register(directorRef, () -> {
+        Prefabs.register(directorRef, () -> {
             ESObject root = new ESObject("Director");
             SequencePlayerComponent player = root.addComponent(new SequencePlayerComponent());
             player.setSequenceRef(blink);
@@ -607,7 +607,7 @@ public final class SequencePlayerComponentGameTest {
                 .duration(1f)
                 .role("hero", tracks -> tracks.transform(keys -> keys.at(0f, keyed.x, keyed.y, keyed.z)))
                 .build();
-        Sequences.define(
+        Sequences.register(
                 cutscene,
                 new Sequence(
                         built.duration(),
@@ -630,7 +630,7 @@ public final class SequencePlayerComponentGameTest {
             spot.setNoAi(true);
             spot.setNoGravity(true);
         }
-        BuiltInPrefabs.register(directorRef, () -> {
+        Prefabs.register(directorRef, () -> {
             ESObject root = new ESObject("Director");
             SequencePlayerComponent player = root.addComponent(new SequencePlayerComponent());
             player.setSequenceRef(cutscene);

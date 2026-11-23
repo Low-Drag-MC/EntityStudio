@@ -50,12 +50,12 @@ public class EffectPredictionGameTest {
     private EffectPredictionGameTest() {}
 
     private static EffectDef cost() {
-        return GameplayEffects.define(
+        return GameplayEffects.register(
                 EffectDef.instant("estest:pred_cost", EffectModifier.of(AttributeSets.STAMINA, ModOp.ADD_BASE, -5f)));
     }
 
     private static EffectDef cooldown() {
-        return GameplayEffects.define(EffectDef.builder("estest:pred_cooldown")
+        return GameplayEffects.register(EffectDef.builder("estest:pred_cooldown")
                 .lasting(2f)
                 .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(COOLING)))
                 .build());
@@ -91,7 +91,7 @@ public class EffectPredictionGameTest {
     public static void theCostAndCooldownLandAtOnceAndTheAnswerReplacesThem(GameTestHelper helper) {
         cost();
         cooldown();
-        var spell = GameplayAbilities.define("estest:pred_spell", SPELL, () -> run -> {});
+        var spell = GameplayAbilities.register("estest:pred_spell", SPELL, () -> run -> {});
         AbilitySystemComponent server = loaded(withStamina(new AbilitySystemComponent()));
         Copy owner = loaded(withStamina(new Copy(true)));
         long[] now = {100L};
@@ -205,7 +205,7 @@ public class EffectPredictionGameTest {
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void outsideAWindowOrPeriodicAClientPredictsNothing(GameTestHelper helper) {
-        EffectDef bleed = GameplayEffects.define(EffectDef.builder("estest:pred_bleed")
+        EffectDef bleed = GameplayEffects.register(EffectDef.builder("estest:pred_bleed")
                 .lasting(5f)
                 .every(1f, true)
                 .modifier(EffectModifier.of(AttributeSets.STAMINA, ModOp.ADD_BASE, -1f))
@@ -232,7 +232,7 @@ public class EffectPredictionGameTest {
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void aPredictedStackGoesBackToTheServersCount(GameTestHelper helper) {
-        EffectDef might = GameplayEffects.define(EffectDef.builder("estest:pred_might")
+        EffectDef might = GameplayEffects.register(EffectDef.builder("estest:pred_might")
                 .lasting(30f)
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 3)
                 .modifier(EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 5f))
@@ -280,12 +280,12 @@ public class EffectPredictionGameTest {
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void anEffectOnSomebodyElseIsPredictedUnderTheCastersKey(GameTestHelper helper) {
-        EffectDef mark = GameplayEffects.define(EffectDef.builder("estest:pred_mark")
+        EffectDef mark = GameplayEffects.register(EffectDef.builder("estest:pred_mark")
                 .lasting(10f)
                 .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(COOLING)))
                 .component(new EffectComponents.RemoveOtherEffects(GameplayTagQuery.parse("any(rep.anything)")))
                 .build());
-        EffectDef anything = GameplayEffects.define(EffectDef.builder("estest:pred_anything")
+        EffectDef anything = GameplayEffects.register(EffectDef.builder("estest:pred_anything")
                 .lasting(10f)
                 .component(new EffectComponents.AssetTags(GameplayTagContainer.parse("rep.anything")))
                 .build());
@@ -338,7 +338,7 @@ public class EffectPredictionGameTest {
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void aRejectedStackIsTakenBackOnce(GameTestHelper helper) {
-        EffectDef heap = GameplayEffects.define(EffectDef.builder("estest:pred_heap")
+        EffectDef heap = GameplayEffects.register(EffectDef.builder("estest:pred_heap")
                 .lasting(30f)
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 5)
                 .modifier(EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 1f))

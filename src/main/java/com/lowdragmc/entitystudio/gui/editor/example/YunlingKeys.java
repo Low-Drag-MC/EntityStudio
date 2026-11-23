@@ -113,9 +113,9 @@ public final class YunlingKeys {
         String fall = action(folder, prefix + "Fall");
         String shove = action(folder, prefix + "Shove");
         String blow = action(folder, prefix + "Blow");
-        String contextRef = ComboGraphs.write(
+        String contextRef = ComboGraphExamples.write(
                 InputContextResource.INSTANCE, folder, prefix + "PhysicsKeys", context(fall, shove, blow));
-        String scriptRef = ComboGraphs.write(
+        String scriptRef = ComboGraphExamples.write(
                 ScriptResource.INSTANCE, folder, prefix + "PhysicsKeysScript", script(fall, shove, blow));
         InputContextComponent keys = new InputContextComponent();
         keys.setContextRef(contextRef);
@@ -137,7 +137,7 @@ public final class YunlingKeys {
     }
 
     private static String action(String folder, String name) {
-        return ComboGraphs.write(
+        return ComboGraphExamples.write(
                 InputActionResource.INSTANCE, folder, name, new InputActionDef().valueType(InputValueType.BOOL));
     }
 

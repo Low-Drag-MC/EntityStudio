@@ -85,7 +85,7 @@ public final class AbilityActivationApiGameTest {
 
     /** An ability with these settings that does {@code body} as it starts. */
     private static AbilityDef ability(String name, AbilitySettings settings, Supplier<GameplayAbility> body) {
-        return GameplayAbilities.define("estest:api_" + name, settings, body);
+        return GameplayAbilities.register("estest:api_" + name, settings, body);
     }
 
     /** An ability that starts, and runs until something ends it. */
@@ -103,8 +103,9 @@ public final class AbilityActivationApiGameTest {
 
     /** The cost (5 stamina) and the cooldown (2 s of {@link #COOLING} and {@link #COOLING_LONG}) these tests pay. */
     private static void costAndCooldown() {
-        GameplayEffects.define(EffectDef.instant(COST, EffectModifier.of(AttributeSets.STAMINA, ModOp.ADD_BASE, -5f)));
-        GameplayEffects.define(EffectDef.builder(COOLDOWN)
+        GameplayEffects.register(
+                EffectDef.instant(COST, EffectModifier.of(AttributeSets.STAMINA, ModOp.ADD_BASE, -5f)));
+        GameplayEffects.register(EffectDef.builder(COOLDOWN)
                 .lasting(2f)
                 .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.of(COOLING, COOLING_LONG)))
                 .build());

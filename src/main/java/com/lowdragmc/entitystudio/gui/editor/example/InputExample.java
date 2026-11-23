@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
 import com.lowdragmc.entitystudio.runtime.input.InputBinding;
 import com.lowdragmc.entitystudio.runtime.input.InputCodecs;
 import com.lowdragmc.entitystudio.runtime.input.InputContextDef;
+import com.lowdragmc.entitystudio.runtime.input.InputContexts;
 import com.lowdragmc.entitystudio.runtime.input.InputMappingDef;
 import com.lowdragmc.entitystudio.runtime.input.InputValueType;
 import com.lowdragmc.entitystudio.runtime.input.KeyCatalogue;
@@ -198,8 +199,8 @@ public final class InputExample {
      */
     private static InputContextDef controls(String prone, @Nullable String attack, @Nullable String dodge) {
         // a copy, because a built-in is shared and read-only (see BuiltinInputs)
-        InputContextDef context = InputCodecs.readContext(
-                InputCodecs.writeContext(BuiltinInputs.context(BuiltinInputs.DEFAULT_CONTROLS)));
+        InputContextDef context =
+                InputCodecs.readContext(InputCodecs.writeContext(InputContexts.get(BuiltinInputs.DEFAULT_CONTROLS)));
 
         HoldTrigger hold = new HoldTrigger();
         hold.holdSeconds = PRONE_HOLD_SECONDS;

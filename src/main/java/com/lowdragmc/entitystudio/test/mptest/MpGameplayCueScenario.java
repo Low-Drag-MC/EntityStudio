@@ -72,7 +72,7 @@ public class MpGameplayCueScenario implements MPScenario {
 
     /** Registered from Java, so every process resolves them by name — a client's copy is made from its own. */
     private static EffectDef glow() {
-        return GameplayEffects.define(EffectDef.builder("estest:mp_cue_glow")
+        return GameplayEffects.register(EffectDef.builder("estest:mp_cue_glow")
                 .lasting(GLOW_SECONDS)
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 1)
                 .cue(EffectCue.of(GameplayTagContainer.of(GLOW)))
@@ -80,7 +80,7 @@ public class MpGameplayCueScenario implements MPScenario {
     }
 
     private static EffectDef flash() {
-        return GameplayEffects.define(EffectDef.builder("estest:mp_cue_flash")
+        return GameplayEffects.register(EffectDef.builder("estest:mp_cue_flash")
                 .cue(EffectCue.of(GameplayTagContainer.of(FLASH)))
                 .build());
     }

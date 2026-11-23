@@ -423,7 +423,7 @@ public final class ComboGraphGameTest {
 
     // Defined as each test asks, not in static fields: the Java ability registry is the running game's
     private static AbilityDef moves(Heard heard) {
-        return GameplayAbilities.define("estest:combo_moves", settings(GRAPH), () -> heard);
+        return GameplayAbilities.register("estest:combo_moves", settings(GRAPH), () -> heard);
     }
 
     private static AbilitySettings settings(String graph) {
@@ -643,7 +643,7 @@ public final class ComboGraphGameTest {
         heavy1.setLatePress(ComboLatePress.SELF);
         try {
             AbilityCopies.Link link = linked(helper, 3);
-            link.server.grantAbility(GameplayAbilities.define("estest:combo_linked", settings(GRAPH), Heard::new), 1);
+            link.server.grantAbility(GameplayAbilities.register("estest:combo_linked", settings(GRAPH), Heard::new), 1);
             AbilityCopies.tell(link.server, link.client);
             press(link.client, HEAVY);
             advance(link, 0.7f);
@@ -710,7 +710,7 @@ public final class ComboGraphGameTest {
     public static void aMoveHandsItsCooldownAndStartEffectsTheirNumbers(GameTestHelper helper) {
         AbilitySystemComponent system = bare();
         system.grantAbility(
-                GameplayAbilities.define("estest:combo_shared", settings(SHARED_GRAPH), () -> new Heard()), 1);
+                GameplayAbilities.register("estest:combo_shared", settings(SHARED_GRAPH), () -> new Heard()), 1);
         press(system, SKILL);
         assertTrue(helper, "it starts — " + playing(system), "Cooled".equals(playing(system)));
         assertTrue(helper, "⭐ cooling down by its own tag, on the built-in cooldown", system.hasTag(COOLING_SHARED));
@@ -750,9 +750,9 @@ public final class ComboGraphGameTest {
         AbilitySystemComponent system = bare();
         Heard heard = new Heard();
         system.grantAbility(
-                GameplayAbilities.define("estest:combo_recovery", settings(RECOVERY_GRAPH), () -> heard), 1);
+                GameplayAbilities.register("estest:combo_recovery", settings(RECOVERY_GRAPH), () -> heard), 1);
         int dodge = system.grantAbility(
-                GameplayAbilities.define(
+                GameplayAbilities.register(
                         "estest:combo_dodger",
                         new AbilitySettings(
                                         GameplayTagContainer.ofNames(List.of(DODGE.name())),
@@ -801,7 +801,7 @@ public final class ComboGraphGameTest {
     public static void aMoveHoldsItsCommittedTagsToItsCancelPointAndLetsGoBeforeTheNextGoesOn(GameTestHelper helper) {
         AbilitySystemComponent system = bare();
         system.grantAbility(
-                GameplayAbilities.define("estest:combo_committed", settings(RECOVERY_GRAPH), Heard::new), 1);
+                GameplayAbilities.register("estest:combo_committed", settings(RECOVERY_GRAPH), Heard::new), 1);
         List<String> told = new ArrayList<>();
         system.addTagListener(
                 SWINGING,
@@ -931,7 +931,7 @@ public final class ComboGraphGameTest {
         Heard heard = new Heard();
         system.grantAbility(moves(heard), 1);
         int dodge = system.grantAbility(
-                GameplayAbilities.define(
+                GameplayAbilities.register(
                         "estest:combo_dodge",
                         new AbilitySettings(
                                 GameplayTagContainer.ofNames(List.of("estest.combo.dodge")),
@@ -1077,8 +1077,8 @@ public final class ComboGraphGameTest {
     @PrefixGameTestTemplate(false)
     public static void aPressIsTakenOnceUpItsTags(GameTestHelper helper) {
         AbilitySystemComponent system = bare();
-        int handle =
-                system.grantAbility(GameplayAbilities.define("estest:combo_tree", settings(TREE_GRAPH), Heard::new), 1);
+        int handle = system.grantAbility(
+                GameplayAbilities.register("estest:combo_tree", settings(TREE_GRAPH), Heard::new), 1);
         press(system, TAP_LIGHT);
         assertTrue(
                 helper,
@@ -1227,7 +1227,7 @@ public final class ComboGraphGameTest {
     @PrefixGameTestTemplate(false)
     public static void anAiStartAtAMoveFindsTheComboWhoseGraphHasIt(GameTestHelper helper) {
         AbilitySystemComponent system = bare();
-        system.grantAbility(GameplayAbilities.define("estest:combo_other", settings(TREE_GRAPH), Heard::new), 1);
+        system.grantAbility(GameplayAbilities.register("estest:combo_other", settings(TREE_GRAPH), Heard::new), 1);
         system.grantAbility(moves(new Heard()), 1);
         assertTrue(
                 helper,
@@ -1308,7 +1308,7 @@ public final class ComboGraphGameTest {
 
     private static int netCombo(AbilityCopies.Link link) {
         return link.server.grantAbility(
-                GameplayAbilities.define("estest:combo_net", settings(NET_GRAPH), Heard::new), 1);
+                GameplayAbilities.register("estest:combo_net", settings(NET_GRAPH), Heard::new), 1);
     }
 
     private static boolean refusedAny(AbilityCopies.Link link) {
@@ -1324,7 +1324,7 @@ public final class ComboGraphGameTest {
     @PrefixGameTestTemplate(false)
     public static void bothSidesGoOnAtTheirOwnCancelPointUnderOneKey(GameTestHelper helper) {
         AbilityCopies.Link link = linked(helper, 3);
-        link.server.grantAbility(GameplayAbilities.define("estest:combo_linked", settings(GRAPH), Heard::new), 1);
+        link.server.grantAbility(GameplayAbilities.register("estest:combo_linked", settings(GRAPH), Heard::new), 1);
         AbilityCopies.tell(link.server, link.client);
         press(link.client, LIGHT);
         assertTrue(helper, "the first stage, on the client at once", "Light1".equals(playing(link.client)));
@@ -1408,7 +1408,7 @@ public final class ComboGraphGameTest {
     public static void aServerStartedCombosClientCopyTakesNoPress(GameTestHelper helper) {
         AbilityCopies.Link link = linked(helper, 3);
         link.server.grantAbility(
-                GameplayAbilities.define(
+                GameplayAbilities.register(
                         "estest:combo_server_initiated",
                         settings(GRAPH)
                                 .withNet(AbilityNetSettings.DEFAULT.withExecutionPolicy(
@@ -1437,7 +1437,7 @@ public final class ComboGraphGameTest {
     @PrefixGameTestTemplate(false)
     public static void aPressTheServerRefusesIsTakenBack(GameTestHelper helper) {
         AbilityCopies.Link link = linked(helper, 3);
-        link.server.grantAbility(GameplayAbilities.define("estest:combo_linked", settings(GRAPH), Heard::new), 1);
+        link.server.grantAbility(GameplayAbilities.register("estest:combo_linked", settings(GRAPH), Heard::new), 1);
         AbilityCopies.tell(link.server, link.client);
         link.client.addLooseTag(ALLOWED);
         press(link.client, HEAVY);
@@ -1475,7 +1475,7 @@ public final class ComboGraphGameTest {
     @PrefixGameTestTemplate(false)
     public static void theServerHoldsAPressMadeAheadOfItsPlay(GameTestHelper helper) {
         AbilityCopies.Link link = linked(helper, 10);
-        link.server.grantAbility(GameplayAbilities.define("estest:combo_linked", settings(GRAPH), Heard::new), 1);
+        link.server.grantAbility(GameplayAbilities.register("estest:combo_linked", settings(GRAPH), Heard::new), 1);
         AbilityCopies.tell(link.server, link.client);
         press(link.client, LIGHT);
         // the start went slow; from here the wire is fast — the server's answer and the next press with it (one wire,
@@ -1516,7 +1516,7 @@ public final class ComboGraphGameTest {
     @PrefixGameTestTemplate(false)
     public static void aMoveTheClientBeganAfterWaitingBeginsOnTheServerAsItHears(GameTestHelper helper) {
         AbilityCopies.Link link = linked(helper, 10);
-        link.server.grantAbility(GameplayAbilities.define("estest:combo_linked", settings(GRAPH), Heard::new), 1);
+        link.server.grantAbility(GameplayAbilities.register("estest:combo_linked", settings(GRAPH), Heard::new), 1);
         AbilityCopies.tell(link.server, link.client);
         press(link.client, LIGHT);
         link.delay(1);
@@ -1643,7 +1643,7 @@ public final class ComboGraphGameTest {
                 "",
                 null,
                 null);
-        int dodge = link.server.grantAbility(GameplayAbilities.define("estest:combo_dodge", dodging, Heard::new), 1);
+        int dodge = link.server.grantAbility(GameplayAbilities.register("estest:combo_dodge", dodging, Heard::new), 1);
         AbilityCopies.tell(link.server, link.client);
         link.client.addLooseTag(ALLOWED);
         link.server.addLooseTag(ALLOWED);
@@ -1769,7 +1769,7 @@ public final class ComboGraphGameTest {
     @PrefixGameTestTemplate(false)
     public static void aPressMadeInAMoveTheServerIsNotInYetWaitsForIt(GameTestHelper helper) {
         AbilityCopies.Link link = linked(helper, 6);
-        link.server.grantAbility(GameplayAbilities.define("estest:combo_linked", settings(GRAPH), Heard::new), 1);
+        link.server.grantAbility(GameplayAbilities.register("estest:combo_linked", settings(GRAPH), Heard::new), 1);
         AbilityCopies.tell(link.server, link.client);
         press(link.client, LIGHT);
         advance(link, 0.5f);
@@ -1796,7 +1796,7 @@ public final class ComboGraphGameTest {
         Heard heard = new Heard();
         AbilitySettings perActor = settings(GRAPH)
                 .withNet(AbilitySettings.NONE.net().withInstancingPolicy(InstancingPolicy.INSTANCED_PER_ACTOR));
-        system.grantAbility(GameplayAbilities.define("estest:combo_per_actor", perActor, () -> heard), 1);
+        system.grantAbility(GameplayAbilities.register("estest:combo_per_actor", perActor, () -> heard), 1);
         press(system, LIGHT);
         advance(system, 0.7f);
         press(system, LIGHT);
@@ -1814,7 +1814,7 @@ public final class ComboGraphGameTest {
     // ---- by input tags ----
 
     private static AbilityDef inputMoves(Heard heard) {
-        return GameplayAbilities.define("estest:combo_input_moves", settings(INPUT_GRAPH), () -> heard);
+        return GameplayAbilities.register("estest:combo_input_moves", settings(INPUT_GRAPH), () -> heard);
     }
 
     /** The combo's grant, answering to both its keys' input tags — as an ability set's row lists them. */

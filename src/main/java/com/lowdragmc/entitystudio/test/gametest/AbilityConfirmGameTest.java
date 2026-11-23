@@ -135,10 +135,10 @@ public final class AbilityConfirmGameTest {
                 List.of(CONFIRMS, CANCELS, CONFIRMED_BY_SERVER, WAITING_BEGUN, WAITING_ENDED, CANCELLED_ENDS)) {
             counter.set(0);
         }
-        GameplayAbilities.define(CONFIRMER, Confirmer::new);
-        GameplayAbilities.define(CONFIRM_WAITER, ConfirmWaiter::new);
-        GameplayAbilities.define(HOLDER, Holder::new);
-        GameplayAbilities.define(REWAITER, Rewaiter::new);
+        GameplayAbilities.register(CONFIRMER, Confirmer::new);
+        GameplayAbilities.register(CONFIRM_WAITER, ConfirmWaiter::new);
+        GameplayAbilities.register(HOLDER, Holder::new);
+        GameplayAbilities.register(REWAITER, Rewaiter::new);
     }
 
     private record Fixture(Entity body, AbilitySystemComponent system, @Nullable ServerPlayer driver) {

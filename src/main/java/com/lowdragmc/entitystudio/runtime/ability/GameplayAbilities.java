@@ -43,7 +43,7 @@ public final class GameplayAbilities {
      *                return the same object every time.
      * @return the definition, so that a caller granting it directly does not have to look it up
      */
-    public static AbilityDef define(String id, AbilitySettings settings, Supplier<GameplayAbility> factory) {
+    public static AbilityDef register(String id, AbilitySettings settings, Supplier<GameplayAbility> factory) {
         if (id == null || id.isEmpty() || factory == null) {
             throw new IllegalArgumentException("a Java ability needs a name and a factory");
         }
@@ -54,8 +54,8 @@ public final class GameplayAbilities {
     }
 
     /** The commonest form: no tag gates, no cost, no cooldown. */
-    public static AbilityDef define(String id, Supplier<GameplayAbility> factory) {
-        return define(id, AbilitySettings.NONE, factory);
+    public static AbilityDef register(String id, Supplier<GameplayAbility> factory) {
+        return register(id, AbilitySettings.NONE, factory);
     }
 
     public static boolean has(String id) {

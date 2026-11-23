@@ -126,25 +126,25 @@ public final class AttributeSets {
     private static final Map<String, AttributeSetDef> DEFS = new ConcurrentHashMap<>();
 
     static {
-        define(AttributeSetDef.of(
+        register(AttributeSetDef.of(
                 VITALS,
                 AttributeDef.of(MAX_HEALTH, 20f, 1f, Float.POSITIVE_INFINITY),
                 // The ceiling is max health (see installCeilings); the constant floor stays so that "health is never
                 // negative" does not depend on max health being there.
                 AttributeDef.atLeast(HEALTH, 20f, 0f).withMaxAttribute(MAX_HEALTH)));
-        define(AttributeSetDef.of(
+        register(AttributeSetDef.of(
                 STAMINA_SET,
                 AttributeDef.of(MAX_STAMINA, 20f, 1f, Float.POSITIVE_INFINITY),
                 AttributeDef.atLeast(STAMINA, 20f, 0f).withMaxAttribute(MAX_STAMINA),
                 AttributeDef.atLeast(STAMINA_REGEN, 4f, 0f),
                 AttributeDef.atLeast(STAMINA_REGEN_DELAY, 1f, 0f)));
-        define(AttributeSetDef.of(
+        register(AttributeSetDef.of(
                 MANA_SET,
                 AttributeDef.of(MAX_MANA, 100f, 1f, Float.POSITIVE_INFINITY),
                 AttributeDef.atLeast(MANA, 100f, 0f).withMaxAttribute(MAX_MANA),
                 AttributeDef.atLeast(MANA_REGEN, 5f, 0f),
                 AttributeDef.atLeast(MANA_REGEN_DELAY, 1f, 0f)));
-        define(AttributeSetDef.of(
+        register(AttributeSetDef.of(
                 COMBAT,
                 AttributeDef.atLeast(ATTACK_POWER, 1f, 0f),
                 AttributeDef.atLeast(ARMOR, 0f, 0f),
@@ -156,19 +156,19 @@ public final class AttributeSets {
                 AttributeDef.atLeast(JUMP_HEIGHT_SCALE, 1f, 0f),
                 AttributeDef.meta(DAMAGE),
                 AttributeDef.meta(HEALING)));
-        define(AttributeSetDef.of(
+        register(AttributeSetDef.of(
                 POISE_SET,
                 AttributeDef.atLeast(MAX_POISE, 100f, 0f),
                 AttributeDef.atLeast(POISE, 100f, 0f).withMaxAttribute(MAX_POISE),
                 AttributeDef.atLeast(POISE_REGEN, 20f, 0f),
                 AttributeDef.atLeast(POISE_REGEN_DELAY, 3f, 0f)));
-        define(AttributeSetDef.of(VANILLA, VanillaRule.defs().toArray(AttributeDef[]::new)));
+        register(AttributeSetDef.of(VANILLA, VanillaRule.defs().toArray(AttributeDef[]::new)));
     }
 
     private AttributeSets() {}
 
     /** Registers a set, replacing any earlier one with the same id. */
-    public static AttributeSetDef define(AttributeSetDef set) {
+    public static AttributeSetDef register(AttributeSetDef set) {
         DEFS.put(set.id(), set);
         return set;
     }

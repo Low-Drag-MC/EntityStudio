@@ -13,8 +13,6 @@ import com.lowdragmc.entitystudio.core.material.RenderStateOverrides;
 import com.lowdragmc.entitystudio.core.material.ShaderDescription;
 import com.lowdragmc.entitystudio.core.material.Shaders;
 import com.lowdragmc.entitystudio.core.material.TextureBinding;
-import com.lowdragmc.entitystudio.runtime.prefab.CodeAssets;
-import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.resources.ResourceLocation;
@@ -96,12 +94,12 @@ public final class RuntimeMaterials {
      * that names them. Idempotent.
      */
     private static void registerAssets() {
-        CodeAssets.register(ESAssetKinds.MATERIAL, MaterialData.PLAYER, MaterialData.player());
-        CodeAssets.register(ESAssetKinds.MATERIAL, MaterialData.WORLD_UI, MaterialData.worldUi());
+        Materials.register(MaterialData.PLAYER, MaterialData.player());
+        Materials.register(MaterialData.WORLD_UI, MaterialData.worldUi());
         for (ArmorSlot slot : ArmorSlot.values()) {
-            CodeAssets.register(ESAssetKinds.MATERIAL, ARMOR.get(slot), armor(slot));
+            Materials.register(ARMOR.get(slot), armor(slot));
         }
-        CodeAssets.register(ESAssetKinds.MATERIAL, ENCHANT_GLINT, enchantGlint());
+        Materials.register(ENCHANT_GLINT, enchantGlint());
     }
 
     private static void touch(Object... registered) {}

@@ -13,10 +13,10 @@ import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.MountStates;
 import com.lowdragmc.entitystudio.runtime.entity.StudioBodied;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
 import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
 import com.lowdragmc.entitystudio.runtime.scene.ScenePreviews;
@@ -64,7 +64,7 @@ public final class Simulations {
     private Simulations() {}
 
     public static boolean canRead(ResourceLocation prefab) {
-        return BuiltInPrefabs.has(prefab) || ESAssets.server().get(ESAssetKinds.PREFAB, prefab.toString()) != null;
+        return Prefabs.has(prefab) || ESAssets.server().get(ESAssetKinds.PREFAB, prefab.toString()) != null;
     }
 
     public static SimulationMode recommend(ResourceLocation prefab) {
@@ -329,8 +329,8 @@ public final class Simulations {
 
     @Nullable
     private static ESObject read(ResourceLocation prefab) {
-        return BuiltInPrefabs.has(prefab)
-                ? BuiltInPrefabs.instantiate(prefab)
+        return Prefabs.has(prefab)
+                ? Prefabs.instantiate(prefab)
                 : ESAssets.server().get(ESAssetKinds.PREFAB, prefab.toString());
     }
 

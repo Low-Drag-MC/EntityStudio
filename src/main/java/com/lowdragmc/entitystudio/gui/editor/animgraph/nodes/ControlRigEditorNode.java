@@ -7,7 +7,7 @@ import com.lowdragmc.entitystudio.core.controlrig.ControlRigDefinition;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
-import com.lowdragmc.entitystudio.runtime.controlrig.BuiltInControlRigs;
+import com.lowdragmc.entitystudio.runtime.controlrig.ControlRigs;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
@@ -32,7 +32,7 @@ import org.joml.Vector3f;
  * into the rig, what else crosses with it (pins for the rig's variables and controls, curves, the events it runs),
  * then the alpha and LOD rows every node that moves bones has.
  *
- * <p>The rigs offered are the ones registered in Java ({@link BuiltInControlRigs}); rig assets join them when the rig
+ * <p>The rigs offered are the ones registered in Java ({@link ControlRigs}); rig assets join them when the rig
  * editor exists.
  *
  * @implNote Unreal's {@code UAnimGraphNode_ControlRig}.

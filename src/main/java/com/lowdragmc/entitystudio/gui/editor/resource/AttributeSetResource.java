@@ -16,7 +16,7 @@ import net.minecraft.nbt.Tag;
 /**
  * The attribute set asset ({@code .es_attribute_set.nbt} files).
  *
- * <p>The second of the two routes doc 33 §8 Q2 settled on. Java's ({@link AttributeSets#define}) is for the sets the
+ * <p>The second of the two routes doc 33 §8 Q2 settled on. Java's ({@link AttributeSets#register}) is for the sets the
  * framework itself reasons about (an execution that deals damage has to know which attribute health is). This one is
  * for a game's own numbers, and answers the loudest complaint about Unreal's version, where an attribute is a C++
  * member and adding one to a shipped game is a code change.

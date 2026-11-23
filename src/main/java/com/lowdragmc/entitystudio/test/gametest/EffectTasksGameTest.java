@@ -85,7 +85,7 @@ public class EffectTasksGameTest {
     private static final String CASTING = "state.task.casting";
 
     static {
-        AttributeSets.define(AttributeSetDef.of(
+        AttributeSets.register(AttributeSetDef.of(
                 MARK_SET,
                 AttributeDef.atLeast(HEARD, 0f, 0f),
                 AttributeDef.atLeast(OTHER, 0f, 0f),

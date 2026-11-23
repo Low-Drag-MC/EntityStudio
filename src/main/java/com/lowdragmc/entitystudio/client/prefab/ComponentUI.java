@@ -177,7 +177,7 @@ final class ComponentUI {
     }
 
     /**
-     * Code first, library second ({@code BuiltInPrefabs}' rule): a file cannot take over an id the code relies on. The
+     * Code first, library second ({@code Prefabs}' rule): a file cannot take over an id the code relies on. The
      * re-check after that asks what the library knows without rescanning its folders: the editor's save is known at
      * once, and a rescan lists the folders on the render thread, about once a second for as long as a HUD is worn.
      */
@@ -188,7 +188,7 @@ final class ComponentUI {
         if (repointed || --sourceCheckCountdown <= 0) {
             sourceCheckCountdown = SOURCE_CHECK_FRAMES;
             resolvedRef = ref;
-            UIProviders.Factory factory = UIProviders.find(ref);
+            UIProviders.Factory factory = UIProviders.get(ref);
             resolvedSource = factory != null
                     ? factory
                     : repointed

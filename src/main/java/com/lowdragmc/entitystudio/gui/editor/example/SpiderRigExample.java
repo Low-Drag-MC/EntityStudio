@@ -25,7 +25,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource
 import com.lowdragmc.entitystudio.gui.editor.resource.ControlRigResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.runtime.asset.ControlRigCodec;
-import com.lowdragmc.entitystudio.runtime.controlrig.BuiltInControlRigs;
+import com.lowdragmc.entitystudio.runtime.controlrig.ControlRigs;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import java.util.List;
@@ -76,7 +76,7 @@ public final class SpiderRigExample {
      * client sets up, which is why a Control Rig row has this rig to offer before the example was ever built.
      */
     public static void register() {
-        BuiltInControlRigs.register(RIG, WalkingRig.definition(config()));
+        ControlRigs.register(RIG, WalkingRig.definition(config()));
     }
 
     /**

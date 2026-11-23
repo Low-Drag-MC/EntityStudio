@@ -20,6 +20,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESPlayerVelocity;
 import com.lowdragmc.entitystudio.runtime.event.ESEvents;
+import com.lowdragmc.entitystudio.runtime.input.BuiltinInputs;
 import com.lowdragmc.entitystudio.runtime.material.RuntimeMaterials;
 import com.lowdragmc.entitystudio.runtime.movement.LayeredMoveClass;
 import com.lowdragmc.entitystudio.runtime.movement.MoverKinds;
@@ -33,7 +34,7 @@ import com.lowdragmc.entitystudio.runtime.preload.BuiltinPreloads;
 import com.lowdragmc.entitystudio.runtime.rpc.EsRpcArgTypes;
 import com.lowdragmc.entitystudio.runtime.scene.SceneAssets;
 import com.lowdragmc.entitystudio.runtime.scene.SceneRegistries;
-import com.lowdragmc.entitystudio.runtime.script.BuiltInMoveGraphs;
+import com.lowdragmc.entitystudio.runtime.script.MoveGraphs;
 import com.lowdragmc.entitystudio.runtime.script.member.BuiltInMemberTargets;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeBuiltins;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
@@ -107,10 +108,11 @@ public class EntityStudio {
                     // a prefab built in code is addressed by name like any other: a side that has not
                     // registered it cannot build the tree a mount names, and the two ends then disagree about
                     // whether a body is being driven
-                    BuiltInPrefabs.bootstrap();
-                    BuiltInBlueprints.bootstrap();
+                    Prefabs.bootstrap();
                     // and Unreal's shipped layered moves, which a script names like a movement graph
-                    BuiltInMoveGraphs.bootstrap();
+                    MoveGraphs.bootstrap();
+                    // the actions every character has, and the default controls, named like any input asset
+                    BuiltinInputs.bootstrap();
                     // an rpc argument type's id is folded into the schema digest, and a digest mismatch makes
                     // the receiver drop every remote call on that entity — the Java ones too — with one warning
                     RpcArgTypes.bootstrap();

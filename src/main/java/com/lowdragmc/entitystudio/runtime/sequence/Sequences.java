@@ -8,15 +8,13 @@ import com.lowdragmc.entitystudio.core.script.ScriptSide;
 import com.lowdragmc.entitystudio.core.util.RegistryRefs;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.entity.ESPackets;
-import com.lowdragmc.entitystudio.runtime.prefab.CodeAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetRegistry;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.sequence.track.TransformTrack;
 import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
 import java.util.ArrayList;
-import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -37,7 +35,7 @@ import org.joml.Quaternionf;
  * through.
  *
  * <pre>{@code
- * Sequences.define("mymod:finisher", Sequence.builder()...build());        // common setup, both sides
+ * Sequences.register("mymod:finisher", Sequence.builder()...build());      // common setup, both sides
  *
  * SequencePlayer playing = Sequences.play(level, "mymod:finisher")         // on the server
  *         .bind("attacker", attacker)
@@ -48,7 +46,7 @@ import org.joml.Quaternionf;
  *         .start();
  * }</pre>
  *
- * <p>A sequence is named by reference: one registered here from code ({@link #define}), which answers first, or an
+ * <p>A sequence is named by reference: one registered here from code ({@link #register}), which answers first, or an
  * {@code .es_sequence} asset. A name is what lets a server tell a client which sequence to play; one played without a
  * name ({@link #play(ServerLevel, Sequence)}) is sent whole instead.
  *
@@ -61,6 +59,8 @@ public final class Sequences {
     /** Blocks from a playback's origin or from a body it has within which a player is told of it. */
     private static final double AUDIENCE_RANGE = 128;
 
+    private static final AssetRegistry<Sequence> REGISTRY = AssetRegistry.of(ESAssetKinds.SEQUENCE);
+
     /** Per level, on either side; weak keys, so nothing here keeps a level alive. */
     private static final Map<Level, List<SequencePlayer>> PLAYING = new WeakHashMap<>();
 
@@ -72,44 +72,51 @@ public final class Sequences {
     private Sequences() {}
 
     /**
-     * Registers a sequence built in code under {@code ref} ({@link CodeAssets}, case-insensitively). From common setup,
-     * so both sides have it: a server names it and each client plays its own copy.
+     * Registers a sequence built in code under {@code ref}, case-insensitively. From common setup, so both sides have
+     * it: a server names it and each client plays its own copy.
      *
      * @throws IllegalStateException when another sequence took the name
      */
-    public static Sequence define(String ref, Sequence sequence) {
-        if (CodeAssets.register(ESAssetKinds.SEQUENCE, ref.toLowerCase(Locale.ROOT), sequence) != sequence) {
+    public static Sequence register(String ref, Sequence sequence) {
+        if (REGISTRY.register(ref.toLowerCase(Locale.ROOT), sequence) != sequence) {
             throw new IllegalStateException("a sequence is already registered as '" + ref + "'");
         }
         return sequence;
     }
 
-    /** One registered from code first, in either spelling ({@link #pickerRef}), else an asset; null for none. */
+    public static void unregister(String ref) {
+        REGISTRY.unregister(ref.toLowerCase(Locale.ROOT));
+    }
+
+    /** Whether a sequence is registered under {@code ref}, in either spelling and any case. */
+    public static boolean has(@Nullable String ref) {
+        return registered(ref) != null;
+    }
+
+    /** Every registered id, in registration order. */
+    public static List<String> ids() {
+        return REGISTRY.ids();
+    }
+
+    /** One registered from code first, else an asset; null for none. */
     @Nullable
     public static Sequence find(@Nullable String ref, boolean clientSide) {
         if (ref == null || ref.isEmpty()) {
             return null;
         }
-        Sequence defined = CodeAssets.get(ESAssetKinds.SEQUENCE, ref);
-        if (defined == null) {
-            defined = CodeAssets.get(
-                    ESAssetKinds.SEQUENCE, RegistryRefs.bareId(ref).toLowerCase(Locale.ROOT));
-        }
-        return defined != null ? defined : ESAssets.installed(clientSide).get(ESAssetKinds.SEQUENCE, ref);
+        Sequence registered = registered(ref);
+        return registered != null ? registered : ESAssets.installed(clientSide).get(ESAssetKinds.SEQUENCE, ref);
     }
 
-    /** {@code id} as the asset library's picker names a sequence registered under it. */
-    public static String pickerRef(String id) {
-        return RegistryRefs.pickerRef(id);
-    }
-
-    /** Every sequence registered from code ({@link #define}), by its name. */
-    public static Map<String, Sequence> defined() {
-        Map<String, Sequence> defined = new LinkedHashMap<>();
-        for (String id : CodeAssets.ids(ESAssetKinds.SEQUENCE)) {
-            defined.put(id, CodeAssets.get(ESAssetKinds.SEQUENCE, id));
+    @Nullable
+    private static Sequence registered(@Nullable String ref) {
+        if (ref == null) {
+            return null;
         }
-        return Collections.unmodifiableMap(defined);
+        Sequence registered = REGISTRY.get(ref);
+        return registered != null
+                ? registered
+                : REGISTRY.get(RegistryRefs.bareId(ref).toLowerCase(Locale.ROOT));
     }
 
     /** Sets up a playing of the sequence {@code ref} names; nothing happens until {@link SequencePlayback#start}. */
@@ -658,10 +665,5 @@ public final class Sequences {
         if (player != null) {
             player.end(stop.completed());
         }
-    }
-
-    /** For a test that must leave the registry as it found it. */
-    public static void undefine(String ref) {
-        CodeAssets.unregister(ESAssetKinds.SEQUENCE, ref.toLowerCase(Locale.ROOT));
     }
 }

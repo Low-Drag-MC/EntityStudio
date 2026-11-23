@@ -42,7 +42,7 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNod
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
 import com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults;
 import com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec;
-import com.lowdragmc.entitystudio.runtime.controlrig.BuiltInControlRigs;
+import com.lowdragmc.entitystudio.runtime.controlrig.ControlRigs;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
@@ -207,10 +207,10 @@ public final class ControlRigGameTest {
     @PrefixGameTestTemplate(false)
     public static void aRigRegisteredInJavaIsFoundByItsId(GameTestHelper helper) {
         ControlRigDefinition definition = lifting();
-        BuiltInControlRigs.register(RIG, definition);
-        ControlRigDefinition registered = BuiltInControlRigs.get(RIG.toString());
+        ControlRigs.register(RIG, definition);
+        ControlRigDefinition registered = ControlRigs.get(RIG.toString());
         assertTrue(helper, "registered under its id", registered != null);
-        assertTrue(helper, "and listed", BuiltInControlRigs.ids().contains(RIG.toString()));
+        assertTrue(helper, "and listed", ControlRigs.ids().contains(RIG.toString()));
         assertTrue(
                 helper,
                 "with what else Java registered, for the editor's registered folder",
@@ -234,7 +234,7 @@ public final class ControlRigGameTest {
         assertTrue(
                 helper,
                 "nor is a file reference looked for here",
-                BuiltInControlRigs.get("file(./ldlib2/assets/es/rig.esrig)") == null);
+                ControlRigs.get("file(./ldlib2/assets/es/rig.esrig)") == null);
         helper.succeed();
     }
 
@@ -246,7 +246,7 @@ public final class ControlRigGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aRigNamedByABlueprintMovesTheBonesOfARealEntity(GameTestHelper helper) {
-        BuiltInControlRigs.register(RIG, lifting());
+        ControlRigs.register(RIG, lifting());
         AnimGraph main = new AnimGraph(true);
         AnimationBlueprint blueprint = blueprint(main);
         NodeModel rig = rigGraph(main);
@@ -323,7 +323,7 @@ public final class ControlRigGameTest {
                 .graph(g.build())
                 .build();
         assertEq(helper, "the graph compiled clean", List.of(), definition.graphMessages());
-        BuiltInControlRigs.register(GRAPH_RIG, definition);
+        ControlRigs.register(GRAPH_RIG, definition);
 
         AnimGraph main = new AnimGraph(true);
         AnimationBlueprint blueprint = blueprint(main);
@@ -403,7 +403,7 @@ public final class ControlRigGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aRigInsideALinkedLayerIsHandedItsRigToo(GameTestHelper helper) {
-        BuiltInControlRigs.register(RIG, lifting());
+        ControlRigs.register(RIG, lifting());
         AnimationBlueprint overlay = layered(true);
         CompoundTag overlayIr = AnimGraphIRCodec.write(AnimGraphFrontend.translate(overlay));
         CompoundTag overlayEvent = overlay.eventGraph().graphModel.serializeNBT(Platform.getFrozenRegistry());
@@ -510,7 +510,7 @@ public final class ControlRigGameTest {
         CompiledAnimGraph compiled = compile(helper, blueprint, label);
         AnimGraphInstance instance = instantiate(compiled, constX("a", "spine", 1f, 4f, false));
         ControlRigNode node = instance.nodesOf(ControlRigNode.class).get(0);
-        node.preUpdate(instance, BuiltInControlRigs.get(DRIVEN_RIG.toString()), new Matrix4f(), RigWorld.NONE);
+        node.preUpdate(instance, ControlRigs.get(DRIVEN_RIG.toString()), new Matrix4f(), RigWorld.NONE);
         instance.update(1f / 20f);
         LocalPose pose = new LocalPose(3);
         instance.evaluate(pose);
@@ -525,7 +525,7 @@ public final class ControlRigGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aRigsVariablesAndControlsBecomePinsOfTheNode(GameTestHelper helper) {
-        BuiltInControlRigs.register(DRIVEN_RIG, drivenByPins());
+        ControlRigs.register(DRIVEN_RIG, drivenByPins());
         AnimGraph main = new AnimGraph(true);
         AnimationBlueprint blueprint = blueprint(main);
         var heightVar = blueprint.addVariable(VarType.FLOAT);

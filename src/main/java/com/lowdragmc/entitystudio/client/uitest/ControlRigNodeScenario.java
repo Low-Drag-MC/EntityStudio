@@ -27,15 +27,15 @@ import com.lowdragmc.entitystudio.gui.editor.resource.MoveGraphResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.RegisteredAssetDialog;
 import com.lowdragmc.entitystudio.gui.editor.resource.RegisteredFolders;
 import com.lowdragmc.entitystudio.gui.editor.resource.RegistryBuiltinProvider;
-import com.lowdragmc.entitystudio.runtime.controlrig.BuiltInControlRigs;
+import com.lowdragmc.entitystudio.runtime.controlrig.ControlRigs;
 import com.lowdragmc.entitystudio.runtime.input.BuiltinInputs;
 import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
+import com.lowdragmc.entitystudio.runtime.input.InputActions;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.CodeAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
-import com.lowdragmc.entitystudio.runtime.script.BuiltInMoveGraphs;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.script.MoveGraphs;
 import com.lowdragmc.entitystudio.test.DevAssets;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
@@ -103,7 +103,7 @@ public class ControlRigNodeScenario implements UIScenario {
         s.timeoutMs(60_000).waitUntil("the library can see the spider's clips", ctx -> SpiderExample.clipsReady());
         s.check(
                 "the example's rig written in Java is there to be picked before the example is built",
-                ctx -> BuiltInControlRigs.ids().contains(SpiderRigExample.RIG.toString()));
+                ctx -> ControlRigs.ids().contains(SpiderRigExample.RIG.toString()));
         s.settleMs(1500)
                 .step(
                         "build the spider whose legs a rig walks",
@@ -314,24 +314,24 @@ public class ControlRigNodeScenario implements UIScenario {
                 if (entry.provider() instanceof RegisteredFolders.Folder<?> folder
                         && BuiltinInputs.MOVE.equals(entry.getResourceName())) {
                     return !folder.isStandIn(entry.path())
-                            && entry.getResource() == BuiltinInputs.action(BuiltinInputs.MOVE);
+                            && entry.getResource() == InputActions.get(BuiltinInputs.MOVE);
                 }
             }
             return false;
         });
         s.step(
                 "register an input action with the editor open",
-                ctx -> CodeAssets.register(ESAssetKinds.INPUT_ACTION, LATE_ACTION, new InputActionDef()));
+                ctx -> InputActions.register(LATE_ACTION, new InputActionDef()));
         s.timeoutMs(5_000)
                 .waitUntil(
                         "its page's registered folder lists it",
                         ctx -> registeredEntry(InputActionResource.INSTANCE, LATE_ACTION) != null);
 
         s.check("a Java move's page is under its own name and lists its pins", ctx -> {
-            String id = BuiltInMoveGraphs.LAUNCH.toString();
+            String id = MoveGraphs.LAUNCH.toString();
             String page = page(ESAssetKinds.MOVE_GRAPH, id);
             ctx.log(page);
-            BuiltInMoveGraphs.Entry move = BuiltInMoveGraphs.get(id);
+            MoveGraphs.Entry move = MoveGraphs.get(id);
             return move != null
                     && !move.parameters().isEmpty()
                     && move.parameters().stream().allMatch(pin -> page.contains(pin.name()))
@@ -405,7 +405,7 @@ public class ControlRigNodeScenario implements UIScenario {
                             .test(entry.path());
         });
         s.check("a Java move dropped on a move graph's canvas is not imported into it", ctx -> {
-            var entry = registeredEntry(MoveGraphResource.INSTANCE, BuiltInMoveGraphs.LAUNCH.toString());
+            var entry = registeredEntry(MoveGraphResource.INSTANCE, MoveGraphs.LAUNCH.toString());
             return entry != null
                     && !new MoveGraph()
                             .canExecuteCommand(new ImportExternalSubgraphCommand(entry.path(), new Vector2f()));

@@ -31,7 +31,7 @@ import org.jetbrains.annotations.Nullable;
  * each the standard tag it gives together with the rules that make the tag mean something, so a project does not build
  * its own stun that one mod's dodge can escape and another's cannot.
  *
- * <p>Plain effects, registered as Java ones are ({@link GameplayEffects#define}): they show in the resource panel
+ * <p>Plain effects, registered as Java ones are ({@link GameplayEffects#register}): they show in the resource panel
  * beside the authored ones, an attack window or an ability names them like any other, and a project that wants its
  * own stun copies one and edits it. The numbers are parameters — {@code data.duration}, {@code data.damage}, … — each
  * with a default for when the applier passes none, so a bare stun still lasts a second.
@@ -136,41 +136,41 @@ public final class StandardEffects {
 
     /** Registers them all, replacing earlier ones of the same names. After the standard tags are declared. */
     public static void register() {
-        CustomMagnitudes.define(KNOCKUP_FLIGHT, new KnockupFlight());
+        CustomMagnitudes.register(KNOCKUP_FLIGHT, new KnockupFlight());
 
-        GameplayEffects.define(EffectDef.builder(DAMAGE)
+        GameplayEffects.register(EffectDef.builder(DAMAGE)
                 .execution(DamageExecution.ID)
                 .component(assetTags(EsGameplayTags.EFFECT_DAMAGE))
                 .build());
-        GameplayEffects.define(EffectDef.builder(HEALING)
+        GameplayEffects.register(EffectDef.builder(HEALING)
                 .modifier(EffectModifier.of(
                         AttributeSets.HEALING,
                         ModOp.ADD_BASE,
                         EffectMagnitude.setByCaller(EsGameplayTags.DATA_HEALING)))
                 .component(assetTags(EsGameplayTags.EFFECT_HEALING))
                 .build());
-        GameplayEffects.define(EffectDef.builder(COOLDOWN)
+        GameplayEffects.register(EffectDef.builder(COOLDOWN)
                 .lasting(duration(1f))
                 .component(assetTags(EsGameplayTags.EFFECT_COOLDOWN))
                 .build());
-        GameplayEffects.define(
+        GameplayEffects.register(
                 EffectDef.builder(TIMED_STATE).lasting(duration(1f)).build());
 
-        GameplayEffects.define(control(STUN, 1f, EsGameplayTags.STATE_CC_STUNNED, true)
+        GameplayEffects.register(control(STUN, 1f, EsGameplayTags.STATE_CC_STUNNED, true)
                 .component(blocksActions())
                 .component(cancelsActions())
                 .build());
-        GameplayEffects.define(control(STAGGER, 0.5f, EsGameplayTags.STATE_CC_STAGGERED, true)
+        GameplayEffects.register(control(STAGGER, 0.5f, EsGameplayTags.STATE_CC_STAGGERED, true)
                 .component(blocksActions())
                 .component(cancelsActions())
                 .component(unlessSuperArmor())
                 .build());
-        GameplayEffects.define(control(KNOCKDOWN, 1.5f, EsGameplayTags.STATE_CC_KNOCKED_DOWN, true)
+        GameplayEffects.register(control(KNOCKDOWN, 1.5f, EsGameplayTags.STATE_CC_KNOCKED_DOWN, true)
                 .component(blocksActions())
                 .component(cancelsActions())
                 .build());
         // in the air exactly as long as the throw lasts: the duration is worked out from the same height
-        GameplayEffects.define(controlled(KNOCKUP, EffectMagnitude.custom(KNOCKUP_FLIGHT))
+        GameplayEffects.register(controlled(KNOCKUP, EffectMagnitude.custom(KNOCKUP_FLIGHT))
                 .component(grants(EsGameplayTags.STATE_CC_AIRBORNE, EsGameplayTags.STATE_MOVEMENT_STOPPED))
                 .component(blocksActions())
                 .component(cancelsActions())
@@ -180,51 +180,52 @@ public final class StandardEffects {
                 .component(new EffectComponents.Knockup(
                         EffectMagnitude.setByCaller(EsGameplayTags.DATA_KNOCKUP).withWhenUnset(DEFAULT_KNOCKUP_HEIGHT)))
                 .build());
-        GameplayEffects.define(EffectDef.builder(KNOCKBACK)
+        GameplayEffects.register(EffectDef.builder(KNOCKBACK)
                 .component(new EffectComponents.Knockback(EffectMagnitude.setByCaller(EsGameplayTags.DATA_KNOCKBACK)
                         .withWhenUnset(DEFAULT_KNOCKBACK)))
                 .component(assetTags(EsGameplayTags.EFFECT_DEBUFF))
                 .component(unlessTargetHas(EsGameplayTags.STATE_SUPER_ARMOR, EsGameplayTags.STATE_INVULNERABLE))
                 .build());
         // moves no more, acts as it likes
-        GameplayEffects.define(
+        GameplayEffects.register(
                 control(ROOT, 2f, EsGameplayTags.STATE_CC_ROOTED, true).build());
         // acts and moves, casts nothing
-        GameplayEffects.define(control(SILENCE, 3f, EsGameplayTags.STATE_CC_SILENCED, false)
+        GameplayEffects.register(control(SILENCE, 3f, EsGameplayTags.STATE_CC_SILENCED, false)
                 .component(new EffectComponents.BlockAbilityTags(
                         GameplayTagContainer.of(EsGameplayTags.ABILITY_SKILL), USABLE_WHILE_CC))
                 .component(new EffectComponents.CancelAbilityTags(
                         GameplayTagContainer.of(EsGameplayTags.ABILITY_SKILL), USABLE_WHILE_CC))
                 .build());
 
-        GameplayEffects.define(overTime(BURNING, 4f, EsGameplayTags.STATE_BURNING, EsGameplayTags.EFFECT_DAMAGE_FIRE));
-        GameplayEffects.define(
+        GameplayEffects.register(
+                overTime(BURNING, 4f, EsGameplayTags.STATE_BURNING, EsGameplayTags.EFFECT_DAMAGE_FIRE));
+        GameplayEffects.register(
                 overTime(POISON, 6f, EsGameplayTags.STATE_POISONED, EsGameplayTags.EFFECT_DAMAGE_POISON));
 
-        GameplayEffects.define(state(INVULNERABLE, 1f, EsGameplayTags.STATE_INVULNERABLE, EsGameplayTags.EFFECT_BUFF)
+        GameplayEffects.register(state(INVULNERABLE, 1f, EsGameplayTags.STATE_INVULNERABLE, EsGameplayTags.EFFECT_BUFF)
                 .build());
-        GameplayEffects.define(state(SUPER_ARMOR, 1f, EsGameplayTags.STATE_SUPER_ARMOR, EsGameplayTags.EFFECT_BUFF)
+        GameplayEffects.register(state(SUPER_ARMOR, 1f, EsGameplayTags.STATE_SUPER_ARMOR, EsGameplayTags.EFFECT_BUFF)
                 .build());
-        GameplayEffects.define(state(CC_IMMUNE, 2f, EsGameplayTags.STATE_CC_IMMUNE, EsGameplayTags.EFFECT_BUFF)
+        GameplayEffects.register(state(CC_IMMUNE, 2f, EsGameplayTags.STATE_CC_IMMUNE, EsGameplayTags.EFFECT_BUFF)
                 // by what an effect gives, so a mod's own crowd control is refused too
                 .component(new EffectComponents.Immunity(
                         List.of(EffectQuery.matchAnyOwningTags(GameplayTagContainer.of(EsGameplayTags.STATE_CC)))))
                 .build());
-        GameplayEffects.define(
+        GameplayEffects.register(
                 state(GUARD_BROKEN, 1.5f, EsGameplayTags.STATE_GUARD_BROKEN, EsGameplayTags.EFFECT_DEBUFF)
                         .component(new EffectComponents.BlockAbilityTags(
                                 GameplayTagContainer.of(EsGameplayTags.ABILITY_BLOCK, EsGameplayTags.ABILITY_PARRY)))
                         .component(new EffectComponents.CancelAbilityTags(
                                 GameplayTagContainer.of(EsGameplayTags.ABILITY_BLOCK, EsGameplayTags.ABILITY_PARRY)))
                         .build());
-        GameplayEffects.define(EffectDef.builder(CLEANSE)
+        GameplayEffects.register(EffectDef.builder(CLEANSE)
                 .component(new EffectComponents.RemoveOtherEffects(
                         GameplayTagQuery.matchingAny(GameplayTagContainer.of(EsGameplayTags.EFFECT_DEBUFF))))
                 .build());
 
         // poise: worn, broken at 0 (the one rule in code, AbilitySystemComponent.breakPoise), refilled as the break
         // ends, and back over time while a game has put the regeneration on — every step an effect but the break
-        GameplayEffects.define(EffectDef.builder(POISE_DAMAGE)
+        GameplayEffects.register(EffectDef.builder(POISE_DAMAGE)
                 .modifier(EffectModifier.of(
                         AttributeSets.POISE,
                         ModOp.ADD_BASE,
@@ -234,7 +235,7 @@ public final class StandardEffects {
                 .component(new EffectComponents.AdditionalEffects(List.of(POISE_REGEN_PAUSE), List.of()))
                 .build());
         // a state as the defensive ones are, and gone with its body as a crowd control is
-        GameplayEffects.define(EffectDef.builder(POISE_BROKEN)
+        GameplayEffects.register(EffectDef.builder(POISE_BROKEN)
                 .lasting(duration(3f))
                 .component(assetTags(EsGameplayTags.EFFECT_DEBUFF, EsGameplayTags.EFFECT_REMOVE_ON_DEATH))
                 .component(grants(EsGameplayTags.STATE_POISE_BROKEN))
@@ -245,32 +246,32 @@ public final class StandardEffects {
                         Stacking.PeriodPolicy.NEVER_RESET,
                         Stacking.ExpirationPolicy.CLEAR_ENTIRE_STACK)
                 .build());
-        GameplayEffects.define(EffectDef.builder(POISE_REFILL)
+        GameplayEffects.register(EffectDef.builder(POISE_REFILL)
                 .modifier(EffectModifier.of(AttributeSets.POISE, ModOp.OVERRIDE, ofTarget(AttributeSets.MAX_POISE, 1f)))
                 .build());
-        GameplayEffects.define(regen(
+        GameplayEffects.register(regen(
                 POISE_REGEN,
                 AttributeSets.POISE,
                 AttributeSets.POISE_REGEN,
                 EsGameplayTags.STATE_REGEN_PAUSED_POISE,
                 EsGameplayTags.STATE_POISE_BROKEN));
-        GameplayEffects.define(
+        GameplayEffects.register(
                 pause(POISE_REGEN_PAUSE, AttributeSets.POISE_REGEN_DELAY, EsGameplayTags.STATE_REGEN_PAUSED_POISE));
 
         // stamina and mana: each back over time while its regeneration is on, and spent by a cost that pauses it
-        GameplayEffects.define(regen(
+        GameplayEffects.register(regen(
                 STAMINA_REGEN,
                 AttributeSets.STAMINA,
                 AttributeSets.STAMINA_REGEN,
                 EsGameplayTags.STATE_REGEN_PAUSED_STAMINA));
-        GameplayEffects.define(pause(
+        GameplayEffects.register(pause(
                 STAMINA_REGEN_PAUSE, AttributeSets.STAMINA_REGEN_DELAY, EsGameplayTags.STATE_REGEN_PAUSED_STAMINA));
-        GameplayEffects.define(cost(STAMINA_COST, AttributeSets.STAMINA, STAMINA_REGEN_PAUSE));
-        GameplayEffects.define(regen(
+        GameplayEffects.register(cost(STAMINA_COST, AttributeSets.STAMINA, STAMINA_REGEN_PAUSE));
+        GameplayEffects.register(regen(
                 MANA_REGEN, AttributeSets.MANA, AttributeSets.MANA_REGEN, EsGameplayTags.STATE_REGEN_PAUSED_MANA));
-        GameplayEffects.define(
+        GameplayEffects.register(
                 pause(MANA_REGEN_PAUSE, AttributeSets.MANA_REGEN_DELAY, EsGameplayTags.STATE_REGEN_PAUSED_MANA));
-        GameplayEffects.define(cost(MANA_COST, AttributeSets.MANA, MANA_REGEN_PAUSE));
+        GameplayEffects.register(cost(MANA_COST, AttributeSets.MANA, MANA_REGEN_PAUSE));
     }
 
     /**

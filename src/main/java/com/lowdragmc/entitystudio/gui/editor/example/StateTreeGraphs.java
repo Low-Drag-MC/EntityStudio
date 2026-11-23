@@ -58,7 +58,7 @@ final class StateTreeGraphs {
 
     /** Writes {@code graph} as {@code name} in {@code folder}; its ref. */
     static String write(String folder, String name, CompoundTag graph) {
-        return ComboGraphs.write(StateTreeGraphNodeResource.INSTANCE, folder, name, graph);
+        return ComboGraphExamples.write(StateTreeGraphNodeResource.INSTANCE, folder, name, graph);
     }
 
     /**

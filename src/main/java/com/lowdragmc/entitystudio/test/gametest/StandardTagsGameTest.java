@@ -157,7 +157,7 @@ public final class StandardTagsGameTest {
     @PrefixGameTestTemplate(false)
     public static void anAbilityRefusedInTheAirReadsTheMoversTag(GameTestHelper helper) {
         AbilitySystemComponent system = moverBody(helper);
-        AbilityDef grounded = GameplayAbilities.define(
+        AbilityDef grounded = GameplayAbilities.register(
                 "estest:std_grounded",
                 new AbilitySettings(
                         null,
@@ -200,7 +200,7 @@ public final class StandardTagsGameTest {
     @PrefixGameTestTemplate(false)
     public static void aMoverTagStartsAndStopsAnAbility(GameTestHelper helper) {
         AbilitySystemComponent system = moverBody(helper);
-        AbilityDef whileOutside = GameplayAbilities.define(
+        AbilityDef whileOutside = GameplayAbilities.register(
                 "estest:std_while_outside",
                 new AbilitySettings(
                         null,
@@ -534,7 +534,7 @@ public final class StandardTagsGameTest {
     public static void aBodyTakingNoAbilityInputIgnoresThePress(GameTestHelper helper) {
         AbilitySystemComponent system = AbilityCopies.loaded(new AbilitySystemComponent());
         int handle = system.grantAbility(
-                GameplayAbilities.define("estest:std_pressed", AbilitySettings.NONE, () -> run -> {}), 1, 3);
+                GameplayAbilities.register("estest:std_pressed", AbilitySettings.NONE, () -> run -> {}), 1, 3);
 
         system.addLooseTag(EsGameplayTags.STATE_ABILITY_INPUT_BLOCKED);
         system.abilityLocalInputPressed(3);
@@ -609,14 +609,14 @@ public final class StandardTagsGameTest {
     public static void aBlockLetsItsExceptionThrough(GameTestHelper helper) {
         AbilitySystemComponent system = AbilityCopies.loaded(new AbilitySystemComponent());
         int skill = system.grantAbility(
-                GameplayAbilities.define(
+                GameplayAbilities.register(
                         "estest:std_skill",
                         new AbilitySettings(
                                 GameplayTagContainer.of(SKILL_TEST), null, null, null, null, "", "", null, List.of()),
                         () -> run -> run.end(false, false)),
                 1);
         int cleanse = system.grantAbility(
-                GameplayAbilities.define(
+                GameplayAbilities.register(
                         "estest:std_cleanse",
                         new AbilitySettings(
                                 GameplayTagContainer.of(CLEANSE_TEST, EsGameplayTags.ABILITY_BEHAVIOR_USABLE_WHILE_CC),

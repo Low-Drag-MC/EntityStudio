@@ -173,7 +173,7 @@ public class DebuggerScenario implements UIScenario {
         s.server("put something on the body's ability system", sc -> {
             AbilitySystemComponent system = serverSystem(sc.player(), BODY);
             system.applyEffect(
-                    EffectSpec.of(GameplayEffects.define(EffectDef.builder(BUFF)
+                    EffectSpec.of(GameplayEffects.register(EffectDef.builder(BUFF)
                             .lasting(120f)
                             .modifier(EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 5f))
                             .component(new EffectComponents.GrantTagsToTarget(GameplayTagContainer.parse(BURNING)))

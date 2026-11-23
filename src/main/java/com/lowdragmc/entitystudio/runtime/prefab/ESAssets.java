@@ -4,8 +4,6 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.util.RegistryRefs;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAssets;
 import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
-import com.lowdragmc.entitystudio.runtime.input.BuiltinInputs;
-import com.lowdragmc.entitystudio.runtime.script.BuiltInMoveGraphs;
 import java.lang.ref.Reference;
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
@@ -29,16 +27,10 @@ import org.jetbrains.annotations.Nullable;
 public final class ESAssets {
 
     /**
-     * Built in code: present on every side, and never shadowed by a file of the same name. Registries of code that is
-     * not a value of its kind (a Java blueprint or move) only list their ids; their callers ask them directly.
+     * What Java registered: present on every side, and never shadowed by a file of the same name. Each kind's
+     * registry joins as it is made ({@link AssetRegistry}); the effect system's, in core, through its bridge.
      */
-    private static volatile AssetSource[] registered = {
-        BuiltinInputs.SOURCE,
-        GameplayAssets.REGISTRIES,
-        CodeAssets.SOURCE,
-        BuiltInBlueprints.SOURCE,
-        BuiltInMoveGraphs.SOURCE
-    };
+    private static volatile AssetSource[] registered = {GameplayAssets.REGISTRIES};
 
     /** Nothing but the registered sources — a host with no library, and a tree nobody placed. */
     public static final ESAssets NONE = new ESAssets(List.of(), false);

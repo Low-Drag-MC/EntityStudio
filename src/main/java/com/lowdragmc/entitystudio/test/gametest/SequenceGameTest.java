@@ -18,10 +18,10 @@ import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceCodec;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceDemo;
@@ -411,9 +411,9 @@ public final class SequenceGameTest {
     @PrefixGameTestTemplate(false)
     public static void aSequenceIsPlayedByTheNameItWasRegisteredUnder(GameTestHelper helper) {
         String ref = "estest:sequence_named";
-        Sequences.undefine(ref);
+        Sequences.unregister(ref);
         Sequence sequence =
-                Sequences.define(ref, Sequence.builder().duration(0.2f).build());
+                Sequences.register(ref, Sequence.builder().duration(0.2f).build());
         assertTrue(helper, "found by its name", Sequences.find(ref, false) == sequence);
         SequencePlayer playing = Sequences.play(helper.getLevel(), ref).start();
         assertTrue(helper, "played by its name", playing != null && playing.sequence() == sequence);
@@ -424,7 +424,7 @@ public final class SequenceGameTest {
                 Sequences.play(helper.getLevel(), "estest:sequence_nobody_registered")
                                 .start()
                         == null);
-        Sequences.undefine(ref);
+        Sequences.unregister(ref);
         helper.succeed();
     }
 
@@ -895,7 +895,7 @@ public final class SequenceGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void whatASequenceSpawnsGoesWithItUnlessItIsKept(GameTestHelper helper) {
-        BuiltInPrefabs.register(PROP, () -> new ESObject("Prop"));
+        Prefabs.register(PROP, () -> new ESObject("Prop"));
         Vec3 at = Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(1, 2, 1)));
         Sequence sequence = Sequence.builder()
                 .duration(0.2f)
@@ -938,7 +938,7 @@ public final class SequenceGameTest {
     @GameTest(template = "empty", timeoutTicks = 120)
     @PrefixGameTestTemplate(false)
     public static void aSpawnedPrefabIsThereOnlyInsideItsLifetime(GameTestHelper helper) {
-        BuiltInPrefabs.register(PROP, () -> new ESObject("Prop"));
+        Prefabs.register(PROP, () -> new ESObject("Prop"));
         Vec3 from = helper.absoluteVec(new Vec3(0.5, 2, 0.5));
         Sequence sequence = Sequence.builder()
                 .duration(3f)
@@ -1055,21 +1055,21 @@ public final class SequenceGameTest {
     @PrefixGameTestTemplate(false)
     public static void aSpawnWhoseBeginPlayStopsThePlaybackIsTakenAwayWithIt(GameTestHelper helper) {
         ESComponents.register(StopsItsSequence.TYPE, StopsItsSequence::new);
-        BuiltInPrefabs.register(STOPS_IT, () -> {
+        Prefabs.register(STOPS_IT, () -> {
             ESObject root = new ESObject("StopsIt");
             root.addComponent(new StopsItsSequence());
             return root;
         });
-        if (!Sequences.defined().containsKey(STOPPED_AT_ONCE)) {
-            Sequences.define(
+        if (!Sequences.has(STOPPED_AT_ONCE)) {
+            Sequences.register(
                     STOPPED_AT_ONCE,
                     Sequence.builder()
                             .duration(2f)
                             .spawn("stopper", STOPS_IT.toString(), tracks -> {})
                             .build());
         }
-        if (!Sequences.defined().containsKey(STOPPED_LATER)) {
-            Sequences.define(
+        if (!Sequences.has(STOPPED_LATER)) {
+            Sequences.register(
                     STOPPED_LATER,
                     Sequence.builder()
                             .duration(2f)
@@ -1123,7 +1123,7 @@ public final class SequenceGameTest {
     @PrefixGameTestTemplate(false)
     public static void aSpawnWhoseBeginPlayThrowsStopsThePlaybackAndIsTakenAwayWithIt(GameTestHelper helper) {
         ESComponents.register(ThrowsAsItBegins.TYPE, ThrowsAsItBegins::new);
-        BuiltInPrefabs.register(THROWS, () -> {
+        Prefabs.register(THROWS, () -> {
             ESObject root = new ESObject("Throws");
             root.addComponent(new ThrowsAsItBegins());
             return root;
@@ -1225,7 +1225,7 @@ public final class SequenceGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aDisabledObjectIsLeftOutOfThePlaying(GameTestHelper helper) {
-        BuiltInPrefabs.register(PROP, () -> new ESObject("Prop"));
+        Prefabs.register(PROP, () -> new ESObject("Prop"));
         Pig on = pig(helper, new BlockPos(0, 2, 0));
         Pig follower = pig(helper, new BlockPos(0, 2, 0));
         // away from the origin: keyed from it and keyed from the origin are then two different places

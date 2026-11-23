@@ -12,18 +12,13 @@ import com.lowdragmc.entitystudio.core.movement.layered.MoveToDynamicMove;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveToMove;
 import com.lowdragmc.entitystudio.core.movement.layered.MultiJumpMove;
 import com.lowdragmc.entitystudio.core.movement.layered.RadialImpulseMove;
-import com.lowdragmc.entitystudio.core.util.RegistryRefs;
-import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
-import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetRegistry;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
-import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.function.Function;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
@@ -32,9 +27,8 @@ import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
- * Unreal's shipped layered moves, offered to {@code Queue Layered Move} beside the movement graphs an author drew —
- * the same move {@code BuiltInBlueprints} and {@code BuiltInPrefabs} make: Java in front of the asset library,
- * addressed by an id.
+ * Layered moves written in Java, offered to {@code Queue Layered Move} beside the movement graphs an author drew and
+ * named by id as one is. This class registers Unreal's shipped ones ({@link #bootstrap()}); a mod registers its own.
  *
  * <p>One implementation per move: the Java class in {@code core/movement/layered} is the move, and an entry here only
  * says which of its properties become the node's pins (named as Unreal's struct names them) and fills them in. So
@@ -52,7 +46,7 @@ import org.joml.Vector3f;
  * <p>Registered eagerly on both dists ({@link #bootstrap()}, from common setup): a script names one of these on the
  * client while it is being drawn and on the server when it runs.
  */
-public final class BuiltInMoveGraphs {
+public final class MoveGraphs {
 
     /** What a built-in hands the node: its pins, as a movement graph declares its parameters, and the move they fill in. */
     public interface Entry {
@@ -117,9 +111,9 @@ public final class BuiltInMoveGraphs {
         return ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, path);
     }
 
-    private static final Map<ResourceLocation, Entry> BY_ID = new LinkedHashMap<>();
+    private static final AssetRegistry<Entry> REGISTRY = AssetRegistry.listing(ESAssetKinds.MOVE_GRAPH);
 
-    private BuiltInMoveGraphs() {}
+    private MoveGraphs() {}
 
     /**
      * Every one Unreal ships ({@code BasicLayeredMoves.h}, {@code LaunchMove.h}, {@code MultiJumpLayeredMove.h}), bar
@@ -243,18 +237,20 @@ public final class BuiltInMoveGraphs {
     }
 
     /**
-     * Declares a built-in. Registering twice under one id keeps the first, so a class initialiser that runs twice
-     * cannot leave two different moves under one name.
+     * Registering twice under one id keeps the first.
      *
      * <p>{@code entry} declares the move's own pins; the ones every layered move has (Unreal's {@code FLayeredMoveBase}
-     * properties, which every one of its {@code Make} nodes shows) are added here, after them, so a built-in somebody
-     * else registers has them too. Each starts at what a fresh move of that kind holds, as a {@code Make} node starts
-     * at the struct's constructor.
+     * properties, which every one of its {@code Make} nodes shows) are added here, after them, so a move somebody else
+     * registers has them too. Each starts at what a fresh move of that kind holds, as a {@code Make} node starts at the
+     * struct's constructor.
      */
-    public static synchronized void register(ResourceLocation id, Entry entry) {
-        if (!BY_ID.containsKey(id)) {
-            BY_ID.put(id, withBaseProperties(entry));
-        }
+    public static Entry register(ResourceLocation id, Entry entry) {
+        Entry registered = REGISTRY.get(id.toString());
+        return registered != null ? registered : REGISTRY.register(id, withBaseProperties(entry));
+    }
+
+    public static void unregister(ResourceLocation id) {
+        REGISTRY.unregister(id.toString());
     }
 
     /** Unreal's {@code FLayeredMoveBase} properties, as the pins after a built-in's own. */
@@ -328,42 +324,15 @@ public final class BuiltInMoveGraphs {
         }
     }
 
-    /**
-     * The built-in under this reference, bare id or panel spelling; null sends the caller to the library. Parsed as a
-     * {@link ResourceLocation}, which a file reference ({@code file(…)}) never is, so the two cannot collide.
-     */
+    /** The move under this reference, or null: then it is a movement graph file. */
     @Nullable
-    public static synchronized Entry get(@Nullable String ref) {
-        if (ref == null || ref.isEmpty()) {
-            return null;
-        }
-        ResourceLocation id = ResourceLocation.tryParse(RegistryRefs.bareId(ref));
-        return id == null ? null : BY_ID.get(id);
+    public static Entry get(@Nullable String ref) {
+        return REGISTRY.get(ref);
     }
 
-    /** Every registered id, in registration order. */
-    public static synchronized List<ResourceLocation> ids() {
-        return List.copyOf(BY_ID.keySet());
+    public static List<String> ids() {
+        return REGISTRY.ids();
     }
-
-    /** Lists the ids ({@link ESAssets#registeredRefs}) but hands nothing over: a move is code, not a graph file. */
-    public static final AssetSource SOURCE = new AssetSource() {
-        @Nullable
-        @Override
-        public <T> T find(ESAssetKind<T> kind, String ref) {
-            return null;
-        }
-
-        @Override
-        public List<String> refs(ESAssetKind<?> kind) {
-            if (kind != ESAssetKinds.MOVE_GRAPH) {
-                return List.of();
-            }
-            synchronized (BuiltInMoveGraphs.class) {
-                return BY_ID.keySet().stream().map(ResourceLocation::toString).toList();
-            }
-        }
-    };
 
     // ---- building entries ----
 

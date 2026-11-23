@@ -81,7 +81,7 @@ public class AbilityTargetGameTest {
     private static final String MARKS = "estest:target_marked";
 
     static {
-        AttributeSets.define(AttributeSetDef.of(MARK_SET, AttributeDef.atLeast(MARKS, 0f, 0f)));
+        AttributeSets.register(AttributeSetDef.of(MARK_SET, AttributeDef.atLeast(MARKS, 0f, 0f)));
     }
 
     private static EffectDef effect(String ref) {

@@ -19,6 +19,7 @@ import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
 import com.lowdragmc.entitystudio.runtime.input.InputBinding;
 import com.lowdragmc.entitystudio.runtime.input.InputCodecs;
 import com.lowdragmc.entitystudio.runtime.input.InputContextDef;
+import com.lowdragmc.entitystudio.runtime.input.InputContexts;
 import com.lowdragmc.entitystudio.runtime.input.InputMappingDef;
 import com.lowdragmc.entitystudio.runtime.input.InputTrigger;
 import com.lowdragmc.entitystudio.runtime.input.InputValueType;
@@ -150,16 +151,17 @@ public final class AresWitherQueenInput {
         // The standard confirm and cancel: whatever waits on her confirm hears the press
         String confirm = action(folder, prefix + "ConfirmTarget", EsGameplayTags.INPUT_CONFIRM.name());
         String cancel = action(folder, prefix + "CancelTarget", EsGameplayTags.INPUT_CANCEL.name());
-        String targetingRef = ComboGraphs.write(
+        String targetingRef = ComboGraphExamples.write(
                 InputContextResource.INSTANCE,
                 folder,
                 prefix + "Targeting",
                 GroundReticle.targetingContext(confirm, cancel));
 
         InputContextDef context = controls(actions, sprinting, crouching, dodge, block);
-        String contextRef = ComboGraphs.write(InputContextResource.INSTANCE, folder, prefix + "Controls", context);
-        String scriptRef =
-                ComboGraphs.write(ScriptResource.INSTANCE, folder, prefix + "Input", script(byEvent, dodge, block));
+        String contextRef =
+                ComboGraphExamples.write(InputContextResource.INSTANCE, folder, prefix + "Controls", context);
+        String scriptRef = ComboGraphExamples.write(
+                ScriptResource.INSTANCE, folder, prefix + "Input", script(byEvent, dodge, block));
         return new Built(
                 contextRef, scriptRef, actions, sprinting, crouching, dodge, block, targetingRef, confirm, cancel);
     }
@@ -183,7 +185,7 @@ public final class AresWitherQueenInput {
         if (inputTag != null) {
             action.inputTags(GameplayTag.of(inputTag));
         }
-        return ComboGraphs.write(InputActionResource.INSTANCE, folder, name, action);
+        return ComboGraphExamples.write(InputActionResource.INSTANCE, folder, name, action);
     }
 
     // ---- the context ----
@@ -193,8 +195,8 @@ public final class AresWitherQueenInput {
         // a copy of the built-in controls, keeping the walk, the jump, the sprint, creative flight's
         // double tap and the sneak — the sneak only to sink while she flies: she has no crouch to play,
         // and the crouch row's modifier is its own action on the key itself (see the class javadoc)
-        InputContextDef context = InputCodecs.readContext(
-                InputCodecs.writeContext(BuiltinInputs.context(BuiltinInputs.DEFAULT_CONTROLS)));
+        InputContextDef context =
+                InputCodecs.readContext(InputCodecs.writeContext(InputContexts.get(BuiltinInputs.DEFAULT_CONTROLS)));
         context.bindings()
                 .removeIf(binding -> !BuiltinInputs.MOVE.equals(binding.actionId())
                         && !BuiltinInputs.JUMP.equals(binding.actionId())
@@ -311,7 +313,7 @@ public final class AresWitherQueenInput {
         wire(model, move, "triggered", setMove, "trigger");
         wire(model, move, "value", setMove, InputExample.pin(CharacterIntentBlock.MOVE));
         // nothing here tells a move in its recovery that she walks: its montage's Input Lock Window ends it on the walk
-        // itself (ComboGraphs.lockWindow), whoever asks the body to move
+        // itself (ComboGraphExamples.lockWindow), whoever asks the body to move
 
         InputExample.inputEvent(model, BuiltinInputs.JUMP, 200, CharacterIntentBlock.JUMP);
         InputExample.inputEvent(model, BuiltinInputs.SPRINT, 320, CharacterIntentBlock.SPRINT);
@@ -327,12 +329,12 @@ public final class AresWitherQueenInput {
         float y = 600;
         for (Map.Entry<String, String> row : byEvent.entrySet()) {
             NodeModel pressed = InputExample.event(model, row.getValue(), y);
-            wire(model, pressed, "triggered", ComboGraphs.sendEvent(model, row.getKey(), 320, y), "trigger");
+            wire(model, pressed, "triggered", ComboGraphExamples.sendEvent(model, row.getKey(), 320, y), "trigger");
             y += 140;
         }
         NodeModel dodged = InputExample.event(model, dodge, y);
-        NodeModel toss =
-                ComboGraphs.sendEvent(model, AresMoves.DODGE, dodgeDirection(model, 320, y + 60), "out", 1100, y);
+        NodeModel toss = ComboGraphExamples.sendEvent(
+                model, AresMoves.DODGE, dodgeDirection(model, 320, y + 60), "out", 1100, y);
         wire(model, dodged, "triggered", toss, "trigger");
         y += 600;
 
@@ -345,7 +347,7 @@ public final class AresWitherQueenInput {
         NodeModel which = addNode(model, BranchNode.class, new Vector2f(160, y));
         wire(model, held, "started", which, "in");
         wire(model, sideways, "out", which, "cond");
-        NodeModel parry = ComboGraphs.sendEvent(model, AresMoves.PARRY_EVENT, side, "out", 1100, y - 140);
+        NodeModel parry = ComboGraphExamples.sendEvent(model, AresMoves.PARRY_EVENT, side, "out", 1100, y - 140);
         wire(model, which, "trueExec", parry, "trigger");
         NodeModel raise = addFunction(model, AbilitySystemComponent.class, "pressInputTag", new Vector2f(320, y));
         setInputConstant(raise, "inputTag", AresMoves.BLOCK_INPUT);
@@ -430,7 +432,7 @@ public final class AresWitherQueenInput {
         return side;
     }
 
-    /** {@link ComboGraphs#numberSelect} on a comparison's answer. */
+    /** {@link ComboGraphExamples#numberSelect} on a comparison's answer. */
     private static NodeModel numberSelect(
             CustomGraphModelImpl model,
             NodeModel cond,
@@ -438,6 +440,6 @@ public final class AresWitherQueenInput {
             @Nullable Float ifFalse,
             float x,
             float y) {
-        return ComboGraphs.numberSelect(model, cond, "out", ifTrue, ifFalse, x, y);
+        return ComboGraphExamples.numberSelect(model, cond, "out", ifTrue, ifFalse, x, y);
     }
 }

@@ -73,7 +73,7 @@ public class SequencePlayerSceneScenario implements UIScenario {
     @Override
     public void define(ScenarioBuilder s) {
         s.step("a sequence with two roles, and a prefab that plays it", ctx -> {
-            Sequences.define(
+            Sequences.register(
                     CUTSCENE,
                     Sequence.builder()
                             .duration(1f)

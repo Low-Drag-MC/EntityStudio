@@ -6,8 +6,8 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
-import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
 import com.lowdragmc.entitystudio.runtime.scene.SceneAnchor;
 import com.lowdragmc.entitystudio.runtime.scene.SceneBackground;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
@@ -313,7 +313,7 @@ public final class SequencePreviewGameTest {
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void aRoleIsStoodInForUntilItIsCastAndAStandInIsNobodyToCast(GameTestHelper helper) {
-        BuiltInPrefabs.register(STAND_IN, () -> new ESObject("StandIn"));
+        Prefabs.register(STAND_IN, () -> new ESObject("StandIn"));
         ServerPlayer player = player(helper);
         Pig body = pig(helper, 1, 1);
         Vec3 stood = body.position();
@@ -371,7 +371,7 @@ public final class SequencePreviewGameTest {
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void aDisabledRoleHasNeitherStandInNorCastBody(GameTestHelper helper) {
-        BuiltInPrefabs.register(STAND_IN, () -> new ESObject("StandIn"));
+        Prefabs.register(STAND_IN, () -> new ESObject("StandIn"));
         ServerPlayer player = player(helper);
         Pig body = pig(helper, 1, 1);
         Vec3 stood = body.position();
@@ -425,7 +425,7 @@ public final class SequencePreviewGameTest {
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void aPreviewNobodyClosedEndsWithItsPlayerGoingAndPutsEverythingBack(GameTestHelper helper) {
-        BuiltInPrefabs.register(STAND_IN, () -> new ESObject("StandIn"));
+        Prefabs.register(STAND_IN, () -> new ESObject("StandIn"));
         Sequence sequence = Sequence.builder()
                 .duration(2f)
                 .role("cast", tracks -> tracks.transform(keys -> at(keys, 2f)))
@@ -475,7 +475,7 @@ public final class SequencePreviewGameTest {
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void aPreviewIsLaidOutWhereItsEditorAsks(GameTestHelper helper) {
-        BuiltInPrefabs.register(STAND_IN, () -> new ESObject("StandIn"));
+        Prefabs.register(STAND_IN, () -> new ESObject("StandIn"));
         ServerPlayer player = player(helper);
         // no keys: it stands where the sequence is laid out
         Sequence sequence = Sequence.builder()
@@ -585,7 +585,7 @@ public final class SequencePreviewGameTest {
     @GameTest(template = "empty", batch = BATCH)
     @PrefixGameTestTemplate(false)
     public static void aStandInStandsWhereItsRoleSaysAndIsStoodBackThereShownAgain(GameTestHelper helper) {
-        BuiltInPrefabs.register(STAND_IN, () -> new ESObject("StandIn"));
+        Prefabs.register(STAND_IN, () -> new ESObject("StandIn"));
         ServerPlayer player = player(helper);
         Sequence sequence = Sequence.builder()
                 .duration(2f)
@@ -879,7 +879,7 @@ public final class SequencePreviewGameTest {
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = SceneGameTest.CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
     public static void aSequenceIsPreviewedInTheSceneBeingEditedAndLeavesNothingOfItThere(GameTestHelper helper) {
-        BuiltInPrefabs.register(STAND_IN, () -> new ESObject("StandIn"));
+        Prefabs.register(STAND_IN, () -> new ESObject("StandIn"));
         ServerPlayer player = SceneGameTest.player(helper);
         BoundingBox bounds =
                 new BoundingBox(-8, SceneBackground.FLAT_SURFACE_Y, -8, 7, SceneBackground.FLAT_SURFACE_Y + 8, 7);
@@ -1127,7 +1127,7 @@ public final class SequencePreviewGameTest {
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = SceneGameTest.CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
     public static void nothingSpawnsInTheSceneBeingEditedWhileItRunsForAPreview(GameTestHelper helper) {
-        BuiltInPrefabs.register(STAND_IN, () -> new ESObject("StandIn"));
+        Prefabs.register(STAND_IN, () -> new ESObject("StandIn"));
         ServerPlayer player = SceneGameTest.player(helper);
         SandboxLevel level = openEditLevel(player);
         if (level == null) {
@@ -1175,7 +1175,7 @@ public final class SequencePreviewGameTest {
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = SceneGameTest.CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
     public static void anotherPlayersPreviewInALevelRunningForOneIsRefused(GameTestHelper helper) {
-        BuiltInPrefabs.register(STAND_IN, () -> new ESObject("StandIn"));
+        Prefabs.register(STAND_IN, () -> new ESObject("StandIn"));
         ServerPlayer player = SceneGameTest.player(helper);
         ServerPlayer other = SceneGameTest.player(helper);
         SandboxLevel level = openEditLevel(player);
@@ -1244,7 +1244,7 @@ public final class SequencePreviewGameTest {
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = SceneGameTest.CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
     public static void theSceneBeingEditedIsExportedWithoutItsPreview(GameTestHelper helper) {
-        BuiltInPrefabs.register(STAND_IN, () -> new ESObject("StandIn"));
+        Prefabs.register(STAND_IN, () -> new ESObject("StandIn"));
         ServerPlayer player = SceneGameTest.player(helper);
         SandboxLevel level = openEditLevel(player);
         if (level == null) {
@@ -1321,7 +1321,7 @@ public final class SequencePreviewGameTest {
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = SceneGameTest.CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
     public static void aPlayerLoggingOutMidPreviewLeavesTheSceneTheyEditAsItWas(GameTestHelper helper) {
-        BuiltInPrefabs.register(STAND_IN, () -> new ESObject("StandIn"));
+        Prefabs.register(STAND_IN, () -> new ESObject("StandIn"));
         ServerPlayer player = SceneGameTest.player(helper);
         SandboxLevel level = openEditLevel(player);
         if (level == null) {

@@ -66,11 +66,11 @@ public class VanillaRulesGameTest {
     private static final String BRITTLE_EFFECT = "estest:brittle";
 
     static {
-        Executions.define(
+        Executions.register(
                 HALVE_EXECUTION,
                 (context, output) -> output.add(
                         AttributeSets.DAMAGE, context.setByCaller(DamageExecution.DAMAGE_CALLER, 0f) * 0.5f));
-        Executions.define(
+        Executions.register(
                 DOUBLE_EXECUTION,
                 (context, output) -> output.add(
                         AttributeSets.HEALING, context.setByCaller(IncomingHealingExecution.HEALING_CALLER, 0f) * 2f));

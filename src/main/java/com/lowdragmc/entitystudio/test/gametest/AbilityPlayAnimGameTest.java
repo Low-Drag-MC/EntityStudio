@@ -184,7 +184,7 @@ public final class AbilityPlayAnimGameTest {
 
     /** An ability that runs until something ends it — what the tests play for, from outside. */
     private static AbilityDef idle(String name) {
-        return GameplayAbilities.define("estest:anim_" + name, AbilitySettings.NONE, () -> run -> {});
+        return GameplayAbilities.register("estest:anim_" + name, AbilitySettings.NONE, () -> run -> {});
     }
 
     private static AbilityActivation start(AbilitySystemComponent system, AbilityDef ability) {
@@ -464,7 +464,7 @@ public final class AbilityPlayAnimGameTest {
         assertEq(
                 helper, "⭐ and the relink: its one section now plays again after itself", 0, swing.nextSectionIndex(0));
 
-        AbilityDef plays = GameplayAbilities.define(
+        AbilityDef plays = GameplayAbilities.register(
                 "estest:anim_owner_plays",
                 AbilitySettings.NONE,
                 () -> owned -> owned.system().playSlotAnimationAsDynamicMontage(owned, SWING, SLOT, 0f, 0f, 1f, 0f));

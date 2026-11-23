@@ -10,11 +10,11 @@ import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.input.PerspectiveFilter;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
-import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.HUDComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.HUDLayer;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.lowdraglib2.editor.resource.UIResource;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
@@ -565,7 +565,7 @@ public class HUDScenario implements UIScenario {
         UIProviders.register(MAGENTA, component -> panel(10, 10, 60, 40, 0xFF000000 | MAGENTA_RGB));
         UIProviders.register(CYAN, component -> panel(40, 30, 60, 40, 0xFF000000 | CYAN_RGB));
         UIProviders.register(STRIP, component -> strip(STRIP_HEIGHT, 0xFF000000 | YELLOW_RGB));
-        BuiltInPrefabs.register(PREFAB, () -> {
+        Prefabs.register(PREFAB, () -> {
             ESObject root = new ESObject("UitestHud");
             // the tree's order is magenta, cyan, strip: cyan over magenta is Z Order's doing, not the order of the
             // tree, because raising magenta's puts it on top with the tree unchanged

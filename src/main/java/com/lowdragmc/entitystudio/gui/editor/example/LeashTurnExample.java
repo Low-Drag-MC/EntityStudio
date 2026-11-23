@@ -154,10 +154,10 @@ public final class LeashTurnExample {
     }
 
     private static NodeModel reading(CustomGraphModelImpl model, String reading, float x, float y) {
-        return MoveGraphs.reading(model, reading, x, y);
+        return MoveGraphExamples.reading(model, reading, x, y);
     }
 
     private static NodeModel add(CustomGraphModelImpl model, Class<?> type, float x, float y) {
-        return MoveGraphs.node(model, type, x, y);
+        return MoveGraphExamples.node(model, type, x, y);
     }
 }

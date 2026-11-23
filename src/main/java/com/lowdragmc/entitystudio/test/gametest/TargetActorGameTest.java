@@ -25,7 +25,6 @@ import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitConfirmCancelTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitTargetDataTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitTargetDataTask.ConfirmationType;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
-import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
@@ -33,6 +32,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabClass;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.SpawnParameters;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -228,20 +228,20 @@ public final class TargetActorGameTest {
         VALID.clear();
         CANCELLED.clear();
         CANCELLED_ENDS.set(0);
-        GameplayAbilities.define(AIMER, Aimer::new);
+        GameplayAbilities.register(AIMER, Aimer::new);
         // Registered types: a built-in prefab is copied through its components' saved form, and a type nothing
         // registered does not survive the copy. Registering an id twice keeps the first, so every test may ask.
         ESComponents.register(Gate.TYPE, Gate::new);
         ESComponents.register(Refuser.TYPE, Refuser::new);
         ESComponents.register(AimChecker.TYPE, AimChecker::new);
         ESComponents.register(Probe.TYPE, Probe::new);
-        BuiltInPrefabs.register(GATE, () -> classOf(new Gate()));
-        BuiltInPrefabs.register(REFUSER, () -> classOf(new Refuser()));
-        BuiltInPrefabs.register(AIM_CHECKER, () -> classOf(new AimChecker()));
+        Prefabs.register(GATE, () -> classOf(new Gate()));
+        Prefabs.register(REFUSER, () -> classOf(new Refuser()));
+        Prefabs.register(AIM_CHECKER, () -> classOf(new AimChecker()));
         ESComponents.register(EndPlayBreaks.TYPE, EndPlayBreaks::new);
         ESComponents.register(BreaksAsItGoes.TYPE, BreaksAsItGoes::new);
-        BuiltInPrefabs.register(END_PLAY_BREAKS, () -> classOf(new EndPlayBreaks()));
-        BuiltInPrefabs.register(BREAKS_BESIDE, () -> {
+        Prefabs.register(END_PLAY_BREAKS, () -> classOf(new EndPlayBreaks()));
+        Prefabs.register(BREAKS_BESIDE, () -> {
             ESObject root = new ESObject("Target Actor");
             root.addComponent(new BreaksAsItGoes()); // walked before the actor as the tree goes
             root.addComponent(new Gate());
@@ -249,40 +249,40 @@ public final class TargetActorGameTest {
         });
         ESComponents.register(MakesNothing.TYPE, MakesNothing::new);
         ESComponents.register(TickBreaks.TYPE, TickBreaks::new);
-        BuiltInPrefabs.register(MAKES_NOTHING_BESIDE, () -> {
+        Prefabs.register(MAKES_NOTHING_BESIDE, () -> {
             ESObject root = new ESObject("Target Actor");
             root.addComponent(new BreaksAsItGoes());
             root.addComponent(new MakesNothing());
             return root;
         });
-        BuiltInPrefabs.register(TICK_BREAKS, () -> classOf(new TickBreaks()));
+        Prefabs.register(TICK_BREAKS, () -> classOf(new TickBreaks()));
         ESComponents.register(ErrorsAsItMakes.TYPE, ErrorsAsItMakes::new);
         ESComponents.register(ProducesBreaks.TYPE, ProducesBreaks::new);
-        BuiltInPrefabs.register(ERRORS_BESIDE, () -> {
+        Prefabs.register(ERRORS_BESIDE, () -> {
             ESObject root = new ESObject("Target Actor");
             root.addComponent(new BreaksAsItGoes());
             root.addComponent(new ErrorsAsItMakes());
             return root;
         });
-        BuiltInPrefabs.register(PRODUCES_BREAKS, () -> classOf(new ProducesBreaks()));
+        Prefabs.register(PRODUCES_BREAKS, () -> classOf(new ProducesBreaks()));
         ESComponents.register(SneaksAsItMakes.TYPE, SneaksAsItMakes::new);
-        BuiltInPrefabs.register(SNEAKS_BESIDE, () -> {
+        Prefabs.register(SNEAKS_BESIDE, () -> {
             ESObject root = new ESObject("Target Actor");
             root.addComponent(new BreaksAsItGoes());
             root.addComponent(new SneaksAsItMakes());
             return root;
         });
-        BuiltInPrefabs.register(PROBE, () -> {
+        Prefabs.register(PROBE, () -> {
             Probe probe = new Probe();
             probe.setShouldProduceTargetDataOnServer(true);
             return classOf(probe);
         });
-        BuiltInPrefabs.register(SERVER_GROUND_TRACE, () -> {
+        Prefabs.register(SERVER_GROUND_TRACE, () -> {
             GroundTraceTargetActor actor = new GroundTraceTargetActor();
             actor.setShouldProduceTargetDataOnServer(true);
             return classOf(actor);
         });
-        BuiltInPrefabs.register(RADIUS_THREE, () -> {
+        Prefabs.register(RADIUS_THREE, () -> {
             RadiusTargetActor actor = new RadiusTargetActor();
             actor.setRadius(3f);
             return classOf(actor);

@@ -119,7 +119,7 @@ public final class AbilityStateTasksGameTest {
 
     /** An ability that runs until something ends it — defined as it is asked for, as the other task tests do. */
     private static AbilityDef idle() {
-        return GameplayAbilities.define("estest:state_tasks_idle", AbilitySettings.NONE, () -> run -> {});
+        return GameplayAbilities.register("estest:state_tasks_idle", AbilitySettings.NONE, () -> run -> {});
     }
 
     private static AbilityActivation running(GameTestHelper helper, AbilitySystemComponent system) {
@@ -257,7 +257,7 @@ public final class AbilityStateTasksGameTest {
         buildFloor(helper);
         Entity pig = pig(helper, new BlockPos(1, 2, 1));
         AbilitySystemComponent system = mob(helper, pig);
-        AbilityDef perActor = GameplayAbilities.define(
+        AbilityDef perActor = GameplayAbilities.register(
                 "estest:state_tasks_per_actor",
                 AbilitySettings.NONE.withNet(
                         AbilitySettings.NONE.net().withInstancingPolicy(InstancingPolicy.INSTANCED_PER_ACTOR)),
@@ -822,7 +822,7 @@ public final class AbilityStateTasksGameTest {
         try {
             assertTrue(helper, "the player got aboard", driven != null && driver.startRiding(boat, true));
             // the server's own, so the server starts it on a body a player steers
-            AbilityDef serverIdle = GameplayAbilities.define(
+            AbilityDef serverIdle = GameplayAbilities.register(
                     "estest:state_tasks_server_idle",
                     AbilitySettings.NONE.withNet(
                             AbilitySettings.NONE.net().withExecutionPolicy(NetExecutionPolicy.SERVER_ONLY)),

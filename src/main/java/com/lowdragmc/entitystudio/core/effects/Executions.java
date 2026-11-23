@@ -60,7 +60,7 @@ public final class Executions {
     private Executions() {}
 
     /** Registers a calculation, replacing any earlier one of the same name. */
-    public static void define(String id, Execution execution) {
+    public static void register(String id, Execution execution) {
         if (id != null && !id.isEmpty() && execution != null) {
             REGISTERED.put(id.toLowerCase(Locale.ROOT), execution);
         }
@@ -119,9 +119,9 @@ public final class Executions {
     }
 
     private static void installBuiltIns() {
-        define(DamageExecution.ID, new DamageExecution());
-        define(VanillaArmorExecution.ID, new VanillaArmorExecution());
-        define(IncomingDamageExecution.ID, new IncomingDamageExecution());
-        define(IncomingHealingExecution.ID, new IncomingHealingExecution());
+        register(DamageExecution.ID, new DamageExecution());
+        register(VanillaArmorExecution.ID, new VanillaArmorExecution());
+        register(IncomingDamageExecution.ID, new IncomingDamageExecution());
+        register(IncomingHealingExecution.ID, new IncomingHealingExecution());
     }
 }

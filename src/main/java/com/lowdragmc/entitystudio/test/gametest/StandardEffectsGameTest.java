@@ -108,7 +108,7 @@ public final class StandardEffectsGameTest {
     }
 
     private static int grant(Body body, String id, GameplayTag... assetTags) {
-        AbilityDef def = GameplayAbilities.define(
+        AbilityDef def = GameplayAbilities.register(
                 id,
                 new AbilitySettings(GameplayTagContainer.of(assetTags), null, null, null, null, "", "", null, null),
                 () -> run -> {});
@@ -304,7 +304,7 @@ public final class StandardEffectsGameTest {
         assertEq(helper, "⭐ thirty spent", 70f, body.system.attribute(AttributeSets.MANA), EPS);
         assertTrue(helper, "⭐ and its coming back paused", body.system.hasTag(EsGameplayTags.STATE_REGEN_PAUSED_MANA));
         int spell = body.system.grantAbility(
-                GameplayAbilities.define(
+                GameplayAbilities.register(
                         "estest:std_fx_mana_spell",
                         AbilitySettings.NONE.withCost(EffectEntry.EMPTY
                                 .withEffect(StandardEffects.MANA_COST)
@@ -347,7 +347,7 @@ public final class StandardEffectsGameTest {
     @PrefixGameTestTemplate(false)
     public static void anAbilitySetsEffectsGoOnAndComeOffWithIt(GameTestHelper helper) {
         Body body = body(helper, new BlockPos(3, 2, 3));
-        GameplayAbilities.define("estest:std_fx_set_ability", AbilitySettings.NONE, () -> run -> {});
+        GameplayAbilities.register("estest:std_fx_set_ability", AbilitySettings.NONE, () -> run -> {});
         AbilitySetDef set = new AbilitySetDef(
                 "estest:std_fx_set",
                 List.of(new AbilitySetDef.Entry("estest:std_fx_set_ability", -1)),
@@ -724,7 +724,7 @@ public final class StandardEffectsGameTest {
         AbilitySettings settings = new AbilitySettings(null, null, null, null, null, "", "", null, null)
                 .withCooldown(GameplayTagContainer.of(COOLING), 2f);
         assertEq(helper, "the built-in cooldown", StandardEffects.COOLDOWN, settings.cooldownEffectRef());
-        AbilityDef def = GameplayAbilities.define("estest:std_fx_cooled", settings, () -> run -> {
+        AbilityDef def = GameplayAbilities.register("estest:std_fx_cooled", settings, () -> run -> {
             run.commitAbility();
             run.endAbility();
         });
@@ -755,7 +755,7 @@ public final class StandardEffectsGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aSharedCostIsCheckedAndPaidWithEachAbilitysAmount(GameTestHelper helper) {
-        GameplayEffects.define(EffectDef.instant(
+        GameplayEffects.register(EffectDef.instant(
                 "estest:std_fx_cost",
                 EffectModifier.of(
                         AttributeSets.STAMINA, ModOp.ADD_BASE, EffectMagnitude.setByCaller(COST_AMOUNT, -1f))));
@@ -789,7 +789,7 @@ public final class StandardEffectsGameTest {
             settings = settings.withAdditionalCosts(
                     List.of(EffectEntry.of("estest:std_fx_cost").with(COST_AMOUNT, extra)));
         }
-        return GameplayAbilities.define("estest:std_fx_" + name, settings, () -> run -> {
+        return GameplayAbilities.register("estest:std_fx_" + name, settings, () -> run -> {
             run.commitAbility();
             run.endAbility();
         });
