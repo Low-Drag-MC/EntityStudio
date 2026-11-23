@@ -451,15 +451,23 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     }
 
     /**
-     * How fast the state's clip plays. The library's strides are a person's, short for how fast a Minecraft player
-     * moves (a player walks at a run's speed for his legs), so feet slide at any rate that keeps the legs believable;
-     * these keep the cadence brisk, toward vanilla's own model (a whole stride every 0.55 s at a walk).
+     * How fast the state's clip plays. The moving clips cover their blend space row's speed at rate 1
+     * ({@link PlayerBlendSpaces}), so between the rows it is 1, past the fastest the speed over that row's, and on
+     * the stretch of the slowest row's clips slowed (a player using an item) the speed over that row's: the feet keep
+     * to the ground. The crawl's and the swim's do not (a crawl's knees cover a fifth of a crawling player's speed),
+     * and keep a cadence that reads as moving.
      */
     private static float rate(BaseState state, float horizontal, float vy) {
         return switch (state) {
             case LOCOMOTION -> locomotionRate(horizontal);
+            // faster than a sneak only with Swift Sneak
             case SNEAK ->
-                horizontal < 0.2f ? 1f : 1.1f * Mth.clamp(horizontal / PlayerBlendSpaces.SNEAK_SPEED, 0.6f, 1.5f);
+                Math.min(
+                        slowedRate(
+                                horizontal,
+                                PlayerBlendSpaces.SNEAK_SPEED,
+                                PlayerBlendSpaces.SNEAK_SPEED * PlayerBlendSpaces.SLOWED),
+                        2.5f);
             case CRAWL ->
                 horizontal < 0.2f ? 1f : 1.2f * Mth.clamp(horizontal / PlayerBlendSpaces.CRAWL_SPEED, 0.6f, 1.6f);
             case SWIM -> Mth.clamp(horizontal / 3f, 0.6f, 1.8f);
@@ -469,22 +477,24 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         };
     }
 
-    /**
-     * Piecewise in speed: 1 standing, 1.5 at a stroll, 1.9 at a walk (a stride in 0.7 s), 1.45 sprinting (whose clip
-     * is twice as quick).
-     */
+    /** The stroll's clips slowed under a stroll, 1 up to a sprint, past it (Speed, a push) the sprint sped up, to 2. */
     static float locomotionRate(float speed) {
-        if (speed <= PlayerBlendSpaces.STROLL) {
-            return Mth.lerp(speed / PlayerBlendSpaces.STROLL, 1f, 1.5f);
+        if (speed < PlayerBlendSpaces.STROLL) {
+            return slowedRate(speed, PlayerBlendSpaces.STROLL, PlayerBlendSpaces.WALK * PlayerBlendSpaces.SLOWED);
         }
-        if (speed <= PlayerBlendSpaces.WALK) {
-            return Mth.lerp(
-                    (speed - PlayerBlendSpaces.STROLL) / (PlayerBlendSpaces.WALK - PlayerBlendSpaces.STROLL),
-                    1.5f,
-                    1.9f);
+        return Mth.clamp(speed / PlayerBlendSpaces.SPRINT, 1f, 2f);
+    }
+
+    /**
+     * For a blend space whose slowest moving row, at {@code row}, has its clips again at {@code slowed}: between the
+     * two the speed over the row's (the same clips, nothing else in the blend); from standing up to the slowed row,
+     * where standing is in the blend, from 1 to the slowed row's. Over the row, the speed over it.
+     */
+    static float slowedRate(float speed, float row, float slowed) {
+        if (speed < slowed) {
+            return Mth.lerp(speed / slowed, 1f, slowed / row);
         }
-        float t = Math.min(1f, (speed - PlayerBlendSpaces.WALK) / (PlayerBlendSpaces.SPRINT - PlayerBlendSpaces.WALK));
-        return Mth.lerp(t, 1.9f, 1.45f);
+        return speed / row;
     }
 
     // ---- the facing ----

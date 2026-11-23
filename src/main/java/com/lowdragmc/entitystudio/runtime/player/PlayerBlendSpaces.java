@@ -10,9 +10,18 @@ import org.jetbrains.annotations.Nullable;
  * from the way the body faces, positive to its right (Unreal's {@code CalculateDirection}).
  *
  * <p>Speeds are vanilla's: walking 4.317, sprinting 5.612, sneaking 1.295 (three tenths of a walk), creative flight
- * 10.92. A walking player walks and a sprinting one runs. The walk is on two rows, at {@value #STROLL} too, so a player
- * slowed by an item in use, soul sand or a cobweb walks slower rather than half stands. Standing still is on every
- * column, so at speed 0 the direction picks nothing.
+ * 10.92; and {@value #STROLL}, a player slowed by an item in use or soul sand. Each moving clip is made, when the model is
+ * generated, to cover the speed of the row it is on at rate 1: a foot on the ground goes back as fast as the ground
+ * does. Between rows the blend covers about the speed between, so the rate stays 1 (doc 71 §15).
+ *
+ * <p>A walking player's walk is {@code trot_*}: a run's legs under a walk's upper body. A walk's legs cannot cover 4.3
+ * blocks a second without sliding: a player's legs are 0.6 blocks to the ankle, which walks at most about 1.7.
+ *
+ * <p>The slowest moving row's clips are on a second row, at a walk's or a sneak's speed using an item ({@link #SLOWED}
+ * of it). The clips play at one shared phase, and between standing and a moving row that phase runs at the standing
+ * clip's length too, three times a step's, so a walk blended with standing covers half the ground. Between two rows of
+ * the same clips standing is not in the blend, and the rate is the speed over the row's
+ * ({@link VanillaPlayerAnimUpdate}). Standing still is on every column, so at speed 0 the direction picks nothing.
  */
 public final class PlayerBlendSpaces {
 
@@ -27,6 +36,9 @@ public final class PlayerBlendSpaces {
 
     /** Every one, by the name its reference ends in ({@link #ref}). */
     public static final List<String> NAMES = List.of(LOCOMOTION, SNEAK, CRAWL, FLY, BOW_RIGHT, BOW_LEFT);
+
+    /** How much of its speed a player using an item keeps (vanilla's {@code LocalPlayer.aiStep}). */
+    public static final float SLOWED = 0.2f;
 
     public static final float STROLL = 1.6f;
     public static final float WALK = 4.317f;
@@ -88,8 +100,9 @@ public final class PlayerBlendSpaces {
         List<BlendSpace.Sample> samples = new ArrayList<>();
         standing(samples, "idle");
         for (int i = 0; i < EIGHT.length; i++) {
+            samples.add(sample("walk_" + EIGHT[i], WALK * SLOWED, EIGHT_ANGLES[i]));
             samples.add(sample("walk_" + EIGHT[i], STROLL, EIGHT_ANGLES[i]));
-            samples.add(sample("walk_" + EIGHT[i], WALK, EIGHT_ANGLES[i]));
+            samples.add(sample("trot_" + EIGHT[i], WALK, EIGHT_ANGLES[i]));
             // vanilla sprints only with forward held; off the forward line a sprint is a run
             String sprint = EIGHT[i].equals("forward") ? "sprint_forward" : "run_" + EIGHT[i];
             samples.add(sample(sprint, SPRINT, EIGHT_ANGLES[i]));
@@ -101,6 +114,7 @@ public final class PlayerBlendSpaces {
         List<BlendSpace.Sample> samples = new ArrayList<>();
         standing(samples, idle);
         for (int i = 0; i < EIGHT.length; i++) {
+            samples.add(sample(prefix + EIGHT[i], speed * SLOWED, EIGHT_ANGLES[i]));
             samples.add(sample(prefix + EIGHT[i], speed, EIGHT_ANGLES[i]));
         }
         return new BlendSpace(name, speed(speed), direction(), samples);

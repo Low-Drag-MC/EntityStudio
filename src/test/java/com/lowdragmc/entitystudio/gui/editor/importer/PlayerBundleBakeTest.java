@@ -91,8 +91,9 @@ class PlayerBundleBakeTest {
         for (PlayerModelAssets.MeshEntry entry : assets.meshEntries()) {
             assertEquals(1, entry.materialSlots().size(), entry.name());
         }
-        assertEquals(101, assets.clips().size());
-        for (String clip : List.of("idle", "run_forward", "sneak_idle", "jump_start", "swing_right", "swing_left")) {
+        assertEquals(109, assets.clips().size());
+        for (String clip : List.of(
+                "idle", "trot_forward", "run_forward", "sneak_idle", "jump_start", "swing_right", "swing_left")) {
             assertTrue(assets.clips().containsKey(clip), clip);
         }
     }

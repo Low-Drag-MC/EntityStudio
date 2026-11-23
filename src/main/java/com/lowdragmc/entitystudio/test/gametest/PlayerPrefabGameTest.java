@@ -151,16 +151,28 @@ public final class PlayerPrefabGameTest {
                         && update.factory().get() != first);
         BlendSpace moving = PlayerModelAssets.INSTANCE.find(
                 ESAssetKinds.BLEND_SPACE, PlayerBlendSpaces.ref(PlayerBlendSpaces.LOCOMOTION));
+        // the walk at a walking player's speed is the run's legs under the walk's upper body (doc 71 §15)
         assertEq(
                 helper,
                 "a player walking ahead walks",
-                PlayerModelAssets.clipRef("walk_forward"),
+                PlayerModelAssets.clipRef("trot_forward"),
                 sampleAt(moving, PlayerBlendSpaces.WALK, 0f));
         assertEq(
                 helper,
                 "walking sideways too",
-                PlayerModelAssets.clipRef("walk_right"),
+                PlayerModelAssets.clipRef("trot_right"),
                 sampleAt(moving, PlayerBlendSpaces.WALK, 90f));
+        assertEq(
+                helper,
+                "a slowed player walks slower",
+                PlayerModelAssets.clipRef("walk_forward"),
+                sampleAt(moving, PlayerBlendSpaces.STROLL, 0f));
+        // and the same walk again at an item user's pace, so standing is not in that blend (it slows the phase)
+        assertEq(
+                helper,
+                "so does one using an item",
+                PlayerModelAssets.clipRef("walk_forward"),
+                sampleAt(moving, PlayerBlendSpaces.WALK * PlayerBlendSpaces.SLOWED, 0f));
         assertEq(
                 helper,
                 "and sprinting sprints",
