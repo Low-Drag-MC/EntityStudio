@@ -57,6 +57,16 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     private final float[] exprRegs;
     /** Rule-graph context: [0] = state time, [1] = playback ratio. Written by the state machine. */
     public final float[] exprCtx = new float[2];
+
+    /** While a transition rule is asked: seconds the machine has been in the rule's source state. */
+    public float ruleStateTime() {
+        return exprCtx[0];
+    }
+
+    /** While a transition rule is asked: how far the source state's most relevant player is through its clip, 0–1. */
+    public float rulePlaybackRatio() {
+        return exprCtx[1];
+    }
     /**
      * What this graph is running for — passed to every {@link NativeFunction} it calls. {@code Object} because
      * {@code core} may not name it (design doc 01 §3). The animation component sets it to the {@code ESObject} it is

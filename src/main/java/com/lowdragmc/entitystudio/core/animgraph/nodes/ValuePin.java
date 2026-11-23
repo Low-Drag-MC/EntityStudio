@@ -80,6 +80,17 @@ public final class ValuePin {
         return new ValuePin(0f, -1, null, fn);
     }
 
+    /** A yes-or-no a Java-assembled graph decides — a transition rule, a Blend Poses by Bool — read as 1 or 0. */
+    @FunctionalInterface
+    public interface Condition {
+        /** The same threads as {@link Dynamic#eval}. */
+        boolean test(AnimGraphInstance instance);
+    }
+
+    public static ValuePin condition(Condition condition) {
+        return dynamic(instance -> condition.test(instance) ? 1f : 0f);
+    }
+
     public float eval(AnimGraphInstance instance) {
         if (paramSlot >= 0) {
             return instance.getParam(paramSlot);

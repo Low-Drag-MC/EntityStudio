@@ -15,22 +15,33 @@ import java.util.UUID;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The bookkeeping half of making a {@link CompiledAnimGraph}: every index a node constructor takes (state slot, clip
- * slot, sync group, blend profile) comes from here. The graph itself is a plain {@link AnimNode} tree; the indices are
- * what Java could not assemble one without.
+ * Makes a {@link CompiledAnimGraph}: the compiler's back end, and how Java assembles a graph without a blueprint
+ * ({@code Blueprints.register}). The graph is a plain {@link AnimNode} tree built with the node constructors; this
+ * issues every index they take (state slot, clip slot, sync group, blend profile), declares the variables, and builds
+ * state machines ({@link #stateMachine}).
  *
- * <p>One allocator, two front-ends: the compiler calls this, and so does Java code that wants a graph without a
- * blueprint. Two allocators would drift, and drift here is silent: a state slot issued twice is two nodes sharing one
- * playhead.
+ * <pre>{@code
+ * AnimGraphBuilder graph = new AnimGraphBuilder();
+ * AnimVar.Float speed = graph.floatVar("Speed", 0f);
+ * AnimNode idle = new SequencePlayerNode(graph.clipSlot("idle"), ValuePin.constant(1f), LoopMode.LOOP, 0f, AUTO);
+ * AnimNode walk = new SequencePlayerNode(graph.clipSlot("walk"), speed.pin(), LoopMode.LOOP, 0f, AUTO);
+ * StateMachineBuilder locomotion = graph.stateMachine("Locomotion").state("Idle", idle).state("Walk", walk);
+ * locomotion.transition("Idle", "Walk").rule(ValuePin.condition(i -> speed.get(i) > 0.1f));
+ * locomotion.transition("Walk", "Idle").rule(ValuePin.condition(i -> speed.get(i) <= 0.1f));
+ * graph.mainRoot(new OutputPoseNode(locomotion.build(), AUTO));
+ * CompiledAnimGraph compiled = graph.build();
+ * }</pre>
  *
- * <p>Deliberately not a node DSL (no {@code blend(...)} / {@code sequence(...)} helpers): the node constructors already
- * say what they take, and wrapping them would bake one project's idea of a convenient graph into the framework.
- * Callers write {@code new BlendNode(a, b, pin, builder.nextStateSlot())}.
+ * <p>One allocator, two front-ends: two would drift, and drift here is silent — a state slot issued twice is two nodes
+ * sharing one playhead. A node given {@link #AUTO} for its slot is issued one by {@link #build}.
  *
  * <p>A pose input is non-null — pass a {@link BindPoseNode} for "nothing here", which is what the compiler substitutes
  * for an unconnected pin. {@code OutputPoseNode} is the one exception. Not thread-safe: one caller, one graph.
  */
 public final class AnimGraphBuilder {
+
+    /** A node's state slot left to {@link #build}, which issues one to every such node it reaches. */
+    public static final int AUTO = -2;
 
     private final Map<String, Integer> clipSlots = new LinkedHashMap<>();
     private final Map<String, Integer> syncGroups = new LinkedHashMap<>();
@@ -91,6 +102,32 @@ public final class AnimGraphBuilder {
             variableDefaults.add(component);
         }
         return slot;
+    }
+
+    public AnimVar.Float floatVar(String name, float initial) {
+        int slot = declareVariable(name, VarType.FLOAT);
+        variableDefaults.set(slot, initial);
+        return new AnimVar.Float(name, slot);
+    }
+
+    public AnimVar.Int intVar(String name, int initial) {
+        int slot = declareVariable(name, VarType.INT);
+        variableDefaults.set(slot, (float) initial);
+        return new AnimVar.Int(name, slot);
+    }
+
+    public AnimVar.Bool boolVar(String name, boolean initial) {
+        int slot = declareVariable(name, VarType.BOOL);
+        variableDefaults.set(slot, initial ? 1f : 0f);
+        return new AnimVar.Bool(name, slot);
+    }
+
+    public AnimVar.Vector vectorVar(String name, float x, float y, float z) {
+        int slot = declareVariable(name, VarType.VECTOR);
+        variableDefaults.set(slot, x);
+        variableDefaults.set(slot + 1, y);
+        variableDefaults.set(slot + 2, z);
+        return new AnimVar.Vector(name, slot);
     }
 
     /**
@@ -214,6 +251,11 @@ public final class AnimGraphBuilder {
         this.rootMotionMode = mode;
     }
 
+    /** A state machine of this graph; {@link StateMachineBuilder#build} makes its node. */
+    public StateMachineBuilder stateMachine(String name) {
+        return new StateMachineBuilder(this, name);
+    }
+
     // ---- build -----------------------------------------------------------------------------
 
     /**
@@ -228,6 +270,7 @@ public final class AnimGraphBuilder {
             throw new IllegalStateException("this builder has already produced a graph; use a new one");
         }
         built = true;
+        issueAutoSlots();
         String[] clipNames = new String[clipSlots.size()];
         for (Map.Entry<String, Integer> entry : clipSlots.entrySet()) {
             clipNames[entry.getValue()] = entry.getKey();
@@ -257,6 +300,22 @@ public final class AnimGraphBuilder {
                 rootMotionMode);
         checkStateSlots(graph);
         return graph;
+    }
+
+    private void issueAutoSlots() {
+        List<AnimNode> tops = new ArrayList<>(roots.values());
+        for (AnimNode cacheRoot : cacheRoots) {
+            if (cacheRoot != null) {
+                tops.add(cacheRoot);
+            }
+        }
+        for (AnimNode top : tops) {
+            top.visitSubtree(node -> {
+                if (node.stateSlot() == AUTO) {
+                    node.assignStateSlot(nextStateSlot());
+                }
+            });
+        }
     }
 
     private void checkStateSlots(CompiledAnimGraph graph) {

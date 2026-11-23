@@ -43,22 +43,13 @@ public final class StateTreeAssetCompiler {
             EntityStudio.LOGGER.warn("[es] the state tree '{}' could not be read", ref, e);
             return null;
         }
-        data.ref = ref;
-        ESAssets library = ESAssets.deriving();
-        data.assets = library == null ? StateTreeAssets.NONE : linked -> linked(library, ref, linked);
         StateTreeCompilerLog log = new StateTreeCompilerLog();
         StateTree tree;
-        COMPILING.get().push(ref);
         try {
-            // validated first, as Unreal's compile is and as the editor's is: a binding that no longer resolves (a
-            // node's field renamed by a mod update) dropped here too, so what the editor shows compiling is what runs
-            StateTreeEditorValidation.validate(data);
-            tree = new StateTreeCompiler(log).compile(data);
+            tree = compile(ref, data, log);
         } catch (RuntimeException e) {
             EntityStudio.LOGGER.warn("[es] the state tree '{}' did not compile: {}", ref, log, e);
             return null;
-        } finally {
-            COMPILING.get().pop();
         }
         if (tree == null) {
             EntityStudio.LOGGER.warn("[es] the state tree '{}' did not compile: {}", ref, log);
@@ -67,7 +58,31 @@ public final class StateTreeAssetCompiler {
         if (log.count(StateTreeCompilerLog.Severity.WARNING) > 0) {
             EntityStudio.LOGGER.warn("[es] the state tree '{}' compiled with warnings: {}", ref, log);
         }
-        tree.setName(ref);
+        return tree;
+    }
+
+    /**
+     * The one path from a tree as edited to one that runs, an asset's and one Java made alike ({@code StateTrees}):
+     * validated first, as Unreal's compile is and as the editor's is — a binding that no longer resolves (a node's
+     * field renamed by a mod update) dropped here too, so what the editor shows compiling is what runs. Linked assets
+     * are found in the library deriving it, none outside one. Null when it does not compile, said in {@code log}.
+     */
+    @Nullable
+    public static StateTree compile(String ref, StateTreeEditorData data, StateTreeCompilerLog log) {
+        data.ref = ref;
+        ESAssets library = ESAssets.deriving();
+        data.assets = library == null ? StateTreeAssets.NONE : linked -> linked(library, ref, linked);
+        StateTree tree;
+        COMPILING.get().push(ref);
+        try {
+            StateTreeEditorValidation.validate(data);
+            tree = new StateTreeCompiler(log).compile(data);
+        } finally {
+            COMPILING.get().pop();
+        }
+        if (tree != null) {
+            tree.setName(ref);
+        }
         return tree;
     }
 

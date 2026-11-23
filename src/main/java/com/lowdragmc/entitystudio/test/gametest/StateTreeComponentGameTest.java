@@ -51,6 +51,7 @@ import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponentSchema;
+import com.lowdragmc.entitystudio.runtime.statetree.StateTrees;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
@@ -92,6 +93,7 @@ import org.joml.Vector2f;
 public final class StateTreeComponentGameTest {
 
     private static final String REF = "estest:state_tree";
+    private static final String JAVA_REF = "estest:state_tree_java";
     private static final String REF2 = "estest:state_tree_other";
     private static final String SCRIPT_REF = "estest:state_tree_script";
     private static final String REF3 = "estest:state_tree_third";
@@ -1289,6 +1291,25 @@ public final class StateTreeComponentGameTest {
     }
 
     // ---- pausing, stopping and starting again ----
+
+    /** A tree registered from Java ({@link StateTrees}) runs on a body as a file's does, with no file anywhere. */
+    @GameTest(template = "empty", batch = "state_tree_component", timeoutTicks = 150)
+    @PrefixGameTestTemplate(false)
+    public static void aTreeRegisteredInJavaRunsAsAFilesDoes(GameTestHelper helper) {
+        registerNodes();
+        if (!StateTrees.has(JAVA_REF)) {
+            StateTrees.register(JAVA_REF, delayed("A", 0.25f, "B"));
+        }
+        // a library with no files: what runs is what Java registered
+        StateTreeComponent component =
+                body(helper, 2, ESAssets.builder().build(), c -> c.setStateTree(JAVA_REF), List::of);
+        helper.startSequence()
+                .thenWaitUntil(
+                        () -> helper.assertTrue(in(component, "Root", "A"), "in A: " + component.getActiveStateNames()))
+                .thenWaitUntil(() ->
+                        helper.assertTrue(in(component, "Root", "B"), "then B: " + component.getActiveStateNames()))
+                .thenSucceed();
+    }
 
     /**
      * Paused while a Delay waits — the tree ticked at its end — its tick goes off, and the Delay does not end while it is

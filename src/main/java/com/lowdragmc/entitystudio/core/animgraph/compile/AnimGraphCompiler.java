@@ -1240,7 +1240,7 @@ public final class AnimGraphCompiler {
         }
         CompiledTransition transition = new CompiledTransition(
                 target,
-                rule == null ? null : rule.program(),
+                rule == null ? null : ValuePin.expression(rule.program(), 0f),
                 duration,
                 hasExitTime,
                 exitTime,

@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.animgraph.nodes;
 
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
+import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBuilder;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import java.util.function.Consumer;
@@ -30,8 +31,11 @@ public abstract class AnimNode {
      */
     public static final float ZERO_ANIMWEIGHT_THRESH = 1e-5f;
 
-    /** Index into the instance's node-state array, or {@code -1} for stateless nodes. */
-    protected final int stateSlot;
+    /**
+     * Index into the instance's node-state array, or {@code -1} for stateless nodes. Set once: at construction, or by
+     * {@code AnimGraphBuilder.build()} for a node made with {@code AnimGraphBuilder.AUTO}.
+     */
+    protected int stateSlot;
     /**
      * Slot in the instance's debug-weight array, or {@code -1} for a node built in Java rather than compiled from an
      * editor graph. Every compile assigns one; whether anything is recorded into it is the instance's choice
@@ -41,6 +45,14 @@ public abstract class AnimNode {
 
     protected AnimNode(int stateSlot) {
         this.stateSlot = stateSlot;
+    }
+
+    /** Assembly-time only: gives a node made with {@code AnimGraphBuilder.AUTO} the slot the builder issued. */
+    public void assignStateSlot(int slot) {
+        if (stateSlot != AnimGraphBuilder.AUTO) {
+            throw new IllegalStateException(getClass().getSimpleName() + " already has state slot " + stateSlot);
+        }
+        stateSlot = slot;
     }
 
     /** Compile-time only: binds this node to a debug-weight slot (see {@link #debugSlot}). */

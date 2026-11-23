@@ -546,7 +546,7 @@ public final class StateMachineNode extends AnimNode {
             float[] ctx = instance.exprCtx;
             ctx[0] = s.stateTime[cur];
             ctx[1] = relevantPlayer == null ? 0f : relevantPlayer.playbackRatio(instance);
-            if (instance.runExprBool(tr.rule)) {
+            if (tr.rule.eval(instance) > 0.5f) {
                 return tr;
             }
         }

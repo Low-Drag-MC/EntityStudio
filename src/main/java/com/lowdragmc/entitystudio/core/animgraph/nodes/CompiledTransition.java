@@ -1,18 +1,21 @@
 package com.lowdragmc.entitystudio.core.animgraph.nodes;
 
-import com.lowdragmc.entitystudio.core.animgraph.expr.ExprProgram;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * One compiled transition. {@code rule} is the compiled transition-rule graph, or null: then only the exit-time
- * condition can fire it, and with neither it never fires (the compiler warns).
+ * One compiled transition. {@code rule} fires it when it reads above 0.5 — a transition-rule graph compiled to an
+ * expression, a variable read, or a Java condition — or is null: then only the exit-time condition can fire it, and
+ * with neither it never fires (the compiler warns).
  */
 public final class CompiledTransition {
     final int target;
-    final ExprProgram rule; // nullable
+
+    @Nullable
+    final ValuePin rule;
+
     final float duration;
     final boolean hasExitTime;
     final float exitTime;
@@ -65,18 +68,24 @@ public final class CompiledTransition {
         public static final Notifies NONE = new Notifies(null, null, null);
     }
 
-    public CompiledTransition(int target, ExprProgram rule, float duration, boolean hasExitTime, float exitTime) {
+    public CompiledTransition(
+            int target, @Nullable ValuePin rule, float duration, boolean hasExitTime, float exitTime) {
         this(target, rule, duration, hasExitTime, exitTime, -1);
     }
 
     public CompiledTransition(
-            int target, ExprProgram rule, float duration, boolean hasExitTime, float exitTime, int profileIndex) {
+            int target,
+            @Nullable ValuePin rule,
+            float duration,
+            boolean hasExitTime,
+            float exitTime,
+            int profileIndex) {
         this(target, rule, duration, hasExitTime, exitTime, profileIndex, AlphaBlendOption.DEFAULT, -1f);
     }
 
     public CompiledTransition(
             int target,
-            ExprProgram rule,
+            @Nullable ValuePin rule,
             float duration,
             boolean hasExitTime,
             float exitTime,
@@ -98,7 +107,7 @@ public final class CompiledTransition {
 
     public CompiledTransition(
             int target,
-            ExprProgram rule,
+            @Nullable ValuePin rule,
             float duration,
             boolean hasExitTime,
             float exitTime,

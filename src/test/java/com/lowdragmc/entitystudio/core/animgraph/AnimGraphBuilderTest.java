@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.core.animgraph.nodes.LoopMode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.OutputPoseNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.SequencePlayerNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.ValuePin;
+import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import org.junit.jupiter.api.Test;
@@ -284,5 +285,195 @@ class AnimGraphBuilderTest {
                                 0f)
                         .eval(instance),
                 EPS);
+    }
+
+    // ---- what Java writes a graph with: slots left to the builder, typed variables, state machines
+
+    private static SequencePlayerNode player(AnimGraphBuilder builder, String clip) {
+        return new SequencePlayerNode(
+                builder.clipSlot(clip), ValuePin.constant(1f), LoopMode.USE_CLIP, 0f, AnimGraphBuilder.AUTO);
+    }
+
+    private static IRGraph ruleReading(String variable) {
+        GB rule = new GB(IRGraph.TRANSITION_RULE);
+        IRNode result = rule.add(NodeTypeIds.RESULT);
+        IRNode get = rule.add(NodeTypeIds.VAR_GET, opts("var", variable));
+        rule.wire(get, "out", result, "in");
+        return rule.build();
+    }
+
+    private static void assertSamePose(LocalPose expected, LocalPose actual, String where) {
+        for (int joint = 0; joint < expected.size(); joint++) {
+            String at = where + ", joint " + joint;
+            assertEquals(expected.tx(joint), actual.tx(joint), EPS, at + " tx");
+            assertEquals(expected.ty(joint), actual.ty(joint), EPS, at + " ty");
+            assertEquals(expected.tz(joint), actual.tz(joint), EPS, at + " tz");
+            assertEquals(expected.rx(joint), actual.rx(joint), EPS, at + " rx");
+            assertEquals(expected.ry(joint), actual.ry(joint), EPS, at + " ry");
+            assertEquals(expected.rz(joint), actual.rz(joint), EPS, at + " rz");
+            assertEquals(expected.rw(joint), actual.rw(joint), EPS, at + " rw");
+        }
+    }
+
+    /**
+     * A state machine assembled in Java crosses as the compiled one does: two states, a rule on a bool variable each
+     * way, linear crossfades of different lengths, both stepped together and compared joint by joint on every frame
+     * while the variables flip.
+     */
+    @Test
+    void aJavaStateMachineMovesIdenticallyToTheCompiledOne() {
+        Clip aClip = linearX("a", "spine", 0f, 2f, 1f, true);
+        Clip bClip = linearX("b", "spine", 4f, 10f, 1f, true);
+
+        GB sm = new GB(IRGraph.STATE_MACHINE);
+        IRNode entry = sm.add(NodeTypeIds.ENTRY);
+        IRNode a = sm.add(NodeTypeIds.STATE, opts("name", "A"));
+        IRNode b = sm.add(NodeTypeIds.STATE, opts("name", "B"));
+        sm.wire(entry, "out", a, "in");
+        sm.nest(a.id().toString(), clipBody("a"));
+        sm.nest(b.id().toString(), clipBody("b"));
+        sm.nest("rule-ab", ruleReading("go"));
+        sm.nest("rule-ba", ruleReading("back"));
+        sm.wire(a, "out", b, "in", opts("duration", 0.25f, "blendMode", "LINEAR"), "rule-ab");
+        sm.wire(b, "out", a, "in", opts("duration", 0.15f, "blendMode", "LINEAR"), "rule-ba");
+        GB g = new GB(IRGraph.ANIMGRAPH);
+        IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
+        IRNode machine = g.add(NodeTypeIds.STATE_MACHINE);
+        g.wire(machine, "pose", out, "result");
+        g.nest(machine.id().toString(), sm.build());
+        g.var("go", VarType.BOOL, 0f);
+        g.var("back", VarType.BOOL, 0f);
+        CompiledAnimGraph compiled = compileOk(g.build());
+
+        AnimGraphBuilder builder = new AnimGraphBuilder();
+        AnimVar.Bool go = builder.boolVar("go", false);
+        AnimVar.Bool back = builder.boolVar("back", false);
+        StateMachineBuilder java =
+                builder.stateMachine("Machine").state("A", player(builder, "a")).state("B", player(builder, "b"));
+        java.transition("A", "B").rule(go.pin()).duration(0.25f).blendMode(AlphaBlendOption.LINEAR);
+        java.transition("B", "A").rule(back.pin()).duration(0.15f).blendMode(AlphaBlendOption.LINEAR);
+        builder.mainRoot(new OutputPoseNode(java.build(), AnimGraphBuilder.AUTO));
+        CompiledAnimGraph fromJava = builder.build();
+
+        AnimGraphInstance compiledSide = AnimGraphBinding.bind(compiled, skeleton3(), resolver(aClip, bClip))
+                .newInstance();
+        AnimGraphInstance javaSide = AnimGraphBinding.bind(fromJava, skeleton3(), resolver(aClip, bClip))
+                .newInstance();
+        LocalPose compiledPose = new LocalPose(skeleton3().jointCount());
+        LocalPose javaPose = new LocalPose(skeleton3().jointCount());
+        boolean crossed = false;
+        for (int frame = 0; frame < 60; frame++) {
+            // to B, back to A mid-crossfade, then to B again
+            boolean toB = frame >= 10 && frame < 22 || frame >= 40;
+            boolean toA = frame >= 22 && frame < 40;
+            compiledSide.setBool(compiledSide.paramIndex("go"), toB);
+            compiledSide.setBool(compiledSide.paramIndex("back"), toA);
+            go.set(javaSide, toB);
+            back.set(javaSide, toA);
+            compiledSide.update(1f / 20f);
+            javaSide.update(1f / 20f);
+            compiledSide.evaluate(compiledPose);
+            javaSide.evaluate(javaPose);
+            assertSamePose(compiledPose, javaPose, "frame " + frame);
+            crossed |= compiledPose.tx(SPINE) > 4f;
+        }
+        assertTrue(crossed, "the machine has to reach B for the comparison to mean anything");
+    }
+
+    @Test
+    void nodesLeftToTheBuilderAreEachIssuedASlotOfTheirOwn() {
+        AnimGraphBuilder builder = new AnimGraphBuilder();
+        BlendNode blend = new BlendNode(
+                player(builder, "idle"), player(builder, "walk"), ValuePin.constant(0.5f), AnimGraphBuilder.AUTO);
+        OutputPoseNode output = new OutputPoseNode(blend, AnimGraphBuilder.AUTO);
+        builder.mainRoot(output);
+        CompiledAnimGraph graph = builder.build();
+
+        java.util.Set<Integer> slots = new java.util.HashSet<>();
+        output.visitSubtree(node -> assertTrue(slots.add(node.stateSlot()), "slot " + node.stateSlot() + " twice"));
+        assertFalse(slots.contains(AnimGraphBuilder.AUTO));
+        AnimGraphInstance instance = AnimGraphBinding.bind(
+                        graph,
+                        skeleton3(),
+                        resolver(constX("idle", "spine", 1f, 1f, true), constX("walk", "spine", 3f, 1f, true)))
+                .newInstance();
+        assertEquals(2f, spineX(instance, 0.05f), EPS, "half of each");
+    }
+
+    @Test
+    void oneNodeLeftToTheBuilderInTwoPlacesIsRefused() {
+        AnimGraphBuilder builder = new AnimGraphBuilder();
+        SequencePlayerNode shared = player(builder, "idle");
+        builder.mainRoot(new OutputPoseNode(
+                new BlendNode(shared, shared, ValuePin.constant(0.5f), AnimGraphBuilder.AUTO), AnimGraphBuilder.AUTO));
+        assertThrows(IllegalStateException.class, builder::build);
+    }
+
+    @Test
+    void aTypedVariableStartsAtItsInitialValueAndReadsAndWritesItsSlot() {
+        AnimGraphBuilder builder = new AnimGraphBuilder();
+        AnimVar.Float speed = builder.floatVar("Speed", 2.5f);
+        AnimVar.Vector aim = builder.vectorVar("Aim", 1f, 2f, 3f);
+        AnimVar.Int gait = builder.intVar("Gait", 3);
+        AnimVar.Bool armed = builder.boolVar("Armed", true);
+        builder.mainRoot(new OutputPoseNode(null, AnimGraphBuilder.AUTO));
+        AnimGraphInstance instance =
+                AnimGraphBinding.bind(builder.build(), skeleton3(), resolver()).newInstance();
+
+        assertEquals(instance.paramIndex("Gait"), gait.slot(), "after the vector's three slots");
+        assertEquals(2.5f, speed.get(instance), EPS);
+        assertEquals(new org.joml.Vector3f(1f, 2f, 3f), aim.get(instance, new org.joml.Vector3f()));
+        assertEquals(3, gait.get(instance));
+        assertTrue(armed.get(instance));
+
+        speed.set(instance, 7f);
+        aim.set(instance, 4f, 5f, 6f);
+        armed.set(instance, false);
+        assertEquals(7f, speed.pin().eval(instance), EPS);
+        assertEquals(new org.joml.Vector3f(4f, 5f, 6f), aim.pin().eval(instance, new org.joml.Vector3f()));
+        assertEquals(0f, armed.pin().eval(instance), EPS);
+    }
+
+    /** A rule written in Java reads what a rule graph's State Time node reads. */
+    @Test
+    void aJavaRuleReadsHowLongTheMachineHasBeenInItsState() {
+        AnimGraphBuilder builder = new AnimGraphBuilder();
+        StateMachineBuilder machine = builder.stateMachine("Machine")
+                .state("A", player(builder, "idle"))
+                .state("B", player(builder, "walk"));
+        machine.transition("A", "B")
+                .rule(ValuePin.condition(i -> i.ruleStateTime() >= 0.5f))
+                .duration(0f);
+        builder.mainRoot(new OutputPoseNode(machine.build(), AnimGraphBuilder.AUTO));
+        AnimGraphInstance instance = AnimGraphBinding.bind(
+                        builder.build(),
+                        skeleton3(),
+                        resolver(constX("idle", "spine", 1f, 1f, true), constX("walk", "spine", 3f, 1f, true)))
+                .newInstance();
+
+        assertEquals(1f, spineX(instance, 0.1f), EPS, "A, a tenth of a second in");
+        for (int frame = 0; frame < 9; frame++) {
+            spineX(instance, 0.1f);
+        }
+        assertEquals(3f, spineX(instance, 0.1f), EPS, "B, a second in");
+    }
+
+    @Test
+    void aStateMachineRefusesWhatCouldNeverRun() {
+        AnimGraphBuilder builder = new AnimGraphBuilder();
+        assertThrows(
+                IllegalStateException.class, () -> builder.stateMachine("Empty").build());
+        StateMachineBuilder twice = builder.stateMachine("Twice").state("A", player(builder, "idle"));
+        assertThrows(IllegalArgumentException.class, () -> twice.state("A", player(builder, "idle")));
+
+        StateMachineBuilder nowhere = builder.stateMachine("Nowhere").state("A", player(builder, "idle"));
+        nowhere.transition("A", "Missing").rule(ValuePin.constant(1f));
+        assertThrows(IllegalStateException.class, nowhere::build);
+
+        StateMachineBuilder never = builder.stateMachine("Never")
+                .state("A", player(builder, "idle"))
+                .state("B", player(builder, "walk"));
+        never.transition("A", "B");
+        assertThrows(IllegalStateException.class, never::build);
     }
 }
