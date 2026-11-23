@@ -15,7 +15,9 @@ import com.lowdragmc.entitystudio.core.animgraph.nodes.LoopMode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.OutputPoseNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.SequencePlayerNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.ValuePin;
+import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
+import com.lowdragmc.entitystudio.runtime.player.PlayerBlendSpaces;
 import com.lowdragmc.entitystudio.runtime.player.PlayerModelAssets;
 import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
 import com.lowdragmc.entitystudio.runtime.player.PlayerSkinComponent;
@@ -33,6 +35,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Pose;
@@ -146,6 +149,23 @@ public final class PlayerPrefabGameTest {
                 update != null
                         && update.factory().get() instanceof VanillaPlayerAnimUpdate first
                         && update.factory().get() != first);
+        BlendSpace moving = PlayerModelAssets.INSTANCE.find(
+                ESAssetKinds.BLEND_SPACE, PlayerBlendSpaces.ref(PlayerBlendSpaces.LOCOMOTION));
+        assertEq(
+                helper,
+                "a player walking ahead walks",
+                PlayerModelAssets.clipRef("walk_forward"),
+                sampleAt(moving, PlayerBlendSpaces.WALK, 0f));
+        assertEq(
+                helper,
+                "walking sideways too",
+                PlayerModelAssets.clipRef("walk_right"),
+                sampleAt(moving, PlayerBlendSpaces.WALK, 90f));
+        assertEq(
+                helper,
+                "and sprinting sprints",
+                PlayerModelAssets.clipRef("sprint_forward"),
+                sampleAt(moving, PlayerBlendSpaces.SPRINT, 0f));
         for (String ref : PlayerModelAssets.INSTANCE.refs(ESAssetKinds.CLIP)) {
             // no colon in a built-in's name: a copy into a project is a file of that name
             assertTrue(helper, "a file name can hold " + ref, !ref.contains(":") && !ref.contains("/"));
@@ -299,6 +319,134 @@ public final class PlayerPrefabGameTest {
             helper.getLevel().getServer().getPlayerList().remove(player);
         }
         helper.succeed();
+    }
+
+    /**
+     * A step straight sideways while the view turns: the step's angle from the view goes back and forth across
+     * vanilla's 95 degrees as the body's speed catches up, and vanilla turns the body half round each time. The body as
+     * drawn stays turned toward the step; it turns its back only to a step well behind, and turns round again only for
+     * one well ahead.
+     */
+    @GameTest(template = "empty", timeoutTicks = 100, batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aSidewaysStepKeepsTheBodyTurnedOneWayAsTheViewTurns(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        player.moveTo(helper.absoluteVec(new net.minecraft.world.phys.Vec3(1.5, 2, 1.5)));
+        PrefabInstance tree = PrefabInstance.forEntity(player, () -> false).instantiate(PlayerPrefab.ID);
+        try {
+            AnimationBlueprintComponent animator = tree.root().getComponent(AnimationBlueprintComponent.class);
+            animator.setBlueprintSource(UPDATE_ONLY);
+            animator.resolveNow();
+            AnimGraphInstance instance = animator.instance();
+            instance.setHost(tree.root());
+            float view = 30f;
+            player.setYRot(view);
+            player.yRotO = view;
+            player.yBodyRot = player.yBodyRotO = view;
+            float[] vanilla = {view};
+            base(instance);
+            assertTrue(helper, "the Event Graph reads the player", param(instance, "HeadWeight") > 0f);
+
+            boolean vanillaFlipped = false;
+            for (int tick = 0; tick < 24; tick++) {
+                // 88 and 102 degrees to the right of the view by turns, three ticks each
+                float off = (tick / 3) % 2 == 0 ? 88f : 102f;
+                float drawn = step(player, instance, view, off, vanilla);
+                vanillaFlipped |= Mth.wrapDegrees(vanilla[0] - view) < 0f;
+                // from the fourth, once it has turned to the step from facing the view
+                assertTrue(
+                        helper,
+                        "tick " + tick + ": the body stays turned to the step's side (" + Mth.wrapDegrees(drawn - view)
+                                + " degrees from the view)",
+                        tick < 3 || Mth.wrapDegrees(drawn - view) > 30f);
+            }
+            assertTrue(helper, "where vanilla's turns round (the case this is for)", vanillaFlipped);
+
+            float drawn = 0f;
+            for (int tick = 0; tick < 12; tick++) {
+                drawn = step(player, instance, view, 135f, vanilla);
+            }
+            assertTrue(
+                    helper,
+                    "stepping back and right turns its back to the step (" + Mth.wrapDegrees(drawn - view) + ")",
+                    Mth.wrapDegrees(drawn - view) < -30f);
+            for (int tick = 0; tick < 12; tick++) {
+                drawn = step(player, instance, view, 92f, vanilla);
+            }
+            assertTrue(
+                    helper,
+                    "and keeps it there stepping sideways (" + Mth.wrapDegrees(drawn - view) + ")",
+                    Mth.wrapDegrees(drawn - view) < -30f);
+            for (int tick = 0; tick < 12; tick++) {
+                drawn = step(player, instance, view, 40f, vanilla);
+            }
+            assertTrue(
+                    helper,
+                    "a step ahead and right turns it round again (" + Mth.wrapDegrees(drawn - view) + ")",
+                    Math.abs(Mth.wrapDegrees(drawn - view - 40f)) < 5f);
+
+            player.setHealth(0f);
+            for (int i = 0; i < 4; i++) {
+                base(instance);
+            }
+            assertTrue(
+                    helper,
+                    "a state vanilla faces otherwise is drawn as vanilla's (" + bodyTurn(instance) + ")",
+                    Math.abs(bodyTurn(instance)) < 0.01f);
+            player.setHealth(20f);
+        } finally {
+            tree.destroy();
+            helper.getLevel().getServer().getPlayerList().remove(player);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * One tick of a step {@code off} degrees right of the view, a fifth of a block: the player moved, vanilla's body
+     * turned as vanilla turns it ({@code LivingEntity.tick}, kept in {@code vanilla}), then one drawn frame. Returns the
+     * body's facing as drawn.
+     */
+    private static float step(ServerPlayer player, AnimGraphInstance instance, float view, float off, float[] vanilla) {
+        float travel = view + off;
+        player.xo = player.getX();
+        player.yo = player.getY();
+        player.zo = player.getZ();
+        player.setPosRaw(
+                player.getX() - Mth.sin(travel * Mth.DEG_TO_RAD) * 0.2,
+                player.getY(),
+                player.getZ() + Mth.cos(travel * Mth.DEG_TO_RAD) * 0.2);
+        player.tickCount++;
+        float target = Math.abs(Mth.wrapDegrees(travel - view)) > 95f ? travel - 180f : travel;
+        float body = vanilla[0] + Mth.wrapDegrees(target - vanilla[0]) * 0.3f;
+        float fromView = Mth.wrapDegrees(view - body);
+        if (Math.abs(fromView) > 50f) {
+            body += fromView - Math.signum(fromView) * 50f;
+        }
+        vanilla[0] = body;
+        player.yBodyRotO = player.yBodyRot;
+        player.yBodyRot = body;
+        instance.runEventGraphs(0.05f);
+        return player.yBodyRot + bodyTurn(instance);
+    }
+
+    /** The drawn body's turn from vanilla's, degrees, positive to the right ({@code BodyTurn} is a turn about +Y). */
+    private static float bodyTurn(AnimGraphInstance instance) {
+        return -instance.getParam(instance.paramIndex(VanillaPlayerAnimUpdate.BODY_TURN) + 1);
+    }
+
+    /** The clip a blend space has at exactly this speed and direction, or null. */
+    @Nullable
+    private static String sampleAt(@Nullable BlendSpace space, float speed, float direction) {
+        if (space == null) {
+            return null;
+        }
+        for (int i = 0; i < space.sampleCount(); i++) {
+            BlendSpace.Sample sample = space.sample(i);
+            if (sample.x() == speed && sample.y() == direction) {
+                return sample.clipName();
+            }
+        }
+        return null;
     }
 
     /** One Event Graph step, then the state it chose. */

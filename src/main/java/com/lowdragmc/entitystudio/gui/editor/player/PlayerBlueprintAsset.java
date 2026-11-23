@@ -58,6 +58,7 @@ import org.joml.Vector2f;
  *       left arm — each a Blend Poses by Int over what that part does with an item ({@link UpperAction},
  *       {@link ArmAction}), faded by its weight.
  *   <li>The body tipped with the view where vanilla tips it, then the head turned after the view, pitch before yaw.
+ *   <li>The whole body faced as the Java update draws it ({@link VanillaPlayerAnimUpdate#BODY_TURN}).
  * </ol>
  *
  * <p>Built in the editor's code because a blueprint's graphs are editor models, which the runtime may not build; it is
@@ -147,9 +148,12 @@ public final class PlayerBlueprintAsset {
                 model, tilted, "head", VanillaPlayerAnimUpdate.HEAD_PITCH, VanillaPlayerAnimUpdate.HEAD_WEIGHT, 550f);
         NodeModel looking = turn(
                 model, nodding, "head", VanillaPlayerAnimUpdate.HEAD_YAW, VanillaPlayerAnimUpdate.HEAD_WEIGHT, 850f);
+        // last, the whole body faced where the Java update draws it, about the feet: every turn above is in the body's
+        // own space and goes round with it
+        NodeModel facing = turn(model, looking, "root", VanillaPlayerAnimUpdate.BODY_TURN, null, 1150f);
         NodeModel output = require(model, OutputPoseEditorNode.class);
-        output.setPosition(new Vector2f(1150f, 0f));
-        wire(model, looking, "pose", output, "result");
+        output.setPosition(new Vector2f(1450f, 0f));
+        wire(model, facing, "pose", output, "result");
 
         note(model, new Vector2f(READ_X, -220f), "es.player.blueprint.note.body");
         note(model, new Vector2f(READ_X, handsY - 220f), "es.player.blueprint.note.upper");

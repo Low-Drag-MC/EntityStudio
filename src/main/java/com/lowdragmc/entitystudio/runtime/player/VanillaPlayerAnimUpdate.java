@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.runtime.entity.ItemArmPose;
 import com.lowdragmc.entitystudio.runtime.entity.ItemUseAnimation;
 import com.lowdragmc.entitystudio.runtime.entity.ItemUseLibrary;
+import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.prefab.BlueprintJavaUpdates;
 import com.lowdragmc.entitystudio.runtime.prefab.BlueprintJavaUpdates.Variable;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -26,13 +27,14 @@ import org.jetbrains.annotations.Nullable;
 /**
  * The Java update {@value #ID_STRING} ({@link BlueprintJavaUpdates}): reads the vanilla living entity a blueprint is on
  * and writes what its pose graph should play. The built-in player's blueprint ({@code es_player}) runs it; any
- * blueprint declaring the same variables ({@link #VARIABLES}) can, a mob's included. Nothing here moves the body;
- * vanilla does, and this watches.
+ * blueprint declaring the same variables ({@link #VARIABLES}) can, a mob's included. Nothing here moves the entity;
+ * vanilla does, and this watches. The one thing drawn otherwise than vanilla has it is which way a player's body faces
+ * ({@link #facing}).
  *
  * <p>The integer variables pick a pose out of an ordered list: {@link #BASE} out of {@link BaseState}, the arms' out of
  * {@link ArmAction}, the upper body's out of {@link UpperAction}, in declaration order — the order of a Blend Poses by
- * Int's pins. The weights fade a layer in and out; {@link #HEAD_PITCH}, {@link #HEAD_YAW} and {@link #BODY_TILT} are
- * turns in degrees for a Modify Bone (additive, in the body's space).
+ * Int's pins. The weights fade a layer in and out; {@link #HEAD_PITCH}, {@link #HEAD_YAW}, {@link #BODY_TILT} and
+ * {@link #BODY_TURN} are turns in degrees for a Modify Bone (additive, in the body's space).
  *
  * <p>Everything is read from state vanilla already sends every client (pose, shared flags, position, the hurt timer,
  * the item in use, the swing), so a player seen from another machine plays what the player sees. Speed comes from the
@@ -74,6 +76,11 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     public static final String HEAD_WEIGHT = "HeadWeight";
 
     public static final String BODY_TILT = "BodyTilt";
+    /**
+     * The turn from where vanilla faces a player's body to where it is drawn, degrees about the vertical, for a Modify
+     * Bone on the root after everything else ({@link #facing}).
+     */
+    public static final String BODY_TURN = "BodyTurn";
 
     /**
      * Everything it writes, in the order a blueprint picking it declares them. The rates and the head's weight start at
@@ -95,7 +102,8 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
             new Variable(HEAD_PITCH, VarType.VECTOR),
             new Variable(HEAD_YAW, VarType.VECTOR),
             new Variable(HEAD_WEIGHT, VarType.FLOAT, 1f),
-            new Variable(BODY_TILT, VarType.VECTOR));
+            new Variable(BODY_TILT, VarType.VECTOR),
+            new Variable(BODY_TURN, VarType.VECTOR));
 
     /** What the legs are doing, in the order of {@link #BASE}'s poses. */
     public enum BaseState {
@@ -176,6 +184,17 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     private static final float LAYER_FADE = 0.12f;
     /** How far vanilla lets the head turn from the body, degrees. */
     private static final float HEAD_YAW_LIMIT = 75f;
+    /**
+     * Vanilla's body turns its back to the way it moves when that is more than 95 degrees from the view; these are
+     * where ours turns its back and where it turns round again ({@link #facing}).
+     */
+    private static final float BACK_ON = 115f;
+
+    private static final float BACK_OFF = 65f;
+    /** More ticks than this since the body was last drawn and its facing starts over from vanilla's. */
+    private static final int FACING_GAP = 10;
+    /** Degrees vanilla's body angle may be off what its turn makes it before it is taken as set by something else. */
+    private static final float SET_ELSEWHERE = 20f;
 
     private static final float SHOOT_TIME = 0.45f;
     private static final float THROW_TIME = 0.6f;
@@ -201,6 +220,7 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     private int headYawSlot;
     private int headWeight;
     private int bodyTilt;
+    private int bodyTurn;
 
     private boolean wasGrounded = true;
     private float airTime;
@@ -219,6 +239,19 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     private float headNow = 1f;
     private float tip;
     private float bankNow;
+
+    /** The body's facing as this draws it, as vanilla keeps {@code yBodyRot}: this tick's, the last tick's. */
+    private float facing;
+
+    private float facingO;
+    /** The tick {@link #facing} was last moved on; {@link Integer#MIN_VALUE} before it has been set. */
+    private int facingTick = Integer.MIN_VALUE;
+    /** Vanilla's body angle when {@link #facing} last moved on: where the next tick should find it. */
+    private float seenBody;
+    /** Whether the body has its back to the way it moves (stepping backward). */
+    private boolean back;
+    /** How much of {@link #facing} is drawn over vanilla's: none in the states vanilla faces some other way. */
+    private float facingNow;
 
     private ItemUseAnimation lastUse = ItemUseAnimation.NONE;
     private HumanoidArm lastUseArm = HumanoidArm.RIGHT;
@@ -252,21 +285,25 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         float vy = (float) (body.getY() - body.yo) * TICKS_PER_SECOND;
         float vz = (float) (body.getZ() - body.zo) * TICKS_PER_SECOND;
         float horizontal = Mth.sqrt(vx * vx + vz * vz);
-        float facing = body.yBodyRot * Mth.DEG_TO_RAD;
-        float forward = -Mth.sin(facing) * vx + Mth.cos(facing) * vz;
-        float rightward = -Mth.cos(facing) * vx - Mth.sin(facing) * vz;
+        BaseState state = baseState(body, dt, vy, horizontal);
+        float pt = FrameTime.partialTicks();
+        // the body as drawn: this tick's facing for the direction, which is this tick's move, and between ticks for
+        // the head, which turns with the camera
+        float bodyRot = facing(instance, body, state, dt, pt);
+        float tickFacing = (body.yBodyRot + facingNow * Mth.wrapDegrees(this.facing - body.yBodyRot)) * Mth.DEG_TO_RAD;
+        float forward = -Mth.sin(tickFacing) * vx + Mth.cos(tickFacing) * vz;
+        float rightward = -Mth.cos(tickFacing) * vx - Mth.sin(tickFacing) * vz;
         if (horizontal > 0.1f) {
             lastDirection = (float) Math.toDegrees(Math.atan2(rightward, forward));
         }
 
-        BaseState state = baseState(body, dt, vy, horizontal);
         put(instance, base, state.ordinal());
         put(instance, speed, horizontal);
         put(instance, direction, lastDirection);
         put(instance, rate, rate(state, horizontal, vy));
 
         hands(instance, body, dt);
-        head(instance, body, state, dt);
+        head(instance, body, state, dt, pt, bodyRot);
         tilt(instance, body, state, dt, vx, vz);
     }
 
@@ -294,6 +331,7 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         headYawSlot = slot(instance, HEAD_YAW);
         headWeight = slot(instance, HEAD_WEIGHT);
         bodyTilt = slot(instance, BODY_TILT);
+        bodyTurn = slot(instance, BODY_TURN);
     }
 
     private static int slot(AnimGraphInstance instance, String name) {
@@ -414,8 +452,8 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
 
     /**
      * How fast the state's clip plays. The library's strides are a person's, short for how fast a Minecraft player
-     * moves, so feet would slide at any rate that keeps the legs believable; these keep the legs' cadence close to
-     * vanilla's own model at each speed (a step every 0.55 s at a walk), which is what a player is used to seeing.
+     * moves (a player walks at a run's speed for his legs), so feet slide at any rate that keeps the legs believable;
+     * these keep the cadence brisk, toward vanilla's own model (a whole stride every 0.55 s at a walk).
      */
     private static float rate(BaseState state, float horizontal, float vy) {
         return switch (state) {
@@ -431,19 +469,147 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         };
     }
 
-    /** Piecewise in speed: 1 standing, 0.95 at a stroll, 1.7 at a walk, 1.45 sprinting (whose stride is longer). */
+    /**
+     * Piecewise in speed: 1 standing, 1.5 at a stroll, 1.9 at a walk (a stride in 0.7 s), 1.45 sprinting (whose clip
+     * is twice as quick).
+     */
     static float locomotionRate(float speed) {
         if (speed <= PlayerBlendSpaces.STROLL) {
-            return Mth.lerp(speed / PlayerBlendSpaces.STROLL, 1f, 0.95f);
+            return Mth.lerp(speed / PlayerBlendSpaces.STROLL, 1f, 1.5f);
         }
         if (speed <= PlayerBlendSpaces.WALK) {
             return Mth.lerp(
                     (speed - PlayerBlendSpaces.STROLL) / (PlayerBlendSpaces.WALK - PlayerBlendSpaces.STROLL),
-                    0.95f,
-                    1.7f);
+                    1.5f,
+                    1.9f);
         }
         float t = Math.min(1f, (speed - PlayerBlendSpaces.WALK) / (PlayerBlendSpaces.SPRINT - PlayerBlendSpaces.WALK));
-        return Mth.lerp(t, 1.7f, 1.45f);
+        return Mth.lerp(t, 1.9f, 1.45f);
+    }
+
+    // ---- the facing ----
+
+    /**
+     * Where the body faces, drawn: vanilla's {@code yBodyRot} but for one thing, written to {@link #BODY_TURN} as the
+     * difference. Returns the facing drawn this frame, degrees.
+     *
+     * <p>Vanilla turns a moving body toward where it goes, or its back to it when that is past 95 degrees from the
+     * view, and keeps it within 50 degrees of the view ({@code LivingEntity.tick}, {@code tickHeadTurn}). A step
+     * straight sideways is 90 degrees from the view; turning the view during it carries the step past 95 and back as
+     * the body's speed catches up with the keys, and vanilla turns the body half round and back within a few ticks,
+     * which a pose blended by direction shows as the upper body swinging round. Here the back turns at
+     * {@value #BACK_ON} and round again under {@value #BACK_OFF}, the rest as vanilla does it, tick by tick.
+     *
+     * <p>Only where vanilla's angle is vanilla's turn: a player's, on its feet or in the air. A mob's body is faced by
+     * its own rules ({@code BodyRotationControl}); a vehicle, a bed, a death or a mover driving the body sets it
+     * otherwise. Anything else that sets it (a command, a mod) is seen when the angle is not what vanilla's turn would
+     * have made it, and taken as it is.
+     */
+    private float facing(AnimGraphInstance instance, LivingEntity body, BaseState state, float dt, float pt) {
+        boolean ours = body instanceof Player
+                && DrivenEntities.drivingMover(body) == null
+                && switch (state) {
+                    case RIDE, ROW, SLEEP, DEATH, DEATH_FORWARD -> false;
+                    default -> true;
+                };
+        int tick = body.tickCount;
+        int ticks = tick - facingTick;
+        if (facingTick == Integer.MIN_VALUE || ticks < 0 || ticks > FACING_GAP || (!ours && facingNow == 0f)) {
+            takeVanillas(body);
+        } else if (ticks > 0) {
+            facingTick = tick;
+            if (ours) {
+                // one tick to check against vanilla's; more (frames slower than ticks) have only the last one's move
+                stepFacing(body, ticks, ticks == 1);
+            } else {
+                facingO = facing;
+            }
+            seenBody = body.yBodyRot;
+        }
+        facingNow = approach(facingNow, ours ? 1f : 0f, dt);
+        float vanilla = Mth.rotLerp(pt, body.yBodyRotO, body.yBodyRot);
+        float turn = facingNow * Mth.wrapDegrees(Mth.rotLerp(pt, facingO, facing) - vanilla);
+        // turning right is a negative turn about +Y, as the head's
+        put(instance, bodyTurn, 0f, -turn, 0f);
+        return vanilla + turn;
+    }
+
+    /** Vanilla's angle as it is, and its back to the move if vanilla's is: what goes on from here goes on from that. */
+    private void takeVanillas(LivingEntity body) {
+        facing = body.yBodyRot;
+        facingO = body.yBodyRotO;
+        seenBody = body.yBodyRot;
+        facingTick = body.tickCount;
+        double dx = body.getX() - body.xo;
+        double dz = body.getZ() - body.zo;
+        back = dx * dx + dz * dz > 0.0025f && Math.abs(Mth.wrapDegrees(body.yBodyRot - travel(dx, dz))) > 90f;
+    }
+
+    /** The yaw of a move, as vanilla measures it. */
+    private static float travel(double dx, double dz) {
+        return (float) Mth.atan2(dz, dx) * Mth.RAD_TO_DEG - 90f;
+    }
+
+    /**
+     * The view vanilla turned the body by in the last tick. A player's own view has moved with the mouse since
+     * ({@code Entity.turn}, every frame); its head angle was set to the view in the tick ({@code Player.serverAiStep})
+     * and the mouse leaves it alone. Anyone else's view only moves in the tick.
+     */
+    private static float tickView(LivingEntity body) {
+        return body instanceof Player player && player.isLocalPlayer() ? player.yHeadRot : body.getYRot();
+    }
+
+    /**
+     * {@code ticks} of the body's turn, with the back turned as {@link #facing} says. When {@code check}, first whether
+     * vanilla's angle came from vanilla's turn: it was where the last tick left it, and is where that turn takes it (to
+     * within {@value #SET_ELSEWHERE} degrees).
+     */
+    private void stepFacing(LivingEntity body, int ticks, boolean check) {
+        double dx = body.getX() - body.xo;
+        double dz = body.getZ() - body.zo;
+        boolean moving = dx * dx + dz * dz > 0.0025f;
+        float view = tickView(body);
+        float travel = moving ? travel(dx, dz) : 0f;
+        float off = Math.abs(Mth.wrapDegrees(travel - view));
+        if (check) {
+            float vanillas = turned(body, body.yBodyRotO, moving, travel, off > 95f, view);
+            if (Math.abs(Mth.wrapDegrees(body.yBodyRotO - seenBody)) > 0.5f
+                    || Math.abs(Mth.wrapDegrees(body.yBodyRot - vanillas)) > SET_ELSEWHERE) {
+                takeVanillas(body);
+                return;
+            }
+        }
+        if (moving) {
+            back = back ? off > BACK_OFF : off > BACK_ON;
+        }
+        for (int i = 0; i < ticks; i++) {
+            facingO = facing;
+            facing = turned(body, facing, moving, travel, back, view);
+        }
+    }
+
+    /**
+     * One tick of vanilla's body turn from {@code from} ({@code LivingEntity.tick} and {@code tickHeadTurn}): 30% of
+     * the way to the move, or to its back when {@code backToIt}, or to the view during a swing; then no further from
+     * the view than vanilla allows.
+     */
+    private static float turned(
+            LivingEntity body, float from, boolean moving, float travel, boolean backToIt, float view) {
+        float target = from;
+        if (moving) {
+            target = backToIt ? travel - 180f : travel;
+        }
+        if (body.attackAnim > 0f) {
+            target = view;
+        }
+        float to = from + Mth.wrapDegrees(target - from) * 0.3f;
+        float fromView = Mth.wrapDegrees(view - to);
+        // LivingEntity.getMaxHeadRotationRelativeToBody, and Player's behind a shield
+        float limit = body.isBlocking() ? 15f : 50f;
+        if (Math.abs(fromView) > limit) {
+            to += fromView - Math.signum(fromView) * limit;
+        }
+        return to;
     }
 
     // ---- the hands ----
@@ -598,16 +764,15 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
      * limits them. Lying states (swimming, crawling, the elytra, the riptide, sleeping, dying) leave the head to their
      * clip.
      */
-    private void head(AnimGraphInstance instance, LivingEntity body, BaseState state, float dt) {
+    private void head(
+            AnimGraphInstance instance, LivingEntity body, BaseState state, float dt, float pt, float bodyRot) {
         boolean lying =
                 switch (state) {
                     case SWIM, CRAWL, GLIDE, RIPTIDE, SLEEP, DEATH, DEATH_FORWARD -> true;
                     default -> false;
                 };
         // between ticks as vanilla's renderer reads them, so the head turns as smoothly as the camera does
-        float pt = FrameTime.partialTicks();
         float headRot = Mth.rotLerp(pt, body.yHeadRotO, body.yHeadRot);
-        float bodyRot = Mth.rotLerp(pt, body.yBodyRotO, body.yBodyRot);
         float headYaw = Mth.clamp(Mth.wrapDegrees(headRot - bodyRot), -HEAD_YAW_LIMIT, HEAD_YAW_LIMIT);
         float headPitch = Mth.clamp(Mth.lerp(pt, body.xRotO, body.getXRot()), -90f, 90f);
         headNow = approach(headNow, lying ? 0f : 1f, dt);

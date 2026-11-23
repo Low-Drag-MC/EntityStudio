@@ -10,8 +10,9 @@ import org.jetbrains.annotations.Nullable;
  * from the way the body faces, positive to its right (Unreal's {@code CalculateDirection}).
  *
  * <p>Speeds are vanilla's: walking 4.317, sprinting 5.612, sneaking 1.295 (three tenths of a walk), creative flight
- * 10.92. The library's walk sits below the vanilla walk, at {@value #STROLL}: what a player slowed by an item in use,
- * soul sand or a cobweb moves at. Standing still is on every column, so at speed 0 the direction picks nothing.
+ * 10.92. A walking player walks and a sprinting one runs. The walk is on two rows, at {@value #STROLL} too, so a player
+ * slowed by an item in use, soul sand or a cobweb walks slower rather than half stands. Standing still is on every
+ * column, so at speed 0 the direction picks nothing.
  */
 public final class PlayerBlendSpaces {
 
@@ -88,8 +89,8 @@ public final class PlayerBlendSpaces {
         standing(samples, "idle");
         for (int i = 0; i < EIGHT.length; i++) {
             samples.add(sample("walk_" + EIGHT[i], STROLL, EIGHT_ANGLES[i]));
-            samples.add(sample("run_" + EIGHT[i], WALK, EIGHT_ANGLES[i]));
-            // vanilla sprints only with forward held; off the forward line a sprint is a fast run
+            samples.add(sample("walk_" + EIGHT[i], WALK, EIGHT_ANGLES[i]));
+            // vanilla sprints only with forward held; off the forward line a sprint is a run
             String sprint = EIGHT[i].equals("forward") ? "sprint_forward" : "run_" + EIGHT[i];
             samples.add(sample(sprint, SPRINT, EIGHT_ANGLES[i]));
         }
