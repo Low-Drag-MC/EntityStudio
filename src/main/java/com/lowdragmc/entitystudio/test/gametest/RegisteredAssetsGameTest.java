@@ -11,7 +11,7 @@ import com.lowdragmc.entitystudio.core.util.RegistryRefs;
 import com.lowdragmc.entitystudio.runtime.input.BuiltinInputs;
 import com.lowdragmc.entitystudio.runtime.input.InputActions;
 import com.lowdragmc.entitystudio.runtime.input.InputMappingDef;
-import com.lowdragmc.entitystudio.runtime.prefab.Blueprints;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimBlueprints;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
@@ -127,7 +127,7 @@ public final class RegisteredAssetsGameTest {
     @PrefixGameTestTemplate(false)
     public static void codeIsFoundByItsOwnRegistryInBothSpellings(GameTestHelper helper) {
         AnimBlueprintSource source = rootMotion -> null;
-        Blueprints.register(BLUEPRINT, source);
+        AnimBlueprints.register(BLUEPRINT, source);
         String blueprint = BLUEPRINT.toString();
         assertTrue(
                 helper,
@@ -138,7 +138,9 @@ public final class RegisteredAssetsGameTest {
                 "and is not handed over as a blueprint file",
                 ESAssets.NONE.get(ESAssetKinds.BLUEPRINT, blueprint) == null);
         assertTrue(
-                helper, "a blueprint in both spellings", Blueprints.get(RegistryRefs.pickerRef(blueprint)) == source);
+                helper,
+                "a blueprint in both spellings",
+                AnimBlueprints.get(RegistryRefs.pickerRef(blueprint)) == source);
         String launch = MoveGraphs.LAUNCH.toString();
         assertTrue(
                 helper,
@@ -166,7 +168,7 @@ public final class RegisteredAssetsGameTest {
         assertTrue(
                 helper,
                 "a file reference is none of them",
-                Blueprints.get("file(./ldlib2/assets/es/blueprint.es_blueprint)") == null
+                AnimBlueprints.get("file(./ldlib2/assets/es/blueprint.es_blueprint)") == null
                         && MoveGraphs.get("file(./ldlib2/assets/es/move.es_move)") == null);
         helper.succeed();
     }

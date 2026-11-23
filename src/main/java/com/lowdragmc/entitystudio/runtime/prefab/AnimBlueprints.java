@@ -14,11 +14,11 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>Code, not a blueprint file: listed in the editor, and asked by the component before the library.
  */
-public final class Blueprints {
+public final class AnimBlueprints {
 
     private static final AssetRegistry<AnimBlueprintSource> REGISTRY = AssetRegistry.listing(ESAssetKinds.BLUEPRINT);
 
-    private Blueprints() {}
+    private AnimBlueprints() {}
 
     /**
      * The source is asked for a graph per rebuild, not once: a host may ask again with a different root motion mode,

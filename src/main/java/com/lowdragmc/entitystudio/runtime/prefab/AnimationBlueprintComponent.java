@@ -1676,7 +1676,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      * {@link #setLiveIr}, which hands over a document being edited; this hands over a finished graph.
      *
      * <p>Not persisted and not replicated: a source is an object, so the other side must be told the same by whatever
-     * code built this component. Something both sides can name by reference belongs in {@code Blueprints}.
+     * code built this component. Something both sides can name by reference belongs in {@code AnimBlueprints}.
      *
      * <p>Takes precedence over both the registry and the asset library, and invalidates so the change lands on the next
      * resolve.
@@ -2404,7 +2404,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      *
      * <p>Answer with a reference, not a source: the component's type id is already persisted and replicated, and a
      * reference adds what a source cannot have — a binding shared across a crowd ({@code SharedBindings} keys on it)
-     * and an answer both sides reach independently. Register the graph in {@link Blueprints} and name it here.
+     * and an answer both sides reach independently. Register the graph in {@link AnimBlueprints} and name it here.
      */
     protected String defaultBlueprintRef() {
         return "";
@@ -2435,7 +2435,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         }
         // Java before the library, as Prefabs sits in front of the prefab library: an id the engine or a mod
         // relies on must not be overridable by a file that took the name. An explicit source beats both.
-        AnimBlueprintSource source = explicitSource != null ? explicitSource : Blueprints.get(effectiveBlueprintRef());
+        AnimBlueprintSource source =
+                explicitSource != null ? explicitSource : AnimBlueprints.get(effectiveBlueprintRef());
         activeSource = source;
         if (source != null) {
             rebuildFromSource(source);
@@ -2853,7 +2854,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                 || blueprintRef.isEmpty()
                 || skeletonRef.isEmpty()
                 || explicitSource != null
-                || Blueprints.get(blueprintRef) != null) {
+                || AnimBlueprints.get(blueprintRef) != null) {
             return;
         }
         ESAssets library = context.library();

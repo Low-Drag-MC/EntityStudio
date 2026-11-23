@@ -17,8 +17,8 @@ import com.lowdragmc.entitystudio.core.animgraph.nodes.SequencePlayerNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.ValuePin;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.runtime.animation.SharedBindings;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimBlueprints;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.Blueprints;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import net.minecraft.core.BlockPos;
@@ -176,7 +176,7 @@ public final class JavaBlueprintGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aJavaBlueprintResolvesByReference(GameTestHelper helper) {
-        Blueprints.register(TEST_ID, blendSource());
+        AnimBlueprints.register(TEST_ID, blendSource());
         buildFloor(helper);
         Pig pig = pig(helper, new BlockPos(1, 2, 1));
         AnimationBlueprintComponent abp = giveBlueprintReading(pig, "Speed");
@@ -208,7 +208,7 @@ public final class JavaBlueprintGameTest {
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void aSubclassCanNameItsOwnBlueprintAndStillShareTheBinding(GameTestHelper helper) {
-        Blueprints.register(TEST_ID, blendSource());
+        AnimBlueprints.register(TEST_ID, blendSource());
         SharedBindings.invalidateAll();
 
         AnimationBlueprintComponent first = adoptKnight(helper);

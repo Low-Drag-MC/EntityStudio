@@ -16,7 +16,7 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Makes a {@link CompiledAnimGraph}: the compiler's back end, and how Java assembles a graph without a blueprint
- * ({@code Blueprints.register}). The graph is a plain {@link AnimNode} tree built with the node constructors; this
+ * ({@code AnimBlueprints.register}). The graph is a plain {@link AnimNode} tree built with the node constructors; this
  * issues every index they take (state slot, clip slot, sync group, blend profile), declares the variables, and builds
  * state machines ({@link #stateMachine}).
  *

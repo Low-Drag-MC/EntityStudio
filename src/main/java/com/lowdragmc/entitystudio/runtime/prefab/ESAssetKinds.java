@@ -64,7 +64,7 @@ import org.jetbrains.annotations.Nullable;
  *       {@code Materials}, {@code InputActions}, {@code InputContexts}, {@code ComboGraphs}, {@code PhysicsAssets},
  *       {@code PhysicalMaterials}, {@code TargetingPresets}, {@code AbilitySets}, {@code Sequences},
  *       {@code ControlRigs}, {@code StateTrees}; the effect system's {@code GameplayEffects}, {@code AttributeSets}
- *   <li>Java standing where a graph would: {@code Blueprints} (an Animation Blueprint), {@code MoveGraphs} (a layered
+ *   <li>Java standing where a graph would: {@code AnimBlueprints} (an Animation Blueprint), {@code MoveGraphs} (a layered
  *       move), {@code UIProviders} (an interface), {@code Executions} (a calculation), {@code GameplayAbilities}
  * </ul>
  * Registering an id twice keeps the first, but in the effect system's registries, where it replaces it. Java made for
