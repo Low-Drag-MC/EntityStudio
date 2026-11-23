@@ -35,8 +35,8 @@ public class GameplayCueResource extends Resource<GameplayCueDocument> {
     @Override
     public ResourceProviderContainer<GameplayCueDocument> createResourceProviderContainer(
             IResourceProvider<GameplayCueDocument> provider) {
-        return new InputAssetContainer<>(
-                provider, getIcon(), ESIcons.GAMEPLAY_CUE_BG, GameplayCueDocument::new, GameplayCueDocument::copy);
+        return RegisteredFolders.decorate(new InputAssetContainer<>(
+                provider, getIcon(), ESIcons.GAMEPLAY_CUE_BG, GameplayCueDocument::new, GameplayCueDocument::copy));
     }
 
     @Override

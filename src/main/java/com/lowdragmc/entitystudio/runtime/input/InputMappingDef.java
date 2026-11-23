@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.input;
 
+import com.lowdragmc.entitystudio.core.util.RegistryRefs;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigList;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
@@ -30,8 +31,12 @@ public final class InputMappingDef implements IConfigurable {
     @ConfigList(configuratorMethod = "modifierRow", addDefaultMethod = "newModifier")
     public final List<InputModifier> modifiers = new ArrayList<>();
 
+    /**
+     * @param actionId the action's reference; a built-in's in the registered folder's spelling is kept as its id, which
+     *     is what the input runtime knows an action by — one action, however it was picked
+     */
     public InputMappingDef(String actionId) {
-        this.actionId = actionId;
+        this.actionId = RegistryRefs.bareId(actionId);
     }
 
     public String actionId() {

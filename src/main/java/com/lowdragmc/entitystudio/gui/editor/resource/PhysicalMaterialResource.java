@@ -35,8 +35,8 @@ public class PhysicalMaterialResource extends Resource<PhysicalMaterial> {
     @Override
     public ResourceProviderContainer<PhysicalMaterial> createResourceProviderContainer(
             IResourceProvider<PhysicalMaterial> provider) {
-        return new InputAssetContainer<>(
-                provider, getIcon(), ESIcons.PHYSICAL_MATERIAL_BG, PhysicalMaterial::new, PhysicalMaterial::copy);
+        return RegisteredFolders.decorate(new InputAssetContainer<>(
+                provider, getIcon(), ESIcons.PHYSICAL_MATERIAL_BG, PhysicalMaterial::new, PhysicalMaterial::copy));
     }
 
     @Override

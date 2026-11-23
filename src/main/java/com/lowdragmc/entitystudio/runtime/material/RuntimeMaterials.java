@@ -13,6 +13,8 @@ import com.lowdragmc.entitystudio.core.material.RenderStateOverrides;
 import com.lowdragmc.entitystudio.core.material.ShaderDescription;
 import com.lowdragmc.entitystudio.core.material.Shaders;
 import com.lowdragmc.entitystudio.core.material.TextureBinding;
+import com.lowdragmc.entitystudio.runtime.prefab.CodeAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.resources.ResourceLocation;
@@ -21,7 +23,7 @@ import net.minecraft.resources.ResourceLocation;
  * The built-in kinds of texture source and of material, the shaders that need them, and the built-in
  * material assets made of them. The kinds are registered from common setup ({@link #bootstrap}), before
  * anything reads a material asset, because a kind registered by its class loading would otherwise read
- * back as unknown the first time it was met; the assets are listed by {@code MaterialResource} (design
+ * back as unknown the first time it was met; the assets are registered with them ({@link #registerAssets}, design
  * doc 48).
  */
 public final class RuntimeMaterials {
@@ -86,6 +88,22 @@ public final class RuntimeMaterials {
         BuiltinShaders.bootstrap();
         BuiltinTextureSources.bootstrap();
         touch(GameTextureSource.TYPE, AtlasSpriteSource.TYPE, GLINT, MaterialTypes.SHADER, EquippedArmorMaterial.TYPE);
+        registerAssets();
+    }
+
+    /**
+     * The materials every installation has: {@link MaterialData#PLAYER}, the wearer's own skin;
+     * {@link MaterialData#WORLD_UI}, the object's World UI; one armor material per slot; and the glint. Registered
+     * code, as a mod's would be: they exist whether or not the editor was opened, cannot be deleted out from under a
+     * prefab that names them, and are listed in the Materials page's {@code registered} folder. Idempotent.
+     */
+    private static void registerAssets() {
+        CodeAssets.register(ESAssetKinds.MATERIAL, MaterialData.PLAYER, MaterialData.player());
+        CodeAssets.register(ESAssetKinds.MATERIAL, MaterialData.WORLD_UI, MaterialData.worldUi());
+        for (ArmorSlot slot : ArmorSlot.values()) {
+            CodeAssets.register(ESAssetKinds.MATERIAL, ARMOR.get(slot), armor(slot));
+        }
+        CodeAssets.register(ESAssetKinds.MATERIAL, ENCHANT_GLINT, enchantGlint());
     }
 
     private static void touch(Object... registered) {}

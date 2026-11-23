@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.animgraph.nodes.ControlRigNode;
 import com.lowdragmc.entitystudio.core.controlrig.ControlRig;
 import com.lowdragmc.entitystudio.core.controlrig.RigEvents;
 import com.lowdragmc.entitystudio.core.controlrig.locomotion.WalkingRig;
+import com.lowdragmc.entitystudio.core.util.RegistryRefs;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.ESAnimGraphView;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ControlRigEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.example.SpiderExample;
@@ -14,14 +15,21 @@ import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.ControlRigResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset;
+import com.lowdragmc.entitystudio.gui.editor.resource.InputActionResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.RegisteredAssetDialog;
+import com.lowdragmc.entitystudio.gui.editor.resource.RegisteredFolders;
 import com.lowdragmc.entitystudio.runtime.controlrig.BuiltInControlRigs;
+import com.lowdragmc.entitystudio.runtime.input.BuiltinInputs;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.test.DevAssets;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.GraphInspector;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
@@ -32,6 +40,7 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
@@ -72,7 +81,7 @@ public class ControlRigNodeScenario implements UIScenario {
         s.timeoutMs(60_000).waitUntil("the library can see the spider's clips", ctx -> SpiderExample.clipsReady());
         s.check(
                 "the example's rig written in Java is there to be picked before the example is built",
-                ctx -> BuiltInControlRigs.ids().contains(SpiderRigExample.RIG));
+                ctx -> BuiltInControlRigs.ids().contains(SpiderRigExample.RIG.toString()));
         s.settleMs(1500)
                 .step(
                         "build the spider whose legs a rig walks",
@@ -211,9 +220,101 @@ public class ControlRigNodeScenario implements UIScenario {
             return false;
         });
         s.settleMs(800).screenshot("06_a_rig_dropped_on_the_canvas");
+
+        // The rig written in Java, as every kind lists what Java registered: in its page's registered folder.
+        s.check("the Java rig is in the Control Rigs page's registered folder, standing in for code", ctx -> {
+            var entry = registeredRig();
+            ctx.log("entry " + (entry == null ? null : entry.path()));
+            return entry != null
+                    && entry.provider() instanceof RegisteredFolders.Folder<?> folder
+                    && folder.isStandIn(entry.path());
+        });
+        s.check("which no lookup hands over as a rig file, by either name", ctx -> {
+            String id = SpiderRigExample.RIG.toString();
+            return AssetLookup.findByRef(ControlRigResource.INSTANCE, id) == null
+                    && AssetLookup.findByRef(ControlRigResource.INSTANCE, RegistryRefs.panelRef(id)) == null;
+        });
+        s.check("and that cannot be copied: a copy would be an empty rig under its name", ctx -> {
+            var entry = registeredRig();
+            return entry != null && !entry.provider().canCopy(entry.path());
+        });
+        s.step("arm a drag of its tile", ctx -> {
+            var entry = registeredRig();
+            ctx.require("the rig is in the registered folder", entry != null);
+            ctx.put(DROPPED, entry.path().getPathWithType());
+            EsUiTest.armObjectDrag(ctx, new DraggedAsset(entry.getResource(), entry.path()), "spider_walk");
+        });
+        EsUiTest.drag(s, "drop it on the canvas", EsUiTest.at(EsUiTest.DRAG_SOURCE), ctx -> {
+            ESAnimGraphView graph = graphView(ctx);
+            ctx.require("the blueprint's graph is open", graph != null);
+            ElementBounds bounds = ElementBounds.of(graph);
+            return new float[] {bounds.x() + bounds.width() * 0.65f, bounds.y() + bounds.height() * 0.8f};
+        });
+        s.timeoutMs(5_000).waitUntil("a node that runs the Java rig, named and offering its variables", ctx -> {
+            ESAnimGraphView graph = graphView(ctx);
+            String ref = ctx.get(DROPPED);
+            for (var model : graph.getGraph().graphModel.getNodeModels()) {
+                if (model instanceof ICustomNodeModel custom
+                        && custom.getNode() instanceof ControlRigEditorNode node
+                        && node.rig().equals(ref)) {
+                    String title = node.getDisplayName().getString();
+                    ctx.log("dropped node '" + title + "', offered " + node.offeredPins());
+                    // the variables come from the rig the panel's spelling resolves to, through the asset library
+                    return title.endsWith(": spider_walk") && node.offeredPins().size() == 2;
+                }
+            }
+            return false;
+        });
+        s.settleMs(800).screenshot("07_the_java_rig_dropped_on_the_canvas");
+        s.step("double-click its tile", ctx -> {
+            var entry = registeredRig();
+            ctx.require("the rig is in the registered folder", entry != null);
+            var container = ControlRigResource.INSTANCE.createResourceProviderContainer(entry.provider());
+            container.setEditor(EsUiTest.editor(ctx));
+            container.editResource(entry.path());
+        });
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "a page says what it is",
+                        ctx -> ctx.query("#es_registered_asset").count() == 1);
+        s.check("including the variables a node can set", ctx -> {
+            String page =
+                    RegisteredAssetDialog.lines(ESAssetKinds.CONTROL_RIG, SpiderRigExample.RIG.toString()).stream()
+                            .map(line -> line.text().getString())
+                            .reduce("", (a, b) -> a + "\n" + b);
+            ctx.log(page);
+            ControlRigEditorNode node = node(ctx);
+            return node != null && node.offeredPins().stream().allMatch(pin -> page.contains(pin.name()));
+        });
+        s.settleMs(800).screenshot("08_what_the_java_rig_is");
+        s.step("close it", ctx -> ((Dialog) ctx.el("#es_registered_asset").element()).close());
+
+        // the rule is every kind's, not the rig's: the built-in actions are a value, listed as one
+        s.check("the built-in input actions are in their page's registered folder as values", ctx -> {
+            for (var entry : InputActionResource.INSTANCE.getResourceInstance().listAllResourceEntries()) {
+                if (entry.provider() instanceof RegisteredFolders.Folder<?> folder
+                        && BuiltinInputs.MOVE.equals(entry.getResourceName())) {
+                    return !folder.isStandIn(entry.path())
+                            && entry.getResource() == BuiltinInputs.action(BuiltinInputs.MOVE);
+                }
+            }
+            return false;
+        });
     }
 
     private static final String DROPPED = "dropped";
+
+    /** The Java rig's entry in the Control Rigs page's registered folder, or null. */
+    @Nullable
+    private static ResourceInstance.ResourceEntry<CompoundTag> registeredRig() {
+        for (var entry : AssetLookup.listResourceEntries(ControlRigResource.INSTANCE)) {
+            if (entry.provider() instanceof RegisteredFolders.Folder<?>
+                    && SpiderRigExample.RIG.toString().equals(entry.getResourceName())) {
+                return entry;
+            }
+        }
+        return null;
+    }
 
     @Nullable
     private static ESAnimGraphView graphView(TestContext ctx) {

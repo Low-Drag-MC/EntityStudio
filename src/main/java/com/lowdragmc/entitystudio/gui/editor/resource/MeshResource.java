@@ -87,7 +87,7 @@ public class MeshResource extends Resource<Mesh> {
                     // FBO renderers are expensive GPU resources: release with the tile
                     .addEventListener(UIEvents.REMOVED, e -> thumbnail.release());
         });
-        return container;
+        return RegisteredFolders.decorate(container);
     }
 
     /** Mesh files, and model files, whose geometry the import dialog writes out as meshes. */

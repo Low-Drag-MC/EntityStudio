@@ -63,9 +63,10 @@ public final class AnimAssetNodes {
     @Nullable
     public static String controlRigRefOf(@Nullable Object payload) {
         if (payload instanceof DraggedAsset dragged) {
-            return dragged.path().getResourceName().endsWith("." + ControlRigResource.INSTANCE.getName())
-                    ? dragged.path().getPathWithType()
-                    : null;
+            // a rig file by its type; a rig registered in Java by being the very entry of the rigs' registered folder
+            boolean rig = dragged.path().getResourceName().endsWith("." + ControlRigResource.INSTANCE.getName())
+                    || AssetLookup.holdsBuiltin(ControlRigResource.INSTANCE, dragged.path(), dragged.value());
+            return rig ? dragged.path().getPathWithType() : null;
         }
         if (payload instanceof CompoundTag tag) {
             var path = ControlRigResource.INSTANCE.getResourceInstance().findResourcePath(tag);

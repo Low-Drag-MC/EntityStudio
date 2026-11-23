@@ -48,6 +48,6 @@ public class BlendSpaceResource extends Resource<BlendSpace> {
     @Override
     public ResourceProviderContainer<BlendSpace> createResourceProviderContainer(
             IResourceProvider<BlendSpace> provider) {
-        return new BlendSpaceProviderContainer(provider);
+        return RegisteredFolders.decorate(new BlendSpaceProviderContainer(provider));
     }
 }

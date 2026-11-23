@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client.input;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.util.RegistryRefs;
 import com.lowdragmc.entitystudio.runtime.input.ActionInstance;
 import com.lowdragmc.entitystudio.runtime.input.ActionRuntime;
 import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
@@ -329,7 +330,8 @@ public final class ESInputRuntime {
      * check at every read site.
      */
     public ActionInstance state(String actionId) {
-        Bound bound = actions.get(actionId);
+        // keyed as a binding names it (InputMappingDef): a built-in picked from the panel is the same action
+        Bound bound = actions.get(RegistryRefs.bareId(actionId));
         return bound == null ? SILENT : bound.runtime().instance();
     }
 
@@ -488,7 +490,7 @@ public final class ESInputRuntime {
 
     /** What an evaluated action's own triggers say of themselves; empty for one not evaluated. */
     public String actionTriggerDebugState(String actionId) {
-        Bound bound = actions.get(actionId);
+        Bound bound = actions.get(RegistryRefs.bareId(actionId));
         return bound == null ? "" : bound.runtime().triggerDebugState();
     }
 

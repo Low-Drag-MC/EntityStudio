@@ -36,12 +36,12 @@ public class TargetingPresetResource extends Resource<TargetingPreset> {
     @Override
     public ResourceProviderContainer<TargetingPreset> createResourceProviderContainer(
             IResourceProvider<TargetingPreset> provider) {
-        return new InputAssetContainer<>(
+        return RegisteredFolders.decorate(new InputAssetContainer<>(
                 provider,
                 getIcon(),
                 ESIcons.TARGETING_PRESET_BG,
                 TargetingPreset::new,
-                preset -> TargetingPresetCodec.read(TargetingPresetCodec.write(preset)));
+                preset -> TargetingPresetCodec.read(TargetingPresetCodec.write(preset))));
     }
 
     @Override

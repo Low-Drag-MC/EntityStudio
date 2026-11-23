@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
 import com.lowdragmc.entitystudio.core.collision.CollisionSettings;
+import com.lowdragmc.entitystudio.core.util.RegistryRefs;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.collision.CollisionSettingsDocument;
 import com.lowdragmc.entitystudio.gui.editor.input.InputAssetContainer;
@@ -11,7 +12,7 @@ import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
-import java.util.Map;
+import java.util.List;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -56,9 +57,10 @@ public class CollisionSettingsResource extends Resource<CollisionSettingsDocumen
     public void buildBuiltin(ResourceInstance<CollisionSettingsDocument> instance) {
         super.buildBuiltin(instance);
         instance.addBuiltinProvider(new RegistryBuiltinProvider<>(
-                "registered",
+                RegistryRefs.PROVIDER_NAME,
                 instance,
-                () -> Map.of(JAVA_TABLE, CollisionSettingsDocument.of(CollisionSettings.javaDefined())),
+                () -> List.of(JAVA_TABLE),
+                id -> CollisionSettingsDocument.of(CollisionSettings.javaDefined()),
                 CollisionSettings::javaDefined));
     }
 

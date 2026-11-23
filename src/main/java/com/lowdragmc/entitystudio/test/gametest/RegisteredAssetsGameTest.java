@@ -1,0 +1,146 @@
+package com.lowdragmc.entitystudio.test.gametest;
+
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.animgraph.AnimBlueprintSource;
+import com.lowdragmc.entitystudio.core.effects.DamageExecution;
+import com.lowdragmc.entitystudio.core.effects.Executions;
+import com.lowdragmc.entitystudio.core.material.MaterialData;
+import com.lowdragmc.entitystudio.core.util.RegistryRefs;
+import com.lowdragmc.entitystudio.runtime.input.BuiltinInputs;
+import com.lowdragmc.entitystudio.runtime.input.InputMappingDef;
+import com.lowdragmc.entitystudio.runtime.prefab.BuiltInBlueprints;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.script.BuiltInMoveGraphs;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceLocation;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+/**
+ * Everything registered in Java, as the editor's registered folders list it and as a pick from one names it: listed
+ * by {@link ESAssets#registeredRefs} for every kind, and found in both spellings — the bare id code writes and the
+ * panel's {@code built-in(registered:…)} — by whatever asks for it, in a game with no editor.
+ */
+@GameTestHolder(EntityStudio.MODID)
+public final class RegisteredAssetsGameTest {
+
+    private static final ResourceLocation BLUEPRINT = ResourceLocation.parse("estest:registered/blueprint");
+
+    private RegisteredAssetsGameTest() {}
+
+    /** The rule every registry keeps: what it lists, it finds in either spelling, as the same object. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void everythingListedIsFoundInBothSpellings(GameTestHelper helper) {
+        List<String> wrong = new ArrayList<>();
+        int values = 0;
+        for (ESAssetKind<?> kind : ESAssetKinds.all()) {
+            for (String id : ESAssets.registeredRefs(kind)) {
+                assertTrue(helper, kind + " lists the bare id, not the panel's spelling", !RegistryRefs.isPanelRef(id));
+                Object bare = ESAssets.registeredAsset(kind, id);
+                if (bare == null) {
+                    continue; // code, not a value of the kind: its own registry is asked (below)
+                }
+                values++;
+                if (ESAssets.registeredAsset(kind, RegistryRefs.panelRef(id)) != bare) {
+                    wrong.add(kind + " " + id);
+                }
+            }
+        }
+        assertTrue(helper, "each value found as the same object in both spellings, not " + wrong, wrong.isEmpty());
+        assertTrue(helper, "and there were values to check: " + values, values > 0);
+        helper.succeed();
+    }
+
+    /** The shipped ones, each where its kind lists it: inputs, the formulas, the moves, the materials. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void whatShipsIsListedWithWhatAModRegisters(GameTestHelper helper) {
+        assertTrue(
+                helper,
+                "the built-in actions",
+                ESAssets.registeredRefs(ESAssetKinds.INPUT_ACTION).contains(BuiltinInputs.MOVE));
+        assertTrue(
+                helper,
+                "the built-in controls",
+                ESAssets.registeredRefs(ESAssetKinds.INPUT_CONTEXT).contains(BuiltinInputs.DEFAULT_CONTROLS));
+        assertTrue(
+                helper,
+                "the Java formulas",
+                ESAssets.registeredRefs(ESAssetKinds.CALCULATION).contains(DamageExecution.ID));
+        assertTrue(
+                helper,
+                "the Java moves",
+                ESAssets.registeredRefs(ESAssetKinds.MOVE_GRAPH).contains(BuiltInMoveGraphs.LAUNCH.toString()));
+        assertTrue(
+                helper,
+                "the built-in materials",
+                ESAssets.registeredRefs(ESAssetKinds.MATERIAL).contains(MaterialData.PLAYER));
+        assertTrue(
+                helper,
+                "a built-in material is found with no library",
+                ESAssets.NONE.get(ESAssetKinds.MATERIAL, MaterialData.PLAYER) != null);
+        helper.succeed();
+    }
+
+    /**
+     * Code that is not a value of its kind — a blueprint, a move, a formula, an input written in Java — is listed, and
+     * its own registry, which is what runs it, takes the panel's spelling as it takes the id.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void codeIsFoundByItsOwnRegistryInBothSpellings(GameTestHelper helper) {
+        AnimBlueprintSource source = rootMotion -> null;
+        BuiltInBlueprints.register(BLUEPRINT, source);
+        String blueprint = BLUEPRINT.toString();
+        assertTrue(
+                helper,
+                "a blueprint is listed",
+                ESAssets.registeredRefs(ESAssetKinds.BLUEPRINT).contains(blueprint));
+        assertTrue(
+                helper,
+                "and is not handed over as a blueprint file",
+                ESAssets.NONE.get(ESAssetKinds.BLUEPRINT, blueprint) == null);
+        assertTrue(
+                helper,
+                "a blueprint in both spellings",
+                BuiltInBlueprints.get(RegistryRefs.panelRef(blueprint)) == source);
+        String launch = BuiltInMoveGraphs.LAUNCH.toString();
+        assertTrue(
+                helper,
+                "a move in both spellings",
+                BuiltInMoveGraphs.get(RegistryRefs.panelRef(launch)) == BuiltInMoveGraphs.get(launch)
+                        && BuiltInMoveGraphs.get(launch) != null);
+        assertTrue(
+                helper,
+                "a formula in both spellings",
+                Executions.registered(DamageExecution.ID) != null
+                        && Executions.registered(RegistryRefs.panelRef(DamageExecution.ID))
+                                == Executions.registered(DamageExecution.ID));
+        assertTrue(
+                helper,
+                "an input in both spellings",
+                BuiltinInputs.action(BuiltinInputs.MOVE) != null
+                        && BuiltinInputs.action(RegistryRefs.panelRef(BuiltinInputs.MOVE))
+                                == BuiltinInputs.action(BuiltinInputs.MOVE));
+        assertTrue(
+                helper,
+                "and a binding naming it either way binds the one action the input runtime keys it by",
+                new InputMappingDef(RegistryRefs.panelRef(BuiltinInputs.MOVE))
+                        .actionId()
+                        .equals(BuiltinInputs.MOVE));
+        assertTrue(
+                helper,
+                "a file reference is none of them",
+                BuiltInBlueprints.get("file(./ldlib2/assets/es/blueprint.es_blueprint)") == null
+                        && BuiltInMoveGraphs.get("file(./ldlib2/assets/es/move.es_move)") == null);
+        helper.succeed();
+    }
+}

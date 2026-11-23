@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.ability;
 
+import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
+import com.lowdragmc.entitystudio.core.effects.Executions;
 import com.lowdragmc.entitystudio.core.effects.GameplayEffects;
 import com.lowdragmc.entitystudio.core.util.RegistryRefs;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
@@ -8,6 +10,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -35,6 +38,24 @@ public final class GameplayAssets {
                 return kind.cast(GameplayAbilities.def(registryId(ref)));
             }
             return kind == ESAssetKinds.ATTRIBUTE_SET ? kind.cast(AttributeSets.get(registryId(ref))) : null;
+        }
+
+        /**
+         * And the calculations registered in Java ({@link Executions}): code rather than a calculation graph, so
+         * listed but never handed over — the editor shows each as an entry that describes it.
+         */
+        @Override
+        public List<String> refs(ESAssetKind<?> kind) {
+            if (kind == ESAssetKinds.EFFECT) {
+                return GameplayEffects.all();
+            }
+            if (kind == ESAssetKinds.ABILITY) {
+                return GameplayAbilities.all();
+            }
+            if (kind == ESAssetKinds.ATTRIBUTE_SET) {
+                return AttributeSets.all().stream().map(AttributeSetDef::id).toList();
+            }
+            return kind == ESAssetKinds.CALCULATION ? Executions.all() : List.of();
         }
     };
 

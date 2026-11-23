@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.input;
 
+import com.lowdragmc.entitystudio.core.util.RegistryRefs;
 import com.lowdragmc.entitystudio.runtime.input.modifiers.NegateModifier;
 import com.lowdragmc.entitystudio.runtime.input.modifiers.SwizzleModifier;
 import com.lowdragmc.entitystudio.runtime.input.triggers.RepeatedPressTrigger;
@@ -9,6 +10,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import org.jetbrains.annotations.Nullable;
 
@@ -21,8 +23,9 @@ import org.jetbrains.annotations.Nullable;
  * dists, resolves on a client that never opened the editor, and cannot be deleted from under a prefab. Authoring them
  * from example code (as at first) gave none of that.
  *
- * <p>Otherwise ordinary assets: listed in the Resources panel under {@code built-in}, picked from the same field and
- * named by the same reference. An author who wants different behaviour copies one and edits the copy.
+ * <p>Otherwise ordinary assets: listed in the Resources panel under {@code registered}, as whatever else Java registers
+ * is, picked from the same field and named by the same reference. An author who wants different behaviour copies one
+ * and edits the copy.
  *
  * <p>Every binding here is a {@link KeyKind#VANILLA} key, so the player's controls screen works: rebinding W rebinds
  * this, conflicts are detected, and a mapping inactive in a GUI is inactive here.
@@ -43,6 +46,14 @@ public final class BuiltinInputs {
                 return kind.cast(action(ref));
             }
             return kind == ESAssetKinds.INPUT_CONTEXT ? kind.cast(context(ref)) : null;
+        }
+
+        @Override
+        public List<String> refs(ESAssetKind<?> kind) {
+            if (kind == ESAssetKinds.INPUT_ACTION) {
+                return idsOf(ACTIONS);
+            }
+            return kind == ESAssetKinds.INPUT_CONTEXT ? idsOf(CONTEXTS) : List.of();
         }
     };
 
@@ -124,17 +135,20 @@ public final class BuiltinInputs {
     @Nullable
     public static synchronized InputActionDef action(String ref) {
         ensureBuilt();
-        return ACTIONS.get(ref);
+        InputActionDef action = ACTIONS.get(ref);
+        // the panel's spelling ({@code built-in(registered:es_move)}) unwrapped only when the bare id missed
+        return action != null || ref == null ? action : ACTIONS.get(RegistryRefs.bareId(ref));
     }
 
     /** A built-in context. Same identity rule, and likewise read-only. */
     @Nullable
     public static synchronized InputContextDef context(String ref) {
         ensureBuilt();
-        return CONTEXTS.get(ref);
+        InputContextDef context = CONTEXTS.get(ref);
+        return context != null || ref == null ? context : CONTEXTS.get(RegistryRefs.bareId(ref));
     }
 
-    /** Every built-in action — what the Resources panel lists. */
+    /** Every built-in action — what the Resources panel lists, in the input pages' {@code registered} folder. */
     public static synchronized Map<String, InputActionDef> actions() {
         ensureBuilt();
         return Map.copyOf(ACTIONS);
@@ -143,6 +157,12 @@ public final class BuiltinInputs {
     public static synchronized Map<String, InputContextDef> contexts() {
         ensureBuilt();
         return Map.copyOf(CONTEXTS);
+    }
+
+    /** The ids in the order they were built, as the panel lists them. */
+    private static synchronized List<String> idsOf(Map<String, ?> definitions) {
+        ensureBuilt();
+        return List.copyOf(definitions.keySet());
     }
 
     /** Builds the definitions, once. */

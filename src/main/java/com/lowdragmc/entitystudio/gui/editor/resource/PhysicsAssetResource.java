@@ -41,7 +41,7 @@ public class PhysicsAssetResource extends Resource<PhysicsAsset> {
     @Override
     public ResourceProviderContainer<PhysicsAsset> createResourceProviderContainer(
             IResourceProvider<PhysicsAsset> provider) {
-        return new PhysicsAssetContainer(provider);
+        return RegisteredFolders.decorate(new PhysicsAssetContainer(provider));
     }
 
     /** Physics asset files, and model files: the physics asset their import makes. */

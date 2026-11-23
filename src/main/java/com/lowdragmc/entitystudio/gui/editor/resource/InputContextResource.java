@@ -2,10 +2,8 @@ package com.lowdragmc.entitystudio.gui.editor.resource;
 
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.input.InputAssetContainer;
-import com.lowdragmc.entitystudio.runtime.input.BuiltinInputs;
 import com.lowdragmc.entitystudio.runtime.input.InputCodecs;
 import com.lowdragmc.entitystudio.runtime.input.InputContextDef;
-import com.lowdragmc.lowdraglib2.editor.resource.BuiltinResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
@@ -43,18 +41,12 @@ public class InputContextResource extends Resource<InputContextDef> {
     @Override
     public ResourceProviderContainer<InputContextDef> createResourceProviderContainer(
             IResourceProvider<InputContextDef> provider) {
-        return new InputAssetContainer<>(
+        return RegisteredFolders.decorate(new InputAssetContainer<>(
                 provider,
                 getIcon(),
                 ESIcons.INPUT_CONTEXT_BG,
                 InputContextDef::new,
-                def -> InputCodecs.readContext(InputCodecs.writeContext(def)));
-    }
-
-    /** The default controls, as a built-in ({@link BuiltinInputs}). */
-    @Override
-    public void buildBuiltin(BuiltinResourceProvider<InputContextDef> provider) {
-        BuiltinInputs.contexts().forEach(provider::addResource);
+                def -> InputCodecs.readContext(InputCodecs.writeContext(def))));
     }
 
     @Override

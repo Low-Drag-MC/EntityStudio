@@ -46,6 +46,6 @@ public class SenseResource extends Resource<CompoundTag> {
     @Override
     public ResourceProviderContainer<CompoundTag> createResourceProviderContainer(
             IResourceProvider<CompoundTag> provider) {
-        return new SenseResourceProviderContainer(provider);
+        return RegisteredFolders.decorate(new SenseResourceProviderContainer(provider));
     }
 }

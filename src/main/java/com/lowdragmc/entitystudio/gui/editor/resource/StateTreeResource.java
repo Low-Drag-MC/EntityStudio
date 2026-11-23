@@ -46,6 +46,6 @@ public class StateTreeResource extends Resource<CompoundTag> {
     @Override
     public ResourceProviderContainer<CompoundTag> createResourceProviderContainer(
             IResourceProvider<CompoundTag> provider) {
-        return new StateTreeResourceProviderContainer(provider);
+        return RegisteredFolders.decorate(new StateTreeResourceProviderContainer(provider));
     }
 }

@@ -47,13 +47,18 @@ public final class AssetLookup {
         if (path != null) {
             T value = resource.getResourceInstance().getResource(path);
             if (value != null) {
-                return value;
+                // a registered folder's stand-in for code is listed, never an asset (RegisteredFolders)
+                return RegisteredFolders.isStandIn(value) ? null : value;
             }
         }
         T first = null;
         int matches = 0;
         for (var entry : resource.getResourceInstance().listAllResourceEntries()) {
             if (ref.equals(entry.getResourceName())) {
+                // told by its folder, so only the first match is read, as the providers read lazily
+                if (entry.provider() instanceof RegisteredFolders.Folder<?> folder && folder.isStandIn(entry.path())) {
+                    continue;
+                }
                 matches++;
                 if (first == null) {
                     first = entry.getResource();
@@ -122,7 +127,31 @@ public final class AssetLookup {
      * The same for a path in hand: what a tab's title asks every frame, without writing the path out to parse it back.
      */
     public static String displayName(IResourcePath path) {
-        return stripAssetTypeSuffix(path.getResourceName());
+        return stripAssetTypeSuffix(nameOf(path));
+    }
+
+    /**
+     * The name a path spells: a file's, or a built-in's without the folder it is listed in — {@code es:damage}, not
+     * {@code registered:es:damage}, as the panel shows it.
+     */
+    private static String nameOf(IResourcePath path) {
+        String name = path.getResourceName();
+        if (path instanceof BuiltinPath) {
+            int colon = name.indexOf(':');
+            return colon < 0 ? name : name.substring(colon + 1);
+        }
+        return name;
+    }
+
+    /**
+     * Whether a dragged tile is one of {@code resource}'s. Only a built-in can be told apart here — its folder holds
+     * that very object — and must be: every registered folder spells its entries alike ({@code built-in(registered:…)}),
+     * so a rig's and a blueprint's look the same from the path. A file is the caller's to tell by its type.
+     */
+    public static boolean holdsBuiltin(Resource<?> resource, IResourcePath path, @Nullable Object value) {
+        return path instanceof BuiltinPath
+                && value != null
+                && resource.getResourceInstance().getResource(path) == value;
     }
 
     /**
@@ -138,7 +167,7 @@ public final class AssetLookup {
     public static String assetName(@Nullable String ref) {
         if (ref == null || ref.isEmpty()) return "";
         IResourcePath path = IResourcePath.parse(ref);
-        return path != null ? stripAssetTypeSuffix(path.getResourceName()) : ref;
+        return path != null ? stripAssetTypeSuffix(nameOf(path)) : ref;
     }
 
     private static String stripAssetTypeSuffix(String name) {

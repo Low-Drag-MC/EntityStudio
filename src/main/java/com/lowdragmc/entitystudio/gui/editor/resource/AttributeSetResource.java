@@ -1,19 +1,14 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
-import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
-import com.lowdragmc.entitystudio.core.util.RegistryRefs;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.attributes.AttributeSetDocument;
 import com.lowdragmc.entitystudio.gui.editor.input.InputAssetContainer;
 import com.lowdragmc.entitystudio.runtime.asset.AttributeSetCodec;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
-import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -45,29 +40,11 @@ public class AttributeSetResource extends Resource<AttributeSetDocument> {
         return AttributeSetCodec.TYPE;
     }
 
-    /**
-     * The sets registered in Java, offered as built-ins: {@code es:vitals}, {@code es:combat}, {@code es:vanilla} and
-     * whatever a mod adds. These three sit in an Ability System's field by default, so without this the field an
-     * author is most likely to open first could not offer the values already in it. See
-     * {@code EffectResource.buildBuiltin}.
-     */
-    @Override
-    public void buildBuiltin(ResourceInstance<AttributeSetDocument> instance) {
-        super.buildBuiltin(instance);
-        instance.addBuiltinProvider(new RegistryBuiltinProvider<>(RegistryRefs.FOLDER, instance, () -> {
-            Map<String, AttributeSetDocument> entries = new LinkedHashMap<>();
-            for (AttributeSetDef def : AttributeSets.all()) {
-                entries.put(def.id(), AttributeSetDocument.of(def));
-            }
-            return entries;
-        }));
-    }
-
     @Override
     public ResourceProviderContainer<AttributeSetDocument> createResourceProviderContainer(
             IResourceProvider<AttributeSetDocument> provider) {
-        return new InputAssetContainer<>(
-                provider, getIcon(), ESIcons.ATTRIBUTE_SET_BG, AttributeSetDocument::new, AttributeSetDocument::copy);
+        return RegisteredFolders.decorate(new InputAssetContainer<>(
+                provider, getIcon(), ESIcons.ATTRIBUTE_SET_BG, AttributeSetDocument::new, AttributeSetDocument::copy));
     }
 
     @Override

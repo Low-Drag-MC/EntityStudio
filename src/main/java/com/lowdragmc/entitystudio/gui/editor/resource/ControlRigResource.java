@@ -47,6 +47,6 @@ public class ControlRigResource extends Resource<CompoundTag> {
     @Override
     public ResourceProviderContainer<CompoundTag> createResourceProviderContainer(
             IResourceProvider<CompoundTag> provider) {
-        return new ControlRigContainer(provider);
+        return RegisteredFolders.decorate(new ControlRigContainer(provider));
     }
 }

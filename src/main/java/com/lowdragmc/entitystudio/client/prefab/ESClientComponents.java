@@ -67,6 +67,8 @@ public final class ESClientComponents {
         // the interfaces this mod ships in code; client-only like every world UI: the server has the prefab that
         // names one and no screen to put it on
         BuiltInUIs.register();
+        // listed with what else Java registered, so the editor's UI page shows them; on the client only, as they are
+        ESAssets.registerSource(UIProviders.SOURCE);
         // The client-only types: presentation, nothing a server could use. Several per object, as Unreal hangs
         // several Niagara components off one actor: one per effect, each with its own switch; the registry of live
         // effects is keyed by the component instance, so nothing merges them.

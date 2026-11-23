@@ -1,5 +1,10 @@
 package com.lowdragmc.entitystudio.client.prefab;
 
+import com.lowdragmc.entitystudio.core.util.RegistryRefs;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.lowdraglib2.gui.ui.UI;
 import java.util.LinkedHashMap;
@@ -58,18 +63,44 @@ public final class UIProviders {
         BY_ID.putIfAbsent(id, factory);
     }
 
-    /** Every id registered here, in registration order — what the Inspector offers beside the library. */
+    /** Every id registered here, in registration order. */
     public static synchronized List<ResourceLocation> ids() {
         return List.copyOf(BY_ID.keySet());
     }
 
-    /** The factory registered under this reference, or null — then it is a library asset. */
+    /**
+     * The factory registered under this reference — the bare id, or the panel's spelling of it — or null: then it is
+     * a library asset.
+     */
     @Nullable
     public static synchronized Factory find(@Nullable String ref) {
         if (ref == null || ref.isEmpty()) {
             return null;
         }
-        ResourceLocation id = ResourceLocation.tryParse(ref);
+        ResourceLocation id = ResourceLocation.tryParse(RegistryRefs.bareId(ref));
         return id == null ? null : BY_ID.get(id);
     }
+
+    /**
+     * The registered ids, for whoever lists what Java registered ({@link ESAssets#registeredRefs}); added from client
+     * setup. Code rather than a template, so nothing is handed over: the editor shows each in the UI page's
+     * {@code registered} folder as an entry that describes it.
+     */
+    public static final AssetSource SOURCE = new AssetSource() {
+        @Nullable
+        @Override
+        public <T> T find(ESAssetKind<T> kind, String ref) {
+            return null;
+        }
+
+        @Override
+        public List<String> refs(ESAssetKind<?> kind) {
+            if (kind != ESAssetKinds.UI) {
+                return List.of();
+            }
+            synchronized (UIProviders.class) {
+                return BY_ID.keySet().stream().map(ResourceLocation::toString).toList();
+            }
+        }
+    };
 }

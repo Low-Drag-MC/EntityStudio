@@ -54,7 +54,7 @@ public class SkeletonResource extends Resource<Skeleton> {
 
     @Override
     public ResourceProviderContainer<Skeleton> createResourceProviderContainer(IResourceProvider<Skeleton> provider) {
-        return new SkeletonProviderContainer(provider);
+        return RegisteredFolders.decorate(new SkeletonProviderContainer(provider));
     }
 
     /** Skeleton files, and model files, whose rig the import dialog writes out as a skeleton. */

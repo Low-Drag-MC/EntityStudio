@@ -12,6 +12,11 @@ import com.lowdragmc.entitystudio.core.movement.layered.MoveToDynamicMove;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveToMove;
 import com.lowdragmc.entitystudio.core.movement.layered.MultiJumpMove;
 import com.lowdragmc.entitystudio.core.movement.layered.RadialImpulseMove;
+import com.lowdragmc.entitystudio.core.util.RegistryRefs;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
@@ -324,23 +329,46 @@ public final class BuiltInMoveGraphs {
     }
 
     /**
-     * The built-in registered under this reference, or {@code null} — in which case the caller falls
-     * through to the movement graph library. Parsed as a {@link ResourceLocation}, which an asset
-     * reference ({@code file(…)}) never is, so the two cannot collide.
+     * The built-in registered under this reference — the bare id, or the panel's spelling of it — or {@code null}, in
+     * which case the caller falls through to the movement graph library. Parsed as a {@link ResourceLocation}, which a
+     * file reference ({@code file(…)}) never is, so the two cannot collide.
      */
     @Nullable
     public static synchronized Entry get(@Nullable String ref) {
         if (ref == null || ref.isEmpty()) {
             return null;
         }
-        ResourceLocation id = ResourceLocation.tryParse(ref);
+        ResourceLocation id = ResourceLocation.tryParse(RegistryRefs.bareId(ref));
         return id == null ? null : BY_ID.get(id);
     }
 
-    /** Every registered id, in registration order — what the picker offers beside the library. */
+    /** Every registered id, in registration order. */
     public static synchronized List<ResourceLocation> ids() {
         return List.copyOf(BY_ID.keySet());
     }
+
+    /**
+     * The registered ids, for whoever lists what Java registered ({@link ESAssets#registeredRefs}): code rather than a
+     * movement graph file, so nothing is handed over — the editor shows each in the Move Graphs page's
+     * {@code registered} folder as an entry that opens a description.
+     */
+    public static final AssetSource SOURCE = new AssetSource() {
+        @Nullable
+        @Override
+        public <T> T find(ESAssetKind<T> kind, String ref) {
+            return null;
+        }
+
+        @Override
+        public List<String> refs(ESAssetKind<?> kind) {
+            if (kind != ESAssetKinds.MOVE_GRAPH) {
+                return List.of();
+            }
+            synchronized (BuiltInMoveGraphs.class) {
+                return BY_ID.keySet().stream().map(ResourceLocation::toString).toList();
+            }
+        }
+    };
 
     // ---- building entries ----
 

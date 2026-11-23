@@ -58,11 +58,12 @@ public class ScriptResource extends GraphResource<EsScriptGraph> {
     @Override
     public ResourceProviderContainer<CompoundTag> createResourceProviderContainer(
             IResourceProvider<CompoundTag> provider) {
-        return super.createResourceProviderContainer(provider).setUiSupplier(path -> new UIElement()
-                .layout(layout -> {
-                    layout.widthPercent(100);
-                    layout.heightPercent(100);
-                })
-                .style(style -> style.backgroundTexture(ESIcons.BLUEPRINT_BG)));
+        return RegisteredFolders.decorate(
+                super.createResourceProviderContainer(provider).setUiSupplier(path -> new UIElement()
+                        .layout(layout -> {
+                            layout.widthPercent(100);
+                            layout.heightPercent(100);
+                        })
+                        .style(style -> style.backgroundTexture(ESIcons.BLUEPRINT_BG))));
     }
 }

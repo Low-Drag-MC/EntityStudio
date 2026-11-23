@@ -11,9 +11,6 @@ import com.lowdragmc.entitystudio.gui.editor.importer.ImportedKind;
 import com.lowdragmc.entitystudio.gui.editor.importer.ModelImport;
 import com.lowdragmc.entitystudio.gui.editor.importer.ModelImportDialog;
 import com.lowdragmc.entitystudio.runtime.asset.MaterialCodec;
-import com.lowdragmc.entitystudio.runtime.material.ArmorSlot;
-import com.lowdragmc.entitystudio.runtime.material.RuntimeMaterials;
-import com.lowdragmc.lowdraglib2.editor.resource.BuiltinResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.resource.ResourceImportContext;
@@ -42,23 +39,6 @@ public class MaterialResource extends Resource<Material> {
         return "es_material";
     }
 
-    /**
-     * The materials every installation has: {@link MaterialData#PLAYER}, the wearer's own skin;
-     * {@link MaterialData#WORLD_UI}, the object's World UI; one {@code es:equipped_armor} material per
-     * armor slot; and the enchantment glint. Built-ins for the reason the built-in inputs are: they
-     * exist whether or not any code has run, cannot be deleted out from under a prefab that names them,
-     * and resolve on a client that never opened the editor.
-     */
-    @Override
-    public void buildBuiltin(BuiltinResourceProvider<Material> provider) {
-        provider.addResource(MaterialData.PLAYER, MaterialData.player());
-        provider.addResource(MaterialData.WORLD_UI, MaterialData.worldUi());
-        for (ArmorSlot slot : ArmorSlot.values()) {
-            provider.addResource(RuntimeMaterials.ARMOR.get(slot), RuntimeMaterials.armor(slot));
-        }
-        provider.addResource(RuntimeMaterials.ENCHANT_GLINT, RuntimeMaterials.enchantGlint());
-    }
-
     @Override
     public Tag serializeResource(Material material, HolderLookup.Provider provider) {
         return MaterialCodec.write(material);
@@ -78,7 +58,7 @@ public class MaterialResource extends Resource<Material> {
      */
     @Override
     public ResourceProviderContainer<Material> createResourceProviderContainer(IResourceProvider<Material> provider) {
-        return new MaterialAssetContainer(provider);
+        return RegisteredFolders.decorate(new MaterialAssetContainer(provider));
     }
 
     /**

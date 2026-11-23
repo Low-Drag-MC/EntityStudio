@@ -78,6 +78,6 @@ public class MontageResource extends Resource<Montage> {
 
     @Override
     public ResourceProviderContainer<Montage> createResourceProviderContainer(IResourceProvider<Montage> provider) {
-        return new MontageProviderContainer(provider);
+        return RegisteredFolders.decorate(new MontageProviderContainer(provider));
     }
 }

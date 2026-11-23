@@ -88,24 +88,25 @@ public class MoveGraphResource extends GraphResource<MoveGraph> {
     @Override
     public ResourceProviderContainer<CompoundTag> createResourceProviderContainer(
             IResourceProvider<CompoundTag> provider) {
-        return new GraphResourceProviderContainer<MoveGraph>(this, provider) {
-            @Override
-            protected GraphEditorView createEditorView() {
-                return new GraphEditorView(getGraphViewFactory()) {
+        return RegisteredFolders.decorate(
+                new GraphResourceProviderContainer<MoveGraph>(this, provider) {
                     @Override
-                    public CompoundTag serializeGraph() {
-                        return getGraph() instanceof MoveGraph move
-                                ? MoveGraphResource.this.serializeGraphResource(move)
-                                : super.serializeGraph();
+                    protected GraphEditorView createEditorView() {
+                        return new GraphEditorView(getGraphViewFactory()) {
+                            @Override
+                            public CompoundTag serializeGraph() {
+                                return getGraph() instanceof MoveGraph move
+                                        ? MoveGraphResource.this.serializeGraphResource(move)
+                                        : super.serializeGraph();
+                            }
+                        };
                     }
-                };
-            }
-        }.setUiSupplier(path -> new UIElement()
-                .layout(layout -> {
-                    layout.widthPercent(100);
-                    layout.heightPercent(100);
-                })
-                .style(style -> style.backgroundTexture(ESIcons.MOVE_GRAPH_BG)));
+                }.setUiSupplier(path -> new UIElement()
+                        .layout(layout -> {
+                            layout.widthPercent(100);
+                            layout.heightPercent(100);
+                        })
+                        .style(style -> style.backgroundTexture(ESIcons.MOVE_GRAPH_BG))));
     }
 
     @Override

@@ -2,22 +2,20 @@ package com.lowdragmc.entitystudio.gui.editor.resource;
 
 import com.lowdragmc.entitystudio.client.material.MaterialDrawContext;
 import com.lowdragmc.entitystudio.client.material.TextureSourceResolvers;
+import com.lowdragmc.entitystudio.core.controlrig.ControlRigAsset;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.material.MaterialParam;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.util.RegistryRefs;
 import com.lowdragmc.entitystudio.gui.editor.ability.AbilitySetDocument;
 import com.lowdragmc.entitystudio.gui.editor.attributes.AttributeSetDocument;
-import com.lowdragmc.entitystudio.gui.editor.configurator.BlueprintRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ComponentRefConfigurator;
-import com.lowdragmc.entitystudio.gui.editor.configurator.ControlRigRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagQueryConfigurator;
-import com.lowdragmc.entitystudio.gui.editor.configurator.MoveGraphRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ObjectRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.PrefabRefRow;
 import com.lowdragmc.entitystudio.gui.editor.configurator.SceneRefRow;
-import com.lowdragmc.entitystudio.gui.editor.configurator.UIRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.effects.EditorEffectLibrary;
 import com.lowdragmc.entitystudio.gui.editor.effects.EffectDocument;
 import com.lowdragmc.entitystudio.gui.editor.effects.EffectParameterReadout;
@@ -45,6 +43,7 @@ import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.resource.UIResource;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
+import com.lowdragmc.lowdraglib2.gui.ui.UITemplate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -134,7 +133,10 @@ public final class EditorAssetBridge {
             SourceCache.init();
             List<String> refs = new ArrayList<>();
             for (var entry : AssetLookup.listRefs(resource)) {
-                refs.add(entry.getKey());
+                // the registered folders list what the registered sources answer first, under their own ids
+                if (!RegistryRefs.isPanelRef(entry.getKey())) {
+                    refs.add(entry.getKey());
+                }
             }
             return refs;
         }
@@ -226,13 +228,13 @@ public final class EditorAssetBridge {
                 ESAssetKinds.PHYSICAL_MATERIAL,
                 PhysicalMaterialResource.INSTANCE,
                 ref -> PhysicalMaterialResource.INSTANCE.getIcon());
+        // every kind lists what Java registered for it in its registered folder (RegisteredFolders): a blueprint, a
+        // move,
+        // an interface or a rig written in Java as a stand-in that describes it
         AssetPickers.register(
                 ESAssetKinds.BLUEPRINT,
                 AnimationBlueprintResource.INSTANCE,
                 ref -> AnimationBlueprintResource.INSTANCE.getIcon());
-        // and its own row on top: a blueprint may be one registered in Java, with no file in the library to browse
-        // to (BlueprintRefConfigurator)
-        AssetPickers.registerRow(ESAssetKinds.BLUEPRINT, BlueprintRefConfigurator::new);
         AssetPickers.register(
                 ESAssetKinds.BLEND_SPACE, BlendSpaceResource.INSTANCE, ref -> BlendSpaceResource.INSTANCE.getIcon());
         AssetPickers.register(
@@ -250,6 +252,7 @@ public final class EditorAssetBridge {
                 GameplayCueResource.INSTANCE,
                 GameplayCueDocument.class,
                 (ref, document) -> document.toDef(),
+                GameplayCueDocument::of,
                 ref -> GameplayCueResource.INSTANCE.getIcon());
         AssetPickers.register(ESAssetKinds.SCRIPT, ScriptResource.INSTANCE, ref -> ScriptResource.INSTANCE.getIcon());
         AssetPickers.register(
@@ -258,53 +261,62 @@ public final class EditorAssetBridge {
                 ESAssetKinds.SEQUENCE, SequenceResource.INSTANCE, ref -> SequenceResource.INSTANCE.getIcon());
         AssetPickers.register(
                 ESAssetKinds.MOVE_GRAPH, MoveGraphResource.INSTANCE, ref -> MoveGraphResource.INSTANCE.getIcon());
-        // and its own row on top: Unreal's shipped moves are Java, with no file to browse to
-        // (MoveGraphRefConfigurator)
-        AssetPickers.registerRow(ESAssetKinds.MOVE_GRAPH, MoveGraphRefConfigurator::new);
-        // LDLib2's own resource, browsed from our Inspector like any other (ESAssetKinds.UI)
-        AssetPickers.register(ESAssetKinds.UI, UIResource.INSTANCE, ref -> Icons.WIDGET_BASIC);
-        // and its own row on top, as for blueprints: a UI may be one built in Java (UIProviders), with no file
-        // in the library to browse to (UIRefConfigurator)
-        AssetPickers.registerRow(ESAssetKinds.UI, UIRefConfigurator::new);
+        // LDLib2's own resource, browsed from our Inspector like any other (ESAssetKinds.UI). An interface built in
+        // Java (UIProviders) is a factory, not a template: its folder entry is a template of the page that describes
+        // it, which is what LDLib2's UI page opens on a double-click
+        AssetPickers.register(
+                ESAssetKinds.UI,
+                UIResource.INSTANCE,
+                ref -> Icons.WIDGET_BASIC,
+                id -> UITemplate.of(RegisteredAssetDialog.body(ESAssetKinds.UI, id)));
         // The library holds a rig's file as it is; what runs is made from it when it is first asked for, its graph
         // compiled then, and kept for as long as the library holds that same tag: a rig saved again is made again.
+        // A rig registered in Java is listed as the file it would be when it runs a graph, and as a stand-in when its
+        // logic is Java
         AssetPickers.register(
                 ESAssetKinds.CONTROL_RIG,
                 ControlRigResource.INSTANCE,
                 CompoundTag.class,
                 (ref, tag) -> ControlRigCodec.read(tag),
+                definition -> {
+                    ControlRigAsset asset = ControlRigAsset.of(definition);
+                    return asset == null ? null : ControlRigCodec.write(asset);
+                },
                 ref -> ControlRigResource.INSTANCE.getIcon());
-        // and its own row on top, as for blueprints: a rig may be one registered in Java (BuiltInControlRigs), with
-        // no file in the library to browse to (ControlRigRefConfigurator)
-        AssetPickers.registerRow(ESAssetKinds.CONTROL_RIG, ControlRigRefConfigurator::new);
         // Effects, abilities and attribute sets arrive by two routes (registered from Java, or authored as an asset)
-        // and both are in the one library: the registry's entries are its built-ins (each Resource's buildBuiltin),
-        // so the row keeps its icon, the drag from the Resources panel and the double-click to open. The registry
-        // itself is asked first (GameplayAssets.REGISTRIES). The library holds the editor's form, made into the
-        // runtime's on every ask, so a preview runs the edit the author just made.
+        // and both are in the one library: the registry's in the registered folder, so the row keeps its icon, the
+        // drag from the Resources panel and the double-click to open. The registry itself is asked first
+        // (GameplayAssets.REGISTRIES). The library holds the editor's form, made into the runtime's on every ask, so a
+        // preview runs the edit the author just made.
         AssetPickers.register(
                 ESAssetKinds.EFFECT,
                 EffectResource.INSTANCE,
                 EffectDocument.class,
                 (ref, document) -> document.toDef(ref),
+                EffectDocument::of,
                 ref -> EffectResource.INSTANCE.getIcon());
+        // an ability written in Java has no graph, so what is listed is its settings (the tags it owns and blocks,
+        // what it costs); its logic is a class, so it opens as a description
         AssetPickers.register(
                 ESAssetKinds.ABILITY,
                 AbilityResource.INSTANCE,
                 CompoundTag.class,
                 AbilityCodec::read,
+                AbilityCodec::write,
                 ref -> AbilityResource.INSTANCE.getIcon());
         AssetPickers.register(
                 ESAssetKinds.ABILITY_SET,
                 AbilitySetResource.INSTANCE,
                 AbilitySetDocument.class,
                 (ref, document) -> document.toDef(ref),
+                AbilitySetDocument::of,
                 ref -> AbilitySetResource.INSTANCE.getIcon());
         AssetPickers.register(
                 ESAssetKinds.ATTRIBUTE_SET,
                 AttributeSetResource.INSTANCE,
                 AttributeSetDocument.class,
                 (ref, document) -> document.toDef(ref),
+                AttributeSetDocument::of,
                 ref -> AttributeSetResource.INSTANCE.getIcon());
         AssetPickers.register(
                 ESAssetKinds.COMBO_GRAPH, ComboGraphResource.INSTANCE, ref -> ComboGraphResource.INSTANCE.getIcon());
@@ -326,6 +338,7 @@ public final class EditorAssetBridge {
         AssetPickers.registerRow(ESAssetKinds.SCENE, SceneRefRow::row);
         // who of the scene plays a sequence player's roles: picked from the scene being edited
         SequencePlayerComponent.installRows(SequencePlayerRows::build);
+        RegisteredDescriptions.register();
     }
 
     private static IGuiTexture materialPreview(String materialName) {

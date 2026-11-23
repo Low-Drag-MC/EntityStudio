@@ -37,8 +37,8 @@ public class AbilitySetResource extends Resource<AbilitySetDocument> {
     @Override
     public ResourceProviderContainer<AbilitySetDocument> createResourceProviderContainer(
             IResourceProvider<AbilitySetDocument> provider) {
-        return new InputAssetContainer<>(
-                provider, getIcon(), ESIcons.ABILITY_SET_BG, AbilitySetDocument::new, AbilitySetDocument::copy);
+        return RegisteredFolders.decorate(new InputAssetContainer<>(
+                provider, getIcon(), ESIcons.ABILITY_SET_BG, AbilitySetDocument::new, AbilitySetDocument::copy));
     }
 
     @Override

@@ -203,6 +203,6 @@ public class AnimationBlueprintResource extends Resource<CompoundTag> {
     @Override
     public ResourceProviderContainer<CompoundTag> createResourceProviderContainer(
             IResourceProvider<CompoundTag> provider) {
-        return new AbpResourceProviderContainer(provider);
+        return RegisteredFolders.decorate(new AbpResourceProviderContainer(provider));
     }
 }

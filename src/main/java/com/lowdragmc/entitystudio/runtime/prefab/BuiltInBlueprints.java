@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.core.animgraph.AnimBlueprintSource;
+import com.lowdragmc.entitystudio.core.util.RegistryRefs;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,10 +19,28 @@ import org.jetbrains.annotations.Nullable;
  * <p>Registered eagerly on both dists ({@link #bootstrap()}, from common setup), not on class load: a component
  * resolves its blueprint before anything has touched the class, and a client that missed it renders the bind pose
  * while the server thinks the character is animating. See {@link BuiltInPrefabs}.
+ *
+ * <p>Code rather than a value of {@link ESAssetKinds#BLUEPRINT} (a blueprint file), so {@link #SOURCE} lists the ids
+ * and hands nothing over: the editor shows each in the Animation Blueprints page's {@code registered} folder as an
+ * entry that opens a description, and a component asks {@link #get} before the library.
  */
 public final class BuiltInBlueprints {
 
     private static final Map<ResourceLocation, AnimBlueprintSource> BY_ID = new LinkedHashMap<>();
+
+    /** The registered ids, for whoever lists what Java registered ({@link ESAssets#registeredRefs}). */
+    public static final AssetSource SOURCE = new AssetSource() {
+        @Nullable
+        @Override
+        public <T> T find(ESAssetKind<T> kind, String ref) {
+            return null;
+        }
+
+        @Override
+        public List<String> refs(ESAssetKind<?> kind) {
+            return kind == ESAssetKinds.BLUEPRINT ? idStrings() : List.of();
+        }
+    };
 
     private BuiltInBlueprints() {}
 
@@ -45,25 +64,26 @@ public final class BuiltInBlueprints {
     }
 
     /**
-     * The source registered under this reference, or null, in which case the caller falls through to the asset
-     * library. Parsed as a {@link ResourceLocation} rather than matched as a string, so an asset reference
-     * ({@code file(./ldlib2/assets/…)}, whose brackets a resource location cannot hold) can never be found here.
+     * The source registered under this reference — the bare id, or the panel's spelling of it — or null, in which case
+     * the caller falls through to the asset library. Parsed as a {@link ResourceLocation} rather than matched as a
+     * string, so a file reference ({@code file(./ldlib2/assets/…)}, whose brackets a resource location cannot hold)
+     * can never be found here.
      */
     @Nullable
     public static synchronized AnimBlueprintSource get(@Nullable String ref) {
         if (ref == null || ref.isEmpty()) {
             return null;
         }
-        ResourceLocation id = ResourceLocation.tryParse(ref);
+        ResourceLocation id = ResourceLocation.tryParse(RegistryRefs.bareId(ref));
         return id == null ? null : BY_ID.get(id);
     }
 
-    /**
-     * Every registered id, in registration order — what the editor offers beside the file library, never inside it: a
-     * built-in has no file or asset value, and listing it there would put a synthetic blueprint in an author's file
-     * list, the thing this registry exists to avoid.
-     */
+    /** Every registered id, in registration order. */
     public static synchronized List<ResourceLocation> ids() {
         return List.copyOf(BY_ID.keySet());
+    }
+
+    private static synchronized List<String> idStrings() {
+        return BY_ID.keySet().stream().map(ResourceLocation::toString).toList();
     }
 }

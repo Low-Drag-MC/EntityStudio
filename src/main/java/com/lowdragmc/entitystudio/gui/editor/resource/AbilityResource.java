@@ -1,18 +1,12 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
-import com.lowdragmc.entitystudio.core.ability.AbilityDef;
-import com.lowdragmc.entitystudio.core.util.RegistryRefs;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.ability.AbilityResourceProviderContainer;
-import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
 import com.lowdragmc.entitystudio.runtime.asset.AbilityCodec;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
-import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -49,30 +43,6 @@ public class AbilityResource extends Resource<CompoundTag> {
         return AbilityCodec.TYPE;
     }
 
-    /**
-     * The abilities registered in Java ({@code GameplayAbilities}), offered as built-ins. See
-     * {@code EffectResource.buildBuiltin}: the two routes belong in one library so that the fields naming them can be
-     * the ordinary resource row.
-     *
-     * <p>An ability written in Java has no graph (its body is a {@code GameplayAbility} class), so what lands here is
-     * its settings and nothing else: the tags it owns, the tags it blocks, what it costs. Opening one shows an empty
-     * canvas, which is the truth about it.
-     */
-    @Override
-    public void buildBuiltin(ResourceInstance<CompoundTag> instance) {
-        super.buildBuiltin(instance);
-        instance.addBuiltinProvider(new RegistryBuiltinProvider<>(RegistryRefs.FOLDER, instance, () -> {
-            Map<String, CompoundTag> entries = new LinkedHashMap<>();
-            for (String id : GameplayAbilities.all()) {
-                AbilityDef def = GameplayAbilities.def(id);
-                if (def != null) {
-                    entries.put(id, AbilityCodec.write(def));
-                }
-            }
-            return entries;
-        }));
-    }
-
     @Override
     public Tag serializeResource(CompoundTag value, HolderLookup.Provider provider) {
         return value;
@@ -87,6 +57,6 @@ public class AbilityResource extends Resource<CompoundTag> {
     @Override
     public ResourceProviderContainer<CompoundTag> createResourceProviderContainer(
             IResourceProvider<CompoundTag> provider) {
-        return new AbilityResourceProviderContainer(provider);
+        return RegisteredFolders.decorate(new AbilityResourceProviderContainer(provider));
     }
 }

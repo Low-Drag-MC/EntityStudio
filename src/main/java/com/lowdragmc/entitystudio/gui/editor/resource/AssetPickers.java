@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.resource;
 import com.lowdragmc.entitystudio.core.util.IdentityWeakCache;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
@@ -18,6 +19,8 @@ import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import net.minecraft.locale.Language;
+import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -80,31 +83,83 @@ public final class AssetPickers {
 
     private AssetPickers() {}
 
+    /**
+     * A kind whose resource holds the kind's own values. Its {@code registered} folder ({@link RegisteredFolders})
+     * lists what Java registered as it is; an id registered as code, not as a value of the kind, is listed as a stand-in
+     * tag for a kind of tags, and not at all for any other — see the next overload.
+     */
     public static <T> void register(ESAssetKind<T> kind, Resource<T> resource, Function<String, IGuiTexture> preview) {
+        register(kind, resource, preview, null);
+    }
+
+    /**
+     * As above, with what the {@code registered} folder lists for an id registered as code rather than a value of the
+     * kind — an interface built in Java, for a kind whose values are templates.
+     */
+    public static <T> void register(
+            ESAssetKind<T> kind,
+            Resource<T> resource,
+            Function<String, IGuiTexture> preview,
+            @Nullable Function<String, T> standIn) {
         PICKERS.put(kind, new Picker<>(resource, kind.valueClass(), (ref, stored) -> stored, preview, null));
+        RegisteredFolders.add(
+                resource,
+                kind,
+                id -> {
+                    T registered = ESAssets.registeredAsset(kind, id);
+                    if (registered != null) {
+                        return RegisteredFolders.Listed.value(registered);
+                    }
+                    T code = standIn != null ? standIn.apply(id) : standInTag(kind.valueClass(), id);
+                    return code == null ? null : RegisteredFolders.Listed.standIn(code);
+                },
+                // a stand-in of a kind's own is a page in the language it was made in, and the folder is first
+                // listed during client setup, before the mods' languages are loaded: made again on each (re)load
+                standIn != null ? Language::getInstance : () -> null);
     }
 
     /**
      * For a resource that holds the editor's form of an asset rather than the kind's (an effect's document):
-     * {@code load} turns what the library holds into what the kind's callers get.
+     * {@code load} turns what the library holds into what the kind's callers get, and {@code libraryForm} what Java
+     * registered into what the {@code registered} folder lists — null where it is code (a rig whose logic is Java),
+     * listed then as a stand-in tag for a resource of tags.
      *
-     * <p>Called once per object the library holds and reference asked by, and the result kept while that object is:
-     * the same asset unchanged is the same instance ({@code AssetSource}'s contract), and a save — a new object — is
-     * made afresh.
+     * <p>{@code load} is called once per object the library holds and reference asked by, and the result kept while
+     * that object is: the same asset unchanged is the same instance ({@code AssetSource}'s contract), and a save — a
+     * new object — is made afresh.
      */
     public static <R, T> void register(
             ESAssetKind<T> kind,
             Resource<R> resource,
             Class<R> storedClass,
             BiFunction<String, R, ? extends T> load,
+            Function<? super T, ? extends R> libraryForm,
             Function<String, IGuiTexture> preview) {
         PICKERS.put(kind, new Picker<>(resource, storedClass, load, preview, new IdentityWeakCache<>()));
+        RegisteredFolders.add(
+                resource,
+                kind,
+                id -> {
+                    T registered = ESAssets.registeredAsset(kind, id);
+                    R form = registered == null ? null : libraryForm.apply(registered);
+                    if (form != null) {
+                        return RegisteredFolders.Listed.value(form);
+                    }
+                    R code = standInTag(storedClass, id);
+                    return code == null ? null : RegisteredFolders.Listed.standIn(code);
+                },
+                () -> null);
+    }
+
+    /** A stand-in tag for a resource of tags, or null for any other. */
+    @Nullable
+    private static <R> R standInTag(Class<R> storedClass, String id) {
+        return storedClass == CompoundTag.class ? storedClass.cast(RegisteredFolders.standInTag(id)) : null;
     }
 
     /**
-     * Overrides the row a kind draws, keeping its {@link #register} entry for everything else: for a kind some of
-     * whose values are not assets at all (an Animation Blueprint registered in Java has no file to browse to, so the
-     * row offers it beside the library).
+     * Overrides the row a kind draws, keeping its {@link #register} entry for everything else: for a kind whose values
+     * are ids rather than library resources (a prefab, a scene), so the row searches them.
      */
     public static void registerRow(ESAssetKind<?> kind, RowFactory factory) {
         CUSTOM_ROWS.put(kind, factory);

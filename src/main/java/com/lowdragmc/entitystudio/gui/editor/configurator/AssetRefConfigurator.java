@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset;
 import com.lowdragmc.lowdraglib2.configurator.ui.ValueConfigurator;
+import com.lowdragmc.lowdraglib2.editor.resource.BuiltinPath;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
@@ -15,31 +16,25 @@ import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource;
 import com.lowdragmc.lowdraglib2.gui.texture.DynamicTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
-import com.lowdragmc.lowdraglib2.gui.ui.Style;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.style.StyleOrigin;
 import com.lowdragmc.lowdraglib2.gui.ui.styletemplate.Sprites;
-import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.editor.GraphResourceProviderContainer;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import java.io.File;
 import java.nio.file.Path;
-import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
-import org.joml.Vector2f;
 
 /**
  * A reference to a library asset (mesh, material, graph, …): the asset's name and a preview square; a click opens the
@@ -170,7 +165,7 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> implement
         setCanDropPredicate(object -> assetClass.isInstance(object)
                 || (object instanceof GraphResourceProviderContainer.DraggingGraph dragging
                         && dragging.graphResource() == assetResource)
-                || (object instanceof DraggedAsset dragged && assetClass.isInstance(dragged.value())));
+                || (object instanceof DraggedAsset dragged && takes(dragged)));
         // the reference itself is what is copied; pasting one is ValueConfigurator's, for the String it is
         setCopiable(ref -> ref == null ? "" : ref);
         addMenuContributor((clicked, menu) -> {
@@ -253,9 +248,9 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> implement
     }
 
     /**
-     * A pasted reference is taken only when it is one of this kind's — an entry of this library, an id {@link #builtIns}
-     * names, or none. Copy hands over any row's text as a String, and a tag or a material pasted here would otherwise
-     * be saved as a reference nothing resolves.
+     * A pasted reference is taken only when it is one of this kind's — an entry of this library (its registered folder
+     * included), the id of one, or none. Copy hands over any row's text as a String, and a tag or a material pasted
+     * here would otherwise be saved as a reference nothing resolves.
      */
     @Override
     protected void onPaste(String pasted) {
@@ -269,21 +264,13 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> implement
             return true;
         }
         IResourcePath path = IResourcePath.parse(ref);
-        if (path != null) {
-            for (var entry : assetResource.getResourceInstance().listAllResourceEntries()) {
-                if (entry.path().equals(path)) {
-                    return true;
-                }
+        for (var entry : assetResource.getResourceInstance().listAllResourceEntries()) {
+            // a path is one entry's; a bare id names a registered entry (or a built-in) by its name
+            if (path != null ? entry.path().equals(path) : ref.equals(entry.getResourceName())) {
+                return true;
             }
-            return false;
         }
-        ResourceLocation id = ResourceLocation.tryParse(ref);
-        return id != null && builtIns().contains(id);
-    }
-
-    /** The ids registered in Java this row also takes, beside the library's entries — none, unless a kind has some. */
-    protected List<ResourceLocation> builtIns() {
-        return List.of();
+        return false;
     }
 
     /** What the row says for {@code ref}: the asset's name, or a dash for none. */
@@ -293,14 +280,10 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> implement
     }
 
     /**
-     * Opens the library's selector. Protected so a kind whose values do not all come from the library can offer the
-     * others too ({@link #showLibraryOrBuiltIns}).
+     * Opens the library's selector: every folder of the kind, the registered one with what Java registered included,
+     * so a field never needs a second way to choose.
      */
     protected void showSelectorDialog(UIEvent event) {
-        showLibraryDialog(event);
-    }
-
-    private void showLibraryDialog(UIEvent event) {
         String previous = getValue();
         Dialog dialog = assetResource
                 .getResourceInstance()
@@ -342,43 +325,6 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> implement
         }
     }
 
-    /**
-     * The library and the ids registered in Java, as one small menu; just the library dialog when nothing is
-     * registered.
-     *
-     * <p>For kinds whose values do not all come from files ({@code BlueprintRefConfigurator},
-     * {@code UIRefConfigurator}). A registered id has no file and no library value to map back to a path, so it is a
-     * second source of choices for the field rather than a library entry.
-     */
-    protected final void showLibraryOrBuiltIns(
-            UIEvent event, List<ResourceLocation> builtIns, IGuiTexture icon, Component browse, Component builtIn) {
-        if (builtIns.isEmpty()) {
-            showLibraryDialog(event);
-            return;
-        }
-        TreeBuilder.Menu menu = TreeBuilder.Menu.start();
-        menu.leaf(icon, browse, () -> showLibraryDialog(event));
-        menu.crossLine();
-        menu.branch(builtIn, branch -> {
-            for (ResourceLocation id : builtIns) {
-                String ref = id.toString();
-                // literal, not a lang key: the id belongs to whoever registered it
-                branch.leaf(IGuiTexture.EMPTY, Component.literal(ref), () -> updateValueActively(ref));
-            }
-        });
-        var mui = getModularUI();
-        if (mui == null) {
-            return;
-        }
-        var offset = mui.ui.rootElement.worldToLocalLayoutOffset(new Vector2f(event.x, event.y));
-        var contextMenu = new Menu<>(menu.build(), TreeBuilder.Menu::uiProvider)
-                .setHoverTextureProvider(TreeBuilder.Menu::hoverTextureProvider)
-                .setOnNodeClicked(TreeBuilder.Menu::handle);
-        contextMenu.addClass("__node-graph-view_context-menu__");
-        Style.importantPipeline(contextMenu.getLayout(), l -> l.left(offset.x).top(offset.y));
-        mui.ui.rootElement.addChild(contextMenu);
-    }
-
     @Override
     protected void onDropObject(@Nullable Object object) {
         if (object instanceof GraphResourceProviderContainer.DraggingGraph dragging) {
@@ -388,7 +334,7 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> implement
             return;
         }
         if (object instanceof DraggedAsset dragged) {
-            if (assetClass.isInstance(dragged.value())) {
+            if (takes(dragged)) {
                 updateValueActively(dragged.path().getPathWithType());
             }
             return;
@@ -399,6 +345,16 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> implement
                 updateValueActively(ref);
             }
         }
+    }
+
+    /**
+     * Whether a dragged tile can be this row's: a value of its class, and for a built-in, this kind's own entry — every
+     * kind's registered folder spells its entries alike, so a rig written in Java must not land on a blueprint row.
+     */
+    private boolean takes(DraggedAsset dragged) {
+        return assetClass.isInstance(dragged.value())
+                && (!(dragged.path() instanceof BuiltinPath)
+                        || AssetLookup.holdsBuiltin(assetResource, dragged.path(), dragged.value()));
     }
 
     /**

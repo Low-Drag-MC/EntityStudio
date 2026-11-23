@@ -53,7 +53,7 @@ public class ClipResource extends Resource<Clip> {
 
     @Override
     public ResourceProviderContainer<Clip> createResourceProviderContainer(IResourceProvider<Clip> provider) {
-        return new ClipProviderContainer(provider);
+        return RegisteredFolders.decorate(new ClipProviderContainer(provider));
     }
 
     /** Clip files, and model files, whose animations the import dialog writes out as clips. */

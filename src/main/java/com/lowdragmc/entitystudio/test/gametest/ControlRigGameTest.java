@@ -29,6 +29,7 @@ import com.lowdragmc.entitystudio.core.rigvm.RigSpace;
 import com.lowdragmc.entitystudio.core.rigvm.RigType;
 import com.lowdragmc.entitystudio.core.rigvm.graph.RigGraphBuilder;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import com.lowdragmc.entitystudio.core.util.RegistryRefs;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
@@ -209,11 +210,19 @@ public final class ControlRigGameTest {
         BuiltInControlRigs.register(RIG, definition);
         ControlRigDefinition registered = BuiltInControlRigs.get(RIG.toString());
         assertTrue(helper, "registered under its id", registered != null);
-        assertTrue(helper, "and listed", BuiltInControlRigs.ids().contains(RIG));
+        assertTrue(helper, "and listed", BuiltInControlRigs.ids().contains(RIG.toString()));
+        assertTrue(
+                helper,
+                "with what else Java registered, for the editor's registered folder",
+                ESAssets.registeredRefs(ESAssetKinds.CONTROL_RIG).contains(RIG.toString()));
         assertTrue(
                 helper,
                 "a library with nothing of its own still finds it",
                 ESAssets.NONE.get(ESAssetKinds.CONTROL_RIG, RIG.toString()) == registered);
+        assertTrue(
+                helper,
+                "and by the panel's spelling of it, which a pick from the registered folder stores",
+                ESAssets.NONE.get(ESAssetKinds.CONTROL_RIG, RegistryRefs.panelRef(RIG.toString())) == registered);
         assertTrue(
                 helper,
                 "and so does one with files, asked first",

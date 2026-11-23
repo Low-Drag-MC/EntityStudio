@@ -1,10 +1,11 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.util.RegistryRefs;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAssets;
 import com.lowdragmc.entitystudio.runtime.asset.AssetFile;
-import com.lowdragmc.entitystudio.runtime.controlrig.BuiltInControlRigs;
 import com.lowdragmc.entitystudio.runtime.input.BuiltinInputs;
+import com.lowdragmc.entitystudio.runtime.script.BuiltInMoveGraphs;
 import java.lang.ref.Reference;
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
@@ -27,9 +28,17 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class ESAssets {
 
-    /** Built in code: present on every side, and never shadowed by a file of the same name. */
+    /**
+     * Built in code: present on every side, and never shadowed by a file of the same name. The registries of code
+     * that is not a value of its kind (a blueprint, a move written in Java) list their ids and hand nothing over; their
+     * callers ask them first themselves.
+     */
     private static volatile AssetSource[] registered = {
-        BuiltinInputs.SOURCE, GameplayAssets.REGISTRIES, BuiltInControlRigs.SOURCE
+        BuiltinInputs.SOURCE,
+        GameplayAssets.REGISTRIES,
+        CodeAssets.SOURCE,
+        BuiltInBlueprints.SOURCE,
+        BuiltInMoveGraphs.SOURCE
     };
 
     /** Nothing but the registered sources — a host with no library, and a tree nobody placed. */
@@ -185,6 +194,26 @@ public final class ESAssets {
         registered = grown;
     }
 
+    /**
+     * Every reference the {@linkplain #registerSource registered} sources answer for {@code kind}, each once, in their
+     * order — what was registered in code, which the editor lists in each kind's {@code registered} folder. Includes
+     * the ids of code that is not a value of the kind (an Animation Blueprint written in Java), which {@link #get}
+     * does not hand over.
+     */
+    public static List<String> registeredRefs(ESAssetKind<?> kind) {
+        LinkedHashSet<String> all = new LinkedHashSet<>();
+        for (AssetSource source : registered) {
+            all.addAll(source.refs(kind));
+        }
+        return List.copyOf(all);
+    }
+
+    /** What the registered sources hand over for {@code ref}, asking no library: null for code {@link #get} cannot. */
+    @Nullable
+    public static <T> T registeredAsset(ESAssetKind<T> kind, @Nullable String ref) {
+        return ref == null || ref.isEmpty() ? null : find(registered, kind, ref);
+    }
+
     public static void installClient(@Nullable ESAssets assets) {
         client = assets == null ? NONE : assets;
     }
@@ -250,6 +279,7 @@ public final class ESAssets {
         if (ref == null || ref.isEmpty() || (stripsClientOnly && kind.isClientOnly())) {
             return null;
         }
+        ref = canonical(ref);
         T found = find(registered, kind, ref);
         if (found == null) {
             found = find(sources, kind, ref);
@@ -276,6 +306,7 @@ public final class ESAssets {
         if (kind.isDerived() || kind.partRef(ref) != null) {
             return get(kind, ref);
         }
+        ref = canonical(ref);
         T found = find(registered, kind, ref);
         for (int i = 0; found == null && i < sources.length; i++) {
             found = sources[i].findKnown(kind, ref);
@@ -298,12 +329,13 @@ public final class ESAssets {
         hold(kind, ref, true);
     }
 
-    private void hold(ESAssetKind<?> kind, @Nullable String ref, boolean held) {
-        if (ref == null || ref.isEmpty()) {
+    private void hold(ESAssetKind<?> kind, @Nullable String asked, boolean held) {
+        if (asked == null || asked.isEmpty()) {
             return;
         }
-        for (AssetSource[] asked : new AssetSource[][] {registered, sources}) {
-            for (AssetSource source : asked) {
+        String ref = canonical(asked);
+        for (AssetSource[] sourcesAsked : new AssetSource[][] {registered, sources}) {
+            for (AssetSource source : sourcesAsked) {
                 if (held) {
                     source.keep(kind, ref);
                 } else {
@@ -356,6 +388,15 @@ public final class ESAssets {
             all.addAll(source.refs(kind));
         }
         return List.copyOf(all);
+    }
+
+    /**
+     * One spelling per asset: what a pick from the editor's registered folder stores ({@code built-in(registered:…)})
+     * is what was registered under the bare id, so it is asked for as that — a value derived from it is made and kept
+     * once, not once per spelling.
+     */
+    private static String canonical(String ref) {
+        return RegistryRefs.isPanelRef(ref) ? RegistryRefs.bareId(ref) : ref;
     }
 
     @Nullable

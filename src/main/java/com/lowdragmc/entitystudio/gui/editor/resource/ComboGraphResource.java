@@ -36,7 +36,7 @@ public class ComboGraphResource extends Resource<ComboGraph> {
     @Override
     public ResourceProviderContainer<ComboGraph> createResourceProviderContainer(
             IResourceProvider<ComboGraph> provider) {
-        return new ComboGraphContainer(provider);
+        return RegisteredFolders.decorate(new ComboGraphContainer(provider));
     }
 
     @Override

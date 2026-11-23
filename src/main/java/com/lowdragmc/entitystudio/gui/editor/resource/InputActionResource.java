@@ -2,10 +2,8 @@ package com.lowdragmc.entitystudio.gui.editor.resource;
 
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.input.InputAssetContainer;
-import com.lowdragmc.entitystudio.runtime.input.BuiltinInputs;
 import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
 import com.lowdragmc.entitystudio.runtime.input.InputCodecs;
-import com.lowdragmc.lowdraglib2.editor.resource.BuiltinResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
@@ -46,22 +44,12 @@ public class InputActionResource extends Resource<InputActionDef> {
     @Override
     public ResourceProviderContainer<InputActionDef> createResourceProviderContainer(
             IResourceProvider<InputActionDef> provider) {
-        return new InputAssetContainer<>(
+        return RegisteredFolders.decorate(new InputAssetContainer<>(
                 provider,
                 getIcon(),
                 ESIcons.INPUT_ACTION_BG,
                 InputActionDef::new,
-                def -> InputCodecs.readAction(InputCodecs.writeAction(def)));
-    }
-
-    /**
-     * The actions every character already has, offered as built-ins. Not written into the project's folder, as the
-     * first version did: a built-in exists whether or not any code has run, cannot be deleted out from under a prefab
-     * that names it, and resolves on a client that has never opened the editor ({@link BuiltinInputs}).
-     */
-    @Override
-    public void buildBuiltin(BuiltinResourceProvider<InputActionDef> provider) {
-        BuiltinInputs.actions().forEach(provider::addResource);
+                def -> InputCodecs.readAction(InputCodecs.writeAction(def))));
     }
 
     @Override
