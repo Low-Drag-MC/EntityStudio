@@ -30,7 +30,7 @@ import net.minecraft.world.level.GameType;
 public class MpPlayerFlightScenario implements MPScenario {
 
     /** {@link VanillaPlayerAnimUpdate.BaseState}: standing and creative flight. */
-    private static final float LOCOMOTION = VanillaPlayerAnimUpdate.BaseState.LOCOMOTION.ordinal();
+    private static final float STAND = VanillaPlayerAnimUpdate.BaseState.STAND.ordinal();
 
     private static final float FLY = VanillaPlayerAnimUpdate.BaseState.FLY.ordinal();
 
@@ -58,7 +58,7 @@ public class MpPlayerFlightScenario implements MPScenario {
                         ctx -> EsMpClient.hasInstance(ctx, EsMpStage.DRIVER_NAME, ESMount.BODY)
                                 && EsMpClient.drawnRecently(ctx, EsMpStage.DRIVER_NAME, 500))
                 .timeoutMs(5_000)
-                .waitUntil("standing", ctx -> base(ctx) == LOCOMOTION));
+                .waitUntil("standing", ctx -> base(ctx) == STAND));
 
         s.server("the driver takes off in creative, three blocks up", sc -> {
             ServerPlayer driver = sc.player(EsMpStage.DRIVER);
@@ -87,7 +87,7 @@ public class MpPlayerFlightScenario implements MPScenario {
         s.client(EsMpStage.WATCHER, "and on its feet again", b -> b.step(
                         "look at the driver", ctx -> EsMpClient.lookAt(ctx, EsMpStage.DRIVER_NAME))
                 .timeoutMs(5_000)
-                .waitUntil("standing", ctx -> base(ctx) == LOCOMOTION));
+                .waitUntil("standing", ctx -> base(ctx) == STAND));
 
         s.teardownServer("take the body off and everyone back to creative", sc -> {
             ServerPlayer driver = sc.player(EsMpStage.DRIVER);

@@ -59,8 +59,8 @@ public final class PlayerPrefabGameTest {
 
     private PlayerPrefabGameTest() {}
 
-    private static final int LOCOMOTION = VanillaPlayerAnimUpdate.BaseState.LOCOMOTION.ordinal();
-    private static final int SNEAK = VanillaPlayerAnimUpdate.BaseState.SNEAK.ordinal();
+    private static final int STAND = VanillaPlayerAnimUpdate.BaseState.STAND.ordinal();
+    private static final int SNEAK_STAND = VanillaPlayerAnimUpdate.BaseState.SNEAK_STAND.ordinal();
     private static final int CRAWL = VanillaPlayerAnimUpdate.BaseState.CRAWL.ordinal();
     private static final int FLY = VanillaPlayerAnimUpdate.BaseState.FLY.ordinal();
     private static final int GLIDE = VanillaPlayerAnimUpdate.BaseState.GLIDE.ordinal();
@@ -167,12 +167,8 @@ public final class PlayerPrefabGameTest {
                 "a slowed player walks slower",
                 PlayerModelAssets.clipRef("walk_forward"),
                 sampleAt(moving, PlayerBlendSpaces.STROLL, 0f));
-        // and the same walk again at an item user's pace, so standing is not in that blend (it slows the phase)
-        assertEq(
-                helper,
-                "so does one using an item",
-                PlayerModelAssets.clipRef("walk_forward"),
-                sampleAt(moving, PlayerBlendSpaces.WALK * PlayerBlendSpaces.SLOWED, 0f));
+        // standing is a state of its own (doc 71 §16), not a row: nothing in the space at speed 0
+        assertEq(helper, "standing is not in the walk", null, sampleAt(moving, 0f, 0f));
         assertEq(
                 helper,
                 "and sprinting sprints",
@@ -230,7 +226,7 @@ public final class PlayerPrefabGameTest {
             player.xRotO = 40f;
             player.setPose(Pose.CROUCHING);
             player.setShiftKeyDown(true);
-            assertEq(helper, "what it has is written", SNEAK, base(instance));
+            assertEq(helper, "what it has is written", SNEAK_STAND, base(instance));
             assertEq(helper, "a float where it writes a vector is left alone", 7f, param(instance, "HeadPitch"));
             player.setShiftKeyDown(false);
             player.setPose(Pose.STANDING);
@@ -262,7 +258,7 @@ public final class PlayerPrefabGameTest {
             // what a drawn frame does before its Event Graph runs (AnimationBlueprintComponent.bindGraphToTree)
             instance.setHost(tree.root());
 
-            assertEq(helper, "standing", LOCOMOTION, base(instance));
+            assertEq(helper, "standing", STAND, base(instance));
             // standing is also what an Event Graph that never found the player leaves behind
             assertTrue(
                     helper, "the Event Graph reads the player (the head turns in)", param(instance, "HeadWeight") > 0f);
@@ -271,9 +267,9 @@ public final class PlayerPrefabGameTest {
             player.setShiftKeyDown(true);
             assertEq(
                     helper,
-                    "crouching sneaks (pose " + player.getPose() + ", crouching " + player.isCrouching()
+                    "crouching, still, crouches (pose " + player.getPose() + ", crouching " + player.isCrouching()
                             + ", on ground " + player.onGround() + ")",
-                    SNEAK,
+                    SNEAK_STAND,
                     base(instance));
             player.setShiftKeyDown(false);
             player.setPose(Pose.STANDING);
@@ -411,6 +407,86 @@ public final class PlayerPrefabGameTest {
             helper.getLevel().getServer().getPlayerList().remove(player);
         }
         helper.succeed();
+    }
+
+    /**
+     * Standing and moving are two states the body fades between (doc 71 §16): a set-off moves at once, a tick of next to
+     * no speed (turning from one side to the other passes one) stays on the move, a moment still stands. The legs'
+     * direction is measured from where the body is turning to: setting off straight to the right, the body turns 50
+     * degrees that way, and the legs step 40 degrees right of that from the first tick, not 90.
+     */
+    @GameTest(template = "empty", timeoutTicks = 100, batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void standingAndMovingAreStatesTheBodyFadesBetween(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        player.moveTo(helper.absoluteVec(new net.minecraft.world.phys.Vec3(1.5, 2, 1.5)));
+        PrefabInstance tree = PrefabInstance.forEntity(player, () -> false).instantiate(PlayerPrefab.ID);
+        try {
+            AnimationBlueprintComponent animator = tree.root().getComponent(AnimationBlueprintComponent.class);
+            animator.setBlueprintSource(UPDATE_ONLY);
+            animator.resolveNow();
+            AnimGraphInstance instance = animator.instance();
+            instance.setHost(tree.root());
+            player.setYRot(0f);
+            player.yRotO = 0f;
+            player.yBodyRot = player.yBodyRotO = 0f;
+            // nothing ticks the mock player: it is where it was put, in the air, and a quarter second of that is a fall
+            player.setOnGround(true);
+            float[] vanilla = {0f};
+            assertEq(helper, "still, it stands", STAND, base(instance));
+
+            step(player, instance, 0f, 90f, vanilla);
+            int moving = VanillaPlayerAnimUpdate.BaseState.LOCOMOTION.ordinal();
+            assertEq(helper, "setting off, it moves at once", moving, Math.round(param(instance, "Base")));
+            float direction = param(instance, VanillaPlayerAnimUpdate.DIRECTION);
+            assertTrue(
+                    helper,
+                    "and its legs step from where the body turns to, 40 degrees right of it (" + direction + ")",
+                    Math.abs(direction - 40f) < 1f);
+
+            creep(player, instance);
+            assertEq(helper, "a tick of next to no speed keeps it moving", moving, Math.round(param(instance, "Base")));
+            for (int i = 0; i < 3; i++) {
+                creep(player, instance);
+            }
+            assertEq(helper, "still a moment, it stands", STAND, Math.round(param(instance, "Base")));
+
+            // using an item, a player moves at a fifth of a walk, under the speed vanilla turns the body at: the body
+            // stays where it faces, and the legs step from it, sideways, not as if it were turning
+            for (int i = 0; i < 6; i++) {
+                move(player, instance, -0.043, 0.0);
+            }
+            float drawn = player.yBodyRot + bodyTurn(instance);
+            float slow = param(instance, VanillaPlayerAnimUpdate.DIRECTION);
+            assertTrue(
+                    helper,
+                    "stepping right slowly, the legs step right of where the body faces (" + slow + " from a body at "
+                            + drawn + ")",
+                    Math.abs(Mth.wrapDegrees(slow - (90f - drawn))) < 2f);
+        } finally {
+            tree.destroy();
+            helper.getLevel().getServer().getPlayerList().remove(player);
+        }
+        helper.succeed();
+    }
+
+    /** One tick of next to no move (a hundredth of a block), then one drawn frame. */
+    private static void creep(ServerPlayer player, AnimGraphInstance instance) {
+        move(player, instance, 0.01, 0.0);
+    }
+
+    /**
+     * One tick of a move too slow for vanilla to turn the body (it keeps its angle), then one drawn frame. A view at yaw
+     * 0 looks along +Z, with its right at -X.
+     */
+    private static void move(ServerPlayer player, AnimGraphInstance instance, double dx, double dz) {
+        player.xo = player.getX();
+        player.yo = player.getY();
+        player.zo = player.getZ();
+        player.setPosRaw(player.getX() + dx, player.getY(), player.getZ() + dz);
+        player.tickCount++;
+        player.yBodyRotO = player.yBodyRot;
+        instance.runEventGraphs(0.05f);
     }
 
     /**

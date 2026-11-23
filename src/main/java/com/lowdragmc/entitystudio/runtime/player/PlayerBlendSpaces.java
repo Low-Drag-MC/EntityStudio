@@ -17,11 +17,15 @@ import org.jetbrains.annotations.Nullable;
  * <p>A walking player's walk is {@code trot_*}: a run's legs under a walk's upper body. A walk's legs cannot cover 4.3
  * blocks a second without sliding: a player's legs are 0.6 blocks to the ankle, which walks at most about 1.7.
  *
- * <p>The slowest moving row's clips are on a second row, at a walk's or a sneak's speed using an item ({@link #SLOWED}
- * of it). The clips play at one shared phase, and between standing and a moving row that phase runs at the standing
- * clip's length too, three times a step's, so a walk blended with standing covers half the ground. Between two rows of
- * the same clips standing is not in the blend, and the rate is the speed over the row's
- * ({@link VanillaPlayerAnimUpdate}). Standing still is on every column, so at speed 0 the direction picks nothing.
+ * <p>The walk and the sneak have no standing in them: standing is a state of its own
+ * ({@link VanillaPlayerAnimUpdate.BaseState#STAND}), faded to and from, and the space starts its phase again each time
+ * the body sets off. The clips play at one shared phase; standing in the blend, setting off took the walk at whatever
+ * point of the stride the phase stood, a leg jumping there in a frame, and the phase ran at the standing clip's length,
+ * three times a step's, so a walk blended with standing covered half the ground. Their speed axis starts at the slowest
+ * row, which takes any slower speed; the rate then slows the clips to it. The crawl's and the flight's keep standing in.
+ *
+ * <p>Every moving clip starts its loop in the middle of the left foot's stance, so the clips a blend passes between (a
+ * walk to a trot setting off, the diagonals turning from one side to the other) are at the same point of the stride.
  */
 public final class PlayerBlendSpaces {
 
@@ -37,9 +41,6 @@ public final class PlayerBlendSpaces {
     /** Every one, by the name its reference ends in ({@link #ref}). */
     public static final List<String> NAMES = List.of(LOCOMOTION, SNEAK, CRAWL, FLY, BOW_RIGHT, BOW_LEFT);
 
-    /** How much of its speed a player using an item keeps (vanilla's {@code LocalPlayer.aiStep}). */
-    public static final float SLOWED = 0.2f;
-
     public static final float STROLL = 1.6f;
     public static final float WALK = 4.317f;
     public static final float SPRINT = 5.612f;
@@ -47,9 +48,16 @@ public final class PlayerBlendSpaces {
     public static final float CRAWL_SPEED = 1.295f;
     public static final float FLY_SPEED = 10.92f;
 
-    /** Short enough to follow a change of key within a stride, long enough that one tick's jitter does not show. */
-    private static final BlendSpace.Smoothing SMOOTHING =
-            BlendSpace.Smoothing.of(0.2f, BlendSpace.SmoothingType.EXPONENTIAL);
+    /**
+     * Short enough to follow a change of key within a stride, long enough that the tick of next to no speed in turning
+     * round, or a set-off's first tick, does not swing the blend across its rows in a frame. (At 0.2 s the turn from D
+     * to A took the legs from a trot to a stroll and back, and from one diagonal to the other, in two frames.)
+     */
+    private static final BlendSpace.Smoothing SPEED_SMOOTHING =
+            BlendSpace.Smoothing.of(0.3f, BlendSpace.SmoothingType.EXPONENTIAL);
+
+    private static final BlendSpace.Smoothing DIRECTION_SMOOTHING =
+            BlendSpace.Smoothing.of(0.4f, BlendSpace.SmoothingType.EXPONENTIAL);
 
     /** Directions of the eight-way clips, by their names' suffixes. */
     private static final String[] EIGHT = {
@@ -72,7 +80,7 @@ public final class PlayerBlendSpaces {
     static BlendSpace create(String name) {
         return switch (name) {
             case LOCOMOTION -> locomotion();
-            case SNEAK -> eightWay(SNEAK, "sneak_idle", "sneak_", SNEAK_SPEED);
+            case SNEAK -> eightWay(SNEAK, "sneak_", SNEAK_SPEED);
             case CRAWL -> fourWay(CRAWL, "crawl_idle", "crawl_", CRAWL_SPEED);
             case FLY -> fourWay(FLY, "fly_hover", "fly_", FLY_SPEED);
             case BOW_RIGHT -> aim(BOW_RIGHT, "right");
@@ -98,26 +106,24 @@ public final class PlayerBlendSpaces {
 
     private static BlendSpace locomotion() {
         List<BlendSpace.Sample> samples = new ArrayList<>();
-        standing(samples, "idle");
         for (int i = 0; i < EIGHT.length; i++) {
-            samples.add(sample("walk_" + EIGHT[i], WALK * SLOWED, EIGHT_ANGLES[i]));
             samples.add(sample("walk_" + EIGHT[i], STROLL, EIGHT_ANGLES[i]));
             samples.add(sample("trot_" + EIGHT[i], WALK, EIGHT_ANGLES[i]));
             // vanilla sprints only with forward held; off the forward line a sprint is a run
             String sprint = EIGHT[i].equals("forward") ? "sprint_forward" : "run_" + EIGHT[i];
             samples.add(sample(sprint, SPRINT, EIGHT_ANGLES[i]));
         }
-        return new BlendSpace(LOCOMOTION, speed(SPRINT), direction(), samples);
+        return new BlendSpace(LOCOMOTION, speed(STROLL, SPRINT), direction(), samples);
     }
 
-    private static BlendSpace eightWay(String name, String idle, String prefix, float speed) {
+    /** One row of clips, twice: a space needs two rows to stand on, and anything slower is held at the lower. */
+    private static BlendSpace eightWay(String name, String prefix, float speed) {
         List<BlendSpace.Sample> samples = new ArrayList<>();
-        standing(samples, idle);
         for (int i = 0; i < EIGHT.length; i++) {
-            samples.add(sample(prefix + EIGHT[i], speed * SLOWED, EIGHT_ANGLES[i]));
+            samples.add(sample(prefix + EIGHT[i], speed / 2f, EIGHT_ANGLES[i]));
             samples.add(sample(prefix + EIGHT[i], speed, EIGHT_ANGLES[i]));
         }
-        return new BlendSpace(name, speed(speed), direction(), samples);
+        return new BlendSpace(name, speed(speed / 2f, speed), direction(), samples);
     }
 
     private static BlendSpace fourWay(String name, String idle, String prefix, float speed) {
@@ -128,7 +134,7 @@ public final class PlayerBlendSpaces {
         samples.add(sample(prefix + "forward", speed, 0f));
         samples.add(sample(prefix + "right", speed, 90f));
         samples.add(sample(prefix + "backward", speed, 180f));
-        return new BlendSpace(name, speed(speed), direction(), samples);
+        return new BlendSpace(name, speed(0f, speed), direction(), samples);
     }
 
     private static void standing(List<BlendSpace.Sample> samples, String idle) {
@@ -141,11 +147,11 @@ public final class PlayerBlendSpaces {
         return new BlendSpace.Sample(PlayerModelAssets.clipRef(clip), speed, direction);
     }
 
-    private static BlendSpace.Axis speed(float max) {
-        return new BlendSpace.Axis("Speed", 0f, max, SMOOTHING);
+    private static BlendSpace.Axis speed(float min, float max) {
+        return new BlendSpace.Axis("Speed", min, max, SPEED_SMOOTHING);
     }
 
     private static BlendSpace.Axis direction() {
-        return new BlendSpace.Axis("Direction", -180f, 180f, SMOOTHING).withWrapInput(true);
+        return new BlendSpace.Axis("Direction", -180f, 180f, DIRECTION_SMOOTHING).withWrapInput(true);
     }
 }

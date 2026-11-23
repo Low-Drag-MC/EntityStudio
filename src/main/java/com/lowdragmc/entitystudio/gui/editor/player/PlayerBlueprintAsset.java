@@ -181,7 +181,9 @@ public final class PlayerBlueprintAsset {
             float y = top + ROW * state.ordinal();
             poses.add(
                     switch (state) {
+                        case STAND -> clip(model, "idle", true, null, 1f, y);
                         case LOCOMOTION -> walk(model, PlayerBlendSpaces.LOCOMOTION, true, y);
+                        case SNEAK_STAND -> clip(model, "sneak_idle", true, null, 1f, y);
                         case SNEAK -> walk(model, PlayerBlendSpaces.SNEAK, true, y);
                         case CRAWL -> walk(model, PlayerBlendSpaces.CRAWL, true, y);
                         case FLY -> walk(model, PlayerBlendSpaces.FLY, false, y);
@@ -203,8 +205,10 @@ public final class PlayerBlueprintAsset {
                     });
             blends.add(
                     switch (state) {
-                        case LOCOMOTION, JUMP_AIR, CLIMB_IDLE, RIDE, ROW -> 0.2f;
-                        case SNEAK, CLIMB_UP, CLIMB_DOWN, DEATH, DEATH_FORWARD -> 0.15f;
+                        // standing and moving fade across; the list starts a state's pose again as it comes in, so
+                        // the moving blend space sets off from the start of its stride (PlayerBlendSpaces)
+                        case STAND, LOCOMOTION, SNEAK_STAND, SNEAK, JUMP_AIR, CLIMB_IDLE, RIDE, ROW -> 0.2f;
+                        case CLIMB_UP, CLIMB_DOWN, DEATH, DEATH_FORWARD -> 0.15f;
                         case JUMP_START -> 0.08f;
                         case JUMP_LAND -> 0.06f;
                         case SWIM_IDLE, SWIM, FLY -> 0.3f;

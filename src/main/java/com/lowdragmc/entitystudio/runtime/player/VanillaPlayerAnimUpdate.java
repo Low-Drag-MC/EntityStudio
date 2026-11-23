@@ -105,9 +105,15 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
             new Variable(BODY_TILT, VarType.VECTOR),
             new Variable(BODY_TURN, VarType.VECTOR));
 
-    /** What the legs are doing, in the order of {@link #BASE}'s poses. */
+    /**
+     * What the legs are doing, in the order of {@link #BASE}'s poses. Standing is a state of its own, not the slow end
+     * of moving: a blend space plays all its clips at one phase, which from standing is anywhere in the stride, and
+     * blended in from standing that is a leg jumping to wherever it was ({@link #STILL_HOLD}).
+     */
     public enum BaseState {
+        STAND,
         LOCOMOTION,
+        SNEAK_STAND,
         SNEAK,
         JUMP_START,
         JUMP_AIR,
@@ -182,6 +188,13 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     private static final float CLIMB_DOWN_SPEED = 3f;
     /** Seconds for an arm or the upper body to take a pose or let it go. */
     private static final float LAYER_FADE = 0.12f;
+    /**
+     * Under this speed (blocks a second) the body is still; still this long (seconds) and it stands. The hold keeps a
+     * turn from one side to the other, which passes through a tick or two of next to no speed, on the move.
+     */
+    private static final float STILL_SPEED = 0.25f;
+
+    static final float STILL_HOLD = 0.1f;
     /** How far vanilla lets the head turn from the body, degrees. */
     private static final float HEAD_YAW_LIMIT = 75f;
     /**
@@ -195,6 +208,15 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     private static final int FACING_GAP = 10;
     /** Degrees vanilla's body angle may be off what its turn makes it before it is taken as set by something else. */
     private static final float SET_ELSEWHERE = 20f;
+    /**
+     * The speed (blocks a second) over which vanilla turns the body to the move ({@code LivingEntity.tick}'s 0.05 a
+     * tick), and ticks after the last move that fast that the legs are still measured from where the body turns to
+     * ({@link #aim}): a sneak turning round spends about three under it with its body not yet turned. Slower than that
+     * all along (an item in use, sneaking with one), the body does not turn, and the legs are measured from it.
+     */
+    private static final float TURNING_SPEED = 1f;
+
+    private static final int AIM_GRACE = 4;
 
     private static final float SHOOT_TIME = 0.45f;
     private static final float THROW_TIME = 0.6f;
@@ -223,6 +245,9 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     private int bodyTurn;
 
     private boolean wasGrounded = true;
+    /** Seconds under {@link #STILL_SPEED}; past {@link #STILL_HOLD} the body stands. Starts standing. */
+    private float stillTime = Float.MAX_VALUE;
+
     private float airTime;
     private float jumpTimer;
     private float landTimer;
@@ -252,6 +277,10 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     private boolean back;
     /** How much of {@link #facing} is drawn over vanilla's: none in the states vanilla faces some other way. */
     private float facingNow;
+    /** Whether {@link #facing} is turning the body this frame (the state is one vanilla turns it by moving in). */
+    private boolean facingOurs;
+    /** The last tick the body moved over {@link #TURNING_SPEED}. */
+    private int lastTurningTick = Integer.MIN_VALUE / 2;
 
     private ItemUseAnimation lastUse = ItemUseAnimation.NONE;
     private HumanoidArm lastUseArm = HumanoidArm.RIGHT;
@@ -287,13 +316,21 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         float horizontal = Mth.sqrt(vx * vx + vz * vz);
         BaseState state = baseState(body, dt, vy, horizontal);
         float pt = FrameTime.partialTicks();
-        // the body as drawn: this tick's facing for the direction, which is this tick's move, and between ticks for
-        // the head, which turns with the camera
+        // the body as drawn, between ticks for the head, which turns with the camera
         float bodyRot = facing(instance, body, state, dt, pt);
-        float tickFacing = (body.yBodyRot + facingNow * Mth.wrapDegrees(this.facing - body.yBodyRot)) * Mth.DEG_TO_RAD;
-        float forward = -Mth.sin(tickFacing) * vx + Mth.cos(tickFacing) * vz;
-        float rightward = -Mth.cos(tickFacing) * vx - Mth.sin(tickFacing) * vz;
+        if (horizontal > TURNING_SPEED) {
+            lastTurningTick = body.tickCount;
+        }
         if (horizontal > 0.1f) {
+            // this tick's move, from where the body is turning to (aim) while it turns with the move, else from where
+            // the body faces this tick
+            boolean turning = facingOurs && body.tickCount - lastTurningTick <= AIM_GRACE;
+            float from = turning
+                    ? aim(body, vx, vz)
+                    : body.yBodyRot + facingNow * Mth.wrapDegrees(this.facing - body.yBodyRot);
+            float yaw = from * Mth.DEG_TO_RAD;
+            float forward = -Mth.sin(yaw) * vx + Mth.cos(yaw) * vz;
+            float rightward = -Mth.cos(yaw) * vx - Mth.sin(yaw) * vz;
             lastDirection = (float) Math.toDegrees(Math.atan2(rightward, forward));
         }
 
@@ -388,6 +425,8 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     }
 
     private BaseState baseState(LivingEntity body, float dt, float vy, float horizontal) {
+        // kept in every state, so the state after a landing, a ladder, a boat or water knows whether the body is still
+        stillTime = horizontal >= STILL_SPEED ? 0f : stillTime + dt;
         boolean grounded = body.onGround();
         if (grounded) {
             if (!wasGrounded && airTime > LAND_AFTER && horizontal < 3f && !body.isCrouching()) {
@@ -441,7 +480,11 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         if (landTimer > 0f) {
             return BaseState.JUMP_LAND;
         }
-        return body.isCrouching() ? BaseState.SNEAK : BaseState.LOCOMOTION;
+        boolean moving = stillTime <= STILL_HOLD;
+        if (body.isCrouching()) {
+            return moving ? BaseState.SNEAK : BaseState.SNEAK_STAND;
+        }
+        return moving ? BaseState.LOCOMOTION : BaseState.STAND;
     }
 
     private static boolean rowing(LivingEntity body) {
@@ -452,22 +495,18 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
 
     /**
      * How fast the state's clip plays. The moving clips cover their blend space row's speed at rate 1
-     * ({@link PlayerBlendSpaces}), so between the rows it is 1, past the fastest the speed over that row's, and on
-     * the stretch of the slowest row's clips slowed (a player using an item) the speed over that row's: the feet keep
-     * to the ground. The crawl's and the swim's do not (a crawl's knees cover a fifth of a crawling player's speed),
-     * and keep a cadence that reads as moving.
+     * ({@link PlayerBlendSpaces}), so between the rows it is 1, past the fastest the speed over that row's, and under
+     * the slowest (the space holds its input at it) the speed over that row's: the feet keep to the ground, and a body
+     * coming to a stop slows its stride before it stands. The crawl's and the swim's do not (a crawl's knees cover a
+     * fifth of a crawling player's speed), and keep a cadence that reads as moving.
      */
     private static float rate(BaseState state, float horizontal, float vy) {
         return switch (state) {
-            case LOCOMOTION -> locomotionRate(horizontal);
+            // standing too: the moving space fades out over standing, still reading the rate, and a stride that slowed
+            // as the body stopped would otherwise pick up again as it fades (standing's clip does not read it)
+            case STAND, LOCOMOTION -> locomotionRate(horizontal);
             // faster than a sneak only with Swift Sneak
-            case SNEAK ->
-                Math.min(
-                        slowedRate(
-                                horizontal,
-                                PlayerBlendSpaces.SNEAK_SPEED,
-                                PlayerBlendSpaces.SNEAK_SPEED * PlayerBlendSpaces.SLOWED),
-                        2.5f);
+            case SNEAK_STAND, SNEAK -> Math.min(horizontal / PlayerBlendSpaces.SNEAK_SPEED, 2.5f);
             case CRAWL ->
                 horizontal < 0.2f ? 1f : 1.2f * Mth.clamp(horizontal / PlayerBlendSpaces.CRAWL_SPEED, 0.6f, 1.6f);
             case SWIM -> Mth.clamp(horizontal / 3f, 0.6f, 1.8f);
@@ -477,24 +516,12 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         };
     }
 
-    /** The stroll's clips slowed under a stroll, 1 up to a sprint, past it (Speed, a push) the sprint sped up, to 2. */
+    /** The stroll slowed under a stroll, 1 up to a sprint, past it (Speed, a push) the sprint sped up, to 2. */
     static float locomotionRate(float speed) {
         if (speed < PlayerBlendSpaces.STROLL) {
-            return slowedRate(speed, PlayerBlendSpaces.STROLL, PlayerBlendSpaces.WALK * PlayerBlendSpaces.SLOWED);
+            return speed / PlayerBlendSpaces.STROLL;
         }
         return Mth.clamp(speed / PlayerBlendSpaces.SPRINT, 1f, 2f);
-    }
-
-    /**
-     * For a blend space whose slowest moving row, at {@code row}, has its clips again at {@code slowed}: between the
-     * two the speed over the row's (the same clips, nothing else in the blend); from standing up to the slowed row,
-     * where standing is in the blend, from 1 to the slowed row's. Over the row, the speed over it.
-     */
-    static float slowedRate(float speed, float row, float slowed) {
-        if (speed < slowed) {
-            return Mth.lerp(speed / slowed, 1f, slowed / row);
-        }
-        return speed / row;
     }
 
     // ---- the facing ----
@@ -522,6 +549,7 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
                     case RIDE, ROW, SLEEP, DEATH, DEATH_FORWARD -> false;
                     default -> true;
                 };
+        facingOurs = ours;
         int tick = body.tickCount;
         int ticks = tick - facingTick;
         if (facingTick == Integer.MIN_VALUE || ticks < 0 || ticks > FACING_GAP || (!ours && facingNow == 0f)) {
@@ -558,6 +586,25 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     /** The yaw of a move, as vanilla measures it. */
     private static float travel(double dx, double dz) {
         return (float) Mth.atan2(dz, dx) * Mth.RAD_TO_DEG - 90f;
+    }
+
+    /**
+     * Where {@link #facing} is turning the body to, for the move {@code (vx, vz)}: the move, or its back to it as the
+     * back is turned now, as near the view as the body may face. The legs' {@link #DIRECTION} is measured from here,
+     * not from where the body faces this tick: turning from one side to the other, the move goes round in a tick and
+     * the body in four, and measured from the body the legs were asked to step back for those four ticks, through the
+     * clips in between. Only while the body turns with the move ({@link #TURNING_SPEED}, {@link #AIM_GRACE}).
+     */
+    private float aim(LivingEntity body, float vx, float vz) {
+        float view = tickView(body);
+        if (body.attackAnim > 0f) {
+            return view;
+        }
+        float travel = travel(vx, vz);
+        float off = Math.abs(Mth.wrapDegrees(travel - view));
+        boolean turned = back ? off > BACK_OFF : off > BACK_ON;
+        float limit = body.isBlocking() ? 15f : 50f;
+        return view + Mth.clamp(Mth.wrapDegrees((turned ? travel - 180f : travel) - view), -limit, limit);
     }
 
     /**

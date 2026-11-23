@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.player.VanillaPlayerAnimUpdate;
+import com.lowdragmc.entitystudio.runtime.player.VanillaPlayerAnimUpdate.BaseState;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -57,6 +58,9 @@ public class PlayerPrefabScenario implements UIScenario {
                 .scenarioTimeoutMs(240_000)
                 .settleAfterAssertions(false);
     }
+
+    /** Where the walk set off from, for the server to put the player back: one JVM, the client's step sets it. */
+    private static net.minecraft.world.phys.Vec3 walkFrom = net.minecraft.world.phys.Vec3.ZERO;
 
     @Override
     public void define(ScenarioBuilder s) {
@@ -113,7 +117,7 @@ public class PlayerPrefabScenario implements UIScenario {
                 .waitUntil("and its blueprint resolves", ctx -> param(ctx, "Base") >= 0f)
                 .settleMs(800);
 
-        s.group("standing", g -> g.check("the body is standing (locomotion)", ctx -> base(ctx) == 0)
+        s.group("standing", g -> g.check("the body is standing", ctx -> base(ctx, BaseState.STAND))
                 .check(
                         "nothing of ours drives the player: vanilla still moves it",
                         ctx -> ESEntityRuntime.drivingMover(ctx.mc().player) == null)
@@ -233,11 +237,27 @@ public class PlayerPrefabScenario implements UIScenario {
 
         s.step("hold sneak", ctx -> HeldKeys.hold(ctx.mc().player, 0f, 0f, true))
                 .timeoutMs(5_000)
-                .waitUntil("the body sneaks", ctx -> base(ctx) == 1)
+                .waitUntil("the body crouches", ctx -> base(ctx, BaseState.SNEAK_STAND))
                 .settleMs(500)
                 .screenshot("06_sneak")
                 .step("let go", ctx -> HeldKeys.release(ctx.mc().player))
                 .settleMs(400);
+
+        // standing and moving are two states the body fades between (doc 71 §16); walk a little way and back
+        s.step("walk ahead", ctx -> {
+                    walkFrom = ctx.mc().player.position();
+                    HeldKeys.hold(ctx.mc().player, 1f, 0f, false);
+                })
+                .timeoutMs(3_000)
+                .waitUntil("the body moves", ctx -> base(ctx, BaseState.LOCOMOTION))
+                .step("stop", ctx -> HeldKeys.release(ctx.mc().player))
+                .timeoutMs(3_000)
+                .waitUntil("and stands again", ctx -> base(ctx, BaseState.STAND))
+                // the steps after this place things around where the player stood
+                .server(
+                        "back where it set off",
+                        sc -> sc.player().connection.teleport(walkFrom.x, walkFrom.y, walkFrom.z, 0f, 0f))
+                .settleMs(300);
 
         // A swing lasts six ticks, and a headless frame here has taken nine (a slow frame, then the ticks it owes): a
         // swing started in one step was over before the next looked. So it swings again whenever the last has ended,
@@ -263,7 +283,7 @@ public class PlayerPrefabScenario implements UIScenario {
                     ctx.mc().player.getAbilities().flying = true;
                 })
                 .timeoutMs(5_000)
-                .waitUntil("the body flies", ctx -> base(ctx) == 11)
+                .waitUntil("the body flies", ctx -> base(ctx, BaseState.FLY))
                 .settleMs(600)
                 .screenshot("08_fly")
                 .server("land again", sc -> {
@@ -273,7 +293,7 @@ public class PlayerPrefabScenario implements UIScenario {
                 })
                 .step("and on this side", ctx -> ctx.mc().player.getAbilities().flying = false)
                 .timeoutMs(5_000)
-                .waitUntil("the body is back on its feet", ctx -> base(ctx) == 0)
+                .waitUntil("the body is back on its feet", ctx -> base(ctx, BaseState.STAND))
                 .settleMs(400);
 
         s.server("get in a boat", sc -> {
@@ -284,7 +304,7 @@ public class PlayerPrefabScenario implements UIScenario {
                     player.startRiding(boat, true);
                 })
                 .timeoutMs(5_000)
-                .waitUntil("the body sits", ctx -> base(ctx) == 14)
+                .waitUntil("the body sits", ctx -> base(ctx, BaseState.RIDE))
                 .settleMs(600)
                 .screenshot("09_ride")
                 .server("get out", sc -> {
@@ -303,10 +323,10 @@ public class PlayerPrefabScenario implements UIScenario {
         // seen from the side: the bed runs east, the camera looks north
         sleep(s);
         s.timeoutMs(5_000)
-                .waitUntil("the body sleeps", ctx -> base(ctx) == 16)
+                .waitUntil("the body sleeps", ctx -> base(ctx, BaseState.SLEEP))
                 .settleMs(400)
                 // the pose itself, not the number asking for it: a blueprint whose list stops short of the sleep
-                // pose plays whatever its last one is (it played the rowing one) with Base still 16
+                // pose plays whatever its last one is (it played the rowing one) with Base still asking for sleep
                 .check("and lies down: the head as low as the hips", ctx -> {
                     Map<String, ESObject> byName = new LinkedHashMap<>();
                     ESObject.collectByName(tree(ctx), byName);
@@ -471,10 +491,10 @@ public class PlayerPrefabScenario implements UIScenario {
         return slot < 0 ? -1f : instance.getParam(slot + component);
     }
 
-    private static int base(TestContext ctx) {
+    private static boolean base(TestContext ctx, VanillaPlayerAnimUpdate.BaseState want) {
         int state = Math.round(param(ctx, "Base"));
         ctx.log("base state " + state);
-        return state;
+        return state == want.ordinal();
     }
 
     private static boolean visible(TestContext ctx, String name) {
