@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.scene;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
 import com.lowdragmc.entitystudio.runtime.entity.ESPackets;
+import com.lowdragmc.entitystudio.runtime.sequence.SequencePreviews;
 import com.lowdragmc.entitystudio.runtime.simulation.PlayerTrips;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxLevel;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxPurpose;
@@ -106,13 +107,24 @@ public final class SceneEditing {
         }
 
         /**
+         * Its objects read again from {@code level}, those a sequence previewed there plays on read where they stand in
+         * the scene, not where the sequence has them that moment (doc 69 §33).
+         */
+        void refresh(SandboxLevel level) {
+            SequencePreviews.asItStood(level, () -> {
+                objects.refresh(level);
+                return null;
+            });
+        }
+
+        /**
          * Its blocks and objects inside {@code bounds} as a scene file keeps them, with this tick's changes and any
          * paste still going in.
          */
         Captured capture(SandboxLevel level, BoundingBox bounds, @Nullable ServerPlayer owner) {
             ScenePlacing.finish(level);
             history.flush(owner);
-            objects.refresh(level);
+            refresh(level);
             return new Captured(
                     SceneTerrain.capture(level, bounds).write(level.registryAccess()),
                     objects.write(bounds),
@@ -340,7 +352,7 @@ public final class SceneEditing {
         }
         ScenePlacing.finish(old);
         editing.history.flush(player);
-        editing.objects.refresh(old);
+        editing.refresh(old);
         // what was unsaved stays unsaved: the new level's history starts at nothing done
         return switchLevel(
                 player,
@@ -638,6 +650,8 @@ public final class SceneEditing {
         Editing editing = LEVELS.get(level.dimension());
         Entity changing = editing == null ? null : level.getEntity(entity);
         if (changing != null) {
+            // one a sequence previewed here plays on goes back where the scene has it, its preview over (doc 69 §33)
+            SequencePreviews.beforeSceneEdit(level, changing);
             editing.history.objectChanging(changing);
         }
     }
@@ -804,7 +818,7 @@ public final class SceneEditing {
         if (snapshot == null || editing == null) {
             return;
         }
-        editing.objects.refresh(level);
+        editing.refresh(level);
         ScenePlacements placements = ScenePlacements.of(copy);
         placements.add(ScenePlacement.asPlayed(
                 placements,
@@ -832,9 +846,11 @@ public final class SceneEditing {
         if (editing == null) {
             return Component.translatable("es.scene.paste.away");
         }
+        // a file of the level as it stands, entities and all: no sequence previewed in it to be written in
+        SequencePreviews.closeAndTell(player);
         ScenePlacing.finish(level);
         editing.history.flush(player);
-        editing.objects.refresh(level);
+        editing.refresh(level);
         try {
             SceneClips.export(level, editing.settings.bounds(), file);
             return null;
@@ -850,6 +866,7 @@ public final class SceneEditing {
     public static void takeOut(ServerLevel level, Entity entity) {
         Editing editing = LEVELS.get(level.dimension());
         if (editing != null) {
+            SequencePreviews.beforeSceneEdit(level, entity);
             editing.history.objectChanging(entity);
         }
         SceneEditHistory.takeOut(entity);

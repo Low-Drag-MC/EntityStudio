@@ -9,10 +9,13 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.scene.SceneAnchor;
+import com.lowdragmc.entitystudio.runtime.scene.SceneBackground;
+import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
 import com.lowdragmc.entitystudio.runtime.scene.SceneFile;
 import com.lowdragmc.entitystudio.runtime.scene.SceneLoader;
 import com.lowdragmc.entitystudio.runtime.scene.SceneObjects;
 import com.lowdragmc.entitystudio.runtime.scene.ScenePreviews;
+import com.lowdragmc.entitystudio.runtime.scene.SceneRecovery;
 import com.lowdragmc.entitystudio.runtime.scene.SceneSettings;
 import com.lowdragmc.entitystudio.runtime.scene.SceneTerrain;
 import com.lowdragmc.entitystudio.runtime.script.EventParams;
@@ -22,6 +25,7 @@ import com.lowdragmc.entitystudio.runtime.sequence.SequenceCodec;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePreviews;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AttachTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.LifetimeTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.TransformTrack;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxLevel;
 import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
@@ -30,6 +34,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -39,7 +44,9 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -793,6 +800,229 @@ public final class SequencePreviewGameTest {
                     }
                 })
                 .thenWaitUntil(() -> SceneGameTest.assertGone(helper, preview[0].dimension()))
+                .thenSucceed();
+    }
+
+    /**
+     * Not playing, a preview holds what it plays on still (doc 69 §33): a body cast in the air stays there, unticked,
+     * while the preview is paused; played, it falls as the game would have it.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aPreviewNotPlayingHoldsWhatItPlaysOnStill(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        ServerPlayer player = player(helper);
+        // a body that falls with no will of its own: a mob without AI does not fall at all
+        ArmorStand body = EntityType.ARMOR_STAND.create(level);
+        Vec3 aloft = Vec3.atBottomCenterOf(helper.absolutePos(new BlockPos(1, 6, 1)));
+        body.moveTo(aloft.x, aloft.y, aloft.z, 0f, 0f);
+        level.addFreshEntity(body);
+        Sequence sequence =
+                Sequence.builder().duration(5f).role("body", tracks -> {}).build();
+        Map<UUID, UUID> cast = Map.of(sequence.binding("body").id(), body.getUUID());
+        SequencePlayer shown = SequencePreviews.show(player, sequence, 0f, false, cast);
+        assertTrue(helper, "shown on the body", shown != null && shown.entity("body") == body);
+        int ticked = body.tickCount;
+        helper.startSequence()
+                .thenIdle(10)
+                .thenExecute(() -> {
+                    assertTrue(
+                            helper,
+                            "⭐ held still while the preview is paused",
+                            level.tickRateManager().isEntityFrozen(body));
+                    assertEq(helper, "⭐ not ticked meanwhile", ticked, body.tickCount);
+                    assertTrue(
+                            helper,
+                            "⭐ still in the air: " + body.position() + " for " + aloft,
+                            body.position().distanceTo(aloft) < NEAR);
+                    SequencePlayer played = SequencePreviews.show(player, sequence, 0f, true, cast);
+                    assertTrue(helper, "played", played != null && played.isPlaying());
+                    assertTrue(
+                            helper,
+                            "⭐ playing, it is let go",
+                            !level.tickRateManager().isEntityFrozen(body));
+                })
+                .thenWaitUntil(
+                        () -> assertTrue(helper, "⭐ played, it falls: " + body.position(), body.getY() < aloft.y - 0.5))
+                .thenExecute(() -> {
+                    SequencePreviews.show(player, sequence, 1f, false, cast);
+                    assertTrue(
+                            helper,
+                            "paused again, held again",
+                            level.tickRateManager().isEntityFrozen(body));
+                    SequencePreviews.close(player);
+                    assertTrue(
+                            helper,
+                            "⭐ closed, nothing holds it",
+                            !level.tickRateManager().isEntityFrozen(body));
+                    body.discard();
+                    helper.getLevel().getServer().getPlayerList().remove(player);
+                })
+                .thenSucceed();
+    }
+
+    /**
+     * Previewed in the edit level of the scene being edited (doc 69 §33): the level, frozen, runs for the preview — the
+     * sequence plays, what it plays on and what it spawns run, the scene's other object stands — and what the preview
+     * brings in is none of the scene's: no step of its History, not saved with it even if the editor's tools touch it,
+     * taken away with the preview. The scene's object it casts is saved where the scene has it; what the author puts in
+     * meanwhile is theirs; and the editor's tools changing the cast object end the preview, the object back first.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = SceneGameTest.CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void aSequenceIsPreviewedInTheSceneBeingEditedAndLeavesNothingOfItThere(GameTestHelper helper) {
+        BuiltInPrefabs.register(STAND_IN, () -> new ESObject("StandIn"));
+        ServerPlayer player = SceneGameTest.player(helper);
+        BoundingBox bounds =
+                new BoundingBox(-8, SceneBackground.FLAT_SURFACE_Y, -8, 7, SceneBackground.FLAT_SURFACE_Y + 8, 7);
+        SandboxLevel level =
+                SceneGameTest.open(player, new SceneSettings(SceneBackground.FLAT, bounds, 6000), SceneTerrain.EMPTY);
+        if (level == null) {
+            SceneGameTest.leave(helper, player);
+            helper.fail("an edit level was made");
+            return;
+        }
+        ResourceKey<Level> key = level.dimension();
+        Vec3 ground = new Vec3(0.5, SceneBackground.FLAT_SURFACE_Y + 1, 0.5);
+        // the scene's own: a pig the sequence casts as its hero, and an armour stand it leaves alone
+        Pig hero = EntityType.PIG.create(level);
+        Vec3 heroStood = ground.add(3, 0, 0);
+        hero.moveTo(heroStood.x, heroStood.y, heroStood.z, 0f, 0f);
+        hero.setNoAi(true);
+        level.addFreshEntity(hero);
+        ArmorStand bystander = EntityType.ARMOR_STAND.create(level);
+        bystander.moveTo(ground.x - 3, ground.y, ground.z, 0f, 0f);
+        level.addFreshEntity(bystander);
+        // keyed two blocks ahead of the origin, which faces south: (0.5, y, 2.5)
+        Sequence sequence = role(Sequence.builder().duration(3f), "hero", -2f)
+                .role("body", STAND_IN.toString(), tracks -> tracks.standIn(0f, 0f, 2f, 0f))
+                .spawn("prop", STAND_IN.toString(), tracks -> tracks.lifetime(new LifetimeTrack.Section(0.3f, 2f)))
+                .build();
+        Vec3 heroKeyed = ground.add(0, 0, 2);
+        Map<UUID, UUID> cast = Map.of(sequence.binding("hero").id(), hero.getUUID());
+        int[] revision = new int[1];
+        SequencePlayer[] shown = new SequencePlayer[1];
+        Entity[] brought = new Entity[2];
+        Pig[] newcomer = new Pig[1];
+        helper.startSequence()
+                // its chunks made, the objects are in once the level has seen to them
+                .thenWaitUntil(() -> assertTrue(
+                        helper,
+                        "the scene's objects in its edit level",
+                        level.getEntity(hero.getUUID()) != null && level.getEntity(bystander.getUUID()) != null))
+                .thenIdle(1)
+                .thenExecute(() -> {
+                    revision[0] = SceneEditing.revision(player);
+                    shown[0] = SequencePreviews.show(
+                            player, sequence, 0f, true, cast, new SequencePreviews.Placed(ground, 0f));
+                    assertTrue(helper, "shown", shown[0] != null && !shown[0].isFinished());
+                    assertTrue(helper, "the scene's pig plays the hero", shown[0].entity("hero") == hero);
+                    brought[0] = shown[0].entity("body");
+                    assertTrue(helper, "stood in for", brought[0] != null);
+                    assertTrue(
+                            helper,
+                            "⭐ laid out at the scene's numbers asked for: "
+                                    + shown[0].origin().position(),
+                            shown[0].origin().position().distanceTo(ground) < NEAR);
+                    TickRateManager ticks = level.tickRateManager();
+                    assertTrue(
+                            helper,
+                            "⭐ the edit level runs for the preview",
+                            level.runsForPreview() && ticks.runsNormally());
+                    assertTrue(
+                            helper,
+                            "⭐ what it plays on runs",
+                            !ticks.isEntityFrozen(brought[0]) && !ticks.isEntityFrozen(hero));
+                    assertTrue(helper, "⭐ the scene's other object stands", ticks.isEntityFrozen(bystander));
+                })
+                .thenWaitUntil(() -> {
+                    brought[1] = shown[0].entity("prop");
+                    assertTrue(helper, "played on to the prop's coming in: " + shown[0].time(), brought[1] != null);
+                })
+                .thenIdle(2)
+                .thenExecute(() -> {
+                    assertTrue(
+                            helper,
+                            "⭐ the sequence plays: " + shown[0].time(),
+                            shown[0].isPlaying() && shown[0].time() > 0.3f);
+                    assertTrue(
+                            helper,
+                            "⭐ what the preview brought in is no step of the scene's History",
+                            SceneEditing.revision(player) == revision[0]);
+                    assertTrue(
+                            helper,
+                            "the hero where the sequence has it: " + hero.position(),
+                            hero.position().distanceTo(heroKeyed) < NEAR);
+                    ListTag saved = SceneEditing.captureTerrain(player, bounds).objects();
+                    Set<UUID> ids = new HashSet<>();
+                    Vec3 heroSaved = null;
+                    for (int i = 0; i < saved.size(); i++) {
+                        CompoundTag object = saved.getCompound(i);
+                        ids.add(object.getUUID(Entity.UUID_TAG));
+                        if (object.getUUID(Entity.UUID_TAG).equals(hero.getUUID())) {
+                            ListTag pos = object.getList("Pos", Tag.TAG_DOUBLE);
+                            heroSaved = new Vec3(pos.getDouble(0), pos.getDouble(1), pos.getDouble(2));
+                        }
+                    }
+                    assertTrue(
+                            helper,
+                            "⭐ nor saved with the scene, which keeps its own objects",
+                            ids.contains(hero.getUUID())
+                                    && ids.contains(bystander.getUUID())
+                                    && !ids.contains(brought[0].getUUID())
+                                    && !ids.contains(brought[1].getUUID()));
+                    assertTrue(
+                            helper,
+                            "⭐ the hero saved where the scene has it, not where the sequence does: " + heroSaved,
+                            heroSaved != null && heroSaved.distanceTo(heroStood) < NEAR);
+                    assertTrue(
+                            helper,
+                            "⭐ and still where the sequence has it after: " + hero.position(),
+                            hero.position().distanceTo(heroKeyed) < NEAR);
+                    // the author's own, put in meanwhile: theirs, as ever
+                    newcomer[0] = EntityType.PIG.create(level);
+                    newcomer[0].moveTo(ground.x - 3, ground.y, ground.z + 3, 0f, 0f);
+                    level.addFreshEntity(newcomer[0]);
+                    // the editor's tools on the stand-in: none of the scene's for that
+                    SceneEditing.entityChanging(level, brought[0].getId());
+                })
+                .thenIdle(1)
+                .thenExecute(() -> {
+                    assertEq(
+                            helper,
+                            "⭐ the author's newcomer is a step; the stand-in touched by the tools is none",
+                            revision[0] + 1,
+                            SceneEditing.revision(player));
+                    assertTrue(
+                            helper,
+                            "⭐ the newcomer stands, as the scene's own do",
+                            level.tickRateManager().isEntityFrozen(newcomer[0]));
+                    // the tools about to change the hero: the preview ends first, the hero back where the scene has it
+                    SceneEditing.entityChanging(level, hero.getId());
+                    assertTrue(
+                            helper,
+                            "⭐ the hero changed by the tools ends the preview",
+                            shown[0].isFinished()
+                                    && SequencePreviews.castOf(player).isEmpty());
+                    assertTrue(
+                            helper,
+                            "⭐ and is back where it stood first: " + hero.position(),
+                            hero.position().distanceTo(heroStood) < NEAR);
+                    assertTrue(
+                            helper, "⭐ taken away with the preview", brought[0].isRemoved() && brought[1].isRemoved());
+                    assertTrue(
+                            helper,
+                            "⭐ the level frozen again",
+                            !level.runsForPreview() && level.tickRateManager().isFrozen());
+                    assertTrue(
+                            helper,
+                            "the scene's own still there, the newcomer too",
+                            hero.isAlive() && bystander.isAlive() && newcomer[0].isAlive());
+                })
+                .thenExecute(() -> SceneGameTest.leave(helper, player))
+                .thenWaitUntil(() -> assertTrue(helper, "left the scene", !SceneEditing.isEditing(player)))
+                .thenExecute(() -> SceneRecovery.delete(SceneGameTest.keptFor(player)))
+                .thenWaitUntil(() -> SceneGameTest.assertGone(helper, key))
                 .thenSucceed();
     }
 

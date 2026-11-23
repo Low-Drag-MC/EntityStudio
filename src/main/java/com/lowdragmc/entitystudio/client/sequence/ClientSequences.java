@@ -28,6 +28,7 @@ import java.util.Set;
 import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -62,7 +63,7 @@ public final class ClientSequences {
         MovementHolds.register(Sequences::places);
         CameraShakes.installClient(ViewOverlays::shake);
         ShakeFunctions.install();
-        HeldStill.installClient(ClientSequences::heldStill);
+        HeldStill.installClient(ClientSequences::heldStill, () -> holdsAny);
     }
 
     /**
@@ -91,25 +92,86 @@ public final class ClientSequences {
      */
     private static final Set<Entity> PLAYED_ON = Collections.newSetFromMap(new IdentityHashMap<>());
 
+    /**
+     * What the editor's preview plays on while it is not playing (doc 69 §33), as root vehicles: held still as the
+     * server holds them.
+     */
+    private static final Set<Entity> PAUSED_ON = Collections.newSetFromMap(new IdentityHashMap<>());
+
+    /** Whether anything at all is held: the scene's objects of a preview's level, or a preview's own bodies. */
+    private static boolean holdsAny;
+
     private static void notePlayedOn(Minecraft minecraft) {
+        SequencePlayer preview = minecraft.level == null || SequencePreviews.showing() < 0
+                ? null
+                : Sequences.byId(minecraft.level, SequencePreviews.showing());
+        PAUSED_ON.clear();
+        if (preview != null && !preview.isFinished() && preview.isPaused()) {
+            preview.bodies().forEach(body -> PAUSED_ON.add(body.getRootVehicle()));
+        }
         if (SequencePreviews.stillShown().isEmpty() || minecraft.level == null) {
             PLAYED_ON.clear();
-            return;
-        }
-        SequencePlayer preview = Sequences.byId(minecraft.level, SequencePreviews.showing());
-        if (preview != null) {
+        } else if (preview != null) {
             PLAYED_ON.clear();
             preview.bodies().forEach(body -> PLAYED_ON.add(body.getRootVehicle()));
         }
+        holdsAny = !SequencePreviews.stillShown().isEmpty() || !PAUSED_ON.isEmpty();
+        PAUSED_ON.forEach(ClientSequences::whereTheServerSays);
     }
 
     /**
      * This client's half of a scene's preview run for a sequence (doc 69 §31): the scene's own objects the server holds
-     * still are held still here too, so they neither tick nor animate, but for those the preview plays on.
+     * still are held still here too, so they neither tick nor animate, but for those the preview plays on. And what a
+     * preview not playing plays on (§33).
      */
     private static boolean heldStill(Entity entity) {
+        if (!holdsAny) {
+            return false;
+        }
+        Entity root = entity.getRootVehicle();
+        if (PAUSED_ON.contains(root)) {
+            // one its mover or physics draws is drawn from what they send, on its own ticks: held on the server alone
+            return !SequencePreviews.drawnByItsOwn(root);
+        }
         Set<UUID> still = SequencePreviews.stillShown();
-        return !still.isEmpty() && still.contains(entity.getUUID()) && !PLAYED_ON.contains(entity.getRootVehicle());
+        return !still.isEmpty() && still.contains(entity.getUUID()) && !PLAYED_ON.contains(root);
+    }
+
+    /**
+     * A living body held still is eased toward where the server puts it by its ticks, which it does not get: put there
+     * outright, as one of no life is. A paused preview still moves what it plays on — a jump of the playhead stands it
+     * back where it starts.
+     */
+    private static void whereTheServerSays(Entity held) {
+        for (Entity entity : held.getSelfAndPassengers().toList()) {
+            if (!(entity instanceof LivingEntity living) || living.isControlledByLocalInstance()) {
+                continue;
+            }
+            double x = living.lerpTargetX();
+            double y = living.lerpTargetY();
+            double z = living.lerpTargetZ();
+            float yaw = living.lerpTargetYRot();
+            float pitch = living.lerpTargetXRot();
+            if (x == living.getX()
+                    && y == living.getY()
+                    && z == living.getZ()
+                    && yaw == living.getYRot()
+                    && pitch == living.getXRot()) {
+                continue;
+            }
+            living.setPos(x, y, z);
+            living.xo = living.xOld = x;
+            living.yo = living.yOld = y;
+            living.zo = living.zOld = z;
+            living.setYRot(yaw);
+            living.setXRot(pitch);
+            living.yRotO = yaw;
+            living.xRotO = pitch;
+            living.yBodyRot = living.yBodyRotO = yaw;
+            living.yHeadRot = living.yHeadRotO = yaw;
+            // its ease spent: unfrozen, it would ease on from where the target was set
+            living.lerpTo(x, y, z, yaw, pitch, 0);
+        }
     }
 
     /** Editor previews shown on this server mean nothing on the next one. */

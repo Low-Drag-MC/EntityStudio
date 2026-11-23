@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.runtime.physics.RigidBodySimulation;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESUpdateList;
 import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
+import com.lowdragmc.entitystudio.runtime.simulation.HeldStill;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.Minecraft;
@@ -163,7 +164,8 @@ public final class ESFrameDriver {
         // (deltaFor); a Frame Skip runs it normally for that tick
         boolean frozen = !minecraft.level.tickRateManager().runsNormally();
         FrameTime.advanceWorld(frozen ? 0f : worldDelta);
-        if (frozen) {
+        if (frozen || HeldStill.anyOnClient()) {
+            // or held still in a level that runs: a paused sequence preview's stand-in just made
             beginWhatArrivedFrozen(minecraft.level);
         }
         // Rigid Body nodes not evaluated for a while give their physics worlds back — whoever is not drawn is not

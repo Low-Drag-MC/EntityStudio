@@ -21,6 +21,7 @@ import com.lowdragmc.entitystudio.runtime.preload.ESPreload;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
 import com.lowdragmc.entitystudio.runtime.scene.ScenePreviews;
 import com.lowdragmc.entitystudio.runtime.scene.SceneStage;
+import com.lowdragmc.entitystudio.runtime.sequence.SequencePreviews;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -146,6 +147,9 @@ public final class Simulations {
         if (edited ? SceneEditing.editLevel(player) == null : SceneEditing.isEditing(player)) {
             return null;
         }
+        // a sequence previewed where the player is ends first, its stand-ins gone and what it moved put back: a scene's
+        // edit level is copied as it stands (doc 69 §33), and the player's trip would end it anyway
+        SequencePreviews.close(player);
         // one on the previewed scene goes from its preview and back into it; any other, from home (doc 65 §10.25)
         if (ScenePreviews.isPreviewing(player)
                 && !(stage == SimulationStage.SCENE_FILE

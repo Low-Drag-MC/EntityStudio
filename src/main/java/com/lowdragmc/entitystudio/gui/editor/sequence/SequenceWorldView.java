@@ -27,10 +27,14 @@ import java.util.Locale;
 import java.util.UUID;
 import java.util.function.Supplier;
 import net.minecraft.Util;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.LevelRenderer;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.AABB;
@@ -1278,12 +1282,17 @@ final class SequenceWorldView {
         // the origin, always: every place the sequence keys is measured from it (doc 69 §32)
         SequenceOrigin laidOut = view.preview.layoutOrigin();
         if (laidOut != null) {
-            origin(
+            int colour = view.timeline.get().originPicked() ? ORIGIN_PICKED_COLOUR : ORIGIN_COLOUR;
+            origin(pose, buffers.getBuffer(heavy), cameraAt, laidOut, colour);
+            buffers.endBatch(heavy);
+            // named, and said whether it is saved: a cross and an arrow alone say nothing of what they are (§33)
+            originLabel(
                     pose,
-                    buffers.getBuffer(heavy),
+                    buffers,
                     cameraAt,
                     laidOut,
-                    view.timeline.get().originPicked() ? ORIGIN_PICKED_COLOUR : ORIGIN_COLOUR);
+                    colour,
+                    view.preview.inScene() ? "es.sequence.origin.label.scene" : "es.sequence.origin.label.tab");
         }
         Slot slot = view.picked();
         SequenceOrigin origin = slot == null ? null : view.frame(slot);
@@ -1394,6 +1403,61 @@ final class SequenceWorldView {
         line(pose, lines, cameraAt, tip, back.add(left.scale(ORIGIN_CROSS * 0.6)), colour);
         line(pose, lines, cameraAt, tip, back.subtract(left.scale(ORIGIN_CROSS * 0.6)), colour);
     }
+
+    /**
+     * The origin's name under its cross, facing the view, seen through the ground and walls as the lines are, and as
+     * large in the picture however far it is. Under, not over: over it are the handles' up arrow and whoever stands
+     * there.
+     */
+    private static void originLabel(
+            PoseStack pose,
+            MultiBufferSource.BufferSource buffers,
+            Vec3 cameraAt,
+            SequenceOrigin origin,
+            int colour,
+            String saysKey) {
+        Minecraft minecraft = Minecraft.getInstance();
+        Font font = minecraft.font;
+        Vec3 at = origin.position();
+        float scale = (float) (ORIGIN_LABEL_SCALE * Math.max(1.0, at.distanceTo(cameraAt)));
+        Component name = Component.translatable("es.sequence.origin");
+        Component says = Component.translatable(saysKey);
+        pose.pushPose();
+        pose.translate(at.x - cameraAt.x, at.y - cameraAt.y, at.z - cameraAt.z);
+        pose.mulPose(minecraft.getEntityRenderDispatcher().cameraOrientation());
+        pose.scale(scale, -scale, scale);
+        Matrix4f matrix = pose.last().pose();
+        int backdrop = (int) (minecraft.options.getBackgroundOpacity(0.25f) * 255f) << 24;
+        font.drawInBatch(
+                name,
+                -font.width(name) / 2f,
+                ORIGIN_LABEL_BELOW,
+                colour,
+                false,
+                matrix,
+                buffers,
+                Font.DisplayMode.SEE_THROUGH,
+                backdrop,
+                LightTexture.FULL_BRIGHT);
+        font.drawInBatch(
+                says,
+                -font.width(says) / 2f,
+                ORIGIN_LABEL_BELOW + font.lineHeight,
+                ORIGIN_COLOUR,
+                false,
+                matrix,
+                buffers,
+                Font.DisplayMode.SEE_THROUGH,
+                backdrop,
+                LightTexture.FULL_BRIGHT);
+        pose.popPose();
+        buffers.endBatch();
+    }
+
+    /** Text pixels under the origin its name begins, and a text pixel's size in blocks per block away. */
+    private static final float ORIGIN_LABEL_BELOW = 8f;
+
+    private static final double ORIGIN_LABEL_SCALE = 0.006;
 
     /** Half the origin's cross, and its arrow's length, in blocks. */
     private static final double ORIGIN_CROSS = 0.4;

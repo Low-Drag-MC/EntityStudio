@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.scene;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.entity.ESPackets;
+import com.lowdragmc.entitystudio.runtime.sequence.SequencePreviews;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxLevel;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -135,6 +136,10 @@ public final class SceneEditHistory implements SandboxLevel.BlockChanges {
     /** {@code entity} about to be changed: noted as the object it is part of, a rider being saved with what it rides. */
     void objectChanging(Entity entity) {
         Entity object = entity.getRootVehicle();
+        if (SequencePreviews.isBroughtIn(object)) {
+            // a sequence's preview brought it in (doc 69 §33): no object of the scene, whatever is done to it
+            return;
+        }
         CompoundTag save = applying ? null : SceneObjects.save(object);
         if (save != null) {
             entities.put(object.getUUID(), object);

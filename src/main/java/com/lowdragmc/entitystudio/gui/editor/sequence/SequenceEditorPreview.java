@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineHost;
 import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
 import com.lowdragmc.entitystudio.runtime.scene.SceneAnchor;
+import com.lowdragmc.entitystudio.runtime.scene.SceneEditState;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceOrigin;
@@ -156,6 +157,11 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
         SequenceEditorPreview watched = active;
+        if (SequencePreviews.takeClosed() && watched != null) {
+            // the server ended it (the scene's editor changed what it played on): off, not waiting on what is gone
+            watched.dropped();
+            return;
+        }
         if (watched == null || watched.leftItsLevel()) {
             return;
         }
@@ -619,12 +625,18 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         return !state.document.previewScene().isNone();
     }
 
-    /** This client is in the preview of the sequence's scene, where the scene's objects are. */
+    /**
+     * This client is where the sequence's scene's objects are: in that scene's preview, or editing it (doc 69 §33) —
+     * an edit level has the scene at the scene's own numbers, as its preview does.
+     */
     public boolean atScene() {
         ResourceLocation scene = state.document.previewScene().sceneId();
-        return scene != null
-                && !SimulationState.active()
-                && SimulationState.previewing().equals(Optional.of(scene));
+        if (scene == null || SimulationState.active()) {
+            return false;
+        }
+        Optional<ResourceLocation> wanted = Optional.of(scene);
+        return SimulationState.previewing().equals(wanted)
+                || SceneEditState.editing() && SceneEditState.last().scene().equals(wanted);
     }
 
     /** Bumped on every change to {@link #cast}; compared with what was last sent, like the document version. */

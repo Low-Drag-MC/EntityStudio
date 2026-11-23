@@ -30,4 +30,21 @@ public final class ConfiguratorLayouts {
         });
         return configurator;
     }
+
+    /**
+     * The row's name takes {@code percent} of the row, clipped and rolling on hover, and its value the rest: rows given
+     * the same share have their values start in one column, however long each name is.
+     */
+    public static <T extends Configurator> T labelShare(T configurator, float percent) {
+        configurator.label.textStyle(style -> {
+            style.adaptiveWidth(false);
+            style.textWrap(TextWrap.HOVER_ROLL);
+        });
+        configurator.label.setOverflowVisible(false);
+        configurator.label.layout(layout -> {
+            layout.widthPercent(percent);
+            layout.flexShrink(0);
+        });
+        return configurator;
+    }
 }

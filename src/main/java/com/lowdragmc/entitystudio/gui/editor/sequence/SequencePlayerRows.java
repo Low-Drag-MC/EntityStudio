@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.sequence;
 
+import com.lowdragmc.entitystudio.gui.editor.statetree.StateTreeWidgets;
 import com.lowdragmc.entitystudio.runtime.entity.StudioBodied;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.scene.SceneAnchor;
@@ -12,7 +13,6 @@ import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
-import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
@@ -44,10 +44,10 @@ public final class SequencePlayerRows {
     private SequencePlayerRows() {}
 
     public static void build(SequencePlayerComponent player, ConfiguratorGroup father) {
-        Label away = new Label();
+        // its height its lines', not one: wrapped, a sentence otherwise runs over the rows under it
+        Label away = StateTreeWidgets.wrap(new Label());
         away.setText(Component.translatable("es.sequence_player.not_in_a_scene"));
-        away.textStyle(style -> style.textWrap(TextWrap.WRAP).textColor(ColorPattern.LIGHT_GRAY.color));
-        away.layout(l -> l.widthPercent(100));
+        away.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color));
         Configurator awayRow = new Configurator().addInlineChild(away);
         awayRow.setId("es_sequence_player_not_in_a_scene");
         father.addConfigurator(awayRow);

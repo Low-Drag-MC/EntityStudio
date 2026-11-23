@@ -18,6 +18,7 @@ import com.lowdragmc.entitystudio.core.montage.DynamicMontage;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
+import com.lowdragmc.entitystudio.gui.editor.ESPrefabProject;
 import com.lowdragmc.entitystudio.gui.editor.clip.FxDriveChannel;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTimelineContext;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrack;
@@ -25,6 +26,7 @@ import com.lowdragmc.entitystudio.gui.editor.clip.timeline.PointLaneEditor;
 import com.lowdragmc.entitystudio.gui.editor.example.SequenceExample;
 import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SequenceResource;
+import com.lowdragmc.entitystudio.gui.editor.scene.ESSceneProject;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDriveRowEditor;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceEditorView;
@@ -44,6 +46,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.scene.SceneAnchor;
 import com.lowdragmc.entitystudio.runtime.scene.SceneBackground;
+import com.lowdragmc.entitystudio.runtime.scene.SceneEditState;
+import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
 import com.lowdragmc.entitystudio.runtime.scene.SceneFile;
 import com.lowdragmc.entitystudio.runtime.scene.SceneLoader;
 import com.lowdragmc.entitystudio.runtime.scene.SceneObjects;
@@ -69,6 +73,7 @@ import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.EventTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.FxTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.LookAtTrack;
+import com.lowdragmc.entitystudio.runtime.simulation.SandboxLevel;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationState;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.Platform;
@@ -100,8 +105,11 @@ import com.lowdragmc.photon.client.gameobject.emitter.data.number.configurator.N
 import com.lowdragmc.photon.client.gameobject.emitter.data.number.curve.Curve;
 import com.lowdragmc.photon.client.gameobject.emitter.data.number.curve.ECBCurves;
 import com.lowdragmc.photon.gui.editor.resource.RenderGraphResource;
+import java.io.File;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.client.CameraType;
@@ -115,6 +123,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
@@ -170,6 +179,10 @@ public class SequenceEditorScenario implements UIScenario {
             ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "uitest/sequence_preview_scene");
     private static final String SCENE_SPOT = "es.sequence_editor_scene_spot";
     private static final String SCENE_PIG = "es.sequence_editor_scene_pig";
+    private static final ResourceLocation EDITED_SCENE =
+            ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "uitest/sequence_edited_scene");
+    private static final String REVISION = "es.sequence_editor_scene_revision";
+    private static final String HELD_AT = "es.sequence_editor_held_at";
     private static final String SCENE_STAND = "es.sequence_editor_scene_stand";
 
     @Override
@@ -3193,7 +3206,7 @@ public class SequenceEditorScenario implements UIScenario {
                             && ctx.el("#es_sequence_origin_back")
                                     .as(UIElement.class)
                                     .isActive());
-            EsUiTest.clickPoint(g, "Back in Front of Me", ctx -> shownAt(ctx, "#es_sequence_origin_back"));
+            EsUiTest.clickPoint(g, "Reset", ctx -> shownAt(ctx, "#es_sequence_origin_back"));
             g.timeoutMs(20_000).waitUntil("⭐ and it is laid out in front of the player again", ctx -> {
                 SequencePlayer shown = shown(ctx);
                 return shown != null && shown.origin().position().distanceTo(inFrontOfThePlayer(ctx)) < 0.05;
@@ -3377,14 +3390,25 @@ public class SequenceEditorScenario implements UIScenario {
                             "⭐ the scene's preview runs for it",
                             ctx -> !ctx.mc().level.tickRateManager().isFrozen()
                                     && SequencePreviews.stillShown().contains(ctx.<UUID>get(SCENE_PIG)))
-                    .check("⭐ what it plays on is not held still, and the scene's pig is", ctx -> {
+                    // doc 69 §33: not playing, what it plays on is held still as well
+                    .check("⭐ held, what it plays on is held still as the scene's pig is", ctx -> {
                         var ticks = ctx.mc().level.tickRateManager();
                         Entity pig = clientEntity(ctx, ctx.get(SCENE_PIG));
                         Entity stand = clientEntity(ctx, ctx.get(SCENE_STAND));
                         ctx.put(TICKS_BEFORE, pig == null ? -1 : pig.tickCount);
-                        return pig != null && ticks.isEntityFrozen(pig) && !ticks.isEntityFrozen(stand);
+                        return pig != null && ticks.isEntityFrozen(pig) && ticks.isEntityFrozen(stand);
                     })
                     .step("play it", ctx -> view(ctx).preview().play())
+                    .timeoutMs(20_000)
+                    .waitUntil("⭐ played, what it plays on runs, and the scene's pig still does not", ctx -> {
+                        var ticks = ctx.mc().level.tickRateManager();
+                        Entity pig = clientEntity(ctx, ctx.get(SCENE_PIG));
+                        Entity stand = clientEntity(ctx, ctx.get(SCENE_STAND));
+                        return pig != null
+                                && stand != null
+                                && ticks.isEntityFrozen(pig)
+                                && !ticks.isEntityFrozen(stand);
+                    })
                     .settleMs(1000)
                     .check("⭐ the scene's pig never ticked while it played", ctx -> {
                         Entity pig = clientEntity(ctx, ctx.get(SCENE_PIG));
@@ -3633,6 +3657,158 @@ public class SequenceEditorScenario implements UIScenario {
                             ctx -> ctx.exists("#es_sequence_view")
                                     && !view(ctx).preview().isOn());
         });
+
+        // doc 69 §33: a scene open for editing is a frozen level. Played there, the sequence did not move, nor could
+        // its
+        // playhead be dragged; and its stand-ins became the scene's objects
+        s.group("a sequence played while a scene is edited plays there, and leaves nothing of it in the scene", g -> {
+            g.teardown("out of the scene, its file gone", ctx -> {
+                var server = ctx.mc().getSingleplayerServer();
+                if (server != null) {
+                    server.execute(() -> server.getPlayerList().getPlayers().forEach(SceneEditing::close));
+                }
+                SceneLoader.fileFor(EDITED_SCENE).delete();
+            });
+            g.server("write a scene to edit, a pig in it", sc -> {
+                ServerLevel level = sc.server().overworld();
+                Pig pig = EntityType.PIG.create(level);
+                pig.moveTo(3.5, SceneBackground.FLAT_SURFACE_Y + 1, 4.5, 0f, 0f);
+                ListTag objects = new ListTag();
+                objects.add(SceneObjects.save(pig));
+                if (!SceneFile.write(
+                        SceneLoader.fileFor(EDITED_SCENE),
+                        SceneFile.compose(
+                                SceneSettings.DEFAULT, SceneTerrain.EMPTY.write(level.registryAccess()), objects))) {
+                    throw new IllegalStateException("could not write the scene " + EDITED_SCENE);
+                }
+                sc.put(SCENE_PIG, pig.getUUID());
+            });
+            g.step("open it, as the asset browser does", ctx -> {
+                File file = SceneLoader.fileFor(EDITED_SCENE);
+                try {
+                    EsUiTest.editor(ctx).loadProject(ESSceneProject.TYPE.loadProjectFromFile(file), file);
+                } catch (Exception e) {
+                    ctx.require("opened: " + e, false);
+                }
+            });
+            g.timeoutMs(10_000)
+                    .waitUntil(
+                            "asked where to open it",
+                            ctx -> ctx.query().type(Dialog.class).count() > 0);
+            g.click("in this editor", ctx -> dialogButton(ctx, 1), Keys.MOUSE_LEFT);
+            // the empty prefab open before was never saved
+            g.timeoutMs(10_000)
+                    .waitUntil(
+                            "asked to save the prefab open before",
+                            ctx -> ctx.query().type(Dialog.class).count() > 0);
+            g.click("do not save it", ctx -> dialogButton(ctx, 1), Keys.MOUSE_LEFT);
+            g.timeoutMs(40_000)
+                    .waitUntil(
+                            "in its edit level, frozen, the editor back on screen",
+                            ctx -> SceneEditState.editing()
+                                    && SceneEditState.last().scene().equals(Optional.of(EDITED_SCENE))
+                                    && ctx.mc().level != null
+                                    && ctx.mc().level.tickRateManager().isFrozen()
+                                    && ESEditor.current() != null
+                                    && ESEditor.current().isOnScreen());
+            g.step("the sequence open in it, as the asset browser opens one", ctx -> {
+                if (!ctx.exists("#es_sequence_view")) {
+                    var container = SequenceResource.INSTANCE.createResourceProviderContainer(
+                            EsUiTest.fileProvider(SequenceResource.INSTANCE));
+                    container.setEditor(EsUiTest.editor(ctx));
+                    container.editResource(ctx.get(PATH));
+                }
+            });
+            g.timeoutMs(20_000).waitUntil("the sequence's tab", ctx -> ctx.exists("#es_sequence_view"));
+            g.step("its tab in front, from the top", ctx -> {
+                EsUiTest.bringToFront(view(ctx));
+                view(ctx).state().setPlayhead(0f);
+            });
+            g.server("the scene's History as it is", sc -> sc.put(REVISION, SceneEditing.revision(sc.player())));
+            g.step("⭐ Play, as its button does", ctx -> view(ctx).preview().play());
+            g.timeoutMs(20_000).waitUntil("⭐ it plays, and the playhead goes on with it", ctx -> {
+                SequencePlayer shown = shown(ctx);
+                return shown != null && shown.isPlaying() && view(ctx).state().playhead() > 0.5f;
+            });
+            g.server("⭐ in the edit level, run for it, nothing of it a step of the scene's History", sc -> {
+                SandboxLevel level = SceneEditing.editLevel(sc.player());
+                if (level == null || sc.player().level() != level || !level.runsForPreview()) {
+                    throw new IllegalStateException("the edit level does not run for the preview");
+                }
+                if (SceneEditing.revision(sc.player()) != sc.<Integer>get(REVISION)) {
+                    throw new IllegalStateException("the preview made a step of the scene's History");
+                }
+            });
+            g.step("pause", ctx -> view(ctx).preview().pause());
+            g.timeoutMs(20_000).waitUntil("⭐ paused, a stand-in is held still on this client too", ctx -> {
+                SequencePlayer shown = shown(ctx);
+                if (shown == null || !shown.isPaused()) {
+                    return false;
+                }
+                for (SequenceDocument.Slot slot : view(ctx).state().document.slots()) {
+                    Entity body = slot.kind == SequenceBinding.Kind.ROLE && !slot.prefab.isEmpty()
+                            ? shown.entity(slot.name)
+                            : null;
+                    if (body != null && ctx.mc().level.tickRateManager().isEntityFrozen(body)) {
+                        return true;
+                    }
+                }
+                return false;
+            });
+            g.step("drag the playhead back", ctx -> view(ctx).state().setPlayhead(0.2f));
+            g.timeoutMs(20_000).waitUntil("⭐ the preview goes there", ctx -> {
+                SequencePlayer shown = shown(ctx);
+                return shown != null && Math.abs(shown.time() - 0.2f) < 1e-3f;
+            });
+            g.server("where the server has what it plays on, held there", sc -> {
+                Map<UUID, Vec3> at = new HashMap<>();
+                for (SequencePlayer playing : Sequences.playing(sc.player().level())) {
+                    if (playing.isPreview()) {
+                        playing.bodies().forEach(body -> at.put(body.getUUID(), body.position()));
+                    }
+                }
+                sc.put(HELD_AT, at);
+            });
+            g.timeoutMs(20_000).waitUntil("⭐ this client draws each of them there too, held still as they are", ctx -> {
+                Map<UUID, Vec3> at = ctx.get(HELD_AT);
+                if (at == null || at.isEmpty()) {
+                    return false;
+                }
+                for (Map.Entry<UUID, Vec3> each : at.entrySet()) {
+                    Entity body = clientEntity(ctx, each.getKey());
+                    if (body == null || body.position().distanceTo(each.getValue()) > 0.1) {
+                        ctx.log("drawn at " + (body == null ? null : body.position()) + " for " + each.getValue());
+                        return false;
+                    }
+                }
+                return true;
+            });
+            g.step("preview off", ctx -> view(ctx).preview().setOn(false));
+            g.timeoutMs(20_000).waitUntil("nothing is shown", ctx -> shown(ctx) == null);
+            g.waitUntilServer(
+                    "⭐ the scene as it was: frozen again, no step made, nothing left in it but its pig", sc -> {
+                        SandboxLevel level = SceneEditing.editLevel(sc.player());
+                        if (level == null
+                                || level.runsForPreview()
+                                || SceneEditing.revision(sc.player()) != sc.<Integer>get(REVISION)) {
+                            return false;
+                        }
+                        for (Entity entity : level.getAllEntities()) {
+                            if (!(entity instanceof Player) && !entity.getUUID().equals(sc.get(SCENE_PIG))) {
+                                return false;
+                            }
+                        }
+                        return true;
+                    });
+            g.step("back to a prefab, out of the scene", ctx -> EsUiTest.editor(ctx)
+                    .loadProject(new ESPrefabProject(), null));
+            g.timeoutMs(10_000)
+                    .waitUntil(
+                            "asked where to open it",
+                            ctx -> ctx.query().type(Dialog.class).count() > 0);
+            g.click("in this editor", ctx -> dialogButton(ctx, 1), Keys.MOUSE_LEFT);
+            g.timeoutMs(40_000).waitUntil("no longer editing", ctx -> !SceneEditState.editing());
+        });
     }
 
     /** The Scene gizmo's tool, which the editor's bare keys change. */
@@ -3654,6 +3830,14 @@ public class SequenceEditorScenario implements UIScenario {
 
     private static SequenceEditorView view(TestContext ctx) {
         return ctx.el("#es_sequence_view").as(SequenceEditorView.class);
+    }
+
+    /** A button of the dialog last up: for a project opened over another, 0 a new editor, 1 this one. */
+    private static UIElement dialogButton(TestContext ctx, int index) {
+        var dialogs = ctx.query().type(Dialog.class).list();
+        ctx.require("a dialog is up", !dialogs.isEmpty());
+        Dialog dialog = (Dialog) dialogs.getLast().element();
+        return dialog.buttonContainer.getChildren().get(index);
     }
 
     @Nullable

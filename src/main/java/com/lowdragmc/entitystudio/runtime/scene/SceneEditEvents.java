@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.scene;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.runtime.sequence.SequencePreviews;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxLevel;
 import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
 import net.minecraft.server.level.ServerLevel;
@@ -87,7 +88,8 @@ public final class SceneEditEvents {
             }
             if (event.loadedFromDisk()) {
                 SceneEditing.objectLoaded(level, event.getEntity());
-            } else {
+            } else if (!SequencePreviews.broughtIn(level, event.getEntity())) {
+                // a sequence previewed in an edit level brings in stand-ins and what it spawns: none of the scene's
                 SceneEditing.objectAdded(level, event.getEntity());
             }
         }

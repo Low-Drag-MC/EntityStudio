@@ -1,8 +1,9 @@
 package com.lowdragmc.entitystudio.gui.editor.sequence;
 
+import com.lowdragmc.entitystudio.gui.editor.configurator.ConfiguratorLayouts;
+import com.lowdragmc.entitystudio.gui.editor.statetree.StateTreeWidgets;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceOrigin;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePreviewScene;
-import com.lowdragmc.lowdraglib2.configurator.accessors.Vector3fAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
@@ -13,57 +14,85 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.FlexDirection;
+import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Vector3f;
 
 /**
- * The preview's origin in Details (doc 69 §32): what every place the sequence keys is measured from, one group for all
- * of it. What it is laid out at now and where that is; its numbers to type; in a preview scene, an anchor to lay it
- * out on; and here, on a body or back where it starts. Its handles are in the picture with the sequence's own row
+ * The preview's origin in Details (doc 69 §32, §33): what every place the sequence keys is measured from, one group for
+ * all of it. First what it is for and whether it is saved; then where it is now; in a preview scene its numbers (the
+ * scene's) and an anchor to lay it out on — anywhere else a world's numbers are nothing of the sequence's, so none are
+ * shown; then here, on a body or back where it starts. Its handles are in the picture with the sequence's own row
  * picked.
  */
 final class SequenceOriginRows {
 
     private SequenceOriginRows() {}
 
-    private static final Vector3fAccessor AT = new Vector3fAccessor();
+    /** Of a row, what its name takes: the same in every row of the sequence's own Details, the origin's included. */
+    private static final float NAME_SHARE = 42f;
+
+    /** Most a scene's number can be, either way: a world's border. */
+    private static final float FARTHEST = 30_000_000f;
+
+    /** {@code row} with its value starting where every other row's on the sequence's own Details does. */
+    static <T extends Configurator> T aligned(T row) {
+        return ConfiguratorLayouts.labelShare(row, NAME_SHARE);
+    }
+
+    /** One of the origin's numbers in the scene, typed to move it along that axis. */
+    private static NumberConfigurator axis(String name, Direction.Axis axis, SequenceEditorPreview preview) {
+        NumberConfigurator row = new NumberConfigurator(
+                name,
+                () -> {
+                    SequenceOrigin now = preview.layoutOrigin();
+                    // + 0: no -0 shown
+                    return now == null ? 0f : (float) now.position().get(axis) + 0f;
+                },
+                value -> {
+                    SequenceOrigin now = preview.layoutOrigin();
+                    Vec3 at = now == null ? Vec3.ZERO : now.position();
+                    preview.setOriginNumbers(at.with(axis, value.doubleValue()), now == null ? 0f : now.yaw());
+                },
+                0f,
+                true);
+        row.setRange(-FARTHEST, FARTHEST);
+        row.setWheel(0.5f);
+        row.setId("es_sequence_origin_" + axis.getName());
+        row.setTips(Component.translatable("es.sequence.origin.at.tips"));
+        return row;
+    }
 
     static ConfiguratorGroup group(SequenceEditorView view, SequenceEditorPreview preview, SequenceDocument document) {
         ConfiguratorGroup group = new ConfiguratorGroup("es.sequence.origin", false);
         group.setId("es_sequence_origin");
         group.setTips(Component.translatable("es.sequence.origin.tips"));
 
+        Label about = StateTreeWidgets.wrap(new Label());
+        about.setId("es_sequence_origin_about");
+        about.setText(about(preview));
+        about.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color));
+        group.addConfigurator(new Configurator().addInlineChild(about));
+
         Label says = new Label();
         says.bindDataSource(SupplierDataSource.of(() -> says(preview, document)));
         says.textStyle(style -> style.textWrap(TextWrap.HOVER_ROLL));
         says.setOverflowVisible(false);
-        says.layout(l -> l.flex(1).height(14));
+        says.layout(l -> l.flex(1).minWidth(0).height(14));
         Configurator laidOut = new Configurator("es.sequence.origin.laid_out").addInlineChild(says);
         laidOut.setId("es_sequence_origin_says");
-        group.addConfigurator(laidOut);
+        laidOut.setTips(Component.translatable("es.sequence.origin.laid_out.tips"));
+        group.addConfigurator(aligned(laidOut));
 
-        Configurator at = AT.create(
-                "es.sequence.origin.at",
-                () -> {
-                    SequenceOrigin now = preview.layoutOrigin();
-                    Vec3 position = now == null ? Vec3.ZERO : now.position();
-                    return new Vector3f((float) position.x, (float) position.y, (float) position.z);
-                },
-                value -> {
-                    SequenceOrigin now = preview.layoutOrigin();
-                    preview.setOriginNumbers(new Vec3(value.x, value.y, value.z), now == null ? 0f : now.yaw());
-                },
-                true,
-                null,
-                null);
-        at.setId("es_sequence_origin_at");
-        at.setTips(Component.translatable("es.sequence.origin.at.tips"));
+        // a row an axis: three fields side by side do not fit a Details pane beside a name
+        NumberConfigurator x = axis("es.sequence.origin.x", Direction.Axis.X, preview);
+        NumberConfigurator y = axis("es.sequence.origin.y", Direction.Axis.Y, preview);
+        NumberConfigurator z = axis("es.sequence.origin.z", Direction.Axis.Z, preview);
         NumberConfigurator yaw = new NumberConfigurator(
                 "es.sequence.origin.yaw",
                 () -> {
                     SequenceOrigin now = preview.layoutOrigin();
-                    return now == null ? 0f : now.yaw();
+                    return now == null ? 0f : now.yaw() + 0f;
                 },
                 value -> {
                     SequenceOrigin now = preview.layoutOrigin();
@@ -75,10 +104,8 @@ final class SequenceOriginRows {
         yaw.setWheel(5f);
         yaw.setId("es_sequence_origin_yaw");
         yaw.setTips(Component.translatable("es.sequence.origin.yaw.tips"));
-        group.addConfigurators(at, yaw);
-
         Configurator anchor = SequencePreviewSceneRows.origin(view, document);
-        group.addConfigurator(anchor);
+        group.addConfigurators(aligned(x), aligned(y), aligned(z), aligned(yaw), aligned(anchor));
 
         Button here = new Button();
         here.setText("es.sequence.origin.here")
@@ -97,7 +124,10 @@ final class SequenceOriginRows {
         onBody.style(style -> style.tooltips(Component.translatable("es.sequence.origin.pick.tips")));
         SequenceHeaderEditor.markWhile(onBody, preview::isPlacing);
         Button back = new Button();
-        back.setOnClick(e -> preview.layOutInFront()).setId("es_sequence_origin_back");
+        back.setText("es.sequence.origin.back")
+                .setOnClick(e -> preview.layOutInFront())
+                .setId("es_sequence_origin_back");
+        back.style(style -> style.tooltips(Component.translatable("es.sequence.origin.back.tips")));
         for (Button button : new Button[] {here, onBody, back}) {
             button.layout(l -> l.flex(1).flexShrink(1).minWidth(0));
         }
@@ -106,33 +136,45 @@ final class SequenceOriginRows {
         buttons.setId("es_sequence_origin_buttons");
         group.addConfigurator(buttons);
 
-        Label hint = new Label();
+        Label hint = StateTreeWidgets.wrap(new Label());
         hint.setText(Component.translatable("es.sequence.origin.drag_hint"));
-        hint.textStyle(style -> style.textWrap(TextWrap.WRAP).textColor(ColorPattern.LIGHT_GRAY.color));
-        hint.layout(l -> l.widthPercent(100));
+        hint.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color));
         group.addConfigurator(new Configurator().addInlineChild(hint));
 
         // checked every tick, as the scene and what it is laid out at change from these same panes; on the group, as a
         // button greyed out is not ticked
         Runnable shown = () -> {
+            Component aboutNow = about(preview);
+            if (!aboutNow.equals(about.getText())) {
+                about.setText(aboutNow);
+            }
             boolean scene = !document.previewScene().isNone();
-            anchor.setDisplay(scene);
-            onBody.setText(preview.isPlacing() ? "es.sequence.origin.picking" : "es.sequence.origin.pick");
-            back.setText(scene ? "es.sequence.origin.back_to_scene" : "es.sequence.origin.back_to_front");
             boolean writes = preview.mayMoveOrigin();
+            // a world's numbers are no place of the sequence's: only a scene's are shown
+            for (Configurator number : new Configurator[] {x, y, z, yaw, anchor}) {
+                number.setDisplay(scene);
+                number.setActive(writes);
+            }
+            onBody.setText(preview.isPlacing() ? "es.sequence.origin.picking" : "es.sequence.origin.pick");
             back.setActive(writes && preview.isLaidOutElsewhere());
             here.setActive(writes);
             onBody.setActive(writes);
-            at.setActive(writes);
-            yaw.setActive(writes);
-            anchor.setActive(writes);
         };
         shown.run();
         group.addEventListener(UIEvents.TICK, e -> shown.run());
         return group;
     }
 
-    /** What it is laid out at now, in words. */
+    /** What the origin is for here: whether it is saved, and what in the game lays the sequence out. */
+    private static Component about(SequenceEditorPreview preview) {
+        if (!preview.inScene()) {
+            return Component.translatable("es.sequence.origin.about.tab");
+        }
+        return Component.translatable(
+                preview.atScene() ? "es.sequence.origin.about.scene" : "es.sequence.origin.about.away");
+    }
+
+    /** Where it is laid out now, in a few words. */
     private static Component says(SequenceEditorPreview preview, SequenceDocument document) {
         SequencePreviewScene scene = document.previewScene();
         if (!scene.isNone()) {

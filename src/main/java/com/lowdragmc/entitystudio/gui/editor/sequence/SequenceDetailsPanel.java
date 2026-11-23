@@ -79,7 +79,8 @@ public class SequenceDetailsPanel extends UIElement implements TimelineHost.Deta
                             duration.setWheel(0.5f);
                             duration.setTips(Component.translatable("es.sequence.duration.tips"));
                             duration.addInlineChild(fitToContent(duration));
-                            group.addConfigurator(duration);
+                            // every row's value starts at the same place, here and in the origin's rows
+                            group.addConfigurator(SequenceOriginRows.aligned(duration));
                             NumberConfigurator frameRate = new NumberConfigurator(
                                     "es.sequence.frame_rate",
                                     () -> state.document.frameRate(),
@@ -92,7 +93,7 @@ public class SequenceDetailsPanel extends UIElement implements TimelineHost.Deta
                             frameRate.setRange(1f, 240f);
                             frameRate.setWheel(1f);
                             frameRate.setTips(Component.translatable("es.sequence.frame_rate.tips"));
-                            group.addConfigurator(frameRate);
+                            group.addConfigurator(SequenceOriginRows.aligned(frameRate));
                             Configurator director = AssetPickers.row(
                                     "es.sequence.director",
                                     ESAssetKinds.SCRIPT,
@@ -101,8 +102,9 @@ public class SequenceDetailsPanel extends UIElement implements TimelineHost.Deta
                                             "es.sequence.edit.director", () -> state.document.setDirector(value)));
                             director.setId("es_sequence_director");
                             director.setTips(Component.translatable("es.sequence.director.tips"));
-                            group.addConfigurator(director);
-                            group.addConfigurator(SequencePreviewSceneRows.scene(view, state.document));
+                            group.addConfigurator(SequenceOriginRows.aligned(director));
+                            group.addConfigurator(
+                                    SequenceOriginRows.aligned(SequencePreviewSceneRows.scene(view, state.document)));
                             group.addConfigurator(SequenceOriginRows.group(view, view.preview(), state.document));
                         }));
     }

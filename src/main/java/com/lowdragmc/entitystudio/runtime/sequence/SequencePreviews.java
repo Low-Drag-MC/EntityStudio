@@ -4,21 +4,27 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.runtime.entity.ESPackets;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntities;
+import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
+import com.lowdragmc.entitystudio.runtime.physics.RigidBodies;
 import com.lowdragmc.entitystudio.runtime.scene.ScenePreviews;
 import com.lowdragmc.entitystudio.runtime.simulation.EntityData;
+import com.lowdragmc.entitystudio.runtime.simulation.HeldStill;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxLevel;
 import com.lowdragmc.entitystudio.runtime.simulation.SandboxPurpose;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationNetwork;
 import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.FriendlyByteBuf;
@@ -29,11 +35,18 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.EntityMobGriefingEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.level.BlockEvent;
+import net.neoforged.neoforge.event.level.ExplosionEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
+import net.neoforged.neoforge.event.tick.LevelTickEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import org.jetbrains.annotations.Nullable;
@@ -108,26 +121,241 @@ public final class SequencePreviews {
         /** In a scene's preview, its file's objects, read as the preview starts: what a role may bring in. */
         ScenePreviews.FileObjects scene = ScenePreviews.FileObjects.NONE;
 
+        /**
+         * In a scene's edit level: what is made there is a step of the scene's History and one of its objects, so what
+         * the preview brings in is told apart as it comes ({@link #broughtIn}), and taken away with the preview.
+         */
+        boolean editLevel;
+
+        final Set<Entity> cameIn = Collections.newSetFromMap(new IdentityHashMap<>());
+
         Session(ServerLevel level, SequenceOrigin origin) {
             this.level = level;
             this.origin = origin;
         }
 
         /**
-         * In a scene's preview, run for this one: what the sequence plays on (and what rides with it), and whatever
-         * is not the scene's — a stand-in, what the sequence or its events bring in. The scene's own stand as it has
-         * them.
+         * In a frozen level run for this one: what the sequence plays on (and what rides with it), and what the
+         * preview brought in. In a scene's preview also whatever is not the scene's file's, as nothing else is made
+         * there; in its edit level the author's own may be, and stand.
          */
         boolean runs(Entity entity) {
-            if (!still.contains(entity.getUUID())) {
+            SequencePlayer now = playing;
+            if (now != null && now.playsOn(entity) || cameIn.contains(entity.getRootVehicle())) {
                 return true;
             }
-            SequencePlayer now = playing;
-            return now != null && now.playsOn(entity);
+            return !editLevel && !still.contains(entity.getUUID());
         }
     }
 
     private static final Map<UUID, Session> SESSIONS = new HashMap<>();
+
+    // What a preview brings into a scene's edit level (doc 69 §33): made while the preview itself works on the server
+    // thread — shown, steered, closed — or while that level ticks, which it does only for the preview: everything
+    // ticking there then (the bodies it plays on with their scripts, its director, its playback) is the preview's. The
+    // author's own come in from their packets and the editor's tools, between ticks.
+
+    private static int doing;
+
+    /** A level running for a preview, mid-tick; null between ticks. */
+    @Nullable
+    private static Level ticking;
+
+    /** Runs {@code work} as the preview's own: what it makes in an edit level is the preview's. */
+    static void asThePreviews(Runnable work) {
+        doing++;
+        try {
+            work.run();
+        } finally {
+            doing--;
+        }
+    }
+
+    /**
+     * Whether {@code entity}, coming into {@code level} made there, is brought in by a preview: in a scene's edit
+     * level, not a step of its History nor one of its objects, and taken away with the preview.
+     */
+    public static boolean broughtIn(ServerLevel level, Entity entity) {
+        if (doing == 0 && ticking != level) {
+            return false;
+        }
+        for (Session session : SESSIONS.values()) {
+            if (session.editLevel && session.level == level) {
+                session.cameIn.add(entity);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Whether {@code entity} is what a preview brought into a scene's edit level, its stand-ins included: none of the
+     * scene's, whatever the editor's tools do to it.
+     */
+    public static boolean isBroughtIn(Entity entity) {
+        Entity root = entity.getRootVehicle();
+        for (Session session : SESSIONS.values()) {
+            if (session.editLevel && (session.cameIn.contains(root) || session.standIns.containsValue(root))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** First of all the level's tick, before any of what runs in it. */
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onLevelTickPre(LevelTickEvent.Pre event) {
+        if (event.getLevel() instanceof SandboxLevel sandbox && sandbox.runsForPreview()) {
+            ticking = sandbox;
+        }
+    }
+
+    /** Last of all of it: its sequences and its placed prefabs tick in this same event. */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onLevelTickPost(LevelTickEvent.Post event) {
+        if (ticking == event.getLevel()) {
+            ticking = null;
+        }
+    }
+
+    /**
+     * A scene's editor tools are about to change {@code entity} of its edit level. One a preview there plays on is put
+     * back where it stood first, that preview closed (its editor told): the change starts from the scene's pose, not the
+     * sequence's, and nothing puts it back over the author's change after.
+     */
+    public static void beforeSceneEdit(ServerLevel level, Entity entity) {
+        Entity root = entity.getRootVehicle();
+        List<UUID> closing = new ArrayList<>();
+        SESSIONS.forEach((player, session) -> {
+            if (session.level == level
+                    && session.cast.values().stream()
+                            .anyMatch(cast -> cast.body().getRootVehicle() == root)) {
+                closing.add(player);
+            }
+        });
+        for (UUID id : closing) {
+            ServerPlayer player = level.getServer().getPlayerList().getPlayer(id);
+            if (player != null) {
+                closeAndTell(player);
+            } else {
+                finish(id);
+            }
+        }
+    }
+
+    /** No block of a scene's edit level changed by what runs there for a preview: the scene would keep it. */
+    private static boolean editedSceneRunsForPreview(@Nullable Object level) {
+        return level instanceof SandboxLevel sandbox
+                && sandbox.runsForPreview()
+                && sandbox.purpose() == SandboxPurpose.SCENE_EDIT;
+    }
+
+    @SubscribeEvent
+    public static void onMobGriefing(EntityMobGriefingEvent event) {
+        if (editedSceneRunsForPreview(event.getEntity().level())) {
+            event.setCanGrief(false);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onExplosion(ExplosionEvent.Detonate event) {
+        if (editedSceneRunsForPreview(event.getLevel())) {
+            event.getAffectedBlocks().clear();
+        }
+    }
+
+    @SubscribeEvent
+    public static void onTrample(BlockEvent.FarmlandTrampleEvent event) {
+        if (editedSceneRunsForPreview(event.getLevel())) {
+            event.setCanceled(true);
+        }
+    }
+
+    // Not played, a preview stands still (doc 69 §33): paused, or held on its last moment, what it plays on is frozen
+    // as a frozen level's entities are (HeldStill) — no fall, no walk, no animation of its own — until it plays again.
+    // Moved by the sequence all the same: a seek puts what is keyed where it is keyed. A body its mover or physics
+    // draws
+    // is held on the server alone: its client draws it from what they send, and still animates.
+
+    /** The bodies of previews not playing, each a root vehicle; read on every entity's tick, so kept, not worked out. */
+    private static final Set<Entity> HELD = Collections.newSetFromMap(new IdentityHashMap<>());
+
+    /** Whether {@code entity} is held still by a preview that is not playing; never a player ({@link HeldStill}). */
+    public static boolean holdsStill(Entity entity) {
+        return !HELD.isEmpty() && HELD.contains(entity.getRootVehicle());
+    }
+
+    /**
+     * Drawn by what its mover or its physics sends, which only their own ticks send: a client's copy of one held still
+     * takes no move of the server's. Ticked once after the preview moves it ({@link #letDrivenTickOnce}), and not held
+     * on a client, which draws it from those.
+     */
+    public static boolean drawnByItsOwn(Entity entity) {
+        return DrivenEntities.isDriven(entity) || RigidBodies.drivesEntity(entity);
+    }
+
+    private static void noteHeld() {
+        HELD.clear();
+        for (Session session : SESSIONS.values()) {
+            SequencePlayer playing = session.playing;
+            if (playing != null && !playing.isFinished() && playing.isPaused()) {
+                playing.bodies().forEach(body -> HELD.add(body.getRootVehicle()));
+            }
+        }
+    }
+
+    /**
+     * After the preview moved what it holds (shown again, steered): one its mover or physics draws ticks once, so they
+     * send the move; held again at the end of that tick ({@link #onServerTick}). One tick of its own — a fall of a hair
+     * — for the picture to agree with the server.
+     */
+    private static void letDrivenTickOnce() {
+        HELD.removeIf(SequencePreviews::drawnByItsOwn);
+    }
+
+    /** A preview pauses itself at its end, and its bodies change as it plays (a spawn, a rebind). */
+    @SubscribeEvent
+    public static void onServerTick(ServerTickEvent.Post event) {
+        if (!SESSIONS.isEmpty() || !HELD.isEmpty()) {
+            noteHeld();
+        }
+    }
+
+    /** Where a body stood: put back there after it was read where the scene has it. */
+    private record Pose(Entity body, Vec3 at, float yaw, float pitch) {}
+
+    /**
+     * {@code read} — of a scene's edit level, for its file — with the bodies a preview there plays on back where they
+     * stood: a scene saved mid-preview keeps its objects where the scene has them, not where the sequence has them at
+     * that moment. Each is put back where it was after, as the sequence (or its own walking) had it.
+     */
+    public static <T> T asItStood(ServerLevel level, Supplier<T> read) {
+        List<Pose> were = new ArrayList<>();
+        for (Session session : SESSIONS.values()) {
+            if (session.level != level) {
+                continue;
+            }
+            for (Cast cast : session.cast.values()) {
+                Entity body = cast.body();
+                if (body.isAlive() && body.level() == level) {
+                    were.add(new Pose(body, body.position(), Simulations.yawOf(body), Simulations.pitchOf(body)));
+                    putBack(session, cast);
+                }
+            }
+        }
+        if (were.isEmpty()) {
+            return read.get();
+        }
+        try {
+            return read.get();
+        } finally {
+            for (Pose pose : were) {
+                if (pose.body().isAlive() && pose.body().level() == level) {
+                    Simulations.moveTo(pose.body(), pose.at(), pose.yaw(), pose.pitch());
+                }
+            }
+        }
+    }
 
     /** Decoding cap: more casts than any sequence has roles is not an editor's request. */
     private static final int MAX_CAST = 256;
@@ -329,9 +557,22 @@ public final class SequencePreviews {
     public static void forgetShown() {
         showing = -1;
         answered = -1;
+        closed = false;
         castShown = Set.of();
         standInsShown = Set.of();
         stillShown = Set.of();
+    }
+
+    private static volatile boolean closed;
+
+    /**
+     * Whether the server ended this client's preview of its own since last asked ({@link #closeAndTell}): the scene's
+     * editor changed what it played on.
+     */
+    public static boolean takeClosed() {
+        boolean was = closed;
+        closed = false;
+        return was;
     }
 
     @SubscribeEvent
@@ -348,7 +589,11 @@ public final class SequencePreviews {
             showing = answer.playback();
             castShown = Set.copyOf(answer.cast());
             standInsShown = Set.copyOf(answer.standIns());
-            answered = answer.request();
+            if (answer.request() == CLOSED) {
+                closed = true;
+            } else {
+                answered = answer.request();
+            }
         });
         registrar.playToClient(
                 StillObjects.TYPE,
@@ -441,9 +686,10 @@ public final class SequencePreviews {
             ServerLevel level = player.serverLevel();
             if (level.isInWorldBounds(at)
                     && level instanceof SandboxLevel sandbox
-                    && sandbox.purpose() == SandboxPurpose.SCENE_PREVIEW) {
-                // a scene's numbers, saved with the sequence: laid out there wherever the player is, the scene made
-                // there if it is not yet, so what the editor draws and what plays agree
+                    && sandbox.purpose().frozen()) {
+                // a scene's numbers (its preview's or its edit level's), saved with the sequence: laid out there
+                // wherever the player is, the scene made there if it is not yet, so what the editor draws and what
+                // plays agree
                 level.getChunkAt(at);
                 return SequenceOrigin.at(place.at(), place.yaw());
             }
@@ -485,6 +731,24 @@ public final class SequencePreviews {
             boolean playing,
             Map<UUID, UUID> cast,
             @Nullable Placed place) {
+        doing++;
+        try {
+            return showNow(player, shown, time, playing, cast, place);
+        } finally {
+            doing--;
+            noteHeld();
+            letDrivenTickOnce();
+        }
+    }
+
+    @Nullable
+    private static SequencePlayer showNow(
+            ServerPlayer player,
+            Sequence shown,
+            float time,
+            boolean playing,
+            Map<UUID, UUID> cast,
+            @Nullable Placed place) {
         // a disabled object has no stand-in and holds no cast body: to the preview it is not there
         Sequence sequence = shown.played();
         ServerLevel level = player.serverLevel();
@@ -498,16 +762,21 @@ public final class SequencePreviews {
             session = new Session(level, laidOut(player, place));
             session.asked = place;
             SESSIONS.put(player.getUUID(), session);
-            if (level instanceof SandboxLevel sandbox && sandbox.purpose() == SandboxPurpose.SCENE_PREVIEW) {
-                // a scene's preview is frozen as made: run for what the sequence moves, the rest of it standing
-                session.scene = ScenePreviews.sceneOf(player)
-                        .map(ScenePreviews::objectsOf)
-                        .orElse(ScenePreviews.FileObjects.NONE);
-                session.still = session.scene.ids();
+            if (level instanceof SandboxLevel sandbox && sandbox.purpose().frozen()) {
+                // a scene's preview or edit level is frozen as made: run for what the sequence moves, the rest of it
+                // standing
+                session.editLevel = sandbox.purpose() == SandboxPurpose.SCENE_EDIT;
+                if (!session.editLevel) {
+                    session.scene = ScenePreviews.sceneOf(player)
+                            .map(ScenePreviews::objectsOf)
+                            .orElse(ScenePreviews.FileObjects.NONE);
+                    session.still = session.scene.ids();
+                    ESPackets.sendTo(player, new StillObjects(session.still));
+                }
                 sandbox.runOnly(session::runs);
-                ESPackets.sendTo(player, new StillObjects(session.still));
             }
         }
+        session.cameIn.removeIf(Entity::isRemoved);
         // stopped first: what it spawned is gone before anybody is cast, and a body is put back by nothing but this
         if (session.playing != null) {
             session.playing.stop();
@@ -548,7 +817,27 @@ public final class SequencePreviews {
         if (playing) {
             started.resume();
         }
+        if (session.editLevel) {
+            tellStill(player, session);
+        }
         return started;
+    }
+
+    /**
+     * An edit level's client is told what stands as the preview is shown: all there but what the preview runs. The
+     * author's objects come and go between showings; the server asks {@link Session#runs} as they do.
+     */
+    private static void tellStill(ServerPlayer player, Session session) {
+        Set<UUID> still = new HashSet<>();
+        for (Entity entity : session.level.getAllEntities()) {
+            if (!(entity instanceof Player) && !session.runs(entity)) {
+                still.add(entity.getUUID());
+            }
+        }
+        if (!still.equals(session.still)) {
+            session.still = Set.copyOf(still);
+            ESPackets.sendTo(player, new StillObjects(session.still));
+        }
     }
 
     /**
@@ -713,30 +1002,64 @@ public final class SequencePreviews {
         if (playing == null || playing.isFinished()) {
             return;
         }
-        // held first, then moved: one moved first plays on for the ticks before it is held
-        if (!steer.playing()) {
-            playing.pause();
-        }
-        if (Math.abs(playing.time() - steer.time()) > 1e-4f) {
-            if (steer.jumped()) {
-                startOver(session, playing.sequence());
+        doing++;
+        try {
+            // held first, then moved: one moved first plays on for the ticks before it is held
+            if (!steer.playing()) {
+                playing.pause();
             }
-            playing.seek(steer.time());
-        }
-        if (steer.playing()) {
-            playing.resume();
+            if (Math.abs(playing.time() - steer.time()) > 1e-4f) {
+                if (steer.jumped()) {
+                    startOver(session, playing.sequence());
+                }
+                playing.seek(steer.time());
+            }
+            if (steer.playing()) {
+                playing.resume();
+            }
+        } finally {
+            doing--;
+            noteHeld();
+            letDrivenTickOnce();
         }
     }
 
     /** Stops {@code player}'s preview, removes its stand-ins and puts cast bodies back where they stood. */
     public static void close(ServerPlayer player) {
-        Session session = SESSIONS.remove(player.getUUID());
-        if (session != null) {
-            end(session);
-            if (!session.still.isEmpty()) {
-                ESPackets.sendTo(player, new StillObjects(Set.of()));
-            }
+        Session session = finish(player.getUUID());
+        if (session != null && !session.still.isEmpty()) {
+            ESPackets.sendTo(player, new StillObjects(Set.of()));
         }
+    }
+
+    /** The answer a server sends of its own when it ends an editor's preview: not to any request. */
+    private static final int CLOSED = -2;
+
+    /**
+     * {@link #close}, the server's own doing: the player's editor is told, and switches its preview off rather than
+     * waiting on one that is gone.
+     */
+    public static void closeAndTell(ServerPlayer player) {
+        if (SESSIONS.containsKey(player.getUUID())) {
+            close(player);
+            ESPackets.sendTo(player, new Showing(CLOSED, -1, Set.of(), Set.of()));
+        }
+    }
+
+    /**
+     * Ends {@code player}'s session, still one while it ends: what its ending makes (a director's End Play) is the
+     * preview's too, and taken away with the rest.
+     */
+    @Nullable
+    private static Session finish(UUID player) {
+        Session session = SESSIONS.get(player);
+        if (session == null) {
+            return null;
+        }
+        asThePreviews(() -> end(session));
+        SESSIONS.remove(player);
+        noteHeld();
+        return session;
     }
 
     private static void end(Session session) {
@@ -748,6 +1071,11 @@ public final class SequencePreviews {
         List<Entity> ran = new ArrayList<>();
         session.cast.values().forEach(cast -> ran.add(cast.body()));
         session.cast.clear();
+        if (session.editLevel) {
+            // none of it the scene's: an edit level keeps what is in it
+            session.cameIn.stream().filter(Entity::isAlive).toList().forEach(SequencePreviews::takeAway);
+            session.cameIn.clear();
+        }
         if (session.level instanceof SandboxLevel sandbox && sandbox.runsForPreview()) {
             // frozen again as made: what came in meanwhile stays where the preview left it
             sandbox.runOnly(null);
@@ -772,8 +1100,9 @@ public final class SequencePreviews {
      */
     @SubscribeEvent
     public static void onServerStopping(ServerStoppingEvent event) {
-        SESSIONS.values().forEach(SequencePreviews::end);
-        SESSIONS.clear();
+        List.copyOf(SESSIONS.keySet()).forEach(SequencePreviews::finish);
+        HELD.clear();
+        ticking = null;
     }
 
     @SubscribeEvent
