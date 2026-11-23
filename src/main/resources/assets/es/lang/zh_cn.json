@@ -7072,6 +7072,7 @@
   "es.asset.kind.combo_graph": "连招图",
   "es.asset.kind.prefab": "预制体",
   "es.asset.kind.scene": "场景",
+  "es.asset.kind.sequence": "序列",
   "es.physics.title": "物理资产",
   "es.physics.pane.skeleton": "骨架树",
   "es.physics.pane.preview": "视口",

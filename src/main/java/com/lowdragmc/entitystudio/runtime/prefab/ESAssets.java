@@ -389,7 +389,7 @@ public final class ESAssets {
 
     /** The panel's spelling is asked for as the bare id, so a value derived from it is made once, not per spelling. */
     private static String canonical(String ref) {
-        return RegistryRefs.isPanelRef(ref) ? RegistryRefs.bareId(ref) : ref;
+        return RegistryRefs.isPickerRef(ref) ? RegistryRefs.bareId(ref) : ref;
     }
 
     @Nullable

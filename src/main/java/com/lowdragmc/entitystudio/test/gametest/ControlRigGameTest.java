@@ -222,7 +222,7 @@ public final class ControlRigGameTest {
         assertTrue(
                 helper,
                 "and by the panel's spelling of it, which a pick from the registered folder stores",
-                ESAssets.NONE.get(ESAssetKinds.CONTROL_RIG, RegistryRefs.panelRef(RIG.toString())) == registered);
+                ESAssets.NONE.get(ESAssetKinds.CONTROL_RIG, RegistryRefs.pickerRef(RIG.toString())) == registered);
         assertTrue(
                 helper,
                 "and so does one with files, asked first",

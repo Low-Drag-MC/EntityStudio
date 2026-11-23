@@ -134,7 +134,7 @@ public final class EditorAssetBridge {
             List<String> refs = new ArrayList<>();
             for (var entry : AssetLookup.listRefs(resource)) {
                 // the registered sources list these themselves, under their bare ids
-                if (!RegistryRefs.isPanelRef(entry.getKey())) {
+                if (!RegistryRefs.isPickerRef(entry.getKey())) {
                     refs.add(entry.getKey());
                 }
             }

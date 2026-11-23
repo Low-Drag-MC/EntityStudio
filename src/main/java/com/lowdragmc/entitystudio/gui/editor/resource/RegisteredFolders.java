@@ -23,7 +23,7 @@ import org.jetbrains.annotations.Nullable;
  * read-only, beside the files. Made for every kind by {@link AssetPickers#register}.
  *
  * <ul>
- *   <li>Picked or dragged, an entry stores {@link RegistryRefs#panelRef}, which every registry resolves as the bare id.
+ *   <li>Picked or dragged, an entry stores {@link RegistryRefs#pickerRef}, which every registry resolves as the bare id.
  *   <li>Double-clicked ({@link #decorate}), a value opens read-only. Code that is not a value of its kind (a Java
  *       blueprint, move or formula) is listed as a stand-in and opens its description ({@link RegisteredAssetDialog}),
  *       as does a value whose page cannot open read-only.
@@ -90,7 +90,7 @@ public final class RegisteredFolders {
                 Supplier<?> version,
                 Map<String, Object> standIns) {
             super(
-                    RegistryRefs.PROVIDER_NAME,
+                    RegistryRefs.FOLDER,
                     resource.getResourceInstance(),
                     () -> ESAssets.registeredRefs(kind),
                     id -> {

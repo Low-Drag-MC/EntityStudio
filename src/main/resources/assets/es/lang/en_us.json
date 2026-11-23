@@ -7088,6 +7088,7 @@
   "es.asset.kind.combo_graph": "Combo Graph",
   "es.asset.kind.prefab": "Prefab",
   "es.asset.kind.scene": "Scene",
+  "es.asset.kind.sequence": "Sequence",
   "es.physics.title": "Physics Asset",
   "es.physics.pane.skeleton": "Skeleton Tree",
   "es.physics.pane.preview": "Viewport",

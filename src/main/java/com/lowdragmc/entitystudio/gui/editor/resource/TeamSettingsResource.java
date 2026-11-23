@@ -49,7 +49,7 @@ public class TeamSettingsResource extends Resource<TeamSettingsDocument> {
     public void buildBuiltin(ResourceInstance<TeamSettingsDocument> instance) {
         super.buildBuiltin(instance);
         instance.addBuiltinProvider(new RegistryBuiltinProvider<>(
-                RegistryRefs.PROVIDER_NAME,
+                RegistryRefs.FOLDER,
                 instance,
                 () -> List.of(Teams.JAVA),
                 id -> TeamSettingsDocument.of(Teams.javaDefined()),

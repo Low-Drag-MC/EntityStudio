@@ -286,7 +286,7 @@ class ESInputRuntimeTest {
     /** A built-in picked from the panel is bound and read as the action its bare id names, not a second one. */
     @Test
     void aBuiltinPickedFromThePanelIsTheActionItsIdNames() {
-        String picked = RegistryRefs.panelRef(BuiltinInputs.JUMP);
+        String picked = RegistryRefs.pickerRef(BuiltinInputs.JUMP);
         library.context(ON_FOOT, new InputContextDef().bind(new InputBinding(SPACE, new InputMappingDef(picked))));
         ClientKeys.hold(SPACE, 0f);
         runtime.push(ON_FOOT);
@@ -302,7 +302,7 @@ class ESInputRuntimeTest {
     /** A context pushed as picked from the panel is popped by its id, and counted as one with it. */
     @Test
     void aBuiltinContextIsOneContextInEitherSpelling() {
-        String picked = RegistryRefs.panelRef(BuiltinInputs.DEFAULT_CONTROLS);
+        String picked = RegistryRefs.pickerRef(BuiltinInputs.DEFAULT_CONTROLS);
         assertTrue(runtime.push(picked));
         assertTrue(runtime.push(BuiltinInputs.DEFAULT_CONTROLS));
         assertEquals(2, runtime.pushCount(picked));

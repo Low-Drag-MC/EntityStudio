@@ -254,7 +254,7 @@ public class ControlRigNodeScenario implements UIScenario {
         s.check("which no lookup hands over as a rig file, by either name", ctx -> {
             String id = SpiderRigExample.RIG.toString();
             return AssetLookup.findByRef(ControlRigResource.INSTANCE, id) == null
-                    && AssetLookup.findByRef(ControlRigResource.INSTANCE, RegistryRefs.panelRef(id)) == null;
+                    && AssetLookup.findByRef(ControlRigResource.INSTANCE, RegistryRefs.pickerRef(id)) == null;
         });
         s.check("and that cannot be copied: a copy would be an empty rig under its name", ctx -> {
             var entry = registeredRig();

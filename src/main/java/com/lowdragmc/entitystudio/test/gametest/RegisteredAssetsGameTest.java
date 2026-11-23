@@ -15,6 +15,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.script.BuiltInMoveGraphs;
+import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
+import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.gametest.framework.GameTest;
@@ -43,13 +45,14 @@ public final class RegisteredAssetsGameTest {
         int values = 0;
         for (ESAssetKind<?> kind : ESAssetKinds.all()) {
             for (String id : ESAssets.registeredRefs(kind)) {
-                assertTrue(helper, kind + " lists the bare id, not the panel's spelling", !RegistryRefs.isPanelRef(id));
+                assertTrue(
+                        helper, kind + " lists the bare id, not the panel's spelling", !RegistryRefs.isPickerRef(id));
                 Object bare = ESAssets.registeredAsset(kind, id);
                 if (bare == null) {
                     continue; // code, not a value of the kind: its own registry is asked (below)
                 }
                 values++;
-                if (ESAssets.registeredAsset(kind, RegistryRefs.panelRef(id)) != bare) {
+                if (ESAssets.registeredAsset(kind, RegistryRefs.pickerRef(id)) != bare) {
                     wrong.add(kind + " " + id);
                 }
             }
@@ -90,6 +93,30 @@ public final class RegisteredAssetsGameTest {
         helper.succeed();
     }
 
+    /** A sequence defined in Java is a registered asset like any other: listed, found in both spellings, and undefined. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aDefinedSequenceIsARegisteredAsset(GameTestHelper helper) {
+        String id = "estest:registered/sequence";
+        Sequences.undefine(id);
+        Sequence sequence = Sequences.define(id, Sequence.builder().duration(1f).build());
+        assertTrue(
+                helper, "listed", ESAssets.registeredRefs(ESAssetKinds.SEQUENCE).contains(id));
+        assertTrue(
+                helper,
+                "found by every way in, in both spellings",
+                ESAssets.NONE.get(ESAssetKinds.SEQUENCE, id) == sequence
+                        && ESAssets.NONE.get(ESAssetKinds.SEQUENCE, RegistryRefs.pickerRef(id)) == sequence
+                        && Sequences.find(RegistryRefs.pickerRef(id), false) == sequence
+                        && Sequences.find("EStest:Registered/Sequence", false) == sequence);
+        Sequences.undefine(id);
+        assertTrue(
+                helper,
+                "and gone once undefined",
+                !ESAssets.registeredRefs(ESAssetKinds.SEQUENCE).contains(id) && Sequences.find(id, false) == null);
+        helper.succeed();
+    }
+
     /**
      * Code that is not a value of its kind — a blueprint, a move, a formula, an input written in Java — is listed, and
      * its own registry, which is what runs it, takes the panel's spelling as it takes the id.
@@ -111,29 +138,29 @@ public final class RegisteredAssetsGameTest {
         assertTrue(
                 helper,
                 "a blueprint in both spellings",
-                BuiltInBlueprints.get(RegistryRefs.panelRef(blueprint)) == source);
+                BuiltInBlueprints.get(RegistryRefs.pickerRef(blueprint)) == source);
         String launch = BuiltInMoveGraphs.LAUNCH.toString();
         assertTrue(
                 helper,
                 "a move in both spellings",
-                BuiltInMoveGraphs.get(RegistryRefs.panelRef(launch)) == BuiltInMoveGraphs.get(launch)
+                BuiltInMoveGraphs.get(RegistryRefs.pickerRef(launch)) == BuiltInMoveGraphs.get(launch)
                         && BuiltInMoveGraphs.get(launch) != null);
         assertTrue(
                 helper,
                 "a formula in both spellings",
                 Executions.registered(DamageExecution.ID) != null
-                        && Executions.registered(RegistryRefs.panelRef(DamageExecution.ID))
+                        && Executions.registered(RegistryRefs.pickerRef(DamageExecution.ID))
                                 == Executions.registered(DamageExecution.ID));
         assertTrue(
                 helper,
                 "an input in both spellings",
                 BuiltinInputs.action(BuiltinInputs.MOVE) != null
-                        && BuiltinInputs.action(RegistryRefs.panelRef(BuiltinInputs.MOVE))
+                        && BuiltinInputs.action(RegistryRefs.pickerRef(BuiltinInputs.MOVE))
                                 == BuiltinInputs.action(BuiltinInputs.MOVE));
         assertTrue(
                 helper,
                 "and a binding naming it either way binds the one action the input runtime keys it by",
-                new InputMappingDef(RegistryRefs.panelRef(BuiltinInputs.MOVE))
+                new InputMappingDef(RegistryRefs.pickerRef(BuiltinInputs.MOVE))
                         .actionId()
                         .equals(BuiltinInputs.MOVE));
         assertTrue(

@@ -19,7 +19,7 @@ class RegistryRefsTest {
 
     @Test
     void thePanelsSpellingUnwrapsToTheId() {
-        assertEquals("es:damage", RegistryRefs.bareId(RegistryRefs.panelRef("es:damage")));
+        assertEquals("es:damage", RegistryRefs.bareId(RegistryRefs.pickerRef("es:damage")));
         assertEquals("es_move", RegistryRefs.bareId("built-in(registered:es_move)"));
         // another provider's built-in keeps its provider's name
         assertEquals("other:x", RegistryRefs.bareId("built-in(other:x)"));
@@ -37,25 +37,25 @@ class RegistryRefsTest {
     /** Asked every frame with the same reference: the id is made once, not on every ask. */
     @Test
     void theSameReferenceUnwrapsToTheSameString() {
-        String ref = RegistryRefs.panelRef("estest:refs/memo");
+        String ref = RegistryRefs.pickerRef("estest:refs/memo");
         assertSame(RegistryRefs.bareId(ref), RegistryRefs.bareId(new String(ref)));
     }
 
     @Test
     void aPanelReferenceNamesSomething() {
-        assertTrue(RegistryRefs.isPanelRef(RegistryRefs.panelRef("es:damage")));
-        assertFalse(RegistryRefs.isPanelRef("built-in(registered:)"));
-        assertFalse(RegistryRefs.isPanelRef("built-in(other:x)"));
-        assertFalse(RegistryRefs.isPanelRef("es:damage"));
-        assertFalse(RegistryRefs.isPanelRef(null));
+        assertTrue(RegistryRefs.isPickerRef(RegistryRefs.pickerRef("es:damage")));
+        assertFalse(RegistryRefs.isPickerRef("built-in(registered:)"));
+        assertFalse(RegistryRefs.isPickerRef("built-in(other:x)"));
+        assertFalse(RegistryRefs.isPickerRef("es:damage"));
+        assertFalse(RegistryRefs.isPickerRef(null));
     }
 
     /** A graph adds a context picked from the panel; Java removes it by its id. */
     @Test
     void aMappingContextIsOneRequestInEitherSpelling() {
-        MappingContexts.add(RegistryRefs.panelRef("estest:ctx"));
+        MappingContexts.add(RegistryRefs.pickerRef("estest:ctx"));
         assertTrue(MappingContexts.isAdded("estest:ctx"));
         MappingContexts.remove("estest:ctx");
-        assertFalse(MappingContexts.isAdded(RegistryRefs.panelRef("estest:ctx")));
+        assertFalse(MappingContexts.isAdded(RegistryRefs.pickerRef("estest:ctx")));
     }
 }

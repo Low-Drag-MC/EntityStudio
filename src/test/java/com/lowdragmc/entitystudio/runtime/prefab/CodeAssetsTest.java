@@ -44,7 +44,7 @@ class CodeAssetsTest {
     void thePanelsSpellingResolvesToTheSameObject() {
         CompoundTag tree = tree("guard");
         CodeAssets.register(ESAssetKinds.STATE_TREE, ResourceLocation.parse("estest:code/guard"), tree);
-        assertSame(tree, ESAssets.NONE.get(ESAssetKinds.STATE_TREE, RegistryRefs.panelRef("estest:code/guard")));
+        assertSame(tree, ESAssets.NONE.get(ESAssetKinds.STATE_TREE, RegistryRefs.pickerRef("estest:code/guard")));
     }
 
     /** One asset, one derived value: a pick from the panel does not compile a second copy of what the id names. */
@@ -64,7 +64,7 @@ class CodeAssetsTest {
 
         String byId = assets.get(derived, "estest:code/derived");
         assertEquals("derived!", byId);
-        assertSame(byId, assets.get(derived, RegistryRefs.panelRef("estest:code/derived")));
+        assertSame(byId, assets.get(derived, RegistryRefs.pickerRef("estest:code/derived")));
         assertEquals(1, made.get());
     }
 
@@ -81,6 +81,19 @@ class CodeAssetsTest {
                         .count());
     }
 
+    @Test
+    void anUnregisteredIdIsGoneInBothSpellingsAndCanBeRegisteredAgain() {
+        CodeAssets.register(ESAssetKinds.SENSE, "estest:code/gone", tree("first"));
+        CodeAssets.unregister(ESAssetKinds.SENSE, "estest:code/gone");
+        assertNull(CodeAssets.get(ESAssetKinds.SENSE, "estest:code/gone"));
+        assertNull(CodeAssets.get(ESAssetKinds.SENSE, RegistryRefs.pickerRef("estest:code/gone")));
+        assertTrue(!CodeAssets.ids(ESAssetKinds.SENSE).contains("estest:code/gone"));
+
+        CompoundTag again = tree("again");
+        assertSame(again, CodeAssets.register(ESAssetKinds.SENSE, "estest:code/gone", again));
+        CodeAssets.unregister(ESAssetKinds.SENSE, "estest:code/never");
+    }
+
     /** Listed in the order registered, and with what every other registered source lists for the kind. */
     @Test
     void theIdsAreListedForTheEditorsRegisteredFolder() {
@@ -91,7 +104,7 @@ class CodeAssetsTest {
         assertTrue(ids.indexOf("estest:code/a") >= 0 && ids.indexOf("estest:code/a") < ids.indexOf("estest:code/b"));
         assertTrue(ESAssets.registeredRefs(ESAssetKinds.SCRIPT).containsAll(List.of("estest:code/a", "estest:code/b")));
         // the bare id only: the panel's spelling is a second way to name the same entry, not a second entry
-        assertTrue(ESAssets.registeredRefs(ESAssetKinds.SCRIPT).stream().noneMatch(RegistryRefs::isPanelRef));
+        assertTrue(ESAssets.registeredRefs(ESAssetKinds.SCRIPT).stream().noneMatch(RegistryRefs::isPickerRef));
     }
 
     /** A real effect, so what refuses it is the kind, not the value. */

@@ -1,18 +1,14 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.core.util.RegistryRefs;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceProviderContainer;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceCodec;
-import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
-import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
-import java.util.LinkedHashMap;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
@@ -38,17 +34,6 @@ public class SequenceResource extends Resource<Sequence> {
     @Override
     public String getName() {
         return SequenceCodec.TYPE;
-    }
-
-    /**
-     * The sequences registered in Java ({@code Sequences.define}) as built-ins, so a sequence field picks them as it
-     * picks a file; read-only when opened. {@link RegistryBuiltinProvider} follows registrations made after loading.
-     */
-    @Override
-    public void buildBuiltin(ResourceInstance<Sequence> instance) {
-        super.buildBuiltin(instance);
-        instance.addBuiltinProvider(new RegistryBuiltinProvider<>(
-                RegistryRefs.FOLDER, instance, () -> new LinkedHashMap<>(Sequences.defined())));
     }
 
     @Override
@@ -82,6 +67,6 @@ public class SequenceResource extends Resource<Sequence> {
 
     @Override
     public ResourceProviderContainer<Sequence> createResourceProviderContainer(IResourceProvider<Sequence> provider) {
-        return new SequenceProviderContainer(provider);
+        return RegisteredFolders.decorate(new SequenceProviderContainer(provider));
     }
 }

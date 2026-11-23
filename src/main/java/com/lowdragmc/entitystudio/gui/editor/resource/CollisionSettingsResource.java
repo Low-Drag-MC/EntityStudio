@@ -57,7 +57,7 @@ public class CollisionSettingsResource extends Resource<CollisionSettingsDocumen
     public void buildBuiltin(ResourceInstance<CollisionSettingsDocument> instance) {
         super.buildBuiltin(instance);
         instance.addBuiltinProvider(new RegistryBuiltinProvider<>(
-                RegistryRefs.PROVIDER_NAME,
+                RegistryRefs.FOLDER,
                 instance,
                 () -> List.of(JAVA_TABLE),
                 id -> CollisionSettingsDocument.of(CollisionSettings.javaDefined()),

@@ -23,7 +23,7 @@ import org.jetbrains.annotations.Nullable;
  * {@code BuiltInMoveGraphs}, {@code UIProviders} or {@code Executions}.
  *
  * <p>Asked before any library ({@link ESAssets}), so a file cannot take over an id code relies on. Both the bare id and
- * {@link RegistryRefs#panelRef} are kept as keys, so a per-frame lookup allocates nothing.
+ * {@link RegistryRefs#pickerRef} are kept as keys, so a per-frame lookup allocates nothing.
  *
  * <p>A value is shared and must not change once registered: callers tell an edit by identity. Registering twice under
  * one id keeps the first.
@@ -78,7 +78,7 @@ public final class CodeAssets {
             if (first != null) {
                 return kind.cast(first);
             }
-            registered.byRef.put(RegistryRefs.panelRef(id), value);
+            registered.byRef.put(RegistryRefs.pickerRef(id), value);
             registered.ids.add(id);
             return value;
         }
@@ -88,7 +88,21 @@ public final class CodeAssets {
         return register(kind, id.toString(), value);
     }
 
-    /** What is registered for {@code ref}, bare id or panel spelling, or null. */
+    /** Takes {@code id}'s registration away: whoever holds the value keeps it, and no lookup finds it any more. */
+    public static void unregister(ESAssetKind<?> kind, String id) {
+        Registered registered = BY_KIND.get(kind);
+        if (registered == null) {
+            return;
+        }
+        synchronized (registered) {
+            if (registered.byRef.remove(id) != null) {
+                registered.byRef.remove(RegistryRefs.pickerRef(id));
+                registered.ids.remove(id);
+            }
+        }
+    }
+
+    /** What is registered for {@code ref}, bare id or picker spelling, or null. */
     @Nullable
     public static <T> T get(ESAssetKind<T> kind, @Nullable String ref) {
         Registered registered = ref == null ? null : BY_KIND.get(kind);
