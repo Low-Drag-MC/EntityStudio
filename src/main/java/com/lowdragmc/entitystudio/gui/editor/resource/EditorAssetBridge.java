@@ -133,7 +133,7 @@ public final class EditorAssetBridge {
             SourceCache.init();
             List<String> refs = new ArrayList<>();
             for (var entry : AssetLookup.listRefs(resource)) {
-                // the registered folders list what the registered sources answer first, under their own ids
+                // the registered sources list these themselves, under their bare ids
                 if (!RegistryRefs.isPanelRef(entry.getKey())) {
                     refs.add(entry.getKey());
                 }
@@ -228,9 +228,6 @@ public final class EditorAssetBridge {
                 ESAssetKinds.PHYSICAL_MATERIAL,
                 PhysicalMaterialResource.INSTANCE,
                 ref -> PhysicalMaterialResource.INSTANCE.getIcon());
-        // every kind lists what Java registered for it in its registered folder (RegisteredFolders): a blueprint, a
-        // move,
-        // an interface or a rig written in Java as a stand-in that describes it
         AssetPickers.register(
                 ESAssetKinds.BLUEPRINT,
                 AnimationBlueprintResource.INSTANCE,
@@ -261,9 +258,8 @@ public final class EditorAssetBridge {
                 ESAssetKinds.SEQUENCE, SequenceResource.INSTANCE, ref -> SequenceResource.INSTANCE.getIcon());
         AssetPickers.register(
                 ESAssetKinds.MOVE_GRAPH, MoveGraphResource.INSTANCE, ref -> MoveGraphResource.INSTANCE.getIcon());
-        // LDLib2's own resource, browsed from our Inspector like any other (ESAssetKinds.UI). An interface built in
-        // Java (UIProviders) is a factory, not a template: its folder entry is a template of the page that describes
-        // it, which is what LDLib2's UI page opens on a double-click
+        // LDLib2's own resource. A Java interface (UIProviders) is a factory, not a template: its entry is a template
+        // of its description page, which is what LDLib2's UI page opens on a double-click
         AssetPickers.register(
                 ESAssetKinds.UI,
                 UIResource.INSTANCE,
@@ -271,8 +267,7 @@ public final class EditorAssetBridge {
                 id -> UITemplate.of(RegisteredAssetDialog.body(ESAssetKinds.UI, id)));
         // The library holds a rig's file as it is; what runs is made from it when it is first asked for, its graph
         // compiled then, and kept for as long as the library holds that same tag: a rig saved again is made again.
-        // A rig registered in Java is listed as the file it would be when it runs a graph, and as a stand-in when its
-        // logic is Java
+        // A Java rig is listed as the file it would be when it runs a graph, else as a stand-in
         AssetPickers.register(
                 ESAssetKinds.CONTROL_RIG,
                 ControlRigResource.INSTANCE,
@@ -283,11 +278,8 @@ public final class EditorAssetBridge {
                     return asset == null ? null : ControlRigCodec.write(asset);
                 },
                 ref -> ControlRigResource.INSTANCE.getIcon());
-        // Effects, abilities and attribute sets arrive by two routes (registered from Java, or authored as an asset)
-        // and both are in the one library: the registry's in the registered folder, so the row keeps its icon, the
-        // drag from the Resources panel and the double-click to open. The registry itself is asked first
-        // (GameplayAssets.REGISTRIES). The library holds the editor's form, made into the runtime's on every ask, so a
-        // preview runs the edit the author just made.
+        // The library holds the editor's form, made into the runtime's on every ask, so a preview runs the edit the
+        // author just made. The registry itself is asked first (GameplayAssets.REGISTRIES).
         AssetPickers.register(
                 ESAssetKinds.EFFECT,
                 EffectResource.INSTANCE,
@@ -295,8 +287,7 @@ public final class EditorAssetBridge {
                 (ref, document) -> document.toDef(ref),
                 EffectDocument::of,
                 ref -> EffectResource.INSTANCE.getIcon());
-        // an ability written in Java has no graph, so what is listed is its settings (the tags it owns and blocks,
-        // what it costs); its logic is a class, so it opens as a description
+        // a Java ability is listed by its settings; its logic is a class, so it opens as a description
         AssetPickers.register(
                 ESAssetKinds.ABILITY,
                 AbilityResource.INSTANCE,

@@ -1,36 +1,52 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.client.prefab.BuiltInUIs;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.control.ControlRigBindings;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.ControlRigNode;
 import com.lowdragmc.entitystudio.core.controlrig.ControlRig;
 import com.lowdragmc.entitystudio.core.controlrig.RigEvents;
 import com.lowdragmc.entitystudio.core.controlrig.locomotion.WalkingRig;
+import com.lowdragmc.entitystudio.core.effects.DamageExecution;
+import com.lowdragmc.entitystudio.core.effects.EffectParameter;
+import com.lowdragmc.entitystudio.core.effects.Executions;
 import com.lowdragmc.entitystudio.core.util.RegistryRefs;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.ESAnimGraphView;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ControlRigEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.example.JavaGasExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SpiderExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SpiderRigExample;
+import com.lowdragmc.entitystudio.gui.editor.movegraph.MoveGraph;
+import com.lowdragmc.entitystudio.gui.editor.resource.AbilityResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.ControlRigResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputActionResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.MoveGraphResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.RegisteredAssetDialog;
 import com.lowdragmc.entitystudio.gui.editor.resource.RegisteredFolders;
+import com.lowdragmc.entitystudio.gui.editor.resource.RegistryBuiltinProvider;
 import com.lowdragmc.entitystudio.runtime.controlrig.BuiltInControlRigs;
 import com.lowdragmc.entitystudio.runtime.input.BuiltinInputs;
+import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.CodeAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.script.BuiltInMoveGraphs;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.test.DevAssets;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
+import com.lowdragmc.lowdraglib2.editor.resource.UIResource;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.GraphInspector;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.command.ImportExternalSubgraphCommand;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -40,8 +56,14 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+import net.minecraft.locale.Language;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.FormattedText;
 import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.util.FormattedCharSequence;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
@@ -278,10 +300,7 @@ public class ControlRigNodeScenario implements UIScenario {
                         "a page says what it is",
                         ctx -> ctx.query("#es_registered_asset").count() == 1);
         s.check("including the variables a node can set", ctx -> {
-            String page =
-                    RegisteredAssetDialog.lines(ESAssetKinds.CONTROL_RIG, SpiderRigExample.RIG.toString()).stream()
-                            .map(line -> line.text().getString())
-                            .reduce("", (a, b) -> a + "\n" + b);
+            String page = page(ESAssetKinds.CONTROL_RIG, SpiderRigExample.RIG.toString());
             ctx.log(page);
             ControlRigEditorNode node = node(ctx);
             return node != null && node.offeredPins().stream().allMatch(pin -> page.contains(pin.name()));
@@ -300,20 +319,155 @@ public class ControlRigNodeScenario implements UIScenario {
             }
             return false;
         });
+        s.step(
+                "register an input action with the editor open",
+                ctx -> CodeAssets.register(ESAssetKinds.INPUT_ACTION, LATE_ACTION, new InputActionDef()));
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "its page's registered folder lists it",
+                        ctx -> registeredEntry(InputActionResource.INSTANCE, LATE_ACTION) != null);
+
+        s.check("a Java move's page is under its own name and lists its pins", ctx -> {
+            String id = BuiltInMoveGraphs.LAUNCH.toString();
+            String page = page(ESAssetKinds.MOVE_GRAPH, id);
+            ctx.log(page);
+            BuiltInMoveGraphs.Entry move = BuiltInMoveGraphs.get(id);
+            return move != null
+                    && !move.parameters().isEmpty()
+                    && move.parameters().stream().allMatch(pin -> page.contains(pin.name()))
+                    && !RegisteredAssetDialog.nameOf(ESAssetKinds.MOVE_GRAPH, id)
+                            .equals(id);
+        });
+        s.check("a Java formula's page lists what it reads", ctx -> {
+            String page = page(ESAssetKinds.CALCULATION, DamageExecution.ID);
+            ctx.log(page);
+            List<EffectParameter> reads = Executions.parametersOf(DamageExecution.ID);
+            return !reads.isEmpty()
+                    && reads.stream()
+                            .allMatch(read -> page.contains(read.whenMissing().getString()));
+        });
+
+        // a Java interface's entry is a page in a language: made again when the language changes, the old one let go
+        s.step("hold a Java interface's entry, and change the language", ctx -> {
+            var card = registeredEntry(UIResource.INSTANCE, BuiltInUIs.HEALTH_BAR.toString());
+            ctx.require("the interface is in the registered folder", card != null);
+            ctx.put(CARD, card.getResource());
+            Language was = Language.getInstance();
+            ctx.put(LANGUAGE, was);
+            Language.inject(new SameLanguage(was));
+        });
+        s.timeoutMs(5_000).waitUntil("its entry is made again, and the old one is no longer a stand-in", ctx -> {
+            var card = registeredEntry(UIResource.INSTANCE, BuiltInUIs.HEALTH_BAR.toString());
+            Object was = ctx.get(CARD);
+            return card != null
+                    && card.getResource() != was
+                    && RegisteredFolders.isStandIn(card.getResource())
+                    && !RegisteredFolders.isStandIn(was);
+        });
+        s.step("put the language back", ctx -> Language.inject(ctx.<Language>get(LANGUAGE)));
+
+        s.check("a folder outlives an entry it cannot list, and asks again only once the ids change", ctx -> {
+            List<String> ids = new ArrayList<>(List.of("estest:broken", "estest:fine"));
+            AtomicInteger asked = new AtomicInteger();
+            AtomicInteger version = new AtomicInteger();
+            InputActionDef fine = new InputActionDef();
+            var folder = new RegistryBuiltinProvider<>(
+                    "estest",
+                    InputActionResource.INSTANCE.getResourceInstance(),
+                    () -> List.copyOf(ids),
+                    id -> {
+                        if (id.equals("estest:broken")) {
+                            asked.incrementAndGet();
+                            throw new IllegalStateException("estest: an entry that cannot be listed");
+                        }
+                        return fine;
+                    },
+                    version::get);
+            boolean listed = folder.getResource(folder.createSubPath("estest:fine")) == fine
+                    && !folder.hasResource(folder.createSubPath("estest:broken"));
+            boolean quiet = !folder.checkAndUpdateResourceProvider() && asked.get() == 1;
+            ids.add("estest:more");
+            boolean grown = folder.checkAndUpdateResourceProvider() && asked.get() == 2;
+            ids.clear();
+            version.incrementAndGet();
+            boolean emptied = folder.checkAndUpdateResourceProvider()
+                    && !folder.iterator().hasNext();
+            ctx.log("listed " + listed + ", quiet " + quiet + ", grown " + grown + ", emptied " + emptied);
+            return listed && quiet && grown && emptied;
+        });
+        s.step("register the Java ability example", ctx -> JavaGasExample.register());
+        s.timeoutMs(5_000).waitUntil("its ability is listed, and cannot be copied: its logic is a class", ctx -> {
+            var entry = registeredEntry(AbilityResource.INSTANCE, JavaGasExample.ABILITY);
+            return entry != null
+                    && !AbilityResource.INSTANCE
+                            .createResourceProviderContainer(entry.provider())
+                            .getCanCopy()
+                            .test(entry.path());
+        });
+        s.check("a Java move dropped on a move graph's canvas is not imported into it", ctx -> {
+            var entry = registeredEntry(MoveGraphResource.INSTANCE, BuiltInMoveGraphs.LAUNCH.toString());
+            return entry != null
+                    && !new MoveGraph()
+                            .canExecuteCommand(new ImportExternalSubgraphCommand(entry.path(), new Vector2f()));
+        });
     }
 
     private static final String DROPPED = "dropped";
+    private static final String CARD = "es.control_rig_node.card";
+    private static final String LANGUAGE = "es.control_rig_node.language";
+    private static final String LATE_ACTION = "estest:registered_late";
 
-    /** The Java rig's entry in the Control Rigs page's registered folder, or null. */
+    /** The text of a registered entry's description page. */
+    private static String page(ESAssetKind<?> kind, String id) {
+        return RegisteredAssetDialog.lines(kind, id).stream()
+                .map(line -> line.text().getString())
+                .reduce("", (a, b) -> a + "\n" + b);
+    }
+
+    /** {@code id}'s entry in {@code resource}'s registered folder, or null. */
     @Nullable
-    private static ResourceInstance.ResourceEntry<CompoundTag> registeredRig() {
-        for (var entry : AssetLookup.listResourceEntries(ControlRigResource.INSTANCE)) {
-            if (entry.provider() instanceof RegisteredFolders.Folder<?>
-                    && SpiderRigExample.RIG.toString().equals(entry.getResourceName())) {
+    private static <R> ResourceInstance.ResourceEntry<R> registeredEntry(Resource<R> resource, String id) {
+        for (var entry : AssetLookup.listResourceEntries(resource)) {
+            if (entry.provider() instanceof RegisteredFolders.Folder<?> && id.equals(entry.getResourceName())) {
                 return entry;
             }
         }
         return null;
+    }
+
+    /** The language it wraps, as a different instance: what a reload of the languages hands the game. */
+    private static final class SameLanguage extends Language {
+        private final Language language;
+
+        SameLanguage(Language language) {
+            this.language = language;
+        }
+
+        @Override
+        public String getOrDefault(String key, String defaultValue) {
+            return language.getOrDefault(key, defaultValue);
+        }
+
+        @Override
+        public boolean has(String id) {
+            return language.has(id);
+        }
+
+        @Override
+        public boolean isDefaultRightToLeft() {
+            return language.isDefaultRightToLeft();
+        }
+
+        @Override
+        public FormattedCharSequence getVisualOrder(FormattedText text) {
+            return language.getVisualOrder(text);
+        }
+    }
+
+    /** The Java rig's entry in the Control Rigs page's registered folder, or null. */
+    @Nullable
+    private static ResourceInstance.ResourceEntry<CompoundTag> registeredRig() {
+        return registeredEntry(ControlRigResource.INSTANCE, SpiderRigExample.RIG.toString());
     }
 
     @Nullable

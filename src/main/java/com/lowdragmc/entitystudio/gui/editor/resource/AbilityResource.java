@@ -57,6 +57,11 @@ public class AbilityResource extends Resource<CompoundTag> {
     @Override
     public ResourceProviderContainer<CompoundTag> createResourceProviderContainer(
             IResourceProvider<CompoundTag> provider) {
-        return RegisteredFolders.decorate(new AbilityResourceProviderContainer(provider));
+        var container = RegisteredFolders.decorate(new AbilityResourceProviderContainer(provider));
+        if (provider instanceof RegisteredFolders.Folder<?>) {
+            // a Java ability's logic is a class: a copy would be its settings with no graph
+            container.setCanCopy(path -> false);
+        }
+        return container;
     }
 }

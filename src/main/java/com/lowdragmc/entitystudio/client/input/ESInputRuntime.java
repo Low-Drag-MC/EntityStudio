@@ -187,10 +187,12 @@ public final class ESInputRuntime {
      * The same, and whether a key already down as it takes effect waits to come up before it means anything —
      * see {@link #pop(String, boolean)}.
      */
-    public boolean push(String ref, boolean ignoreHeldKeys) {
-        if (ref == null || ref.isEmpty()) {
+    public boolean push(String asked, boolean ignoreHeldKeys) {
+        if (asked == null || asked.isEmpty()) {
             return false;
         }
+        // one entry however it was picked, so a pop by the other spelling finds it
+        String ref = RegistryRefs.bareId(asked);
         Pushed existing = pushed.get(ref);
         if (existing != null) {
             pushed.put(ref, new Pushed(existing.def(), existing.count() + 1));
@@ -224,7 +226,8 @@ public final class ESInputRuntime {
      *                       once. Every push and pop that changes the stack before the next rebuild has to want it
      *                       for it to be off
      */
-    public void pop(String ref, boolean ignoreHeldKeys) {
+    public void pop(String asked, boolean ignoreHeldKeys) {
+        String ref = RegistryRefs.bareId(asked);
         Pushed existing = pushed.get(ref);
         if (existing == null) {
             return;
@@ -248,12 +251,12 @@ public final class ESInputRuntime {
 
     /** Whether the named context is active at all. */
     public boolean isPushed(String ref) {
-        return pushed.containsKey(ref);
+        return pushed.containsKey(RegistryRefs.bareId(ref));
     }
 
     /** How many things are holding it — what a test asserts to prove counting rather than latching. */
     public int pushCount(String ref) {
-        Pushed existing = pushed.get(ref);
+        Pushed existing = pushed.get(RegistryRefs.bareId(ref));
         return existing == null ? 0 : existing.count();
     }
 
@@ -330,7 +333,7 @@ public final class ESInputRuntime {
      * check at every read site.
      */
     public ActionInstance state(String actionId) {
-        // keyed as a binding names it (InputMappingDef): a built-in picked from the panel is the same action
+        // bindings key actions by bare id (InputMappingDef)
         Bound bound = actions.get(RegistryRefs.bareId(actionId));
         return bound == null ? SILENT : bound.runtime().instance();
     }

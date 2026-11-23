@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.core.util.RegistryRefs;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import org.junit.jupiter.api.Test;
@@ -44,6 +45,27 @@ class CodeAssetsTest {
         CompoundTag tree = tree("guard");
         CodeAssets.register(ESAssetKinds.STATE_TREE, ResourceLocation.parse("estest:code/guard"), tree);
         assertSame(tree, ESAssets.NONE.get(ESAssetKinds.STATE_TREE, RegistryRefs.panelRef("estest:code/guard")));
+    }
+
+    /** One asset, one derived value: a pick from the panel does not compile a second copy of what the id names. */
+    @Test
+    void aValueDerivedFromARegisteredAssetIsMadeOnceForBothSpellings() {
+        ESAssetKind<CompoundTag> base =
+                ESAssetKind.builder("estest_code_base", CompoundTag.class).build();
+        AtomicInteger made = new AtomicInteger();
+        ESAssetKind<String> derived = ESAssetKind.builder("estest_code_derived", String.class)
+                .derivedFrom(base, (ref, tag) -> {
+                    made.incrementAndGet();
+                    return tag.getString("name") + "!";
+                })
+                .build();
+        CodeAssets.register(base, "estest:code/derived", tree("derived"));
+        ESAssets assets = ESAssets.of();
+
+        String byId = assets.get(derived, "estest:code/derived");
+        assertEquals("derived!", byId);
+        assertSame(byId, assets.get(derived, RegistryRefs.panelRef("estest:code/derived")));
+        assertEquals(1, made.get());
     }
 
     @Test

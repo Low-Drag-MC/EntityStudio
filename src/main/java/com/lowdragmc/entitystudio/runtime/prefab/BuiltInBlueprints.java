@@ -20,15 +20,13 @@ import org.jetbrains.annotations.Nullable;
  * resolves its blueprint before anything has touched the class, and a client that missed it renders the bind pose
  * while the server thinks the character is animating. See {@link BuiltInPrefabs}.
  *
- * <p>Code rather than a value of {@link ESAssetKinds#BLUEPRINT} (a blueprint file), so {@link #SOURCE} lists the ids
- * and hands nothing over: the editor shows each in the Animation Blueprints page's {@code registered} folder as an
- * entry that opens a description, and a component asks {@link #get} before the library.
+ * <p>Code, not a blueprint file: a component asks {@link #get} before the library.
  */
 public final class BuiltInBlueprints {
 
     private static final Map<ResourceLocation, AnimBlueprintSource> BY_ID = new LinkedHashMap<>();
 
-    /** The registered ids, for whoever lists what Java registered ({@link ESAssets#registeredRefs}). */
+    /** Lists the ids ({@link ESAssets#registeredRefs}) but hands nothing over: a source is not a blueprint file. */
     public static final AssetSource SOURCE = new AssetSource() {
         @Nullable
         @Override
@@ -64,10 +62,8 @@ public final class BuiltInBlueprints {
     }
 
     /**
-     * The source registered under this reference — the bare id, or the panel's spelling of it — or null, in which case
-     * the caller falls through to the asset library. Parsed as a {@link ResourceLocation} rather than matched as a
-     * string, so a file reference ({@code file(./ldlib2/assets/…)}, whose brackets a resource location cannot hold)
-     * can never be found here.
+     * The source under this reference, bare id or panel spelling; null sends the caller to the library. Parsed as a
+     * {@link ResourceLocation}, so a file reference (whose brackets a resource location cannot hold) is never found here.
      */
     @Nullable
     public static synchronized AnimBlueprintSource get(@Nullable String ref) {

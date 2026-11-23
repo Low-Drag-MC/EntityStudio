@@ -40,10 +40,7 @@ public final class GameplayAssets {
             return kind == ESAssetKinds.ATTRIBUTE_SET ? kind.cast(AttributeSets.get(registryId(ref))) : null;
         }
 
-        /**
-         * And the calculations registered in Java ({@link Executions}): code rather than a calculation graph, so
-         * listed but never handed over — the editor shows each as an entry that describes it.
-         */
+        /** Calculations are listed but not handed over: a Java one is code, not a calculation graph. */
         @Override
         public List<String> refs(ESAssetKind<?> kind) {
             if (kind == ESAssetKinds.EFFECT) {

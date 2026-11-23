@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.input;
 
+import com.lowdragmc.entitystudio.core.util.RegistryRefs;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.BiConsumer;
@@ -35,7 +36,8 @@ public final class MappingContexts {
      */
     public static synchronized void add(String contextRef, boolean ignoreHeldKeys) {
         if (contextRef != null && !contextRef.isEmpty()) {
-            REQUESTED.merge(contextRef, 1, Integer::sum);
+            // one key however it was picked, so a remove by the other spelling finds it
+            REQUESTED.merge(RegistryRefs.bareId(contextRef), 1, Integer::sum);
             MappingContexts.ignoreHeldKeys &= ignoreHeldKeys;
         }
     }
@@ -51,15 +53,16 @@ public final class MappingContexts {
      * a swing.
      */
     public static synchronized void remove(String contextRef, boolean ignoreHeldKeys) {
-        Integer count = contextRef == null ? null : REQUESTED.get(contextRef);
+        String key = RegistryRefs.bareId(contextRef);
+        Integer count = key == null ? null : REQUESTED.get(key);
         if (count == null) {
             return;
         }
         MappingContexts.ignoreHeldKeys &= ignoreHeldKeys;
         if (count <= 1) {
-            REQUESTED.remove(contextRef);
+            REQUESTED.remove(key);
         } else {
-            REQUESTED.put(contextRef, count - 1);
+            REQUESTED.put(key, count - 1);
         }
     }
 
@@ -69,7 +72,7 @@ public final class MappingContexts {
     }
 
     public static synchronized boolean isAdded(String contextRef) {
-        return REQUESTED.containsKey(contextRef);
+        return REQUESTED.containsKey(RegistryRefs.bareId(contextRef));
     }
 
     /** Whether the changes since the last call all wanted held keys left alone; on again after. */

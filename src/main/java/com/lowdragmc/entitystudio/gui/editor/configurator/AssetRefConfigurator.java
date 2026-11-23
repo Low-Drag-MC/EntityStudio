@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset;
 import com.lowdragmc.lowdraglib2.configurator.ui.ValueConfigurator;
 import com.lowdragmc.lowdraglib2.editor.resource.BuiltinPath;
+import com.lowdragmc.lowdraglib2.editor.resource.BuiltinResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
@@ -248,9 +249,9 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> implement
     }
 
     /**
-     * A pasted reference is taken only when it is one of this kind's — an entry of this library (its registered folder
-     * included), the id of one, or none. Copy hands over any row's text as a String, and a tag or a material pasted
-     * here would otherwise be saved as a reference nothing resolves.
+     * A pasted reference is taken only when it is one of this kind's: an entry's path, a built-in's id, or none. Copy
+     * hands over any row's text as a String, and a tag pasted here would otherwise be saved as a reference nothing
+     * resolves.
      */
     @Override
     protected void onPaste(String pasted) {
@@ -265,8 +266,10 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> implement
         }
         IResourcePath path = IResourcePath.parse(ref);
         for (var entry : assetResource.getResourceInstance().listAllResourceEntries()) {
-            // a path is one entry's; a bare id names a registered entry (or a built-in) by its name
-            if (path != null ? entry.path().equals(path) : ref.equals(entry.getResourceName())) {
+            // a bare name only for a built-in: a file's display name may be shared by several files
+            if (path != null
+                    ? entry.path().equals(path)
+                    : entry.provider() instanceof BuiltinResourceProvider<?> && ref.equals(entry.getResourceName())) {
                 return true;
             }
         }
@@ -279,10 +282,6 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> implement
         return Component.literal(display.isEmpty() ? "—" : display);
     }
 
-    /**
-     * Opens the library's selector: every folder of the kind, the registered one with what Java registered included,
-     * so a field never needs a second way to choose.
-     */
     protected void showSelectorDialog(UIEvent event) {
         String previous = getValue();
         Dialog dialog = assetResource
@@ -348,8 +347,8 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> implement
     }
 
     /**
-     * Whether a dragged tile can be this row's: a value of its class, and for a built-in, this kind's own entry — every
-     * kind's registered folder spells its entries alike, so a rig written in Java must not land on a blueprint row.
+     * A value of this row's class, and for a built-in, this kind's own entry: every registered folder spells its
+     * entries alike, so a Java rig must not land on a blueprint row.
      */
     private boolean takes(DraggedAsset dragged) {
         return assetClass.isInstance(dragged.value())

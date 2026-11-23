@@ -36,7 +36,6 @@ public class CalculationResourceProviderContainer extends ResourceProviderContai
                     layout.heightPercent(100);
                 })
                 .style(style -> style.backgroundTexture(ESIcons.CALCULATION_BG)));
-        // a Java calculation, in the registered folder, opens as what it does (RegisteredFolders.decorate)
         setOnEdit(this::openForEdit);
     }
 

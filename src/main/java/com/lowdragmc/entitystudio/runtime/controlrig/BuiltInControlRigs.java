@@ -8,12 +8,8 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Control Rigs written in Java, addressed like any other: a mod builds a {@link ControlRigDefinition} in code,
- * registers it under an id in common setup, and a Control Rig node or component names it by that id. The editor lists
- * it in the Control Rigs page's {@code registered} folder.
- *
- * <p>{@link CodeAssets}, typed: its rules hold — a registered id shadows a file of the same name, registering twice
- * keeps the first, and both the bare id and the panel's spelling resolve.
+ * Control Rigs written in Java: a mod builds a {@link ControlRigDefinition} in code, registers it under an id in common
+ * setup, and a Control Rig node or component names it by that id. {@link CodeAssets}, typed, with its rules.
  */
 public final class BuiltInControlRigs {
 

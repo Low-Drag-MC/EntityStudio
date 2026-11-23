@@ -10,6 +10,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.command.GraphCommands;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.command.IGraphCommand;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.command.ImportExternalSubgraphCommand;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.itemlibrary.GraphNodeCreationData;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.GraphElementModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
@@ -107,6 +108,10 @@ public class MoveGraph extends Graph {
     public boolean canExecuteCommand(IGraphCommand command) {
         if (command instanceof GraphCommands.DeleteElementsCommand delete) {
             return delete.elementsToDelete.stream().noneMatch(MoveGraph::isFixedNode);
+        }
+        // a move graph dropped on the canvas: the toolkit imports one of the same resource as a subgraph unasked
+        if (command instanceof ImportExternalSubgraphCommand) {
+            return false;
         }
         return super.canExecuteCommand(command);
     }

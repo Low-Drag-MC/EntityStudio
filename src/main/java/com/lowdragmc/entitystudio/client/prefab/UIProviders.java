@@ -68,10 +68,7 @@ public final class UIProviders {
         return List.copyOf(BY_ID.keySet());
     }
 
-    /**
-     * The factory registered under this reference — the bare id, or the panel's spelling of it — or null: then it is
-     * a library asset.
-     */
+    /** The factory under this reference, bare id or panel spelling; null for a library asset. */
     @Nullable
     public static synchronized Factory find(@Nullable String ref) {
         if (ref == null || ref.isEmpty()) {
@@ -81,11 +78,7 @@ public final class UIProviders {
         return id == null ? null : BY_ID.get(id);
     }
 
-    /**
-     * The registered ids, for whoever lists what Java registered ({@link ESAssets#registeredRefs}); added from client
-     * setup. Code rather than a template, so nothing is handed over: the editor shows each in the UI page's
-     * {@code registered} folder as an entry that describes it.
-     */
+    /** Lists the ids ({@link ESAssets#registeredRefs}) but hands nothing over: a factory is not a template. */
     public static final AssetSource SOURCE = new AssetSource() {
         @Nullable
         @Override

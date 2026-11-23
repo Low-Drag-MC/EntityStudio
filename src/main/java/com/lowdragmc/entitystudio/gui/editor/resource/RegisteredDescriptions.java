@@ -15,10 +15,7 @@ import java.util.List;
 import java.util.function.Consumer;
 import net.minecraft.network.chat.Component;
 
-/**
- * What the description page of a registered entry adds for the kinds that have more to say than a name
- * ({@link RegisteredAssetDialog}): what a formula reads, what a move's pins are, what a rig takes and gives.
- */
+/** The kinds whose description page ({@link RegisteredAssetDialog}) says more than a name: formulas, moves, rigs. */
 final class RegisteredDescriptions {
 
     private RegisteredDescriptions() {}
@@ -39,7 +36,6 @@ final class RegisteredDescriptions {
         RegisteredAssetDialog.describe(ESAssetKinds.CONTROL_RIG, RegisteredDescriptions::rig);
     }
 
-    /** The parameters a formula reads, each with what it does when the effect gives none. */
     private static void calculation(String id, Consumer<Component> lines) {
         List<EffectParameter> parameters = Executions.parametersOf(id);
         lines.accept(Component.translatable(
@@ -51,7 +47,6 @@ final class RegisteredDescriptions {
         }
     }
 
-    /** The pins a queued move takes, in the node's order. */
     private static void move(String id, Consumer<Component> lines) {
         BuiltInMoveGraphs.Entry entry = BuiltInMoveGraphs.get(id);
         if (entry == null || entry.parameters().isEmpty()) {
@@ -63,7 +58,6 @@ final class RegisteredDescriptions {
         }
     }
 
-    /** The variables a node may set and read, and the events a host may run. */
     private static void rig(String id, Consumer<Component> lines) {
         ControlRigDefinition definition = BuiltInControlRigs.get(id);
         if (definition == null) {

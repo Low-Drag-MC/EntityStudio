@@ -329,9 +329,8 @@ public final class BuiltInMoveGraphs {
     }
 
     /**
-     * The built-in registered under this reference — the bare id, or the panel's spelling of it — or {@code null}, in
-     * which case the caller falls through to the movement graph library. Parsed as a {@link ResourceLocation}, which a
-     * file reference ({@code file(…)}) never is, so the two cannot collide.
+     * The built-in under this reference, bare id or panel spelling; null sends the caller to the library. Parsed as a
+     * {@link ResourceLocation}, which a file reference ({@code file(…)}) never is, so the two cannot collide.
      */
     @Nullable
     public static synchronized Entry get(@Nullable String ref) {
@@ -347,11 +346,7 @@ public final class BuiltInMoveGraphs {
         return List.copyOf(BY_ID.keySet());
     }
 
-    /**
-     * The registered ids, for whoever lists what Java registered ({@link ESAssets#registeredRefs}): code rather than a
-     * movement graph file, so nothing is handed over — the editor shows each in the Move Graphs page's
-     * {@code registered} folder as an entry that opens a description.
-     */
+    /** Lists the ids ({@link ESAssets#registeredRefs}) but hands nothing over: a move is code, not a graph file. */
     public static final AssetSource SOURCE = new AssetSource() {
         @Nullable
         @Override

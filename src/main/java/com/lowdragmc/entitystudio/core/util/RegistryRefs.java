@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.core.util;
 
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -8,8 +10,7 @@ import org.jetbrains.annotations.Nullable;
  * {@code BuiltinResourceProvider}'s {@code "<provider>:<name>"} — and every registry is keyed by the bare id.
  *
  * <p>Spelled out here because the browser's classes are the editor's, and the registries are asked on a dedicated
- * server too. Every registry's own lookup takes both spellings, so neither the picker nor a caller has to know which
- * one it holds.
+ * server too. Every registry's own lookup takes both spellings.
  */
 public final class RegistryRefs {
 
@@ -22,30 +23,45 @@ public final class RegistryRefs {
 
     public static final String REGISTRY_PROVIDER = FOLDER + ":";
 
+    private static final String PANEL_PREFIX = BUILTIN_PREFIX + REGISTRY_PROVIDER;
+
+    private static final int MEMO_LIMIT = 4096;
+    private static final Map<String, String> BARE = new ConcurrentHashMap<>();
+
     private RegistryRefs() {}
 
-    /** What a pick from the panel stores for something registered under {@code id}: {@link #bareId}'s other side. */
+    /** What a pick from the panel stores for {@code id}. */
     public static String panelRef(String id) {
-        return BUILTIN_PREFIX + REGISTRY_PROVIDER + id + ")";
+        return PANEL_PREFIX + id + ")";
     }
 
-    /** Whether {@code ref} is {@link #panelRef}'s spelling: something registered, as the panel names it. */
     public static boolean isPanelRef(@Nullable String ref) {
-        return ref != null && ref.startsWith(BUILTIN_PREFIX + REGISTRY_PROVIDER) && ref.endsWith(")");
+        return ref != null
+                && ref.length() > PANEL_PREFIX.length() + 1
+                && ref.startsWith(PANEL_PREFIX)
+                && ref.endsWith(")");
     }
 
     /** The registry's spelling of a reference — the bare id; anything else as it is. */
     public static String bareId(String ref) {
-        if (ref != null && ref.startsWith(BUILTIN_PREFIX) && ref.endsWith(")")) {
-            String path = ref.substring(BUILTIN_PREFIX.length(), ref.length() - 1);
-            // the provider's name comes first; left on, nothing picked from the panel resolved
-            return path.startsWith(REGISTRY_PROVIDER) ? path.substring(REGISTRY_PROVIDER.length()) : path;
+        if (ref == null || !ref.startsWith(BUILTIN_PREFIX) || !ref.endsWith(")")) {
+            return ref;
         }
-        return ref;
+        // asked every frame with the same few references (an input node's action, a rig node's rig)
+        String bare = BARE.get(ref);
+        if (bare == null) {
+            // the provider's name comes first; left on, nothing picked from the panel resolved
+            int from = ref.startsWith(PANEL_PREFIX) ? PANEL_PREFIX.length() : BUILTIN_PREFIX.length();
+            bare = ref.substring(from, ref.length() - 1);
+            if (BARE.size() < MEMO_LIMIT) {
+                BARE.put(ref, bare);
+            }
+        }
+        return bare;
     }
 
     /** {@code id} as a picker stores it. */
     public static String pickerRef(String id) {
-        return BUILTIN_PREFIX + REGISTRY_PROVIDER + id + ")";
+        return panelRef(id);
     }
 }

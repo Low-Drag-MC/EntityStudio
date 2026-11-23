@@ -31,10 +31,7 @@ public final class InputMappingDef implements IConfigurable {
     @ConfigList(configuratorMethod = "modifierRow", addDefaultMethod = "newModifier")
     public final List<InputModifier> modifiers = new ArrayList<>();
 
-    /**
-     * @param actionId the action's reference; a built-in's in the registered folder's spelling is kept as its id, which
-     *     is what the input runtime knows an action by — one action, however it was picked
-     */
+    /** @param actionId stored as its bare id, which the input runtime keys actions by, however it was picked */
     public InputMappingDef(String actionId) {
         this.actionId = RegistryRefs.bareId(actionId);
     }

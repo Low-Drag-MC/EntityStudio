@@ -20,41 +20,32 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Each asset kind's {@code registered} folder: what Java registered for the kind ({@link ESAssets#registeredRefs}),
- * listed in the Resources panel beside the files and read-only, one rule for every kind.
+ * read-only, beside the files. Made for every kind by {@link AssetPickers#register}.
  *
  * <ul>
- *   <li>Picked or dragged like a file, it stores {@link RegistryRefs#panelRef}, which every registry resolves as it
- *       does the bare id; a field never needs a second way to choose one.
- *   <li>Double-clicked, a value opens as that kind's built-ins open, read-only. What is code rather than a value of
- *       its kind (a blueprint, a move, a formula written in Java) is listed as a stand-in and opens a page saying what
- *       it is ({@link RegisteredAssetDialog}), as does a value whose page cannot open read-only.
- *   <li>Copied, a value becomes an editable file; a stand-in cannot be copied, as it would be an empty asset with a
- *       borrowed name.
+ *   <li>Picked or dragged, an entry stores {@link RegistryRefs#panelRef}, which every registry resolves as the bare id.
+ *   <li>Double-clicked ({@link #decorate}), a value opens read-only. Code that is not a value of its kind (a Java
+ *       blueprint, move or formula) is listed as a stand-in and opens its description ({@link RegisteredAssetDialog}),
+ *       as does a value whose page cannot open read-only.
+ *   <li>A stand-in cannot be copied: the copy would be an empty asset with a borrowed name.
  * </ul>
- *
- * <p>Made for every kind by {@link AssetPickers#register}, not by each resource: a kind's folder exists because the
- * kind does. A resource's panel container goes through {@link #decorate} for the double-click.
  *
  * @implNote Unreal's content browser shows C++ classes in the same browser as assets, under their own root
  *     ({@code ContentBrowserClassDataCore.cpp:114-118}); this is that, per kind.
  */
 public final class RegisteredFolders {
 
-    /** The key a stand-in's tag holds its id under. */
     private static final String STAND_IN = "registered";
 
     /**
-     * The stand-ins that are not tags (an interface's), by identity; a tag says so itself. Replaced whole on a change,
-     * which is rare, so the read every library lookup makes takes no lock.
+     * The stand-ins that are not tags (an interface's), by identity. Replaced whole on a change, which is rare, so the
+     * read every library lookup makes takes no lock.
      */
     private static volatile Set<Object> objectStandIns = Set.of();
 
     private RegisteredFolders() {}
 
-    /**
-     * Whether a library value is a stand-in for code: never an asset, so no lookup hands one over
-     * ({@link AssetLookup#findKnown}) — a blueprint written in Java must not be read back as a blueprint file.
-     */
+    /** Whether a library value stands in for code: never an asset, so no lookup hands one over. */
     public static boolean isStandIn(@Nullable Object value) {
         if (value instanceof CompoundTag) {
             return standInId(value) != null;
@@ -77,7 +68,6 @@ public final class RegisteredFolders {
         objectStandIns = changed;
     }
 
-    /** What the folder lists for one id: the editor's form of the asset, or a stand-in for code. */
     public record Listed<R>(R value, boolean standIn) {
 
         public static <R> Listed<R> value(R value) {
@@ -89,10 +79,8 @@ public final class RegisteredFolders {
         }
     }
 
-    /** The folder: a registry provider that knows which of its entries stand in for code. */
     public static final class Folder<R> extends RegistryBuiltinProvider<R> {
         private final ESAssetKind<?> kind;
-        /** Each listed stand-in by its id. */
         private final Map<String, Object> standIns;
 
         private Folder(
@@ -125,12 +113,10 @@ public final class RegisteredFolders {
             return kind;
         }
 
-        /** The id an entry of this folder is registered under. */
         public String idOf(IResourcePath path) {
             return getResourceName(path);
         }
 
-        /** Whether the entry stands in for code, and so has nothing to open or copy. */
         public boolean isStandIn(IResourcePath path) {
             return standIns.containsKey(idOf(path));
         }
@@ -151,8 +137,8 @@ public final class RegisteredFolders {
     }
 
     /**
-     * Adds {@code kind}'s folder to {@code resource}'s library; {@code listed} answers null to list nothing for now (it
-     * is asked again on the next refresh), and the whole folder is listed again when {@code version} changes.
+     * Adds {@code kind}'s folder to {@code resource}'s library; {@code listed} answers null to list nothing (asked again
+     * once the ids change), and the whole folder is listed again when {@code version} changes.
      */
     static <R> Folder<R> add(
             Resource<R> resource, ESAssetKind<?> kind, Function<String, Listed<R>> listed, Supplier<?> version) {
@@ -163,7 +149,6 @@ public final class RegisteredFolders {
         return folder;
     }
 
-    /** A stand-in for {@code id}, for a kind whose library holds tags. */
     public static CompoundTag standInTag(String id) {
         CompoundTag tag = new CompoundTag();
         tag.putString(STAND_IN, id);
@@ -179,8 +164,8 @@ public final class RegisteredFolders {
     }
 
     /**
-     * Gives a resource's panel container the folder's double-click: a value opens as the container opens a built-in, a
-     * stand-in or a value it cannot open shows what it is. Nothing for a container of any other provider.
+     * Gives a resource's panel container the folder's double-click and copy rule; a container of any other provider is
+     * returned as it is.
      */
     public static <R, C extends ResourceProviderContainer<R>> C decorate(C container) {
         if (!(container.resourceProvider instanceof Folder<R> folder)) {

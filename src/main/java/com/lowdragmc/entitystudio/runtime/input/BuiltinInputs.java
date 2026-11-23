@@ -136,7 +136,7 @@ public final class BuiltinInputs {
     public static synchronized InputActionDef action(String ref) {
         ensureBuilt();
         InputActionDef action = ACTIONS.get(ref);
-        // the panel's spelling ({@code built-in(registered:es_move)}) unwrapped only when the bare id missed
+        // the panel's spelling, unwrapped only when the bare id missed
         return action != null || ref == null ? action : ACTIONS.get(RegistryRefs.bareId(ref));
     }
 
@@ -148,7 +148,7 @@ public final class BuiltinInputs {
         return context != null || ref == null ? context : CONTEXTS.get(RegistryRefs.bareId(ref));
     }
 
-    /** Every built-in action — what the Resources panel lists, in the input pages' {@code registered} folder. */
+    /** Every built-in action. */
     public static synchronized Map<String, InputActionDef> actions() {
         ensureBuilt();
         return Map.copyOf(ACTIONS);

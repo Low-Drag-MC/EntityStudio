@@ -47,7 +47,6 @@ public final class AssetLookup {
         if (path != null) {
             T value = resource.getResourceInstance().getResource(path);
             if (value != null) {
-                // a registered folder's stand-in for code is listed, never an asset (RegisteredFolders)
                 return RegisteredFolders.isStandIn(value) ? null : value;
             }
         }
@@ -55,7 +54,7 @@ public final class AssetLookup {
         int matches = 0;
         for (var entry : resource.getResourceInstance().listAllResourceEntries()) {
             if (ref.equals(entry.getResourceName())) {
-                // told by its folder, so only the first match is read, as the providers read lazily
+                // asked of the folder, not the value: reading every match would load files only the first needs
                 if (entry.provider() instanceof RegisteredFolders.Folder<?> folder && folder.isStandIn(entry.path())) {
                     continue;
                 }
@@ -130,10 +129,7 @@ public final class AssetLookup {
         return stripAssetTypeSuffix(nameOf(path));
     }
 
-    /**
-     * The name a path spells: a file's, or a built-in's without the folder it is listed in — {@code es:damage}, not
-     * {@code registered:es:damage}, as the panel shows it.
-     */
+    /** A built-in's name without its folder ({@code es:damage}, not {@code registered:es:damage}), as the panel shows. */
     private static String nameOf(IResourcePath path) {
         String name = path.getResourceName();
         if (path instanceof BuiltinPath) {
@@ -144,9 +140,8 @@ public final class AssetLookup {
     }
 
     /**
-     * Whether a dragged tile is one of {@code resource}'s. Only a built-in can be told apart here — its folder holds
-     * that very object — and must be: every registered folder spells its entries alike ({@code built-in(registered:…)}),
-     * so a rig's and a blueprint's look the same from the path. A file is the caller's to tell by its type.
+     * Whether a dragged built-in is one of {@code resource}'s, by identity: every registered folder spells its entries
+     * alike, so a rig's and a blueprint's look the same from the path. A file is the caller's to tell by its type.
      */
     public static boolean holdsBuiltin(Resource<?> resource, IResourcePath path, @Nullable Object value) {
         return path instanceof BuiltinPath

@@ -3,9 +3,12 @@ package com.lowdragmc.entitystudio.client.input;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.util.RegistryRefs;
+import com.lowdragmc.entitystudio.runtime.input.BuiltinInputs;
 import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
 import com.lowdragmc.entitystudio.runtime.input.InputBinding;
 import com.lowdragmc.entitystudio.runtime.input.InputCodecs;
@@ -278,6 +281,36 @@ class ESInputRuntimeTest {
         assertEquals(TriggerState.NONE, silent.state());
         assertEquals(TriggerEvent.NONE, silent.event());
         assertFalse(silent.fires(TriggerEvent.TRIGGERED));
+    }
+
+    /** A built-in picked from the panel is bound and read as the action its bare id names, not a second one. */
+    @Test
+    void aBuiltinPickedFromThePanelIsTheActionItsIdNames() {
+        String picked = RegistryRefs.panelRef(BuiltinInputs.JUMP);
+        library.context(ON_FOOT, new InputContextDef().bind(new InputBinding(SPACE, new InputMappingDef(picked))));
+        ClientKeys.hold(SPACE, 0f);
+        runtime.push(ON_FOOT);
+        runtime.advance(TICK);
+        ClientKeys.hold(SPACE, 1f);
+        runtime.advance(TICK);
+
+        assertEquals(TriggerState.TRIGGERED, runtime.state(BuiltinInputs.JUMP).state());
+        assertSame(runtime.state(BuiltinInputs.JUMP), runtime.state(picked));
+        assertEquals(runtime.actionTriggerDebugState(BuiltinInputs.JUMP), runtime.actionTriggerDebugState(picked));
+    }
+
+    /** A context pushed as picked from the panel is popped by its id, and counted as one with it. */
+    @Test
+    void aBuiltinContextIsOneContextInEitherSpelling() {
+        String picked = RegistryRefs.panelRef(BuiltinInputs.DEFAULT_CONTROLS);
+        assertTrue(runtime.push(picked));
+        assertTrue(runtime.push(BuiltinInputs.DEFAULT_CONTROLS));
+        assertEquals(2, runtime.pushCount(picked));
+        assertTrue(runtime.isPushed(BuiltinInputs.DEFAULT_CONTROLS));
+
+        runtime.pop(BuiltinInputs.DEFAULT_CONTROLS);
+        runtime.pop(BuiltinInputs.DEFAULT_CONTROLS);
+        assertFalse(runtime.isPushed(picked));
     }
 
     // ---- priority ----

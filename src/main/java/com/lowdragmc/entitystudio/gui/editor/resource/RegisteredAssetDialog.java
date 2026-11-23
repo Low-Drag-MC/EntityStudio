@@ -20,12 +20,11 @@ import net.neoforged.fml.ModList;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * What something registered in Java is, opened from its kind's {@code registered} folder ({@link RegisteredFolders}):
- * its name, which mod registered it, its description, and what a kind adds — the parameters a formula reads, a move's
- * pins, a rig's variables. Read-only: what is code runs as code, and there is no graph or page of it to show.
+ * The description page of something registered in Java, opened from its kind's {@code registered} folder
+ * ({@link RegisteredFolders}): name, registering mod, description, and what the kind adds ({@link Describer}).
  *
  * <p>Name and description are lang keys a mod writes for its own entries, {@code es.registered.<id>} and
- * {@code es.registered.<id>.desc} with the id's colon as a dot; a kind may name them otherwise ({@link Describer}).
+ * {@code es.registered.<id>.desc} with the id's colon as a dot; a kind may name them otherwise.
  */
 public final class RegisteredAssetDialog {
 
@@ -40,7 +39,7 @@ public final class RegisteredAssetDialog {
         /** The lines after the description, each one row. */
         void describe(String id, Consumer<Component> lines);
 
-        /** The lang key the entry's name is under; its description is under the same with {@code .desc}. */
+        /** The lang key of the entry's name; its description's is this plus {@code .desc}. */
         default String nameKey(String id) {
             return RegisteredAssetDialog.nameKey(id);
         }
@@ -48,12 +47,10 @@ public final class RegisteredAssetDialog {
 
     private RegisteredAssetDialog() {}
 
-    /** Gives {@code kind}'s entries their own lines and keys. */
     public static void describe(ESAssetKind<?> kind, Describer describer) {
         DESCRIBERS.put(kind, describer);
     }
 
-    /** The default name key of something registered under {@code id}. */
     public static String nameKey(String id) {
         return "es.registered." + id.toLowerCase(Locale.ROOT).replace(':', '.');
     }
@@ -81,7 +78,7 @@ public final class RegisteredAssetDialog {
         return dialog;
     }
 
-    /** The page's text, as rows: also what a kind whose page cannot be this dialog shows instead. */
+    /** The page's rows, for a kind whose page cannot be this dialog. */
     public static UIElement body(ESAssetKind<?> kind, String id) {
         UIElement body = new UIElement().layout(layout -> {
             layout.widthPercent(100);
@@ -93,10 +90,8 @@ public final class RegisteredAssetDialog {
         return body;
     }
 
-    /** One row of the page. */
     public record Line(Component text, boolean dim) {}
 
-    /** The page's rows, in order. */
     public static List<Line> lines(ESAssetKind<?> kind, String id) {
         Describer describer = describerOf(kind);
         List<Line> lines = new ArrayList<>();
@@ -123,7 +118,6 @@ public final class RegisteredAssetDialog {
         return describer != null ? describer : (id, lines) -> {};
     }
 
-    /** The display name of the mod an id's namespace is, or null for an id with none or no such mod. */
     @Nullable
     private static String modOf(String id) {
         int colon = id.indexOf(':');

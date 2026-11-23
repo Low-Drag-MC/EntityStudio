@@ -92,10 +92,8 @@ public final class RuntimeMaterials {
     }
 
     /**
-     * The materials every installation has: {@link MaterialData#PLAYER}, the wearer's own skin;
-     * {@link MaterialData#WORLD_UI}, the object's World UI; one armor material per slot; and the glint. Registered
-     * code, as a mod's would be: they exist whether or not the editor was opened, cannot be deleted out from under a
-     * prefab that names them, and are listed in the Materials page's {@code registered} folder. Idempotent.
+     * Registered in code, as a mod's would be: they exist without the editor and cannot be deleted from under a prefab
+     * that names them. Idempotent.
      */
     private static void registerAssets() {
         CodeAssets.register(ESAssetKinds.MATERIAL, MaterialData.PLAYER, MaterialData.player());

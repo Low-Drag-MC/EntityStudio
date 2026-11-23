@@ -85,17 +85,14 @@ public final class AssetPickers {
 
     /**
      * A kind whose resource holds the kind's own values. Its {@code registered} folder ({@link RegisteredFolders})
-     * lists what Java registered as it is; an id registered as code, not as a value of the kind, is listed as a stand-in
-     * tag for a kind of tags, and not at all for any other — see the next overload.
+     * lists what Java registered as it is, and code that is not a value of the kind as a stand-in tag for a kind of
+     * tags, or not at all.
      */
     public static <T> void register(ESAssetKind<T> kind, Resource<T> resource, Function<String, IGuiTexture> preview) {
         register(kind, resource, preview, null);
     }
 
-    /**
-     * As above, with what the {@code registered} folder lists for an id registered as code rather than a value of the
-     * kind — an interface built in Java, for a kind whose values are templates.
-     */
+    /** As above, with what the folder lists for code that is not a value of the kind (a Java interface). */
     public static <T> void register(
             ESAssetKind<T> kind,
             Resource<T> resource,
@@ -113,20 +110,19 @@ public final class AssetPickers {
                     T code = standIn != null ? standIn.apply(id) : standInTag(kind.valueClass(), id);
                     return code == null ? null : RegisteredFolders.Listed.standIn(code);
                 },
-                // a stand-in of a kind's own is a page in the language it was made in, and the folder is first
-                // listed during client setup, before the mods' languages are loaded: made again on each (re)load
+                // such a stand-in is a page in the language it was made in, and the folder is first listed before
+                // the languages load: made again on each (re)load
                 standIn != null ? Language::getInstance : () -> null);
     }
 
     /**
      * For a resource that holds the editor's form of an asset rather than the kind's (an effect's document):
      * {@code load} turns what the library holds into what the kind's callers get, and {@code libraryForm} what Java
-     * registered into what the {@code registered} folder lists — null where it is code (a rig whose logic is Java),
-     * listed then as a stand-in tag for a resource of tags.
+     * registered into what the folder lists — null where it is code (a rig whose logic is Java), then listed as a
+     * stand-in tag for a resource of tags.
      *
-     * <p>{@code load} is called once per object the library holds and reference asked by, and the result kept while
-     * that object is: the same asset unchanged is the same instance ({@code AssetSource}'s contract), and a save — a
-     * new object — is made afresh.
+     * <p>{@code load}'s result is kept while the library holds that object: the same asset unchanged is the same
+     * instance ({@code AssetSource}'s contract), and a save — a new object — is made afresh.
      */
     public static <R, T> void register(
             ESAssetKind<T> kind,
@@ -151,7 +147,6 @@ public final class AssetPickers {
                 () -> null);
     }
 
-    /** A stand-in tag for a resource of tags, or null for any other. */
     @Nullable
     private static <R> R standInTag(Class<R> storedClass, String id) {
         return storedClass == CompoundTag.class ? storedClass.cast(RegisteredFolders.standInTag(id)) : null;

@@ -29,9 +29,8 @@ import org.jetbrains.annotations.Nullable;
 public final class ESAssets {
 
     /**
-     * Built in code: present on every side, and never shadowed by a file of the same name. The registries of code
-     * that is not a value of its kind (a blueprint, a move written in Java) list their ids and hand nothing over; their
-     * callers ask them first themselves.
+     * Built in code: present on every side, and never shadowed by a file of the same name. Registries of code that is
+     * not a value of its kind (a Java blueprint or move) only list their ids; their callers ask them directly.
      */
     private static volatile AssetSource[] registered = {
         BuiltinInputs.SOURCE,
@@ -195,10 +194,8 @@ public final class ESAssets {
     }
 
     /**
-     * Every reference the {@linkplain #registerSource registered} sources answer for {@code kind}, each once, in their
-     * order — what was registered in code, which the editor lists in each kind's {@code registered} folder. Includes
-     * the ids of code that is not a value of the kind (an Animation Blueprint written in Java), which {@link #get}
-     * does not hand over.
+     * Every id the {@linkplain #registerSource registered} sources list for {@code kind}, each once, in their order —
+     * including code that is not a value of the kind (a Java blueprint), which {@link #get} does not hand over.
      */
     public static List<String> registeredRefs(ESAssetKind<?> kind) {
         LinkedHashSet<String> all = new LinkedHashSet<>();
@@ -390,11 +387,7 @@ public final class ESAssets {
         return List.copyOf(all);
     }
 
-    /**
-     * One spelling per asset: what a pick from the editor's registered folder stores ({@code built-in(registered:…)})
-     * is what was registered under the bare id, so it is asked for as that — a value derived from it is made and kept
-     * once, not once per spelling.
-     */
+    /** The panel's spelling is asked for as the bare id, so a value derived from it is made once, not per spelling. */
     private static String canonical(String ref) {
         return RegistryRefs.isPanelRef(ref) ? RegistryRefs.bareId(ref) : ref;
     }
