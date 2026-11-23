@@ -3,7 +3,9 @@ package com.lowdragmc.entitystudio.gui.editor.prefab;
 import com.lowdragmc.entitystudio.client.prefab.ComponentIcons;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.gui.editor.PrefabSession;
+import com.lowdragmc.entitystudio.gui.editor.simulation.MountPreset;
 import com.lowdragmc.entitystudio.gui.editor.view.HierarchyView;
+import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
@@ -20,6 +22,7 @@ import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
@@ -64,6 +67,15 @@ import org.joml.Vector2f;
  * a component through {@link #pushEdit}.
  */
 public class ESObjectInspector implements IConfigurable {
+
+    /** The root's Worn As: left to the wearer, then the ways of wearing a prefab that have a name. */
+    private static final List<Integer> WORN_AS = List.of(
+            ESObject.WORN_AS_AUTO,
+            ESMountFlags.SKIN,
+            ESMountFlags.REPLACE,
+            ESMountFlags.ADDITIVE,
+            ESMountFlags.CONTROL_ONLY,
+            ESMountFlags.LOGIC);
 
     private final ESObject object;
 
@@ -120,6 +132,23 @@ public class ESObjectInspector implements IConfigurable {
         father.addConfigurators(enabledRow, visibleRow);
         ownRows.put(enabledRow, List.of("enabled"));
         ownRows.put(visibleRow, List.of("visible"));
+        // the document's root: how the prefab is worn when nobody says (/es mount without flags, Play as Player)
+        if (object.parent() == null) {
+            var wornAsRow = new SelectorConfigurator<>(
+                    "es.prefab.worn_as",
+                    object::wornAs,
+                    object::setWornAs,
+                    ESObject.WORN_AS_AUTO,
+                    true,
+                    WORN_AS,
+                    flags -> flags == ESObject.WORN_AS_AUTO
+                            ? "es.prefab.worn_as.auto"
+                            : MountPreset.of(flags).translationKey());
+            wornAsRow.setTips(Component.translatable("es.prefab.worn_as.tips"));
+            wornAsRow.setId("es_own_worn_as");
+            father.addConfigurators(wornAsRow);
+            ownRows.put(wornAsRow, List.of("wornAs"));
+        }
         if (proxy != null) {
             int before = father.getConfigurators().size();
             proxy.data().transform().buildConfigurator(father); // the object's own local TRS

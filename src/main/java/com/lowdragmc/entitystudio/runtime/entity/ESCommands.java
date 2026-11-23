@@ -87,13 +87,23 @@ public final class ESCommands {
      * {@code StudioEntity}, because through {@link IESEntity} the host need not be ours. The server resolves no asset
      * here; it stores an id, a prefab name and flags.
      */
-    private static int mount(CommandContext<CommandSourceStack> context, int flags) throws CommandSyntaxException {
+    /** @param asked the flags given, or {@link ESObject#WORN_AS_AUTO}: as the prefab says (its Worn As), else Additive */
+    private static int mount(CommandContext<CommandSourceStack> context, int asked) throws CommandSyntaxException {
         String id = StringArgumentType.getString(context, "id");
         ResourceLocation prefab = ResourceLocationArgument.getId(context, "prefab");
         // before the loop: ESMount's constructor throws on an empty id, and throwing halfway through a selector would
         // leave some entities mutated and report only "an unexpected error occurred"
         if (id.isEmpty()) {
             throw EMPTY_ID.create();
+        }
+        final int flags;
+        if (asked == ESObject.WORN_AS_AUTO) {
+            ESObject root = BuiltInPrefabs.has(prefab)
+                    ? BuiltInPrefabs.instantiate(prefab)
+                    : ESAssets.server().get(ESAssetKinds.PREFAB, prefab.toString());
+            flags = root != null && root.wornAs() != ESObject.WORN_AS_AUTO ? root.wornAs() : ESMountFlags.ADDITIVE;
+        } else {
+            flags = asked;
         }
         int count = 0;
         for (var entity : EntityArgument.getEntities(context, "targets")) {
@@ -369,7 +379,7 @@ public final class ESCommands {
                                 .then(Commands.argument("id", StringArgumentType.string())
                                         .then(Commands.argument("prefab", ResourceLocationArgument.id())
                                                 .suggests(ESCommands::suggestPrefabs)
-                                                .executes(context -> mount(context, ESMountFlags.ADDITIVE))
+                                                .executes(context -> mount(context, ESObject.WORN_AS_AUTO))
                                                 .then(Commands.argument("flags", StringArgumentType.word())
                                                         .suggests((c, b) -> SharedSuggestionProvider.suggest(
                                                                 ESMountFlags.names(), b))

@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.player;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -23,10 +24,10 @@ import org.joml.Vector3f;
  * The built-in player, {@value #ID_STRING}: Entity Studio's own player model on a vanilla player, which goes on
  * moving and behaving as vanilla does.
  *
- * <pre>/es mount @s body es:player skin</pre>
+ * <pre>/es mount @s body es:player</pre>
  *
- * <p>{@code skin} hides the vanilla model and takes nothing over; {@code replace} would also make the prefab the
- * player's controller, which this one has nothing to be.
+ * <p>Worn as {@code skin} unless told otherwise ({@link ESObject#wornAs}): it hides the vanilla model and takes nothing
+ * over; {@code replace} would also make the prefab the player's controller, which this one has nothing to be.
  *
  * <p>The tree, built the same on both sides (object ids come from names): one object per joint of the
  * {@link PlayerModelAssets} skeleton, holding its bind pose; one object per mesh with a skinned renderer; the
@@ -69,6 +70,9 @@ public final class PlayerPrefab {
         Skeleton skeleton = assets.skeleton();
         ESObject root = new ESObject("Player");
         root.setUnitHeight(HEIGHT);
+        // our model instead of the wearer's, which goes on behaving as vanilla: /es mount without flags and Play as
+        // Player wear it so, and so does a prefab started from it
+        root.setWornAs(ESMountFlags.SKIN);
         ESObject[] bones = bones(root, skeleton);
 
         Map<String, ESObject> meshes = new HashMap<>();

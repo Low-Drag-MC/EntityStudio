@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.simulation;
 
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
 import com.lowdragmc.entitystudio.runtime.scene.SceneStage;
 import com.mojang.serialization.Codec;
@@ -137,8 +138,10 @@ public enum SimulationStage implements StringRepresentable {
      * @param scene the scene {@link #SCENE_FILE} is made of
      * @param from  where the player starts in {@link #SCENE} or {@link #SCENE_FILE}, ahead of its spawn anchor: the
      *              camera's spot, as Unreal's Spawn Player At Current Camera Location
+     * @param wornAs how Play as Player wears the prefab this time ({@code ESMountFlags}), or
+     *               {@code ESObject.WORN_AS_AUTO} for as the prefab itself says
      */
-    public record Options(Optional<ResourceLocation> scene, Optional<SceneEditing.Spot> from) {
+    public record Options(Optional<ResourceLocation> scene, Optional<SceneEditing.Spot> from, int wornAs) {
 
         public static final Options NONE = new Options(Optional.empty(), Optional.empty());
 
@@ -147,7 +150,17 @@ public enum SimulationStage implements StringRepresentable {
                 Options::scene,
                 ByteBufCodecs.optional(SceneEditing.Spot.STREAM_CODEC),
                 Options::from,
+                ByteBufCodecs.VAR_INT.map(i -> i - 1, i -> i + 1),
+                Options::wornAs,
                 Options::new);
+
+        public Options(Optional<ResourceLocation> scene, Optional<SceneEditing.Spot> from) {
+            this(scene, from, ESObject.WORN_AS_AUTO);
+        }
+
+        public Options withWornAs(int wornAs) {
+            return new Options(scene, from, wornAs);
+        }
 
         public static Options scene(ResourceLocation scene) {
             return new Options(Optional.of(scene), Optional.empty());

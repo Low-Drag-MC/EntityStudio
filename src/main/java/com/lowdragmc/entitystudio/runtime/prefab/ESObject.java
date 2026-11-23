@@ -93,6 +93,11 @@ public class ESObject implements ESTarget, Destroyable {
     private PrefabLink prefabLink;
     /** Root-only: how tall the prefab is, in blocks, or 0 when nothing measured it — see {@link #unitHeight()}. */
     private float unitHeight;
+    /** Root-only: how the prefab is worn when nobody says, {@code ESMountFlags} bits, or {@link #WORN_AS_AUTO}. */
+    private int wornAs = WORN_AS_AUTO;
+
+    /** {@link #wornAs()} left to whoever wears it: what each way of wearing does when nothing is said. */
+    public static final int WORN_AS_AUTO = -1;
 
     @Nullable
     private ESObject parent;
@@ -267,6 +272,20 @@ public class ESObject implements ESTarget, Destroyable {
 
     public void setUnitHeight(float unitHeight) {
         this.unitHeight = unitHeight;
+    }
+
+    /**
+     * Root-only: how this prefab is worn (its {@code ESMountFlags}) when it is put on an entity and nobody says how —
+     * {@code /es mount} without flags, the editor's Play as Player — or {@link #WORN_AS_AUTO}, each of those doing what
+     * it does by default. A body that stands in for its wearer says Skin (the built-in player); a pair of wings is fine
+     * left to the default.
+     */
+    public int wornAs() {
+        return wornAs;
+    }
+
+    public void setWornAs(int wornAs) {
+        this.wornAs = wornAs < 0 ? WORN_AS_AUTO : wornAs;
     }
 
     // ---- the tree this belongs to ----
@@ -1436,6 +1455,9 @@ public class ESObject implements ESTarget, Destroyable {
         if (unitHeight > 0f) {
             tag.putFloat("unitHeight", unitHeight);
         }
+        if (wornAs != WORN_AS_AUTO) {
+            tag.putInt("wornAs", wornAs);
+        }
         transform.writeInto(tag);
         return tag;
     }
@@ -1446,6 +1468,7 @@ public class ESObject implements ESTarget, Destroyable {
         setEnabled(!tag.contains("enabled") || tag.getBoolean("enabled"));
         setVisible(!tag.contains("visible") || tag.getBoolean("visible"));
         setUnitHeight(tag.getFloat("unitHeight"));
+        setWornAs(tag.contains("wornAs") ? tag.getInt("wornAs") : WORN_AS_AUTO);
         transform.readFrom(tag);
     }
 
@@ -1456,6 +1479,7 @@ public class ESObject implements ESTarget, Destroyable {
         enabled = !tag.contains("enabled") || tag.getBoolean("enabled");
         visible = !tag.contains("visible") || tag.getBoolean("visible");
         unitHeight = tag.getFloat("unitHeight");
+        wornAs = tag.contains("wornAs") ? Math.max(WORN_AS_AUTO, tag.getInt("wornAs")) : WORN_AS_AUTO;
         transform.readFrom(tag);
     }
 

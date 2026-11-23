@@ -15,6 +15,7 @@ import com.lowdragmc.entitystudio.core.animgraph.nodes.LoopMode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.OutputPoseNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.SequencePlayerNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.ValuePin;
+import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.player.PlayerModelAssets;
 import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
 import com.lowdragmc.entitystudio.runtime.player.PlayerSkinComponent;
@@ -23,6 +24,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.BlueprintJavaUpdates;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import java.util.LinkedHashMap;
@@ -111,6 +113,13 @@ public final class PlayerPrefabGameTest {
         }
         assertEq(helper, "one renderer per mesh of the model", 15, meshes);
         assertTrue(helper, "the skin settings are on it", root.getComponent(PlayerSkinComponent.class) != null);
+        // worn as Skin when nobody says: what a prefab started from it keeps once saved
+        assertEq(helper, "worn as a skin by default", ESMountFlags.SKIN, root.wornAs());
+        assertEq(
+                helper,
+                "and saved and read back so",
+                ESMountFlags.SKIN,
+                PrefabFile.fromTag(PrefabFile.toTag(root)).wornAs());
         assertTrue(
                 helper,
                 "a server finds the skeleton and a clip with no library",

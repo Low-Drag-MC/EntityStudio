@@ -220,9 +220,8 @@ public final class SimulationNetwork {
                 // a start spot that is not one (not a number, past the border) counts as none
                 SimulationStage.Options options = new SimulationStage.Options(
                         request.options().scene(),
-                        request.options()
-                                .from()
-                                .filter(spot -> Simulations.isStartSpot(player, request.stage(), spot)));
+                        request.options().from().filter(spot -> Simulations.isStartSpot(player, request.stage(), spot)),
+                        request.options().wornAs());
                 String scene = options.scene().map(ResourceLocation::toString).orElse("");
                 // the scene's own player prefab, worn when it is played
                 ResourceLocation playedAs = edited && request.mode() == SimulationMode.PLAY

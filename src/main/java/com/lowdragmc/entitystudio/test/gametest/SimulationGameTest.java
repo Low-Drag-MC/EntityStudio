@@ -19,6 +19,7 @@ import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.entity.StudioLivingEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
 import com.lowdragmc.entitystudio.runtime.scene.SceneBackground;
@@ -740,6 +741,40 @@ public final class SimulationGameTest {
                     "the hat is back, alone",
                     List.of(new ESMount("hat", EMPTY, ESMountFlags.ADDITIVE)),
                     IESEntity.of(player).esMounts());
+        } finally {
+            leave(helper, player);
+        }
+        succeedWhenGone(helper, sandbox.dimension());
+    }
+
+    /**
+     * Played, a prefab is worn as it says (its root's Worn As: the built-in player, Skin, so vanilla's model is not
+     * drawn under it), unless the editor asked for another way for this run.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
+    @PrefixGameTestTemplate(false)
+    public static void playingWearsThePrefabAsItSaysUnlessAskedOtherwise(GameTestHelper helper) {
+        ServerPlayer player = player(helper);
+        SandboxLevel sandbox = Simulations.start(player, PlayerPrefab.ID, SimulationMode.PLAY, SimulationStage.FLAT);
+        try {
+            assertEq(
+                    helper,
+                    "worn as the prefab says",
+                    List.of(new ESMount(Simulations.MOUNT_ID, PlayerPrefab.ID, ESMountFlags.SKIN)),
+                    IESEntity.of(player).esMounts());
+            Simulations.stop(player);
+            Simulations.start(
+                    player,
+                    PlayerPrefab.ID,
+                    SimulationMode.PLAY,
+                    SimulationStage.FLAT,
+                    SimulationStage.Options.NONE.withWornAs(ESMountFlags.ADDITIVE));
+            assertEq(
+                    helper,
+                    "worn as the editor asked",
+                    List.of(new ESMount(Simulations.MOUNT_ID, PlayerPrefab.ID, ESMountFlags.ADDITIVE)),
+                    IESEntity.of(player).esMounts());
+            Simulations.stop(player);
         } finally {
             leave(helper, player);
         }

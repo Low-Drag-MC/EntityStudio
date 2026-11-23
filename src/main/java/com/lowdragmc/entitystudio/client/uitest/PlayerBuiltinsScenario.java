@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.MaterialResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MeshResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults;
+import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.material.ArmorSlot;
 import com.lowdragmc.entitystudio.runtime.material.RuntimeMaterials;
 import com.lowdragmc.entitystudio.runtime.player.PlayerBlendSpaces;
@@ -26,6 +27,7 @@ import com.lowdragmc.entitystudio.runtime.player.PlayerSkinComponent;
 import com.lowdragmc.entitystudio.runtime.player.VanillaPlayerAnimUpdate;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.simulation.SimulationMode;
 import com.lowdragmc.lowdraglib2.editor.resource.BuiltinResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
@@ -232,6 +234,24 @@ public class PlayerBuiltinsScenario implements UIScenario {
                     return animator != null
                             && PlayerModelAssets.BLUEPRINT.equals(animator.blueprintRef())
                             && root.getComponent(PlayerSkinComponent.class) != null;
+                })
+                .check(
+                        "worn as a skin, so Play as Player shows one player",
+                        ctx -> ESEditor.current().prefabRoot().wornAs() == ESMountFlags.SKIN)
+                .step("play it as the player, the Game view in front", ctx -> {
+                    EsUiTest.editor(ctx).simulation.pickMode(SimulationMode.PLAY);
+                    // the simulation's controls are the Game view's bar, behind the Scene tab when a prefab opens
+                    var game = EsUiTest.editor(ctx).gameView;
+                    if (game.getViewContainer() != null) {
+                        game.getViewContainer().selectView(game);
+                    }
+                })
+                .settleMs(300)
+                .check("the run's Worn As is offered, following the prefab", ctx -> {
+                    var picker =
+                            ctx.query().withId("es_simulation_worn_as").one().element();
+                    return picker.isDisplayed()
+                            && EsUiTest.editor(ctx).simulation.wornAs() == ESObject.WORN_AS_AUTO;
                 })
                 .settleMs(800)
                 .screenshot("02_player_template");

@@ -211,7 +211,7 @@ public final class Simulations {
         if (mode == SimulationMode.PLAY) {
             player.setGameMode(GameType.SURVIVAL);
             if (playedAs != null && canRead(playedAs)) {
-                IESEntity.of(player).addESMount(new ESMount(MOUNT_ID, playedAs, playFlags(playedAs)));
+                IESEntity.of(player).addESMount(new ESMount(MOUNT_ID, playedAs, playFlags(playedAs, options.wornAs())));
             }
         } else {
             player.setGameMode(GameType.SPECTATOR);
@@ -334,8 +334,18 @@ public final class Simulations {
                 : ESAssets.server().get(ESAssetKinds.PREFAB, prefab.toString());
     }
 
-    private static int playFlags(ResourceLocation prefab) {
+    /**
+     * How Play as Player wears {@code prefab}: as the editor asked for this run, else as the prefab itself says (its
+     * Worn As), else by what it has.
+     */
+    private static int playFlags(ResourceLocation prefab, int asked) {
+        if (asked != ESObject.WORN_AS_AUTO) {
+            return asked;
+        }
         ESObject root = read(prefab);
+        if (root != null && root.wornAs() != ESObject.WORN_AS_AUTO) {
+            return root.wornAs();
+        }
         // CONTROL with nothing feeding it would hold the player still; without controls it is worn over a body vanilla
         // moves
         return root != null && root.getComponentInChildren(PlayerInputComponent.class) != null

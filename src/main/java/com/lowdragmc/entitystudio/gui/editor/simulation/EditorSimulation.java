@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.EditorPrefs;
 import com.lowdragmc.entitystudio.gui.editor.scene.SceneSession;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceEditorView;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationMode;
@@ -43,6 +44,8 @@ public final class EditorSimulation {
     private static final String SCENE_PREF = "simulation.scene";
     /** {@link EditorPrefs} compound: {@code last} → {@link SceneStart}, the same for every scene. */
     private static final String SCENE_START_PREF = "simulation.scene_start";
+    /** {@link EditorPrefs} compound: prefab id (or {@code scene}) → the flags Play as Player wears it with. */
+    private static final String WORN_AS_PREF = "simulation.worn_as";
 
     /**
      * Where a simulation on a scene starts the player (doc 65 §10.23, §10.25), as Unreal's Spawn Player At: the scene's
@@ -237,6 +240,39 @@ public final class EditorSimulation {
         }
     }
 
+    /**
+     * How Play as Player wears the prefab: {@link ESObject#WORN_AS_AUTO} for as the prefab says (its own Worn As), or
+     * flags the author picked for this document, remembered for it as the mode is. A scene's is one for every scene.
+     */
+    public int wornAs() {
+        String key = wornAsKey();
+        CompoundTag picked = EditorPrefs.compound(WORN_AS_PREF);
+        return key != null && picked.contains(key) ? picked.getInt(key) : ESObject.WORN_AS_AUTO;
+    }
+
+    public void pickWornAs(int flags) {
+        String key = wornAsKey();
+        if (key == null) {
+            return;
+        }
+        CompoundTag picked = EditorPrefs.compound(WORN_AS_PREF);
+        if (flags == ESObject.WORN_AS_AUTO) {
+            picked.remove(key);
+        } else {
+            picked.putInt(key, flags);
+        }
+        EditorPrefs.setCompound(WORN_AS_PREF, picked);
+    }
+
+    @Nullable
+    private String wornAsKey() {
+        if (forScene()) {
+            return "scene";
+        }
+        ResourceLocation id = editor.prefabId();
+        return id == null ? null : id.toString();
+    }
+
     /** Play when nothing is simulating, Stop when something is. */
     public void playOrStop() {
         if (SimulationState.active()) {
@@ -252,7 +288,11 @@ public final class EditorSimulation {
                 notify("es.simulation.refused.no_scene");
             } else {
                 ClientSimulation.requestStart(
-                        editor, SimulationPayloads.NO_PREFAB, mode(), SimulationStage.SCENE, sceneOptions());
+                        editor,
+                        SimulationPayloads.NO_PREFAB,
+                        mode(),
+                        SimulationStage.SCENE,
+                        sceneOptions().withWornAs(wornAs()));
             }
             return;
         }
@@ -325,7 +365,7 @@ public final class EditorSimulation {
                     && SimulationState.previewing().equals(on);
             options = new SimulationStage.Options(on, fromCamera ? cameraSpot() : Optional.empty());
         }
-        ClientSimulation.requestStart(editor, id, mode, stage, options);
+        ClientSimulation.requestStart(editor, id, mode, stage, options.withWornAs(wornAs()));
     }
 
     private void notify(String message) {

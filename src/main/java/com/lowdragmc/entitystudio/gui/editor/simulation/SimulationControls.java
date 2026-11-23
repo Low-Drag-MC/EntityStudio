@@ -2,6 +2,8 @@ package com.lowdragmc.entitystudio.gui.editor.simulation;
 
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.resource.DraggedFiles;
+import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.scene.SceneLoader;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationMode;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationStage;
@@ -41,6 +43,8 @@ public final class SimulationControls extends UIElement {
     private final SearchComponent<ResourceLocation> scene;
     /** Shown for a scene's own simulation, or a prefab's on the Scene stage. */
     private final Selector<EditorSimulation.SceneStart> start;
+    /** Shown while the mode is Play as Player. */
+    private final Selector<Integer> wornAs;
 
     private final Label noScene;
 
@@ -191,9 +195,45 @@ public final class SimulationControls extends UIElement {
         start.style(style -> style.tooltips(Component.translatable("es.simulation.scene_start.tips")))
                 .moveInlineAsDefault();
 
-        addChildren(mode, stage, scene, start);
+        // how Play as Player wears the prefab this time: as the prefab says, or one of the ways a mount can be worn
+        wornAs = new Selector<Integer>()
+                .setCandidates(WORN_AS)
+                .setValue(simulation.wornAs(), false)
+                .setOnValueChanged(picked -> {
+                    if (picked != null) {
+                        simulation.pickWornAs(picked);
+                    }
+                })
+                .setCandidateUIProvider(candidate -> new Label()
+                        .textStyle(style ->
+                                style.textAlignHorizontal(Horizontal.LEFT).textAlignVertical(Vertical.CENTER))
+                        .setText(wornAsLabel(candidate)));
+        wornAs.setId("es_simulation_worn_as");
+        wornAs.layout(l -> {
+            l.width(110);
+            l.minWidth(MIN_WIDTH);
+            l.flexShrink(1);
+            l.height(PlayButton.SIZE);
+        });
+        wornAs.style(style -> style.tooltips(Component.translatable("es.simulation.worn_as.tips")))
+                .moveInlineAsDefault();
+
+        addChildren(mode, wornAs, stage, scene, start);
         addEventListener(UIEvents.TICK, e -> refresh());
         refresh();
+    }
+
+    /** As the prefab says, then the ways of wearing one that make sense for a body someone plays. */
+    private static final List<Integer> WORN_AS =
+            List.of(ESObject.WORN_AS_AUTO, ESMountFlags.SKIN, ESMountFlags.REPLACE, ESMountFlags.ADDITIVE);
+
+    private static Component wornAsLabel(@Nullable Integer flags) {
+        if (flags == null) {
+            return Component.literal("---");
+        }
+        return flags == ESObject.WORN_AS_AUTO
+                ? Component.translatable("es.simulation.worn_as.prefab")
+                : Component.translatable(MountPreset.of(flags).translationKey());
     }
 
     private static Label sceneLabel(Component text) {
@@ -251,6 +291,11 @@ public final class SimulationControls extends UIElement {
             scene.preview.addChild(noScene);
         }
         start.setDisplay(simulation.picksStart());
+        wornAs.setDisplay(wanted == SimulationMode.PLAY);
+        Integer worn = simulation.wornAs();
+        if (!worn.equals(wornAs.getValue())) {
+            wornAs.setValue(worn, false);
+        }
         EditorSimulation.SceneStart from = simulation.sceneStart();
         if (start.getValue() != from) {
             start.setValue(from, false);
