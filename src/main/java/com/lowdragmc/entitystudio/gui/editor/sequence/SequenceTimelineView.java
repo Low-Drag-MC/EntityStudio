@@ -50,7 +50,6 @@ public class SequenceTimelineView extends TimelineView {
         return SequenceTracks.of(sequenceState.document);
     }
 
-    /** Laid over every row of a disabled object, its own and its tracks': {@code 0xAARRGGBB}. */
     static final int DISABLED_VEIL = 0x55E53935;
 
     /**

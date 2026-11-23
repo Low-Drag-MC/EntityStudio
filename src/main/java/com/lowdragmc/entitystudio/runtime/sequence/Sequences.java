@@ -5,11 +5,11 @@ import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.script.ScriptSide;
+import com.lowdragmc.entitystudio.core.util.RegistryRefs;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.entity.ESPackets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
-import com.lowdragmc.entitystudio.runtime.prefab.RegisteredRefs;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.sequence.track.TransformTrack;
 import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
@@ -94,13 +94,13 @@ public final class Sequences {
         if (ref == null || ref.isEmpty()) {
             return null;
         }
-        Sequence defined = DEFINED.get(RegisteredRefs.idOf(ref).toLowerCase(Locale.ROOT));
+        Sequence defined = DEFINED.get(RegistryRefs.bareId(ref).toLowerCase(Locale.ROOT));
         return defined != null ? defined : ESAssets.installed(clientSide).get(ESAssetKinds.SEQUENCE, ref);
     }
 
-    /** {@code id} as the asset library's picker names a sequence registered under it ({@link RegisteredRefs}). */
+    /** {@code id} as the asset library's picker names a sequence registered under it. */
     public static String pickerRef(String id) {
-        return RegisteredRefs.pickerRef(id);
+        return RegistryRefs.pickerRef(id);
     }
 
     /** Every sequence registered from code ({@link #define}), by its name: what the asset library lists. */
@@ -316,7 +316,7 @@ public final class Sequences {
         Vec3 between = victim.position().subtract(attacker.position());
         // the way the attacker faces already, for two standing on the same spot
         float yaw = between.horizontalDistanceSqr() < 1e-6
-                ? attacker.getYRot()
+                ? Simulations.yawOf(attacker)
                 : (float) Math.toDegrees(Math.atan2(-between.x, between.z));
         return playback.bind(attackerSlot, attacker).bind(victimSlot, victim).origin(attacker.position(), yaw);
     }
@@ -367,10 +367,7 @@ public final class Sequences {
         return false;
     }
 
-    /**
-     * Whether a sequence playing in its level puts this body somewhere ({@link SequencePlayer#places}): then its own
-     * player's client does not predict it, and its player neither walks nor turns it.
-     */
+    /** Whether a sequence playing in its level puts this body somewhere ({@link SequencePlayer#places}). */
     public static boolean places(@Nullable Entity entity) {
         if (entity == null) {
             return false;

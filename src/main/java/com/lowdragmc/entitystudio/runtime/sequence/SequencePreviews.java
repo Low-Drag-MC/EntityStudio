@@ -19,6 +19,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -33,9 +34,13 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Clearable;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -57,11 +62,12 @@ import org.joml.Vector3f;
  * A sequence being edited, played in the level in front of its editor (doc 69 §6): the preview is the game itself, so
  * what is seen is what a player will see — the real camera, lights and bodies.
  *
- * <p>The editor sends the sequence and its playhead; the server plays it held there, a few blocks in front of the
- * player, with the player as its one viewer. A role is stood in for by the prefab its slot names for previewing, or
- * left empty. The editor then steers it and resends the sequence when it changes, which restarts it at the same moment
- * on the same stand-ins in the same place. Played to its end it is held on its last moment, where the editor's
- * playhead stays: over, it would have let go of everything, and the picture would be the game's again.
+ * <p>The editor sends the sequence and its playhead; the server plays it held there — where the editor lays it out, or
+ * a few blocks in front of the player — with the player as its one viewer. A role is stood in for by the prefab its
+ * slot names for previewing, or left empty. The editor then steers it and resends the sequence when it changes, which
+ * restarts it at the same moment on the same stand-ins in the same place. Played to its end it is held on its last
+ * moment, where the editor's playhead stays: over, it would have let go of everything, and the picture would be the
+ * game's again.
  *
  * <p>A role can be <b>cast</b> instead: filled with a body already in the level, named by the editor. The preview plays
  * on that body as a game would, and where it stood when cast is remembered: once let go of (uncast, or the preview
@@ -115,7 +121,10 @@ public final class SequencePreviews {
         @Nullable
         SequencePlayer playing;
 
-        /** In a scene's preview, the scene's own objects by id: held still unless the sequence plays on them. */
+        /**
+         * What its client is told stands still, by id: in a scene's preview the file's objects (held unless the
+         * sequence plays on them), in an edit level what stood when last shown ({@link #tellStill}).
+         */
         Set<UUID> still = Set.of();
 
         /** In a scene's preview, its file's objects, read as the preview starts: what a role may bring in. */
@@ -128,6 +137,9 @@ public final class SequencePreviews {
         boolean editLevel;
 
         final Set<Entity> cameIn = Collections.newSetFromMap(new IdentityHashMap<>());
+
+        /** In an edit level, each block the preview's run changed, as it first was ({@link #tookBlockChange}). */
+        final Map<BlockPos, BlockBefore> blocksBefore = new LinkedHashMap<>();
 
         Session(ServerLevel level, SequenceOrigin origin) {
             this.level = level;
@@ -219,9 +231,9 @@ public final class SequencePreviews {
     }
 
     /**
-     * A scene's editor tools are about to change {@code entity} of its edit level. One a preview there plays on is put
-     * back where it stood first, that preview closed (its editor told): the change starts from the scene's pose, not the
-     * sequence's, and nothing puts it back over the author's change after.
+     * A scene's editor tools are about to change {@code entity} of its edit level (doc 69 §33). One a preview there
+     * plays on is put back where it stood first, that preview closed (its editor told): the change starts from the
+     * scene's pose, not the sequence's, and nothing puts it back over the author's change after.
      */
     public static void beforeSceneEdit(ServerLevel level, Entity entity) {
         Entity root = entity.getRootVehicle();
@@ -243,11 +255,44 @@ public final class SequencePreviews {
         }
     }
 
-    /** No block of a scene's edit level changed by what runs there for a preview: the scene would keep it. */
+    /** A scene's edit level running for a preview, where what runs must leave the scene's blocks as they are. */
     private static boolean editedSceneRunsForPreview(@Nullable Object level) {
         return level instanceof SandboxLevel sandbox
                 && sandbox.runsForPreview()
                 && sandbox.purpose() == SandboxPurpose.SCENE_EDIT;
+    }
+
+    private record BlockBefore(BlockState state, @Nullable CompoundTag entity) {}
+
+    /**
+     * Whether a change to {@code pos} of a scene's edit level is made by what runs there for a preview — a plate
+     * stepped on, a door a villager opens, a crop a bee grows: kept as it was, to be put back as the preview ends, and
+     * no step of the scene's History. Any change at all, not a list of the ways a body can change a block.
+     */
+    public static boolean tookBlockChange(
+            Level level, BlockPos pos, BlockState before, @Nullable CompoundTag beforeEntity) {
+        if ((doing == 0 && ticking != level) || !editedSceneRunsForPreview(level)) {
+            return false;
+        }
+        for (Session session : SESSIONS.values()) {
+            if (session.editLevel && session.level == level) {
+                session.blocksBefore.putIfAbsent(pos.immutable(), new BlockBefore(before, beforeEntity));
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** As the scene's History puts a block back: no neighbour told, nothing dropped. */
+    private static void putBack(ServerLevel level, BlockPos pos, BlockBefore was) {
+        Clearable.tryClear(level.getBlockEntity(pos));
+        level.setBlock(pos, was.state(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS);
+        BlockEntity placed = was.entity() == null ? null : level.getBlockEntity(pos);
+        if (placed != null) {
+            placed.loadWithComponents(was.entity(), level.registryAccess());
+            placed.setChanged();
+            level.sendBlockUpdated(pos, was.state(), was.state(), Block.UPDATE_CLIENTS);
+        }
     }
 
     @SubscribeEvent
@@ -273,11 +318,9 @@ public final class SequencePreviews {
 
     // Not played, a preview stands still (doc 69 §33): paused, or held on its last moment, what it plays on is frozen
     // as a frozen level's entities are (HeldStill) — no fall, no walk, no animation of its own — until it plays again.
-    // Moved by the sequence all the same: a seek puts what is keyed where it is keyed. A body its mover or physics
-    // draws
-    // is held on the server alone: its client draws it from what they send, and still animates.
+    // Moved by the sequence all the same: a seek puts what is keyed where it is keyed.
 
-    /** The bodies of previews not playing, each a root vehicle; read on every entity's tick, so kept, not worked out. */
+    /** The bodies of previews not playing, as root vehicles; read on every entity's tick, so kept, not worked out. */
     private static final Set<Entity> HELD = Collections.newSetFromMap(new IdentityHashMap<>());
 
     /** Whether {@code entity} is held still by a preview that is not playing; never a player ({@link HeldStill}). */
@@ -287,8 +330,8 @@ public final class SequencePreviews {
 
     /**
      * Drawn by what its mover or its physics sends, which only their own ticks send: a client's copy of one held still
-     * takes no move of the server's. Ticked once after the preview moves it ({@link #letDrivenTickOnce}), and not held
-     * on a client, which draws it from those.
+     * takes no move of the server's. So held on the server alone (its client draws it from those, and still animates),
+     * and ticked once after the preview moves it ({@link #letDrivenTickOnce}).
      */
     public static boolean drawnByItsOwn(Entity entity) {
         return DrivenEntities.isDriven(entity) || RigidBodies.drivesEntity(entity);
@@ -321,7 +364,6 @@ public final class SequencePreviews {
         }
     }
 
-    /** Where a body stood: put back there after it was read where the scene has it. */
     private record Pose(Entity body, Vec3 at, float yaw, float pitch) {}
 
     /**
@@ -687,9 +729,8 @@ public final class SequencePreviews {
             if (level.isInWorldBounds(at)
                     && level instanceof SandboxLevel sandbox
                     && sandbox.purpose().frozen()) {
-                // a scene's numbers (its preview's or its edit level's), saved with the sequence: laid out there
-                // wherever the player is, the scene made there if it is not yet, so what the editor draws and what
-                // plays agree
+                // a place in a scene's numbers, saved with the sequence: laid out there wherever the player is, its
+                // chunk made if it is not yet, so what the editor draws and what plays agree
                 level.getChunkAt(at);
                 return SequenceOrigin.at(place.at(), place.yaw());
             }
@@ -759,12 +800,16 @@ public final class SequencePreviews {
         }
         boolean laidAfresh = session != null && !Objects.equals(session.asked, place);
         if (session == null) {
+            if (level instanceof SandboxLevel sandbox && sandbox.runsForPreview()) {
+                // a frozen level runs for one preview at a time: another would hold the first's bodies still, and its
+                // end freeze the level under the first
+                return null;
+            }
             session = new Session(level, laidOut(player, place));
             session.asked = place;
             SESSIONS.put(player.getUUID(), session);
             if (level instanceof SandboxLevel sandbox && sandbox.purpose().frozen()) {
-                // a scene's preview or edit level is frozen as made: run for what the sequence moves, the rest of it
-                // standing
+                // a scene's preview or edit level is frozen as made: run for what the sequence moves, the rest standing
                 session.editLevel = sandbox.purpose() == SandboxPurpose.SCENE_EDIT;
                 if (!session.editLevel) {
                     session.scene = ScenePreviews.sceneOf(player)
@@ -1056,29 +1101,39 @@ public final class SequencePreviews {
         if (session == null) {
             return null;
         }
-        asThePreviews(() -> end(session));
-        SESSIONS.remove(player);
-        noteHeld();
+        try {
+            asThePreviews(() -> end(session));
+        } finally {
+            SESSIONS.remove(player);
+            noteHeld();
+        }
         return session;
     }
 
+    /** Each step on its own: one that throws must not leave the rest undone, nor a level running for nobody. */
     private static void end(Session session) {
-        if (session.playing != null) {
-            session.playing.stop();
-        }
-        session.standIns.values().forEach(Entity::discard);
-        session.cast.values().forEach(cast -> letGo(session, cast));
+        guarded(() -> {
+            if (session.playing != null) {
+                session.playing.stop();
+            }
+        });
+        session.standIns.values().forEach(standIn -> guarded(standIn::discard));
+        session.cast.values().forEach(cast -> guarded(() -> letGo(session, cast)));
         List<Entity> ran = new ArrayList<>();
         session.cast.values().forEach(cast -> ran.add(cast.body()));
         session.cast.clear();
         if (session.editLevel) {
             // none of it the scene's: an edit level keeps what is in it
-            session.cameIn.stream().filter(Entity::isAlive).toList().forEach(SequencePreviews::takeAway);
+            session.cameIn.stream().filter(Entity::isAlive).toList().forEach(entity -> guarded(() -> takeAway(entity)));
             session.cameIn.clear();
+            // while it still runs for the preview, so that putting them back is no step of History either
+            List.copyOf(session.blocksBefore.entrySet())
+                    .forEach(was -> guarded(() -> putBack(session.level, was.getKey(), was.getValue())));
+            session.blocksBefore.clear();
         }
         if (session.level instanceof SandboxLevel sandbox && sandbox.runsForPreview()) {
             // frozen again as made: what came in meanwhile stays where the preview left it
-            sandbox.runOnly(null);
+            guarded(() -> sandbox.runOnly(null));
             // and sent again as it stands: frozen, a client's copy takes no move from the server (a body put back would
             // stay where the sequence left it there)
             for (Entity entity : sandbox.getAllEntities()) {
@@ -1088,9 +1143,17 @@ public final class SequencePreviews {
             }
             for (Entity entity : ran) {
                 if (entity.isAlive() && entity.level() == sandbox) {
-                    EntityData.sendAgain(sandbox, entity);
+                    guarded(() -> EntityData.sendAgain(sandbox, entity));
                 }
             }
+        }
+    }
+
+    private static void guarded(Runnable step) {
+        try {
+            step.run();
+        } catch (RuntimeException e) {
+            EntityStudio.LOGGER.error("[es] ending a sequence preview threw; the rest of it is ended", e);
         }
     }
 
@@ -1101,6 +1164,7 @@ public final class SequencePreviews {
     @SubscribeEvent
     public static void onServerStopping(ServerStoppingEvent event) {
         List.copyOf(SESSIONS.keySet()).forEach(SequencePreviews::finish);
+        SESSIONS.clear();
         HELD.clear();
         ticking = null;
     }

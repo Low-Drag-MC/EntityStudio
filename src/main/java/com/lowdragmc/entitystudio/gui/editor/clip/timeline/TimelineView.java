@@ -590,8 +590,8 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
     }
 
     /**
-     * Handed each element a row is made of, once it is built: its header, its lane and the two halves of its expanded
-     * pair. For a timeline that marks rows whole, over whatever each kind of row draws.
+     * Handed each element of a built row (header, lane, both halves of the expanded pair), for a timeline that marks
+     * whole rows over whatever each kind of row draws.
      */
     protected void decorateRow(ClipTrack track, UIElement part) {}
 
@@ -730,8 +730,8 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
     }
 
     /**
-     * Each row's view state under the key {@code rename} gives its old one: for a timeline whose keys say where a row
-     * is, after rows were moved, so that a row's state moves with it. Before the rebuild the move asks for.
+     * Re-keys each row's view state by {@code rename}, for a timeline whose keys say where a row is: called after rows
+     * move and before the rebuild, so each state follows its row.
      */
     protected void renameStates(UnaryOperator<String> rename) {
         Map<String, ClipTrackUIState> renamed = new LinkedHashMap<>();
@@ -807,9 +807,8 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
     }
 
     /**
-     * On its own the wheel zooms about the cursor; with Shift it scrolls the rows up and down, as the header column's
-     * wheel does; with Ctrl it pans along time, as a sideways wheel does. A wheel a modifier turns sideways (Shift on
-     * some systems) still counts by its turn.
+     * A sideways wheel pans as Ctrl does. Some systems turn the wheel sideways under Shift, so the turn is read off
+     * whichever axis moved.
      */
     @Override
     public void wheel(UIEvent event) {
@@ -833,7 +832,7 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
         refreshLaneLayout();
     }
 
-    /** A notch of the wheel: a tenth of what is in view, earlier for a turn away from you. */
+    /** A turn away from you pans earlier. */
     private void panBy(float turn) {
         if (turn == 0) {
             return;
@@ -1169,7 +1168,6 @@ public abstract class TimelineView extends UIElement implements ClipTimelineCont
         if (editor == null) {
             return;
         }
-        // the History view merges an entry into the one before it by source and name
         editor.historyView.pushHistory(Component.translatable(nameKey), EditAction.of(redo, undo), source, false);
     }
 

@@ -34,14 +34,12 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Details of an event key ({@link SequenceRowType.FieldKind#EVENT}): which event, and what it carries.
  *
- * <p>The name is picked from the events the sequence's director script declares, or typed — an event a playback's
- * listener or a body's own script hears needs no director. For a director's event, a row per parameter of it, as that
- * event's caller node in a graph has a pin per parameter: a body or a prefab is one of the sequence's objects, picked
- * from a list or dropped there by dragging the object's title in from the timeline; anything else is the field a pin of
- * that type has. For any other name, what it carries is NBT.
+ * <p>The name is picked from the director script's events, or typed: an event a playback's listener or a body's own
+ * script hears needs no director. A director's event gets a row per parameter, like its caller node's pins (a body or
+ * prefab parameter picks one of the sequence's objects); any other name carries NBT.
  *
- * <p>Picking a director's event fills each body or prefab parameter not already given: the object of the parameter's
- * own name, else the object the key is under — what a key that names none takes when it plays.
+ * <p>Picking a director's event fills each body or prefab parameter not already given with the object of the
+ * parameter's own name, else the key's own object, which is what an unfilled parameter takes when it plays.
  *
  * @implNote Unreal's event key: an endpoint picked from the director blueprint's functions, its payload a field per
  *     parameter of it, an object binding parameter a picker of the sequence's bindings.
@@ -106,7 +104,7 @@ final class SequenceEventFields {
         }
         group.addConfigurator(name);
 
-        // what it carries: made again whenever the event, the director or its declaration of the event changes
+        // rebuilt only when the event, the director or the event's declaration changes
         ConfiguratorGroup carried = new ConfiguratorGroup("", false);
         carried.hideTitle();
         carried.setId("es_sequence_event_carried");
@@ -250,7 +248,6 @@ final class SequenceEventFields {
         row.setLabel(Component.literal(param.name()));
         row.setTips(Component.translatable("es.sequence.event.object.tips"));
         row.setId("es_sequence_event_object_" + param.name());
-        // an object's title dragged in from the timeline
         SequenceSlotDrag.into(
                 row, document, SequenceEventFields::offers, dropped -> choose.accept(dropped.id.toString()));
         return row;

@@ -34,6 +34,9 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import net.minecraft.nbt.CompoundTag;
@@ -42,9 +45,9 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * The header row a slot's tracks hang under, and the one for the sequence's own: its name, an add-track button and,
- * picked, the slot's kind and prefab in Details. A role's also says who plays it in this tab's preview, with the
- * button that begins casting a body of the level ({@link SequenceEditorPreview#cast}).
+ * The header row a slot's tracks hang under, and the one for the sequence's own: its name, its buttons (add track,
+ * key from view, pilot, disable) and, picked, the slot's settings in Details. A role's also says who plays it in this
+ * tab's preview, with the button that begins casting a body of the level ({@link SequenceEditorPreview#cast}).
  */
 public final class SequenceHeaderEditor extends ClipTrackEditor {
 
@@ -491,7 +494,11 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                     value -> {
                         SequenceBinding.StandIn at = standInOf(slot);
                         placeStandIn(
-                                ctx, slot, document, new SequenceBinding.StandIn(value.x, value.y, value.z, at.yaw()));
+                                ctx,
+                                slot,
+                                document,
+                                new SequenceBinding.StandIn(value.x, value.y, value.z, at.yaw()),
+                                "stand_in_at");
                     },
                     true,
                     null,
@@ -507,7 +514,8 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                                 ctx,
                                 slot,
                                 document,
-                                new SequenceBinding.StandIn(at.x(), at.y(), at.z(), value.floatValue()));
+                                new SequenceBinding.StandIn(at.x(), at.y(), at.z(), value.floatValue()),
+                                "stand_in_yaw");
                     },
                     0f,
                     true);
@@ -605,8 +613,7 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
             group.addConfigurator(disabled);
             ConfiguratorGroup light = lightSettings(ctx, slot, document);
             group.addConfigurator(light);
-            // cameras and lights name no prefab, and only a spawn can be made per client or left behind; checked every
-            // tick, as above
+            // by kind; checked every tick, as above
             Runnable ofKind = () -> {
                 prefab.setDisplay(slot.kind == SequenceBinding.Kind.SPAWN);
                 standIn.setDisplay(slot.kind == SequenceBinding.Kind.ROLE);
@@ -630,13 +637,13 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                 : SequenceBinding.StandIn.ORIGIN;
     }
 
-    /** One step of History; the preview, sent the sequence again, stands the stand-in there. */
+    /** One step of History per {@code field} (the row that wrote it), so a drag of that row is one step. */
     private static void placeStandIn(
-            ClipTimelineContext ctx, Slot slot, SequenceDocument document, SequenceBinding.StandIn at) {
+            ClipTimelineContext ctx, Slot slot, SequenceDocument document, SequenceBinding.StandIn at, String field) {
         if (slot.kind != SequenceBinding.Kind.ROLE || at.equals(standInOf(slot))) {
             return;
         }
-        SequenceSettingsRowEditor.edit(ctx, "es.sequence.edit.slot", () -> {
+        SequenceSettingsRowEditor.edit(ctx, "es.sequence.edit.slot", List.of(slot.id, field), () -> {
             slot.settings = SequenceBinding.StandIn.with(slot.settings, at);
             document.touch();
         });
@@ -684,8 +691,15 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
             if (now.equals(kept[0])) {
                 return;
             }
+            // by what changed: a field dragged is one step, another field another
+            Set<String> changed = new TreeSet<>();
+            for (String key : now.getAllKeys()) {
+                if (!Objects.equals(now.get(key), kept[0].get(key))) {
+                    changed.add(key);
+                }
+            }
             kept[0] = now;
-            SequenceSettingsRowEditor.edit(ctx, "es.sequence.edit.slot", () -> {
+            SequenceSettingsRowEditor.edit(ctx, "es.sequence.edit.slot", List.of(slot.id, changed), () -> {
                 slot.settings = now.copy();
                 read[0] = slot.settings;
                 document.touch();

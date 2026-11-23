@@ -300,8 +300,9 @@ public record TransformTrack(
         private void place(Entity entity, float time) {
             if (beforePosition == null) {
                 beforePosition = entity.position();
-                beforeYaw = entity.getYRot();
-                beforePitch = entity.getXRot();
+                // as Simulations.moveTo puts them: a mover's facing, not its controller's look
+                beforeYaw = Simulations.yawOf(entity);
+                beforePitch = Simulations.pitchOf(entity);
                 if (track.whenFinished == WhenFinished.RESTORE) {
                     restoring = entity;
                     SequenceRestores.capture(entity, STOOD, () -> Stood.of(entity));
@@ -318,8 +319,8 @@ public record TransformTrack(
                 Vector3f at = track.position.eval(time, new Vector3f());
                 position = origin.toLevel(at.x, at.y, at.z);
             }
-            float yaw = entity.getYRot();
-            float pitch = entity.getXRot();
+            float yaw = Simulations.yawOf(entity);
+            float pitch = Simulations.pitchOf(entity);
             if (track.hasRotation() || frame.turned()) {
                 Quaternionf turned = Orientation.toQuaternion(
                         track.yaw.eval(time, 0f), track.pitch.eval(time, 0f), 0f, new Quaternionf());
@@ -382,14 +383,16 @@ public record TransformTrack(
     private record Stood(Vec3 position, float yaw, float pitch) {
 
         static Stood of(Entity entity) {
-            return new Stood(entity.position(), entity.getYRot(), entity.getXRot());
+            return new Stood(entity.position(), Simulations.yawOf(entity), Simulations.pitchOf(entity));
         }
     }
 
     /**
      * A client's copy of an entity its server moves, put where the keys have it on every evaluation — each frame, on the
-     * client's clock, as the sequence's camera is. The server still moves the entity itself (what collides, what is hit,
-     * what other systems see), and the two agree to within the client's drift from its server.
+     * client's clock, as the sequence's camera is: what the server sends comes a tick at a time and a few ticks late, so
+     * a body followed from the server would step, or trail the camera filming it (doc 69 §22.3). The server still moves
+     * the entity itself (what collides, what is hit, what other systems see), and the two agree to within the client's
+     * drift from its server.
      *
      * <p>Not for a body its mover drives (the mover's own correction places it).
      *
@@ -427,9 +430,6 @@ public record TransformTrack(
                 placed = true;
                 return;
             }
-            // Every frame, on this client's own clock, as the camera is: what the server sends comes a tick at a time
-            // and a few ticks late (a living body eases three ticks towards each; one of ours is put there at once),
-            // so a body followed from the server stepped, or trailed the camera filming it (doc 69 §22.3).
             TrackContext.Frame frame = context.frameAt(time);
             if (frame.awaited()) {
                 // what it follows has not arrived either: placed when that has
@@ -438,8 +438,8 @@ public record TransformTrack(
             if (!placed) {
                 placed = true;
                 stood = entity.position();
-                stoodYaw = entity.getYRot();
-                stoodPitch = entity.getXRot();
+                stoodYaw = Simulations.yawOf(entity);
+                stoodPitch = Simulations.pitchOf(entity);
                 if (track.whenFinished == WhenFinished.RESTORE) {
                     restoring = entity;
                     SequenceRestores.capture(entity, STOOD, () -> Stood.of(entity));
@@ -506,10 +506,11 @@ public record TransformTrack(
         }
 
         /**
-         * A player too: another's is eased as any living body is, and this client's own is put there outright (its
-         * client says where it is, so a target to ease to is never read; the server's teleport each tick lands between
-         * frames and is put right before the next is drawn). Not a body its mover drives: that copy is drawn from the
-         * mover's own state — the server's frames, or this client's prediction — which a frame's placing would fight.
+         * Any body but one its mover drives: that copy is drawn from the mover's own state — the server's frames, or
+         * this client's prediction — which a frame's placing would fight. A player included: another's is eased as any
+         * living body is, and this client's own is put there outright (its client says where it is, so a target to ease
+         * to is never read; the server's teleport each tick lands between frames and is put right before the next is
+         * drawn).
          */
         private static boolean ours(Entity entity) {
             return ESEntityRuntime.drivingMover(entity) == null;

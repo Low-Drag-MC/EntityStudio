@@ -134,7 +134,7 @@ final class SequenceProperties {
         return name;
     }
 
-    /** The same on {@code slot}'s body; a camera's or a light's own parts are nobody's business but its own. */
+    /** The same on {@code slot}'s body; a camera's or a light's shows the kind only, its inner layout being internal. */
     static Component nameOf(@Nullable Slot slot, ComponentPath path) {
         return slot != null && slot.kind.isBuiltIn() ? componentName(path.kind()) : nameOf(path);
     }

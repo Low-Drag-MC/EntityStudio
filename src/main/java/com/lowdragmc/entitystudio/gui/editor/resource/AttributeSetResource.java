@@ -2,11 +2,11 @@ package com.lowdragmc.entitystudio.gui.editor.resource;
 
 import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
+import com.lowdragmc.entitystudio.core.util.RegistryRefs;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.attributes.AttributeSetDocument;
 import com.lowdragmc.entitystudio.gui.editor.input.InputAssetContainer;
 import com.lowdragmc.entitystudio.runtime.asset.AttributeSetCodec;
-import com.lowdragmc.entitystudio.runtime.prefab.RegisteredRefs;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
@@ -54,7 +54,7 @@ public class AttributeSetResource extends Resource<AttributeSetDocument> {
     @Override
     public void buildBuiltin(ResourceInstance<AttributeSetDocument> instance) {
         super.buildBuiltin(instance);
-        instance.addBuiltinProvider(new RegistryBuiltinProvider<>(RegisteredRefs.FOLDER, instance, () -> {
+        instance.addBuiltinProvider(new RegistryBuiltinProvider<>(RegistryRefs.FOLDER, instance, () -> {
             Map<String, AttributeSetDocument> entries = new LinkedHashMap<>();
             for (AttributeSetDef def : AttributeSets.all()) {
                 entries.put(def.id(), AttributeSetDocument.of(def));

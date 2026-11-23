@@ -225,8 +225,8 @@ public final class SequenceEye {
     }
 
     /**
-     * The player is not to play just now: a shot has their view, or a sequence puts their body somewhere. Only
-     * animated, it is theirs to steer: the animation's own lock windows say what is held meanwhile.
+     * The player is not to play just now: a shot has their view, or a sequence puts their body somewhere. A body only
+     * animated is still theirs to steer ({@code SequenceHold.places}).
      */
     private static boolean playerHeld() {
         if (suspended) {
@@ -321,8 +321,8 @@ public final class SequenceEye {
         Vec3 at = tree.root().levelPosition(partialTicks);
         dest.position.set(at.x, at.y, at.z);
         dest.pivot.set(dest.position);
-        // As it is: an object's rotation in the level already carries the model's half turn, so its −Z is the way it
-        // faces, as a lens's is (and the way a light on it shines)
+        // not turned: an object's level rotation already carries the model's half turn, so its −Z is the way it faces,
+        // as a lens's is
         dest.rotation.set(tree.root().levelRotation(partialTicks));
         dest.fov = 0f;
         dest.aspect = 0f;

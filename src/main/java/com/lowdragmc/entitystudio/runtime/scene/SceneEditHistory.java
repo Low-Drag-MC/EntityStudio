@@ -128,7 +128,8 @@ public final class SceneEditHistory implements SandboxLevel.BlockChanges {
 
     @Override
     public void changing(BlockPos pos, BlockState before, @Nullable CompoundTag beforeEntity) {
-        if (!applying) {
+        // what runs for a sequence's preview changed it: put back as the preview ends (doc 69 §36)
+        if (!applying && !SequencePreviews.tookBlockChange(level, pos, before, beforeEntity)) {
             pending.putIfAbsent(pos, new Before(before, beforeEntity));
         }
     }
@@ -137,7 +138,6 @@ public final class SceneEditHistory implements SandboxLevel.BlockChanges {
     void objectChanging(Entity entity) {
         Entity object = entity.getRootVehicle();
         if (SequencePreviews.isBroughtIn(object)) {
-            // a sequence's preview brought it in (doc 69 §33): no object of the scene, whatever is done to it
             return;
         }
         CompoundTag save = applying ? null : SceneObjects.save(object);

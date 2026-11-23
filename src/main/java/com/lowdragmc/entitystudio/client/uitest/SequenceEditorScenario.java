@@ -93,6 +93,7 @@ import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
@@ -113,6 +114,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import net.minecraft.client.CameraType;
@@ -164,6 +166,7 @@ public class SequenceEditorScenario implements UIScenario {
 
     private static final String KEY_WAS = "es.sequence_editor_key_was";
     private static final String WHEEL_WAS = "es.sequence_editor_wheel_was";
+    private static final String STEP_WAS = "es.sequence_editor_step_was";
     private static final String VIEW_WAS = "es.sequence_editor_view_was";
     private static final String KEYS_WAS = "es.sequence_editor_keys_was";
     private static final String PIXELS_BEFORE = "es.sequence_editor_pixels_before";
@@ -3429,6 +3432,38 @@ public class SequenceEditorScenario implements UIScenario {
                                     && EsUiTest.textOf(ctx.el("#es_sequence_origin_says")
                                                     .as(UIElement.class))
                                             .contains("The scene's origin"))
+                    // doc 69 §36: a field turned notch by notch is one step of History, not one a notch
+                    .waitUntil("the origin's X shown", ctx -> displayed(ctx, "#es_sequence_origin_x"))
+                    .step(
+                            "note History's last step",
+                            ctx -> ctx.put(STEP_WAS, Optional.ofNullable(CurveEditorScenario.lastStep(ctx))))
+                    // a field takes the wheel once it has the focus, as it does after a click into it
+                    .step("into the origin's X, and the wheel three notches over it", ctx -> {
+                        TextField field = ctx.el("#es_sequence_origin_x").as(NumberConfigurator.class).textField;
+                        field.focus();
+                        ElementBounds at = ElementBounds.of(field);
+                        for (int i = 0; i < 3; i++) {
+                            ctx.input().scroll(at.centerX(), at.centerY(), 1);
+                        }
+                        field.blur();
+                    })
+                    .waitUntil("⭐ the origin moved along X three notches, as one step of History", ctx -> {
+                        double x = view(ctx).preview().layoutOrigin().position().x;
+                        ctx.log("the origin's X is " + x);
+                        return Math.abs(x - 1.5) < 1e-3
+                                && CurveEditorScenario.oneStepOver(
+                                        ctx, ctx.<Optional<Object>>get(STEP_WAS).orElse(null));
+                    })
+                    .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                    .waitUntil(
+                            "⭐ and one undo puts it back",
+                            ctx -> view(ctx).preview().layoutOrigin().position().equals(Vec3.ZERO))
+                    .check("⭐ a body the scene's file does not have is not cast in its scene", ctx -> {
+                        SequenceDocument.Slot slot = victim(ctx);
+                        UUID was = view(ctx).state().document.sceneObject(slot);
+                        view(ctx).preview().cast(slot, new ArmorStand(EntityType.ARMOR_STAND, ctx.mc().level));
+                        return Objects.equals(view(ctx).state().document.sceneObject(slot), was);
+                    })
                     .step("preview it there", ctx -> view(ctx).preview().setOn(true))
                     .timeoutMs(20_000)
                     .waitUntil(

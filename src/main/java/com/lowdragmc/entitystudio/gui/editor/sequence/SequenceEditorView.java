@@ -120,8 +120,8 @@ public class SequenceEditorView extends View implements TimelineHost {
             }
             preview.tick();
         });
-        // Esc cancels casting. Heard here, not in the picture: casting is begun from the timeline or Details, and the
-        // keys of whichever pane has focus come up through this view
+        // Esc cancels casting or placing. Heard here, not in the picture: either is begun from the timeline or Details,
+        // and the keys of whichever pane has focus come up through this view
         addEventListener(UIEvents.KEY_DOWN, e -> {
             if (e.keyCode == GLFW.GLFW_KEY_ESCAPE && (preview.casting() != null || preview.isPlacing())) {
                 preview.stopCasting();
@@ -420,7 +420,15 @@ public class SequenceEditorView extends View implements TimelineHost {
      * nothing changed or the sequence is read-only.
      */
     public void edit(String nameKey, Runnable mutation) {
-        edit(nameKey, mutation, () -> {}, () -> {});
+        edit(nameKey, null, mutation, () -> {}, () -> {});
+    }
+
+    /**
+     * As {@link #edit(String, Runnable)}, one step with the step before it when that came from the same {@code source}:
+     * a field dragged or wheeled is one step, not one a mouse move.
+     */
+    public void edit(String nameKey, @Nullable Object source, Runnable mutation) {
+        edit(nameKey, source, mutation, () -> {}, () -> {});
     }
 
     /**
@@ -428,6 +436,10 @@ public class SequenceEditorView extends View implements TimelineHost {
      * timeline's view state of rows that moved, kept by where a row is.
      */
     public void edit(String nameKey, Runnable mutation, Runnable redone, Runnable undone) {
+        edit(nameKey, null, mutation, redone, undone);
+    }
+
+    private void edit(String nameKey, @Nullable Object source, Runnable mutation, Runnable redone, Runnable undone) {
         if (!state.writable) {
             return;
         }
@@ -451,7 +463,7 @@ public class SequenceEditorView extends View implements TimelineHost {
                                 applySnapshot(before);
                                 undone.run();
                             }),
-                    null,
+                    source,
                     false);
         }
         timeline.requestRebuild();

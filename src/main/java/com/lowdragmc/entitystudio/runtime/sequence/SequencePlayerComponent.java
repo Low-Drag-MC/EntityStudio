@@ -129,7 +129,6 @@ public class SequencePlayerComponent extends ESComponent {
     @ScriptProperty(getter = "radius", setter = "setRadius")
     private float radius = 32f;
 
-    /** What plays now; null for nothing. */
     @Nullable
     private transient SequencePlayer playing;
 
@@ -304,8 +303,14 @@ public class SequencePlayerComponent extends ESComponent {
             }
         }
         playback.onFinished(completed -> {
-            if (completed && !isDestroyed() && (loops == 0 || ++round < loops)) {
-                again = true;
+            if (completed && !isDestroyed()) {
+                // counted when endless too: a round after the first is what reuses the first's origins
+                if (round < Integer.MAX_VALUE) {
+                    round++;
+                }
+                if (loops == 0 || round < loops) {
+                    again = true;
+                }
             }
         });
         if (round > 0) {
@@ -483,7 +488,6 @@ public class SequencePlayerComponent extends ESComponent {
         return loops;
     }
 
-    /** Rounds played one after another; 0 for for ever. */
     public void setLoops(int loops) {
         this.loops = Math.max(0, loops);
     }

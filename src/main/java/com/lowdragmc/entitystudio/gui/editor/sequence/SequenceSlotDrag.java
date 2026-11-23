@@ -14,8 +14,8 @@ import java.util.function.Supplier;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * One of the sequence's objects, dragged by its title out of the timeline — onto a field that takes an object (an
- * event key's body parameter, {@link SequenceEventFields}).
+ * One of the sequence's objects, dragged by its title out of the timeline: onto a field that takes an object
+ * ({@link SequenceEventFields}, {@link SequenceWarpFields}), or onto another object's header to reorder.
  */
 record SequenceSlotDrag(UUID id) {
 
@@ -32,10 +32,10 @@ record SequenceSlotDrag(UUID id) {
     static void from(UIElement title, UUID id, Supplier<String> name, Runnable select) {
         boolean[] pressed = {false};
         title.addEventListener(UIEvents.MOUSE_DOWN, e -> {
-            // a button on the title is pressed as a button, and selects as it always did
+            // a button on the title keeps its own press
             if (e.button == 0 && !onButton(e.target, title)) {
                 pressed[0] = true;
-                // the timeline's row selects on the way down: held back until the button comes up
+                // the timeline's row would select on the way down
                 e.stopPropagation();
             }
         });

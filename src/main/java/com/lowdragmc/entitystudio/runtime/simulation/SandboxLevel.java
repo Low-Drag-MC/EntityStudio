@@ -189,9 +189,8 @@ public final class SandboxLevel extends ServerLevel {
 
     /**
      * Runs a frozen level for a sequence previewed in it (doc 69 §31) — its clocks, its effects — with all but what
-     * {@code which} picks held still ({@link HeldStill}), and its blocks and sky left alone: no block entity or random
-     * ticks, the time of day stands, and no scheduled updates, block events or weather ({@code ServerLevelPreviewMixin}).
-     * Null freezes it again. Its players are told at once, as on arrival.
+     * {@code which} picks held still ({@link HeldStill}), and its blocks and sky left alone (the overrides below and
+     * {@code ServerLevelPreviewMixin}). Null freezes it again. Its players are told at once, as on arrival.
      */
     public void runOnly(@Nullable Predicate<Entity> which) {
         if (!purpose().frozen()) {
@@ -212,7 +211,7 @@ public final class SandboxLevel extends ServerLevel {
         return runsOnly != null;
     }
 
-    /** Whether {@code entity}, of this level, is held still while it runs for a preview. Never a player. */
+    /** Whether {@code entity}, of this level, is held still while it runs for a preview. */
     boolean holdsStill(Entity entity) {
         Predicate<Entity> only = runsOnly;
         return only != null && !only.test(entity);
@@ -223,6 +222,12 @@ public final class SandboxLevel extends ServerLevel {
         if (runsOnly == null) {
             super.tickBlockEntities();
         }
+    }
+
+    /** No mobs spawn while it runs for a preview: they would walk through the shot, and be no object of its scene. */
+    @Override
+    public boolean isNaturalSpawningAllowed(ChunkPos chunk) {
+        return runsOnly == null && super.isNaturalSpawningAllowed(chunk);
     }
 
     /** Random ticks, lightning, snow and ice: none while it runs for a preview. */

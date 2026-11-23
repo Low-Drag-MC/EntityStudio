@@ -269,10 +269,10 @@ public final class ScenePreviews {
     }
 
     /**
-     * Brings an object the scene keeps for later ({@link SceneObjects#SPAWN_LATER}) into a preview of it, as a world it
-     * is put into brings one in when the game asks (doc 69 §31): for a sequence previewed there to have it play a
-     * role. With its id in the scene for its UUID, as every object in a preview has; its riders with it. Null when it
-     * is no object kept for later, is in already, or could not be made or added.
+     * Brings an object the scene keeps for later ({@link SceneObjects#SPAWN_LATER}) into a preview of it, riders and
+     * all, as a world it is put into brings one in when the game asks (doc 69 §31): for a sequence previewed there to
+     * cast it. Its UUID is its id in the scene, as for every object in a preview. Null when it is no object kept for
+     * later, is in already, or could not be made or added.
      */
     @Nullable
     public static Entity bringInKept(SandboxLevel level, @Nullable CompoundTag save) {

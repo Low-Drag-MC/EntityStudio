@@ -9,9 +9,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * A scene's preview run for a sequence previewed in it holds still whatever the sequence does not move (doc 69 §31):
- * frozen as vanilla freezes, everywhere vanilla asks — ticks on both sides, the partial tick an entity is drawn at, the
- * pose a body's trees advance to.
+ * What {@link HeldStill} holds is frozen as vanilla freezes, everywhere vanilla asks — ticks on both sides, the partial
+ * tick an entity is drawn at, the pose a body's trees advance to.
  */
 @Mixin(TickRateManager.class)
 public abstract class TickRateManagerMixin {

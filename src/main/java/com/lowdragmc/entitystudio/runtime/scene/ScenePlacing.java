@@ -928,7 +928,7 @@ public final class ScenePlacing {
             });
         }
 
-        /** {@code yaw} turned and mirrored as {@link #make} turns an object's ({@code Entity.rotate}, {@code mirror}). */
+        /** {@code yaw} turned and mirrored as {@link #make} turns an object's. */
         private static float turned(float yaw, Rotation rotation, Mirror mirror) {
             float base = Mth.wrapDegrees(yaw);
             float rotated = base

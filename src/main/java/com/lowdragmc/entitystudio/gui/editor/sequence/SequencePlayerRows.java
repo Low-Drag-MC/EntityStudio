@@ -34,17 +34,16 @@ import net.minecraft.world.entity.player.Player;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * A sequence player's Inspector rows besides its own fields (doc 69 §31): which object of the scene plays each of
- * its sequence's roles, and the object it is laid out from. Objects are picked from the scene being edited, its edit
- * level being where the body is; anywhere else (a prefab's own editor) there are no objects to pick from, and the rows
- * say so.
+ * A sequence player's Inspector rows besides its own fields (doc 69 §31): which scene object plays each of its
+ * sequence's roles, and the object it is laid out from. Objects are picked from the scene being edited; anywhere else
+ * (a prefab's own editor) there are none to pick, and the rows say so.
  */
 public final class SequencePlayerRows {
 
     private SequencePlayerRows() {}
 
     public static void build(SequencePlayerComponent player, ConfiguratorGroup father) {
-        // its height its lines', not one: wrapped, a sentence otherwise runs over the rows under it
+        // wrap() also makes it as tall as its lines; at one line's height the sentence runs over the rows below
         Label away = StateTreeWidgets.wrap(new Label());
         away.setText(Component.translatable("es.sequence_player.not_in_a_scene"));
         away.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color));
@@ -55,7 +54,7 @@ public final class SequencePlayerRows {
         ConfiguratorGroup roles = new ConfiguratorGroup("es.sequence_player.roles", false);
         roles.setId("es_sequence_player_roles");
         roles.setTips(Component.translatable("es.sequence_player.roles.tips"));
-        // made again whenever the sequence, or its roles, are another: one row for each role
+        // rebuilt only when the sequence or its roles change
         String[] madeFor = {null};
         Runnable fill = () -> {
             List<String> names = roleNames(player.sequenceRef());
@@ -80,7 +79,7 @@ public final class SequencePlayerRows {
         fill.run();
         father.addConfigurator(roles);
 
-        // the scene's origin first: what the sequence's editor lays it out at in the scene, by default
+        // the scene's origin first: the default, and what the sequence's editor lays it out at
         Configurator origin = objects(
                 "es.sequence_player.origin",
                 List.of(

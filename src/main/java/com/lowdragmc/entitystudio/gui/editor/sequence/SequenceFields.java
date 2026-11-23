@@ -84,8 +84,8 @@ final class SequenceFields {
     /**
      * @param applied records a change already made in place, from snapshots before and after: Photon's colour control
      *                edits the colour it was built on
-     * @param merged  runs a change as {@code edit} does, as one step of History with the step before it when that
-     *                came from the same source: Photon's number rows report every mouse move of a drag
+     * @param merged  runs a change as {@code edit} does, merged into the previous History step from the same source:
+     *                Photon's number rows report every mouse move of a drag
      */
     static void add(
             ConfiguratorGroup group,
@@ -238,7 +238,6 @@ final class SequenceFields {
                     said(group, field, row);
                 }
                 case TAG -> {
-                    // LDLib2's NBT row: coloured as it is typed, with a tree editor behind its button
                     TagConfigurator row = new TagConfigurator(
                             field.label(),
                             () -> values.get(key) instanceof CompoundTag tag ? tag : (CompoundTag) field.initial(),
@@ -275,8 +274,8 @@ final class SequenceFields {
     }
 
     /**
-     * A clip or a montage: which of the two first, then the one picker of that kind's library. Another kind puts the
-     * picked animation aside, as it is not one of the new kind's.
+     * A clip or a montage: the kind first, then that kind's picker. Changing the kind clears the picked animation, as
+     * it is not one of the new kind's.
      */
     private static void addAnimation(
             ConfiguratorGroup group,
@@ -358,7 +357,7 @@ final class SequenceFields {
             @Nullable Slot slot,
             Consumer<Runnable> edit) {
         // as the body's list names it: "the first lamp" and "the lamp on the head" may be the one lamp. Asked every
-        // tick, and finding out builds the body: found again only when the row or the body's prefab changes
+        // tick and finding out builds the body, so cached until the row or the body's prefab changes
         ComponentPath[] asked = {null};
         String[] askedOf = {null};
         ComponentPath[] named = {null};

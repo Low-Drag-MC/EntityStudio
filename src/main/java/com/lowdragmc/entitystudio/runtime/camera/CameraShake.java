@@ -68,7 +68,7 @@ public record CameraShake(
         return in * out;
     }
 
-    /** The same for the playing that seed 0 tells apart: for a shake with no random range, which no seed changes. */
+    /** With seed 0: for a shake with no random range, which no seed changes. */
     public void sample(float time, float scale, ViewOffset dest) {
         sample(time, scale, 0, dest);
     }

@@ -964,7 +964,7 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
         return best;
     }
 
-    /** Alt + wheel scales the value axis; any other wheel is the timeline's own, Shift scrolling the rows. */
+    /** Alt + wheel scales the value axis; any other wheel is the timeline's. */
     private void onGraphWheel(ClipTimelineContext ctx, CurveRowUIState st, UIEvent e) {
         if (!e.isAltDown()) {
             ctx.wheel(e);

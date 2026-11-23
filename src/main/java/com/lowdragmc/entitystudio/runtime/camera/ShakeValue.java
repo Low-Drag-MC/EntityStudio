@@ -76,7 +76,7 @@ public record ShakeValue(float constant, @Nullable CompoundTag function) {
         return Float.isFinite(value) ? value : 0f;
     }
 
-    /** A plain number is written as one, as shakes were saved before they could hold a function. */
+    /** A plain number as a float, a function as its tag: {@link #read} tells them apart by the tag's type. */
     public void write(CompoundTag tag, String key) {
         if (function != null) {
             tag.put(key, function.copy());

@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.sequence;
 
 import com.lowdragmc.entitystudio.core.movement.Orientation;
+import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Quaternionf;
@@ -25,8 +26,9 @@ public record SequenceOrigin(Vec3 position, Quaternionfc rotation) {
         return new SequenceOrigin(position, Orientation.toQuaternion(yaw, 0f, 0f, new Quaternionf()));
     }
 
+    /** Where {@code entity} stands, facing as its body faces: a mover's facing, not its controller's look. */
     public static SequenceOrigin of(Entity entity) {
-        return at(entity.position(), entity.getYRot());
+        return at(entity.position(), Simulations.yawOf(entity));
     }
 
     public Vec3 toLevel(float x, float y, float z) {

@@ -11,9 +11,10 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * A scene's preview run for a sequence previewed in it (doc 69 §31) runs for what the sequence moves; the scene's
- * blocks and sky stand as made: no scheduled block or fluid updates (water settling, a redstone clock), no block events
- * (a piston), no change of weather. Block entities and the time of day are held by {@link SandboxLevel} itself.
+ * A scene's preview or edit level run for a sequence previewed in it (doc 69 §31, §33) runs for what the sequence
+ * moves; the scene's blocks and sky stand as made: no scheduled block or fluid updates (water settling, a redstone
+ * clock), no block events (a piston), no change of weather. Block entities and the time of day are held by
+ * {@link SandboxLevel} itself.
  */
 @Mixin(ServerLevel.class)
 public abstract class ServerLevelPreviewMixin {

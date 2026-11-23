@@ -170,7 +170,7 @@ public record LookAtTrack(UUID target, String object, float height) implements S
     /**
      * A client's copy of a living body its server turns: turned here too, every frame, body and head with the look. A
      * client is sent only the look and the head; its body it turns by itself, and a body with no AI turns it no more
-     * than vanilla lets a neck twist, so a mob turned round to face a blade stood with its back half to it.
+     * than vanilla lets a neck twist, so one turned right round would stand half turned away.
      *
      * <p>Not a body its mover drives (drawn from the mover's own facing), nor this client's own player (its look is its
      * own).

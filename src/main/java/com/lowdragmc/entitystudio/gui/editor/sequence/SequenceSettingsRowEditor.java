@@ -93,6 +93,11 @@ public final class SequenceSettingsRowEditor extends ClipTrackEditor {
 
     /** One change as one History step; a no-op on a read-only sequence or when nothing changed. */
     static void edit(ClipTimelineContext ctx, String key, Runnable change) {
+        edit(ctx, key, null, change);
+    }
+
+    /** One step with the step before it when that came from the same {@code source}: a field dragged is one step. */
+    static void edit(ClipTimelineContext ctx, String key, @Nullable Object source, Runnable change) {
         if (!ctx.writable()) {
             return;
         }
@@ -104,7 +109,7 @@ public final class SequenceSettingsRowEditor extends ClipTrackEditor {
             return;
         }
         var after = document.snapshot();
-        ctx.pushApplied(key, () -> restore(ctx, document, after), () -> restore(ctx, document, before));
+        ctx.pushApplied(key, source, () -> restore(ctx, document, after), () -> restore(ctx, document, before));
         ctx.requestRebuild();
         ctx.refreshPreview();
     }

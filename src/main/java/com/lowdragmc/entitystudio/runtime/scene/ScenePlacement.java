@@ -206,7 +206,6 @@ public final class ScenePlacement {
         return Collections.unmodifiableList(anchors);
     }
 
-    /** Where the scene's own origin, its numbers' zero, was put: the scene's (0, 0, 0) where the placement put it. */
     private Vec3 sceneOrigin = Vec3.ZERO;
 
     private float sceneOriginYaw;

@@ -126,13 +126,12 @@ public final class SequenceExample {
      *
      * <ul>
      *   <li>a <b>spawned prefab</b>, the blade: made as it comes into the attacker's hand and taken away after the blow
-     *       (its <b>Lifetime</b>), carried there by an <b>Attach</b> to the attacker, swung by its own keys, which are
-     *       measured from the attacker's hand-high place while it is attached;
+     *       (its <b>Lifetime</b>), carried there by an <b>Attach</b> to the attacker, swung by its own keys, measured
+     *       from the attacker while it is attached;
      *   <li>a <b>component of it keyed</b>: the light at the blade's tip, by where it is on the blade ({@code Tip}),
      *       flaring at the blow;
      *   <li>an <b>event with data</b> at the blow, {@code hit} carrying {@code damage}, which its <b>director</b> hears
-     *       as its custom event of that name: the damage fills the parameter of that name, and the parameters named as
-     *       the sequence's two roles take their bodies.
+     *       ({@link #director}).
      * </ul>
      */
     public static Sequence sequence(String standIn, ResourceLocation bladeRef, String directorRef) {

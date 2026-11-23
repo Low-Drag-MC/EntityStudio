@@ -20,17 +20,14 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * The preview's origin in Details (doc 69 §32, §33): what every place the sequence keys is measured from, one group for
- * all of it. First what it is for and whether it is saved; then where it is now; in a preview scene its numbers (the
- * scene's) and an anchor to lay it out on — anywhere else a world's numbers are nothing of the sequence's, so none are
- * shown; then here, on a body or back where it starts. Its handles are in the picture with the sequence's own row
- * picked.
+ * The preview's origin in Details (doc 69 §32, §33): what every place the sequence keys is measured from. Its handles
+ * are in the picture while the sequence's own row is picked.
  */
 final class SequenceOriginRows {
 
     private SequenceOriginRows() {}
 
-    /** Of a row, what its name takes: the same in every row of the sequence's own Details, the origin's included. */
+    /** Percent of a row its name takes, the same in every row of the sequence's own Details so the values line up. */
     private static final float NAME_SHARE = 42f;
 
     /** Most a scene's number can be, either way: a world's border. */
@@ -53,7 +50,8 @@ final class SequenceOriginRows {
                 value -> {
                     SequenceOrigin now = preview.layoutOrigin();
                     Vec3 at = now == null ? Vec3.ZERO : now.position();
-                    preview.setOriginNumbers(at.with(axis, value.doubleValue()), now == null ? 0f : now.yaw());
+                    preview.setOriginNumbers(
+                            at.with(axis, value.doubleValue()), now == null ? 0f : now.yaw(), "origin_" + axis);
                 },
                 0f,
                 true);
@@ -98,7 +96,8 @@ final class SequenceOriginRows {
                 },
                 value -> {
                     SequenceOrigin now = preview.layoutOrigin();
-                    preview.setOriginNumbers(now == null ? Vec3.ZERO : now.position(), value.floatValue());
+                    preview.setOriginNumbers(
+                            now == null ? Vec3.ZERO : now.position(), value.floatValue(), "origin_yaw");
                 },
                 0f,
                 true);
@@ -143,8 +142,8 @@ final class SequenceOriginRows {
         hint.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color));
         group.addConfigurator(new Configurator().addInlineChild(hint));
 
-        // checked every tick, as the scene and what it is laid out at change from these same panes; on the group, as a
-        // button greyed out is not ticked
+        // every tick, as other panes change the scene and the layout; on the group, as a greyed-out button is not
+        // ticked
         Runnable shown = () -> {
             Component aboutNow = about(preview);
             if (!aboutNow.equals(about.getText())) {
@@ -152,7 +151,7 @@ final class SequenceOriginRows {
             }
             boolean scene = !document.previewScene().isNone();
             boolean writes = preview.mayMoveOrigin();
-            // a world's numbers are no place of the sequence's: only a scene's are shown
+            // only a scene's numbers are shown: a world's mean nothing to the sequence
             for (Configurator number : new Configurator[] {x, y, z, yaw, anchor}) {
                 number.setDisplay(scene);
                 number.setActive(writes);

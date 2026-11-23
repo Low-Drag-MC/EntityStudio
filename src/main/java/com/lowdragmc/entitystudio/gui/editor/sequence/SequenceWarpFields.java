@@ -31,9 +31,8 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * An animation section's warp targets ({@link AnimationTrack.Warp}): a list, each entry the name of one of the
- * animation's Motion Warping windows and the object of the sequence it bends toward — picked from the objects, or an
- * object's title dragged onto the row, as an event's object parameters are.
+ * An animation section's warp targets ({@link AnimationTrack.Warp}): each names one of the animation's Motion Warping
+ * windows and the sequence object it bends toward.
  */
 final class SequenceWarpFields {
 
@@ -117,10 +116,7 @@ final class SequenceWarpFields {
         return AnimationTrack.Warp.at(name, at);
     }
 
-    /**
-     * What a warp can bend toward: an object the server plays — a camera or a light each client makes for itself is
-     * not there — and not the warped body itself.
-     */
+    /** An object the server plays (a client-local camera or light is not there), and not the warped body itself. */
     private static boolean offers(Slot each, @Nullable Slot own) {
         return !each.isLocal() && each != own && (own == null || !each.id.equals(own.id));
     }

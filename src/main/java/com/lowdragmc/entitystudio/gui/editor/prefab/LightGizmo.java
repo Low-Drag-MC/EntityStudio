@@ -56,7 +56,7 @@ public class LightGizmo implements IComponentGizmo<LightComponent> {
         pose.popPose();
     }
 
-    /** Three short crossed strokes; a spot has a nose down −Z as well, which says where it shines unselected. */
+    /** A spot's mark has a nose down −Z, so where it shines shows while unselected. */
     static List<Pair<Vector3f, Vector3f>> mark(boolean spot) {
         float r = MARKER;
         List<Pair<Vector3f, Vector3f>> edges = new ArrayList<>(4);
@@ -70,8 +70,8 @@ public class LightGizmo implements IComponentGizmo<LightComponent> {
     }
 
     /**
-     * How far a light reaches, in its own space: a point light's sphere as three circles; a spot's cone, apex at the
-     * light and opening down −Z — the rim where the outer angle meets the range, and four lines to it.
+     * In the light's own space: a point light's sphere as three circles; a spot's cone as the rim where the outer angle
+     * meets the range and four lines to it from the light.
      *
      * @param range      blocks
      * @param outerAngle degrees from the cone's middle; a spot's only

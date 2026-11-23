@@ -9,9 +9,9 @@ import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
 import com.lowdragmc.entitystudio.core.effects.GameplayEffects;
+import com.lowdragmc.entitystudio.core.util.RegistryRefs;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
-import com.lowdragmc.entitystudio.runtime.prefab.RegisteredRefs;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
 import com.lowdragmc.lowdraglib2.editor.resource.BuiltinResourceProvider;
@@ -33,7 +33,7 @@ public final class RegisteredRefsGameTest {
 
     /** As the folder's picker writes it. */
     private static String picked(String id) {
-        return new BuiltinResourceProvider<>(RegisteredRefs.FOLDER, null)
+        return new BuiltinResourceProvider<>(RegistryRefs.FOLDER, null)
                 .createSubPath(id)
                 .getPathWithType();
     }
@@ -45,7 +45,7 @@ public final class RegisteredRefsGameTest {
         if (!Sequences.defined().containsKey(SEQUENCE)) {
             Sequences.define(SEQUENCE, Sequence.builder().duration(1f).build());
         }
-        assertEq(helper, "⭐ the spelling is LDLib2's", picked(EFFECT), RegisteredRefs.pickerRef(EFFECT));
+        assertEq(helper, "⭐ the spelling is LDLib2's", picked(EFFECT), RegistryRefs.pickerRef(EFFECT));
         assertTrue(helper, "⭐ an effect", ESAssets.NONE.get(ESAssetKinds.EFFECT, picked(EFFECT)) != null);
         assertTrue(
                 helper,

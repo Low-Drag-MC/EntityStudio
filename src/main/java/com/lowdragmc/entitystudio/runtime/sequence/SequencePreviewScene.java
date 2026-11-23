@@ -12,8 +12,9 @@ import org.jetbrains.annotations.Nullable;
 /**
  * Where an editor previews a sequence (doc 69 §31, §32): inside a scene, its roles played by the scene's objects
  * ({@link SequenceBinding#sceneObject}), laid out in the scene's own numbers — at the scene's origin unless the author
- * put it on one of its anchors or somewhere else. Only an editor reads it: a game plays the sequence wherever it is
- * played, on whoever is bound.
+ * put it on one of its anchors or somewhere else. Read by an editor, and by a {@link SequencePlayerComponent} in that
+ * scene, which lays the sequence out there by default; anywhere else a game plays it wherever it is played, on whoever
+ * is bound.
  *
  * @param scene  the scene's id; empty for the editor's own world, where the preview is laid out by the tab alone
  * @param anchor the scene's anchor the sequence is laid out on, by its id there; null for {@code at}

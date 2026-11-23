@@ -22,9 +22,8 @@ import java.util.function.BiConsumer;
  * constant, a random range, a curve over the section and a random pair of curves.
  *
  * <p>Photon's controls change the function they show in place, and report on every mouse move of a drag. So the
- * function shown is the row's own, and each report is written to the sequence at once, as a step of History that is
- * one with the row's step before it: a dragged curve is one step, and nothing waits unwritten for an undo or a save to
- * overtake.
+ * function shown is the row's own, and each report is written to the sequence at once, merged into the row's previous
+ * History step: a dragged curve is one step, and nothing waits unwritten for an undo or a save to overtake.
  */
 final class ShakeValueRow {
 
@@ -69,10 +68,7 @@ final class ShakeValueRow {
         }
     }
 
-    /**
-     * @param merged runs a change as one edit, one step of History with the step before it from the same source
-     *               ({@code SequenceFields.add})
-     */
+    /** @param merged runs a change as one edit, merged with the previous one from the same source */
     static Configurator of(
             Field field, Map<String, Object> values, SequenceDocument document, BiConsumer<Object, Runnable> merged) {
         String key = field.key();
@@ -80,15 +76,13 @@ final class ShakeValueRow {
         // what the sequence had when the function shown was made of it, or was last written from it
         ShakeValue[] had = {read(values, key, initial)};
         NumberFunction[] shown = {ShakeFunctions.functionOf(had[0])};
-        // this row's steps of History are one step while nothing else is done between them
         Object source = new Object();
         return new NumberFunctionConfigurator(
                 field.label(),
                 () -> {
                     ShakeValue now = read(values, key, initial);
                     if (!now.equals(had[0])) {
-                        // not what was written from here: changed from elsewhere (a paste), or a change the
-                        // sequence refused (it cannot be written). Shown anew, as the sequence has it
+                        // changed elsewhere (a paste), or a write the sequence refused: show what it has
                         had[0] = now;
                         shown[0] = ShakeFunctions.functionOf(now);
                     }

@@ -288,8 +288,7 @@ public final class SequencePlayer {
 
     /**
      * Whether {@code entity} fills a slot the sequence puts somewhere ({@link SequenceHold#places}): such a body is not
-     * predicted by its own player's client, nor walked or turned by its player. One the sequence only animates is: its
-     * client plays the animation ahead of the server ({@code AnimationTrack}), and its travel rides that prediction.
+     * predicted by its own player's client, nor walked or turned by its player.
      */
     public boolean places(Entity entity) {
         return fills(entity, true);
@@ -946,15 +945,21 @@ public final class SequencePlayer {
             if (client) {
                 local = LocalPrefabs.spawn(level, prefab, origin.position(), rotation, null);
             } else if (level instanceof ServerLevel server) {
+                // in its slot before its Begin Play: a script there that stops the playback, or throws, takes it away
+                // with the rest
                 StudioEntity body = StudioEntities.spawn(
-                        server, prefab, origin.position(), rotation, StudioEntities.Options.DEFAULT, null);
-                if (body == null) {
+                        server, prefab, origin.position(), rotation, StudioEntities.Options.DEFAULT, tree -> {
+                            Entity made = tree.host();
+                            if (made != null) {
+                                if (!binding.keep()) {
+                                    spawned.add(made);
+                                }
+                                targets.put(binding.id(), SequenceTarget.of(made));
+                            }
+                        });
+                if (body == null || status == Status.FINISHED) {
                     return null;
                 }
-                if (!binding.keep()) {
-                    spawned.add(body);
-                }
-                targets.put(binding.id(), SequenceTarget.of(body));
                 return () -> {
                     spawned.remove(body);
                     targets.remove(binding.id());
@@ -1042,8 +1047,11 @@ public final class SequencePlayer {
             return;
         }
         for (UUID binding : List.copyOf(present)) {
+            if (status == Status.FINISHED) {
+                return; // a finish's script stopped the playback, which took everything away
+            }
             if (!there.contains(binding)) {
-                for (int i = runtimes.size() - 1; i >= 0; i--) {
+                for (int i = runtimes.size() - 1; i >= 0 && i < runtimes.size(); i--) {
                     if (runtimes.get(i) instanceof Gate gate && gate.binding.equals(binding)) {
                         undo(gate::finish);
                     }

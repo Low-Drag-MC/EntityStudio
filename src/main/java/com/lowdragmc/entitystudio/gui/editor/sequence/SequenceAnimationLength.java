@@ -105,7 +105,7 @@ final class SequenceAnimationLength {
         boolean picked = !before.animation().equals(point.text("animation"))
                 || !before.kind()
                         .equals(SequenceRowTypes.animationKindOf(point.values).name());
-        // as fit() left it: a fit shorter than a section can be was made as short as one can
+        // compared as fit() left it: clamped up to the shortest a section can be
         boolean wasFitted =
                 !Float.isNaN(before.fitted()) && Math.abs(point.duration - Math.max(minimum, before.fitted())) <= SAME;
         if (!picked && !wasFitted) {

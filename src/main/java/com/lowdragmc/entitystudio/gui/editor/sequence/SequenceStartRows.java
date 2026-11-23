@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceOrigin;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTarget;
 import com.lowdragmc.entitystudio.runtime.sequence.track.TransformTrack;
+import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource;
@@ -23,9 +24,9 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * Where an object starts, said in its Details (doc 69 §32): with position keys, where the first has it; without, it
- * stands where it is when the sequence finds it — a scene's object where the scene has it, a body picked where it stood,
- * a stand-in where its role says — and one press keys it there at the start, to move it from there on.
+ * Where an object starts, in its Details (doc 69 §32): with position keys, where the first has it; without, where the
+ * sequence finds it (a scene's object where the scene has it, a picked body where it stood, a stand-in where its role
+ * says), and one press keys it there at the start.
  */
 final class SequenceStartRows {
 
@@ -67,8 +68,7 @@ final class SequenceStartRows {
         here.layout(l -> l.widthPercent(100));
         Configurator key = new Configurator().addInlineChild(here);
         group.addConfigurators(start, key);
-        // checked every tick: keys come and go, and the role is cast from these same panes; on the group, as a button
-        // greyed out is not ticked
+        // every tick, as keys and casting change from other panes; on the group, as a greyed-out button is not ticked
         Runnable shown = () -> {
             boolean role = slot.kind == SequenceBinding.Kind.ROLE;
             key.setDisplay(role);
@@ -137,7 +137,7 @@ final class SequenceStartRows {
             SequenceTarget target = preview.target(slot);
             Entity body = target == null ? null : target.entity();
             SequenceOrigin origin = preview.origin();
-            return body == null || origin == null ? null : measured(origin, body.position(), body.getYRot());
+            return body == null || origin == null ? null : measured(origin, body.position(), Simulations.yawOf(body));
         }
         if (!slot.prefab.isEmpty()) {
             SequenceBinding.StandIn at = SequenceHeaderEditor.standInOf(slot);

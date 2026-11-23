@@ -12,8 +12,10 @@ public final class RegistryRefs {
 
     private static final String BUILTIN_PREFIX = "built-in(";
 
-    /** The name the editor's registry providers go by ({@code RegistryBuiltinProvider("registered", …)}). */
-    public static final String REGISTRY_PROVIDER = "registered:";
+    /** The folder the registries are listed in, and the name of the editor's built-in provider that lists it. */
+    public static final String FOLDER = "registered";
+
+    public static final String REGISTRY_PROVIDER = FOLDER + ":";
 
     private RegistryRefs() {}
 
@@ -25,5 +27,10 @@ public final class RegistryRefs {
             return path.startsWith(REGISTRY_PROVIDER) ? path.substring(REGISTRY_PROVIDER.length()) : path;
         }
         return ref;
+    }
+
+    /** {@code id} as a picker stores it. */
+    public static String pickerRef(String id) {
+        return BUILTIN_PREFIX + REGISTRY_PROVIDER + id + ")";
     }
 }

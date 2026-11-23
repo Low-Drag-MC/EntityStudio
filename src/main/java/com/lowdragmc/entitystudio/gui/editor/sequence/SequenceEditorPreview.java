@@ -26,7 +26,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -52,7 +51,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * The sequence editor's preview is the game itself: the server plays the edited sequence in front of the player
+ * The sequence editor's preview is the game itself: the server plays the edited sequence where it is laid out
  * ({@link SequencePreviews}), steered from the timeline (held at the playhead, dragged with it, played by the
  * transport) and sent again whenever it changes.
  *
@@ -186,7 +185,7 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         return true;
     }
 
-    /** Off without telling the server: another tab took the preview, or the server refused one. */
+    /** Off without telling the server: another tab took the preview, or the server refused or ended it. */
     private void dropped() {
         land();
         flyFrom = null;
@@ -306,9 +305,8 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         }
     }
 
-    // Flying a camera: the view is the camera's. Where a flight takes the view the camera (or light) is keyed at the
-    // playhead, and wherever the playhead goes the view is put where its keys have it (SequenceWorldView does both,
-    // once a frame). The tab's, as a cast is: nothing of it is saved.
+    // Flying a camera or light: the view is its view, keyed from and put back by SequenceWorldView#pilot. The tab's, as
+    // a cast is: nothing of it is saved.
 
     @Nullable
     private UUID piloted;
@@ -477,9 +475,10 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         if (FreeCamera.active()) {
             laidOutAt(
                     ahead(player.level(), FreeCamera.position(), FreeCamera.yaw(), FreeCamera.pitch()),
-                    FreeCamera.yaw());
+                    FreeCamera.yaw(),
+                    null);
         } else {
-            laidOutAt(player.position(), player.getYRot());
+            laidOutAt(player.position(), player.getYRot(), null);
         }
     }
 
@@ -493,10 +492,10 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
             return;
         }
         if (inScene() && body instanceof SceneAnchor) {
-            edit.accept("es.sequence.edit.preview_origin", () -> state.document.setPreviewAnchor(body.getUUID()));
+            edit.edit("es.sequence.edit.preview_origin", null, () -> state.document.setPreviewAnchor(body.getUUID()));
             return;
         }
-        laidOutAt(body.position(), Simulations.yawOf(body));
+        laidOutAt(body.position(), Simulations.yawOf(body), null);
     }
 
     /** Back where it starts: the preview scene's origin, or in front of the player from where they stand next. */
@@ -505,7 +504,7 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
             return;
         }
         if (inScene()) {
-            edit.accept("es.sequence.edit.preview_origin", () -> state.document.setPreviewAnchor(null));
+            edit.edit("es.sequence.edit.preview_origin", null, () -> state.document.setPreviewAnchor(null));
         } else {
             lay(null);
         }
@@ -525,13 +524,13 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         return !inScene() || state.writable && atScene();
     }
 
-    /** One step of History in the preview scene; the tab's place elsewhere. */
-    private void laidOutAt(Vec3 at, float yaw) {
+    /** In the preview scene one step of History, merged with the one before from {@code source}; else the tab's. */
+    private void laidOutAt(Vec3 at, float yaw, @Nullable Object source) {
         if (!mayMoveOrigin()) {
             return;
         }
         if (inScene()) {
-            edit.accept("es.sequence.edit.preview_origin", () -> state.document.setPreviewSpot(at, yaw));
+            edit.edit("es.sequence.edit.preview_origin", source, () -> state.document.setPreviewSpot(at, yaw));
         } else {
             lay(new SequencePreviews.Placed(at, yaw));
         }
@@ -552,9 +551,9 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
         }
     }
 
-    /** Typed in Details: one step of History in the preview scene; the tab's place elsewhere. */
-    public void setOriginNumbers(Vec3 at, float yaw) {
-        laidOutAt(at, yaw);
+    /** Typed, dragged or wheeled in Details: a field's changes one step of History in the preview scene. */
+    public void setOriginNumbers(Vec3 at, float yaw, Object field) {
+        laidOutAt(at, yaw, field);
     }
 
     /**
@@ -614,10 +613,14 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
 
     private final Map<UUID, Cast> cast = new LinkedHashMap<>();
 
-    /** Makes a change to the document as one step of History: the tab's. */
-    private BiConsumer<String, Runnable> edit = (name, change) -> change.run();
+    /** The tab's edit: one step of History, merged with the step before from the same source. */
+    interface Edits {
+        void edit(String nameKey, @Nullable Object source, Runnable change);
+    }
 
-    void editsWith(BiConsumer<String, Runnable> edit) {
+    private Edits edit = (name, source, change) -> change.run();
+
+    void editsWith(Edits edit) {
         this.edit = edit;
     }
 
@@ -683,13 +686,19 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
 
     /**
      * A body is in one role at a time: cast here, it leaves any slot it was cast in before. In a preview scene, the
-     * scene's object is saved with the sequence; a body of anywhere else is no object of the scene, and is not cast.
+     * scene's object is saved with the sequence: only one the scene's file has, and not an anchor — what else stands in
+     * the level (a drop, a projectile, what a script made) is nothing the scene's player can find again.
      */
     public void cast(SequenceDocument.Slot slot, Entity body) {
         casting = null;
         if (inScene()) {
-            if (atScene()) {
-                edit.accept("es.sequence.edit.scene_object", () -> state.document.setSceneObject(slot, body.getUUID()));
+            SequenceSceneObjects.Entry object =
+                    SequenceSceneObjects.find(state.document.previewScene().sceneId(), body.getUUID());
+            if (atScene() && object != null && !object.anchor()) {
+                edit.edit(
+                        "es.sequence.edit.scene_object",
+                        null,
+                        () -> state.document.setSceneObject(slot, body.getUUID()));
             }
             return;
         }
@@ -702,7 +711,7 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
     public void uncast(SequenceDocument.Slot slot) {
         if (inScene()) {
             if (state.document.sceneObject(slot) != null) {
-                edit.accept("es.sequence.edit.scene_object", () -> state.document.setSceneObject(slot, null));
+                edit.edit("es.sequence.edit.scene_object", null, () -> state.document.setSceneObject(slot, null));
             }
         } else if (cast.remove(slot.id) != null) {
             castVersion++;
@@ -1083,10 +1092,9 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
             if (changed) {
                 show(true);
             } else if (playback == null || playback.isPaused() && atEnd(playback.time())) {
-                // round again only from its end: one gone at once (a track that threw, stopped from outside) would be
-                // shown again for ever
+                // loops only from its end, shown anew from the top as Play from the end is: one gone at once (a track
+                // that threw, stopped from outside) would be shown again for ever
                 if (state.loopPlayback() && playback != null) {
-                    // round again from the top, everything stood back where it starts, as Play from the end does
                     state.setPlayhead(0f);
                     show(true);
                     return;

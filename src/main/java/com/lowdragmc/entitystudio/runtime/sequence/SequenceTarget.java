@@ -122,8 +122,8 @@ public final class SequenceTarget {
 
     /**
      * What something that follows it is measured from: where it is and how it is turned, as a body is turned (its
-     * front is +Z). The object of its called {@code object}, or with none named — or none found — the body itself: an
-     * entity's feet and the way its body faces, a prefab's own place. Null when it is not here.
+     * front is +Z). Its object called {@code object}, or with none named — or none found — the body itself: an entity's
+     * feet and the way its body faces, a prefab's own place. Null when it is not here.
      */
     @Nullable
     public SequenceOrigin frame(String object, float partialTicks) {

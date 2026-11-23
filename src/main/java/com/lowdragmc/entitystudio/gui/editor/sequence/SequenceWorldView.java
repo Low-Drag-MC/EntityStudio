@@ -55,7 +55,7 @@ import org.joml.Vector3f;
  * @implNote Unreal's Sequencer in the level viewport: a transform section's 3D trajectory with keys, for the selection
  *     only ({@code EShow3DTrajectory::EST_OnlyWhenSelected}), a camera frustum, and the transform widget on the
  *     selected binding keying at the current time. The handles are the Game view's ({@link GameGizmo}), their tool and
- *     space the Scene's.
+ *     space the editor's.
  */
 final class SequenceWorldView {
 
@@ -81,7 +81,7 @@ final class SequenceWorldView {
     /** For a camera without its own field-of-view track: the game's default. */
     private static final float PLAIN_FOV = 70f;
 
-    /** Length of a body's facing / a light's direction line, in blocks. */
+    /** Length of a body's facing line, in blocks. */
     private static final float FACING = 0.7f;
 
     private static final int PLAYHEAD_COLOUR = 0xFFFFFFFF;
@@ -89,7 +89,7 @@ final class SequenceWorldView {
     private final SequenceEditorPreview preview;
     private final Supplier<SequenceTimelineView> timeline;
 
-    /** The Scene's gizmo, which decides the tool and the handle space. */
+    /** The editor's gizmo tools, as the Game view's: they decide the tool and the handle space. */
     private final Supplier<TransformGizmo> tools;
 
     private final SequencePoses poses;
@@ -1121,8 +1121,8 @@ final class SequenceWorldView {
     }
 
     /**
-     * What was drawn in the level: the slot's name (empty for none), key marks along its path, and whether a line was
-     * drawn to what a picked look-at / focus track aims at.
+     * What was drawn in the level: the slot's name (empty for none), key marks along its path, whether a line was
+     * drawn to what a picked look-at / focus track aims at, and a light's reach as type and range (empty for none).
      */
     record Drawn(String slot, int keys, boolean aimed, String reach) {}
 
@@ -1279,8 +1279,10 @@ final class SequenceWorldView {
             return;
         }
         RenderType heavy = ESRenderTypes.thickNoDepthLines();
-        // the origin, always: every place the sequence keys is measured from it (doc 69 §32)
-        SequenceOrigin laidOut = view.preview.layoutOrigin();
+        // the origin, always: the sequence's keys are measured from it (doc 69 §32). Away from its scene the preview
+        // is laid out in front of the player, and the scene's numbers are no place here
+        boolean scene = view.preview.inScene() && view.preview.atScene();
+        SequenceOrigin laidOut = !view.preview.inScene() || scene ? view.preview.layoutOrigin() : view.preview.origin();
         if (laidOut != null) {
             int colour = view.timeline.get().originPicked() ? ORIGIN_PICKED_COLOUR : ORIGIN_COLOUR;
             origin(pose, buffers.getBuffer(heavy), cameraAt, laidOut, colour);
@@ -1292,7 +1294,7 @@ final class SequenceWorldView {
                     cameraAt,
                     laidOut,
                     colour,
-                    view.preview.inScene() ? "es.sequence.origin.label.scene" : "es.sequence.origin.label.tab");
+                    scene ? "es.sequence.origin.label.scene" : "es.sequence.origin.label.tab");
         }
         Slot slot = view.picked();
         SequenceOrigin origin = slot == null ? null : view.frame(slot);
@@ -1314,7 +1316,7 @@ final class SequenceWorldView {
                 Vector3f local = track.position(time);
                 boolean here = Math.abs(time - playhead) < 1e-3f;
                 if (here && flown) {
-                    // a box round the eye
+                    // flown, its mark would be a box round the eye
                     continue;
                 }
                 mark(

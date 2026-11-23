@@ -14,9 +14,13 @@ import com.lowdragmc.entitystudio.core.montage.DynamicMontage;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.CameraShake;
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceCodec;
@@ -33,6 +37,7 @@ import com.lowdragmc.entitystudio.runtime.sequence.track.FxTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.LifetimeTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.SoundTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.TransformTrack;
+import com.lowdragmc.entitystudio.runtime.simulation.Simulations;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -41,6 +46,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -988,6 +994,192 @@ public final class SequenceGameTest {
         });
     }
 
+    private static final ResourceLocation STOPS_IT =
+            ResourceLocation.fromNamespaceAndPath("estest", "sequence_stops_it");
+
+    private static final ResourceLocation THROWS = ResourceLocation.fromNamespaceAndPath("estest", "sequence_throws");
+
+    private static final String STOPPED_AT_ONCE = "estest:sequence_stopped_by_its_spawn";
+
+    private static final String STOPPED_LATER = "estest:sequence_stopped_by_its_late_spawn";
+
+    /** A spawned prefab's script whose Begin Play stops the playback that is making it. */
+    private static final class StopsItsSequence extends ESComponent {
+        static final String TYPE = "estest_stops_its_sequence";
+
+        @Override
+        public String type() {
+            return TYPE;
+        }
+
+        @Override
+        public void onBeginPlay() {
+            // by name: the level's other playbacks are other tests'
+            if (level() instanceof ServerLevel level) {
+                for (SequencePlayer player : Sequences.playing(level)) {
+                    if (STOPPED_AT_ONCE.equals(player.ref()) || STOPPED_LATER.equals(player.ref())) {
+                        player.stop();
+                    }
+                }
+            }
+        }
+    }
+
+    /** A spawned prefab's script whose Begin Play throws. */
+    private static final class ThrowsAsItBegins extends ESComponent {
+        static final String TYPE = "estest_throws_as_it_begins";
+
+        @Override
+        public String type() {
+            return TYPE;
+        }
+
+        @Override
+        public void onBeginPlay() {
+            throw new IllegalStateException("made to, as it begins play");
+        }
+    }
+
+    /** The bodies of {@code prefab} standing near {@code at}. */
+    private static List<StudioEntity> standing(GameTestHelper helper, ResourceLocation prefab, Vec3 at) {
+        return helper.getLevel()
+                .getEntitiesOfClass(
+                        StudioEntity.class, new AABB(at, at).inflate(1.5), body -> prefab.equals(body.prefabRef()));
+    }
+
+    /**
+     * A spawned prefab whose Begin Play stops the playback, made as the playback starts or as its lifetime brings it
+     * in: the playback is over, and the body it was making goes with the rest rather than being left standing.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aSpawnWhoseBeginPlayStopsThePlaybackIsTakenAwayWithIt(GameTestHelper helper) {
+        ESComponents.register(StopsItsSequence.TYPE, StopsItsSequence::new);
+        BuiltInPrefabs.register(STOPS_IT, () -> {
+            ESObject root = new ESObject("StopsIt");
+            root.addComponent(new StopsItsSequence());
+            return root;
+        });
+        if (!Sequences.defined().containsKey(STOPPED_AT_ONCE)) {
+            Sequences.define(
+                    STOPPED_AT_ONCE,
+                    Sequence.builder()
+                            .duration(2f)
+                            .spawn("stopper", STOPS_IT.toString(), tracks -> {})
+                            .build());
+        }
+        if (!Sequences.defined().containsKey(STOPPED_LATER)) {
+            Sequences.define(
+                    STOPPED_LATER,
+                    Sequence.builder()
+                            .duration(2f)
+                            .spawn(
+                                    "stopper",
+                                    STOPS_IT.toString(),
+                                    tracks -> tracks.lifetime(new LifetimeTrack.Section(0.2f, 1f)))
+                            .build());
+        }
+        Vec3 from = helper.absoluteVec(new Vec3(0.5, 2, 0.5));
+        List<Boolean> finished = new ArrayList<>();
+        SequencePlayer atOnce = Sequences.play(helper.getLevel(), STOPPED_AT_ONCE)
+                .origin(from, 0f)
+                .onFinished(finished::add)
+                .start();
+        assertTrue(helper, "⭐ stopped as it began, by what it spawned", atOnce != null && atOnce.isFinished());
+        assertEq(helper, "told it was stopped, once", List.of(false), finished);
+        assertTrue(
+                helper,
+                "⭐ and what it spawned is not left standing: "
+                        + standing(helper, STOPS_IT, from).size(),
+                standing(helper, STOPS_IT, from).isEmpty());
+        List<Boolean> laterFinished = new ArrayList<>();
+        SequencePlayer later = Sequences.play(helper.getLevel(), STOPPED_LATER)
+                .origin(from, 0f)
+                .onFinished(laterFinished::add)
+                .start();
+        assertTrue(
+                helper,
+                "the other plays until its lifetime brings the spawn in",
+                later != null
+                        && later.isPlaying()
+                        && standing(helper, STOPS_IT, from).isEmpty());
+        helper.runAfterDelay(10, () -> {
+            assertTrue(helper, "⭐ stopped by what its lifetime brought in", later.isFinished());
+            assertEq(helper, "told it was stopped", List.of(false), laterFinished);
+            assertTrue(
+                    helper,
+                    "⭐ and that body is not left standing either: "
+                            + standing(helper, STOPS_IT, from).size(),
+                    standing(helper, STOPS_IT, from).isEmpty());
+            helper.succeed();
+        });
+    }
+
+    /**
+     * A spawned prefab whose Begin Play throws, made as the playback starts or as its lifetime brings it in: the
+     * playback is stopped, nothing is thrown at whoever played it, and the body that threw is taken away.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aSpawnWhoseBeginPlayThrowsStopsThePlaybackAndIsTakenAwayWithIt(GameTestHelper helper) {
+        ESComponents.register(ThrowsAsItBegins.TYPE, ThrowsAsItBegins::new);
+        BuiltInPrefabs.register(THROWS, () -> {
+            ESObject root = new ESObject("Throws");
+            root.addComponent(new ThrowsAsItBegins());
+            return root;
+        });
+        Vec3 from = helper.absoluteVec(new Vec3(0.5, 2, 0.5));
+        List<Boolean> finished = new ArrayList<>();
+        SequencePlayer atOnce = Sequences.play(
+                        helper.getLevel(),
+                        Sequence.builder()
+                                .duration(2f)
+                                .spawn("thrower", THROWS.toString(), tracks -> {})
+                                .build())
+                .origin(from, 0f)
+                .onFinished(finished::add)
+                .start();
+        assertTrue(helper, "⭐ stopped as it began, and nothing thrown", atOnce != null && atOnce.isFinished());
+        assertEq(helper, "told it was stopped", List.of(false), finished);
+        assertTrue(
+                helper,
+                "⭐ the body that threw is not left standing: "
+                        + standing(helper, THROWS, from).size(),
+                standing(helper, THROWS, from).isEmpty());
+        List<Boolean> laterFinished = new ArrayList<>();
+        SequencePlayer later = Sequences.play(
+                        helper.getLevel(),
+                        Sequence.builder()
+                                .duration(2f)
+                                .spawn(
+                                        "thrower",
+                                        THROWS.toString(),
+                                        tracks -> tracks.lifetime(new LifetimeTrack.Section(0.2f, 1f)))
+                                .build())
+                .origin(from, 0f)
+                .onFinished(laterFinished::add)
+                .start();
+        assertTrue(
+                helper,
+                "the other plays until its lifetime brings the spawn in",
+                later != null
+                        && later.isPlaying()
+                        && standing(helper, THROWS, from).isEmpty());
+        helper.runAfterDelay(10, () -> {
+            assertTrue(
+                    helper,
+                    "⭐ stopped by what its lifetime brought in throwing",
+                    later.isFinished() && !Sequences.playing(helper.getLevel()).contains(later));
+            assertEq(helper, "told it was stopped", List.of(false), laterFinished);
+            assertTrue(
+                    helper,
+                    "⭐ and that body taken away: "
+                            + standing(helper, THROWS, from).size(),
+                    standing(helper, THROWS, from).isEmpty());
+            helper.succeed();
+        });
+    }
+
     /**
      * A role with a lifetime track is the sequence's inside its section only: outside it the body is not held and its
      * keys do not move it.
@@ -1478,6 +1670,80 @@ public final class SequenceGameTest {
                 ahead.distanceTo(new Vec3(10, 64, 8)) < NEAR);
         Vec3 left = origin.toLevel(1f, 0f, 0f);
         assertTrue(helper, "its left is the level's west: " + left, left.distanceTo(new Vec3(9, 64, 10)) < NEAR);
+        helper.succeed();
+    }
+
+    /**
+     * A body its mover turns faces where its mover has it, which is not where its controller looks: an origin taken
+     * from it faces that way, a transform that keys no turn leaves it facing so, one easing it onto its mark eases from
+     * that facing, and one that puts it back puts it back facing so.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBodyItsMoverTurnsIsPlayedFacingAsItsBodyFacesNotWhereItLooks(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        Pig body = pig(helper, new BlockPos(1, 2, 1));
+        CharacterMovementComponent mover = MoverPrefabs.give(body);
+        if (mover == null) {
+            helper.fail("the tree did not build");
+            return;
+        }
+        // facing east, looking south: nothing asks for a facing, so the mover keeps the one it is given
+        mover.state().yaw = -90f;
+        mover.setControlRotation(0f, 0f);
+        ESLevelRuntime.tick(body);
+        assertEq(helper, "set up: it faces east", -90f, Mth.wrapDegrees(Simulations.yawOf(body)), 0.01f);
+        assertEq(helper, "set up: and looks south", 0f, Mth.wrapDegrees(body.getYRot()), 0.01f);
+        assertEq(
+                helper,
+                "⭐ an origin taken from it faces as the body faces",
+                -90f,
+                Mth.wrapDegrees(SequenceOrigin.of(body).yaw()),
+                0.01f);
+        Vec3 from = body.position();
+        Sequence step = Sequence.builder()
+                .duration(5f)
+                .role(
+                        "body",
+                        tracks -> tracks.transform(
+                                keys -> keys.at(0f, 0f, 0f, 1f).whenFinished(SequenceTrack.WhenFinished.RESTORE)))
+                .build();
+        SequencePlayer playing = Sequences.play(helper.getLevel(), step)
+                .bind("body", body)
+                .origin(body)
+                .start();
+        // east is +X
+        assertTrue(
+                helper,
+                "a block ahead of the way it faces: " + body.position().subtract(from),
+                body.position().distanceTo(from.add(1, 0, 0)) < NEAR);
+        assertEq(
+                helper,
+                "⭐ keyed no turn, it still faces as it faced",
+                -90f,
+                Mth.wrapDegrees(Simulations.yawOf(body)),
+                0.01f);
+        playing.stop();
+        assertTrue(helper, "put back where it stood", body.position().distanceTo(from) < NEAR);
+        assertEq(
+                helper,
+                "⭐ and facing as it faced, not where it looks",
+                -90f,
+                Mth.wrapDegrees(Simulations.yawOf(body)),
+                0.01f);
+        SequencePlayer eased = Sequences.play(helper.getLevel(), step)
+                .bind("body", body)
+                .origin(body)
+                .approach(0.5f)
+                .start();
+        // at the start of the approach it is where, and as, it stood
+        assertEq(
+                helper,
+                "⭐ eased onto its mark from the way it faces",
+                -90f,
+                Mth.wrapDegrees(Simulations.yawOf(body)),
+                0.01f);
+        eased.stop();
         helper.succeed();
     }
 }

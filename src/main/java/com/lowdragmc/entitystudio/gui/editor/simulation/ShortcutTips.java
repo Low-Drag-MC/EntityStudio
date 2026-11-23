@@ -31,9 +31,8 @@ public final class ShortcutTips {
     }
 
     /**
-     * For an element made before it is in an editor (a timeline row, a tab's toolbar), and one that may be greyed out
-     * (which is not ticked): the key is looked up as it is hovered, the plain tooltip the fallback until there is an
-     * editor to ask.
+     * For an element built before it is in an editor, or one that may be disabled (a disabled element is not ticked):
+     * the key is looked up on hover, the plain tooltip standing until there is an editor to ask.
      */
     public static void onHover(
             UIElement element, Supplier<@Nullable Editor> editor, String tips, ResourceLocation action) {

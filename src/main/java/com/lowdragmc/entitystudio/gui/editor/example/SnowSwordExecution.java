@@ -127,8 +127,7 @@ import org.joml.Vector2f;
 import org.joml.Vector3f;
 
 /**
- * The snow sword's execution (斩杀, the user's ask of 2026-11-22: "补一个20%血以下的斩杀效果…world UI提示按G键斩杀，然后触发斩杀
- * 动画…motion warp 然后一击必杀"): the snow-parting blade as {@link SnowSwordExample} builds it, worn, and one more ability
+ * The snow sword's execution: the snow-parting blade as {@link SnowSwordExample} builds it, worn, and one more ability
  * — anything living near it at a fifth of its health or less can be finished with one blow.
  *
  * <pre>
@@ -143,16 +142,14 @@ import org.joml.Vector3f;
  *             {@link #EXECUTE_EVENT}, whose two body parameters are the sequence's two roles
  * Montage     {@code s1}, the first war art: a lunge whose Motion Warping windows carry the body to a blade's reach
  *             of the target and turn it to face it by the blow
- * Director    {@link #EXECUTE_EVENT}(victim, attacker): Apply Damage — more than anything has. Not fired in the
- *             editor's preview: a stand-in is not killed there
+ * Director    {@link #EXECUTE_EVENT}(victim, attacker): Apply Damage — more than anything has — if the two are within
+ *             {@link #REACH}. Not fired in the editor's preview: a stand-in is not killed there
  * </pre>
  *
- * <p>The lunge is still a montage played the way every move of the blade is: on a player's body the player's own
- * client plays it ahead of the server and the server plays it under the same key (the sequence's animation track
- * claims it), so the mover carries the body as it carries an ability's lunge. A sequence's transform track on a player
- * would fight the player's own movement; an animation does not.
- *
- * <p>The attacker is protected while it plays ({@code Protect Sequence Object}), as a finisher's attacker usually is.
+ * <p>The lunge is a montage played the way every move of the blade is: on a player's body the player's own client
+ * plays it ahead of the server and the server plays it under the same key (the sequence's animation track claims it),
+ * so the mover carries the body as it carries an ability's lunge. A sequence's transform track on a player would fight
+ * the player's own movement; an animation does not.
  */
 public final class SnowSwordExecution {
 
@@ -172,7 +169,6 @@ public final class SnowSwordExecution {
 
     public static final String EXECUTE_KEY = "key.keyboard.g";
 
-    /** The snow sword's block takes 1 and 2. */
     public static final int EXECUTE_INPUT = 3;
 
     /** At or under this share of its health, a body can be executed. */
@@ -545,21 +541,15 @@ public final class SnowSwordExecution {
     // ---- the sequence ----
 
     /**
-     * The shot. The camera rides with the attacker ({@code Attach}, turned with it), so it frames the lunge wherever
-     * the victim stood and however far: its keys are measured from the attacker, who ends a blade's reach from the
-     * victim, facing it. It starts behind the shoulder, runs alongside through the lunge, is close at the side for the
-     * blow, and drifts back as the victim falls; the lens narrows to the blow and the picture is letterboxed. Its keyed
-     * facing, not a look-at: the victim is gone a second after it dies, and a look-at with nothing to look at would let
-     * the camera swing to its own facing.
+     * The camera rides with the attacker ({@code Attach}, turned with it), so its keys are measured from the attacker
+     * and it frames the lunge wherever the victim stood. Keyed facing, not a look-at: the victim is gone a second after
+     * it dies, and a look-at with nothing to look at would let the camera swing to its own facing.
      *
-     * <p>The attacker plays the lunge, Locked, as a move of the blade is played, with the victim as both its warp
-     * targets: carried to a blade's reach short of it, and turned to it. So it lands wherever the victim stands, and in
-     * the editor the stand-in lunges at the victim's stand-in, which stands as far off as the lunge carries unbent.
+     * <p>The attacker plays the lunge Locked, with the victim as both its warp targets (carried to a blade's reach
+     * short of it, turned to it), so it lands wherever the victim stands.
      *
-     * <p>The victim is held — a transform track with nothing keyed holds a body where it is, its AI off — and turned
-     * to the blade. The blow is a flash, a shake and two sounds; the event carries who is struck and by whom, the
-     * sequence's two roles, picked for the director's parameters by name. It is not fired in the editor's preview:
-     * the stand-in is not killed there.
+     * <p>The victim is held (a transform track with nothing keyed holds a body where it is, its AI off) and turned to
+     * the blade. The event names the role each of the director's body parameters takes.
      */
     static Sequence sequence(
             String attackerStandIn, String victimStandIn, String directorRef, String lungeRef, float lungeLength) {
@@ -797,18 +787,19 @@ public final class SnowSwordExecution {
     }
 
     /**
-     * The prompt's own life, on every copy and every tick: over its wearer's head, and shown only to a player who can
-     * execute it — one whose body has the execution, near enough, not executing already — while the wearer is alive at
-     * a fifth of its health or less. A server has no player of its own (Get Local Player answers nothing there), so it
-     * shows nobody anything; nothing of this is sent, and each client decides for its own player.
+     * The prompt's own life: over its wearer's head, and shown only to a player who can execute it — one whose body has
+     * the execution, near enough, not executing already — while the wearer is alive at a fifth of its health or less.
+     * Decided on each client for its own player, every tick; nothing of it is sent, and a server does nothing of it.
      *
      * <pre>
      * Begin Play ─► Set Local Position(0, standing height + clearance, 0)
-     * Tick ─► Set Object Enabled(Prompt, living AND 0 &lt; health ≤ max × threshold
-     *                                  AND Distance(me, it) ≤ range
-     *                                  AND Has Any Abilities With Asset Tag(Get Ability System Component(me), the execution)
-     *                                  AND NOT Has Matching Gameplay Tag(that ability system, executing)
-     *                                  AND it ≠ me AND NOT Is Allied(me, it))
+     * Tick ─► Switch Has Authority ─remote─► Branch(me AND my ability system)
+     *   false ─► Set Object Enabled(Prompt, false)
+     *   true ─► Set Object Enabled(Prompt, living AND 0 &lt; health ≤ max × threshold
+     *                                    AND Distance(me, it) ≤ range
+     *                                    AND Has Any Abilities With Asset Tag(my ability system, the execution)
+     *                                    AND NOT Has Matching Gameplay Tag(my ability system, executing)
+     *                                    AND it ≠ me AND NOT Is Allied(me, it))
      * </pre>
      */
     static CompoundTag promptScript() {
@@ -893,12 +884,28 @@ public final class SnowSwordExecution {
         wire(model, notMe, "out", show, PortIds.in(8));
         wire(model, foe, "out", show, PortIds.in(9));
 
+        // a server has no player to show it to; a client asks only with a player and its ability system to ask about
+        NodeModel client = addNode(model, EsScriptNodes.SwitchHasAuthority.class, new Vector2f(240, 600));
+        wire(model, tick, "next", client, "trigger");
+        NodeModel hasSystem = addNode(model, NotNullNode.class, new Vector2f(480, 1200));
+        model.createWire(port(hasSystem, "in", true), port(theirs, MemberNodes.RESULT, false));
+        NodeModel ready = addNode(model, AndNode.class, new Vector2f(720, 1200));
+        wire(model, someone, "out", ready, PortIds.in(1));
+        wire(model, hasSystem, "out", ready, PortIds.in(2));
+        NodeModel asking = addNode(model, BranchNode.class, new Vector2f(480, 600));
+        wire(model, client, "remote", asking, "in");
+        wire(model, ready, "out", asking, "cond");
+
         NodeModel shown = addFunction(model, ESObject.class, "findObject", new Vector2f(960, 600));
         setInputConstant(shown, "path", PROMPT_OBJECT);
         NodeModel toggle = addFunction(model, ESObject.class, "setObjectEnabled", new Vector2f(1200, 600));
-        wire(model, tick, "next", toggle, "trigger");
+        wire(model, asking, "trueExec", toggle, "trigger");
         wire(model, shown, MemberNodes.RESULT, toggle, ScriptTargets.PORT);
         wire(model, show, "out", toggle, "enabled");
+        NodeModel hide = addFunction(model, ESObject.class, "setObjectEnabled", new Vector2f(1200, 750));
+        wire(model, asking, "falseExec", hide, "trigger");
+        wire(model, shown, MemberNodes.RESULT, hide, ScriptTargets.PORT);
+        setInputConstant(hide, "enabled", false);
         return model.serializeNBT(Platform.getFrozenRegistry());
     }
 }

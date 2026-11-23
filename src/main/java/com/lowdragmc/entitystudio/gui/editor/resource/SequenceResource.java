@@ -1,9 +1,9 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.util.RegistryRefs;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceProviderContainer;
-import com.lowdragmc.entitystudio.runtime.prefab.RegisteredRefs;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceCodec;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
@@ -41,16 +41,14 @@ public class SequenceResource extends Resource<Sequence> {
     }
 
     /**
-     * The sequences registered in Java ({@code Sequences.define}), offered as built-ins, so a field naming a sequence
-     * (Create Sequence Playback's) picks them as it picks a file. Kept in step with the registry, which a mod fills
-     * during loading and may add to afterwards ({@link RegistryBuiltinProvider}). Opened, one is read-only: its source
-     * is the code.
+     * The sequences registered in Java ({@code Sequences.define}) as built-ins, so a sequence field picks them as it
+     * picks a file; read-only when opened. {@link RegistryBuiltinProvider} follows registrations made after loading.
      */
     @Override
     public void buildBuiltin(ResourceInstance<Sequence> instance) {
         super.buildBuiltin(instance);
         instance.addBuiltinProvider(new RegistryBuiltinProvider<>(
-                RegisteredRefs.FOLDER, instance, () -> new LinkedHashMap<>(Sequences.defined())));
+                RegistryRefs.FOLDER, instance, () -> new LinkedHashMap<>(Sequences.defined())));
     }
 
     @Override

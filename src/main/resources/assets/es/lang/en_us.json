@@ -7534,7 +7534,7 @@
   "keymap.es.sequence.place_here": "Origin: Here",
   "keymap.es.sequence.place_pick": "Origin: On a Body",
   "keymap.es.sequence.place_front": "Origin: Back (to the Scene's Origin or in Front of Me)",
-  "keymap.es.sequence.key_from_view": "Key the Picked Object Where It Is",
+  "keymap.es.sequence.key_from_view": "Key the Picked Object From the View",
   "keymap.es.sequence.pilot": "Fly as the Picked Camera or Light",
   "keymap.es.sequence.cast": "Pick a Body for the Picked Role",
   "keymap.es.sequence.disable": "Disable / Enable the Picked Object",

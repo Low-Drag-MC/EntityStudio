@@ -8,10 +8,10 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 
 /**
- * Bodies held still though their level runs: a scene's preview, frozen as made, run for a sequence previewed in it
- * (doc 69 §31) with all but what the sequence moves left as they stand; and what an editor's preview plays on while it
- * is not playing (§33). Asked whenever vanilla asks whether an entity is frozen ({@code TickRateManagerMixin}), so on
- * every entity's tick and draw: cheap when nothing is held.
+ * Bodies held still though their level runs: a scene's preview or edit level, frozen as made, run for a sequence
+ * previewed in it (doc 69 §31, §33) with all but what the sequence moves left as they stand; and what an editor's
+ * preview plays on while it is not playing (§33). Asked whenever vanilla asks whether an entity is frozen
+ * ({@code TickRateManagerMixin}), so on every entity's tick and draw: cheap when nothing is held.
  *
  * <p>A player never is, as vanilla never freezes one.
  */

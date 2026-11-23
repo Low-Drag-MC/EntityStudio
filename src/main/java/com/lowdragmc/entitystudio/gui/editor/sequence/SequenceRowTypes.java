@@ -60,8 +60,9 @@ public final class SequenceRowTypes {
     private static final String VALUE = "value";
 
     /**
-     * Row setting holding the component type of a property row; {@link #COMPONENT_OBJECT} and {@link #COMPONENT_INDEX}
-     * say which of the body's ({@link ComponentPath}), {@link #PROPERTY_NAME} holds the script name.
+     * Row setting holding the component type of a property or colour row; with {@link #COMPONENT_OBJECT} and
+     * {@link #COMPONENT_INDEX} it says which component of the body ({@link ComponentPath}). {@link #PROPERTY_NAME}
+     * holds the script name.
      */
     static final String COMPONENT = "component";
 

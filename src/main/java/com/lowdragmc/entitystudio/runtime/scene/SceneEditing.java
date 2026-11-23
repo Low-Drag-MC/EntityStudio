@@ -106,10 +106,7 @@ public final class SceneEditing {
             return history.revision() != savedRevision || !settings.bounds().equals(savedBounds);
         }
 
-        /**
-         * Its objects read again from {@code level}, those a sequence previewed there plays on read where they stand in
-         * the scene, not where the sequence has them that moment (doc 69 §33).
-         */
+        /** Its objects read again from {@code level}, as the scene has them ({@link SequencePreviews#asItStood}). */
         void refresh(SandboxLevel level) {
             SequencePreviews.asItStood(level, () -> {
                 objects.refresh(level);
@@ -650,7 +647,6 @@ public final class SceneEditing {
         Editing editing = LEVELS.get(level.dimension());
         Entity changing = editing == null ? null : level.getEntity(entity);
         if (changing != null) {
-            // one a sequence previewed here plays on goes back where the scene has it, its preview over (doc 69 §33)
             SequencePreviews.beforeSceneEdit(level, changing);
             editing.history.objectChanging(changing);
         }

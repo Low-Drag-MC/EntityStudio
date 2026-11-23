@@ -165,7 +165,7 @@ public final class ESFrameDriver {
         boolean frozen = !minecraft.level.tickRateManager().runsNormally();
         FrameTime.advanceWorld(frozen ? 0f : worldDelta);
         if (frozen || HeldStill.anyOnClient()) {
-            // or held still in a level that runs: a paused sequence preview's stand-in just made
+            // or held still in a level that runs (a paused sequence preview's new stand-in): it waits for a tick too
             beginWhatArrivedFrozen(minecraft.level);
         }
         // Rigid Body nodes not evaluated for a while give their physics worlds back — whoever is not drawn is not

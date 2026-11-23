@@ -386,9 +386,9 @@ public final class SequenceDocument implements TimelineDocument {
     }
 
     /**
-     * Previews it in another scene, at that scene's origin, or in the editor's own world for an empty id. Where it was
-     * laid out goes with the scene it was a place of; the roles' objects are kept, a scene saved under another name
-     * having the same ones.
+     * Previews it in another scene at that scene's origin, or in the editor's own world for an empty id. The layout
+     * goes with the old scene it was a place in; the roles' objects are kept, as a scene saved under another name has
+     * the same ones.
      */
     public void setPreviewScene(@Nullable String scene) {
         String now = scene == null ? "" : scene;
@@ -504,8 +504,9 @@ public final class SequenceDocument implements TimelineDocument {
     }
 
     /**
-     * Takes {@code slot} out, and with it what was about it: the shots through it, and the look-at and focus tracks
-     * aimed at it. Left in, they would name nobody. One change — an undo brings all of it back.
+     * Takes {@code slot} out with what refers to it, which left in would name nobody: the shots through it, the
+     * look-at and focus tracks and attach sections aimed at it; event parameters and warp targets at it are cleared.
+     * One change, so an undo brings all of it back.
      */
     public void removeSlot(Slot slot) {
         if (!slots.remove(slot)) {
@@ -534,8 +535,8 @@ public final class SequenceDocument implements TimelineDocument {
     }
 
     /**
-     * An event key's parameter that took object {@code id} takes none now, not whichever comes to share its name; an
-     * animation's warp target at it is at nobody.
+     * An event key's parameter or an animation's warp target at object {@code id} is set to nobody, not left to
+     * whichever object comes to share its name.
      */
     private static void forgetInEvents(Row row, String id) {
         if (row.type == SequenceRowTypes.ANIMATION) {

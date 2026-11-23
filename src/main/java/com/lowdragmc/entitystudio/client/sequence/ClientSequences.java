@@ -86,9 +86,9 @@ public final class ClientSequences {
     }
 
     /**
-     * What the preview a scene's preview runs for plays on, as each body's root vehicle; worked out once a tick, since
-     * it is asked on every frozen-or-not question of every body (TickRateManagerMixin). Kept while the preview is shown
-     * anew and this client is not told of its new playing yet, so a cast body is not held still for those ticks.
+     * The bodies the shown preview plays on, as root vehicles; worked out once a tick, since it is asked on every
+     * frozen-or-not question of every body (TickRateManagerMixin). Kept while the preview is shown anew and this client
+     * is not told of its new playing yet, so a cast body is not held still for those ticks.
      */
     private static final Set<Entity> PLAYED_ON = Collections.newSetFromMap(new IdentityHashMap<>());
 

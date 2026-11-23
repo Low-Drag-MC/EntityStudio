@@ -6,8 +6,11 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.StudioEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.scene.SceneAnchor;
 import com.lowdragmc.entitystudio.runtime.scene.SceneFile;
@@ -34,6 +37,7 @@ import java.nio.file.Files;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -53,10 +57,12 @@ import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.level.block.Mirror;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
@@ -330,6 +336,233 @@ public final class SequencePlayerComponentGameTest {
                     server.getPlayerList().remove(owner);
                 })
                 .thenSucceed();
+    }
+
+    /**
+     * Played round for ever, a role measured from where it starts begins every round where it began the first, as with
+     * a set number of rounds: three rounds in it is back where it first stood, not a step further back each round.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 600)
+    @PrefixGameTestTemplate(false)
+    public static void playedRoundForEverARoleMeasuredFromItsStartBeginsEachRoundWhereItFirstStood(
+            GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        MinecraftServer server = level.getServer();
+        String cutscene = "estest:scene_step_back_for_ever";
+        if (!Sequences.defined().containsKey(cutscene)) {
+            Sequences.define(
+                    cutscene,
+                    Sequence.builder()
+                            .duration(0.5f)
+                            .role(
+                                    "hero",
+                                    tracks -> tracks.transform(keys -> keys.at(0f, 0f, 0f, 0f)
+                                            .at(0.5f, 0f, 0f, -1f)
+                                            .fromStart()))
+                            .build());
+        }
+        BlockPos base = helper.absolutePos(new BlockPos(0, 2, 0));
+        ArmorStand hero = sceneObject(EntityType.ARMOR_STAND.create(level), base, 1.5, 1.5, 0f);
+        ResourceLocation prefab = ResourceLocation.fromNamespaceAndPath("estest", "scene_step_back_for_ever_director");
+        BuiltInPrefabs.register(prefab, () -> {
+            ESObject root = new ESObject("Director");
+            SequencePlayerComponent player = root.addComponent(new SequencePlayerComponent());
+            player.setSequenceRef(cutscene);
+            player.setRoleObject("hero", hero.getUUID());
+            player.setLoops(0);
+            player.setViewers(SequencePlayerComponent.Viewers.NOBODY);
+            return root;
+        });
+        StudioEntity director = sceneObject(ESEntities.STUDIO_ENTITY.get().create(level), base, 0.5, 0.5, 0f);
+        director.setPrefabRef(prefab);
+        level.addFreshEntity(director);
+        BoundingBox bounds = BoundingBox.fromCorners(base, base.offset(3, 1, 3));
+        ListTag objects = new ListTag();
+        for (Entity entity : List.<Entity>of(director, hero)) {
+            objects.add(SceneObjects.save(entity));
+        }
+        director.discard();
+        ResourceLocation scene = ResourceLocation.fromNamespaceAndPath(
+                EntityStudio.MODID,
+                "gametest/step_back_for_ever_" + UUID.randomUUID().toString().substring(0, 8));
+        assertTrue(
+                helper,
+                "the scene written",
+                SceneFile.write(
+                        SceneLoader.fileFor(scene),
+                        SceneFile.compose(
+                                SceneSettings.DEFAULT.withBounds(bounds),
+                                SceneTerrain.capture(level, bounds).write(level.registryAccess()),
+                                objects)));
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        SandboxLevel world = Sandboxes.create(server, SimulationStage.FLAT, SimulationMode.PLAY, owner);
+        world.setChunkForced(0, 0, true);
+        @SuppressWarnings("unchecked")
+        CompletableFuture<ScenePlacement>[] placing = new CompletableFuture[1];
+        ScenePlacement[] placed = new ScenePlacement[1];
+        SequencePlayer[] rounds = new SequencePlayer[2];
+        Vec3[] stood = new Vec3[1];
+        Entity[] heroIn = new Entity[1];
+        UUID heroRole = SequenceBinding.idOf("hero");
+        helper.startSequence()
+                .thenExecute(() -> placing[0] =
+                        ScenePlacing.place(world, scene, new BlockPos(2, -60, 2), Rotation.NONE, Mirror.NONE))
+                .thenWaitUntil(() -> assertTrue(helper, "all in", placing[0].isDone()))
+                .thenExecute(() -> placed[0] = placing[0].join())
+                .thenWaitUntil(() -> {
+                    List<SequencePlayer> playing = Sequences.playing(world);
+                    assertEq(helper, "the first round plays", 1, playing.size());
+                    rounds[0] = playing.getFirst();
+                    stood[0] = rounds[0].originOf(heroRole).position();
+                    heroIn[0] = rounds[0].entity("hero");
+                    assertTrue(helper, "the scene's hero plays the hero", heroIn[0] != null);
+                })
+                .thenWaitUntil(() -> {
+                    List<SequencePlayer> playing = Sequences.playing(world);
+                    assertTrue(
+                            helper, "the second round plays", playing.size() == 1 && playing.getFirst() != rounds[0]);
+                    rounds[1] = playing.getFirst();
+                    Vec3 again = rounds[1].originOf(heroRole).position();
+                    assertTrue(
+                            helper,
+                            "⭐ the second round measured from where the first began: " + again + " for " + stood[0],
+                            again.distanceTo(stood[0]) < 1e-3);
+                })
+                .thenWaitUntil(() -> {
+                    List<SequencePlayer> playing = Sequences.playing(world);
+                    assertTrue(
+                            helper,
+                            "the third round plays",
+                            playing.size() == 1 && playing.getFirst() != rounds[0] && playing.getFirst() != rounds[1]);
+                    Vec3 again = playing.getFirst().originOf(heroRole).position();
+                    assertTrue(
+                            helper,
+                            "⭐ and the third, not from a step further back: " + again + " for " + stood[0],
+                            again.distanceTo(stood[0]) < 1e-3);
+                    // a tick or two into the round: a fifth of its step back at most
+                    assertTrue(
+                            helper,
+                            "⭐ the hero back where it first stood as the third round begins: " + heroIn[0].position()
+                                    + " for " + stood[0],
+                            heroIn[0].position().subtract(stood[0]).horizontalDistance() < 0.5);
+                })
+                .thenExecute(() -> {
+                    playerOf(directorIn(world, placed[0], director.getUUID())).stop();
+                    try {
+                        Files.deleteIfExists(SceneLoader.fileFor(scene).toPath());
+                    } catch (IOException e) {
+                        throw new UncheckedIOException(e);
+                    }
+                    Sandboxes.close(world);
+                    server.getPlayerList().remove(owner);
+                })
+                .thenSucceed();
+    }
+
+    /** Counts the Begin Plays of the bodies it is on: one for each round that spawned one. */
+    private static final class CountsItsBeginnings extends ESComponent {
+        static final String TYPE = "estest_counts_its_beginnings";
+
+        static final AtomicInteger BEGUN = new AtomicInteger();
+
+        @Override
+        public String type() {
+            return TYPE;
+        }
+
+        @Override
+        public void onBeginPlay() {
+            BEGUN.incrementAndGet();
+        }
+    }
+
+    /**
+     * A sequence with no length played round for ever goes round once a tick, no faster: each round begins on the tick
+     * after the last ended, never two at once, nothing a round spawned is left behind, and stopped it stays stopped.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 600)
+    @PrefixGameTestTemplate(false)
+    public static void aSequenceWithNoLengthPlayedRoundForEverGoesRoundOnceATick(GameTestHelper helper) {
+        MinecraftServer server = helper.getLevel().getServer();
+        String blink = "estest:scene_blink";
+        ResourceLocation flash = ResourceLocation.fromNamespaceAndPath("estest", "scene_blink_flash");
+        ResourceLocation directorRef = ResourceLocation.fromNamespaceAndPath("estest", "scene_blink_director");
+        ESComponents.register(CountsItsBeginnings.TYPE, CountsItsBeginnings::new);
+        BuiltInPrefabs.register(flash, () -> {
+            ESObject root = new ESObject("Flash");
+            root.addComponent(new CountsItsBeginnings());
+            return root;
+        });
+        if (!Sequences.defined().containsKey(blink)) {
+            Sequences.define(
+                    blink,
+                    Sequence.builder()
+                            .duration(0f)
+                            .spawn("flash", flash.toString(), tracks -> {})
+                            .build());
+        }
+        BuiltInPrefabs.register(directorRef, () -> {
+            ESObject root = new ESObject("Director");
+            SequencePlayerComponent player = root.addComponent(new SequencePlayerComponent());
+            player.setSequenceRef(blink);
+            player.setLoops(0);
+            player.setViewers(SequencePlayerComponent.Viewers.NOBODY);
+            return root;
+        });
+        ServerPlayer owner = helper.makeMockServerPlayerInLevel();
+        SandboxLevel world = Sandboxes.create(server, SimulationStage.FLAT, SimulationMode.PLAY, owner);
+        world.setChunkForced(0, 0, true);
+        Vec3 at = new Vec3(2.5, -60, 2.5);
+        StudioEntity[] director = new StudioEntity[1];
+        int[] counted = new int[2];
+        helper.startSequence()
+                .thenWaitUntil(() ->
+                        assertTrue(helper, "its chunk ticks", world.isPositionEntityTicking(new BlockPos(2, -60, 2))))
+                .thenExecute(() -> {
+                    counted[0] = CountsItsBeginnings.BEGUN.get();
+                    director[0] = StudioEntities.spawn(
+                            world, directorRef, at, new Quaternionf(), StudioEntities.Options.DEFAULT, null);
+                    assertTrue(helper, "the director put in", director[0] != null);
+                })
+                .thenWaitUntil(
+                        () -> assertTrue(helper, "it goes round", CountsItsBeginnings.BEGUN.get() - counted[0] >= 2))
+                .thenExecute(() -> counted[1] = CountsItsBeginnings.BEGUN.get())
+                .thenIdle(10)
+                .thenExecute(() -> {
+                    int rounds = CountsItsBeginnings.BEGUN.get() - counted[1];
+                    assertTrue(
+                            helper,
+                            "⭐ round and round, once a tick at most: " + rounds + " rounds in 10 ticks",
+                            rounds >= 3 && rounds <= 12);
+                    assertTrue(
+                            helper,
+                            "⭐ never two at once: " + Sequences.playing(world).size(),
+                            Sequences.playing(world).size() <= 1);
+                    assertTrue(
+                            helper,
+                            "⭐ nothing a round spawned is left behind: "
+                                    + flashes(world, flash, at).size(),
+                            flashes(world, flash, at).size() <= 1);
+                    playerOf(director[0]).stop();
+                    counted[1] = CountsItsBeginnings.BEGUN.get();
+                })
+                .thenIdle(5)
+                .thenExecute(() -> {
+                    assertEq(helper, "⭐ stopped, it stays stopped", counted[1], CountsItsBeginnings.BEGUN.get());
+                    assertTrue(
+                            helper,
+                            "and nothing of it is left",
+                            Sequences.playing(world).isEmpty()
+                                    && flashes(world, flash, at).isEmpty());
+                    Sandboxes.close(world);
+                    server.getPlayerList().remove(owner);
+                })
+                .thenSucceed();
+    }
+
+    private static List<StudioEntity> flashes(ServerLevel world, ResourceLocation flash, Vec3 at) {
+        return world.getEntitiesOfClass(
+                StudioEntity.class, new AABB(at, at).inflate(2), body -> flash.equals(body.prefabRef()));
     }
 
     /**

@@ -54,8 +54,10 @@ import org.joml.Vector3f;
  * the sequence reaches it and blended out when it leaves. The blueprint keeps running underneath and gets the body
  * back when a section ends.
  *
- * <p>Played as a montage, so notifies, root motion and replication come with it (a server plays it, its copies
- * follow). The sequence owns the playhead: the montage is paused and moved with it, and put back when they drift apart.
+ * <p>Played as a montage, so notifies, root motion and replication come with it: a server plays it and its copies
+ * follow, but on a body a player's client steers that client plays it first and claims it ({@code Steering}). The
+ * sequence owns the playhead: the montage is paused and moved with it, and put back when they drift apart — all but
+ * what a steering client plays, which runs through.
  *
  * @param slot the slot a clip is played on; a montage plays on its own
  * @implNote Unreal's skeletal animation track, which on a mesh driven by an animation blueprint plays each section as
@@ -581,7 +583,9 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
                 return;
             }
             float now = current.positionAt(context.player().time());
-            float from = Math.max(Math.min(claim.position(), now), now - CLAIM_BEHIND);
+            // a client's number: NaN would pass both bounds
+            float asked = Float.isFinite(claim.position()) ? claim.position() : now;
+            float from = Math.max(Math.min(asked, now), now - CLAIM_BEHIND);
             if (unclaimed && playing != null) {
                 playing.stopInstance(instance, 0f);
                 playing = null;

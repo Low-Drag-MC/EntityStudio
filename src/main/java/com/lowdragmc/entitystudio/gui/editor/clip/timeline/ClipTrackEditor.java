@@ -105,8 +105,8 @@ public abstract class ClipTrackEditor {
 
     /**
      * The shell every collapsed lane is: one row high, its own fill, the selection tint, the row's
-     * drawing, the playhead on top, and the wheel zooming the timeline. The listeners that make a
-     * lane do something are the editor's and go on the element this returns.
+     * drawing, the playhead on top, and the timeline's shared wheel ({@link ClipTimelineContext#wheel}).
+     * The listeners that make a lane do something are the editor's and go on the element this returns.
      *
      * <p>The content is drawn in the background, not the overlay: an overlay texture paints over
      * every child element and escapes the element's own overflow scissor, so a grid drawn there is
