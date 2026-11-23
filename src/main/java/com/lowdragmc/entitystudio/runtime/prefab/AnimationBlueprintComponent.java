@@ -2668,42 +2668,46 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             resolvedEventGraph = tag;
         }
         boolean live = liveEventGraph != null;
-        // the asset's Java update before its Event Graph. Not under the editor's live preview: nothing there is a
-        // body for one to read, and the document's update is its asset's once saved
-        EventGraphRunner update = live ? null : javaUpdate(heldBlueprint);
-        if (tag == null) {
-            animator.instance().setEventGraph(update);
-            return;
+        // the asset's Java updates before its Event Graph. Not under the editor's live preview: nothing there is a
+        // body for one to read, and the document's updates are its asset's once saved
+        List<EventGraphRunner> updates = live ? List.of() : javaUpdates(heldBlueprint);
+        EventGraphRunner graphRunner = null;
+        if (tag != null) {
+            // a live document is one graph per open editor, so it is not worth sharing; a saved asset
+            // is one graph for the whole crowd, which is what makes the prepared structure shared
+            var graph = live
+                    ? SharedEventGraphs.deserializeStandalone(
+                            tag, binding.graph().params())
+                    : SharedEventGraphs.get(tag, binding.graph().params());
+            graphRunner = EventGraphExecution.create(graph, !live);
         }
-        // a live document is one graph per open editor, so it is not worth sharing; a saved asset
-        // is one graph for the whole crowd, which is what makes the prepared structure shared
-        var graph = live
-                ? SharedEventGraphs.deserializeStandalone(tag, binding.graph().params())
-                : SharedEventGraphs.get(tag, binding.graph().params());
-        animator.instance().setEventGraph(BlueprintJavaUpdates.chain(update, EventGraphExecution.create(graph, !live)));
+        animator.instance().setEventGraph(BlueprintJavaUpdates.chain(updates, graphRunner));
     }
 
     /**
-     * A fresh runner of the Java update {@code blueprint} names ({@link BlueprintJavaUpdates}), or null for none. One
-     * the blueprint names that is not registered on this side is said once; the blueprint then animates on its Event
-     * Graph alone.
+     * Fresh runners of the Java updates {@code blueprint} names ({@link BlueprintJavaUpdates}), in order. One the
+     * blueprint names that is not registered on this side is said once and left out; the rest run, and the variables
+     * it would have written stay at their defaults.
      */
-    @Nullable
-    private static EventGraphRunner javaUpdate(@Nullable CompoundTag blueprint) {
-        String id = blueprint == null ? "" : blueprint.getString(ESAssetKinds.BLUEPRINT_JAVA_UPDATE_SEGMENT);
-        if (id.isEmpty()) {
-            return null;
+    private static List<EventGraphRunner> javaUpdates(@Nullable CompoundTag blueprint) {
+        if (blueprint == null) {
+            return List.of();
         }
-        BlueprintJavaUpdates.Update update = BlueprintJavaUpdates.get(id);
-        if (update == null) {
-            WarnOnce.warn(
-                    "abp-java-update-" + id,
-                    "an animation blueprint names the Java update '{}', which is not registered; its variables stay "
-                            + "at their defaults",
-                    id);
-            return null;
+        List<EventGraphRunner> runners = new ArrayList<>();
+        for (Tag entry : blueprint.getList(ESAssetKinds.BLUEPRINT_JAVA_UPDATES_SEGMENT, Tag.TAG_STRING)) {
+            String id = entry.getAsString();
+            BlueprintJavaUpdates.Update update = BlueprintJavaUpdates.get(id);
+            if (update == null) {
+                WarnOnce.warn(
+                        "abp-java-update-" + id,
+                        "an animation blueprint names the Java update '{}', which is not registered; what it writes "
+                                + "stays at its defaults",
+                        id);
+                continue;
+            }
+            runners.add(update.factory().get());
         }
-        return update.factory().get();
+        return runners;
     }
 
     /**
@@ -2840,7 +2844,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             var graph = SharedEventGraphs.get(eventTag, binding.graph().params());
             graphRunner = EventGraphExecution.create(graph, true);
         }
-        impl.setEventGraph(BlueprintJavaUpdates.chain(javaUpdate(layerBlueprint), graphRunner));
+        impl.setEventGraph(BlueprintJavaUpdates.chain(javaUpdates(layerBlueprint), graphRunner));
         return impl;
     }
 

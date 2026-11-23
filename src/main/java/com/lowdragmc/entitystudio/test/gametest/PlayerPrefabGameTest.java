@@ -122,7 +122,7 @@ public final class PlayerPrefabGameTest {
                 helper,
                 "a built-in's path spelling resolves too",
                 PlayerModelAssets.INSTANCE.find(
-                                ESAssetKinds.CLIP, "built-in(player:" + PlayerModelAssets.clipRef("idle") + ")")
+                                ESAssetKinds.CLIP, "built-in(built-in:" + PlayerModelAssets.clipRef("idle") + ")")
                         != null);
         assertEq(
                 helper,

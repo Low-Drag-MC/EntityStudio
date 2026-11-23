@@ -42,7 +42,7 @@ public class BlendSpaceResource extends Resource<BlendSpace> {
     @Override
     public void buildBuiltin(ResourceInstance<BlendSpace> instance) {
         super.buildBuiltin(instance);
-        instance.addBuiltinProvider(PlayerBuiltins.provider(instance, ESAssetKinds.BLEND_SPACE));
+        PlayerBuiltins.install(instance, ESAssetKinds.BLEND_SPACE);
     }
 
     @Override

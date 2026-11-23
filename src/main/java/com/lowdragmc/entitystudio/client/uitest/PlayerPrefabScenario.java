@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.player.VanillaPlayerAnimUpdate;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -22,6 +23,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
@@ -125,9 +127,21 @@ public class PlayerPrefabScenario implements UIScenario {
                                     .assets()
                                     .get(ESAssetKinds.BLUEPRINT, animator(ctx).blueprintRef());
                     ctx.log("blueprint " + (blueprint == null ? "missing" : blueprint.getAllKeys()));
+                    // every variable the update writes reached the running graph (the document declares missing ones
+                    // as it is opened, so counting them there would pass whatever the asset held)
+                    var instance = animator(ctx).instance();
+                    for (var variable : VanillaPlayerAnimUpdate.VARIABLES) {
+                        if (instance.paramIndex(variable.name()) < 0) {
+                            ctx.log("the running blueprint has no " + variable.name());
+                            return false;
+                        }
+                    }
                     return blueprint != null
                             && blueprint.contains("main")
-                            && "es:vanilla_player".equals(blueprint.getString("javaUpdate"));
+                            && "es:vanilla_player"
+                                    .equals(blueprint
+                                            .getList(ESAssetKinds.BLUEPRINT_JAVA_UPDATES_SEGMENT, Tag.TAG_STRING)
+                                            .getString(0));
                 })
                 .check("the wide arms are shown, the slim ones are not, for a wide skin", ctx -> {
                     boolean slim =

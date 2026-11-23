@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph.abp;
 
+import com.lowdragmc.entitystudio.runtime.prefab.BlueprintJavaUpdates;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
@@ -123,6 +124,25 @@ public class AbpOutlinerPanel extends UIElement {
                         }));
         VariableDeclarationModelBase variable = node.variable();
         if (variable != null) {
+            // what a picked Java update writes: a link, and on hover which update. Kept up from a tick: the tree list
+            // keeps a row while its variable lives, so one made before an update was picked would never learn of it
+            BlueprintJavaUpdates.Update[] shown = {null};
+            icon.addEventListener(UIEvents.TICK, e -> {
+                BlueprintJavaUpdates.Update writer = blueprint.requiredBy(variable);
+                if (writer == shown[0]) {
+                    return;
+                }
+                shown[0] = writer;
+                icon.style(style -> style.backgroundTexture(writer == null ? Icons.FILE : Icons.LINK)
+                        .tooltips(
+                                writer == null
+                                        ? new Component[0]
+                                        : new Component[] {
+                                            Component.translatable(
+                                                    "es.abp.variable.written_by.tips",
+                                                    Component.translatable(writer.translationKey()))
+                                        }));
+            });
             return container.addChildren(icon, variableName(variable), spacer(), typeChip(variable));
         }
         TextElement label = new TextElement();
@@ -331,7 +351,11 @@ public class AbpOutlinerPanel extends UIElement {
             event.stopPropagation();
             return;
         }
-        if (variable != null) {
+        if (variable != null && blueprint.requiredBy(variable) != null) {
+            // written by a picked Java update, which finds it by name: neither offered
+            event.stopPropagation();
+            return;
+        } else if (variable != null) {
             menu.leaf("es.abp.rename_variable", () -> renameVariable(variable));
             menu.leaf("es.abp.delete_variable", () -> {
                 blueprint.removeVariable(variable);

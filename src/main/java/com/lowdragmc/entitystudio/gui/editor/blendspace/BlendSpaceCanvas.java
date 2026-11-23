@@ -89,6 +89,13 @@ public class BlendSpaceCanvas extends UIElement {
     /** Crosshair position in axis units. */
     private float cursorX, cursorY;
 
+    /** A built-in's: samples are picked and the cursor scrubs, nothing moves or is added. */
+    private boolean readOnly;
+
+    public void setReadOnly(boolean readOnly) {
+        this.readOnly = readOnly;
+    }
+
     public BlendSpaceCanvas(
             BlendSpaceDocument document,
             Runnable onLayoutChanged,
@@ -236,11 +243,16 @@ public class BlendSpaceCanvas extends UIElement {
         // Dragging anywhere scrubs the preview point; dragging ON a sample moves that sample
         // instead, and Ctrl overrides that so a dense layout still has somewhere to scrub from
         BlendSpaceDocument.Sample hit = Screen.hasControlDown() ? null : sampleAt(event.x, event.y);
-        if (hit != null) {
+        if (hit != null && !readOnly) {
             selected = hit;
             onSampleSelected.accept(hit);
             startDrag(new SampleDrag(hit), null);
         } else {
+            if (hit != null) {
+                // read only: picked to be looked at, and the drag scrubs instead of moving it
+                selected = hit;
+                onSampleSelected.accept(hit);
+            }
             moveCursorTo(event.x, event.y);
             startDrag(CURSOR_DRAG, null);
         }
@@ -268,7 +280,7 @@ public class BlendSpaceCanvas extends UIElement {
 
     /** Dropping a clip creates a sample where it landed — the fast way to build a locomotion set. */
     private void onDropClip(UIEvent event) {
-        if (event.dragHandler == null) {
+        if (event.dragHandler == null || readOnly) {
             return;
         }
         String clipRef = AnimAssetNodes.clipRefOf(event.dragHandler.getDraggingObject());
@@ -283,7 +295,7 @@ public class BlendSpaceCanvas extends UIElement {
     }
 
     private void onMouseUp(UIEvent event) {
-        if (event.button != 1) {
+        if (event.button != 1 || readOnly) {
             return;
         }
         BlendSpaceDocument.Sample hit = sampleAt(event.x, event.y);

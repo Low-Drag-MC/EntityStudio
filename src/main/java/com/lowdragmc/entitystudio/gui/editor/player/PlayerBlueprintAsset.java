@@ -22,7 +22,6 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEdito
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SlotEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
-import com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults;
 import com.lowdragmc.entitystudio.runtime.player.PlayerBlendSpaces;
 import com.lowdragmc.entitystudio.runtime.player.PlayerModelAssets;
 import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
@@ -30,11 +29,14 @@ import com.lowdragmc.entitystudio.runtime.player.VanillaPlayerAnimUpdate;
 import com.lowdragmc.entitystudio.runtime.player.VanillaPlayerAnimUpdate.ArmAction;
 import com.lowdragmc.entitystudio.runtime.player.VanillaPlayerAnimUpdate.BaseState;
 import com.lowdragmc.entitystudio.runtime.player.VanillaPlayerAnimUpdate.UpperAction;
-import com.lowdragmc.entitystudio.runtime.prefab.BlueprintJavaUpdates;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Set;
+import java.util.function.Supplier;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
@@ -78,6 +80,8 @@ public final class PlayerBlueprintAsset {
     private static final float PLAYER_X = -1150f;
     private static final float LIST_X = -700f;
     private static final float ROW = 130f;
+    /** How far apart the hands' three lists stand, side by side under the body. */
+    private static final float BAND = 1300f;
 
     @Nullable
     private static CompoundTag built;
@@ -103,18 +107,8 @@ public final class PlayerBlueprintAsset {
         blueprint.setTargetSkeleton(PlayerModelAssets.SKELETON);
         // the body is moved by vanilla; a clip's own travel would fight it
         blueprint.setRootMotionMode(RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY);
-        blueprint.setJavaUpdate(VanillaPlayerAnimUpdate.ID_STRING);
-        for (BlueprintJavaUpdates.Variable variable : VanillaPlayerAnimUpdate.VARIABLES) {
-            var declared = blueprint.addVariable(variable.type());
-            blueprint.renameVariable(declared, variable.name());
-            // what the preview (which has no player to read) plays at: moving clips at their own speed, the head free
-            if (variable.name().equals(VanillaPlayerAnimUpdate.RATE)
-                    || variable.name().equals(VanillaPlayerAnimUpdate.ACTION_RATE)
-                    || variable.name().equals(VanillaPlayerAnimUpdate.HEAD_WEIGHT)) {
-                EsVariableDefaults.set(declared, 1f);
-            }
-        }
-        blueprint.refreshVariableTypedNodes();
+        // which declares everything it writes, at the defaults it gives
+        blueprint.setJavaUpdates(List.of(VanillaPlayerAnimUpdate.ID_STRING));
         anim(main.graphModel);
         note(blueprint.eventGraph().graphModel, new Vector2f(200f, 0f), "es.player.blueprint.note.event");
         return blueprint;
@@ -128,12 +122,12 @@ public final class PlayerBlueprintAsset {
         setOption(slot, "slotName", SLOT);
         wire(model, body, "pose", slot, "source");
 
-        float upperY = ROW * (BaseState.values().length + 2);
-        NodeModel upper = upper(model, upperY);
-        float rightY = upperY + ROW * (UpperAction.values().length + 2);
-        NodeModel right = arm(model, "right", VanillaPlayerAnimUpdate.RIGHT, rightY);
-        float leftY = rightY + ROW * (ArmAction.values().length + 2);
-        NodeModel left = arm(model, "left", VanillaPlayerAnimUpdate.LEFT, leftY);
+        // the hands below the body, their three lists side by side: one tall column of fifty-odd players opened as a
+        // sliver too small to read
+        float handsY = ROW * (BaseState.values().length + 2);
+        NodeModel upper = upper(model, handsY);
+        NodeModel right = shifted(model, BAND, () -> arm(model, "right", VanillaPlayerAnimUpdate.RIGHT, handsY));
+        NodeModel left = shifted(model, 2 * BAND, () -> arm(model, "left", VanillaPlayerAnimUpdate.LEFT, handsY));
 
         NodeModel hands = addNode(model, LayeredBlendPerBoneEditorNode.class, new Vector2f(-50f, 0f));
         setOption(hands, "filters", String.join(";", branch("spine"), branch("shoulder_r"), branch("shoulder_l")));
@@ -158,8 +152,21 @@ public final class PlayerBlueprintAsset {
         wire(model, looking, "pose", output, "result");
 
         note(model, new Vector2f(READ_X, -220f), "es.player.blueprint.note.body");
-        note(model, new Vector2f(READ_X, upperY - 220f), "es.player.blueprint.note.upper");
-        note(model, new Vector2f(READ_X, rightY - 220f), "es.player.blueprint.note.arms");
+        note(model, new Vector2f(READ_X, handsY - 220f), "es.player.blueprint.note.upper");
+        note(model, new Vector2f(READ_X + BAND, handsY - 220f), "es.player.blueprint.note.arms");
+    }
+
+    /** Builds a band of nodes where the others are built, then moves what it added {@code dx} to the right. */
+    private static NodeModel shifted(CustomGraphModelImpl model, float dx, Supplier<NodeModel> build) {
+        Set<Object> before = Collections.newSetFromMap(new IdentityHashMap<>());
+        before.addAll(model.getNodeModels());
+        NodeModel built = build.get();
+        for (var node : model.getNodeModels()) {
+            if (!before.contains(node)) {
+                node.setPosition(new Vector2f(node.getPosition()).add(dx, 0f));
+            }
+        }
+        return built;
     }
 
     /** The legs: {@link BaseState}'s poses, picked by {@link VanillaPlayerAnimUpdate#BASE}. */

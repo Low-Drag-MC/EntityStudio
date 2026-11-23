@@ -45,7 +45,7 @@ public class ClipResource extends Resource<Clip> {
     @Override
     public void buildBuiltin(ResourceInstance<Clip> instance) {
         super.buildBuiltin(instance);
-        instance.addBuiltinProvider(PlayerBuiltins.provider(instance, ESAssetKinds.CLIP));
+        PlayerBuiltins.install(instance, ESAssetKinds.CLIP);
     }
 
     @Override

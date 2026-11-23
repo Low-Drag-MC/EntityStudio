@@ -75,12 +75,15 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
 
     public static final String BODY_TILT = "BodyTilt";
 
-    /** Everything it writes, in the order the built-in blueprint declares them. */
+    /**
+     * Everything it writes, in the order a blueprint picking it declares them. The rates and the head's weight start at
+     * 1: what the editor's preview, which has no body to read, plays at — clips at their own speed, not frozen.
+     */
     public static final List<Variable> VARIABLES = List.of(
             new Variable(BASE, VarType.INT),
             new Variable(SPEED, VarType.FLOAT),
             new Variable(DIRECTION, VarType.FLOAT),
-            new Variable(RATE, VarType.FLOAT),
+            new Variable(RATE, VarType.FLOAT, 1f),
             new Variable(RIGHT, VarType.INT),
             new Variable(RIGHT_WEIGHT, VarType.FLOAT),
             new Variable(LEFT, VarType.INT),
@@ -88,10 +91,10 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
             new Variable(UPPER, VarType.INT),
             new Variable(UPPER_WEIGHT, VarType.FLOAT),
             new Variable(AIM_PITCH, VarType.FLOAT),
-            new Variable(ACTION_RATE, VarType.FLOAT),
+            new Variable(ACTION_RATE, VarType.FLOAT, 1f),
             new Variable(HEAD_PITCH, VarType.VECTOR),
             new Variable(HEAD_YAW, VarType.VECTOR),
-            new Variable(HEAD_WEIGHT, VarType.FLOAT),
+            new Variable(HEAD_WEIGHT, VarType.FLOAT, 1f),
             new Variable(BODY_TILT, VarType.VECTOR));
 
     /** What the legs are doing, in the order of {@link #BASE}'s poses. */

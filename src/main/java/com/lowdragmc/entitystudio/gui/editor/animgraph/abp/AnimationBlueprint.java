@@ -8,8 +8,10 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayerInputPoseEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.runtime.animation.EsVarTypes;
+import com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsVariableDeclarationModel;
+import com.lowdragmc.entitystudio.runtime.prefab.BlueprintJavaUpdates;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel;
@@ -50,8 +52,8 @@ public class AnimationBlueprint {
     public static final String ROOT_MOTION_MODE_TAG = "rootMotionMode";
     public static final String EVENT_TAG = ESAssetKinds.BLUEPRINT_EVENT_SEGMENT;
     public static final String LAYERS_TAG = "layers";
-    /** Written only when set, like the target skeleton. */
-    public static final String JAVA_UPDATE_TAG = ESAssetKinds.BLUEPRINT_JAVA_UPDATE_SEGMENT;
+    /** Written only when there are any, like the target skeleton. */
+    public static final String JAVA_UPDATES_TAG = ESAssetKinds.BLUEPRINT_JAVA_UPDATES_SEGMENT;
 
     private static final String DEFAULT_VARIABLE_NAME = "NewVar";
     private static final String DEFAULT_LAYER_NAME = "NewLayer";
@@ -94,10 +96,12 @@ public class AnimationBlueprint {
     /** How this blueprint treats clip root motion — Unreal's class default of the same name, {@link RootMotionMode}. */
     private RootMotionMode rootMotionMode = RootMotionMode.DEFAULT;
     /**
-     * The Java update that runs before the Event Graph and writes variables ({@code BlueprintJavaUpdates}), by id;
-     * blank for none.
+     * The Java updates that run before the Event Graph and write variables ({@code BlueprintJavaUpdates}), by id, in the
+     * order they run. The variables they write are this blueprint's as a parent class's properties are a child
+     * blueprint's in Unreal: declared for it, not removed, renamed or retyped while one of them is picked
+     * ({@link #requiredBy}).
      */
-    private String javaUpdate = "";
+    private final List<String> javaUpdates = new ArrayList<>();
 
     /** A fresh blueprint: no variables, one Main Anim Graph carrying the fixed Output Pose. */
     public AnimationBlueprint() {
@@ -155,13 +159,102 @@ public class AnimationBlueprint {
         this.rootMotionMode = mode == null ? RootMotionMode.DEFAULT : mode;
     }
 
-    /** @see #javaUpdate */
-    public String javaUpdate() {
-        return javaUpdate;
+    /** @see #javaUpdates */
+    public List<String> javaUpdates() {
+        return List.copyOf(javaUpdates);
     }
 
-    public void setJavaUpdate(@Nullable String javaUpdate) {
-        this.javaUpdate = javaUpdate == null ? "" : javaUpdate;
+    /**
+     * Picks the Java updates, in order, and declares every variable they write that the blueprint does not have yet,
+     * with the default the update gives it. Variables of an update no longer picked stay, as ordinary variables: the
+     * graphs may read them.
+     *
+     * @return whether a variable was declared
+     */
+    public boolean setJavaUpdates(List<String> ids) {
+        javaUpdates.clear();
+        for (String id : ids) {
+            if (id != null && !id.isEmpty() && !javaUpdates.contains(id)) {
+                javaUpdates.add(id);
+            }
+        }
+        return declareJavaUpdateVariables();
+    }
+
+    /**
+     * Declares what the picked updates write and the blueprint lacks — an update a newer version of its mod gave
+     * another variable, or a blueprint edited elsewhere.
+     *
+     * @return whether one was declared
+     */
+    public boolean declareJavaUpdateVariables() {
+        boolean added = false;
+        for (String id : javaUpdates) {
+            BlueprintJavaUpdates.Update update = BlueprintJavaUpdates.get(id);
+            if (update == null) {
+                continue;
+            }
+            for (BlueprintJavaUpdates.Variable wanted : update.variables()) {
+                if (variable(wanted.name()) != null) {
+                    continue;
+                }
+                VariableDeclarationModelBase declared = addVariable(wanted.type());
+                if (declared == null) {
+                    continue;
+                }
+                // named outright, not renamed: a rename rewrites every node naming the placeholder, and a reader left
+                // over from a deleted NewVar would be turned into a reader of this
+                declared.setName(wanted.name());
+                if (wanted.defaultValue() != 0f) {
+                    EsVariableDefaults.set(declared, wanted.defaultValue());
+                }
+                added = true;
+            }
+        }
+        if (added) {
+            refreshVariableTypedNodes();
+        }
+        return added;
+    }
+
+    /**
+     * The picked update that writes this variable — the first in order — or null when none does. Such a variable keeps
+     * its name and type for as long as the update is picked: the update finds it by both. One of the right name and the
+     * wrong type is not held (the update cannot write it anyway): it is left free to be given the right type, and
+     * {@link #wrongTypes} reports it.
+     */
+    @Nullable
+    public BlueprintJavaUpdates.Update requiredBy(VariableDeclarationModelBase variable) {
+        for (String id : javaUpdates) {
+            BlueprintJavaUpdates.Update update = BlueprintJavaUpdates.get(id);
+            BlueprintJavaUpdates.Variable wanted = update == null ? null : update.variable(variable.getName());
+            if (wanted != null && wanted.type() == typeOf(variable)) {
+                return update;
+            }
+        }
+        return null;
+    }
+
+    /** A variable a picked update writes, declared with another type than the update's. */
+    public record WrongType(
+            VariableDeclarationModelBase variable, BlueprintJavaUpdates.Update update, VarType wanted) {}
+
+    /** Every variable a picked update would write but cannot, for its type: an author's, or an older update's. */
+    public List<WrongType> wrongTypes() {
+        List<WrongType> wrong = new ArrayList<>();
+        for (String id : javaUpdates) {
+            BlueprintJavaUpdates.Update update = BlueprintJavaUpdates.get(id);
+            if (update == null) {
+                continue;
+            }
+            for (BlueprintJavaUpdates.Variable wanted : update.variables()) {
+                VariableDeclarationModelBase declared = variable(wanted.name());
+                if (declared != null && typeOf(declared) != wanted.type()) {
+                    wrong.add(new WrongType(declared, update, wanted.type()));
+                }
+            }
+        }
+        return wrong;
     }
 
     /**
@@ -394,6 +487,10 @@ public class AnimationBlueprint {
         if (replicated && !EsVarTypes.canReplicate(variable.getDataTypeHandle())) {
             return false;
         }
+        // a Java update writes it on every client every frame, over whatever the server sent
+        if (replicated && requiredBy(variable) != null) {
+            return false;
+        }
         return EsVariableDeclarationModel.setReplicated(variable, replicated);
     }
 
@@ -411,7 +508,7 @@ public class AnimationBlueprint {
      */
     public boolean setVariableType(VariableDeclarationModelBase variable, VarType type) {
         TypeHandle handle = EsVarTypes.handleOf(type);
-        if (handle == null) {
+        if (handle == null || requiredBy(variable) != null && handle != variable.getDataTypeHandle()) {
             return false;
         }
         variable.setDataTypeHandle(handle);
@@ -480,7 +577,10 @@ public class AnimationBlueprint {
         if (trimmed.isEmpty()) {
             return false;
         }
-        return trimmed.equals(variable.getName()) || variable(trimmed) == null;
+        if (trimmed.equals(variable.getName())) {
+            return true;
+        }
+        return requiredBy(variable) == null && variable(trimmed) == null;
     }
 
     /**
@@ -534,7 +634,7 @@ public class AnimationBlueprint {
     }
 
     public boolean removeVariable(VariableDeclarationModelBase variable) {
-        if (!variables().contains(variable)) {
+        if (!variables().contains(variable) || requiredBy(variable) != null) {
             return false;
         }
         // false: the blackboard deletes the Event Graph's own Get/Set nodes, but the pose graphs' readers

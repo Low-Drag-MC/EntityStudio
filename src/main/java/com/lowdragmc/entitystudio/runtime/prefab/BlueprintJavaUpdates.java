@@ -18,10 +18,17 @@ import org.jetbrains.annotations.Nullable;
  * the player is doing ({@code es:vanilla_player}); a blueprint of any shape that declares the same variables can name
  * it and get them.
  *
- * <p>The asset names one by id ({@link ESAssetKinds#BLUEPRINT_JAVA_UPDATE_SEGMENT}); the Event Graph still runs after
- * it and may read, change or ignore what it wrote. An update must tolerate a blueprint that lacks some of its variables
- * or declares one with another type ({@link #slot}): it is written into whatever blueprint names it, and a copy is
- * free to drop what it does not use.
+ * <p>What one can do: run once per update of a body that is drawn (a client; a server runs no pose graph), before the
+ * Event Graph; read anything — the host entity, the components of its prefab, the world; write this blueprint's
+ * variables, nothing else (not the graph, not a bone); and hear the blueprint's life as an Event Graph does (initialize,
+ * begin play, each game tick, named notifies, after the pose, retire / reopen). On the render thread: a chain with an
+ * update in it keeps the blueprint off the worker threads.
+ *
+ * <p>An asset names any number, in order ({@link ESAssetKinds#BLUEPRINT_JAVA_UPDATES_SEGMENT}); each runs after the
+ * one before, and the Event Graph after them all, free to read, change or ignore what they wrote. The editor keeps the
+ * variables an update writes declared, under their names and types, for as long as it is picked; an update still
+ * tolerates a blueprint without them ({@link #slot}): an asset written elsewhere, or by an older version of the mod
+ * that registered it, is written into all the same.
  *
  * <p>Registered on both sides from common setup, like {@link BuiltInBlueprints}: a client that missed it animates the
  * blueprint with its variables at their defaults, and says nothing.
@@ -31,20 +38,41 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class BlueprintJavaUpdates {
 
-    /** A variable an update writes: what the blueprint declares to receive it. */
-    public record Variable(String name, VarType type) {}
+    /**
+     * A variable an update writes: what the blueprint declares to receive it.
+     *
+     * @param defaultValue what the blueprint starts it at (a number; a vector starts at zero): what the editor's
+     *                     preview, which has no body for the update to read, plays on
+     */
+    public record Variable(String name, VarType type, float defaultValue) {
+
+        public Variable(String name, VarType type) {
+            this(name, type, 0f);
+        }
+    }
 
     /**
      * One update.
      *
      * @param factory   a fresh runner per animated body: a runner keeps that body's memory (timers, smoothed values)
-     * @param variables what it writes, for the editor to declare on a blueprint that picks it
+     * @param variables what it writes, which a blueprint picking it declares and may not remove, rename or retype
      */
     public record Update(ResourceLocation id, Supplier<EventGraphRunner> factory, List<Variable> variables) {
 
-        /** The key of its name in the editor, {@code es.abp.java_update.<namespace>.<path>}. */
+        /** The key of its name in the editor, {@code es.abp.java_update.<namespace>.<path>}; {@code .tips} says more. */
         public String translationKey() {
             return "es.abp.java_update." + id.toLanguageKey();
+        }
+
+        /** What it writes under {@code name}, or null. */
+        @Nullable
+        public Variable variable(String name) {
+            for (Variable each : variables) {
+                if (each.name().equals(name)) {
+                    return each;
+                }
+            }
+            return null;
         }
     }
 
@@ -92,15 +120,17 @@ public final class BlueprintJavaUpdates {
     }
 
     /**
-     * The update first, then the Event Graph, as one runner; either may be null. The update writes before the graph
-     * runs, so the graph sees this update's values.
+     * The updates in order, then the Event Graph, as one runner; null when there is neither. Each writes before the
+     * next runs, so a later update and the graph see what the earlier ones wrote, and of two writing one variable the
+     * later wins.
      */
     @Nullable
-    public static EventGraphRunner chain(@Nullable EventGraphRunner update, @Nullable EventGraphRunner graph) {
-        if (update == null) {
-            return graph;
+    public static EventGraphRunner chain(List<EventGraphRunner> updates, @Nullable EventGraphRunner graph) {
+        EventGraphRunner chained = graph;
+        for (int i = updates.size() - 1; i >= 0; i--) {
+            chained = chained == null ? updates.get(i) : new Chained(updates.get(i), chained);
         }
-        return graph == null ? update : new Chained(update, graph);
+        return chained;
     }
 
     private record Chained(EventGraphRunner update, EventGraphRunner graph) implements EventGraphRunner {

@@ -46,7 +46,7 @@ public class SkeletonResource extends Resource<Skeleton> {
     @Override
     public void buildBuiltin(ResourceInstance<Skeleton> instance) {
         super.buildBuiltin(instance);
-        instance.addBuiltinProvider(PlayerBuiltins.provider(instance, ESAssetKinds.SKELETON));
+        PlayerBuiltins.install(instance, ESAssetKinds.SKELETON);
     }
 
     @Override

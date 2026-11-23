@@ -38,6 +38,8 @@ public class BlendSpaceProviderContainer extends ResourceProviderContainer<Blend
                     layout.heightPercent(100);
                 })
                 .style(style -> style.backgroundTexture(ESIcons.BLEND_SPACE_BG)));
+        // canOpen, not canEdit: a built-in blend space is opened to be looked at, though it cannot be saved
+        setCanOpen(path -> true);
         setOnEdit(this::openForEdit);
     }
 
@@ -56,12 +58,15 @@ public class BlendSpaceProviderContainer extends ResourceProviderContainer<Blend
         // the subject is not in the asset: the sidecar's record, a pre-sidecar file's own, or what
         // the first sample's clip would preview on
         document.setPreviewSubject(PreviewSubjects.inferForSamples(path, document.clipRefs()));
-        var view = new BlendSpaceEditorView(document, saved -> {
-            var opened = OPENED_VIEWS.get(uuid);
-            var realPath = opened == null ? pathCache.get() : opened.getA();
-            resourceProvider.addResource(realPath, saved);
-            container.reloadSpecificResource(realPath);
-        });
+        var view = new BlendSpaceEditorView(
+                document,
+                saved -> {
+                    var opened = OPENED_VIEWS.get(uuid);
+                    var realPath = opened == null ? pathCache.get() : opened.getA();
+                    resourceProvider.addResource(realPath, saved);
+                    container.reloadSpecificResource(realPath);
+                },
+                resourceProvider.canEdit(path));
         view.setAssetPath(path);
         view.addEventListener(UIEvents.ADDED, e -> OPENED_VIEWS.put(uuid, new Tuple<>(pathCache.get(), view)));
         view.addEventListener(UIEvents.REMOVED, e -> {

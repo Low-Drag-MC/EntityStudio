@@ -1,8 +1,14 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.ESPrefabProject;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.ABPEditorView;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
+import com.lowdragmc.entitystudio.gui.editor.blendspace.BlendSpaceEditorView;
+import com.lowdragmc.entitystudio.gui.editor.clip.ClipEditorView;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
@@ -10,24 +16,35 @@ import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MaterialResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MeshResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
+import com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults;
+import com.lowdragmc.entitystudio.runtime.material.ArmorSlot;
+import com.lowdragmc.entitystudio.runtime.material.RuntimeMaterials;
 import com.lowdragmc.entitystudio.runtime.player.PlayerBlendSpaces;
 import com.lowdragmc.entitystudio.runtime.player.PlayerModelAssets;
+import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
 import com.lowdragmc.entitystudio.runtime.player.PlayerSkinComponent;
 import com.lowdragmc.entitystudio.runtime.player.VanillaPlayerAnimUpdate;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.lowdraglib2.editor.resource.BuiltinResourceProvider;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
+import com.lowdragmc.lowdraglib2.editor.resource.Resource;
+import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
+import com.lowdragmc.lowdraglib2.editor.ui.View;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * The built-in player's assets as an author meets them (doc 71 §12): listed as built-ins of their kinds, its blueprint
@@ -80,11 +97,96 @@ public class PlayerBuiltinsScenario implements UIScenario {
                         return false;
                     }
                     AnimationBlueprint document = AnimationBlueprintResource.INSTANCE.deserializeBlueprint(tag);
-                    ctx.log("java update " + document.javaUpdate() + ", "
+                    ctx.log("java updates " + document.javaUpdates() + ", "
                             + document.variables().size() + " variables");
-                    return VanillaPlayerAnimUpdate.ID_STRING.equals(document.javaUpdate())
+                    return document.javaUpdates().equals(List.of(VanillaPlayerAnimUpdate.ID_STRING))
                             && document.variables().size() == VanillaPlayerAnimUpdate.VARIABLES.size();
+                })
+                .check("what a picked update writes keeps its name and type, and is not deleted", ctx -> {
+                    AnimationBlueprint document = AnimationBlueprintResource.INSTANCE.deserializeBlueprint(
+                            AssetLookup.findByRef(AnimationBlueprintResource.INSTANCE, PlayerModelAssets.BLUEPRINT));
+                    var base = document.variable(VanillaPlayerAnimUpdate.BASE);
+                    boolean held = base != null
+                            && !document.canRename(base, "Renamed")
+                            && !document.setVariableType(base, VarType.FLOAT)
+                            && !document.setReplicated(base, true)
+                            && !document.removeVariable(base);
+                    // unpicked, it is an ordinary variable again
+                    document.setJavaUpdates(List.of());
+                    boolean freed = document.canRename(base, "Renamed") && document.removeVariable(base);
+                    ctx.log("held " + held + ", freed " + freed);
+                    return held && freed;
+                })
+                .check("one of the right name and the wrong type is not held, and is reported", ctx -> {
+                    AnimationBlueprint document = new AnimationBlueprint();
+                    var headYaw = document.addVariable(VarType.FLOAT);
+                    document.renameVariable(headYaw, VanillaPlayerAnimUpdate.HEAD_YAW);
+                    document.setJavaUpdates(List.of(VanillaPlayerAnimUpdate.ID_STRING));
+                    ctx.log("wrong types " + document.wrongTypes().size());
+                    return document.requiredBy(headYaw) == null
+                            && document.wrongTypes().size() == 1
+                            && document.setVariableType(headYaw, VarType.VECTOR)
+                            && document.requiredBy(headYaw) != null
+                            && document.wrongTypes().isEmpty();
+                })
+                .check("the engine's own built-ins are still listed, the built-in provider still first", ctx -> {
+                    var instance = MaterialResource.INSTANCE.getResourceInstance();
+                    var builtins = instance.getBuiltinProviders();
+                    boolean first = builtins.keySet().iterator().next() == BuiltinResourceProvider.TYPE
+                            && builtins.get(BuiltinResourceProvider.TYPE).size() == 1;
+                    boolean kept = AssetLookup.findByRef(MaterialResource.INSTANCE, MaterialData.PLAYER) != null
+                            && AssetLookup.findByRef(
+                                            MaterialResource.INSTANCE, RuntimeMaterials.ARMOR.get(ArmorSlot.HEAD))
+                                    != null;
+                    ctx.log("first " + first + ", kept " + kept);
+                    return first && kept;
+                })
+                .check("picking it again declares what is missing, at the defaults it gives", ctx -> {
+                    AnimationBlueprint document = new AnimationBlueprint();
+                    document.setJavaUpdates(
+                            List.of(VanillaPlayerAnimUpdate.ID_STRING, VanillaPlayerAnimUpdate.ID_STRING));
+                    var rate = document.variable(VanillaPlayerAnimUpdate.RATE);
+                    return document.javaUpdates().size() == 1
+                            && document.variables().size() == VanillaPlayerAnimUpdate.VARIABLES.size()
+                            && rate != null
+                            && EsVariableDefaults.read(rate, VarType.FLOAT)[0] == 1f;
                 }));
+
+        // a built-in opens, read only, and previews on the player
+        s.step("open the built-in blueprint", ctx -> openBuiltIn(ctx, AnimationBlueprintResource.INSTANCE, "es_player"))
+                .timeoutMs(10_000)
+                .waitUntil("it previews the player", ctx -> {
+                    ABPEditorView view = view(ctx, ABPEditorView.class);
+                    var driver = view == null ? null : view.previewPanel().driver();
+                    return driver != null && driver.instance() != null;
+                })
+                .check("read only", ctx -> !view(ctx, ABPEditorView.class).isWritable())
+                .settleMs(600)
+                .screenshot("03_builtin_blueprint");
+        s.step(
+                        "open the built-in locomotion blend space",
+                        ctx -> openBuiltIn(
+                                ctx, BlendSpaceResource.INSTANCE, PlayerBlendSpaces.ref(PlayerBlendSpaces.LOCOMOTION)))
+                .timeoutMs(10_000)
+                .waitUntil("it opens", ctx -> view(ctx, BlendSpaceEditorView.class) != null)
+                .check("on the player", ctx -> view(ctx, BlendSpaceEditorView.class)
+                        .document()
+                        .previewSubject()
+                        .equals(PreviewSubject.prefab(PlayerPrefab.ID_STRING)))
+                .settleMs(600)
+                .screenshot("04_builtin_blend_space");
+        s.step(
+                        "open a built-in clip",
+                        ctx -> openBuiltIn(ctx, ClipResource.INSTANCE, PlayerModelAssets.clipRef("run_forward")))
+                .timeoutMs(10_000)
+                .waitUntil("it opens", ctx -> view(ctx, ClipEditorView.class) != null)
+                .check("on the player", ctx -> {
+                    var subject = view(ctx, ClipEditorView.class).state().previewSubject();
+                    ctx.log("clip previews on " + subject);
+                    return subject.equals(PreviewSubject.prefab(PlayerPrefab.ID_STRING));
+                })
+                .settleMs(600)
+                .screenshot("05_builtin_clip");
 
         s.step("open the File menu", ctx -> {
             String file = Component.translatable("editor.file").getString();
@@ -133,5 +235,33 @@ public class PlayerBuiltinsScenario implements UIScenario {
                 })
                 .settleMs(800)
                 .screenshot("02_player_template");
+    }
+
+    /** Opens a built-in as a double-click on its tile does: its own provider's container, its edit action. */
+    private static <T> void openBuiltIn(TestContext ctx, Resource<T> resource, String name) {
+        ResourceInstance<T> instance = resource.getResourceInstance();
+        for (var providers : instance.getBuiltinProviders().values()) {
+            for (IResourceProvider<T> provider : providers) {
+                for (var entry : provider) {
+                    if (name.equals(provider.getResourceName(entry.getKey()))) {
+                        var container = resource.createResourceProviderContainer(provider);
+                        container.setEditor(EsUiTest.editor(ctx));
+                        container.editResource(entry.getKey());
+                        return;
+                    }
+                }
+            }
+        }
+        throw new IllegalStateException("no built-in " + resource.getName() + " called " + name);
+    }
+
+    @Nullable
+    private static <V extends View> V view(TestContext ctx, Class<V> type) {
+        for (View view : EsUiTest.editor(ctx).rootWindow.getAllViews()) {
+            if (type.isInstance(view)) {
+                return type.cast(view);
+            }
+        }
+        return null;
     }
 }

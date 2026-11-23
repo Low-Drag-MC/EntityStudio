@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
@@ -19,6 +20,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import net.minecraft.resources.ResourceLocation;
@@ -43,7 +45,22 @@ public final class PreviewRig {
     /** Prefab templates, parsed once per version of the file — invalidated by timestamp. */
     private static final PrefabLoader.Cache PREFABS = new PrefabLoader.Cache();
 
+    /** Prefabs code builds (the built-in player): built once; one never changes while the game runs. */
+    private static final Map<ResourceLocation, ESObject> BUILT_IN = new ConcurrentHashMap<>();
+
     private PreviewRig() {}
+
+    /** A prefab's template: its file's, or a built-in's, which has no file. Read, never changed. */
+    @Nullable
+    private static ESObject template(@Nullable ResourceLocation id) {
+        if (id == null) {
+            return null;
+        }
+        if (BuiltInPrefabs.has(id)) {
+            return BUILT_IN.computeIfAbsent(id, BuiltInPrefabs::instantiate);
+        }
+        return PREFABS.template(id);
+    }
 
     /**
      * What a subject built into.
@@ -134,7 +151,7 @@ public final class PreviewRig {
     @Nullable
     private static ESObject buildPrefab(ESObject root, String prefabId) {
         ResourceLocation id = ResourceLocation.tryParse(prefabId);
-        ESObject template = id == null ? null : PREFABS.template(id);
+        ESObject template = template(id);
         if (template == null) {
             return null;
         }
@@ -200,7 +217,7 @@ public final class PreviewRig {
     @Nullable
     public static PoseSourceComponent poseSourceOf(PreviewSubject subject) {
         ResourceLocation id = subject.isPrefab() ? ResourceLocation.tryParse(subject.ref()) : null;
-        ESObject template = id == null ? null : PREFABS.template(id);
+        ESObject template = template(id);
         if (template == null) {
             return null;
         }
@@ -223,7 +240,7 @@ public final class PreviewRig {
             }
             case PREFAB -> {
                 ResourceLocation id = ResourceLocation.tryParse(subject.ref());
-                ESObject template = id == null ? null : PREFABS.template(id);
+                ESObject template = template(id);
                 if (template == null) {
                     return "";
                 }

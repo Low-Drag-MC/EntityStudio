@@ -113,8 +113,11 @@ public final class ESAssetKinds {
 
     public static final String BLUEPRINT_EVENT_SEGMENT = "event";
 
-    /** The id of the Java update a blueprint runs before its Event Graph ({@link BlueprintJavaUpdates}); absent: none. */
-    public static final String BLUEPRINT_JAVA_UPDATE_SEGMENT = "javaUpdate";
+    /**
+     * The ids of the Java updates a blueprint runs before its Event Graph, in order ({@link BlueprintJavaUpdates}), a
+     * list of strings; absent: none.
+     */
+    public static final String BLUEPRINT_JAVA_UPDATES_SEGMENT = "javaUpdates";
 
     public static final ESAssetKind<Mesh> MESH =
             register(ESAssetKind.builder(MESH_ID, Mesh.class).clientOnly().build());
@@ -383,7 +386,7 @@ public final class ESAssetKinds {
     private static CompoundTag runtimeSegments(CompoundTag data) {
         CompoundTag kept = new CompoundTag();
         for (String segment : new String[] {
-            BLUEPRINT_IR_SEGMENT, BLUEPRINT_EVENT_SEGMENT, BLUEPRINT_JAVA_UPDATE_SEGMENT, ExposedVariables.SEGMENT
+            BLUEPRINT_IR_SEGMENT, BLUEPRINT_EVENT_SEGMENT, BLUEPRINT_JAVA_UPDATES_SEGMENT, ExposedVariables.SEGMENT
         }) {
             Tag value = data.get(segment);
             if (value != null) {

@@ -102,6 +102,11 @@ public final class PlayerPrefab {
         wornOnHead(joints.get("head"));
 
         root.addComponent(skin(meshes));
+        // the wide arms until the wearer's skin says otherwise: a tree with no wearer (the editor's previews, a
+        // template being edited) would otherwise draw both pairs, one inside the other
+        for (String name : List.of("arms_slim", "layer_sleeve_r_slim", "layer_sleeve_l_slim")) {
+            meshes.get(name).setVisible(false);
+        }
         return root;
     }
 

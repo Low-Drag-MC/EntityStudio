@@ -46,7 +46,7 @@ public class MaterialResource extends Resource<Material> {
     @Override
     public void buildBuiltin(ResourceInstance<Material> instance) {
         super.buildBuiltin(instance);
-        instance.addBuiltinProvider(PlayerBuiltins.provider(instance, ESAssetKinds.MATERIAL));
+        PlayerBuiltins.install(instance, ESAssetKinds.MATERIAL);
     }
 
     @Override

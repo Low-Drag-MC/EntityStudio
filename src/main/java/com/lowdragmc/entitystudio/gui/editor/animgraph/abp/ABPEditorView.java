@@ -4,6 +4,7 @@ import com.google.common.util.concurrent.Runnables;
 import com.lowdragmc.entitystudio.core.animgraph.ParameterTable;
 import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.gui.editor.DetailsRows;
 import com.lowdragmc.entitystudio.gui.editor.DocumentPanes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimDebugSource;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.ESAnimGraphView;
@@ -23,7 +24,9 @@ import com.lowdragmc.entitystudio.runtime.prefab.VarTypeRows;
 import com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
+import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
@@ -44,6 +47,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarat
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope;
 import java.util.*;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import org.appliedenergistics.yoga.YogaEdge;
@@ -573,54 +577,104 @@ public class ABPEditorView extends View implements AnimDebugSource {
             mode.selector.layout(l -> l.widthPercent(100));
             mode.setTips(Component.translatable("es.abp.root_motion_mode.tip"));
             group.addConfigurator(ConfiguratorLayouts.shrinkLabel(mode));
-            group.addConfigurator(ConfiguratorLayouts.shrinkLabel(javaUpdateRow()));
+            group.addConfigurator(javaUpdatesRow());
+            group.addConfigurator(DetailsRows.readOnlyRow("es.abp.java_updates.notes", this::javaUpdateNotes));
         }));
     }
 
     /**
-     * Java Update: Java code run before the Event Graph that writes variables ({@link BlueprintJavaUpdates}). Picking
-     * one declares the variables it writes that the blueprint does not have yet, so they are there to wire; nothing is
-     * removed when it is unpicked.
+     * Java Updates: Java code run before the Event Graph, in order, each writing variables
+     * ({@link BlueprintJavaUpdates}). A list, each row a search over what is registered. Picking one declares the
+     * variables it writes that the blueprint does not have yet; while it is picked they keep their names and types
+     * ({@link AnimationBlueprint#requiredBy}); nothing is removed when it is unpicked.
      */
-    private SelectorConfigurator<String> javaUpdateRow() {
-        List<String> ids = new ArrayList<>();
-        ids.add("");
-        BlueprintJavaUpdates.all().forEach(update -> ids.add(update.id().toString()));
-        SelectorConfigurator<String> row = new SelectorConfigurator<>(
-                "es.abp.java_update",
-                blueprint::javaUpdate,
-                id -> {
-                    blueprint.setJavaUpdate(id);
-                    declareJavaUpdateVariables(id);
-                },
-                "",
-                false,
-                ids,
-                id -> {
-                    BlueprintJavaUpdates.Update update = BlueprintJavaUpdates.get(id);
-                    return update == null ? "es.abp.java_update.none" : update.translationKey();
-                });
-        row.selector.layout(l -> l.widthPercent(100));
-        row.setTips(Component.translatable("es.abp.java_update.tips"));
-        return row;
+    private Configurator javaUpdatesRow() {
+        List<String> picked = new ArrayList<>(blueprint.javaUpdates());
+        ArrayConfiguratorGroup<String> rows =
+                new ArrayConfiguratorGroup<>("es.abp.java_updates", false, () -> picked, this::javaUpdatePicker, true);
+        rows.setTips("es.abp.java_updates.tips");
+        rows.setAddDefault(() -> "");
+        rows.setCanAdd(true);
+        rows.setCanRemove(true);
+        rows.setCanReorder(true);
+        rows.setOnUpdate(list -> {
+            picked.clear();
+            picked.addAll(list);
+            // blanks are rows still being filled in; the document keeps what names an update
+            blueprint.setJavaUpdates(list);
+            revalidate();
+        });
+        return rows;
     }
 
-    private void declareJavaUpdateVariables(String id) {
-        BlueprintJavaUpdates.Update update = BlueprintJavaUpdates.get(id);
-        if (update == null) {
-            return;
+    private Configurator javaUpdatePicker(Supplier<String> get, Consumer<String> set) {
+        SearchComponentConfigurator<String> picker = new SearchComponentConfigurator<>(
+                "",
+                get,
+                set,
+                "",
+                true,
+                (word, found) -> {
+                    String search = word.toLowerCase(Locale.ROOT);
+                    for (BlueprintJavaUpdates.Update update : BlueprintJavaUpdates.all()) {
+                        String id = update.id().toString();
+                        if (id.contains(search)
+                                || javaUpdateName(id).toLowerCase(Locale.ROOT).contains(search)) {
+                            found.accept(id);
+                        }
+                    }
+                },
+                ABPEditorView::javaUpdateName,
+                UIElementProvider.text(id -> Component.literal(javaUpdateName(id))));
+        return ConfiguratorLayouts.shrinkLabel(picker);
+    }
+
+    /** An update as the editor names it: its translated name, or its id and "not installed" when nothing registered it. */
+    private static String javaUpdateName(@Nullable String id) {
+        if (id == null || id.isEmpty()) {
+            return Component.translatable("es.abp.java_update.none").getString();
         }
-        boolean added = false;
-        for (BlueprintJavaUpdates.Variable variable : update.variables()) {
-            if (blueprint.variable(variable.name()) == null) {
-                blueprint.renameVariable(blueprint.addVariable(variable.type()), variable.name());
-                added = true;
+        BlueprintJavaUpdates.Update update = BlueprintJavaUpdates.get(id);
+        return update == null
+                ? Component.translatable("es.abp.java_update.missing", id).getString()
+                : Component.translatable(update.translationKey()).getString();
+    }
+
+    /**
+     * What is wrong with the picked updates, as one line, or nothing: an update not installed, and a variable two of
+     * them write (the later one's value is the one the graph sees).
+     */
+    private String javaUpdateNotes() {
+        List<String> notes = new ArrayList<>();
+        Map<String, String> writer = new HashMap<>();
+        for (String id : blueprint.javaUpdates()) {
+            BlueprintJavaUpdates.Update update = BlueprintJavaUpdates.get(id);
+            if (update == null) {
+                notes.add(
+                        Component.translatable("es.abp.java_update.missing", id).getString());
+                continue;
+            }
+            for (BlueprintJavaUpdates.Variable variable : update.variables()) {
+                String earlier = writer.put(variable.name(), id);
+                if (earlier != null) {
+                    notes.add(Component.translatable(
+                                    "es.abp.java_updates.overlap",
+                                    variable.name(),
+                                    javaUpdateName(earlier),
+                                    javaUpdateName(id))
+                            .getString());
+                }
             }
         }
-        if (added) {
-            blueprint.refreshVariableTypedNodes();
-            revalidate();
+        for (AnimationBlueprint.WrongType wrong : blueprint.wrongTypes()) {
+            notes.add(Component.translatable(
+                            "es.abp.java_updates.wrong_type",
+                            wrong.variable().getName(),
+                            javaUpdateName(wrong.update().id().toString()),
+                            wrong.wanted().displayName())
+                    .getString());
         }
+        return String.join("; ", notes);
     }
 
     /**
@@ -798,11 +852,14 @@ public class ABPEditorView extends View implements AnimDebugSource {
             // A search box, not a drop-down: the type list is open (every type the Event Graph carries —
             // LDLib2's, every asset kind, anything a mod adds), and a menu of hundreds of entries does not
             // scale where typing three letters does.
-            group.addConfigurator(new SearchComponentConfigurator<>(
+            SearchComponentConfigurator<TypeHandle> typeRow = new SearchComponentConfigurator<>(
                     "es.abp.variable.type",
                     variable::getDataTypeHandle,
                     type -> {
-                        if (type == null || type == variable.getDataTypeHandle()) {
+                        // the row is read only for a held one; refused here too, whatever writes through it
+                        if (type == null
+                                || type == variable.getDataTypeHandle()
+                                || blueprint.requiredBy(variable) != null) {
                             return;
                         }
                         variable.setDataTypeHandle(type);
@@ -831,7 +888,17 @@ public class ABPEditorView extends View implements AnimDebugSource {
                         }
                     },
                     TypeHandle::getFriendlyName,
-                    UIElementProvider.text(type -> Component.literal(type == null ? "---" : type.getFriendlyName()))));
+                    UIElementProvider.text(type -> Component.literal(type == null ? "---" : type.getFriendlyName())));
+            group.addConfigurator(typeRow);
+            // what a Java update writes keeps its name and type while the update is picked: it finds it by both
+            BlueprintJavaUpdates.Update writer = blueprint.requiredBy(variable);
+            if (writer != null) {
+                ReadOnlyRows.apply(nameRow);
+                ReadOnlyRows.apply(typeRow);
+                group.addConfigurator(DetailsRows.readOnlyRow(
+                        "es.abp.variable.written_by",
+                        () -> Component.translatable(writer.translationKey()).getString()));
+            }
             // Public / private in Unreal's sense: EXPOSED is what an AnimationBlueprintComponent may override
             // on the instance, LOCAL is the graph's own business. Rebuilt afterwards like the type row: scope
             // decides whether components carrying this blueprint offer an override row, and a setter that
@@ -853,7 +920,8 @@ public class ABPEditorView extends View implements AnimDebugSource {
             // Graph and a server runs none, was a bug: a LOCAL variable can be written by a server-side script
             // and read by the pose graph, and then it must reach the other clients. Scope says who may set a
             // variable; replication says who needs to be told.
-            if (EsVarTypes.canReplicate(variable.getDataTypeHandle())) {
+            // not for what a Java update writes: it writes it on every client every frame, over what the server sent
+            if (EsVarTypes.canReplicate(variable.getDataTypeHandle()) && writer == null) {
                 group.addConfigurator(new BooleanConfigurator(
                                 "es.abp.variable.replicate",
                                 () -> blueprint.isReplicated(variable),

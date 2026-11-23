@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNod
 import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ButtonConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ConfiguratorLayouts;
+import com.lowdragmc.entitystudio.gui.editor.configurator.ReadOnlyRows;
 import com.lowdragmc.entitystudio.gui.editor.preview.EditorMeta;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRows;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
@@ -104,14 +105,26 @@ public class BlendSpaceEditorView extends View {
     private IResourcePath assetPath;
 
     private boolean dirty;
+    /** See the constructor. */
+    private final boolean writable;
     /** The driver the live resolver is attached to; re-attaching invalidates, so do it once. */
     @Nullable
     private AnimationBlueprintComponent attachedTo;
 
     public BlendSpaceEditorView(BlendSpaceDocument document, Consumer<BlendSpace> onSaved) {
+        this(document, onSaved, true);
+    }
+
+    /**
+     * @param writable false for a blend space that cannot be saved where it is (a built-in): it is looked at and
+     *                 previewed, the cursor scrubs it, but no sample moves, no row writes and Save does nothing; a copy
+     *                 is how it is changed
+     */
+    public BlendSpaceEditorView(BlendSpaceDocument document, Consumer<BlendSpace> onSaved, boolean writable) {
         super(VIEW_NAME, Icons.NODE);
         this.document = document;
         this.onSaved = onSaved;
+        this.writable = writable;
         this.previewBlueprint = buildPreviewBlueprint();
         this.preview = new AnimPreviewPanel(previewBlueprint);
         // the resolver has to be on the component BEFORE its first compile, otherwise the blend
@@ -130,6 +143,7 @@ public class BlendSpaceEditorView extends View {
             return phases.length == 0 ? null : phases[0];
         });
         this.canvas = new BlendSpaceCanvas(document, this::onLayoutEdited, this::onCursorMoved, this::onSampleSelected);
+        this.canvas.setReadOnly(!writable);
         this.canvas.setOnSampleMoved(sample -> markDirty());
         this.canvas.setFilteredPosition(this::previewFilteredPosition);
         // adding or deleting a sample on the grid changes the list the details pane shows
@@ -372,7 +386,7 @@ public class BlendSpaceEditorView extends View {
      */
     public void rebuildDetails() {
         details.clear();
-        details.inspect(IConfigurable.create(father -> {
+        var rows = details.inspect(IConfigurable.create(father -> {
             // one subject, one row (see PreviewRows)
             father.addConfigurator(
                     PreviewRows.subjectRow("es.preview.subject", document::previewSubject, this::choosePreview));
@@ -392,6 +406,9 @@ public class BlendSpaceEditorView extends View {
             }
             father.addConfigurator(samplesGroup());
         }));
+        if (!writable && rows != null) {
+            ReadOnlyRows.apply(rows);
+        }
     }
 
     /**
@@ -655,6 +672,9 @@ public class BlendSpaceEditorView extends View {
     }
 
     public void save() {
+        if (!writable) {
+            return;
+        }
         onSaved.accept(document.toAsset());
         dirty = false;
         saveButton.setActive(false);
@@ -665,12 +685,18 @@ public class BlendSpaceEditorView extends View {
     }
 
     private void markDirty() {
+        if (!writable) {
+            return;
+        }
         dirty = true;
         saveButton.setActive(true);
     }
 
     private Component tabName() {
         String name = assetPath == null ? document.name() : AssetLookup.displayName(assetPath);
+        if (!writable) {
+            return Component.translatable("es.abp.read_only_tab", name);
+        }
         return Component.literal(dirty ? name + " *" : name);
     }
 }

@@ -48,7 +48,7 @@ public class MeshResource extends Resource<Mesh> {
     @Override
     public void buildBuiltin(ResourceInstance<Mesh> instance) {
         super.buildBuiltin(instance);
-        instance.addBuiltinProvider(PlayerBuiltins.provider(instance, ESAssetKinds.MESH));
+        PlayerBuiltins.install(instance, ESAssetKinds.MESH);
     }
 
     @Override

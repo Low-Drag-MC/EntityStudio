@@ -32,13 +32,13 @@ import net.minecraft.nbt.Tag;
 /**
  * The Animation Blueprint asset (doc 14 §2.2): one asset = one animation blueprint document, not one graph. Stored
  * form:
- * <pre>{ previewSource, previewPrefab?, targetSkeleton?, rootMotionMode, javaUpdate?,
+ * <pre>{ previewSource, previewPrefab?, targetSkeleton?, rootMotionMode, javaUpdates?:[id…],
  *   main:&lt;graph model NBT&gt;, event:&lt;graph model NBT&gt;,
  *   layers:[{name, inputs:[…], graph:&lt;graph model NBT&gt;}],
  *   exposed:[{exposed,name,type,default,replicated}],
  *   ir:&lt;IR NBT&gt;, irVersion }</pre>
  * The editor reads and writes all of it; the runtime loads {@code ir} (the pose graph), {@code event} (a KilaGraph
- * blueprint), {@code javaUpdate} (Java run before it, {@code BlueprintJavaUpdates}) and {@code exposed} (what a
+ * blueprint), {@code javaUpdates} (Java run before it, {@code BlueprintJavaUpdates}) and {@code exposed} (what a
  * component may override) and never touches the edit-time models (doc 07 §7).
  *
  * <p>The variable table is the Event Graph's blackboard and travels inside {@code event}. {@code exposed} is a
@@ -81,7 +81,7 @@ public class AnimationBlueprintResource extends Resource<CompoundTag> {
     @Override
     public void buildBuiltin(ResourceInstance<CompoundTag> instance) {
         super.buildBuiltin(instance);
-        instance.addBuiltinProvider(PlayerBuiltins.blueprint(instance));
+        PlayerBuiltins.installBlueprint(instance);
     }
 
     // ---- stored form is the tag itself (the editor decodes on open, re-encodes on save)
@@ -130,8 +130,10 @@ public class AnimationBlueprintResource extends Resource<CompoundTag> {
         root.putString(
                 AnimationBlueprint.ROOT_MOTION_MODE_TAG,
                 blueprint.rootMotionMode().name());
-        if (!blueprint.javaUpdate().isEmpty()) {
-            root.putString(AnimationBlueprint.JAVA_UPDATE_TAG, blueprint.javaUpdate());
+        if (!blueprint.javaUpdates().isEmpty()) {
+            ListTag updates = new ListTag();
+            blueprint.javaUpdates().forEach(id -> updates.add(StringTag.valueOf(id)));
+            root.put(AnimationBlueprint.JAVA_UPDATES_TAG, updates);
         }
         root.put(
                 AnimationBlueprint.MAIN_TAG,
@@ -210,7 +212,13 @@ public class AnimationBlueprintResource extends Resource<CompoundTag> {
                         : PreviewSubject.prefab(previewPrefab));
         blueprint.setTargetSkeleton(tag.getString(AnimationBlueprint.TARGET_SKELETON_TAG));
         blueprint.setRootMotionMode(RootMotionMode.parse(tag.getString(AnimationBlueprint.ROOT_MOTION_MODE_TAG)));
-        blueprint.setJavaUpdate(tag.getString(AnimationBlueprint.JAVA_UPDATE_TAG));
+        List<String> updates = new ArrayList<>();
+        for (Tag id : tag.getList(AnimationBlueprint.JAVA_UPDATES_TAG, Tag.TAG_STRING)) {
+            updates.add(id.getAsString());
+        }
+        // and what they write that the document lacks (an update a newer mod gave another variable): declared on open,
+        // saved with the next save
+        blueprint.setJavaUpdates(updates);
         return blueprint;
     }
 
