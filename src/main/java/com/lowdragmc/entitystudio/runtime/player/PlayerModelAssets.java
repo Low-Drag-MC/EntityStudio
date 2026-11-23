@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.material.Material;
+import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.asset.ClipCodec;
@@ -33,13 +34,19 @@ import org.jetbrains.annotations.Nullable;
  * development time ({@code PlayerBundleBakeTest}); the importer itself cannot run here (it is editor code, and jglTF
  * stays out of the runtime).
  *
- * <p>Served to every library first, on both sides, under references of its own shape: {@code es:player} for the
- * skeleton and {@code es:player/<kind>/<name>} for the rest. The resource browser's spelling of a built-in,
- * {@code built-in(...)} around the same id, is accepted too.
+ * <p>Served to every library first, on both sides, by name: {@value #SKELETON} for the skeleton and
+ * {@code es_player_<name>} for a mesh, a clip or a blend space; the skin's second layer is the material
+ * {@value #LAYER_MATERIAL}. The editor lists the same objects as built-ins of each kind, so an author picks them like
+ * any asset, and a picker's spelling of a built-in ({@code built-in(<provider>:es_player_idle)}) resolves here too.
+ * No colon in a name: a built-in copied into a project becomes a file of that name.
+ *
+ * <p>The blueprint, {@value #BLUEPRINT}, is not here: it is a graph the editor's code assembles, which the runtime
+ * cannot run, so the editor lists it and a client finds it in its library. A server runs no pose graph.
  *
  * <p>Read once, on first use, and kept: the assets are small and every player shares them, and the source contract
- * wants one instance per asset for as long as it does not change, which a bundle in the jar never does. Meshes are
- * decoded only when a mesh is first asked for, which on a dedicated server is never.
+ * wants one instance per asset for as long as it does not change, which a bundle in the jar never does. A clip or a
+ * mesh is decoded the first time it is asked for, so listing them (the editor does, in every world) reads the bundle
+ * and decodes nothing; a dedicated server never decodes a mesh.
  */
 public final class PlayerModelAssets implements AssetSource {
 
@@ -47,13 +54,15 @@ public final class PlayerModelAssets implements AssetSource {
     /** The bundle layout this reader understands; the bake writes it, a mismatch is a bake that was not rerun. */
     public static final int FORMAT = 1;
 
-    public static final String NAMESPACE_ID = EntityStudio.MODID + ":player";
-    public static final String SKELETON = NAMESPACE_ID;
-    private static final String MESH = NAMESPACE_ID + "/mesh/";
-    private static final String CLIP = NAMESPACE_ID + "/clip/";
-    private static final String MATERIAL = NAMESPACE_ID + "/material/";
-    private static final String BLEND_SPACE = NAMESPACE_ID + "/blend/";
-    private static final String BUILTIN_PREFIX = "built-in(";
+    public static final String SKELETON = EntityStudio.MODID + "_player";
+    /** The built-in player's Animation Blueprint (editor-built, see the class comment). */
+    public static final String BLUEPRINT = SKELETON;
+    /** The skin's second layer; the base layer and the armour are the engine's own built-in materials. */
+    public static final String LAYER_MATERIAL = MaterialData.PLAYER + "_layer";
+    /** Every mesh, clip and blend space name starts with this. */
+    public static final String PREFIX = SKELETON + "_";
+
+    private static final String BUILTIN_PATH = "built-in(";
 
     public static final PlayerModelAssets INSTANCE = new PlayerModelAssets();
 
@@ -69,22 +78,21 @@ public final class PlayerModelAssets implements AssetSource {
 
     private PlayerModelAssets() {}
 
-    private record Loaded(Skeleton skeleton, Map<String, MeshEntry> meshes, Map<String, Clip> clips) {}
+    /** The bundle as read: everything but the skeleton still encoded, by name. */
+    private record Loaded(Skeleton skeleton, Map<String, MeshEntry> meshes, Map<String, CompoundTag> clips) {}
+
+    private final Map<String, Clip> decodedClips = new LinkedHashMap<>();
 
     public static String meshRef(String name) {
-        return MESH + name;
+        return PREFIX + name;
     }
 
     public static String clipRef(String name) {
-        return CLIP + name;
-    }
-
-    public static String materialRef(String name) {
-        return MATERIAL + name;
+        return PREFIX + name;
     }
 
     public static String blendSpaceRef(String name) {
-        return BLEND_SPACE + name;
+        return PREFIX + name;
     }
 
     public Skeleton skeleton() {
@@ -96,35 +104,55 @@ public final class PlayerModelAssets implements AssetSource {
         return List.copyOf(load().meshes.values());
     }
 
+    /** Every clip, decoded: for a test or a tool; anything else asks for the one it plays ({@link #find}). */
     public Map<String, Clip> clips() {
-        return Collections.unmodifiableMap(load().clips);
+        Map<String, Clip> all = new LinkedHashMap<>();
+        for (String name : load().clips.keySet()) {
+            all.put(name, clip(name));
+        }
+        return Collections.unmodifiableMap(all);
     }
 
     @Nullable
     @Override
     public <T> T find(ESAssetKind<T> kind, String ref) {
-        String id = ref.startsWith(BUILTIN_PREFIX) && ref.endsWith(")")
-                ? ref.substring(BUILTIN_PREFIX.length(), ref.length() - 1)
-                : ref;
-        if (!id.startsWith(NAMESPACE_ID)) {
+        String id = name(ref);
+        if (!id.startsWith(SKELETON)) {
             return null;
         }
         if (kind == ESAssetKinds.SKELETON) {
             return id.equals(SKELETON) ? kind.cast(skeleton()) : null;
         }
-        if (kind == ESAssetKinds.CLIP && id.startsWith(CLIP)) {
-            return kind.cast(load().clips.get(id.substring(CLIP.length())));
+        if (kind == ESAssetKinds.MATERIAL) {
+            return id.equals(LAYER_MATERIAL) ? kind.cast(material(id)) : null;
         }
-        if (kind == ESAssetKinds.MESH && id.startsWith(MESH)) {
-            return kind.cast(mesh(id.substring(MESH.length())));
+        if (!id.startsWith(PREFIX)) {
+            return null;
         }
-        if (kind == ESAssetKinds.MATERIAL && id.startsWith(MATERIAL)) {
-            return kind.cast(material(id.substring(MATERIAL.length())));
+        String name = id.substring(PREFIX.length());
+        if (kind == ESAssetKinds.CLIP) {
+            return kind.cast(clip(name));
         }
-        if (kind == ESAssetKinds.BLEND_SPACE && id.startsWith(BLEND_SPACE)) {
-            return kind.cast(blendSpace(id.substring(BLEND_SPACE.length())));
+        if (kind == ESAssetKinds.MESH) {
+            return kind.cast(mesh(name));
+        }
+        if (kind == ESAssetKinds.BLEND_SPACE) {
+            return kind.cast(blendSpace(name));
         }
         return null;
+    }
+
+    /**
+     * A reference as a bare name: a picker stores a built-in as {@code built-in(built-in:<name>)}, the resource path's
+     * own spelling, and this runs where the editor's path classes do not (a dedicated server).
+     */
+    private static String name(String ref) {
+        if (!ref.startsWith(BUILTIN_PATH) || !ref.endsWith(")")) {
+            return ref;
+        }
+        // built-in(<provider>:<name>), or a bare built-in(<name>); a name has no colon
+        String path = ref.substring(BUILTIN_PATH.length(), ref.length() - 1);
+        return path.substring(path.lastIndexOf(':') + 1);
     }
 
     @Override
@@ -142,7 +170,33 @@ public final class PlayerModelAssets implements AssetSource {
                     .map(PlayerModelAssets::meshRef)
                     .toList();
         }
+        if (kind == ESAssetKinds.BLEND_SPACE) {
+            return PlayerBlendSpaces.NAMES.stream()
+                    .map(PlayerModelAssets::blendSpaceRef)
+                    .toList();
+        }
+        if (kind == ESAssetKinds.MATERIAL) {
+            return List.of(LAYER_MATERIAL);
+        }
         return List.of();
+    }
+
+    /**
+     * Decoded on first use, then kept: a world that never shows the player decodes none of its hundred clips, and the
+     * editor lists them all by name without reading one.
+     */
+    @Nullable
+    private synchronized Clip clip(String name) {
+        Clip clip = decodedClips.get(name);
+        if (clip == null) {
+            CompoundTag tag = load().clips.get(name);
+            if (tag == null) {
+                return null;
+            }
+            clip = ClipCodec.read(tag);
+            decodedClips.put(name, clip);
+        }
+        return clip;
     }
 
     @Nullable
@@ -159,16 +213,8 @@ public final class PlayerModelAssets implements AssetSource {
         return mesh;
     }
 
-    @Nullable
     private synchronized Material material(String name) {
-        Material material = materials.get(name);
-        if (material == null) {
-            material = PlayerMaterials.create(name);
-            if (material != null) {
-                materials.put(name, material);
-            }
-        }
-        return material;
+        return materials.computeIfAbsent(name, unused -> PlayerMaterials.layer());
     }
 
     @Nullable
@@ -223,10 +269,10 @@ public final class PlayerModelAssets implements AssetSource {
                     mesh.getString("name"),
                     new MeshEntry(mesh.getString("name"), List.copyOf(slots), mesh.getCompound("mesh")));
         }
-        Map<String, Clip> clips = new LinkedHashMap<>();
+        Map<String, CompoundTag> clips = new LinkedHashMap<>();
         for (Tag tag : root.getList("clips", Tag.TAG_COMPOUND)) {
-            Clip clip = ClipCodec.read((CompoundTag) tag);
-            clips.put(clip.name(), clip);
+            CompoundTag clip = (CompoundTag) tag;
+            clips.put(clip.getString("name"), clip);
         }
         return new Loaded(skeleton, meshes, clips);
     }

@@ -10,12 +10,14 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.ESAnimGraphView;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimDynamicsEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.RigidBodyEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ConfiguratorLayouts;
+import com.lowdragmc.entitystudio.gui.editor.configurator.ReadOnlyRows;
 import com.lowdragmc.entitystudio.gui.editor.prefab.RigidBodyGizmo;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRows;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.runtime.animation.EsVarTypes;
 import com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.BlueprintJavaUpdates;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.entitystudio.runtime.prefab.VarTypeRows;
 import com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles;
@@ -98,6 +100,8 @@ public class ABPEditorView extends View implements AnimDebugSource {
     private AbpGraphEditorView lastClickedGraph;
     /** The whole-document save handler, shared by every tab. */
     private final Consumer<CompoundTag> onSaved;
+    /** See the constructor. */
+    private final boolean writable;
     /** The panes this editor owns, for the drag guard below. */
     private final Set<View> panes = Collections.newSetFromMap(new IdentityHashMap<>());
 
@@ -110,11 +114,24 @@ public class ABPEditorView extends View implements AnimDebugSource {
     private boolean selfInspecting;
 
     public ABPEditorView(AnimationBlueprint blueprint, Consumer<CompoundTag> onSaved) {
+        this(blueprint, onSaved, true);
+    }
+
+    /**
+     * @param writable false for a blueprint that cannot be saved where it is (a built-in): its graphs open read only,
+     *                 as the debugger shows them, and Save does nothing. Copying it into the project is how it is
+     *                 changed.
+     */
+    public ABPEditorView(AnimationBlueprint blueprint, Consumer<CompoundTag> onSaved, boolean writable) {
         super(VIEW_NAME, Icons.NODE);
         this.blueprint = blueprint;
-        this.onSaved = onSaved;
+        this.writable = writable;
+        this.onSaved = writable ? onSaved : saved -> {};
         this.graphEditor = new AbpGraphEditorView(blueprint);
         this.eventGraphEditor = new AbpGraphEditorView(blueprint, "es.abp.event_graph");
+        // before the graphs load: inline editors are built as a graph loads and read the flag as they go
+        graphEditor.setReadOnly(!writable);
+        eventGraphEditor.setReadOnly(!writable);
         this.preview = new AnimPreviewPanel(blueprint);
         this.outliner = new AbpOutlinerPanel(blueprint, this);
         this.skeletonPanel = new AbpSkeletonPanel(blueprint);
@@ -285,7 +302,15 @@ public class ABPEditorView extends View implements AnimDebugSource {
         // the asset's name, as every document tab says it, not the path (which carries the type suffix)
         String name =
                 assetPath == null ? Component.translatable(VIEW_NAME).getString() : AssetLookup.displayName(assetPath);
+        if (!writable) {
+            return Component.translatable("es.abp.read_only_tab", name);
+        }
         return Component.literal(graphEditor.isDirty() ? name + " *" : name);
+    }
+
+    /** False for a built-in, opened to be looked at and copied (see the constructor). */
+    public boolean isWritable() {
+        return writable;
     }
 
     /**
@@ -296,7 +321,8 @@ public class ABPEditorView extends View implements AnimDebugSource {
      */
     @Override
     protected void onClose() {
-        if (!isAnyEditorDirty()) {
+        // a read-only document has nothing a save could keep
+        if (!writable || !isAnyEditorDirty()) {
             clearGraphEditors();
             removeSelf();
             return;
@@ -404,6 +430,7 @@ public class ABPEditorView extends View implements AnimDebugSource {
                 dock(graphWindow, view);
             }
             // the same whole-document save handler as the other tabs
+            view.setReadOnly(!writable);
             view.loadGraph(layer.graph(), onSaved);
         }
         if (graphContainer != null) {
@@ -494,13 +521,24 @@ public class ABPEditorView extends View implements AnimDebugSource {
      * exempt, since the tree list has already moved its selection by the time it calls us.
      */
     private void inspectDocument(IConfigurable configurable) {
+        inspectDocument(configurable, false);
+    }
+
+    /**
+     * @param live rows that write into the running preview rather than the document, which a read-only document keeps:
+     *             driving a built-in's preview is how it is looked at
+     */
+    private void inspectDocument(IConfigurable configurable, boolean live) {
         selfInspecting = true;
         try {
-            inspector.inspect(configurable, null, () -> {
+            var rows = inspector.inspect(configurable, null, () -> {
                 if (!selfInspecting) {
                     outliner.clearSelection();
                 }
             });
+            if (!writable && !live && rows != null) {
+                ReadOnlyRows.apply(rows);
+            }
         } finally {
             selfInspecting = false;
         }
@@ -535,7 +573,54 @@ public class ABPEditorView extends View implements AnimDebugSource {
             mode.selector.layout(l -> l.widthPercent(100));
             mode.setTips(Component.translatable("es.abp.root_motion_mode.tip"));
             group.addConfigurator(ConfiguratorLayouts.shrinkLabel(mode));
+            group.addConfigurator(ConfiguratorLayouts.shrinkLabel(javaUpdateRow()));
         }));
+    }
+
+    /**
+     * Java Update: Java code run before the Event Graph that writes variables ({@link BlueprintJavaUpdates}). Picking
+     * one declares the variables it writes that the blueprint does not have yet, so they are there to wire; nothing is
+     * removed when it is unpicked.
+     */
+    private SelectorConfigurator<String> javaUpdateRow() {
+        List<String> ids = new ArrayList<>();
+        ids.add("");
+        BlueprintJavaUpdates.all().forEach(update -> ids.add(update.id().toString()));
+        SelectorConfigurator<String> row = new SelectorConfigurator<>(
+                "es.abp.java_update",
+                blueprint::javaUpdate,
+                id -> {
+                    blueprint.setJavaUpdate(id);
+                    declareJavaUpdateVariables(id);
+                },
+                "",
+                false,
+                ids,
+                id -> {
+                    BlueprintJavaUpdates.Update update = BlueprintJavaUpdates.get(id);
+                    return update == null ? "es.abp.java_update.none" : update.translationKey();
+                });
+        row.selector.layout(l -> l.widthPercent(100));
+        row.setTips(Component.translatable("es.abp.java_update.tips"));
+        return row;
+    }
+
+    private void declareJavaUpdateVariables(String id) {
+        BlueprintJavaUpdates.Update update = BlueprintJavaUpdates.get(id);
+        if (update == null) {
+            return;
+        }
+        boolean added = false;
+        for (BlueprintJavaUpdates.Variable variable : update.variables()) {
+            if (blueprint.variable(variable.name()) == null) {
+                blueprint.renameVariable(blueprint.addVariable(variable.type()), variable.name());
+                added = true;
+            }
+        }
+        if (added) {
+            blueprint.refreshVariableTypedNodes();
+            revalidate();
+        }
     }
 
     /**
@@ -548,41 +633,44 @@ public class ABPEditorView extends View implements AnimDebugSource {
         // on every document change, and keying the pane's structure off an instance that is sometimes
         // missing blanked it at random. Values read and write the live instance and fall back to the
         // declared default while one is being built.
-        inspectDocument(IConfigurable.create(group -> {
-            for (VariableDeclarationModelBase variable : blueprint.variables()) {
-                VarType type = AnimationBlueprint.typeOf(variable);
-                // An asset reference gets a row too: a Clip variable driving a Sequence Player's pin decides
-                // what the preview plays. Runtime-only kinds (Entity, Level) get none: nothing here could name one.
-                if (type.isReference()) {
-                    var kind = EsAssetTypeHandles.kindOf(variable.getDataTypeHandle());
-                    if (kind != null) {
-                        group.addConfigurator(InspectorFields.assetRef(
+        inspectDocument(
+                IConfigurable.create(group -> {
+                    for (VariableDeclarationModelBase variable : blueprint.variables()) {
+                        VarType type = AnimationBlueprint.typeOf(variable);
+                        // An asset reference gets a row too: a Clip variable driving a Sequence Player's pin decides
+                        // what the preview plays. Runtime-only kinds (Entity, Level) get none: nothing here could name
+                        // one.
+                        if (type.isReference()) {
+                            var kind = EsAssetTypeHandles.kindOf(variable.getDataTypeHandle());
+                            if (kind != null) {
+                                group.addConfigurator(InspectorFields.assetRef(
+                                        variable.getName(),
+                                        kind,
+                                        () -> liveReference(variable),
+                                        ref -> setLiveReference(variable, ref)));
+                            }
+                            continue;
+                        }
+                        VarTypeRows.build(
+                                group,
                                 variable.getName(),
-                                kind,
-                                () -> liveReference(variable),
-                                ref -> setLiveReference(variable, ref)));
-                    }
-                    continue;
-                }
-                VarTypeRows.build(
-                        group,
-                        variable.getName(),
-                        type,
-                        new VarTypeRows.Access() {
-                            @Override
-                            public float get(int component) {
-                                return liveComponent(variable, component);
-                            }
+                                type,
+                                new VarTypeRows.Access() {
+                                    @Override
+                                    public float get(int component) {
+                                        return liveComponent(variable, component);
+                                    }
 
-                            @Override
-                            public void set(int component, float value) {
-                                setLiveComponent(variable, component, value);
-                            }
-                        },
-                        EsVariableDefaults.read(variable, type),
-                        true);
-            }
-        }));
+                                    @Override
+                                    public void set(int component, float value) {
+                                        setLiveComponent(variable, component, value);
+                                    }
+                                },
+                                EsVariableDefaults.read(variable, type),
+                                true);
+                    }
+                }),
+                true);
     }
 
     /**

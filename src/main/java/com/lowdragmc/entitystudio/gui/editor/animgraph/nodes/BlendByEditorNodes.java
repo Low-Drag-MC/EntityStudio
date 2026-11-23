@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph.nodes;
 
 import com.lowdragmc.entitystudio.core.animgraph.BlendListSettings;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.BlendPosesByIntNode;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
@@ -213,7 +214,8 @@ public final class BlendByEditorNodes {
 
     @NodeAttribute(name = "es.node.blend_int", group = "pose", graphTypes = AnimGraph.class)
     public static class ByInt extends BlendList {
-        public static final int MAX_POSES = 16;
+        /** The compiler's bound, {@link BlendPosesByIntNode#MAX_POSES}: a pin past it would compile to nothing. */
+        public static final int MAX_POSES = BlendPosesByIntNode.MAX_POSES;
 
         @Override
         public String irTypeId() {

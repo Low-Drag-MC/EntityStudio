@@ -671,7 +671,7 @@ public final class AnimGraphCompiler {
                                 nextStateSlot());
                     }
                     case NodeTypeIds.BLEND_INT -> {
-                        int count = Math.max(1, Math.min(16, node.intOption("count", 2)));
+                        int count = Math.max(1, Math.min(BlendPosesByIntNode.MAX_POSES, node.intOption("count", 2)));
                         AnimNode[] poses = new AnimNode[count];
                         ValuePin[] blendTimes = new ValuePin[count];
                         for (int i = 0; i < count; i++) {

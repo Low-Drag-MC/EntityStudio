@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimLayerGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpLayer;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpResourceProviderContainer;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
+import com.lowdragmc.entitystudio.gui.editor.player.PlayerBuiltins;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.runtime.animation.ExposedVariables;
 import com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec;
@@ -17,6 +18,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
+import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import java.util.ArrayList;
@@ -30,13 +32,14 @@ import net.minecraft.nbt.Tag;
 /**
  * The Animation Blueprint asset (doc 14 §2.2): one asset = one animation blueprint document, not one graph. Stored
  * form:
- * <pre>{ previewSource, previewPrefab?, targetSkeleton?, rootMotionMode,
+ * <pre>{ previewSource, previewPrefab?, targetSkeleton?, rootMotionMode, javaUpdate?,
  *   main:&lt;graph model NBT&gt;, event:&lt;graph model NBT&gt;,
  *   layers:[{name, inputs:[…], graph:&lt;graph model NBT&gt;}],
  *   exposed:[{exposed,name,type,default,replicated}],
  *   ir:&lt;IR NBT&gt;, irVersion }</pre>
  * The editor reads and writes all of it; the runtime loads {@code ir} (the pose graph), {@code event} (a KilaGraph
- * blueprint) and {@code exposed} (what a component may override) and never touches the edit-time models (doc 07 §7).
+ * blueprint), {@code javaUpdate} (Java run before it, {@code BlueprintJavaUpdates}) and {@code exposed} (what a
+ * component may override) and never touches the edit-time models (doc 07 §7).
  *
  * <p>The variable table is the Event Graph's blackboard and travels inside {@code event}. {@code exposed} is a
  * projection of that table, as {@code ir} is of the graphs: derived on every save, never edited. {@code layers} is
@@ -72,6 +75,13 @@ public class AnimationBlueprintResource extends Resource<CompoundTag> {
     @Override
     public String getName() {
         return "es_abp";
+    }
+
+    /** And the built-in player's blueprint ({@link PlayerBuiltins}). */
+    @Override
+    public void buildBuiltin(ResourceInstance<CompoundTag> instance) {
+        super.buildBuiltin(instance);
+        instance.addBuiltinProvider(PlayerBuiltins.blueprint(instance));
     }
 
     // ---- stored form is the tag itself (the editor decodes on open, re-encodes on save)
@@ -120,6 +130,9 @@ public class AnimationBlueprintResource extends Resource<CompoundTag> {
         root.putString(
                 AnimationBlueprint.ROOT_MOTION_MODE_TAG,
                 blueprint.rootMotionMode().name());
+        if (!blueprint.javaUpdate().isEmpty()) {
+            root.putString(AnimationBlueprint.JAVA_UPDATE_TAG, blueprint.javaUpdate());
+        }
         root.put(
                 AnimationBlueprint.MAIN_TAG,
                 blueprint.mainGraph().graphModel.serializeNBT(Platform.getFrozenRegistry()));
@@ -197,6 +210,7 @@ public class AnimationBlueprintResource extends Resource<CompoundTag> {
                         : PreviewSubject.prefab(previewPrefab));
         blueprint.setTargetSkeleton(tag.getString(AnimationBlueprint.TARGET_SKELETON_TAG));
         blueprint.setRootMotionMode(RootMotionMode.parse(tag.getString(AnimationBlueprint.ROOT_MOTION_MODE_TAG)));
+        blueprint.setJavaUpdate(tag.getString(AnimationBlueprint.JAVA_UPDATE_TAG));
         return blueprint;
     }
 

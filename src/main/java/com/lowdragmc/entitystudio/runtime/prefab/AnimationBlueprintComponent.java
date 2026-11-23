@@ -2667,17 +2667,43 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         } else {
             resolvedEventGraph = tag;
         }
+        boolean live = liveEventGraph != null;
+        // the asset's Java update before its Event Graph. Not under the editor's live preview: nothing there is a
+        // body for one to read, and the document's update is its asset's once saved
+        EventGraphRunner update = live ? null : javaUpdate(heldBlueprint);
         if (tag == null) {
-            animator.instance().setEventGraph(null);
+            animator.instance().setEventGraph(update);
             return;
         }
-        boolean live = liveEventGraph != null;
         // a live document is one graph per open editor, so it is not worth sharing; a saved asset
         // is one graph for the whole crowd, which is what makes the prepared structure shared
         var graph = live
                 ? SharedEventGraphs.deserializeStandalone(tag, binding.graph().params())
                 : SharedEventGraphs.get(tag, binding.graph().params());
-        animator.instance().setEventGraph(EventGraphExecution.create(graph, !live));
+        animator.instance().setEventGraph(BlueprintJavaUpdates.chain(update, EventGraphExecution.create(graph, !live)));
+    }
+
+    /**
+     * A fresh runner of the Java update {@code blueprint} names ({@link BlueprintJavaUpdates}), or null for none. One
+     * the blueprint names that is not registered on this side is said once; the blueprint then animates on its Event
+     * Graph alone.
+     */
+    @Nullable
+    private static EventGraphRunner javaUpdate(@Nullable CompoundTag blueprint) {
+        String id = blueprint == null ? "" : blueprint.getString(ESAssetKinds.BLUEPRINT_JAVA_UPDATE_SEGMENT);
+        if (id.isEmpty()) {
+            return null;
+        }
+        BlueprintJavaUpdates.Update update = BlueprintJavaUpdates.get(id);
+        if (update == null) {
+            WarnOnce.warn(
+                    "abp-java-update-" + id,
+                    "an animation blueprint names the Java update '{}', which is not registered; its variables stay "
+                            + "at their defaults",
+                    id);
+            return null;
+        }
+        return update.factory().get();
     }
 
     /**
@@ -2807,12 +2833,14 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         }
         AnimGraphInstance impl = binding.newInstance();
         CompoundTag eventTag = assets().get(ESAssetKinds.BLUEPRINT_EVENT_GRAPH, ref);
+        EventGraphRunner graphRunner = null;
         if (eventTag != null) {
             // a linked blueprint runs its own Event Graph, against its own variable table — that is
             // how a weapon overlay derives its own parameters without the base knowing they exist
             var graph = SharedEventGraphs.get(eventTag, binding.graph().params());
-            impl.setEventGraph(EventGraphExecution.create(graph, true));
+            graphRunner = EventGraphExecution.create(graph, true);
         }
+        impl.setEventGraph(BlueprintJavaUpdates.chain(javaUpdate(layerBlueprint), graphRunner));
         return impl;
     }
 

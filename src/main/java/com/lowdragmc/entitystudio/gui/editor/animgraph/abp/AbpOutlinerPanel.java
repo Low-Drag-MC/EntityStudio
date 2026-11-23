@@ -229,6 +229,9 @@ public class AbpOutlinerPanel extends UIElement {
     /** The Variables and Layers rows carry the {@code +} button (Unreal Persona's placement). */
     private void decorateRow(AbpTreeNode node, UIElement rowUI) {
         rowUI.setId(rowId(node));
+        if (!host.isWritable()) {
+            return; // a built-in is looked at, not added to
+        }
         if (node.kind() == AbpTreeNode.Kind.LAYERS) {
             rowUI.addChild(addButton(event -> addLayer()));
             return;
@@ -319,6 +322,15 @@ public class AbpOutlinerPanel extends UIElement {
         VariableDeclarationModelBase variable = hovered == null ? null : hovered.variable();
         AbpLayer layer = hovered == null ? null : hovered.layer();
         TreeBuilder.Menu menu = TreeBuilder.Menu.start();
+        if (!host.isWritable()) {
+            // a built-in: only what looks
+            if (layer != null) {
+                menu.leaf("es.abp.open_layer", () -> host.loadLayerGraph(layer));
+                openMenu(menu, event.x, event.y);
+            }
+            event.stopPropagation();
+            return;
+        }
         if (variable != null) {
             menu.leaf("es.abp.rename_variable", () -> renameVariable(variable));
             menu.leaf("es.abp.delete_variable", () -> {

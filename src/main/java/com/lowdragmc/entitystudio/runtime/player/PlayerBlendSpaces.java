@@ -24,6 +24,9 @@ public final class PlayerBlendSpaces {
 
     public static final String BOW_LEFT = "bow_aim_left";
 
+    /** Every one, by the name its reference ends in ({@link #ref}). */
+    public static final List<String> NAMES = List.of(LOCOMOTION, SNEAK, CRAWL, FLY, BOW_RIGHT, BOW_LEFT);
+
     public static final float STROLL = 1.6f;
     public static final float WALK = 4.317f;
     public static final float SPRINT = 5.612f;

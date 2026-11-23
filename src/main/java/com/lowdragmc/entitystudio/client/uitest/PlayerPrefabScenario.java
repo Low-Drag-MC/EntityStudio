@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -20,6 +21,7 @@ import net.minecraft.client.CameraType;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
@@ -113,6 +115,20 @@ public class PlayerPrefabScenario implements UIScenario {
                 .check(
                         "nothing of ours drives the player: vanilla still moves it",
                         ctx -> ESEntityRuntime.drivingMover(ctx.mc().player) == null)
+                // what the debugger opens: read off the body's own library, so a blueprint built in Java or kept only
+                // as its runtime half would have no graph to draw
+                .check("its blueprint is an asset with graphs, run by the vanilla player update", ctx -> {
+                    ESObject root = tree(ctx);
+                    CompoundTag blueprint = root == null
+                            ? null
+                            : root.tree()
+                                    .assets()
+                                    .get(ESAssetKinds.BLUEPRINT, animator(ctx).blueprintRef());
+                    ctx.log("blueprint " + (blueprint == null ? "missing" : blueprint.getAllKeys()));
+                    return blueprint != null
+                            && blueprint.contains("main")
+                            && "es:vanilla_player".equals(blueprint.getString("javaUpdate"));
+                })
                 .check("the wide arms are shown, the slim ones are not, for a wide skin", ctx -> {
                     boolean slim =
                             ctx.mc().player.getSkin().model() == net.minecraft.client.resources.PlayerSkin.Model.SLIM;
@@ -274,6 +290,17 @@ public class PlayerPrefabScenario implements UIScenario {
         sleep(s);
         s.timeoutMs(5_000)
                 .waitUntil("the body sleeps", ctx -> base(ctx) == 16)
+                .settleMs(400)
+                // the pose itself, not the number asking for it: a blueprint whose list stops short of the sleep
+                // pose plays whatever its last one is (it played the rowing one) with Base still 16
+                .check("and lies down: the head as low as the hips", ctx -> {
+                    Map<String, ESObject> byName = new LinkedHashMap<>();
+                    ESObject.collectByName(tree(ctx), byName);
+                    var head = byName.get("head").transform().localToWorld().getTranslation(new Vector3f());
+                    var hips = byName.get("hips").transform().localToWorld().getTranslation(new Vector3f());
+                    ctx.log("head " + head + ", hips " + hips);
+                    return Math.abs(head.y - hips.y) < 0.3f;
+                })
                 .check("and faces the foot of the bed (west), not where the player looked (south)", ctx -> {
                     float yaw = IESEntity.hostBodyYaw(ctx.mc().player);
                     ctx.log("sleeping body yaw " + yaw + ", yBodyRot " + ctx.mc().player.yBodyRot);

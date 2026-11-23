@@ -4,7 +4,6 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.BuiltInBlueprints;
 import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
@@ -31,8 +30,12 @@ import org.joml.Vector3f;
  *
  * <p>The tree, built the same on both sides (object ids come from names): one object per joint of the
  * {@link PlayerModelAssets} skeleton, holding its bind pose; one object per mesh with a skinned renderer; the
- * Animation Blueprint ({@link PlayerBlueprint}) on the root; the held items under the two grip joints and the head
- * slot's under the head; the wearer's skin settings ({@link PlayerSkinComponent}).
+ * Animation Blueprint ({@value PlayerModelAssets#BLUEPRINT}, run by {@link VanillaPlayerAnimUpdate}) on the root; the
+ * held items under the two grip joints and the head slot's under the head; the wearer's skin settings
+ * ({@link PlayerSkinComponent}).
+ *
+ * <p>Every reference in it is to a built-in, by name, so the same tree saved as a prefab file (the editor's New Prefab
+ * menu offers it as a template) resolves wherever Entity Studio is installed.
  */
 public final class PlayerPrefab {
 
@@ -52,11 +55,12 @@ public final class PlayerPrefab {
     private PlayerPrefab() {}
 
     /**
-     * The prefab and its blueprint, from {@link BuiltInPrefabs#bootstrap}. Its assets come from
-     * {@link PlayerModelAssets}, which common setup registers as an asset source.
+     * The prefab and the Java update its blueprint runs, from {@link BuiltInPrefabs#bootstrap}. Its model comes from
+     * {@link PlayerModelAssets}, which common setup registers as an asset source; its blueprint from the editor's
+     * built-ins ({@link PlayerModelAssets#BLUEPRINT}).
      */
     public static void register() {
-        BuiltInBlueprints.register(PlayerBlueprint.ID, PlayerBlueprint.INSTANCE);
+        VanillaPlayerAnimUpdate.register();
         BuiltInPrefabs.register(ID, PlayerPrefab::build);
     }
 
@@ -73,7 +77,7 @@ public final class PlayerPrefab {
             SkinnedMeshRendererComponent renderer = object.addComponent(new SkinnedMeshRendererComponent());
             renderer.setMeshName(PlayerModelAssets.meshRef(entry.name()));
             renderer.setMaterials(entry.materialSlots().stream()
-                    .map(PlayerModelAssets::materialRef)
+                    .map(PlayerMaterials::materialFor)
                     .toArray(String[]::new));
             renderer.setRootBone(bones[0]);
             // every mesh is skinned to the whole skeleton, in its order (the model file has one skin)
@@ -86,7 +90,7 @@ public final class PlayerPrefab {
         animation.setSkeletonRef(PlayerModelAssets.SKELETON);
         animation.setRootBone(bones[0]);
         animation.setBones(bones);
-        animation.setBlueprintRef(PlayerBlueprint.ID.toString());
+        animation.setBlueprintRef(PlayerModelAssets.BLUEPRINT);
         root.addComponent(animation);
 
         Map<String, ESObject> joints = new HashMap<>();

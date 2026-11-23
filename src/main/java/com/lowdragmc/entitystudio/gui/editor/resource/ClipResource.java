@@ -7,10 +7,13 @@ import com.lowdragmc.entitystudio.gui.editor.clip.ClipProviderContainer;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportedKind;
 import com.lowdragmc.entitystudio.gui.editor.importer.ModelImport;
 import com.lowdragmc.entitystudio.gui.editor.importer.ModelImportDialog;
+import com.lowdragmc.entitystudio.gui.editor.player.PlayerBuiltins;
 import com.lowdragmc.entitystudio.runtime.asset.ClipCodec;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.resource.ResourceImportContext;
+import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import java.io.File;
@@ -36,6 +39,13 @@ public class ClipResource extends Resource<Clip> {
     @Override
     public String getName() {
         return "es_animation";
+    }
+
+    /** And the built-in player's clips ({@link PlayerBuiltins}). */
+    @Override
+    public void buildBuiltin(ResourceInstance<Clip> instance) {
+        super.buildBuiltin(instance);
+        instance.addBuiltinProvider(PlayerBuiltins.provider(instance, ESAssetKinds.CLIP));
     }
 
     @Override

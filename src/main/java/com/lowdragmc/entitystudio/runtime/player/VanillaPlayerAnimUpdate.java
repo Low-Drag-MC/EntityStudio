@@ -1,15 +1,18 @@
 package com.lowdragmc.entitystudio.runtime.player;
 
+import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.EventGraphRunner;
+import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.runtime.entity.ItemArmPose;
 import com.lowdragmc.entitystudio.runtime.entity.ItemUseAnimation;
 import com.lowdragmc.entitystudio.runtime.entity.ItemUseLibrary;
-import com.lowdragmc.entitystudio.runtime.player.PlayerBlueprint.ArmAction;
-import com.lowdragmc.entitystudio.runtime.player.PlayerBlueprint.BaseState;
-import com.lowdragmc.entitystudio.runtime.player.PlayerBlueprint.UpperAction;
+import com.lowdragmc.entitystudio.runtime.prefab.BlueprintJavaUpdates;
+import com.lowdragmc.entitystudio.runtime.prefab.BlueprintJavaUpdates.Variable;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
+import java.util.List;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.HumanoidArm;
@@ -21,18 +24,129 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The built-in player's Event Graph: reads the vanilla entity the blueprint is on and writes what the pose graph plays
- * ({@link PlayerBlueprint}). Nothing here moves the player; vanilla does, and this watches.
+ * The Java update {@value #ID_STRING} ({@link BlueprintJavaUpdates}): reads the vanilla living entity a blueprint is on
+ * and writes what its pose graph should play. The built-in player's blueprint ({@code es_player}) runs it; any
+ * blueprint declaring the same variables ({@link #VARIABLES}) can, a mob's included. Nothing here moves the body;
+ * vanilla does, and this watches.
+ *
+ * <p>The integer variables pick a pose out of an ordered list: {@link #BASE} out of {@link BaseState}, the arms' out of
+ * {@link ArmAction}, the upper body's out of {@link UpperAction}, in declaration order — the order of a Blend Poses by
+ * Int's pins. The weights fade a layer in and out; {@link #HEAD_PITCH}, {@link #HEAD_YAW} and {@link #BODY_TILT} are
+ * turns in degrees for a Modify Bone (additive, in the body's space).
  *
  * <p>Everything is read from state vanilla already sends every client (pose, shared flags, position, the hurt timer,
  * the item in use, the swing), so a player seen from another machine plays what the player sees. Speed comes from the
  * change of position over the last tick rather than the velocity, which vanilla does not send for players. The one
  * thing not sent is creative flight, which for other players is read from how they move ({@link #flying}).
  *
- * <p>One per animated player: it keeps the few things that need memory (how long it has been in the air, a landing,
- * a shot just released, the smoothed head).
+ * <p>One per animated body: it keeps the few things that need memory (how long it has been in the air, a landing, a
+ * shot just released, the smoothed head). A variable the blueprint lacks, or declares with another width, is skipped.
  */
-final class PlayerAnimState implements EventGraphRunner {
+public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
+
+    public static final String ID_STRING = "es:vanilla_player";
+    public static final ResourceLocation ID =
+            ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "vanilla_player");
+
+    /** What the legs are doing: a {@link BaseState} ordinal. */
+    public static final String BASE = "Base";
+    /** Blocks per second over the ground. */
+    public static final String SPEED = "Speed";
+    /** Degrees from where the body faces to where it moves, positive to its right. */
+    public static final String DIRECTION = "Direction";
+    /** How fast the body's clip plays, for the states whose clip follows the speed. */
+    public static final String RATE = "Rate";
+
+    public static final String RIGHT = "RightAction";
+    public static final String RIGHT_WEIGHT = "RightWeight";
+    public static final String LEFT = "LeftAction";
+    public static final String LEFT_WEIGHT = "LeftWeight";
+    public static final String UPPER = "UpperAction";
+    public static final String UPPER_WEIGHT = "UpperWeight";
+    /** The view's pitch, degrees, down positive, clamped to ±60: the bow's aim. */
+    public static final String AIM_PITCH = "AimPitch";
+    /** The play rate of an action whose clip follows the item (a crossbow's charge time). */
+    public static final String ACTION_RATE = "ActionRate";
+
+    public static final String HEAD_PITCH = "HeadPitch";
+    public static final String HEAD_YAW = "HeadYaw";
+    /** 1 where the head follows the view, 0 where the state's clip has it (lying down). */
+    public static final String HEAD_WEIGHT = "HeadWeight";
+
+    public static final String BODY_TILT = "BodyTilt";
+
+    /** Everything it writes, in the order the built-in blueprint declares them. */
+    public static final List<Variable> VARIABLES = List.of(
+            new Variable(BASE, VarType.INT),
+            new Variable(SPEED, VarType.FLOAT),
+            new Variable(DIRECTION, VarType.FLOAT),
+            new Variable(RATE, VarType.FLOAT),
+            new Variable(RIGHT, VarType.INT),
+            new Variable(RIGHT_WEIGHT, VarType.FLOAT),
+            new Variable(LEFT, VarType.INT),
+            new Variable(LEFT_WEIGHT, VarType.FLOAT),
+            new Variable(UPPER, VarType.INT),
+            new Variable(UPPER_WEIGHT, VarType.FLOAT),
+            new Variable(AIM_PITCH, VarType.FLOAT),
+            new Variable(ACTION_RATE, VarType.FLOAT),
+            new Variable(HEAD_PITCH, VarType.VECTOR),
+            new Variable(HEAD_YAW, VarType.VECTOR),
+            new Variable(HEAD_WEIGHT, VarType.FLOAT),
+            new Variable(BODY_TILT, VarType.VECTOR));
+
+    /** What the legs are doing, in the order of {@link #BASE}'s poses. */
+    public enum BaseState {
+        LOCOMOTION,
+        SNEAK,
+        JUMP_START,
+        JUMP_AIR,
+        JUMP_LAND,
+        SWIM_IDLE,
+        SWIM,
+        CRAWL,
+        CLIMB_UP,
+        CLIMB_DOWN,
+        CLIMB_IDLE,
+        FLY,
+        GLIDE,
+        RIPTIDE,
+        RIDE,
+        ROW,
+        SLEEP,
+        DEATH,
+        DEATH_FORWARD
+    }
+
+    /** What one arm is doing with what it holds, in the order of {@link #RIGHT}'s and {@link #LEFT}'s poses. */
+    public enum ArmAction {
+        HOLD,
+        SWING,
+        EAT,
+        DRINK,
+        BLOCK,
+        SPYGLASS,
+        HORN,
+        BRUSH,
+        SPEAR,
+        FISHING,
+        CAST,
+        REEL
+    }
+
+    /** What both arms and the chest do together, in the order of {@link #UPPER}'s poses. */
+    public enum UpperAction {
+        BOW_AIM_RIGHT,
+        BOW_SHOOT_RIGHT,
+        CROSSBOW_CHARGE_RIGHT,
+        CROSSBOW_HOLD_RIGHT,
+        THROW_RIGHT,
+        BOW_AIM_LEFT,
+        BOW_SHOOT_LEFT,
+        CROSSBOW_CHARGE_LEFT,
+        CROSSBOW_HOLD_LEFT,
+        THROW_LEFT,
+        HURT
+    }
 
     private static final float TICKS_PER_SECOND = 20f;
     /** Upward speed, blocks per second, that only a jump gives a body leaving the ground (a jump starts at 8.4). */
@@ -65,7 +179,10 @@ final class PlayerAnimState implements EventGraphRunner {
     private static final float CAST_TIME = 0.9f;
     private static final float HURT_TIME = 0.35f;
 
-    private int base = -1;
+    /** Whether the slots below have been looked up; each is -1 for a variable the blueprint lacks. */
+    private boolean resolved;
+
+    private int base;
     private int speed;
     private int direction;
     private int rate;
@@ -96,8 +213,6 @@ final class PlayerAnimState implements EventGraphRunner {
     private int rightPose;
     private int leftPose;
     private int upperPose;
-    private float headYaw;
-    private float headPitch;
     private float headNow = 1f;
     private float tip;
     private float bankNow;
@@ -114,13 +229,18 @@ final class PlayerAnimState implements EventGraphRunner {
     private int lastHurtTime;
     private float hurtTimer;
 
+    /** Declares the update; from {@link PlayerPrefab#register}, on both sides. */
+    public static void register() {
+        BlueprintJavaUpdates.register(ID, VanillaPlayerAnimUpdate::new, VARIABLES);
+    }
+
     @Override
     public void run(AnimGraphInstance instance, float dt) {
         LivingEntity body = host(instance);
         if (body == null) {
             return;
         }
-        if (base < 0) {
+        if (!resolved) {
             resolve(instance);
         }
         dt = Math.max(0f, Math.min(dt, 0.25f));
@@ -137,10 +257,10 @@ final class PlayerAnimState implements EventGraphRunner {
         }
 
         BaseState state = baseState(body, dt, vy, horizontal);
-        instance.setParamRaw(base, state.ordinal());
-        instance.setParamRaw(speed, horizontal);
-        instance.setParamRaw(direction, lastDirection);
-        instance.setParamRaw(rate, rate(state, horizontal, vy));
+        put(instance, base, state.ordinal());
+        put(instance, speed, horizontal);
+        put(instance, direction, lastDirection);
+        put(instance, rate, rate(state, horizontal, vy));
 
         hands(instance, body, dt);
         head(instance, body, state, dt);
@@ -154,22 +274,46 @@ final class PlayerAnimState implements EventGraphRunner {
     }
 
     private void resolve(AnimGraphInstance instance) {
-        base = instance.paramIndex(PlayerBlueprint.BASE);
-        speed = instance.paramIndex(PlayerBlueprint.SPEED);
-        direction = instance.paramIndex(PlayerBlueprint.DIRECTION);
-        rate = instance.paramIndex(PlayerBlueprint.RATE);
-        right = instance.paramIndex(PlayerBlueprint.RIGHT);
-        rightWeight = instance.paramIndex(PlayerBlueprint.RIGHT_WEIGHT);
-        left = instance.paramIndex(PlayerBlueprint.LEFT);
-        leftWeight = instance.paramIndex(PlayerBlueprint.LEFT_WEIGHT);
-        upper = instance.paramIndex(PlayerBlueprint.UPPER);
-        upperWeight = instance.paramIndex(PlayerBlueprint.UPPER_WEIGHT);
-        aimPitch = instance.paramIndex(PlayerBlueprint.AIM_PITCH);
-        actionRate = instance.paramIndex(PlayerBlueprint.ACTION_RATE);
-        headPitchSlot = instance.paramIndex(PlayerBlueprint.HEAD_PITCH);
-        headYawSlot = instance.paramIndex(PlayerBlueprint.HEAD_YAW);
-        bodyTilt = instance.paramIndex(PlayerBlueprint.BODY_TILT);
-        headWeight = instance.paramIndex(PlayerBlueprint.HEAD_WEIGHT);
+        resolved = true;
+        base = slot(instance, BASE);
+        speed = slot(instance, SPEED);
+        direction = slot(instance, DIRECTION);
+        rate = slot(instance, RATE);
+        right = slot(instance, RIGHT);
+        rightWeight = slot(instance, RIGHT_WEIGHT);
+        left = slot(instance, LEFT);
+        leftWeight = slot(instance, LEFT_WEIGHT);
+        upper = slot(instance, UPPER);
+        upperWeight = slot(instance, UPPER_WEIGHT);
+        aimPitch = slot(instance, AIM_PITCH);
+        actionRate = slot(instance, ACTION_RATE);
+        headPitchSlot = slot(instance, HEAD_PITCH);
+        headYawSlot = slot(instance, HEAD_YAW);
+        headWeight = slot(instance, HEAD_WEIGHT);
+        bodyTilt = slot(instance, BODY_TILT);
+    }
+
+    private static int slot(AnimGraphInstance instance, String name) {
+        for (Variable variable : VARIABLES) {
+            if (variable.name().equals(name)) {
+                return BlueprintJavaUpdates.slot(instance, name, variable.type());
+            }
+        }
+        throw new IllegalArgumentException(name);
+    }
+
+    private static void put(AnimGraphInstance instance, int slot, float value) {
+        if (slot >= 0) {
+            instance.setParamRaw(slot, value);
+        }
+    }
+
+    private static void put(AnimGraphInstance instance, int slot, float x, float y, float z) {
+        if (slot >= 0) {
+            instance.setParamRaw(slot, x);
+            instance.setParamRaw(slot + 1, y);
+            instance.setParamRaw(slot + 2, z);
+        }
     }
 
     // ---- the body ----
@@ -360,10 +504,10 @@ final class PlayerAnimState implements EventGraphRunner {
             upperPose = whole.ordinal();
         }
         upperNow = approach(upperNow, whole != null ? 1f : 0f, dt);
-        instance.setParamRaw(upper, upperPose);
-        instance.setParamRaw(upperWeight, upperNow);
-        instance.setParamRaw(aimPitch, Mth.clamp(body.getXRot(), -60f, 60f));
-        instance.setParamRaw(actionRate, whole != null && charge != 1f ? charge : 1f);
+        put(instance, upper, upperPose);
+        put(instance, upperWeight, upperNow);
+        put(instance, aimPitch, Mth.clamp(body.getXRot(), -60f, 60f));
+        put(instance, actionRate, whole != null && charge != 1f ? charge : 1f);
 
         float[] rightTarget = arm(body, HumanoidArm.RIGHT, whole != null, use, useArm, swinging, swingArm);
         float[] leftTarget = arm(body, HumanoidArm.LEFT, whole != null, use, useArm, swinging, swingArm);
@@ -376,10 +520,10 @@ final class PlayerAnimState implements EventGraphRunner {
         // a swing is on from its first frame, as vanilla's is; anything else fades
         rightNow = snaps(rightTarget) ? rightTarget[1] : approach(rightNow, rightTarget[1], dt);
         leftNow = snaps(leftTarget) ? leftTarget[1] : approach(leftNow, leftTarget[1], dt);
-        instance.setParamRaw(right, rightPose);
-        instance.setParamRaw(rightWeight, rightNow);
-        instance.setParamRaw(left, leftPose);
-        instance.setParamRaw(leftWeight, leftNow);
+        put(instance, right, rightPose);
+        put(instance, rightWeight, rightNow);
+        put(instance, left, leftPose);
+        put(instance, leftWeight, leftNow);
     }
 
     /** {action ordinal, weight} for one arm. */
@@ -461,18 +605,15 @@ final class PlayerAnimState implements EventGraphRunner {
         float pt = FrameTime.partialTicks();
         float headRot = Mth.rotLerp(pt, body.yHeadRotO, body.yHeadRot);
         float bodyRot = Mth.rotLerp(pt, body.yBodyRotO, body.yBodyRot);
-        headYaw = Mth.clamp(Mth.wrapDegrees(headRot - bodyRot), -HEAD_YAW_LIMIT, HEAD_YAW_LIMIT);
-        headPitch = Mth.clamp(Mth.lerp(pt, body.xRotO, body.getXRot()), -90f, 90f);
+        float headYaw = Mth.clamp(Mth.wrapDegrees(headRot - bodyRot), -HEAD_YAW_LIMIT, HEAD_YAW_LIMIT);
+        float headPitch = Mth.clamp(Mth.lerp(pt, body.xRotO, body.getXRot()), -90f, 90f);
         headNow = approach(headNow, lying ? 0f : 1f, dt);
         // prefab space faces -Z with +X to the character's right: looking down tips the top of the head forward,
-        // a negative turn about +X; turning right is a negative turn about +Y
-        instance.setParamRaw(headPitchSlot, -headPitch);
-        instance.setParamRaw(headPitchSlot + 1, 0f);
-        instance.setParamRaw(headPitchSlot + 2, 0f);
-        instance.setParamRaw(headYawSlot, 0f);
-        instance.setParamRaw(headYawSlot + 1, -headYaw);
-        instance.setParamRaw(headYawSlot + 2, 0f);
-        instance.setParamRaw(headWeight, headNow);
+        // a negative turn about +X; turning right is a negative turn about +Y. Two variables, applied pitch first and
+        // the yaw over it, because one Modify Bone turns about the body's axes and would roll a head turned aside.
+        put(instance, headPitchSlot, -headPitch, 0f, 0f);
+        put(instance, headYawSlot, 0f, -headYaw, 0f);
+        put(instance, headWeight, headNow);
     }
 
     // ---- the whole body ----
@@ -503,9 +644,7 @@ final class PlayerAnimState implements EventGraphRunner {
         bankNow = state == BaseState.GLIDE ? bankTarget : bankNow + Mth.clamp(-bankNow, -step, step);
         // the same sense as the head's pitch (looking down tips the body nose down, a negative turn about +X); the
         // bank is vanilla's turn about the body's length, which lies along -Z
-        instance.setParamRaw(bodyTilt, -tip);
-        instance.setParamRaw(bodyTilt + 1, 0f);
-        instance.setParamRaw(bodyTilt + 2, -bankNow);
+        put(instance, bodyTilt, -tip, 0f, -bankNow);
     }
 
     /**

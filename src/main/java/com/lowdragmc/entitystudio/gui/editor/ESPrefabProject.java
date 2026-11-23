@@ -159,6 +159,16 @@ public class ESPrefabProject implements IProject {
         return shown.build();
     }
 
+    /**
+     * A new, unsaved prefab that starts as {@code root} — a template's tree, built fresh for it — rather than empty.
+     * Saved, it is the author's own file; nothing links it back to the template.
+     */
+    public static ESPrefabProject fromTemplate(ESObject root) {
+        ESPrefabProject project = (ESPrefabProject) TYPE.newEmptyProject();
+        project.setPrefabRoot(root);
+        return project;
+    }
+
     /** Points the document at a tree — used when something other than a file load supplies one. */
     public void setPrefabRoot(ESObject root) {
         this.prefabRoot = root == null ? new ESObject("Root") : root;

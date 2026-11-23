@@ -4,11 +4,23 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertE
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.animgraph.AnimBlueprintSource;
+import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBuilder;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import com.lowdragmc.entitystudio.core.animgraph.CompiledAnimGraph;
+import com.lowdragmc.entitystudio.core.animgraph.EventGraphRunner;
+import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
+import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.LoopMode;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.OutputPoseNode;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.SequencePlayerNode;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.ValuePin;
 import com.lowdragmc.entitystudio.runtime.player.PlayerModelAssets;
 import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
 import com.lowdragmc.entitystudio.runtime.player.PlayerSkinComponent;
+import com.lowdragmc.entitystudio.runtime.player.VanillaPlayerAnimUpdate;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.BlueprintJavaUpdates;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -27,33 +39,58 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.jetbrains.annotations.Nullable;
 
 /**
- * The built-in player ({@code es:player}, doc 71 §11) on a server: it builds from what the jar ships, with no library
- * behind it, and its Event Graph picks what to play from vanilla's own state.
+ * The built-in player ({@code es:player}, doc 71 §11–12) on a server: it builds from what the jar ships, with no library
+ * behind it, and its Java update ({@link VanillaPlayerAnimUpdate}) picks what to play from vanilla's own state.
  *
- * <p>The pose graph itself only runs where poses are drawn; the Event Graph is stepped here by hand
- * ({@link AnimGraphInstance#runEventGraphs}), which is exactly the half that reads the player. The drawing is
- * {@code es_player_prefab}'s.
+ * <p>The blueprint asset is built by the editor's code and only a client asks for it (a server runs no pose graph), so
+ * the update is run here on a graph that declares exactly its variables, handed to the component as a Java source:
+ * the half that reads the player, through the real component. The drawing is {@code es_player_prefab}'s.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class PlayerPrefabGameTest {
 
     private PlayerPrefabGameTest() {}
 
-    /** The body's states, in {@code PlayerBlueprint.BaseState} order. */
-    private static final int LOCOMOTION = 0;
+    private static final int LOCOMOTION = VanillaPlayerAnimUpdate.BaseState.LOCOMOTION.ordinal();
+    private static final int SNEAK = VanillaPlayerAnimUpdate.BaseState.SNEAK.ordinal();
+    private static final int CRAWL = VanillaPlayerAnimUpdate.BaseState.CRAWL.ordinal();
+    private static final int FLY = VanillaPlayerAnimUpdate.BaseState.FLY.ordinal();
+    private static final int GLIDE = VanillaPlayerAnimUpdate.BaseState.GLIDE.ordinal();
+    private static final int RIPTIDE = VanillaPlayerAnimUpdate.BaseState.RIPTIDE.ordinal();
+    private static final int RIDE = VanillaPlayerAnimUpdate.BaseState.RIDE.ordinal();
+    private static final int SLEEP = VanillaPlayerAnimUpdate.BaseState.SLEEP.ordinal();
+    private static final int DEATH = VanillaPlayerAnimUpdate.BaseState.DEATH.ordinal();
+    private static final int DEATH_FORWARD = VanillaPlayerAnimUpdate.BaseState.DEATH_FORWARD.ordinal();
 
-    private static final int SNEAK = 1;
-    private static final int SWIM_IDLE = 5;
-    private static final int CRAWL = 7;
-    private static final int FLY = 11;
-    private static final int GLIDE = 12;
-    private static final int RIPTIDE = 13;
-    private static final int RIDE = 14;
-    private static final int SLEEP = 16;
-    private static final int DEATH = 17;
-    private static final int DEATH_FORWARD = 18;
+    /** A graph with the update's variables and the idle clip, its Event Graph the update. */
+    private static final AnimBlueprintSource UPDATE_ONLY = new AnimBlueprintSource() {
+        @Override
+        public CompiledAnimGraph compile(@Nullable RootMotionMode rootMotionOverride) {
+            AnimGraphBuilder builder = new AnimGraphBuilder();
+            for (BlueprintJavaUpdates.Variable variable : VanillaPlayerAnimUpdate.VARIABLES) {
+                builder.declareVariable(variable.name(), variable.type());
+            }
+            builder.mainRoot(new OutputPoseNode(
+                    new SequencePlayerNode(
+                            builder.clipSlot(PlayerModelAssets.clipRef("idle")),
+                            ValuePin.constant(1f),
+                            LoopMode.LOOP,
+                            0f,
+                            builder.nextStateSlot()),
+                    builder.nextStateSlot()));
+            return builder.build();
+        }
+
+        @Override
+        public EventGraphRunner newEventRunner(CompiledAnimGraph graph) {
+            return BlueprintJavaUpdates.get(VanillaPlayerAnimUpdate.ID_STRING)
+                    .factory()
+                    .get();
+        }
+    };
 
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -80,6 +117,86 @@ public final class PlayerPrefabGameTest {
                 PlayerModelAssets.INSTANCE.find(ESAssetKinds.SKELETON, PlayerModelAssets.SKELETON) != null
                         && PlayerModelAssets.INSTANCE.find(ESAssetKinds.CLIP, PlayerModelAssets.clipRef("idle"))
                                 != null);
+        // as a picker stores a built-in: the resource path's own spelling, provider and name
+        assertTrue(
+                helper,
+                "a built-in's path spelling resolves too",
+                PlayerModelAssets.INSTANCE.find(
+                                ESAssetKinds.CLIP, "built-in(player:" + PlayerModelAssets.clipRef("idle") + ")")
+                        != null);
+        assertEq(
+                helper,
+                "the blueprint is the built-in asset",
+                PlayerModelAssets.BLUEPRINT,
+                root.getComponent(AnimationBlueprintComponent.class).blueprintRef());
+        BlueprintJavaUpdates.Update update = BlueprintJavaUpdates.get(VanillaPlayerAnimUpdate.ID_STRING);
+        // one runner per body: a runner holds that body's timers
+        assertTrue(
+                helper,
+                "its Java update is registered on the server and makes a fresh runner each time",
+                update != null
+                        && update.factory().get() instanceof VanillaPlayerAnimUpdate first
+                        && update.factory().get() != first);
+        for (String ref : PlayerModelAssets.INSTANCE.refs(ESAssetKinds.CLIP)) {
+            // no colon in a built-in's name: a copy into a project is a file of that name
+            assertTrue(helper, "a file name can hold " + ref, !ref.contains(":") && !ref.contains("/"));
+        }
+        helper.succeed();
+    }
+
+    /**
+     * The update writes only the variables a blueprint has, at their declared width: a copy that dropped one, or made
+     * a vector a float, must not have the next variable written over.
+     */
+    @GameTest(template = "empty", timeoutTicks = 100, batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void theUpdateSkipsWhatABlueprintDoesNotDeclare(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        player.moveTo(helper.absoluteVec(new net.minecraft.world.phys.Vec3(1.5, 2, 1.5)));
+        PrefabInstance tree = PrefabInstance.forEntity(player, () -> false).instantiate(PlayerPrefab.ID);
+        try {
+            AnimationBlueprintComponent animator = tree.root().getComponent(AnimationBlueprintComponent.class);
+            // HeadPitch a float right before Base: written as the vector it should be, it would run into Base
+            animator.setBlueprintSource(new AnimBlueprintSource() {
+                @Override
+                public CompiledAnimGraph compile(@Nullable RootMotionMode rootMotionOverride) {
+                    AnimGraphBuilder builder = new AnimGraphBuilder();
+                    builder.declareVariable(VanillaPlayerAnimUpdate.HEAD_PITCH, VarType.FLOAT);
+                    builder.declareVariable(VanillaPlayerAnimUpdate.BASE, VarType.INT);
+                    builder.declareVariable(VanillaPlayerAnimUpdate.SPEED, VarType.FLOAT);
+                    builder.mainRoot(new OutputPoseNode(
+                            new SequencePlayerNode(
+                                    builder.clipSlot(PlayerModelAssets.clipRef("idle")),
+                                    ValuePin.constant(1f),
+                                    LoopMode.LOOP,
+                                    0f,
+                                    builder.nextStateSlot()),
+                            builder.nextStateSlot()));
+                    return builder.build();
+                }
+
+                @Override
+                public EventGraphRunner newEventRunner(CompiledAnimGraph graph) {
+                    return new VanillaPlayerAnimUpdate();
+                }
+            });
+            animator.resolveNow();
+            AnimGraphInstance instance = animator.instance();
+            assertTrue(helper, "the graph resolved", instance != null);
+            instance.setHost(tree.root());
+            instance.setParamRaw(instance.paramIndex(VanillaPlayerAnimUpdate.HEAD_PITCH), 7f);
+            player.setXRot(40f);
+            player.xRotO = 40f;
+            player.setPose(Pose.CROUCHING);
+            player.setShiftKeyDown(true);
+            assertEq(helper, "what it has is written", SNEAK, base(instance));
+            assertEq(helper, "a float where it writes a vector is left alone", 7f, param(instance, "HeadPitch"));
+            player.setShiftKeyDown(false);
+            player.setPose(Pose.STANDING);
+        } finally {
+            tree.destroy();
+            helper.getLevel().getServer().getPlayerList().remove(player);
+        }
         helper.succeed();
     }
 
@@ -97,9 +214,10 @@ public final class PlayerPrefabGameTest {
         try {
             assertTrue(helper, "the tree builds on the server with the player under it", tree != null);
             AnimationBlueprintComponent animator = tree.root().getComponent(AnimationBlueprintComponent.class);
+            animator.setBlueprintSource(UPDATE_ONLY);
             animator.resolveNow();
             AnimGraphInstance instance = animator.instance();
-            assertTrue(helper, "the built-in blueprint resolved", instance != null && instance.paramIndex("Base") >= 0);
+            assertTrue(helper, "the update's graph resolved", instance != null && instance.paramIndex("Base") >= 0);
             // what a drawn frame does before its Event Graph runs (AnimationBlueprintComponent.bindGraphToTree)
             instance.setHost(tree.root());
 

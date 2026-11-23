@@ -7,11 +7,14 @@ import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportedKind;
 import com.lowdragmc.entitystudio.gui.editor.importer.ModelImport;
 import com.lowdragmc.entitystudio.gui.editor.importer.ModelImportDialog;
+import com.lowdragmc.entitystudio.gui.editor.player.PlayerBuiltins;
 import com.lowdragmc.entitystudio.gui.editor.skeleton.SkeletonProviderContainer;
 import com.lowdragmc.entitystudio.runtime.asset.SkeletonCodec;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.resource.ResourceImportContext;
+import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import java.io.File;
@@ -37,6 +40,13 @@ public class SkeletonResource extends Resource<Skeleton> {
     @Override
     public String getName() {
         return "es_skeleton";
+    }
+
+    /** And the built-in player's skeleton ({@link PlayerBuiltins}). */
+    @Override
+    public void buildBuiltin(ResourceInstance<Skeleton> instance) {
+        super.buildBuiltin(instance);
+        instance.addBuiltinProvider(PlayerBuiltins.provider(instance, ESAssetKinds.SKELETON));
     }
 
     @Override

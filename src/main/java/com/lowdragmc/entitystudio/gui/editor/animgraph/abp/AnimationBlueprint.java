@@ -50,6 +50,8 @@ public class AnimationBlueprint {
     public static final String ROOT_MOTION_MODE_TAG = "rootMotionMode";
     public static final String EVENT_TAG = ESAssetKinds.BLUEPRINT_EVENT_SEGMENT;
     public static final String LAYERS_TAG = "layers";
+    /** Written only when set, like the target skeleton. */
+    public static final String JAVA_UPDATE_TAG = ESAssetKinds.BLUEPRINT_JAVA_UPDATE_SEGMENT;
 
     private static final String DEFAULT_VARIABLE_NAME = "NewVar";
     private static final String DEFAULT_LAYER_NAME = "NewLayer";
@@ -91,6 +93,11 @@ public class AnimationBlueprint {
     private String targetSkeleton = "";
     /** How this blueprint treats clip root motion — Unreal's class default of the same name, {@link RootMotionMode}. */
     private RootMotionMode rootMotionMode = RootMotionMode.DEFAULT;
+    /**
+     * The Java update that runs before the Event Graph and writes variables ({@code BlueprintJavaUpdates}), by id;
+     * blank for none.
+     */
+    private String javaUpdate = "";
 
     /** A fresh blueprint: no variables, one Main Anim Graph carrying the fixed Output Pose. */
     public AnimationBlueprint() {
@@ -146,6 +153,15 @@ public class AnimationBlueprint {
 
     public void setRootMotionMode(@Nullable RootMotionMode mode) {
         this.rootMotionMode = mode == null ? RootMotionMode.DEFAULT : mode;
+    }
+
+    /** @see #javaUpdate */
+    public String javaUpdate() {
+        return javaUpdate;
+    }
+
+    public void setJavaUpdate(@Nullable String javaUpdate) {
+        this.javaUpdate = javaUpdate == null ? "" : javaUpdate;
     }
 
     /**

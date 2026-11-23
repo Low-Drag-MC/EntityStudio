@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.test.mptest;
 import com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
+import com.lowdragmc.entitystudio.runtime.player.VanillaPlayerAnimUpdate;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegister;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
@@ -28,10 +29,10 @@ import net.minecraft.world.level.GameType;
         environment = RegistrationEnvironment.DEV_ONLY)
 public class MpPlayerFlightScenario implements MPScenario {
 
-    /** {@code PlayerBlueprint.BaseState}: standing and creative flight. */
-    private static final float LOCOMOTION = 0f;
+    /** {@link VanillaPlayerAnimUpdate.BaseState}: standing and creative flight. */
+    private static final float LOCOMOTION = VanillaPlayerAnimUpdate.BaseState.LOCOMOTION.ordinal();
 
-    private static final float FLY = 11f;
+    private static final float FLY = VanillaPlayerAnimUpdate.BaseState.FLY.ordinal();
 
     @Override
     public void configure(MPScenarioOptions options) {

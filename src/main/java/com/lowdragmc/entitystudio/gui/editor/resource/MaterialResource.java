@@ -10,10 +10,13 @@ import com.lowdragmc.entitystudio.core.util.Colors;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportedKind;
 import com.lowdragmc.entitystudio.gui.editor.importer.ModelImport;
 import com.lowdragmc.entitystudio.gui.editor.importer.ModelImportDialog;
+import com.lowdragmc.entitystudio.gui.editor.player.PlayerBuiltins;
 import com.lowdragmc.entitystudio.runtime.asset.MaterialCodec;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.resource.ResourceImportContext;
+import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
@@ -37,6 +40,13 @@ public class MaterialResource extends Resource<Material> {
     @Override
     public String getName() {
         return "es_material";
+    }
+
+    /** The built-in player's skin layer, the one material of its own: the rest it uses are registered. */
+    @Override
+    public void buildBuiltin(ResourceInstance<Material> instance) {
+        super.buildBuiltin(instance);
+        instance.addBuiltinProvider(PlayerBuiltins.provider(instance, ESAssetKinds.MATERIAL));
     }
 
     @Override

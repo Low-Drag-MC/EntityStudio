@@ -39,6 +39,8 @@ public class AbpResourceProviderContainer extends ResourceProviderContainer<Comp
                     layout.heightPercent(100);
                 })
                 .style(style -> style.backgroundTexture(ESIcons.ABP_BG)));
+        // canOpen, not canEdit: a built-in blueprint is opened to be looked at, though it cannot be saved
+        setCanOpen(path -> true);
         setOnEdit(this::openBlueprintForEdit);
     }
 
@@ -59,12 +61,17 @@ public class AbpResourceProviderContainer extends ResourceProviderContainer<Comp
         // the path can change under us (rename); OPENED_VIEWS is the live answer, pathCache the
         // last known value for the window between construction and attachment
         AtomicReference<IResourcePath> pathCache = new AtomicReference<>(path);
-        var view = new ABPEditorView(blueprint, savedTag -> {
-            var opened = OPENED_VIEWS.get(uuid);
-            var realPath = opened == null ? pathCache.get() : opened.getA();
-            resourceProvider.addResource(realPath, savedTag);
-            container.reloadSpecificResource(realPath);
-        });
+        // a built-in opens to be read: its graphs read only, nothing saved back (copy it to change it)
+        boolean writable = resourceProvider.canEdit(path);
+        var view = new ABPEditorView(
+                blueprint,
+                savedTag -> {
+                    var opened = OPENED_VIEWS.get(uuid);
+                    var realPath = opened == null ? pathCache.get() : opened.getA();
+                    resourceProvider.addResource(realPath, savedTag);
+                    container.reloadSpecificResource(realPath);
+                },
+                writable);
         view.setAssetPath(path);
         view.addEventListener(UIEvents.ADDED, e -> OPENED_VIEWS.put(uuid, new Tuple<>(pathCache.get(), view)));
         view.addEventListener(UIEvents.REMOVED, e -> {

@@ -31,6 +31,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
@@ -1082,11 +1083,21 @@ public class ESEditor extends Editor {
         super.initMenus();
         fileMenu.addProjectProvider(ESPrefabProject.TYPE);
         fileMenu.addProjectProvider(ESSceneProject.TYPE);
-        // a scene starts empty or as a copy of the world the player stands in (doc 65 §10.10): its entry is a branch
-        // in its place beside the prefab's. The separator before what creators add goes, nothing else being added
+        // a scene starts empty or as a copy of the world the player stands in (doc 65 §10.10), a prefab empty or as a
+        // copy of a built-in to start from (the player, doc 71 §12): each entry is a branch in its place. The
+        // separator before what creators add goes, nothing else being added
         fileMenu.registerNewMenuCreator((tab, menu) -> {
+            menu.remove(ESPrefabProject.TYPE.name);
             menu.remove(ESSceneProject.TYPE.name);
             menu.remove(TreeBuilder.Menu.CROSS_LINE);
+            menu.branch(ESPrefabProject.TYPE.getIcon(), ESPrefabProject.TYPE.name, prefab -> prefab.leaf(
+                            ESPrefabProject.TYPE.getIcon(),
+                            "es.prefab.new.empty",
+                            () -> loadProject(ESPrefabProject.TYPE.newEmptyProject(), null))
+                    .leaf(
+                            ESPrefabProject.TYPE.getIcon(),
+                            "es.prefab.new.player",
+                            () -> loadProject(ESPrefabProject.fromTemplate(PlayerPrefab.build()), null)));
             menu.branch(ESSceneProject.TYPE.getIcon(), ESSceneProject.TYPE.name, scene -> scene.leaf(
                             ESSceneProject.TYPE.getIcon(),
                             "es.scene.new.empty",
