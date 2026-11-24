@@ -357,9 +357,9 @@ public final class PlayerPrefabGameTest {
             assertTrue(helper, "and fades it in", param(instance, "UpperWeight") > 0f);
             player.stopUsingItem();
 
-            // an arm using an item vanilla poses the arm for is set to that pose against the body: a spyglass's, up
-            // ahead to the eye and round with the head (the body's space faces -Z, +X to its right)
-            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.SPYGLASS));
+            // an arm using an item vanilla poses the arm for is set to that pose against the body: a horn's, to the
+            // mouth and round with the head (the body's space faces -Z, +X to its right)
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.GOAT_HORN));
             player.startUsingItem(InteractionHand.MAIN_HAND);
             player.setYHeadRot(player.yBodyRot + 20f);
             player.yHeadRotO = player.yHeadRot;
@@ -368,21 +368,23 @@ public final class PlayerPrefabGameTest {
             }
             assertTrue(
                     helper,
-                    "the arm at the spyglass is vanilla's",
+                    "the arm at the horn is vanilla's",
                     param(instance, VanillaPlayerAnimUpdate.RIGHT_ARM_AIM_WEIGHT) == 1f);
             assertTrue(
                     helper,
                     "the other arm is its clip's",
                     param(instance, VanillaPlayerAnimUpdate.LEFT_ARM_AIM_WEIGHT) == 0f);
             Vector3f arm = armAimed(instance, VanillaPlayerAnimUpdate.RIGHT_ARM_AIM);
-            // vanilla: raised 110 degrees, 20 above level; turned 15 in and 20 out with the head, 5 to the right
-            assertTrue(helper, "up ahead to the eye (" + arm + ")", arm.z < -0.9f && Math.abs(arm.y - 0.34f) < 0.02f);
-            assertTrue(helper, "and round with the head (" + arm + ")", Math.abs(arm.x - 0.082f) < 0.02f);
+            // vanilla: raised 85 degrees, 5 short of level; turned 30 in and 20 out with the head, 10 to the left
+            assertTrue(
+                    helper, "up ahead to the mouth (" + arm + ")", arm.z < -0.9f && Math.abs(arm.y + 0.087f) < 0.02f);
+            assertTrue(helper, "and round with the head (" + arm + ")", Math.abs(arm.x + 0.172f) < 0.02f);
             player.setPose(Pose.CROUCHING);
             base(instance);
             Vector3f crouched = armAimed(instance, VanillaPlayerAnimUpdate.RIGHT_ARM_AIM);
-            // 15 further up for the spyglass, 22.9 down for the crouch
-            assertTrue(helper, "lower crouched, as vanilla's (" + crouched + ")", Math.abs(crouched.y - 0.21f) < 0.02f);
+            // 22.9 lower for the crouch
+            assertTrue(
+                    helper, "lower crouched, as vanilla's (" + crouched + ")", Math.abs(crouched.y + 0.468f) < 0.02f);
             player.setPose(Pose.STANDING);
             player.stopUsingItem();
             for (int i = 0; i < 6; i++) {
@@ -390,8 +392,21 @@ public final class PlayerPrefabGameTest {
             }
             assertTrue(
                     helper,
-                    "the spyglass lowered, the arm is its clip's again",
+                    "the horn lowered, the arm is its clip's again",
                     param(instance, VanillaPlayerAnimUpdate.RIGHT_ARM_AIM_WEIGHT) == 0f);
+
+            // a spyglass is held to the eye by its clip: vanilla's arm pose for it holds it out at arm's length, as
+            // vanilla draws a spyglass in use at the head and not the hand
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.SPYGLASS));
+            player.startUsingItem(InteractionHand.MAIN_HAND);
+            for (int i = 0; i < 6; i++) {
+                base(instance);
+            }
+            assertTrue(
+                    helper,
+                    "the arm at the spyglass is its clip's",
+                    param(instance, VanillaPlayerAnimUpdate.RIGHT_ARM_AIM_WEIGHT) == 0f);
+            player.stopUsingItem();
             player.setYHeadRot(player.yBodyRot);
             player.yHeadRotO = player.yHeadRot;
             player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);

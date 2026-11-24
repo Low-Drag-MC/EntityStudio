@@ -144,8 +144,8 @@ public final class PlayerBlueprintAsset {
         wire(model, left, "pose", hands, "blend2");
         wire(model, read(model, VanillaPlayerAnimUpdate.LEFT_WEIGHT, -350f, 320f), "out", hands, "weight2");
 
-        // an arm using an item vanilla draws by its own arm pose (a shield, a trident, a spyglass, a horn) is set to
-        // that pose against the body, whatever the chest it hangs from is doing: the item is placed for it
+        // an arm using an item vanilla draws by its own arm pose (a shield, a trident, a horn) is set to that pose
+        // against the body, whatever the chest it hangs from is doing: the item is placed for it
         NodeModel rightAimed = faced(
                 model,
                 hands,

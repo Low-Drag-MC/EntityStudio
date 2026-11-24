@@ -90,9 +90,10 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     public static final String TURN_ANGLE = "TurnAngle";
     /**
      * Where an upper arm lies while it uses an item vanilla draws by an arm pose of its own (a shield raised, a trident
-     * drawn back, a spyglass, a horn): that pose, with the view and a crouch as vanilla adds them, as the angles a
-     * Modify Bone sets the bone to in the body's space ({@link #armAim}); and how much of it is on, which is all of it
-     * while the arm does one of those and none otherwise.
+     * drawn back, a horn): that pose, with the view and a crouch as vanilla adds them, as the angles a Modify Bone sets
+     * the bone to in the body's space ({@link #armAim}); and how much of it is on, which is all of it while the arm
+     * does one of those and none otherwise. Not a spyglass: vanilla draws one in use at the head, and its arm pose
+     * alone holds the spyglass out upright at arm's length, so the spyglass is the clip's, folded to the eye.
      */
     public static final String RIGHT_ARM_AIM = "RightArmAim";
 
@@ -1049,7 +1050,7 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         }
         ArmAction action = ArmAction.values()[(int) target[0]];
         return switch (action) {
-            case BLOCK, SPEAR, SPYGLASS, HORN -> action;
+            case BLOCK, SPEAR, HORN -> action;
             default -> null;
         };
     }
@@ -1153,10 +1154,6 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
             case BLOCK -> {
                 raised = -54f + Mth.clamp(headPitch, -80f, 25f);
                 turned = inward * 30f + Mth.clamp(headYaw, -30f, 30f);
-            }
-            case SPYGLASS -> {
-                raised = Mth.clamp(headPitch - 110f - (crouching ? 15f : 0f), -137.5f, 189f);
-                turned = inward * 15f + headYaw;
             }
             case HORN -> {
                 raised = Mth.clamp(headPitch, -68.75f, 68.75f) - 85f;
