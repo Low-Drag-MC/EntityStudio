@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.configurator;
 
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
+import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import java.util.function.Supplier;
 
@@ -19,6 +20,8 @@ public class ReadoutConfigurator extends Configurator {
         super(name);
         this.supplier = supplier;
         shown = supplier.get();
+        // as tall as the row's name and centred the same way, or the value sits above it
+        value.textStyle(style -> style.textAlignVertical(Vertical.CENTER)).layout(layout -> layout.height(14));
         value.setText(shown);
         addInlineChild(value);
     }
