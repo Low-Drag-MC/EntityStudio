@@ -131,6 +131,61 @@ public final class PreviewRig {
         return new Built(tree, root, modelRoot, poseSource, override.isEmpty() ? own : override, own);
     }
 
+    /**
+     * A body to stand in for a clip's character in a sequence, to be written as a prefab: the subject's meshes and
+     * bones and nothing else, posed by one clip component holding {@code clipRef}, which never moves on (a sequence
+     * lays its rigs over it). Its clip is what makes the component find a skeleton at all.
+     *
+     * @return the tree's root, with no parent; null when the subject resolves to nothing
+     */
+    @Nullable
+    public static ESObject standIn(PreviewSubject subject, String skeletonOverride, String clipRef) {
+        String override = skeletonOverride == null ? "" : skeletonOverride;
+        if (subject.isEmpty() && override.isEmpty()) {
+            return null;
+        }
+        ESObject holder = new ESObject("StandIn");
+        ESObject modelRoot =
+                switch (subject.kind()) {
+                    case SOURCE_MODEL -> buildSource(holder, subject.ref());
+                    case PREFAB -> buildPrefab(holder, subject.ref());
+                    case NONE -> PrefabBuilder.instantiate(holder, "", override);
+                };
+        if (modelRoot == null) {
+            return null;
+        }
+        modelRoot.setParent(null, false);
+        stripToRig(modelRoot);
+        List<PoseSourceComponent> sources =
+                modelRoot.getComponentsInChildren(PoseSourceComponent.class, new ArrayList<>());
+        PoseSourceComponent poseSource = sources.isEmpty() ? null : sources.get(0);
+        // one pose source: a second one (a Control Rig component on the character) would pose the body on its own
+        for (int i = 1; i < sources.size(); i++) {
+            PoseSourceComponent other = sources.get(i);
+            if (other.owner() != null) {
+                other.owner().removeComponent(other);
+            }
+        }
+        String own = skeletonRefOf(poseSource);
+        if (own.isEmpty()) {
+            own = skeletonRefOf(subject);
+        }
+        AnimationComponent clip = new AnimationComponent();
+        ESObject host = poseSource != null && poseSource.owner() != null ? poseSource.owner() : modelRoot;
+        takeOver(
+                host,
+                poseSource,
+                modelRoot,
+                override.isEmpty() ? own : override,
+                own,
+                clip,
+                clip::setSkeletonRef,
+                clip::rebindByName);
+        clip.setClipName(clipRef);
+        clip.setPlayRate(0f);
+        return modelRoot;
+    }
+
     @Nullable
     private static ESObject buildSource(ESObject root, String sourceRef) {
         SourceModel source = AssetLookup.findByRef(SourceModelResource.INSTANCE, sourceRef);
@@ -192,9 +247,27 @@ public final class PreviewRig {
 
     private static <T extends PoseSourceComponent> T takeOver(
             Built built, T driver, Consumer<String> setSkeleton, Consumer<Skeleton> rebind) {
-        ESObject host = built.driverHost();
-        PoseSourceComponent original = built.poseSource();
-        setSkeleton.accept(built.skeletonRef());
+        return takeOver(
+                built.driverHost(),
+                built.poseSource(),
+                built.modelRoot(),
+                built.skeletonRef(),
+                built.subjectSkeletonRef(),
+                driver,
+                setSkeleton,
+                rebind);
+    }
+
+    private static <T extends PoseSourceComponent> T takeOver(
+            ESObject host,
+            @Nullable PoseSourceComponent original,
+            ESObject modelRoot,
+            String skeletonRef,
+            String subjectSkeletonRef,
+            T driver,
+            Consumer<String> setSkeleton,
+            Consumer<Skeleton> rebind) {
+        setSkeleton.accept(skeletonRef);
         if (original != null) {
             driver.copyRigFrom(original);
             host.removeComponent(original);
@@ -203,12 +276,10 @@ public final class PreviewRig {
         if (original == null) {
             // nothing to take the rig over from (see build()); after addComponent, because binding a bone needs the
             // component to know its owner
-            bindByName(driver, built);
+            bindByName(driver, modelRoot, skeletonRef);
         }
-        if (original != null
-                && !built.skeletonRef().isEmpty()
-                && !built.skeletonRef().equals(built.subjectSkeletonRef())) {
-            rebind.accept(AssetLookup.findByRef(SkeletonResource.INSTANCE, built.skeletonRef()));
+        if (original != null && !skeletonRef.isEmpty() && !skeletonRef.equals(subjectSkeletonRef)) {
+            rebind.accept(AssetLookup.findByRef(SkeletonResource.INSTANCE, skeletonRef));
         }
         return driver;
     }
@@ -258,13 +329,13 @@ public final class PreviewRig {
      * Points a driver at a rig it has nothing to inherit from: the root joint's object, then one
      * object per joint by name — {@code PrefabBuilder.bindRenderer}'s rule, from the other end.
      */
-    private static void bindByName(PoseSourceComponent driver, Built built) {
-        Skeleton skeleton = AssetLookup.findByRef(SkeletonResource.INSTANCE, built.skeletonRef());
+    private static void bindByName(PoseSourceComponent driver, ESObject modelRoot, String skeletonRef) {
+        Skeleton skeleton = AssetLookup.findByRef(SkeletonResource.INSTANCE, skeletonRef);
         if (skeleton == null || skeleton.jointCount() == 0) {
             return;
         }
         Map<String, ESObject> byName = new HashMap<>();
-        ESObject.collectByName(built.modelRoot(), byName);
+        ESObject.collectByName(modelRoot, byName);
         driver.setRootBone(byName.get(skeleton.joint(0).name()));
         ESObject[] bones = new ESObject[skeleton.jointCount()];
         for (int i = 0; i < bones.length; i++) {

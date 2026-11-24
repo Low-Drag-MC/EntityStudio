@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.clip.*;
 import com.lowdragmc.entitystudio.core.io.FloatPacking;
 import com.lowdragmc.entitystudio.core.notify.*;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.gui.editor.cliplink.ClipLink;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.runtime.asset.ClipCodec;
 import java.util.*;
@@ -89,6 +90,14 @@ public final class ClipDocument extends KeyedDocument
      */
     @Nullable
     private Skeleton bakeSkeleton;
+
+    /**
+     * The sequence this clip is edited in, kept in the editor-only segment. Not an edit and not part of an undo
+     * snapshot: a link is written to both files at once by whatever makes or breaks it, and an undo bringing back an
+     * older link would then be saved over the file's.
+     */
+    @Nullable
+    private ClipLink.OnClip sequenceLink;
 
     @Nullable
     private Clip cachedAsset;
@@ -703,6 +712,23 @@ public final class ClipDocument extends KeyedDocument
         return bakeSkeleton;
     }
 
+    // ------------------------------------------------------------------ linked sequence
+
+    @Nullable
+    public ClipLink.OnClip sequenceLink() {
+        return sequenceLink;
+    }
+
+    /** Not an edit: see {@link #sequenceLink}. */
+    public void setSequenceLink(@Nullable ClipLink.OnClip link) {
+        sequenceLink = link;
+    }
+
+    /** Whether there are corrections on top of the keys. */
+    public boolean hasCorrections() {
+        return !additive.isEmpty();
+    }
+
     // ------------------------------------------------------------------ channels
 
     /** Live view in track order — the order {@link #sourceAsset()} writes them in. */
@@ -978,7 +1004,9 @@ public final class ClipDocument extends KeyedDocument
         markers.addAll(other.markers);
         curves().clear();
         curves().addAll(other.curves());
+        ClipLink.OnClip link = sequenceLink;
         applyEditorSegment(tag.contains(EDITOR_TAG, Tag.TAG_COMPOUND) ? tag.getCompound(EDITOR_TAG) : null);
+        sequenceLink = link;
     }
 
     /**
@@ -1005,6 +1033,7 @@ public final class ClipDocument extends KeyedDocument
         if (!previewSkeletonRef.isEmpty()) {
             tag.putString("previewSkeleton", previewSkeletonRef);
         }
+        ClipLink.OnClip.write(tag, sequenceLink);
         return tag;
     }
 
@@ -1013,6 +1042,7 @@ public final class ClipDocument extends KeyedDocument
         additive.clear();
         previewSubject = PreviewSubject.read(tag);
         previewSkeletonRef = tag == null ? "" : tag.getString("previewSkeleton");
+        sequenceLink = ClipLink.OnClip.read(tag);
         if (tag != null) {
             ListTag list = tag.getList("additive", Tag.TAG_COMPOUND);
             for (int i = 0; i < list.size(); i++) {

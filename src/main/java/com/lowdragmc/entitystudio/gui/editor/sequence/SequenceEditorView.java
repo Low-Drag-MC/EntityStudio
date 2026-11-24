@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.gui.editor.DocumentPanes;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.ESEditorActions;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineHost;
+import com.lowdragmc.entitystudio.gui.editor.cliplink.ClipLinkBar;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.simulation.ShortcutTips;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
@@ -63,6 +64,10 @@ public class SequenceEditorView extends View implements TimelineHost {
     private final SequenceScenePanel scene;
     private final SequenceTimelineView timeline;
     private final SequenceDetailsPanel details;
+
+    /** The line under the toolbar while the sequence is linked to a clip, and what was last done with it. */
+    private final ClipLinkBar linkBar;
+
     private final Set<View> panes = Collections.newSetFromMap(new IdentityHashMap<>());
 
     @Nullable
@@ -89,6 +94,8 @@ public class SequenceEditorView extends View implements TimelineHost {
         setId("es_sequence_view");
 
         addChild(buildToolbar());
+        this.linkBar = ClipLinkBar.forSequence(this);
+        addChild(linkBar);
         SplittableWindow rootWindow = new SplittableWindow().setImmortal(true);
         // flex(1), not the 100% height a SplittableWindow gives itself: the toolbar is above it
         rootWindow.layout(l -> l.heightAuto().flex(1));
@@ -379,6 +386,11 @@ public class SequenceEditorView extends View implements TimelineHost {
 
     public void setAssetPath(@Nullable IResourcePath assetPath) {
         this.assetPath = assetPath;
+        linkBar.refresh();
+    }
+
+    public ClipLinkBar linkBar() {
+        return linkBar;
     }
 
     @Nullable

@@ -1,0 +1,246 @@
+package com.lowdragmc.entitystudio.gui.editor.cliplink;
+
+import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.function.Predicate;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * What a clip edited in a sequence and the sequence keep of each other (doc 70 §13.14): each file, in the segment the
+ * game never reads, names the other. A link holds only while the two name each other ({@link #holds}): a sequence copied
+ * by hand still names the clip, but the clip names the original, so the copy writes nothing into it.
+ *
+ * @implNote Unreal's {@code UAnimSequenceLevelSequenceLink} on the animation and {@code ULevelSequenceAnimSequenceLink}
+ *     on the sequence, with the export settings on the sequence's side as there. Unreal trusts each side alone and
+ *     lets a sequence carry several links; here a sequence carries one, and both sides have to agree.
+ */
+public final class ClipLink {
+
+    /** The key in a clip file's editor segment. */
+    public static final String ON_CLIP = "sequenceLink";
+
+    /** The key in a sequence file's editor segment. */
+    public static final String ON_SEQUENCE = "clipLink";
+
+    private ClipLink() {}
+
+    /**
+     * What a clip keeps: the sequence it is edited in.
+     *
+     * @param sequence the sequence's path, as {@link IResourcePath#getPathWithType()} writes it
+     */
+    public record OnClip(String sequence) {
+
+        public OnClip {
+            sequence = sequence == null ? "" : sequence;
+        }
+
+        @Nullable
+        public static OnClip read(@Nullable CompoundTag editor) {
+            if (editor == null || !editor.contains(ON_CLIP, Tag.TAG_COMPOUND)) {
+                return null;
+            }
+            String sequence = editor.getCompound(ON_CLIP).getString("sequence");
+            return sequence.isEmpty() ? null : new OnClip(sequence);
+        }
+
+        /** Into an editor segment; none takes it out. */
+        public static void write(CompoundTag editor, @Nullable OnClip link) {
+            if (link == null) {
+                editor.remove(ON_CLIP);
+                return;
+            }
+            CompoundTag tag = new CompoundTag();
+            tag.putString("sequence", link.sequence);
+            editor.put(ON_CLIP, tag);
+        }
+    }
+
+    /**
+     * How a linked clip is written: at what rate, with how few keys, and whether a save of the sequence writes it.
+     *
+     * @param frameRate   a key a frame of this rate, 1 to 240
+     * @param reduceKeys  whether keys the motion does not need are left out
+     * @param tolerance   how far, in each number of a key, a left-out key may be from the motion
+     * @param writeOnSave whether saving the sequence writes the clip
+     */
+    public record Settings(int frameRate, boolean reduceKeys, float tolerance, boolean writeOnSave) {
+
+        public static final int DEFAULT_RATE = 30;
+        public static final float DEFAULT_TOLERANCE = 0.001f;
+        public static final Settings DEFAULT = new Settings(DEFAULT_RATE, false, DEFAULT_TOLERANCE, true);
+
+        public Settings {
+            frameRate = Math.max(1, Math.min(240, frameRate));
+            tolerance = Float.isFinite(tolerance) ? Math.max(0f, tolerance) : DEFAULT_TOLERANCE;
+        }
+
+        /** What a bake is handed: none when keys are not reduced. */
+        public float bakeTolerance() {
+            return reduceKeys ? tolerance : 0f;
+        }
+
+        public Settings withFrameRate(int rate) {
+            return new Settings(rate, reduceKeys, tolerance, writeOnSave);
+        }
+
+        public Settings withReduceKeys(boolean reduce) {
+            return new Settings(frameRate, reduce, tolerance, writeOnSave);
+        }
+
+        public Settings withTolerance(float value) {
+            return new Settings(frameRate, reduceKeys, value, writeOnSave);
+        }
+
+        public Settings withWriteOnSave(boolean write) {
+            return new Settings(frameRate, reduceKeys, tolerance, write);
+        }
+    }
+
+    /**
+     * What a sequence keeps: the clip a save writes, which of its objects is the clip's body, the skeleton that body is
+     * posed on, and how the clip is written.
+     *
+     * @param clip     the clip's path, as {@link IResourcePath#getPathWithType()} writes it
+     * @param binding  the object whose rigs are baked into the clip
+     * @param skeleton the skeleton the clip is baked on, a reference to it
+     * @param rig      the rig asset the clip was keyed into when it was linked; empty for one control a bone
+     */
+    public record OnSequence(String clip, UUID binding, String skeleton, String rig, Settings settings) {
+
+        public OnSequence {
+            clip = clip == null ? "" : clip;
+            skeleton = skeleton == null ? "" : skeleton;
+            rig = rig == null ? "" : rig;
+            settings = settings == null ? Settings.DEFAULT : settings;
+        }
+
+        public OnSequence withSettings(Settings value) {
+            return new OnSequence(clip, binding, skeleton, rig, value);
+        }
+
+        public OnSequence withClip(String value) {
+            return new OnSequence(value, binding, skeleton, rig, settings);
+        }
+
+        @Nullable
+        public static OnSequence read(@Nullable CompoundTag editor) {
+            if (editor == null || !editor.contains(ON_SEQUENCE, Tag.TAG_COMPOUND)) {
+                return null;
+            }
+            CompoundTag tag = editor.getCompound(ON_SEQUENCE);
+            String clip = tag.getString("clip");
+            if (clip.isEmpty() || !tag.hasUUID("binding")) {
+                return null;
+            }
+            Settings settings = new Settings(
+                    tag.contains("frameRate") ? tag.getInt("frameRate") : Settings.DEFAULT_RATE,
+                    tag.getBoolean("reduceKeys"),
+                    tag.contains("tolerance") ? tag.getFloat("tolerance") : Settings.DEFAULT_TOLERANCE,
+                    !tag.contains("writeOnSave") || tag.getBoolean("writeOnSave"));
+            return new OnSequence(
+                    clip, tag.getUUID("binding"), tag.getString("skeleton"), tag.getString("rig"), settings);
+        }
+
+        /** Into an editor segment; none takes it out. */
+        public static void write(CompoundTag editor, @Nullable OnSequence link) {
+            if (link == null) {
+                editor.remove(ON_SEQUENCE);
+                return;
+            }
+            CompoundTag tag = new CompoundTag();
+            tag.putString("clip", link.clip);
+            tag.putUUID("binding", link.binding);
+            if (!link.skeleton.isEmpty()) {
+                tag.putString("skeleton", link.skeleton);
+            }
+            if (!link.rig.isEmpty()) {
+                tag.putString("rig", link.rig);
+            }
+            tag.putInt("frameRate", link.settings.frameRate());
+            tag.putBoolean("reduceKeys", link.settings.reduceKeys());
+            tag.putFloat("tolerance", link.settings.tolerance());
+            tag.putBoolean("writeOnSave", link.settings.writeOnSave());
+            editor.put(ON_SEQUENCE, tag);
+        }
+    }
+
+    /** How a link looks from one side. */
+    public enum State {
+        /** This side names nothing. */
+        NONE,
+        /** Both sides name each other. */
+        LINKED,
+        /** This side names a file that is not there. */
+        MISSING,
+        /** The file this side names does not name it back. */
+        ELSEWHERE
+    }
+
+    /** Whether a clip at {@code clipPath} and a sequence at {@code sequencePath} are linked: each names the other. */
+    public static boolean holds(
+            String clipPath, @Nullable OnClip onClip, String sequencePath, @Nullable OnSequence onSequence) {
+        return onClip != null
+                && onSequence != null
+                && samePath(onClip.sequence(), sequencePath)
+                && samePath(onSequence.clip(), clipPath);
+    }
+
+    /**
+     * Two written paths of one file. Both sides are written from a path's {@link IResourcePath#getPathWithType()}, which
+     * is already the one spelling of a file (relative to the game folder); only the slashes are evened out, for a file
+     * edited by hand on Windows.
+     */
+    public static boolean samePath(@Nullable String a, @Nullable String b) {
+        if (a == null || b == null || a.isBlank() || b.isBlank()) {
+            return false;
+        }
+        return Objects.equals(spelled(a), spelled(b));
+    }
+
+    private static String spelled(String path) {
+        return path.trim().replace('\\', '/');
+    }
+
+    /** {@code wanted}, or it with the first of 2, 3, … after it that is not {@code taken}. */
+    public static String freeName(String wanted, Predicate<String> taken) {
+        if (!taken.test(wanted)) {
+            return wanted;
+        }
+        for (int n = 2; ; n++) {
+            String name = wanted + n;
+            if (!taken.test(name)) {
+                return name;
+            }
+        }
+    }
+
+    /**
+     * A prefab name made of {@code name}: lower case, anything a prefab name cannot hold made {@code _}, runs of it
+     * squeezed; empty when nothing of it is left.
+     */
+    public static String prefabWord(String name) {
+        String lower = name == null ? "" : name.toLowerCase(Locale.ROOT);
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < lower.length(); i++) {
+            char c = lower.charAt(i);
+            boolean fits = c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '.';
+            if (fits) {
+                out.append(c);
+            } else if (out.length() > 0 && out.charAt(out.length() - 1) != '_') {
+                out.append('_');
+            }
+        }
+        while (out.length() > 0 && (out.charAt(out.length() - 1) == '_' || out.charAt(out.length() - 1) == '.')) {
+            out.setLength(out.length() - 1);
+        }
+        while (out.length() > 0 && out.charAt(0) == '.') {
+            out.deleteCharAt(0);
+        }
+        return out.toString();
+    }
+}

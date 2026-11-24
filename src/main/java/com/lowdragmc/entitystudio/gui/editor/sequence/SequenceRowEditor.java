@@ -127,7 +127,7 @@ public final class SequenceRowEditor extends PointLaneEditor<Point> {
     public UIElement buildHeaderContent(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
         UIElement header = super.buildHeaderContent(ctx, track, state);
         Row row = rowOf(track);
-        SequenceSettingsRowEditor.marked(header, row);
+        SequenceSettingsRowEditor.marked(ctx, header, row);
         if (row.type instanceof SequenceRowTypes.RigControlRow && ctx.writable()) {
             header.addChild(SequenceControlRigs.keyButton(
                     ctx, row, ctx.idPrefix() + "_key_" + ClipTimelineContext.safeKey(track)));

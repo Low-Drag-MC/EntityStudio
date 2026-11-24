@@ -120,6 +120,27 @@ public final class ClipFiles {
     }
 
     /**
+     * The clip as the game reads the file: its corrections in the keys, the editor segment left out.
+     *
+     * @return null when the file cannot be read as one
+     */
+    @Nullable
+    public static Clip readPlayed(File file) {
+        if (!file.isFile()) {
+            return null;
+        }
+        try {
+            CompoundTag nbt = NbtFiles.read(file.toPath());
+            return nbt == null || !nbt.contains("data", Tag.TAG_COMPOUND)
+                    ? null
+                    : ClipCodec.read(nbt.getCompound("data"));
+        } catch (Exception e) {
+            EntityStudio.LOGGER.warn("clip editor: cannot read {}", file, e);
+            return null;
+        }
+    }
+
+    /**
      * Writes a clip as {@code {type, data}} — {@link FileResourceProvider}'s own on-disk wrapper,
      * so every reader in the library (the file providers, the direct-file fallback, the pack tier,
      * a dropped-file import) accepts it without knowing who wrote it.

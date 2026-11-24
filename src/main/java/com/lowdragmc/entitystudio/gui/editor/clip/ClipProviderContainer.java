@@ -4,6 +4,10 @@ import com.google.common.collect.Maps;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
+import com.lowdragmc.entitystudio.gui.editor.cliplink.ClipLink;
+import com.lowdragmc.entitystudio.gui.editor.cliplink.ClipLinkMenu;
+import com.lowdragmc.entitystudio.gui.editor.cliplink.ClipLinks;
+import com.lowdragmc.entitystudio.gui.editor.cliplink.LinkFiles;
 import com.lowdragmc.entitystudio.gui.editor.importer.ModelImportDialog;
 import com.lowdragmc.entitystudio.gui.editor.preview.EditorMeta;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubjects;
@@ -24,6 +28,7 @@ import java.io.File;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import net.minecraft.util.Tuple;
 import org.jetbrains.annotations.Nullable;
 
@@ -90,6 +95,10 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
             return;
         }
         menu.leaf(Icons.COPY, "es.clip.menu.make_copy", () -> createEditableCopy(path));
+        Editor editor = getEditor();
+        if (editor != null) {
+            ClipLinkMenu.branch(menu, editor, path);
+        }
     }
 
     /**
@@ -110,21 +119,44 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
             return;
         }
         Clip clip = resourceProvider.getResource(path);
+        Editor editor = getEditor();
+        if (editor != null) {
+            open(editor, path, clip, this::reloadSpecificResource);
+        }
+    }
+
+    /**
+     * Opens a clip in a tab of {@code editor}, or brings the tab already open on it to the front: for what opens one
+     * from somewhere other than the library panel (a sequence's linked clip).
+     *
+     * @return the tab; null when there is nothing at {@code path}
+     */
+    @Nullable
+    public static ClipEditorView open(Editor editor, IResourcePath path) {
+        if (bringOpenToFront(path)) {
+            return openView(path);
+        }
+        return open(editor, path, null, saved -> {});
+    }
+
+    @Nullable
+    private static ClipEditorView open(
+            Editor editor, IResourcePath path, @Nullable Clip listed, Consumer<IResourcePath> saved) {
+        Clip clip = listed;
         if (clip == null) {
             // The path may belong to another provider (a copy just written into the writable folder while this
             // container is the cache tab's, say). The library resolves any path, including files no provider owns;
             // stopping here would be an open that silently does nothing.
             clip = ClipResource.INSTANCE.getResourceInstance().getResource(path);
         }
-        Editor editor = getEditor();
-        if (clip == null || editor == null) {
+        if (clip == null) {
             EntityStudio.LOGGER.warn("clip editor: nothing to open at {}", path.getPathWithType());
-            return;
+            return null;
         }
-        open(editor, path, clip);
+        return build(editor, path, clip, saved);
     }
 
-    private void open(Editor editor, IResourcePath path, Clip clip) {
+    private static ClipEditorView build(Editor editor, IResourcePath path, Clip clip, Consumer<IResourcePath> saved) {
         // The file first, for its editor segment; the parsed clip is the fallback for a path that is
         // not a file at all (a pack tier entry, a built-in). See ClipFiles.read.
         ClipDocument fromDisk = path instanceof FilePath filePath ? ClipFiles.read(filePath.file) : null;
@@ -143,12 +175,16 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
         AtomicReference<IResourcePath> pathCache = new AtomicReference<>(path);
         ClipEditorView view = new ClipEditorView(
                 state,
-                saved -> {
+                toSave -> {
                     var opened = OPEN_VIEWS.get(uuid);
                     IResourcePath realPath = opened == null ? pathCache.get() : opened.getA();
-                    return save(realPath, saved);
+                    if (!save(realPath, toSave)) {
+                        return false;
+                    }
+                    saved.accept(realPath);
+                    return true;
                 },
-                () -> createEditableCopy(pathCache.get()));
+                () -> createEditableCopy(editor, pathCache.get()));
         view.setAssetPath(path);
         view.addEventListener(UIEvents.ADDED, e -> OPEN_VIEWS.put(uuid, new Tuple<>(pathCache.get(), view)));
         view.addEventListener(UIEvents.REMOVED, e -> {
@@ -161,6 +197,26 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
         view.setIcon(ClipResource.INSTANCE.getIcon());
         editor.placeView(view, () -> editor.centerWindow.getLeftTop());
         bringToFront(view);
+        return view;
+    }
+
+    /** The tab open on {@code path}, if any; one whose container is gone is dropped, as {@link #bringOpenToFront}. */
+    @Nullable
+    public static ClipEditorView openView(IResourcePath path) {
+        var entries = OPEN_VIEWS.entrySet().iterator();
+        while (entries.hasNext()) {
+            var entry = entries.next();
+            if (!entry.getValue().getA().equals(path)) {
+                continue;
+            }
+            ClipEditorView open = entry.getValue().getB();
+            if (open.getViewContainer() == null) {
+                entries.remove();
+                return null;
+            }
+            return open;
+        }
+        return null;
     }
 
     private static void bringToFront(ClipEditorView view) {
@@ -198,17 +254,10 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
     }
 
     /** @return true when the clip reached disk; the view keeps its dirty flag when it did not. */
-    private boolean save(IResourcePath path, ClipDocument document) {
-        if (!(path instanceof FilePath filePath)) {
-            return false;
-        }
+    private static boolean save(IResourcePath path, ClipDocument document) {
         // The document, not its baked asset: the file has to carry the additive layer and the pre-bake tracks
         // beside the baked ones, or re-opening it would compose the correction a second time (ClipDocument.toFileTag)
-        if (!ClipFiles.write(filePath.file, document)) {
-            return false;
-        }
-        reloadSpecificResource(path);
-        return true;
+        return path instanceof FilePath filePath && ClipFiles.write(filePath.file, document);
     }
 
     // ------------------------------------------------------------------ create editable copy
@@ -220,9 +269,16 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
      * {@link ClipFiles#isInsideCache}).
      */
     public void createEditableCopy(IResourcePath path) {
-        Clip clip = resourceProvider.getResource(path);
         Editor editor = getEditor();
-        if (clip == null || editor == null) {
+        if (editor != null) {
+            createEditableCopy(editor, path);
+        }
+    }
+
+    /** {@link #createEditableCopy(IResourcePath)} in {@code editor}, with no panel to ask. */
+    public static void createEditableCopy(Editor editor, IResourcePath path) {
+        Clip clip = ClipResource.INSTANCE.getResourceInstance().getResource(path);
+        if (clip == null) {
             return;
         }
         String suggested = path instanceof FilePath filePath ? ClipFiles.plainName(filePath.file) : clip.name();
@@ -237,7 +293,7 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
                 .show(editor);
     }
 
-    private void completeCopy(Editor editor, Clip clip, File target) {
+    private static void completeCopy(Editor editor, Clip clip, File target) {
         File file = ClipFiles.withExtension(target);
         if (ClipFiles.isInsideCache(file)) {
             // the tree already hid these; checked again because getting it wrong costs an edited clip that vanishes
@@ -272,7 +328,7 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
         return new FilePath(file);
     }
 
-    private void writeAndOpen(Editor editor, Clip clip, File file) {
+    private static void writeAndOpen(Editor editor, Clip clip, File file) {
         IResourcePath copyPath = copyTo(clip, file);
         if (copyPath == null) {
             Dialog.showNotification("es.clip.copy.failed", "es.clip.copy.write_error", null)
@@ -282,7 +338,7 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
         // the copy is a different asset at a different path, so it opens as its own document; the read-only view
         // of the original stays as it was
         if (!bringOpenToFront(copyPath)) {
-            open(editor, copyPath, clip);
+            open(editor, copyPath, clip, saved -> {});
         }
     }
 
@@ -291,9 +347,16 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
     /**
      * A rename — and its undo and redo — moves the sidecar record and carries the open tab along. Told before the old
      * path is removed, which would otherwise forget the record before it had moved.
+     *
+     * <p>The file is carried over whole: the library writes the clip anew at its new path from what the game reads of
+     * it, without the editor's segment, which held the corrections, the preview model and the link to a sequence. A
+     * linked sequence is told where the clip went.
      */
     @Override
     protected void onResourceMoved(IResourcePath from, IResourcePath to) {
+        if (from instanceof FilePath before && to instanceof FilePath after && isWritable(to)) {
+            LinkFiles.copyWhole(before.file, after.file);
+        }
         EditorMeta.rename(from, to);
         for (var opened : OPEN_VIEWS.values()) {
             if (opened.getA().equals(from)) {
@@ -301,14 +364,36 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
                 opened.getB().setAssetPath(to);
             }
         }
+        ClipLinks.clipMoved(from, to);
     }
 
-    /** A removed clip takes its sidecar record with it — the record is about the asset, not the path. */
+    /**
+     * A removed clip takes its sidecar record with it — the record is about the asset, not the path — and a linked
+     * sequence's link. Asked here, then removed without asking again, as a sequence is
+     * ({@code SequenceProviderContainer#removeResource}).
+     */
     @Override
     public void removeResource(IResourcePath path, boolean confirmed) {
-        super.removeResource(path, confirmed);
-        if (path != null && !resourceProvider.hasResource(path)) {
+        if (path == null || !canRemove.test(path) || resourceProvider.getResource(path) == null) {
+            return;
+        }
+        if (confirmed) {
+            Editor editor = getEditor();
+            if (editor != null) {
+                Dialog.showCheckBox("ldlib.gui.editor.menu.remove", "editor.remove.confirm", yes -> {
+                            if (yes) {
+                                removeResource(path, false);
+                            }
+                        })
+                        .show(editor);
+            }
+            return;
+        }
+        ClipLink.OnClip link = ClipLinks.onClip(path);
+        super.removeResource(path, false);
+        if (!resourceProvider.hasResource(path)) {
             EditorMeta.forget(path);
+            ClipLinks.clipRemoved(path, link);
         }
     }
 }

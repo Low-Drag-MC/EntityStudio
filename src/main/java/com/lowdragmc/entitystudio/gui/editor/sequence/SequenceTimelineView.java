@@ -45,6 +45,11 @@ public class SequenceTimelineView extends TimelineView {
         return view.getEditor();
     }
 
+    /** The tab this is the timeline of. */
+    public SequenceEditorView view() {
+        return view;
+    }
+
     @Override
     protected List<ClipTrack> buildRoots() {
         return SequenceTracks.of(sequenceState.document);

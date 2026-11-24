@@ -4,12 +4,16 @@ import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTimelineContext;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrack;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrackEditor;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrackUIState;
+import com.lowdragmc.entitystudio.gui.editor.cliplink.ClipLink;
 import com.lowdragmc.entitystudio.gui.editor.configurator.PanelConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Row;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Slot;
+import com.lowdragmc.entitystudio.runtime.sequence.SequenceClipBake;
+import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrack;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
+import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
@@ -45,7 +49,7 @@ public final class SequenceSettingsRowEditor extends ClipTrackEditor {
                 "es-clip-track-notify",
                 track.displayName(),
                 row.type.editable() ? ColorPattern.LIGHT_GRAY.color : ColorPattern.GRAY.color);
-        marked(header, row);
+        marked(ctx, header, row);
         if (row.type == SequenceRowTypes.CONTROL_RIG && ctx.writable()) {
             header.addChild(SequenceControlRigs.keyButton(
                     ctx, row, ctx.idPrefix() + "_key_" + ClipTimelineContext.safeKey(track)));
@@ -54,13 +58,45 @@ public final class SequenceSettingsRowEditor extends ClipTrackEditor {
     }
 
     /** Puts the kind's icon before the row name, with the kind's name and tips on hover. */
-    static void marked(UIElement header, Row row) {
+    static void marked(ClipTimelineContext ctx, UIElement header, Row row) {
         SequenceIcons.lead(
                 header,
                 SequenceIcons.of(row.type),
                 Component.translatable(row.type.nameKey()),
                 Component.translatable(row.type.tipsKey())
                         .withStyle(style -> style.withColor(ColorPattern.LIGHT_GRAY.color)));
+        if (notWrittenBack(SequenceEditorState.documentOf(ctx), row)) {
+            UIElement mark = new UIElement();
+            mark.setId(header.getId() + "_not_written");
+            mark.layout(l -> {
+                l.width(SequenceIcons.SIZE);
+                l.height(SequenceIcons.SIZE);
+                l.flexShrink(0);
+            });
+            mark.style(style -> style.backgroundTexture(Icons.ALERT)
+                    .tooltips(
+                            Component.translatable("es.clip_link.not_written"),
+                            Component.translatable("es.clip_link.not_written.tips")
+                                    .withStyle(s -> s.withColor(ColorPattern.LIGHT_GRAY.color))));
+            header.addChild(mark);
+        }
+    }
+
+    /**
+     * A track of the body a linked clip is baked from that the bake leaves out ({@link SequenceClipBake#bakes}): only
+     * its own tracks, the channels under one go with it.
+     */
+    static boolean notWrittenBack(SequenceDocument document, Row row) {
+        ClipLink.OnSequence link = document.clipLink();
+        if (link == null) {
+            return false;
+        }
+        Slot slot = document.slot(link.binding());
+        if (slot == null || !slot.rows.contains(row)) {
+            return false;
+        }
+        SequenceTrack track = row.opaque != null ? row.opaque : row.type.toTrack(row, document);
+        return track == null || !SequenceClipBake.bakes(track);
     }
 
     @Override

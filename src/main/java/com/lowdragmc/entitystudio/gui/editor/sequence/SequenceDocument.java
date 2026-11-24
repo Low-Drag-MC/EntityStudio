@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.sequence;
 
 import com.lowdragmc.entitystudio.gui.editor.clip.KeyedDocument;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineDocument;
+import com.lowdragmc.entitystudio.gui.editor.cliplink.ClipLink;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceCodec;
@@ -189,6 +190,14 @@ public final class SequenceDocument implements TimelineDocument {
     private String director = "";
     private SequencePreviewScene previewScene = SequencePreviewScene.NONE;
     private int version;
+
+    /**
+     * The clip this sequence is written back into, kept in the file's editor-only segment. Not an edit and not in an
+     * undo snapshot, as a clip's link is not ({@code ClipDocument#sequenceLink}).
+     */
+    @Nullable
+    private ClipLink.OnSequence clipLink;
+
     private final List<Slot> slots = new ArrayList<>();
 
     /** The rows that belong to no slot: camera cuts, shakes, fades, the sequence's own events. */
@@ -328,6 +337,23 @@ public final class SequenceDocument implements TimelineDocument {
 
     public CompoundTag snapshot() {
         return SequenceCodec.write(toSequence());
+    }
+
+    @Nullable
+    public ClipLink.OnSequence clipLink() {
+        return clipLink;
+    }
+
+    /** Not an edit: see {@link #clipLink}. */
+    public void setClipLink(@Nullable ClipLink.OnSequence link) {
+        clipLink = link;
+    }
+
+    /** What the file keeps beside the sequence that the game never reads. */
+    public CompoundTag editorSegment() {
+        CompoundTag tag = new CompoundTag();
+        ClipLink.OnSequence.write(tag, clipLink);
+        return tag;
     }
 
     /**

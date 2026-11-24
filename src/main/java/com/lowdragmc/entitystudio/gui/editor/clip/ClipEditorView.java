@@ -4,6 +4,8 @@ import com.lowdragmc.entitystudio.gui.editor.DocumentFocus;
 import com.lowdragmc.entitystudio.gui.editor.DocumentPanes;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTimelineView;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineHost;
+import com.lowdragmc.entitystudio.gui.editor.cliplink.ClipLinkBar;
+import com.lowdragmc.entitystudio.gui.editor.cliplink.ClipLinkMenu;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.lowdraglib2.configurator.EditAction;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
@@ -73,6 +75,9 @@ public class ClipEditorView extends View implements TimelineHost {
     @Nullable
     private final ClipRecorder recorder;
 
+    /** The line under the toolbar while the clip is edited in a sequence. */
+    private final ClipLinkBar linkBar;
+
     /** The panes this editor owns, for the drag guard below. */
     private final Set<View> panes = Collections.newSetFromMap(new IdentityHashMap<>());
 
@@ -111,6 +116,8 @@ public class ClipEditorView extends View implements TimelineHost {
         });
 
         addChild(buildToolbar());
+        this.linkBar = ClipLinkBar.forClip(this);
+        addChild(linkBar);
 
         SplittableWindow rootWindow = new SplittableWindow().setImmortal(true);
         // flex(1), not the 100% height a SplittableWindow gives itself: the toolbar row is above it, so 100% made
@@ -224,7 +231,7 @@ public class ClipEditorView extends View implements TimelineHost {
                         .textAlignVertical(Vertical.CENTER));
         status.layout(l -> l.flex(1).heightPercent(100));
 
-        row.addChildren(save, copy, status);
+        row.addChildren(save, copy, ClipLinkMenu.button(this), status);
         return row;
     }
 
@@ -241,6 +248,7 @@ public class ClipEditorView extends View implements TimelineHost {
     /** The library path this document was opened from; also the title of its tab. */
     public void setAssetPath(@Nullable IResourcePath assetPath) {
         this.assetPath = assetPath;
+        linkBar.refresh();
     }
 
     @Nullable
@@ -386,6 +394,24 @@ public class ClipEditorView extends View implements TimelineHost {
         // reloaded, not merely changed: every value in every configurator row moved behind its back, so the panels
         // built out of them have to be rebuilt rather than redrawn
         state.notifyReloaded();
+    }
+
+    /**
+     * The clip as it was just written by something else (its linked sequence), taken in as saved. Bones moved and not
+     * keyed are let go of: they were posed over keys that are gone. History is left as it is, so an undo can still take
+     * the clip back to before, as an edit of its own.
+     */
+    public void reloadFrom(ClipDocument written) {
+        pendingBefore = null;
+        state.document.clearPosed();
+        applySnapshot(written.snapshot());
+        savedVersion = state.document.version();
+        linkBar.refresh();
+    }
+
+    /** The line under the toolbar about the sequence this clip is edited in. */
+    public ClipLinkBar linkBar() {
+        return linkBar;
     }
 
     // ------------------------------------------------------------------ closing

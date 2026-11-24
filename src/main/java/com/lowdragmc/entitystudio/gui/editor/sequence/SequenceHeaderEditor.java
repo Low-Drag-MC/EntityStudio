@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTimelineContext;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrack;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrackEditor;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.ClipTrackUIState;
+import com.lowdragmc.entitystudio.gui.editor.cliplink.ClipLinks;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ButtonConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.PrefabRefRow;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Slot;
@@ -456,6 +457,9 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                 menu.leaf(Component.translatable("es.sequence.menu.uncast"), () -> preview.uncast(slot));
             }
         }
+        if (slot != null && slot.kind == SequenceBinding.Kind.ROLE && ctx instanceof SequenceTimelineView timeline) {
+            bakeMenu(menu, timeline.view(), slot);
+        }
         if (!ctx.writable()) {
             return;
         }
@@ -472,6 +476,33 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                         document.removeSlot(slot);
                     }));
         }
+    }
+
+    /**
+     * A role's rigs baked into a new clip, or a new clip this sequence is then written into on each save: Unreal's Bake
+     * Animation Sequence and Create Linked Animation Sequence. Greyed, with the reason, for a role with no stand-in to
+     * read a skeleton from, and the linked one for a sequence that is linked already (it keeps one link).
+     */
+    private static void bakeMenu(TreeBuilder.Menu menu, SequenceEditorView view, Slot slot) {
+        menu.branch(Component.translatable("es.clip_link.bake.menu"), sub -> {
+            boolean body = slot.prefab != null && !slot.prefab.isEmpty();
+            if (body) {
+                sub.leaf(
+                        Component.translatable("es.clip_link.bake.new"),
+                        () -> ClipLinks.bakeToNewClip(view, slot, false));
+            } else {
+                sub.disabledLeaf(Component.translatable("es.clip_link.bake.new.no_body"));
+            }
+            if (!body) {
+                sub.disabledLeaf(Component.translatable("es.clip_link.bake.linked.no_body"));
+            } else if (view.state().document.clipLink() != null || view.assetPath() == null) {
+                sub.disabledLeaf(Component.translatable("es.clip_link.bake.linked.already"));
+            } else {
+                sub.leaf(
+                        Component.translatable("es.clip_link.bake.linked"),
+                        () -> ClipLinks.bakeToNewClip(view, slot, true));
+            }
+        });
     }
 
     @Override
