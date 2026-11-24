@@ -380,6 +380,13 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     private float headNow = 1f;
     private float tip;
     private float bankNow;
+    /** The flat move over the tick the elytra's bank last saw, and over the one before it, blocks a second. */
+    private float flightX;
+
+    private float flightZ;
+    private float flightOX;
+    private float flightOZ;
+    private int flightTick = Integer.MIN_VALUE;
 
     /** The body's facing as this draws it, as vanilla keeps {@code yBodyRot}: this tick's, the last tick's. */
     private float facing;
@@ -1239,7 +1246,18 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
             case GLIDE -> {
                 float flying = body.getFallFlyingTicks() + pt;
                 tipTarget = Mth.clamp(flying * flying / 100f, 0f, 1f) * pitch;
-                bankTarget = bank(body, pt, vx, vz);
+                int ticks = body.tickCount - flightTick;
+                if (flightTick == Integer.MIN_VALUE || ticks < 0 || ticks > 2) {
+                    flightOX = vx;
+                    flightOZ = vz;
+                } else if (ticks > 0) {
+                    flightOX = flightX;
+                    flightOZ = flightZ;
+                }
+                flightX = vx;
+                flightZ = vz;
+                flightTick = body.tickCount;
+                bankTarget = bank(body, pt, Mth.lerp(pt, flightOX, flightX), Mth.lerp(pt, flightOZ, flightZ));
             }
             default -> {}
         }
@@ -1254,8 +1272,9 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
 
     /**
      * Vanilla's elytra bank: the angle from where the player looks to where they fly, both flat, signed by the turn. The
-     * flight is the body's move since the last tick: vanilla reads the velocity, which only the player's own client has
-     * right.
+     * flight is the body's move over the last tick, eased from the tick before's through the tick as vanilla eases its
+     * velocity ({@code getDeltaMovementLerped}): vanilla reads the velocity, which only the player's own client has
+     * right, and a move held for the tick against a view turned every frame shakes the bank twenty times a second.
      */
     private static float bank(LivingEntity body, float pt, float vx, float vz) {
         Vec3 view = body.getViewVector(pt);
