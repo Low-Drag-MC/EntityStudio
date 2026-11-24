@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.controlrig;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -18,6 +19,7 @@ import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigHierarchy;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import java.lang.ref.WeakReference;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -46,6 +48,23 @@ class FkRigTest {
     void oneRigIsMadeForEachSkeleton() {
         Skeleton skeleton = skeleton();
         assertSame(FkRig.definition(skeleton), FkRig.definition(skeleton));
+    }
+
+    /** The rig keeps its skeleton: a cache keeping the rig would keep every skeleton an FK rig was made for. */
+    @Test
+    void aSkeletonNothingUsesIsLetGoOfWithItsRig() throws InterruptedException {
+        WeakReference<Skeleton> gone = madeAndDropped();
+        for (int i = 0; i < 50 && gone.get() != null; i++) {
+            System.gc();
+            Thread.sleep(10);
+        }
+        assertNull(gone.get(), "the skeleton is still held");
+    }
+
+    private static WeakReference<Skeleton> madeAndDropped() {
+        Skeleton skeleton = skeleton();
+        assertNotNull(FkRig.definition(skeleton));
+        return new WeakReference<>(skeleton);
     }
 
     @Test
@@ -129,6 +148,40 @@ class FkRigTest {
         assertEquals(0f, frames.getFirst()[1], EPS);
         assertEquals(0.25f, frames.get(1)[1], EPS, "halfway up");
         assertEquals(0.5f, frames.getLast()[1], EPS, "the root's rise, not where the import left it");
+    }
+
+    /** A bone whose name a rig will not take as a control's: its control is named otherwise and still drives it. */
+    @Test
+    void aBoneWithANameARigCleansIsStillItsControls() {
+        LocalPose bind = new LocalPose(2);
+        bind.setTranslation(1, 0f, 1f, 0f);
+        Skeleton skeleton = new Skeleton(new Joint[] {new Joint("root", -1), new Joint("arm:left (L)", 0)}, bind);
+        String control = FkRig.controlName(skeleton, 1);
+        assertNotEquals("arm:left (L)", control, "the rig cleaned it");
+        ControlRig rig = rig(skeleton);
+        RigControlValue value = rig.hierarchy()
+                .getControlValue(
+                        rig.hierarchy().findControl(control), RigControlValueType.CURRENT, new RigControlValue());
+        value.values[0] = 2f;
+        rig.setControlValue(rig.hierarchy().findControl(control), value, null);
+        RigPoseMapping mapping = new RigPoseMapping();
+        mapping.rebuild(rig.hierarchy(), skeleton);
+        rig.evaluate();
+        LocalPose out = new LocalPose(2);
+        mapping.output(out);
+        assertEquals(2f, out.tx(1), EPS, "the bone follows the control named otherwise");
+    }
+
+    @Test
+    void aRateThatIsNoRateIsReadAsAnOrdinaryOne() {
+        assertEquals(30f, FkRig.framesPerSecond(Float.NaN));
+        assertEquals(30f, FkRig.framesPerSecond(0f));
+        assertEquals(30f, FkRig.framesPerSecond(-12f));
+        assertEquals(30f, FkRig.framesPerSecond(Float.POSITIVE_INFINITY));
+        assertEquals(240f, FkRig.framesPerSecond(1e9f), "not a frame for every nanosecond");
+        assertEquals(1f, FkRig.framesPerSecond(0.25f));
+        Clip clip = new Clip("still", 1f, false, new Track[0], Clip.NO_NOTIFIES, null);
+        assertEquals(31, FkRig.framesOf(clip, skeleton(), Float.NaN).size());
     }
 
     @Test

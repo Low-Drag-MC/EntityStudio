@@ -53,6 +53,9 @@ public final class SequenceTracks {
 
         /** "Control Rig Component", with which and where on the body when it is not the root's first. */
         private static Component componentRig(ComponentPath path) {
+            if (path.kind().isEmpty()) {
+                return Component.translatable("es.sequence.slot.none");
+            }
             Component kind = Component.translatable("es.sequence.choice." + SequenceRowTypes.RIG_COMPONENT);
             if (path.index() == 0 && path.object().isEmpty()) {
                 return kind;

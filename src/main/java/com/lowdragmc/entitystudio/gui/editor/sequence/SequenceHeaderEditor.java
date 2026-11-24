@@ -9,10 +9,8 @@ import com.lowdragmc.entitystudio.gui.editor.configurator.ButtonConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.PrefabRefRow;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Slot;
 import com.lowdragmc.entitystudio.gui.editor.simulation.ShortcutTips;
-import com.lowdragmc.entitystudio.runtime.controlrig.ControlRigComponent;
 import com.lowdragmc.entitystudio.runtime.controlrig.ControlRigLayer;
 import com.lowdragmc.entitystudio.runtime.light.LightComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceCamera;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ComponentPath;
@@ -398,21 +396,15 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                     row.settings.put(SequenceRowTypes.RIG_SOURCE, SequenceRowTypes.RIG_ASSET);
                     row.settings.put(SequenceRowTypes.RIG_BLEND, ControlRigLayer.Blend.ABSOLUTE.name());
                 }));
-        ESObject body = slot == null ? null : SequenceProperties.bodyOf(slot);
-        if (body == null) {
-            return;
+        for (ComponentPath path : SequenceControlRigs.rigComponentsOf(slot)) {
+            menu.leaf(
+                    SequenceIcons.of(SequenceRowTypes.CONTROL_RIG),
+                    Component.translatable("es.sequence.menu.rig_component", SequenceProperties.nameOf(slot, path)),
+                    () -> addControlRig(ctx, document, slot, row -> {
+                        row.settings.put(SequenceRowTypes.RIG_SOURCE, SequenceRowTypes.RIG_COMPONENT);
+                        SequenceRowTypes.putComponent(row.settings, path);
+                    }));
         }
-        SequenceProperties.walk(body, "", (component, path) -> {
-            if (component instanceof ControlRigComponent) {
-                menu.leaf(
-                        SequenceIcons.of(SequenceRowTypes.CONTROL_RIG),
-                        Component.translatable("es.sequence.menu.rig_component", SequenceProperties.nameOf(slot, path)),
-                        () -> addControlRig(ctx, document, slot, row -> {
-                            row.settings.put(SequenceRowTypes.RIG_SOURCE, SequenceRowTypes.RIG_COMPONENT);
-                            SequenceRowTypes.putComponent(row.settings, path);
-                        }));
-            }
-        });
     }
 
     private static void addControlRig(
@@ -715,6 +707,8 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                 value -> SequenceSettingsRowEditor.edit(ctx, "es.sequence.edit.slot", () -> {
                     if (!value.equals(slot.prefab)) {
                         slot.prefab = value;
+                        // another body, another skeleton and other rigs: the rows of their controls are made again
+                        SequenceControlRigs.syncSlot(slot);
                         document.touch();
                     }
                 }));

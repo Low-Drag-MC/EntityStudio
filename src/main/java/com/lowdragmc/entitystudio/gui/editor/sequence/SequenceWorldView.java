@@ -35,6 +35,8 @@ import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.Transfo
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.lang.ref.WeakReference;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -478,10 +480,18 @@ final class SequenceWorldView {
         Trs world = new Trs();
         Vector3f from = new Vector3f();
         Vector3f to = new Vector3f();
+        // the row worked on last: drawn over the others, and the one a click on shapes lying on each other takes
+        Row worked = timeline.get().pickedRig();
+        List<Row> rows = new ArrayList<>();
         for (Row row : slot.rows) {
-            if (row.type != SequenceRowTypes.CONTROL_RIG) {
-                continue;
+            if (row.type == SequenceRowTypes.CONTROL_RIG && row != worked) {
+                rows.add(row);
             }
+        }
+        if (worked != null && slot.rows.contains(worked)) {
+            rows.add(worked);
+        }
+        for (Row row : rows) {
             ControlRigTrack.Playing playing = SequenceControlRigs.playingOf(player, slot, row);
             ControlRig rig = playing == null ? null : playing.rig();
             if (rig == null) {
@@ -544,7 +554,8 @@ final class SequenceWorldView {
                 return;
             }
             double off = pixelsOff(u * width, v * height, a[0] * width, a[1] * height, b[0] * width, b[1] * height);
-            if (off < best[0]) {
+            // a later row (the one worked on is last) takes a shape lying on an earlier's
+            if (off <= best[0]) {
                 best[0] = off;
                 track[0] = row;
                 name[0] = control;
@@ -563,7 +574,7 @@ final class SequenceWorldView {
         ControlRigTrack.Playing playing = SequenceControlRigs.playingOf(preview.playback(), slot, track[0]);
         ControlRig rig = playing == null ? null : playing.rig();
         RigControlElement element = rig == null ? null : rig.hierarchy().findControl(name[0]);
-        if (element == null) {
+        if (element == null || !preview.state().writable) {
             return false;
         }
         Row made = SequenceRowTypes.rigControl(element.settings().controlType, name[0]);
@@ -707,7 +718,8 @@ final class SequenceWorldView {
             };
         }
 
-        private boolean moves() {
+        @Override
+        public boolean moves() {
             return switch (type()) {
                 case POSITION, TRANSFORM, TRANSFORM_NO_SCALE, EULER_TRANSFORM -> true;
                 default -> false;
@@ -746,6 +758,7 @@ final class SequenceWorldView {
 
         /** The control put where the handle has it, and held there till it is keyed. */
         private void write(Trs inWorld) {
+            ESAnimParallel.await();
             ControlRigTrack.Playing playing = playing();
             ControlRig rig = playing == null ? null : playing.rig();
             RigControlElement element = element(rig);

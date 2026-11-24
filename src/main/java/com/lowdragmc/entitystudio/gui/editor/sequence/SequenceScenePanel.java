@@ -185,8 +185,12 @@ public class SequenceScenePanel extends UIElement {
                 } else {
                     Entity body = GameSelection.bodyAt(at[0], at[1], each -> preview.slotOf(each) != null);
                     SequenceDocument.Slot slot = body == null ? null : preview.slotOf(body);
-                    if (slot != null) {
-                        timeline.get().selectSlot(slot);
+                    // nothing there: a control picked is let go of, its object staying picked
+                    SequenceDocument.Slot holding = world.handledControl() == null
+                            ? null
+                            : timeline.get().selectedSlot();
+                    if (slot != null || holding != null) {
+                        timeline.get().selectSlot(slot != null ? slot : holding);
                     }
                 }
                 e.stopPropagation();

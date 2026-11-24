@@ -62,8 +62,8 @@ public final class RigControlChannels {
                 && channel >= 3
                 && channel < 6) {
             // the quaternion is what these hold; the three numbers beside it may be left over from before
-            Vector3f euler = order.fromQuaternion(
-                    value.rotation, new Vector3f(value.values[3], value.values[4], value.values[5]), new Vector3f());
+            Vector3f euler = ANGLES.get().set(value.values[3], value.values[4], value.values[5]);
+            order.fromQuaternion(value.rotation, euler, euler);
             return channel == 3 ? euler.x : channel == 4 ? euler.y : euler.z;
         }
         return value.values[channel];
@@ -71,7 +71,7 @@ public final class RigControlChannels {
 
     /**
      * Sets the channels of {@code value} that {@code channels} has a number for, as a control of {@code type} holds
-     * them; a channel given as NaN keeps what {@code value} has.
+     * them; a channel given as NaN (or any number that is not finite) keeps what {@code value} has.
      *
      * @param channels at least {@link #count} numbers, NaN for one left as it is
      */
@@ -81,7 +81,7 @@ public final class RigControlChannels {
         anglesFromRotation(value, type, order);
         for (int i = 0; i < count; i++) {
             float keyed = channels[i];
-            if (Float.isNaN(keyed)) {
+            if (!Float.isFinite(keyed)) {
                 continue;
             }
             value.values[i] = type == RigControlType.INTEGER
@@ -104,7 +104,7 @@ public final class RigControlChannels {
         anglesFromRotation(value, type, order);
         for (int i = 0; i < count; i++) {
             float now = value.values[i];
-            if (Float.isNaN(delta[i])) {
+            if (!Float.isFinite(delta[i])) {
                 continue;
             }
             if (type == RigControlType.BOOL) {
@@ -121,11 +121,14 @@ public final class RigControlChannels {
         return value;
     }
 
+    /** Run every frame by every layer's keyed transform, on whichever thread poses it. */
+    private static final ThreadLocal<Vector3f> ANGLES = ThreadLocal.withInitial(Vector3f::new);
+
     /** The three angles of the two kinds that hold a quaternion, read off it: what is changed angle by angle. */
     private static void anglesFromRotation(RigControlValue value, RigControlType type, EulerRotationOrder order) {
         if (type == RigControlType.TRANSFORM || type == RigControlType.TRANSFORM_NO_SCALE) {
-            Vector3f euler = order.fromQuaternion(
-                    value.rotation, new Vector3f(value.values[3], value.values[4], value.values[5]), new Vector3f());
+            Vector3f euler = ANGLES.get().set(value.values[3], value.values[4], value.values[5]);
+            order.fromQuaternion(value.rotation, euler, euler);
             value.values[3] = euler.x;
             value.values[4] = euler.y;
             value.values[5] = euler.z;
@@ -135,7 +138,7 @@ public final class RigControlChannels {
     /** The quaternion of the two kinds that hold one, from the three angles just written. */
     private static void syncRotation(RigControlValue value, RigControlType type, EulerRotationOrder order) {
         if (type == RigControlType.TRANSFORM || type == RigControlType.TRANSFORM_NO_SCALE) {
-            order.toQuaternion(new Vector3f(value.values[3], value.values[4], value.values[5]), value.rotation);
+            order.toQuaternion(ANGLES.get().set(value.values[3], value.values[4], value.values[5]), value.rotation);
         }
     }
 }

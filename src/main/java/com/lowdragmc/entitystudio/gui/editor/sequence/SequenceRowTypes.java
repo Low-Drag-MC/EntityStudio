@@ -1562,8 +1562,8 @@ public final class SequenceRowTypes {
             case "es.sequence.field.rig_scale_x" -> "es.sequence.field.rig_keyed_scale_x";
             case "es.sequence.field.rig_scale_y" -> "es.sequence.field.rig_keyed_scale_y";
             case "es.sequence.field.rig_scale_z" -> "es.sequence.field.rig_keyed_scale_z";
-            case "es.sequence.field.x" -> "es.sequence.field.rig_keyed_x";
-            case "es.sequence.field.y" -> "es.sequence.field.rig_keyed_y";
+            case "es.sequence.field.rig_x" -> "es.sequence.field.rig_keyed_x";
+            case "es.sequence.field.rig_y" -> "es.sequence.field.rig_keyed_y";
             default -> "es.sequence.field.rig_keyed_value";
         };
     }
@@ -1583,8 +1583,8 @@ public final class SequenceRowTypes {
                 List.of(Field.number("c0", 0f).named("es.sequence.field.value", "es.sequence.tip.rig.value"));
             case VECTOR2D ->
                 List.of(
-                        Field.number("c0", 0f).named("es.sequence.field.x", "es.sequence.tip.rig.value"),
-                        Field.number("c1", 0f).named("es.sequence.field.y", "es.sequence.tip.rig.value"));
+                        Field.number("c0", 0f).named("es.sequence.field.rig_x", "es.sequence.tip.rig.value"),
+                        Field.number("c1", 0f).named("es.sequence.field.rig_y", "es.sequence.tip.rig.value"));
             case POSITION -> location;
             case ROTATOR ->
                 List.of(

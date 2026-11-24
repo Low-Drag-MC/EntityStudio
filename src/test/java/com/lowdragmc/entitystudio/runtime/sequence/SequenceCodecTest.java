@@ -260,7 +260,8 @@ class SequenceCodecTest {
                 .findFirst()
                 .orElseThrow();
         assertEquals(6, spine.channels().get(1).numKeys(), "a key each tenth of a second, the end one too");
-        assertEquals(1, spine.channels().get(0).numKeys(), "one that never moves is one key");
+        assertEquals(2, spine.channels().get(0).numKeys(), "one that never moves is keyed at the clip's two ends");
+        assertEquals(1.5f, spine.channels().get(0).lastKey().time, 1e-5f);
         float[] at = new float[RigControlChannels.MAX];
         spine.eval(1.25f, at);
         assertEquals(1.5f, at[1], 1e-4f, "keyed from where the clip was put");

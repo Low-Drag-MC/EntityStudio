@@ -982,6 +982,13 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         return serverPoseValid ? serverModelPose : null;
     }
 
+    private transient boolean layersChanged;
+
+    @Override
+    protected void rigLayersChanged() {
+        layersChanged = true;
+    }
+
     /** The graph's pose, with the rig layers over it, before the physics is blended in; the animator keeps its own. */
     @Nullable
     @Override
@@ -2015,7 +2022,12 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         boolean posed = current.advanceFrame(frameStep, frameRate);
         StudioProfiler.endEval(started);
         StudioProfiler.countAnimator(frameRate == null || frameRate.shouldEvaluate());
-        if (posed) {
+        if (!posed && layersChanged) {
+            // a frame the rate skips, with a layer laid on or taken off since: the pose it shows has to say so
+            current.modelPose().computeFrom(current.skeleton(), current.localPose());
+        }
+        if (posed || layersChanged) {
+            layersChanged = false;
             // the rigs a sequence lays over the animation, then the source's own last step: the simulated bodies
             // blended in (doc 56 §7.1)
             applyRigLayers(current.skeleton(), current.localPose(), current.modelPose());

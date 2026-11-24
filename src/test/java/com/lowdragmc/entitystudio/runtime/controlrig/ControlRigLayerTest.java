@@ -233,6 +233,43 @@ class ControlRigLayerTest {
     }
 
     @Test
+    void keysMadeForAnotherKindOfControlKeyNothing() {
+        Skeleton skeleton = skeleton();
+        ControlRigLayer layer = fk(skeleton, ControlRigLayer.Blend.OVERRIDE);
+        LocalPose pose = animated(skeleton);
+        layer.frame(new Trs(), RigWorld.NONE, 0.05f, 1f);
+        layer.key("spine", RigControlType.FLOAT, new float[] {7f});
+        layer.apply(skeleton, pose);
+        assertEquals(0.5f, pose.tx(SPINE), EPS, "a number keyed for a control the rig has as a transform");
+        LocalPose keyed = animated(skeleton);
+        layer.frame(new Trs(), RigWorld.NONE, 0.05f, 1f);
+        layer.key("spine", RigControlType.EULER_TRANSFORM, transform(7f, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN));
+        layer.apply(skeleton, keyed);
+        assertEquals(7f, keyed.tx(SPINE), EPS, "and the same name keyed as what it is");
+    }
+
+    @Test
+    void aFramesTimePassesOnceHoweverOftenThePoseIsAskedAgain() {
+        Skeleton skeleton = skeleton();
+        ControlRigLayer layer = fk(skeleton, ControlRigLayer.Blend.OVERRIDE);
+        layer.frame(new Trs(), RigWorld.NONE, 0.5f, 1f);
+        layer.apply(skeleton, animated(skeleton));
+        layer.apply(skeleton, animated(skeleton));
+        assertEquals(0.5f, layer.rig().absoluteTime(), EPS);
+    }
+
+    @Test
+    void aWeightThatIsNoNumberIsNone() {
+        Skeleton skeleton = skeleton();
+        ControlRigLayer layer = fk(skeleton, ControlRigLayer.Blend.OVERRIDE);
+        LocalPose pose = animated(skeleton);
+        layer.frame(new Trs(), RigWorld.NONE, Float.NaN, Float.NaN);
+        layer.key("spine", transform(4f, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN));
+        layer.apply(skeleton, pose);
+        assertEquals(0.5f, pose.tx(SPINE), EPS);
+    }
+
+    @Test
     void aRigOfItsOwnIsHandedThePoseAndKeyed() {
         Skeleton skeleton = skeleton();
         ControlRigDefinition lifter = ControlRigDefinition.builder()

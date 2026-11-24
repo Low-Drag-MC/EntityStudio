@@ -122,6 +122,11 @@ public final class GameGizmo {
         default boolean turns() {
             return true;
         }
+
+        /** False for what has no place of its own to move (a rig control that is only a turn or a number). */
+        default boolean moves() {
+            return true;
+        }
     }
 
     /** Null aims at nothing. Aiming at the same object again keeps a drag under way. */
@@ -209,7 +214,7 @@ public final class GameGizmo {
 
     private boolean posedOffers(Posed posed, TransformGizmo.Handle handle) {
         return switch (gizmo.getMode()) {
-            case TRANSLATE -> true;
+            case TRANSLATE -> posed.moves();
             case ROTATE -> posed.turns() && (!posed.turnsAsBody() || bodyOffers(handle));
             default -> false;
         };

@@ -12,7 +12,9 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.controlrig.FkRig;
 import com.lowdragmc.entitystudio.core.controlrig.RigWorld;
 import com.lowdragmc.entitystudio.core.ik.Trs;
+import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.runtime.animation.ESUpdateRate;
 import com.lowdragmc.entitystudio.runtime.controlrig.ControlRigLayer;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
@@ -198,6 +200,70 @@ public final class ControlRigLayerGameTest {
             clip.afterFrame(0f);
             assertEq(helper, "⭐ the keys of this frame, the clip standing still", 1f + frame, spineX(clip), EPS);
         }
+        helper.succeed();
+    }
+
+    /** A layer that throws is left out; the layers after it, and the body's frame, go on. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aLayerThatBreaksIsLeftOutAndTheRestGoOn(GameTestHelper helper) {
+        buildFloor(helper);
+        Pig pig = pig(helper, new BlockPos(1, 2, 1));
+        AnimationBlueprintComponent blueprint = giveBlueprintReading(pig);
+        frame(blueprint);
+        PoseSourceComponent.RigLayer broken = new PoseSourceComponent.RigLayer() {
+            @Override
+            public long priority() {
+                return 0;
+            }
+
+            @Override
+            public void apply(Skeleton skeleton, LocalPose pose) {
+                throw new IllegalStateException("broken on purpose, by ControlRigLayerGameTest");
+            }
+        };
+        ControlRigLayer after = fk(blueprint, ControlRigLayer.Blend.OVERRIDE, 1);
+        blueprint.addRigLayer(broken);
+        blueprint.addRigLayer(after);
+        after.frame(new Trs(), RigWorld.NONE, DT, 1f);
+        after.key("spine", spineAt(3f));
+        int before = blueprint.poseVersion();
+        frame(blueprint);
+        assertTrue(helper, "⭐ the body's frame went on", blueprint.poseVersion() > before);
+        assertEq(helper, "⭐ and the layer after the broken one ran", 3f, spineX(blueprint), EPS);
+        helper.succeed();
+    }
+
+    /** A layer taken off on a frame the update rate skips is off what the body shows that frame. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aLayerTakenOffOnASkippedFrameIsOffWhatShows(GameTestHelper helper) {
+        buildFloor(helper);
+        Pig pig = pig(helper, new BlockPos(1, 2, 1));
+        AnimationBlueprintComponent blueprint = giveBlueprintReading(pig);
+        frame(blueprint);
+        ControlRigLayer layer = fk(blueprint, ControlRigLayer.Blend.OVERRIDE, 0);
+        blueprint.addRigLayer(layer);
+        layer.frame(new Trs(), RigWorld.NONE, DT, 1f);
+        layer.key("spine", spineAt(3f));
+        frame(blueprint);
+        assertEq(helper, "laid on", 3f, spineX(blueprint), EPS);
+
+        // the slowest tier, past interpolation (as FramePassGameTest has it): most frames are not evaluated
+        blueprint.setUpdateRateOptimization(true);
+        ESUpdateRate rate = blueprint.owner().tree().updateRate();
+        rate.setThresholds(0.24f, 0.12f, 0.06f, 0.03f);
+        boolean skipped = false;
+        for (int frame = 1; frame <= 20 && !skipped; frame++) {
+            rate.advance(frame, 0.016f, true, 0.001f);
+            skipped = frame > 2 && !rate.shouldEvaluate() && !rate.interpolating();
+            if (skipped) {
+                blueprint.removeRigLayer(layer);
+            }
+            frame(blueprint);
+        }
+        assertTrue(helper, "a frame the rate skipped", skipped);
+        assertEq(helper, "⭐ taken off that frame: what shows is the animation's", 1f, spineX(blueprint), EPS);
         helper.succeed();
     }
 

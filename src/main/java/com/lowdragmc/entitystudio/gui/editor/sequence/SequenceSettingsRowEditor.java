@@ -158,7 +158,9 @@ public final class SequenceSettingsRowEditor extends ClipTrackEditor {
                 });
         return IConfigurable.create(group -> {
             describe(group, document, row);
-            if (row.type.editable()) {
+            // a control with no keys is not saved, and nor would its switches be
+            boolean unsaved = row.type instanceof SequenceRowTypes.RigControlRow && row.points.isEmpty();
+            if (row.type.editable() && !unsaved) {
                 SequenceFields.add(group, row.type.settings(), row.settings, document, slot, change);
             }
             if (row.type == SequenceRowTypes.CONTROL_RIG) {

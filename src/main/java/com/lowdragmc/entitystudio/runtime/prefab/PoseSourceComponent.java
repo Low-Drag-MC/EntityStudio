@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
+import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfile;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.collision.ProfileName;
@@ -25,10 +26,13 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.WeakHashMap;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -254,14 +258,21 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
      * before the frame's work leaves it.
      */
     public interface RigLayer {
-        /** Lower first. A layer that replaces bones goes before one that adds to them. */
-        int priority();
+        /**
+         * Lower first. A layer that replaces bones goes before one that adds to them; two that would tie need telling
+         * apart here, or which runs first is which was laid on first.
+         */
+        long priority();
 
         /** Changes {@code pose}, the animation's pose with the layers before this one applied, in place. Worker. */
         void apply(Skeleton skeleton, LocalPose pose);
     }
 
     private static final RigLayer[] NO_LAYERS = new RigLayer[0];
+
+    /** Layers already said to have broken: said once each. */
+    private static final Set<RigLayer> BROKEN_LAYERS =
+            Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
 
     /** Replaced whole on a change, read by the worker as the array it finds: render thread writes, between frames. */
     private transient RigLayer[] rigLayers = NO_LAYERS;
@@ -274,7 +285,7 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     public void addRigLayer(RigLayer layer) {
         RigLayer[] next = Arrays.copyOf(rigLayers, rigLayers.length + 1);
         next[next.length - 1] = layer;
-        Arrays.sort(next, Comparator.comparingInt(RigLayer::priority));
+        Arrays.sort(next, Comparator.comparingLong(RigLayer::priority));
         rigLayers = next;
         layeredValid = false;
         rigLayersChanged();
@@ -331,7 +342,14 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
         }
         copy.copyFrom(animated);
         for (RigLayer layer : layers) {
-            layer.apply(skeleton, copy);
+            try {
+                layer.apply(skeleton, copy);
+            } catch (RuntimeException e) {
+                // one layer that breaks is left out, not the body's whole frame with it (its physics, its travel)
+                if (BROKEN_LAYERS.add(layer)) {
+                    EntityStudio.LOGGER.error("[es] a rig laid over a pose failed and is left out", e);
+                }
+            }
         }
         model.computeFrom(skeleton, copy);
         layeredValid = true;

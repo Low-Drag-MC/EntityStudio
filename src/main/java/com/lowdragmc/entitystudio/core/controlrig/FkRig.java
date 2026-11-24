@@ -10,16 +10,14 @@ import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlSettings;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlType;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlValue;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlValueType;
-import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElement;
-import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementType;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigHierarchy;
 import com.lowdragmc.entitystudio.core.ik.Trs;
 import com.lowdragmc.entitystudio.core.rigvm.EulerRotationOrder;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -40,7 +38,14 @@ import org.joml.Vector3f;
  */
 public final class FkRig {
 
-    private static final Map<Skeleton, ControlRigDefinition> MADE = Collections.synchronizedMap(new WeakHashMap<>());
+    /**
+     * Each skeleton's rig while something runs it. Held weakly both ways: the rig keeps its skeleton, and a map value
+     * that keeps its own key keeps the entry for ever.
+     */
+    private static final Map<Skeleton, Made> MADE = new WeakHashMap<>();
+
+    /** A skeleton's rig, and its controls' names joint by joint (a rig's names are cleaned of what it will not take). */
+    private record Made(WeakReference<ControlRigDefinition> definition, String[] controlNames) {}
 
     /** A ring a control, sized to its bone between these, in blocks across. */
     private static final float MIN_SHAPE = 0.06f;
@@ -74,15 +79,39 @@ public final class FkRig {
 
     /** The FK rig for a skeleton, made once for each skeleton and shared by every body running it. */
     public static ControlRigDefinition definition(Skeleton skeleton) {
-        return MADE.computeIfAbsent(skeleton, FkRig::make);
+        synchronized (MADE) {
+            Made known = MADE.get(skeleton);
+            ControlRigDefinition definition =
+                    known == null ? null : known.definition().get();
+            if (definition == null) {
+                String[] names = new String[skeleton.jointCount()];
+                definition = make(skeleton, names);
+                MADE.put(skeleton, new Made(new WeakReference<>(definition), names));
+            }
+            return definition;
+        }
     }
 
-    private static ControlRigDefinition make(Skeleton skeleton) {
+    /** The name of the control of joint {@code joint}: its bone's, unless the rig had to clean it. */
+    public static String controlName(Skeleton skeleton, int joint) {
+        synchronized (MADE) {
+            Made known = MADE.get(skeleton);
+            if (known == null) {
+                definition(skeleton);
+                known = MADE.get(skeleton);
+            }
+            return known.controlNames()[joint];
+        }
+    }
+
+    /** {@code names} filled as the hierarchy is built, which is at once. */
+    private static ControlRigDefinition make(Skeleton skeleton, String[] names) {
         LocalPose bind = new LocalPose(skeleton.jointCount());
         skeleton.copyBindPoseTo(bind);
+        String[] bones = new String[skeleton.jointCount()];
         return ControlRigDefinition.builder()
                 .hierarchy(controller -> {
-                    List<RigBoneElement> bones = controller.importBones(skeleton, true);
+                    List<RigBoneElement> imported = controller.importBones(skeleton, true);
                     RigControlElement[] controls = new RigControlElement[skeleton.jointCount()];
                     float[] lengths = lengths(skeleton, bind);
                     Trs local = new Trs();
@@ -104,16 +133,23 @@ public final class FkRig {
                         shape.identity();
                         shape.scale.set(Math.max(MIN_SHAPE, Math.min(MAX_SHAPE, lengths[joint] * 0.4f)));
                         controls[joint] = controller.addControl(
-                                bones.get(joint).key().name(),
+                                imported.get(joint).key().name(),
                                 parent < 0 ? null : controls[parent],
                                 settings,
                                 value,
                                 null,
                                 shape);
+                        bones[joint] = imported.get(joint).key().name();
+                        names[joint] = controls[joint].key().name();
                     }
                 })
-                .logic(Logic::new)
+                .logic(() -> new Logic(bones, names))
                 .build();
+    }
+
+    /** The rate a clip is read at: 1 to 240 frames a second, 30 for one that is no rate. */
+    public static float framesPerSecond(float frameRate) {
+        return Float.isFinite(frameRate) && frameRate > 0f ? Math.max(1f, Math.min(240f, frameRate)) : 30f;
     }
 
     /**
@@ -127,7 +163,7 @@ public final class FkRig {
         SampleCursors cursors = new SampleCursors(clip);
         LocalPose pose = new LocalPose(skeleton.jointCount());
         EulerRotationOrder order = new RigControlSettings(RigControlType.EULER_TRANSFORM).rotationOrder();
-        float step = 1f / Math.max(1f, frameRate);
+        float step = 1f / framesPerSecond(frameRate);
         int frames = Math.max(1, (int) Math.ceil(clip.duration() / step - 1e-4f)) + 1;
         List<float[]> out = new ArrayList<>(frames);
         Quaternionf rotation = new Quaternionf();
@@ -174,6 +210,10 @@ public final class FkRig {
 
     /** Each bone the transform its control holds, forwards; each control its bone's, backwards. */
     private static final class Logic implements RigLogic {
+        /** Joint by joint, parents first: a bone's name and its control's, which the rig may have had to clean. */
+        private final String[] boneNames;
+
+        private final String[] controlNames;
         private RigBoneElement[] bones = new RigBoneElement[0];
         private RigControlElement[] controls = new RigControlElement[0];
         private int topology = -1;
@@ -181,21 +221,26 @@ public final class FkRig {
         private final RigControlValue value = new RigControlValue();
         private final Trs local = new Trs();
 
-        /** The bones and their controls, parents first, paired again whenever the elements change. */
+        Logic(String[] boneNames, String[] controlNames) {
+            this.boneNames = boneNames;
+            this.controlNames = controlNames;
+        }
+
+        /** The bones and their controls, paired again whenever the elements change. */
         private void pair(RigHierarchy hierarchy) {
             if (hierarchy == pairedIn && hierarchy.topologyVersion() == topology) {
                 return;
             }
             pairedIn = hierarchy;
             topology = hierarchy.topologyVersion();
-            List<RigElement> all = hierarchy.elementsOfType(RigElementType.BONE);
-            RigBoneElement[] foundBones = new RigBoneElement[all.size()];
-            RigControlElement[] foundControls = new RigControlElement[all.size()];
+            RigBoneElement[] foundBones = new RigBoneElement[boneNames.length];
+            RigControlElement[] foundControls = new RigControlElement[boneNames.length];
             int count = 0;
-            for (RigElement element : all) {
-                RigControlElement control = hierarchy.findControl(element.key().name());
-                if (control != null) {
-                    foundBones[count] = (RigBoneElement) element;
+            for (int joint = 0; joint < boneNames.length; joint++) {
+                RigBoneElement bone = hierarchy.findBone(boneNames[joint]);
+                RigControlElement control = hierarchy.findControl(controlNames[joint]);
+                if (bone != null && control != null) {
+                    foundBones[count] = bone;
                     foundControls[count] = control;
                     count++;
                 }

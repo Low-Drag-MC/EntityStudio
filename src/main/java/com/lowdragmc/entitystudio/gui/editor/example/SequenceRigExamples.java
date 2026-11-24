@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.core.rigvm.EulerRotationOrder;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
+import com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SequenceResource;
 import com.lowdragmc.entitystudio.runtime.controlrig.ControlRigComponent;
@@ -34,6 +35,9 @@ import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrack.WhenFinished;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ComponentPath;
 import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
+import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import net.minecraft.nbt.CompoundTag;
@@ -146,19 +150,34 @@ public final class SequenceRigExamples {
         Skeleton skeleton = skeletonOf(FirstPersonExample.SOURCE);
         String sequenceRef = writeAsset(SequenceResource.INSTANCE, name, waveSequence(prefabId, skeleton));
         String scriptRef = writeAsset(ScriptResource.INSTANCE, name + "Script", playsOnItself(sequenceRef));
-        CharacterExample.Installed built = CharacterExample.install(
-                FirstPersonExample.SOURCE,
-                ClipSet.MC_MAN,
-                name,
-                true,
-                root -> {
-                    ScriptComponent script = new ScriptComponent();
-                    script.setScriptRef(scriptRef);
-                    root.addComponent(script);
-                },
-                null,
-                false);
-        return new Built(built.prefabRef(), sequenceRef, scriptRef);
+        try {
+            CharacterExample.Installed built = CharacterExample.install(
+                    FirstPersonExample.SOURCE,
+                    ClipSet.MC_MAN,
+                    name,
+                    true,
+                    root -> {
+                        ScriptComponent script = new ScriptComponent();
+                        script.setScriptRef(scriptRef);
+                        root.addComponent(script);
+                    },
+                    null,
+                    false);
+            return new Built(built.prefabRef(), sequenceRef, scriptRef);
+        } catch (RuntimeException e) {
+            // no character to play them on: nothing of the wave is left behind
+            remove(SequenceResource.INSTANCE, name);
+            remove(ScriptResource.INSTANCE, name + "Script");
+            throw e;
+        }
+    }
+
+    private static <T> void remove(Resource<T> resource, String name) {
+        IResourceProvider<T> provider = ResourceFolders.library(resource);
+        IResourcePath path = provider == null ? null : provider.createSubPath(name);
+        if (path != null && provider.hasResource(path)) {
+            provider.removeResource(path);
+        }
     }
 
     private static Skeleton skeletonOf(String source) {

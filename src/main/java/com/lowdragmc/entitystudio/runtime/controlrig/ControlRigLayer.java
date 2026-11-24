@@ -3,12 +3,14 @@ package com.lowdragmc.entitystudio.runtime.controlrig;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.controlrig.ControlRig;
 import com.lowdragmc.entitystudio.core.controlrig.ControlRigDefinition;
+import com.lowdragmc.entitystudio.core.controlrig.RigContext;
 import com.lowdragmc.entitystudio.core.controlrig.RigControlChannels;
 import com.lowdragmc.entitystudio.core.controlrig.RigEvents;
 import com.lowdragmc.entitystudio.core.controlrig.RigPoseMapping;
 import com.lowdragmc.entitystudio.core.controlrig.RigWorld;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlElement;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlSettings;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlType;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlValue;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlValueType;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementType;
@@ -18,6 +20,7 @@ import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent;
 import java.util.Arrays;
+import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -51,8 +54,12 @@ public final class ControlRigLayer implements PoseSourceComponent.RigLayer {
     }
 
     private final ControlRig rig;
+
+    @Nullable
+    private final Skeleton skeleton;
+
     private final Blend blend;
-    private final int priority;
+    private final long priority;
     private final RigPoseMapping mapping = new RigPoseMapping();
 
     @Nullable
@@ -64,6 +71,7 @@ public final class ControlRigLayer implements PoseSourceComponent.RigLayer {
     private final Trs toWorld = new Trs();
     private RigWorld world = RigWorld.NONE;
     private String[] names = new String[0];
+    private RigControlType[] types = new RigControlType[0];
     private float[][] channels = new float[0][];
     private int keyed;
 
@@ -79,8 +87,9 @@ public final class ControlRigLayer implements PoseSourceComponent.RigLayer {
      * @param skeleton the body's skeleton, which a rig that imports its bones takes them from; null for none yet
      * @param priority lower first, among the layers of one body: one that replaces bones before one that adds
      */
-    public ControlRigLayer(ControlRigDefinition definition, @Nullable Skeleton skeleton, Blend blend, int priority) {
+    public ControlRigLayer(ControlRigDefinition definition, @Nullable Skeleton skeleton, Blend blend, long priority) {
         this.rig = new ControlRig(definition);
+        this.skeleton = skeleton;
         if (skeleton != null) {
             rig.bind(skeleton);
         }
@@ -107,8 +116,14 @@ public final class ControlRigLayer implements PoseSourceComponent.RigLayer {
         return blend;
     }
 
+    /** The skeleton it was made for: a body posing another one needs another layer. */
+    @Nullable
+    public Skeleton skeleton() {
+        return skeleton;
+    }
+
     @Override
-    public int priority() {
+    public long priority() {
         return priority;
     }
 
@@ -119,26 +134,35 @@ public final class ControlRigLayer implements PoseSourceComponent.RigLayer {
     public void frame(Trs rigToWorld, RigWorld world, float deltaSeconds, float weight) {
         toWorld.set(rigToWorld);
         this.world = world == null ? RigWorld.NONE : world;
-        this.deltaSeconds = Math.max(0f, deltaSeconds);
-        this.weight = Math.max(0f, Math.min(1f, weight));
+        this.deltaSeconds = deltaSeconds > 0f ? deltaSeconds : 0f;
+        this.weight = weight > 0f ? Math.min(1f, weight) : 0f;
         keyed = 0;
+    }
+
+    /** {@link #key(String, RigControlType, float[])} for a control of whatever kind the rig has it. */
+    public void key(String control, float[] values) {
+        key(control, null, values);
     }
 
     /**
      * One control the next frame keys, after {@link #frame}: its channels, as many as its type has (for
      * {@link Blend#ADDITIVE}, each the change to its channel). The array is copied. Render thread.
+     *
+     * @param type what the keys were made for; a control of another kind in the rig keys nothing. Null for any
      */
-    public void key(String control, float[] values) {
+    public void key(String control, @Nullable RigControlType type, float[] values) {
         if (keyed == names.length) {
             int grown = Math.max(4, keyed * 2);
             names = Arrays.copyOf(names, grown);
+            types = Arrays.copyOf(types, grown);
             channels = Arrays.copyOf(channels, grown);
         }
         if (channels[keyed] == null) {
             channels[keyed] = new float[RigControlChannels.MAX];
         }
-        if (!control.equals(names[keyed])) {
+        if (!control.equals(names[keyed]) || types[keyed] != type) {
             names[keyed] = control;
+            types[keyed] = type;
             controlsTopology = -1;
         }
         int given = Math.min(values.length, RigControlChannels.MAX);
@@ -159,6 +183,7 @@ public final class ControlRigLayer implements PoseSourceComponent.RigLayer {
             return;
         }
         if (rig.constructIfRequired() && rig.hasFailed()) {
+            sayFailed();
             return;
         }
         RigHierarchy hierarchy = rig.hierarchy();
@@ -206,8 +231,14 @@ public final class ControlRigLayer implements PoseSourceComponent.RigLayer {
             rig.setControlValue(control, value, null);
         }
         rig.setDeltaTime(deltaSeconds);
+        // the frame's time is passed once, however often the pose is asked again before the next frame
+        deltaSeconds = 0f;
         rig.evaluate();
-        if (rig.hasFailed() || none) {
+        if (rig.hasFailed()) {
+            sayFailed();
+            return;
+        }
+        if (none) {
             return;
         }
         mapping.output(pose);
@@ -219,6 +250,19 @@ public final class ControlRigLayer implements PoseSourceComponent.RigLayer {
         }
     }
 
+    /** A rig that broke stays stopped for the rest of the playback, and nobody else reads its messages. */
+    private void sayFailed() {
+        if (!toldFailed) {
+            toldFailed = true;
+            List<RigContext.Message> said = rig.context().messages();
+            EntityStudio.LOGGER.warn(
+                    "[es] a rig laid over a pose stopped: {}",
+                    said.isEmpty() ? "it threw" : said.getLast().text());
+        }
+    }
+
+    private boolean toldFailed;
+
     /** The keyed controls by name, in the rig as it is now; a name it has not got keys nothing. */
     private void resolve(RigHierarchy hierarchy) {
         controlsTopology = hierarchy.topologyVersion();
@@ -226,7 +270,9 @@ public final class ControlRigLayer implements PoseSourceComponent.RigLayer {
             controls = new RigControlElement[names.length];
         }
         for (int i = 0; i < keyed; i++) {
-            controls[i] = names[i] == null ? null : hierarchy.findControl(names[i]);
+            RigControlElement found = names[i] == null ? null : hierarchy.findControl(names[i]);
+            controls[i] =
+                    found != null && (types[i] == null || found.settings().controlType == types[i]) ? found : null;
         }
         resolved = keyed;
     }

@@ -691,7 +691,8 @@ public class SequenceEditorScenario implements UIScenario {
                         List<String> leaves = menuSays(ctx, ".__menu_leaf-node__");
                         List<String> branches = menuSays(ctx, ".__menu_branch-node__");
                         ctx.log("offered " + leaves + " and " + branches);
-                        return branches.isEmpty() && leaves.contains("Lifetime");
+                        // the Control Rig kinds are a branch of their own, not a component's
+                        return branches.equals(List.of(controlRig())) && leaves.contains("Lifetime");
                     });
             EsUiTest.clickPoint(g, "the picture, away from the menu", ctx -> {
                 var bounds = ElementBounds.of(
@@ -730,7 +731,7 @@ public class SequenceEditorScenario implements UIScenario {
                     .check("⭐ each lamp on the stand-in, by where it is and which of the two", ctx -> {
                         List<String> branches = menuSays(ctx, ".__menu_branch-node__");
                         ctx.log("offered " + branches);
-                        return branches.equals(List.of("Light (Head)", "Light #2 (Head)"));
+                        return branches.equals(List.of(controlRig(), "Light (Head)", "Light #2 (Head)"));
                     });
             EsUiTest.hoverMenuBranch(g, "the second lamp's properties", "Light #2 (Head)");
             g.waitUntil(
@@ -4401,6 +4402,12 @@ public class SequenceEditorScenario implements UIScenario {
             }
         }
         throw new IllegalStateException("the timeline has no header for " + slot);
+    }
+
+    /** The Add menu's branch of Control Rig kinds, as it reads. */
+    private static String controlRig() {
+        return net.minecraft.network.chat.Component.translatable(SequenceRowTypes.CONTROL_RIG.nameKey())
+                .getString();
     }
 
     private static SequenceScenePanel scene(TestContext ctx) {

@@ -268,28 +268,41 @@ public class SequenceTimelineView extends TimelineView {
         pickedSlot = slotOf(track);
         pickedKind =
                 track instanceof SequenceTracks.TrackRow row && row.row().type.single() ? row.row().type : null;
-        Row control = track instanceof SequenceTracks.TrackRow row
-                ? row.row()
+        Row row = track instanceof SequenceTracks.TrackRow at
+                ? at.row()
                 : track instanceof SequenceTracks.CurveRow curves ? curves.row(sequenceState.document) : null;
         pickedControl = null;
-        if (control != null && control.type instanceof SequenceRowTypes.RigControlRow) {
-            SequenceDocument.Slot slot = sequenceState.document.slotOf(control);
-            Row rig = sequenceState.document.trackOf(control);
-            if (slot != null && rig != null) {
-                pickedControl = new ControlPick(slot.id, rigIndex(slot, rig), control.label);
+        SequenceDocument.Slot slot = row == null ? null : sequenceState.document.slotOf(row);
+        Row rig = row == null
+                ? null
+                : row.type == SequenceRowTypes.CONTROL_RIG ? row : sequenceState.document.trackOf(row);
+        if (slot == null || rig == null || rig.type != SequenceRowTypes.CONTROL_RIG) {
+            if (pickedRig != null && !pickedRig.slot().equals(pickedSlot)) {
+                pickedRig = null;
             }
+            return;
+        }
+        pickedRig = new RigPick(slot.id, rigIndex(slot, rig), SequenceControlRigs.signatureOf(rig));
+        if (row.type instanceof SequenceRowTypes.RigControlRow) {
+            pickedControl = new ControlPick(pickedRig, row.label);
         }
     }
 
     /**
-     * The control row last worked in (the row, its curves or a key on it), kept by where it is: its object, which of the
-     * object's Control Rig rows, and the control's name. Rows are made again on every change, the control still the one
-     * being worked on.
+     * The Control Rig row last worked in (it, a control of it, their curves or keys), kept by where it is: its object,
+     * which of the object's Control Rig rows, and what rig it keys how (so that another row come into its place, one
+     * before it removed, is not it). Rows are made again on every change, the row still the one being worked on.
      */
+    @Nullable
+    private RigPick pickedRig;
+
+    private record RigPick(UUID slot, int rig, String signature) {}
+
+    /** The control row last worked in, of {@link #pickedRig}. */
     @Nullable
     private ControlPick pickedControl;
 
-    private record ControlPick(UUID slot, int rig, String control) {}
+    private record ControlPick(RigPick rig, String control) {}
 
     /** A control picked: its object, its Control Rig row and its own row. */
     record PickedControl(SequenceDocument.Slot slot, Row track, Row control) {}
@@ -311,22 +324,34 @@ public class SequenceTimelineView extends TimelineView {
     @Nullable
     PickedControl pickedControl() {
         ControlPick pick = pickedControl;
-        SequenceDocument.Slot slot = pick == null ? null : sequenceState.document.slot(pick.slot());
+        Row rig = pick == null ? null : resolve(pick.rig());
+        if (rig == null) {
+            return null;
+        }
+        for (Row child : rig.children) {
+            if (child.type instanceof SequenceRowTypes.RigControlRow && child.label.equals(pick.control())) {
+                return new PickedControl(sequenceState.document.slot(pick.rig().slot()), rig, child);
+            }
+        }
+        return null;
+    }
+
+    /** The Control Rig row being worked on, of the picked object: whose controls go before the others' in the picture. */
+    @Nullable
+    Row pickedRig() {
+        return pickedRig == null ? null : resolve(pickedRig);
+    }
+
+    @Nullable
+    private Row resolve(RigPick pick) {
+        SequenceDocument.Slot slot = sequenceState.document.slot(pick.slot());
         if (slot == null || !slot.id.equals(pickedSlot)) {
             return null;
         }
         int index = 0;
         for (Row row : slot.rows) {
-            if (row.type != SequenceRowTypes.CONTROL_RIG) {
-                continue;
-            }
-            if (index++ == pick.rig()) {
-                for (Row child : row.children) {
-                    if (child.type instanceof SequenceRowTypes.RigControlRow && child.label.equals(pick.control())) {
-                        return new PickedControl(slot, row, child);
-                    }
-                }
-                return null;
+            if (row.type == SequenceRowTypes.CONTROL_RIG && index++ == pick.rig()) {
+                return SequenceControlRigs.signatureOf(row).equals(pick.signature()) ? row : null;
             }
         }
         return null;
@@ -343,7 +368,8 @@ public class SequenceTimelineView extends TimelineView {
         // even when its row is not showing (its Control Rig row folded)
         pickedSlot = slot.id;
         pickedKind = null;
-        pickedControl = new ControlPick(slot.id, rigIndex(slot, track), control.label);
+        pickedRig = new RigPick(slot.id, rigIndex(slot, track), SequenceControlRigs.signatureOf(track));
+        pickedControl = new ControlPick(pickedRig, control.label);
     }
 
     /**
@@ -430,6 +456,7 @@ public class SequenceTimelineView extends TimelineView {
         // even when its header is not a visible row just now
         pickedSlot = slot.id;
         pickedKind = null;
+        pickedControl = null;
     }
 
     /** Snaps to every key and both ends of every section, across all rows. */

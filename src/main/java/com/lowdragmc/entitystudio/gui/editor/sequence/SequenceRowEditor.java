@@ -399,6 +399,9 @@ public final class SequenceRowEditor extends PointLaneEditor<Point> {
     protected @Nullable CompoundTag extraOf(Point point) {
         CompoundTag tag = new CompoundTag();
         tag.putFloat("duration", point.duration);
+        if (point.owner != null) {
+            tag.putString("kind", point.owner.type.id());
+        }
         CompoundTag values = new CompoundTag();
         point.values.forEach((key, value) -> {
             if (value instanceof Float number) {
@@ -444,8 +447,12 @@ public final class SequenceRowEditor extends PointLaneEditor<Point> {
             point.duration = point.duration > 0f ? Math.max(minDuration(), copied > 0f ? copied : point.duration) : 0f;
         }
         CompoundTag values = extra.getCompound("values");
+        // a control's channels are numbered, not named: another kind of control's numbers mean other things
+        boolean otherControl = onto != null
+                && onto.type instanceof SequenceRowTypes.RigControlRow
+                && !onto.type.id().equals(extra.getString("kind"));
         for (String key : List.copyOf(point.values.keySet())) {
-            if (!values.contains(key)) {
+            if (!values.contains(key) || (otherControl && !key.equals(SequenceRowTypes.SHAPE))) {
                 continue;
             }
             Object had = point.values.get(key);

@@ -51,6 +51,19 @@ class RigControlChannelsTest {
     }
 
     @Test
+    void aChannelThatIsNoFiniteNumberIsLeftAsItIs() {
+        RigControlValue value = new RigControlValue().setIdentity(RigControlType.SCALE);
+        RigControlChannels.set(
+                value, RigControlType.SCALE, XYZ, new float[] {Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, 2f});
+        assertEquals(1f, value.values[0]);
+        assertEquals(1f, value.values[1]);
+        assertEquals(2f, value.values[2]);
+        RigControlChannels.add(value, RigControlType.SCALE, XYZ, new float[] {Float.POSITIVE_INFINITY, NAN, 2f});
+        assertEquals(1f, value.values[0]);
+        assertEquals(4f, value.values[2]);
+    }
+
+    @Test
     void aSwitchIsOnPastHalfAndAWholeNumberIsRounded() {
         RigControlValue flag = new RigControlValue().setIdentity(RigControlType.BOOL);
         RigControlChannels.set(flag, RigControlType.BOOL, XYZ, new float[] {0.7f});

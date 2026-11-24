@@ -1573,6 +1573,179 @@ class SequenceDocumentTest {
         assertEquals(10f, before.number(SequenceRowTypes.rigChannel(5)), 1e-3f, "before its first key, that key's");
     }
 
+    /** root → spine → arm, for the rows an FK rig on it has. */
+    private static com.lowdragmc.entitystudio.core.skeleton.Skeleton threeBones() {
+        com.lowdragmc.entitystudio.core.skeleton.LocalPose bind =
+                new com.lowdragmc.entitystudio.core.skeleton.LocalPose(3);
+        bind.setTranslation(1, 0f, 1f, 0f);
+        bind.setTranslation(2, 0f, 1f, 0f);
+        return new com.lowdragmc.entitystudio.core.skeleton.Skeleton(
+                new com.lowdragmc.entitystudio.core.skeleton.Joint[] {
+                    new com.lowdragmc.entitystudio.core.skeleton.Joint("root", -1),
+                    new com.lowdragmc.entitystudio.core.skeleton.Joint("spine", 0),
+                    new com.lowdragmc.entitystudio.core.skeleton.Joint("arm", 1)
+                },
+                bind);
+    }
+
+    private static List<SequenceControlRigs.Listed> fkControls(
+            com.lowdragmc.entitystudio.core.skeleton.Skeleton bones) {
+        return SequenceControlRigs.list(com.lowdragmc.entitystudio.core.controlrig.FkRig.definition(bones), bones);
+    }
+
+    @Test
+    void aRigsRowsAreItsControlsInItsOrderTheKeyedOnesKeptAndTheirsLast() {
+        SequenceDocument document = SequenceDocument.of(rigged());
+        Row fk = document.slot("actor").rows.get(0);
+        Row arm = control(fk, "arm");
+        Row stray = SequenceRowTypes.rigControl(RigControlType.FLOAT, "stray");
+        stray.add(new Point(0f));
+        fk.children.add(stray);
+        List<SequenceControlRigs.Listed> listed = fkControls(threeBones());
+        assertEquals(
+                List.of("root", "spine", "arm"),
+                listed.stream().map(SequenceControlRigs.Listed::name).toList());
+        assertEquals(1f, listed.get(1).start()[1], 1e-5f, "a control starts where its bone rests");
+        assertTrue(SequenceControlRigs.order(fk, listed));
+        assertEquals(
+                List.of("", "root", "spine", "arm", "stray"),
+                fk.children.stream().map(row -> row.label).toList(),
+                "the weight, the rig's controls in its order, then one keyed the rig has not got");
+        assertSame(arm, control(fk, "arm"), "a keyed row kept, not made again");
+        assertFalse(SequenceControlRigs.order(fk, listed), "and so again: nothing to change");
+
+        Row component = document.slot("actor").rows.get(1);
+        SequenceControlRigs.order(component, List.of());
+        assertTrue(
+                component.children.stream().noneMatch(row -> row.type == SequenceRowTypes.RIG_WEIGHT),
+                "a component's rig is laid over nothing: no weight");
+    }
+
+    @Test
+    void aClipLoadedIntoAnFkRowReplacesItsStretchAndKeysWhatItsChannelsHeldForNothing() {
+        SequenceDocument document = SequenceDocument.of(rigged());
+        Row fk = document.slot("actor").rows.get(0);
+        com.lowdragmc.entitystudio.core.skeleton.Skeleton bones = threeBones();
+        SequenceControlRigs.order(fk, fkControls(bones));
+        Row arm = control(fk, "arm");
+        // the arm keyed at 0 and 2 on its turn about Z alone; a clip of 0.5 s read in at 1 s
+        com.lowdragmc.entitystudio.core.clip.Track lift = new com.lowdragmc.entitystudio.core.clip.Track(
+                "arm",
+                com.lowdragmc.entitystudio.core.clip.TrackPath.TRANSLATION,
+                Interpolation.LINEAR,
+                new float[] {0f, 0.5f},
+                new float[] {0f, 1f, 0f, 0f, 3f, 0f});
+        com.lowdragmc.entitystudio.core.clip.Clip clip = new com.lowdragmc.entitystudio.core.clip.Clip(
+                "lift",
+                0.5f,
+                false,
+                new com.lowdragmc.entitystudio.core.clip.Track[] {lift},
+                com.lowdragmc.entitystudio.core.clip.Clip.NO_NOTIFIES,
+                null);
+        assertTrue(SequenceControlRigs.loadClip(document, fk, bones, clip, 1f));
+        SequenceRowTypes.RigControlRow kind = (SequenceRowTypes.RigControlRow) arm.type;
+        assertTrue(kind.keyed(arm, 1), "its place keyed from now on");
+        assertEquals(
+                1f,
+                arm.points.getFirst().number(SequenceRowTypes.rigChannel(1)),
+                1e-5f,
+                "a key before the clip holds its place as the clip begins, not the nothing it held");
+        assertEquals(
+                3f, arm.points.getLast().number(SequenceRowTypes.rigChannel(1)), 1e-5f, "and one after, as it ends");
+        long inside =
+                arm.points.stream().filter(p -> p.time >= 1f && p.time <= 1.5f).count();
+        float rate = com.lowdragmc.entitystudio.core.controlrig.FkRig.framesPerSecond(document.frameRate());
+        assertEquals(1 + Math.round(0.5f * rate), inside, "a key a frame of the sequence's");
+        Row root = control(fk, "root");
+        assertEquals(2, root.points.size(), "a bone the clip never moves: its two ends");
+
+        fk.settings.put(SequenceRowTypes.RIG_BLEND, ControlRigLayer.Blend.ADDITIVE.name());
+        assertFalse(SequenceControlRigs.loadClip(document, fk, bones, clip, 0f), "a whole pose is no change");
+    }
+
+    @Test
+    void aChannelSwitchedOnIsKeyedWhereTheRigHasItNotAtWhatItsKeysHeldForNothing() {
+        SequenceDocument document = SequenceDocument.of(rigged());
+        Row fk = document.slot("actor").rows.get(0);
+        Row arm = control(fk, "arm");
+        boolean[] before = SequenceControlRigs.keyedNow(arm);
+        assertFalse(before[6], "the arm's scale is not keyed");
+        arm.points.forEach(point -> point.values.put(SequenceRowTypes.rigChannel(6), 0f));
+        arm.settings.put(SequenceRowTypes.rigKeyed(6), true);
+        SequenceControlRigs.keyedFromNow(arm, before);
+        for (Point point : arm.points) {
+            assertEquals(1f, point.number(SequenceRowTypes.rigChannel(6)), "a scale of one, not of nothing");
+        }
+    }
+
+    @Test
+    void anotherRigPickedIsSetUpAsTheMenuSetsOneUp() {
+        Map<String, Object> settings = new java.util.HashMap<>();
+        SequenceControlRigs.switchSource(settings, SequenceRowTypes.RIG_ASSET, null);
+        assertEquals(ControlRigLayer.Blend.ABSOLUTE.name(), settings.get(SequenceRowTypes.RIG_BLEND));
+        SequenceControlRigs.switchSource(settings, SequenceRowTypes.RIG_FK, null);
+        assertEquals(ControlRigLayer.Blend.OVERRIDE.name(), settings.get(SequenceRowTypes.RIG_BLEND));
+        assertEquals(SequenceRowTypes.RIG_FK, settings.get(SequenceRowTypes.RIG_SOURCE));
+    }
+
+    @Test
+    void aKeyOfAnotherKindOfControlPastedBringsItsTimeAndShapeAlone() {
+        SequenceDocument document = SequenceDocument.of(rigged());
+        Row fk = document.slot("actor").rows.get(0);
+        Row arm = control(fk, "arm");
+        Row reach = SequenceRowTypes.rigControl(RigControlType.FLOAT, "Reach");
+        Point copied = new Point(0f);
+        copied.values.put(SequenceRowTypes.rigChannel(0), 7f);
+        copied.values.put(SequenceRowTypes.SHAPE, SequenceRowTypes.STEP);
+        reach.add(copied);
+        CompoundTag extra = SequenceRowEditor.INSTANCE.extraOf(copied);
+        Point onto = arm.points.getFirst();
+        float had = onto.number(SequenceRowTypes.rigChannel(0));
+        SequenceRowEditor.INSTANCE.applyExtra(document, onto, extra);
+        assertEquals(had, onto.number(SequenceRowTypes.rigChannel(0)), "a number into a transform's place: no");
+        assertEquals(SequenceRowTypes.STEP, onto.text(SequenceRowTypes.SHAPE));
+        Point same = arm.type.newPoint(arm, 0.5f);
+        arm.add(same);
+        SequenceRowEditor.INSTANCE.applyExtra(document, same, SequenceRowEditor.INSTANCE.extraOf(arm.points.getLast()));
+        assertEquals(
+                90f, same.number(SequenceRowTypes.rigChannel(5)), 1e-4f, "between controls of one kind, as they are");
+    }
+
+    @Test
+    void aKeyThatHoldsWhatIsThereAlreadyIsNoEdit() {
+        SequenceDocument document = SequenceDocument.of(rigged());
+        Row arm = control(document.slot("actor").rows.get(0), "arm");
+        int version = document.version();
+        SequenceControlRigs.key(document, arm, 2f, SequenceControlRigs.keyedAt(arm, 2f));
+        assertEquals(version, document.version());
+    }
+
+    @Test
+    void aRowsSignatureIsWhichRigItKeysAndHow() {
+        SequenceDocument document = SequenceDocument.of(rigged());
+        Row fk = document.slot("actor").rows.get(0);
+        String was = SequenceControlRigs.signatureOf(fk);
+        assertNotEquals(
+                was, SequenceControlRigs.signatureOf(document.slot("actor").rows.get(1)));
+        fk.settings.put(SequenceRowTypes.RIG_BLEND, ControlRigLayer.Blend.ADDITIVE.name());
+        assertNotEquals(was, SequenceControlRigs.signatureOf(fk));
+    }
+
+    @Test
+    void aChannelSwitchedOffStandsForNothingAndAKeyOfNoNumberIsNothing() {
+        SequenceDocument document = SequenceDocument.of(rigged());
+        Row arm = control(document.slot("actor").rows.get(0), "arm");
+        arm.points.get(0).values.put(SequenceRowTypes.rigChannel(0), 5f);
+        assertEquals(0f, SequenceControlRigs.keyedAt(arm, 0f)[0], "switched off: what its keys hold is no change");
+        float[] values = SequenceControlRigs.keyedAt(arm, 1f);
+        values[5] = Float.NaN;
+        values[6] = Float.POSITIVE_INFINITY;
+        SequenceControlRigs.key(document, arm, 1f, values);
+        Point keyed = arm.points.get(1);
+        assertEquals(0f, keyed.number(SequenceRowTypes.rigChannel(5)), "no number keyed as nothing");
+        assertEquals(1f, keyed.number(SequenceRowTypes.rigChannel(6)), "a scale as nothing either");
+    }
+
     /** Review M6 (editor): a row is matched to what plays only while it still keys the same rig the same way. */
     @Test
     void aRowIsWhatPlaysOnlyWhileItKeysTheSameRigTheSameWay() {

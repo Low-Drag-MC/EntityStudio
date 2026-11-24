@@ -370,8 +370,8 @@ public final class ControlRigComponentGameTest {
     }
 
     /**
-     * A rig laid over this one's pose (doc 70 §13.13) is in the pose every frame, its keys changing; a lazy rig solves
-     * once as it is laid on and once as it is taken off, and only the layer runs in between.
+     * A rig laid over this one's pose (doc 70 §13.13) is in the pose every frame, its keys changing, and out of it once
+     * taken off; a lazy rig itself rests all the while, only the layer running.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -400,7 +400,7 @@ public final class ControlRigComponentGameTest {
                     EPS);
             assertEq(helper, "and the bone object follows", frame, inTree(body.object("spine")).x, EPS);
         }
-        assertEq(helper, "⭐ solving once as it is laid on: the rig itself rests while the layer runs", 2, solves[0]);
+        assertEq(helper, "⭐ the rig itself rests while the layer runs", 1, solves[0]);
 
         body.rig().removeRigLayer(layer);
         frameThenTick(body.pig());
@@ -411,7 +411,29 @@ public final class ControlRigComponentGameTest {
                 body.rig().modelPose().matrix(SPINE).m30(),
                 EPS);
         frameThenTick(body.pig());
-        assertEq(helper, "and lazy again", 3, solves[0]);
+        assertEq(helper, "and not for taking it off either", 1, solves[0]);
+        helper.succeed();
+    }
+
+    /** A rig not updated every frame still has a layer laid over its pose shown, and taken off. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aLayerOverARigNotUpdatedEveryFrameIsShownAndTakenOff(GameTestHelper helper) {
+        Body body = body(helper, rows -> {});
+        frameThenTick(body.pig());
+        body.rig().setUpdateRigOnTick(false);
+        Skeleton skeleton = body.rig().poseSkeleton();
+        ControlRigLayer layer =
+                new ControlRigLayer(FkRig.definition(skeleton), skeleton, ControlRigLayer.Blend.ADDITIVE, 0);
+        body.rig().addRigLayer(layer);
+        float nan = Float.NaN;
+        layer.frame(new Trs(), RigWorld.NONE, 1f / 60f, 1f);
+        layer.key("spine", new float[] {2f, nan, nan, nan, nan, nan, nan, nan, nan});
+        frameThenTick(body.pig());
+        assertEq(helper, "⭐ laid on", 2f, body.rig().modelPose().matrix(SPINE).m30(), EPS);
+        body.rig().removeRigLayer(layer);
+        frameThenTick(body.pig());
+        assertEq(helper, "⭐ taken off", 0f, body.rig().modelPose().matrix(SPINE).m30(), EPS);
         helper.succeed();
     }
 

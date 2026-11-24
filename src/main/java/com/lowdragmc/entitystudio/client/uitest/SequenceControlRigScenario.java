@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.core.ik.Trs;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.example.RigArmExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SequenceRigExamples;
+import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SequenceResource;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceEditorView;
@@ -17,12 +18,15 @@ import com.lowdragmc.entitystudio.runtime.controlrig.ControlRigComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePreviews;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ControlRigTrack;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
+import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.TransformGizmo;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
@@ -57,8 +61,10 @@ import org.joml.Vector3f;
         environment = RegistrationEnvironment.DEV_ONLY)
 public class SequenceControlRigScenario implements UIScenario {
 
-    private static final String ARM = "SequenceRigArm";
-    private static final String WAVE = "SequenceWave";
+    /** Not the examples' own names: the library's copies of them are left as they are. */
+    private static final String ARM = "SequenceRigArmTest";
+
+    private static final String WAVE = "SequenceWaveTest";
     private static final String EDITED = "SequenceRigArmEdited";
     private static final String BUILT_ARM = "es.seq_rig.arm";
     private static final String BUILT_WAVE = "es.seq_rig.wave";
@@ -81,6 +87,16 @@ public class SequenceControlRigScenario implements UIScenario {
     public void define(ScenarioBuilder s) {
         EsUiTest.restoreCameraOnTeardown(s);
         EsUiTest.restorePlayerOnTeardown(s);
+        s.teardown("take the scenario's sequences, scripts and prefabs back out", ctx -> {
+            for (String name : List.of(ARM, WAVE)) {
+                remove(SequenceResource.INSTANCE, name);
+                remove(ScriptResource.INSTANCE, name + "Script");
+                SequenceRigExamples.Built built = ctx.get(name.equals(ARM) ? BUILT_ARM : BUILT_WAVE);
+                if (built != null) {
+                    PrefabLoader.fileFor(built.prefabRef()).delete();
+                }
+            }
+        });
         s.teardown("stop whatever plays", ctx -> {
             var server = ctx.mc().getSingleplayerServer();
             if (server != null) {
@@ -348,11 +364,35 @@ public class SequenceControlRigScenario implements UIScenario {
                 SequenceDocument.Point key = keyAt(ctx, 2f);
                 return key != null && Math.abs(key.number(SequenceRowTypes.rigChannel(0)) - 0.2f) < 1e-3f;
             });
+            g.timeoutMs(10_000)
+                    .waitUntil(
+                            "the control picked again after the undo",
+                            ctx -> RigArmExample.TARGET.equals(scene(ctx).handledControlForTests())
+                                    && scene(ctx).controlForTests(RigArmExample.TARGET) != null);
+            // up and to the left of the diamond: sky, with nothing there to pick
+            EsUiTest.clickPoint(g, "click the sky", ctx -> {
+                float[] diamond = scene(ctx).controlForTests(RigArmExample.TARGET);
+                return new float[] {diamond[0] - 150, diamond[1] - 60};
+            });
+            g.timeoutMs(10_000)
+                    .waitUntil(
+                            "⭐ the control is let go of, the arm's own handles back",
+                            ctx -> scene(ctx).handledControlForTests() == null
+                                    && scene(ctx).handledForTests() != null
+                                    && scene(ctx).handledForTests().name.equals(SequenceRigExamples.ROLE));
             g.step("close the editor", ctx -> ctx.mc().setScreen(null));
         });
     }
 
     // ------------------------------------------------------------------------------------------- helpers
+
+    private static <T> void remove(Resource<T> resource, String name) {
+        IResourceProvider<T> provider = EsUiTest.fileProvider(resource);
+        IResourcePath path = provider == null ? null : provider.createSubPath(name);
+        if (path != null && provider.hasResource(path)) {
+            provider.removeResource(path);
+        }
+    }
 
     private static void spawn(ScenarioBuilder g, String built) {
         g.setGameMode(GameType.SPECTATOR).server("spawn it", sc -> sc.server()

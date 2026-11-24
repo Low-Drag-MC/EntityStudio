@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ComponentPath;
+import java.util.List;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
@@ -169,6 +170,15 @@ public final class SequenceTarget {
         }
         Entity body = entity();
         return body == null ? null : ESEntityRuntime.find(body, type);
+    }
+
+    /** Each of its components of a class, into {@code into}, in {@link #find}'s order. */
+    public <T> List<T> findAll(Class<T> type, List<T> into) {
+        if (local != null) {
+            return local.isDestroyed() ? into : local.root().getComponentsInChildren(type, into);
+        }
+        Entity body = entity();
+        return body == null ? into : ESEntityRuntime.findAll(body, type, into);
     }
 
     /** Its component at {@code path}: across an entity's mounts, the first that has it, the driving ones first. */

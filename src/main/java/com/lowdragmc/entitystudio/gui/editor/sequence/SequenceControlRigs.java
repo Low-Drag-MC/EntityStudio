@@ -47,7 +47,6 @@ import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -74,10 +73,11 @@ final class SequenceControlRigs {
      */
     record Listed(String name, RigControlType type, float[] start) {}
 
-    /** The controls of each rig found so far, for the skeleton it was found with. */
-    private static final Map<ControlRigDefinition, Listing> LISTED = Collections.synchronizedMap(new WeakHashMap<>());
-
-    private record Listing(@Nullable Skeleton skeleton, List<Listed> controls) {}
+    /**
+     * The controls of each rig found so far, on each skeleton it was found on (one rig on bodies of several). Weak both
+     * ways: nothing in a value keeps a key.
+     */
+    private static final Map<ControlRigDefinition, Map<Skeleton, List<Listed>>> LISTED = new WeakHashMap<>();
 
     // ------------------------------------------------------------------------------------------- the rig
 
@@ -107,7 +107,7 @@ final class SequenceControlRigs {
             return definition == null ? null : new Found(definition, skeleton(component.skeletonRef(), assets));
         }
         // what the track finds on the body when it is played: the first pose source, root first
-        PoseSourceComponent pose = body.getComponentInChildren(PoseSourceComponent.class);
+        PoseSourceComponent pose = poseSourceOf(body);
         Skeleton skeleton = pose == null ? null : skeleton(pose.skeletonRef(), assets);
         if (RIG_FK.equals(source)) {
             return skeleton == null ? null : new Found(FkRig.definition(skeleton), skeleton);
@@ -122,11 +122,18 @@ final class SequenceControlRigs {
         return ref == null || ref.isEmpty() ? null : assets.get(ESAssetKinds.SKELETON, ref);
     }
 
+    /** What the track lays its rig over when played: the first pose source with a skeleton. */
+    @Nullable
+    private static PoseSourceComponent poseSourceOf(ESObject body) {
+        return body.getComponentInChildren(
+                PoseSourceComponent.class, source -> !source.skeletonRef().isEmpty());
+    }
+
     /** The skeleton an FK row's rig is made from: its object's first pose source's. Null when it has none. */
     @Nullable
     static Skeleton skeletonOf(@Nullable Slot slot) {
         ESObject body = slot == null ? null : SequenceProperties.bodyOf(slot);
-        PoseSourceComponent pose = body == null ? null : body.getComponentInChildren(PoseSourceComponent.class);
+        PoseSourceComponent pose = body == null ? null : poseSourceOf(body);
         return pose == null ? null : skeleton(pose.skeletonRef(), ESAssets.installed(true));
     }
 
@@ -136,16 +143,14 @@ final class SequenceControlRigs {
         if (found == null) {
             return List.of();
         }
-        Listing known = LISTED.get(found.definition());
-        if (known == null || known.skeleton() != found.skeleton()) {
-            known = new Listing(found.skeleton(), list(found.definition(), found.skeleton()));
-            LISTED.put(found.definition(), known);
+        synchronized (LISTED) {
+            return LISTED.computeIfAbsent(found.definition(), definition -> new WeakHashMap<>())
+                    .computeIfAbsent(found.skeleton(), skeleton -> list(found.definition(), skeleton));
         }
-        return known.controls();
     }
 
     /** Built once to be looked at: the animatable controls as a rig bound to the skeleton has them. */
-    private static List<Listed> list(ControlRigDefinition definition, @Nullable Skeleton skeleton) {
+    static List<Listed> list(ControlRigDefinition definition, @Nullable Skeleton skeleton) {
         ControlRig rig = new ControlRig(definition);
         if (skeleton != null) {
             rig.bind(skeleton);
@@ -183,9 +188,11 @@ final class SequenceControlRigs {
      * @return whether the channels changed
      */
     static boolean sync(Row track, @Nullable Slot slot) {
-        if (track.type != SequenceRowTypes.CONTROL_RIG) {
-            return false;
-        }
+        return track.type == SequenceRowTypes.CONTROL_RIG && order(track, controlsOf(track, slot));
+    }
+
+    /** {@link #sync} with the rig's controls given, in the rig's order. */
+    static boolean order(Row track, List<Listed> controls) {
         List<Row> ordered = new ArrayList<>();
         Row weight = null;
         for (Row child : track.children) {
@@ -201,7 +208,7 @@ final class SequenceControlRigs {
         if (!RIG_COMPONENT.equals(track.text(RIG_SOURCE)) || !weight.points.isEmpty()) {
             ordered.add(weight);
         }
-        for (Listed control : controlsOf(track, slot)) {
+        for (Listed control : controls) {
             Row row = named(track, control.name(), SequenceRowTypes.rigControl(control.type()));
             if (row == null) {
                 row = SequenceRowTypes.rigControl(control.type(), control.name());
@@ -222,12 +229,16 @@ final class SequenceControlRigs {
         return true;
     }
 
-    /** On open and after every restore. */
+    /** On open, after every restore, and when what the object is made from changes. */
     static void syncAll(SequenceDocument document) {
         for (Slot slot : document.slots()) {
-            for (Row row : slot.rows) {
-                sync(row, slot);
-            }
+            syncSlot(slot);
+        }
+    }
+
+    static void syncSlot(Slot slot) {
+        for (Row row : slot.rows) {
+            sync(row, slot);
         }
     }
 
@@ -260,6 +271,17 @@ final class SequenceControlRigs {
     static Row trackOf(SequenceDocument document, Row control) {
         Row track = document.trackOf(control);
         return track != null && track.type == SequenceRowTypes.CONTROL_RIG ? track : null;
+    }
+
+    /** Which rig a row keys and how: a row come into another's place keys another. */
+    static String signatureOf(Row track) {
+        return track.text(RIG_SOURCE)
+                + '|'
+                + track.text(RIG)
+                + '|'
+                + SequenceRowTypes.componentOf(track.settings)
+                + '|'
+                + track.text(RIG_BLEND);
     }
 
     static ControlRigLayer.Blend blendOf(Row track) {
@@ -336,10 +358,14 @@ final class SequenceControlRigs {
         RigControlRow kind = (RigControlRow) control.type;
         float[] channels = new float[kind.channels().size()];
         for (int i = 0; i < channels.length; i++) {
+            float identity = RigControlChannels.identity(kind.controlType, i);
+            // a channel switched off keys nothing: what its keys hold for it stands for nothing either
+            if (!kind.keyed(control, i)) {
+                channels[i] = identity;
+                continue;
+            }
             RichCurve curve = SequenceRowTypes.curve(control, SequenceRowTypes.rigChannel(i));
-            channels[i] = curve.isEmpty()
-                    ? RigControlChannels.identity(kind.controlType, i)
-                    : curve.eval(time, RigControlChannels.identity(kind.controlType, i));
+            channels[i] = curve.isEmpty() ? identity : curve.eval(time, identity);
         }
         return channels;
     }
@@ -404,9 +430,11 @@ final class SequenceControlRigs {
         ControlRigTrack.Playing playing = playingOf(timeline.preview().playback(), slot, track);
         float time = Math.max(0f, ctx.playhead());
         List<Row> keyed = row == track ? List.copyOf(track.children) : List.of(row);
+        boolean adds = adds(track);
         SequenceSettingsRowEditor.edit(ctx, "es.sequence.edit.key_control", () -> {
             for (Row control : keyed) {
-                if (!(control.type instanceof RigControlRow)) {
+                // every control of an added row keyed at once would be a key of no change for each
+                if (!(control.type instanceof RigControlRow) || (adds && row == track && control.points.isEmpty())) {
                     continue;
                 }
                 float[] values = keyNow(track, control, playing, time);
@@ -463,20 +491,23 @@ final class SequenceControlRigs {
 
     /** A key of every channel at {@code time}, the one already there taken over. */
     static void key(SequenceDocument document, Row control, float time, float[] channels) {
+        RigControlRow kind = (RigControlRow) control.type;
         Point point = null;
         for (Point each : control.points) {
             if (Math.abs(each.time - time) < 1e-4f) {
                 point = each;
             }
         }
+        if (point != null && holds(point, kind, channels)) {
+            return; // the key there holds it so already: no edit
+        }
         if (point == null) {
             point = control.type.newPoint(control, time);
             control.add(point);
         }
-        int count = ((RigControlRow) control.type).channels().size();
-        for (int i = 0; i < count && i < channels.length; i++) {
+        for (int i = 0; i < kind.channels().size() && i < channels.length; i++) {
             String channel = SequenceRowTypes.rigChannel(i);
-            point.values.put(channel, channels[i]);
+            point.values.put(channel, finite(channels[i], kind, i));
             point.values.remove(channel + SequenceRowTypes.ARRIVE);
             point.values.remove(channel + SequenceRowTypes.LEAVE);
         }
@@ -484,25 +515,47 @@ final class SequenceControlRigs {
         document.touch();
     }
 
+    private static float finite(float value, RigControlRow kind, int channel) {
+        return Float.isFinite(value) ? value : RigControlChannels.identity(kind.controlType, channel);
+    }
+
+    private static boolean holds(Point point, RigControlRow kind, float[] channels) {
+        for (int i = 0; i < kind.channels().size() && i < channels.length; i++) {
+            if (!(point.values.get(SequenceRowTypes.rigChannel(i)) instanceof Float had)
+                    || had != finite(channels[i], kind, i)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /**
      * A clip read into an FK row's controls from {@code start}, a key a frame of the sequence's rate, the keys there
-     * were over that stretch replaced. A bone the clip never moves is one key.
+     * were over that stretch replaced. A bone the clip never moves is keyed at the clip's two ends only.
      *
      * @return false when the row is not an FK one, or its object's skeleton or the clip is not found
      */
     static boolean loadClip(SequenceDocument document, Row track, @Nullable Slot slot, String clipRef, float start) {
         Skeleton skeleton = skeletonOf(slot);
         Clip clip = clipRef.isEmpty() ? null : ESAssets.installed(true).get(ESAssetKinds.CLIP, clipRef);
-        // a clip is a whole pose, not a change to one
-        if (!RIG_FK.equals(track.text(RIG_SOURCE)) || adds(track) || skeleton == null || clip == null) {
+        if (skeleton == null || clip == null) {
             return false;
         }
         sync(track, slot);
-        float rate = document.frameRate() > 0f ? document.frameRate() : 30f;
-        List<float[]> frames = FkRig.framesOf(clip, skeleton, rate);
+        return loadClip(document, track, skeleton, clip, start);
+    }
+
+    /** {@link #loadClip} with the object's skeleton and the clip found. */
+    static boolean loadClip(SequenceDocument document, Row track, Skeleton skeleton, Clip clip, float start) {
+        // a clip is a whole pose, not a change to one
+        if (!RIG_FK.equals(track.text(RIG_SOURCE)) || adds(track)) {
+            return false;
+        }
+        List<float[]> frames = FkRig.framesOf(clip, skeleton, document.frameRate());
+        float rate = FkRig.framesPerSecond(document.frameRate());
         float end = start + clip.duration();
         for (int joint = 0; joint < skeleton.jointCount(); joint++) {
-            String bone = skeleton.joint(joint).name();
+            String bone = FkRig.controlName(skeleton, joint);
             RigControlRow kind = SequenceRowTypes.rigControl(RigControlType.EULER_TRANSFORM);
             Row control = named(track, bone, kind);
             if (control == null) {
@@ -529,7 +582,11 @@ final class SequenceControlRigs {
                     moves = Math.abs(frame[at + channel] - frames.getFirst()[at + channel]) > 1e-5f;
                 }
             }
-            for (int i = 0; i < (moves ? frames.size() : 1); i++) {
+            for (int i = 0; i < frames.size(); i++) {
+                // still, a bone is keyed at both ends: held there over the clip, whatever is keyed after it
+                if (!moves && i > 0 && i < frames.size() - 1) {
+                    continue;
+                }
                 Point point = new Point(Math.min(start + i / rate, end));
                 for (int channel = 0; channel < RigControlChannels.MAX; channel++) {
                     point.values.put(SequenceRowTypes.rigChannel(channel), frames.get(i)[at + channel]);
@@ -558,7 +615,14 @@ final class SequenceControlRigs {
         ConfiguratorSelectorConfigurator<String> source = new ConfiguratorSelectorConfigurator<>(
                 field.label(),
                 () -> values.get(RIG_SOURCE) instanceof String text && !text.isEmpty() ? text : RIG_FK,
-                chosen -> set(values, RIG_SOURCE, chosen, document, edit),
+                chosen -> {
+                    if (!chosen.equals(values.get(RIG_SOURCE))) {
+                        edit.accept(() -> {
+                            switchSource(values, chosen, slot);
+                            document.touch();
+                        });
+                    }
+                },
                 RIG_FK,
                 true,
                 List.of(RIG_FK, RIG_ASSET, RIG_COMPONENT),
@@ -640,8 +704,26 @@ final class SequenceControlRigs {
     }
 
     /** The body's Control Rig components, each where it is; one picked that the body has not got still shows. */
-    private static Configurator componentRow(
-            Map<String, Object> values, SequenceDocument document, @Nullable Slot slot, Consumer<Runnable> edit) {
+    /**
+     * Another rig picked: set up as the Add menu sets one up, the body's first Control Rig component for a component's,
+     * a rig asset as it is authored, a rig from the skeleton over the animation.
+     */
+    static void switchSource(Map<String, Object> values, String source, @Nullable Slot slot) {
+        values.put(RIG_SOURCE, source);
+        if (RIG_COMPONENT.equals(source)) {
+            List<ComponentPath> found = rigComponentsOf(slot);
+            if (!found.isEmpty() && !found.contains(SequenceRowTypes.componentOf(values))) {
+                SequenceRowTypes.putComponent(values, found.getFirst());
+            }
+        } else {
+            ControlRigLayer.Blend blend =
+                    RIG_ASSET.equals(source) ? ControlRigLayer.Blend.ABSOLUTE : ControlRigLayer.Blend.OVERRIDE;
+            values.put(RIG_BLEND, blend.name());
+        }
+    }
+
+    /** The Control Rig components on the slot's body, each where it is. */
+    static List<ComponentPath> rigComponentsOf(@Nullable Slot slot) {
         List<ComponentPath> found = new ArrayList<>();
         ESObject body = slot == null ? null : SequenceProperties.bodyOf(slot);
         if (body != null) {
@@ -651,6 +733,12 @@ final class SequenceControlRigs {
                 }
             });
         }
+        return found;
+    }
+
+    private static Configurator componentRow(
+            Map<String, Object> values, SequenceDocument document, @Nullable Slot slot, Consumer<Runnable> edit) {
+        List<ComponentPath> found = rigComponentsOf(slot);
         ComponentPath now = SequenceRowTypes.componentOf(values);
         if (!now.kind().isEmpty() && !found.contains(now)) {
             found.add(0, now);
