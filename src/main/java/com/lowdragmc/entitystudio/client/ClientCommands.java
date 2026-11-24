@@ -21,6 +21,7 @@ import com.lowdragmc.entitystudio.gui.editor.example.PerceptionExample;
 import com.lowdragmc.entitystudio.gui.editor.example.PhysicsAssetExample;
 import com.lowdragmc.entitystudio.gui.editor.example.ReplicationExample;
 import com.lowdragmc.entitystudio.gui.editor.example.RibbonExample;
+import com.lowdragmc.entitystudio.gui.editor.example.RigArmExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SequenceExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SkirtExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SnowSwordExample;
@@ -286,6 +287,7 @@ public class ClientCommands {
                 .then(createLiteral("spider_rig").executes(context -> install(context.getSource(), Which.SPIDER_RIG)))
                 .then(createLiteral("spider_rig_graph")
                         .executes(context -> install(context.getSource(), Which.SPIDER_RIG_GRAPH)))
+                .then(createLiteral("rig_arm").executes(context -> install(context.getSource(), Which.RIG_ARM)))
                 .then(createLiteral("sword_strafe")
                         .executes(context -> install(context.getSource(), Which.SWORD_STRAFE)))
                 .then(createLiteral("gas").executes(context -> install(context.getSource(), Which.GAS)))
@@ -351,6 +353,11 @@ public class ClientCommands {
         SPIDER_RIG,
         /** That spider again, its rig a graph of nodes run by the graph executor rather than a Java class. */
         SPIDER_RIG_GRAPH,
+        /**
+         * An arm of blocks a Control Rig component runs with no blueprint, reaching for a target its script moves —
+         * see {@link RigArmExample}. Needs no imported source.
+         */
+        RIG_ARM,
         /**
          * The sword character with its body locked to the camera and Orientation Warping wired in —
          * the same character, strafing.
@@ -533,6 +540,22 @@ public class ClientCommands {
                         "its blueprint {n:SpiderRigGraphRig} names it on its Control Rig node and has the same two "
                                 + "pins: set {n:" + SpiderRigExample.BODY_HEIGHT
                                 + "} to 0.6 or -0.3 and the body rides higher or lower");
+            } else if (which == Which.RIG_ARM) {
+                prefab = RigArmExample.install("RigArm").toString();
+                mount = null;
+                next = List.of(
+                        "an arm of blocks turns to face the gold block and reaches for it, then draws back up, over "
+                                + "and over: nothing of it is animation. A {n:Control Rig} component on its root runs "
+                                + "the rig {n:" + RigArmExample.RIG + "}, written in Java, with no Animation Blueprint",
+                        "open the prefab: on the component, four {n:Output} mappings put {n:Base}, {n:Upper}, "
+                                + "{n:Lower} and {n:Hand} where the rig's bones are, and an {n:Input} mapping hands the "
+                                + "rig where {n:" + RigArmExample.TARGET_OBJECT + "} is",
+                        "its script {n:RigArmScript} moves the gold block round in a circle every tick, and sets the "
+                                + "rig's {n:" + RigArmExample.REACH + "} control with {n:Set Control Float}: that is "
+                                + "how far the hand goes towards it",
+                        "{c:/es debugger}, then pick the arm: the component's page has a {n:Control Rig} section with "
+                                + "the rig's controls and what a frame of it costs; tick {n:Draw Bones} on the component "
+                                + "to see its bones in the world");
             } else if (which == Which.GAS) {
                 var built = GasExample.install("Gas");
                 prefab = built.prefab().toString();
