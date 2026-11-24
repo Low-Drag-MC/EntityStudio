@@ -4,16 +4,29 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.clip.ClipCurve;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.player.PlayerModelAssets;
+import com.lowdragmc.entitystudio.runtime.player.VanillaPlayerAnimUpdate;
 import java.io.File;
+import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Stream;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtAccounter;
@@ -91,7 +104,18 @@ class PlayerBundleBakeTest {
         for (PlayerModelAssets.MeshEntry entry : assets.meshEntries()) {
             assertEquals(1, entry.materialSlots().size(), entry.name());
         }
-        assertEquals(109, assets.clips().size());
+        assertEquals(119, assets.clips().size());
+        // a turn on the spot carries how far it turns, for the update that turns the body under it
+        for (String turn : List.of("turn_left", "turn_right", "sneak_turn_left", "sneak_turn_right")) {
+            Clip clip = assets.clips().get(turn);
+            assertNotNull(clip, turn);
+            float turned = clip.curve(clip.curveIndexOf(VanillaPlayerAnimUpdate.TURN_YAW_CURVE))
+                    .valueAt(clip.duration());
+            assertTrue(Math.abs(turned) > 45f && Math.abs(turned) < 90f, turn + " turns " + turned);
+            assertEquals(turn.endsWith("left"), turned < 0f, turn + ": a turn to the left is the game's negative");
+            assertTrue(clip.curveIndexOf(VanillaPlayerAnimUpdate.TURN_WEIGHT_CURVE) >= 0, turn);
+            assertTrue(clip.curveIndexOf(VanillaPlayerAnimUpdate.TURN_PHASE_CURVE) >= 0, turn);
+        }
         for (String clip : List.of(
                 "idle", "trot_forward", "run_forward", "sneak_idle", "jump_start", "swing_right", "swing_left")) {
             assertTrue(assets.clips().containsKey(clip), clip);
@@ -128,7 +152,60 @@ class PlayerBundleBakeTest {
             meshes.add(new PlayerModelAssets.MeshEntry(
                     mesh.name(), result.meshMaterials().get(mesh.name()), PlayerModelAssets.encode(mesh)));
         }
-        return PlayerModelAssets.bundle(result.skeleton(), meshes, result.clips());
+        Map<String, List<ClipCurve>> curves = curves(glb);
+        List<Clip> clips = new ArrayList<>();
+        for (Clip clip : result.clips()) {
+            for (ClipCurve curve : curves.getOrDefault(clip.name(), List.of())) {
+                clip = clip.withCurve(curve);
+            }
+            clips.add(clip);
+        }
+        return PlayerModelAssets.bundle(result.skeleton(), meshes, clips);
+    }
+
+    /**
+     * The named curves the generator wrote on its animations, as their {@code extras.curves}: glTF has no channel for
+     * a number that is not a node's, so the importer never sees them and the bake puts them on the clips.
+     */
+    static Map<String, List<ClipCurve>> curves(File glb) {
+        JsonObject doc;
+        try {
+            byte[] bytes = Files.readAllBytes(glb.toPath());
+            // a .glb's first chunk is its JSON: 12 bytes of header, the chunk's length, its type
+            int length = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).getInt(12);
+            doc = JsonParser.parseString(new String(bytes, 20, length, StandardCharsets.UTF_8))
+                    .getAsJsonObject();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        Map<String, List<ClipCurve>> out = new LinkedHashMap<>();
+        if (!doc.has("animations")) {
+            return out;
+        }
+        for (JsonElement element : doc.getAsJsonArray("animations")) {
+            JsonObject animation = element.getAsJsonObject();
+            JsonObject extras = animation.has("extras") ? animation.getAsJsonObject("extras") : null;
+            if (extras == null || !extras.has("curves")) {
+                continue;
+            }
+            List<ClipCurve> list = new ArrayList<>();
+            for (var entry : extras.getAsJsonObject("curves").entrySet()) {
+                JsonObject curve = entry.getValue().getAsJsonObject();
+                list.add(new ClipCurve(
+                        entry.getKey(), Interpolation.LINEAR, floats(curve, "times"), floats(curve, "values")));
+            }
+            out.put(animation.get("name").getAsString(), list);
+        }
+        return out;
+    }
+
+    private static float[] floats(JsonObject object, String key) {
+        var array = object.getAsJsonArray(key);
+        float[] out = new float[array.size()];
+        for (int i = 0; i < out.length; i++) {
+            out[i] = array.get(i).getAsFloat();
+        }
+        return out;
     }
 
     static CompoundTag readShipped() throws Exception {

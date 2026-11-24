@@ -10,7 +10,7 @@ import com.lowdragmc.entitystudio.core.animgraph.BlendListSettings;
 public final class BlendPosesByIntNode extends BlendListNode {
     /**
      * The most poses an authored one compiles with: a sanity bound, not a design one (the built-in player's body picks
-     * from twenty-one). The editor offers as many pins as this and the compiler builds as many; two numbers drifted apart
+     * from twenty-three). The editor offers as many pins as this and the compiler builds as many; two numbers drifted apart
      * once and the poses past the compiler's were silently dropped.
      */
     public static final int MAX_POSES = 32;

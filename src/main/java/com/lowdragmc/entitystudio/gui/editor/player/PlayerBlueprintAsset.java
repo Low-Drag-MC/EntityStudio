@@ -74,6 +74,8 @@ public final class PlayerBlueprintAsset {
     private static final float ACTION_BLEND = 0.12f;
 
     private static final float SWING_BLEND = 0.05f;
+    /** How fast a step round on the spot plays: the library's takes a second, a player's view is round in half. */
+    private static final float TURN_RATE = 1.6f;
 
     /** Columns of the Anim Graph, left to right. */
     private static final float READ_X = -1500f;
@@ -202,6 +204,8 @@ public final class PlayerBlueprintAsset {
                         case SLEEP -> clip(model, "sleep", true, null, 1f, y);
                         case DEATH -> clip(model, "death", false, null, 1f, y);
                         case DEATH_FORWARD -> clip(model, "death_forward", false, null, 1f, y);
+                        case TURN -> turning(model, PlayerBlendSpaces.TURN, y);
+                        case SNEAK_TURN -> turning(model, PlayerBlendSpaces.SNEAK_TURN, y);
                     });
             blends.add(
                     switch (state) {
@@ -214,6 +218,8 @@ public final class PlayerBlueprintAsset {
                         case SWIM_IDLE, SWIM, FLY -> 0.3f;
                         case CRAWL, GLIDE -> 0.25f;
                         case RIPTIDE, SLEEP -> 0.1f;
+                        // a step sets off from the pose the body stands in
+                        case TURN, SNEAK_TURN -> 0.1f;
                     });
         }
         return list(model, poses, blends, VanillaPlayerAnimUpdate.BASE, top);
@@ -269,7 +275,16 @@ public final class PlayerBlueprintAsset {
                     };
             boolean once = action == ArmAction.CAST || action == ArmAction.REEL;
             String rate = action == ArmAction.SWING ? VanillaPlayerAnimUpdate.ACTION_RATE : null;
-            poses.add(clip(model, clip + "_" + side, !once, rate, 1f, y));
+            // a raised shield follows the view up and down, as vanilla's does
+            poses.add(
+                    action == ArmAction.BLOCK
+                            ? aim(
+                                    model,
+                                    side.equals("right")
+                                            ? PlayerBlendSpaces.SHIELD_RIGHT
+                                            : PlayerBlendSpaces.SHIELD_LEFT,
+                                    y)
+                            : clip(model, clip + "_" + side, !once, rate, 1f, y));
             blends.add(action == ArmAction.SWING ? SWING_BLEND : ACTION_BLEND);
         }
         return list(model, poses, blends, variable, top);
@@ -315,6 +330,17 @@ public final class PlayerBlueprintAsset {
         if (rated) {
             wire(model, read(model, VanillaPlayerAnimUpdate.RATE, READ_X, y + 80f), "out", player, "playRate");
         }
+        return player;
+    }
+
+    /**
+     * A step round on the spot: the turns' blend space at the angle the update asks for. The update turns the body by
+     * the curves this plays, so the pace is this node's to set.
+     */
+    private static NodeModel turning(CustomGraphModelImpl model, String space, float y) {
+        NodeModel player = space(model, space, y);
+        wire(model, read(model, VanillaPlayerAnimUpdate.TURN_ANGLE, READ_X, y), "out", player, "x");
+        setInputConstant(player, "playRate", TURN_RATE);
         return player;
     }
 

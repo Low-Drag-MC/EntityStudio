@@ -235,13 +235,16 @@ public class PlayerPrefabScenario implements UIScenario {
                 .screenshot("05_look_up_left")
                 .step("face front again", ctx -> face(ctx, 0f, 0f));
 
+        // standing, the view turned further than the head goes: the body steps round after it (doc 71 §18)
+        stepsRound(s, BaseState.TURN, BaseState.STAND);
+
         s.step("hold sneak", ctx -> HeldKeys.hold(ctx.mc().player, 0f, 0f, true))
                 .timeoutMs(5_000)
                 .waitUntil("the body crouches", ctx -> base(ctx, BaseState.SNEAK_STAND))
                 .settleMs(500)
-                .screenshot("06_sneak")
-                .step("let go", ctx -> HeldKeys.release(ctx.mc().player))
-                .settleMs(400);
+                .screenshot("06_sneak");
+        stepsRound(s, BaseState.SNEAK_TURN, BaseState.SNEAK_STAND);
+        s.step("let go", ctx -> HeldKeys.release(ctx.mc().player)).settleMs(400);
 
         // standing and moving are two states the body fades between (doc 71 §16); walk a little way and back
         s.step("walk ahead", ctx -> {
@@ -442,6 +445,34 @@ public class PlayerPrefabScenario implements UIScenario {
                                         .withSuppressedOutput(),
                                 "item replace entity @s armor.head with " + item))
                 .settleMs(400);
+    }
+
+    /**
+     * The view turned 70 degrees at once: the body plays its step ({@code stepping}), is back as it stood
+     * ({@code stood}), and faces the view to within what a step leaves.
+     */
+    private static void stepsRound(ScenarioBuilder s, BaseState stepping, BaseState stood) {
+        s.step("look 70 degrees round", ctx -> {
+                    LocalPlayer player = ctx.mc().player;
+                    player.setYRot(70f);
+                    player.yRotO = 70f;
+                    player.setYHeadRot(70f);
+                    player.yHeadRotO = 70f;
+                })
+                .timeoutMs(3_000)
+                .waitUntil("the body steps after the view", ctx -> base(ctx, stepping))
+                .timeoutMs(5_000)
+                .waitUntil("and is back as it stood", ctx -> base(ctx, stood))
+                .check("facing the view", ctx -> {
+                    LocalPlayer player = ctx.mc().player;
+                    // BodyTurn is a turn about +Y, to the left positive; vanilla's yaw grows to the right
+                    float drawn = player.yBodyRot - param(ctx, "BodyTurn", 1);
+                    float off = Mth.wrapDegrees(player.yHeadRot - drawn);
+                    ctx.log("the body drawn at " + drawn + ", " + off + " from the view");
+                    return Math.abs(off) < 15f;
+                })
+                .step("face front again", ctx -> face(ctx, 0f, 0f))
+                .settleMs(300);
     }
 
     /** Inside the head's reach of the body, so vanilla leaves the body where it is put while standing. */

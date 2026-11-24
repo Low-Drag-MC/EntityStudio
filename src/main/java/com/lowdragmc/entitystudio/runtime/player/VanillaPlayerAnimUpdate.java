@@ -81,6 +81,23 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
      * Bone on the root after everything else ({@link #facing}).
      */
     public static final String BODY_TURN = "BodyTurn";
+    /**
+     * How far the turn on the spot being played turns the body, degrees, to the right positive: where the turns' blend
+     * space is read ({@link BaseState#TURN}).
+     */
+    public static final String TURN_ANGLE = "TurnAngle";
+
+    /**
+     * The curves a clip that turns on the spot carries, for the body to be turned under it as it steps
+     * ({@link #onTheSpot}): how far it has turned (degrees, to the right positive), how far through its turn it is (0
+     * at its start to 1, where it stays until the clip comes round), and 1 all along. Read off the graph, so they are
+     * the blend's (a turn blended with standing to turn less says it has turned less), and the first two are read over
+     * the third: a pose fading in says less of all three.
+     */
+    public static final String TURN_YAW_CURVE = "TurnYaw";
+
+    public static final String TURN_PHASE_CURVE = "TurnPhase";
+    public static final String TURN_WEIGHT_CURVE = "TurnYawWeight";
 
     /**
      * Everything it writes, in the order a blueprint picking it declares them. The rates and the head's weight start at
@@ -103,12 +120,15 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
             new Variable(HEAD_YAW, VarType.VECTOR),
             new Variable(HEAD_WEIGHT, VarType.FLOAT, 1f),
             new Variable(BODY_TILT, VarType.VECTOR),
-            new Variable(BODY_TURN, VarType.VECTOR));
+            new Variable(BODY_TURN, VarType.VECTOR),
+            new Variable(TURN_ANGLE, VarType.FLOAT));
 
     /**
      * What the legs are doing, in the order of {@link #BASE}'s poses. Standing is a state of its own, not the slow end
      * of moving: a blend space plays all its clips at one phase, which from standing is anywhere in the stride, and
-     * blended in from standing that is a leg jumping to wherever it was ({@link #STILL_HOLD}).
+     * blended in from standing that is a leg jumping to wherever it was ({@link #STILL_HOLD}). {@link #TURN} and
+     * {@link #SNEAK_TURN} are standing and crouching still while the body steps round after the view
+     * ({@link #onTheSpot}).
      */
     public enum BaseState {
         STAND,
@@ -131,7 +151,9 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         ROW,
         SLEEP,
         DEATH,
-        DEATH_FORWARD
+        DEATH_FORWARD,
+        TURN,
+        SNEAK_TURN
     }
 
     /** What one arm is doing with what it holds, in the order of {@link #RIGHT}'s and {@link #LEFT}'s poses. */
@@ -217,6 +239,29 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     private static final float TURNING_SPEED = 1f;
 
     private static final int AIM_GRACE = 4;
+    /**
+     * Standing, the view this far from the body starts a step round to it, and the body is never left further behind
+     * than the second (it is carried round with the view from there, as vanilla carries it): a little past vanilla's
+     * 50 degrees, which a body stopped from a sideways step stands at, and the furthest the head turns.
+     */
+    private static final float TURN_START = 55f;
+
+    private static final float TURN_LIMIT = HEAD_YAW_LIMIT;
+    /**
+     * With an item in use the body steps from this, and is left no further behind than vanilla leaves it: a bow drawn
+     * points where the body faces.
+     */
+    private static final float TURN_START_USING = 20f;
+    /**
+     * Seconds a step waits for its pose's curves. They are missing while something plays over the body (a montage at
+     * full weight leaves the poses under it out), and for {@link #TURN_RETRY} seconds after that the body is carried
+     * round as vanilla carries it, before a step is tried again.
+     */
+    private static final float TURN_WAIT = 0.3f;
+
+    private static final float TURN_RETRY = 1f;
+    /** A step sets off while its clip, which plays round and round, is this near its start ({@link #TURN_PHASE_CURVE}). */
+    private static final float TURN_ARMED = 0.15f;
 
     private static final float SHOOT_TIME = 0.45f;
     private static final float THROW_TIME = 0.6f;
@@ -243,6 +288,10 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     private int headWeight;
     private int bodyTilt;
     private int bodyTurn;
+    private int turnAngle;
+    private int turnWeightCurve = -1;
+    private int turnYawCurve = -1;
+    private int turnPhaseCurve = -1;
 
     private boolean wasGrounded = true;
     /** Seconds under {@link #STILL_SPEED}; past {@link #STILL_HOLD} the body stands. Starts standing. */
@@ -281,6 +330,25 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     private boolean facingOurs;
     /** The last tick the body moved over {@link #TURNING_SPEED}. */
     private int lastTurningTick = Integer.MIN_VALUE / 2;
+
+    /** Whether the body stood on the spot the frame before ({@link #onTheSpot}). */
+    private boolean wasOnTheSpot;
+    /** The step's pose is being played: the legs' state says so. */
+    private boolean turning;
+    /** Its clip has come to its start and been given its angle: the body turns under it. */
+    private boolean stepping;
+    /** Whether the body was crouched as the step began: its pose is that posture's. */
+    private boolean turnCrouched;
+    /** Seconds the step's curves have been missing. */
+    private float turnTime;
+    /** What the clip last said of how far it has turned, and how far through it is. */
+    private float turnYaw;
+
+    private float turnPhase;
+    /** Seconds until a step is tried again ({@link #TURN_RETRY}). */
+    private float turnBlocked;
+    /** The blueprint has no turn to play (no variable, or none of its clips carries the curves): vanilla's rule. */
+    private boolean noTurns;
 
     private ItemUseAnimation lastUse = ItemUseAnimation.NONE;
     private HumanoidArm lastUseArm = HumanoidArm.RIGHT;
@@ -324,8 +392,8 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         if (horizontal > 0.1f) {
             // this tick's move, from where the body is turning to (aim) while it turns with the move, else from where
             // the body faces this tick
-            boolean turning = facingOurs && body.tickCount - lastTurningTick <= AIM_GRACE;
-            float from = turning
+            boolean withTheMove = facingOurs && body.tickCount - lastTurningTick <= AIM_GRACE;
+            float from = withTheMove
                     ? aim(body, vx, vz)
                     : body.yBodyRot + facingNow * Mth.wrapDegrees(this.facing - body.yBodyRot);
             float yaw = from * Mth.DEG_TO_RAD;
@@ -334,7 +402,9 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
             lastDirection = (float) Math.toDegrees(Math.atan2(rightward, forward));
         }
 
-        put(instance, base, state.ordinal());
+        // a step round to the view is the legs' pose while it lasts; everything else goes by the state it is taken in
+        BaseState legs = !turning ? state : state == BaseState.SNEAK_STAND ? BaseState.SNEAK_TURN : BaseState.TURN;
+        put(instance, base, legs.ordinal());
         put(instance, speed, horizontal);
         put(instance, direction, lastDirection);
         put(instance, rate, rate(state, horizontal, vy));
@@ -369,6 +439,12 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         headWeight = slot(instance, HEAD_WEIGHT);
         bodyTilt = slot(instance, BODY_TILT);
         bodyTurn = slot(instance, BODY_TURN);
+        turnAngle = slot(instance, TURN_ANGLE);
+        // known to the graph only if a clip it plays carries them: a blueprint with no turn in it has none
+        turnWeightCurve = instance.curveIndex(TURN_WEIGHT_CURVE);
+        turnYawCurve = instance.curveIndex(TURN_YAW_CURVE);
+        turnPhaseCurve = instance.curveIndex(TURN_PHASE_CURVE);
+        noTurns = turnAngle < 0 || bodyTurn < 0 || turnWeightCurve < 0 || turnYawCurve < 0 || turnPhaseCurve < 0;
     }
 
     private static int slot(AnimGraphInstance instance, String name) {
@@ -537,6 +613,9 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
      * which a pose blended by direction shows as the upper body swinging round. Here the back turns at
      * {@value #BACK_ON} and round again under {@value #BACK_OFF}, the rest as vanilla does it, tick by tick.
      *
+     * <p>Standing still, vanilla carries the body round with the view once the two are 50 degrees apart, the legs as
+     * they stood. Here the feet stay where they are and the body steps round ({@link #onTheSpot}).
+     *
      * <p>Only where vanilla's angle is vanilla's turn: a player's, on its feet or in the air. A mob's body is faced by
      * its own rules ({@code BodyRotationControl}); a vehicle, a bed, a death or a mover driving the body sets it
      * otherwise. Anything else that sets it (a command, a mod) is seen when the angle is not what vanilla's turn would
@@ -550,6 +629,7 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
                     default -> true;
                 };
         facingOurs = ours;
+        boolean spot = ours && !noTurns && (state == BaseState.STAND || state == BaseState.SNEAK_STAND);
         int tick = body.tickCount;
         int ticks = tick - facingTick;
         if (facingTick == Integer.MIN_VALUE || ticks < 0 || ticks > FACING_GAP || (!ours && facingNow == 0f)) {
@@ -558,12 +638,18 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
             facingTick = tick;
             if (ours) {
                 // one tick to check against vanilla's; more (frames slower than ticks) have only the last one's move
-                stepFacing(body, ticks, ticks == 1);
+                stepFacing(body, ticks, ticks == 1, spot);
             } else {
                 facingO = facing;
             }
             seenBody = body.yBodyRot;
         }
+        if (spot) {
+            onTheSpot(instance, body, state == BaseState.SNEAK_STAND, dt, pt);
+        } else {
+            endTurn();
+        }
+        wasOnTheSpot = spot;
         facingNow = approach(facingNow, ours ? 1f : 0f, dt);
         float vanilla = Mth.rotLerp(pt, body.yBodyRotO, body.yBodyRot);
         float turn = facingNow * Mth.wrapDegrees(Mth.rotLerp(pt, facingO, facing) - vanilla);
@@ -572,8 +658,124 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         return vanilla + turn;
     }
 
+    /**
+     * A body standing on the spot: its feet stay where they are while the view turns, the head turning to it, and once
+     * the view is {@value #TURN_START} degrees round the body steps after it. The step is a clip that turns in place
+     * ({@link BaseState#TURN}, blended with standing to turn by less than the clip does), and the body is turned under
+     * it by what the clip's curves say it has turned ({@link #TURN_YAW_CURVE}), so the foot on the ground is not dragged
+     * over it. A view that outruns the step carries the body with it from {@value #TURN_LIMIT} degrees, as vanilla does
+     * from 50.
+     *
+     * <p>Behind a shield there are no steps: the shield has to be where the game blocks, and vanilla keeps the body
+     * within 15 degrees of the view for it, closer than a step is worth.
+     *
+     * <p>Frame by frame, where the rest of {@link #facing} goes tick by tick: the curves are the pose graph's last
+     * update's, a frame behind the legs.
+     */
+    private void onTheSpot(AnimGraphInstance instance, LivingEntity body, boolean crouched, float dt, float pt) {
+        if (!wasOnTheSpot) {
+            // where the body was drawn as it stopped: nothing turns it from here but its steps
+            facing = Mth.rotLerp(pt, facingO, facing);
+        }
+        float view = Mth.rotLerp(pt, body.yHeadRotO, body.yHeadRot);
+        turnBlocked = Math.max(0f, turnBlocked - dt);
+        boolean using = ItemUseLibrary.isUsingItem(body);
+        boolean steps = !body.isBlocking() && turnBlocked == 0f;
+        float start = using ? TURN_START_USING : TURN_START;
+        if (turning && (crouched != turnCrouched || !steps)) {
+            // the step's pose is the other posture's now, and its clip not where a step of this one would be
+            endTurn();
+        }
+        if (body.attackAnim > 0f) {
+            // a swing turns the body to the view, as vanilla's does (three tenths of the way a tick)
+            endTurn();
+            facing += Mth.wrapDegrees(view - facing) * (1f - (float) Math.pow(0.7, dt * TICKS_PER_SECOND));
+        } else if (steps) {
+            if (!turning && Math.abs(Mth.wrapDegrees(view - facing)) > start) {
+                turning = true;
+                stepping = false;
+                turnCrouched = crouched;
+                turnTime = 0f;
+                // standing, until the clip is at its start
+                put(instance, turnAngle, 0f);
+            }
+            if (turning) {
+                followTurn(instance, view, start, dt);
+            }
+        }
+        float limit = !steps || using ? headReach(body) : TURN_LIMIT;
+        float off = Mth.wrapDegrees(view - facing);
+        if (Math.abs(off) > limit) {
+            facing += off - Math.signum(off) * limit;
+        }
+        facingO = facing;
+    }
+
+    /**
+     * One frame of a step. Its clip plays round and round, in whatever pose list or fade the blueprint has it, so
+     * where it is comes from its curves and nothing is taken of how the graph got there: the step sets off as the
+     * clip passes its start, which is when the blend is given the angle to turn; the body is turned by what the clip
+     * has turned since the frame before; and when the clip has done turning the blend is stood again, so what is
+     * left of the clip, or a fade out of it, is the body standing.
+     */
+    private void followTurn(AnimGraphInstance instance, float view, float start, float dt) {
+        float weight = instance.curveValue(turnWeightCurve);
+        if (weight <= 0.01f) {
+            turnTime += dt;
+            if (turnTime > TURN_WAIT) {
+                endTurn();
+                turnBlocked = TURN_RETRY;
+            }
+            return;
+        }
+        turnTime = 0f;
+        float phase = instance.curveValue(turnPhaseCurve) / weight;
+        if (!stepping) {
+            if (phase < TURN_ARMED) {
+                float off = Mth.wrapDegrees(view - facing);
+                if (Math.abs(off) > start) {
+                    stepping = true;
+                    turnYaw = 0f;
+                    turnPhase = phase;
+                    put(instance, turnAngle, Mth.clamp(off, -TURN_LIMIT, TURN_LIMIT));
+                } else {
+                    endTurn();
+                }
+            }
+            return;
+        }
+        // back at its start without having been seen done: a frame longer than the clip stands at its end
+        boolean round = phase < turnPhase;
+        if (!round) {
+            float yaw = instance.curveValue(turnYawCurve) / weight;
+            facing += yaw - turnYaw;
+            turnYaw = yaw;
+            turnPhase = phase;
+        }
+        if (round || phase >= 0.999f) {
+            stepping = false;
+            put(instance, turnAngle, 0f);
+            if (Math.abs(Mth.wrapDegrees(view - facing)) <= start) {
+                endTurn();
+            }
+            // else the pose stays, and the next step sets off as the clip comes round
+        }
+    }
+
+    /** The step given up where it is; a pose still fading out goes on as it was. */
+    private void endTurn() {
+        turning = false;
+        stepping = false;
+    }
+
+    /** How far vanilla lets the view turn from the body before the body goes with it: closer behind a shield. */
+    private static float headReach(LivingEntity body) {
+        return body.isBlocking() ? 15f : 50f;
+    }
+
     /** Vanilla's angle as it is, and its back to the move if vanilla's is: what goes on from here goes on from that. */
     private void takeVanillas(LivingEntity body) {
+        endTurn();
         facing = body.yBodyRot;
         facingO = body.yBodyRotO;
         seenBody = body.yBodyRot;
@@ -603,7 +805,7 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         float travel = travel(vx, vz);
         float off = Math.abs(Mth.wrapDegrees(travel - view));
         boolean turned = back ? off > BACK_OFF : off > BACK_ON;
-        float limit = body.isBlocking() ? 15f : 50f;
+        float limit = headReach(body);
         return view + Mth.clamp(Mth.wrapDegrees((turned ? travel - 180f : travel) - view), -limit, limit);
     }
 
@@ -619,9 +821,10 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     /**
      * {@code ticks} of the body's turn, with the back turned as {@link #facing} says. When {@code check}, first whether
      * vanilla's angle came from vanilla's turn: it was where the last tick left it, and is where that turn takes it (to
-     * within {@value #SET_ELSEWHERE} degrees).
+     * within {@value #SET_ELSEWHERE} degrees). A body on the {@code spot} is only checked: its steps turn it
+     * ({@link #onTheSpot}).
      */
-    private void stepFacing(LivingEntity body, int ticks, boolean check) {
+    private void stepFacing(LivingEntity body, int ticks, boolean check, boolean spot) {
         double dx = body.getX() - body.xo;
         double dz = body.getZ() - body.zo;
         boolean moving = dx * dx + dz * dz > 0.0025f;
@@ -635,6 +838,9 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
                 takeVanillas(body);
                 return;
             }
+        }
+        if (spot) {
+            return;
         }
         if (moving) {
             back = back ? off > BACK_OFF : off > BACK_ON;
@@ -662,7 +868,7 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         float to = from + Mth.wrapDegrees(target - from) * 0.3f;
         float fromView = Mth.wrapDegrees(view - to);
         // LivingEntity.getMaxHeadRotationRelativeToBody, and Player's behind a shield
-        float limit = body.isBlocking() ? 15f : 50f;
+        float limit = headReach(body);
         if (Math.abs(fromView) > limit) {
             to += fromView - Math.signum(fromView) * limit;
         }

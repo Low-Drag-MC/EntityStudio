@@ -221,7 +221,7 @@ public final class PlayerModelAssets implements AssetSource {
     private synchronized BlendSpace blendSpace(String name) {
         BlendSpace space = blendSpaces.get(name);
         if (space == null) {
-            space = PlayerBlendSpaces.create(name);
+            space = PlayerBlendSpaces.create(name, this::clip);
             if (space != null) {
                 blendSpaces.put(name, space);
             }

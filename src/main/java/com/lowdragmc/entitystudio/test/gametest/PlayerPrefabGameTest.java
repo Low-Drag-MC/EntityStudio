@@ -520,6 +520,156 @@ public final class PlayerPrefabGameTest {
         helper.succeed();
     }
 
+    /**
+     * Standing, the feet stay where they are while the view turns; past 55 degrees the body steps round. The step's clip
+     * plays round and round wherever the pose graph has it, and says where it is in its curves (which a pose graph would
+     * play and this test writes): the step sets off as the clip passes its start, the body is turned by what the clip
+     * has turned, and is never left more than 75 degrees behind the view. Without the curves there are no steps: for
+     * good in a blueprint none of whose clips carries them, for a moment while something plays over the body.
+     */
+    @GameTest(template = "empty", timeoutTicks = 100, batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aStandingBodyStepsRoundAfterTheView(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        player.moveTo(helper.absoluteVec(new net.minecraft.world.phys.Vec3(1.5, 2, 1.5)));
+        player.yBodyRot = player.yBodyRotO = 0f;
+        player.setOnGround(true);
+        int turn = VanillaPlayerAnimUpdate.BaseState.TURN.ordinal();
+        int sneakTurn = VanillaPlayerAnimUpdate.BaseState.SNEAK_TURN.ordinal();
+
+        PrefabInstance plain = PrefabInstance.forEntity(player, () -> false).instantiate(PlayerPrefab.ID);
+        try {
+            AnimGraphInstance instance = updateOnly(plain);
+            look(player, 70f);
+            for (int i = 0; i < 3; i++) {
+                assertEq(helper, "a blueprint with no turn in it has no step", STAND, base(instance));
+            }
+        } finally {
+            plain.destroy();
+        }
+
+        look(player, 0f);
+        PrefabInstance tree = PrefabInstance.forEntity(player, () -> false).instantiate(PlayerPrefab.ID);
+        try {
+            AnimGraphInstance instance = updateOnly(tree);
+            // as a blueprint whose clips carry the turn's curves knows them, before its update first runs
+            turnCurves(instance, 0f, 0f, 0f);
+
+            look(player, 40f);
+            assertEq(helper, "the view 40 degrees round, it stands", STAND, base(instance));
+            turnedTo(helper, "its feet where they were", 0f, instance);
+
+            look(player, 70f);
+            // the clip somewhere in its middle: a pose list that had not let go of it would leave it there
+            turnCurves(instance, 1f, 0f, 0.6f);
+            assertEq(helper, "70 round, the step's pose", turn, base(instance));
+            asking(helper, "standing, until its clip is at its start", 0f, instance);
+            turnCurves(instance, 1f, 0f, 0.02f);
+            base(instance);
+            asking(helper, "the clip at its start, the step sets off by as much as the view is round", 70f, instance);
+            turnedTo(helper, "the body not turned before its clip has", 0f, instance);
+            turnCurves(instance, 1f, 30f, 0.4f);
+            base(instance);
+            turnedTo(helper, "turned by what the clip has turned", 30f, instance);
+            // half faded in, its curves are halved together
+            turnCurves(instance, 0.5f, 60f, 0.8f);
+            base(instance);
+            turnedTo(helper, "whatever weight the clip plays at", 60f, instance);
+            turnCurves(instance, 1f, 70f, 1f);
+            assertEq(helper, "its turn done and the view reached, it stands", STAND, base(instance));
+            turnedTo(helper, "facing the view", 70f, instance);
+            asking(helper, "and what is left of the clip is the body standing", 0f, instance);
+
+            // a view that outruns the step carries the body with it
+            look(player, -10f);
+            assertEq(helper, "the view back past where it was, a step the other way", turn, base(instance));
+            turnedTo(helper, "never further behind the view than the head turns", 65f, instance);
+            turnCurves(instance, 1f, 0f, 0.05f);
+            base(instance);
+            asking(helper, "by no more than it may be behind", -75f, instance);
+            // the view gone on as the step ends: the pose stays, and the next sets off as the clip comes round
+            look(player, -130f);
+            turnCurves(instance, 1f, -64f, 1f);
+            assertEq(helper, "the view still far as the step ends, it goes on stepping", turn, base(instance));
+            turnedTo(helper, "turned by the step, then carried", -55f, instance);
+            asking(helper, "standing until the clip comes round", 0f, instance);
+            turnCurves(instance, 1f, 0f, 0.03f);
+            base(instance);
+            asking(helper, "then the next step", -75f, instance);
+
+            // crouching in the middle of a step: the crouched pose's, from its own start
+            turnCurves(instance, 1f, -20f, 0.5f);
+            player.setPose(net.minecraft.world.entity.Pose.CROUCHING);
+            assertEq(helper, "crouched, the crouched step", sneakTurn, base(instance));
+            asking(helper, "from its clip's start", 0f, instance);
+            turnedTo(helper, "the standing step's turn left where it was", -55f, instance);
+
+            // something playing over the body (a montage) leaves the step's pose out, and its curves with it
+            turnCurves(instance, 0f, 0f, 0f);
+            for (int i = 0; i < 10 && base(instance) != SNEAK_STAND; i++) {
+                // waited for a moment
+            }
+            assertEq(helper, "a step whose pose does not play is given up", SNEAK_STAND, base(instance));
+            turnedTo(helper, "and the body carried as vanilla carries it, 50 degrees behind", -80f, instance);
+            turnCurves(instance, 1f, 0f, 0.02f);
+            look(player, -140f);
+            assertEq(helper, "no step is tried again at once", SNEAK_STAND, base(instance));
+            for (int i = 0; i < 22; i++) {
+                base(instance);
+            }
+            look(player, -150f);
+            assertEq(helper, "a second on, one is", sneakTurn, base(instance));
+        } finally {
+            tree.destroy();
+            helper.getLevel().getServer().getPlayerList().remove(player);
+        }
+        helper.succeed();
+    }
+
+    /** The blueprint that only runs the update, on {@code tree}'s body. */
+    private static AnimGraphInstance updateOnly(PrefabInstance tree) {
+        AnimationBlueprintComponent animator = tree.root().getComponent(AnimationBlueprintComponent.class);
+        animator.setBlueprintSource(UPDATE_ONLY);
+        animator.resolveNow();
+        AnimGraphInstance instance = animator.instance();
+        instance.setHost(tree.root());
+        return instance;
+    }
+
+    private static void turnedTo(GameTestHelper helper, String what, float want, AnimGraphInstance instance) {
+        float turned = bodyTurn(instance);
+        assertTrue(helper, what + " (" + turned + ", for " + want + ")", Math.abs(turned - want) < 0.01f);
+    }
+
+    /** The angle the turns' blend is read at. */
+    private static void asking(GameTestHelper helper, String what, float want, AnimGraphInstance instance) {
+        float asked = param(instance, VanillaPlayerAnimUpdate.TURN_ANGLE);
+        assertTrue(helper, what + " (" + asked + ", for " + want + ")", Math.abs(asked - want) < 0.01f);
+    }
+
+    /** The view, and the head with it, at {@code yaw}. */
+    private static void look(ServerPlayer player, float yaw) {
+        player.setYRot(yaw);
+        player.yRotO = yaw;
+        player.setYHeadRot(yaw);
+        player.yHeadRotO = yaw;
+    }
+
+    /**
+     * What the pose graph's last update left in the turn's curves: its clip at {@code weight}, having turned
+     * {@code yaw} degrees, {@code phase} of the way through its turn.
+     */
+    private static void turnCurves(AnimGraphInstance instance, float weight, float yaw, float phase) {
+        setCurve(instance, VanillaPlayerAnimUpdate.TURN_WEIGHT_CURVE, weight);
+        setCurve(instance, VanillaPlayerAnimUpdate.TURN_YAW_CURVE, yaw * weight);
+        setCurve(instance, VanillaPlayerAnimUpdate.TURN_PHASE_CURVE, phase * weight);
+    }
+
+    private static void setCurve(AnimGraphInstance instance, String name, float value) {
+        int curve = instance.internCurve(name);
+        instance.accumulateCurve(curve, value - instance.curveValue(curve));
+    }
+
     /** One tick of next to no move (a hundredth of a block), then one drawn frame. */
     private static void creep(ServerPlayer player, AnimGraphInstance instance) {
         move(player, instance, 0.01, 0.0);
