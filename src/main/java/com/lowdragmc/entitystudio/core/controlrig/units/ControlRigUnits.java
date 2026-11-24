@@ -34,6 +34,7 @@ public final class ControlRigUnits {
         RigUnits.register(RigIkUnits.class);
         RigUnits.register(RigMultiFabrikUnits.class);
         RigUnits.register(RigSpringIkUnits.class);
+        RigUnits.register(RigFullBodyIkUnits.class);
         RigUnits.register(RigPoseReaderUnits.class);
         RigUnits.register(RigHarmonicsUnits.class);
         RigUnits.register(RigPoseUnits.class);

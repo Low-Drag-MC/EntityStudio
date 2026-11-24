@@ -465,13 +465,19 @@ class RigFamilyUnitsTest {
         run(RigGenericUnits.FROM_STRING, RigType.INT, m, 0, 2);
         assertEquals(12, m.i[2]);
 
-        // a type with no way of being written has no such node, and says so
-        RigType<RigArray> numbers = RigType.arrayOf(RigType.FLOAT);
-        if (!numbers.hasText()) {
+        // a type with no way of being written has no such node, and says so: a pose, and an array of poses, which
+        // has text only when what it is an array of has
+        RigType<?> pose = com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigPose.TYPE;
+        for (RigType<?> textless : List.of(pose, RigType.arrayOf(pose))) {
+            assertFalse(textless.hasText(), textless.id());
             assertThrows(
                     IllegalArgumentException.class,
-                    () -> RigUnits.resolve(RigGenericUnits.TO_STRING, List.of(numbers)));
+                    () -> RigUnits.resolve(RigGenericUnits.TO_STRING, List.of(textless)));
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> RigUnits.resolve(RigGenericUnits.FROM_STRING, List.of(textless)));
         }
+        assertTrue(RigType.arrayOf(RigType.FLOAT).hasText());
     }
 
     @Test

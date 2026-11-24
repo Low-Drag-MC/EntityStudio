@@ -33,7 +33,7 @@ import org.joml.Vector3fc;
  * ({@link #enumOf}), and so is an array of any type ({@link #arrayOf}).
  *
  * <p>A type that can be written as text ({@link #parse}, {@link #format}) can be typed on a pin and saved in a
- * graph; one that cannot is only ever wired.
+ * graph; one that cannot is only ever wired. An array can be when its elements can.
  *
  * @param <T> the Java class of a value; the boxed class for the number lanes
  * @implNote Unreal's RigVM keys its registers by a type index out of {@code FRigVMRegistry} and copies them by
@@ -326,6 +326,8 @@ public final class RigType<T> {
     /**
      * The type of an array of {@code element}s: a {@link RigArray}, which a register owns like any other object and
      * which is copied whole when it is handed on. Made the first time it is asked for.
+     *
+     * <p>Written as text when its elements are, as {@code [a; b; c]} ({@link RigValueText}).
      */
     @SuppressWarnings("unchecked")
     public static RigType<RigArray> arrayOf(RigType<?> element) {
@@ -335,6 +337,7 @@ public final class RigType<T> {
             if (known != null) {
                 return (RigType<RigArray>) known;
             }
+            boolean text = element.hasText();
             return register(
                     new RigType<>(
                             id,
@@ -343,8 +346,8 @@ public final class RigType<T> {
                             () -> new RigArray(element),
                             RigArray::set,
                             null,
-                            null,
-                            null,
+                            text ? t -> RigValueText.parseArray(element, t) : null,
+                            text ? RigValueText::formatArray : null,
                             element,
                             null),
                     false);
