@@ -38,7 +38,6 @@ public class BlendSpaceResource extends Resource<BlendSpace> {
         return "es_blendspace";
     }
 
-    /** And the built-in player's blend spaces ({@link PlayerBuiltins}). */
     @Override
     public void buildBuiltin(ResourceInstance<BlendSpace> instance) {
         super.buildBuiltin(instance);

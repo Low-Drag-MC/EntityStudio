@@ -102,7 +102,6 @@ public final class AddComponentLibrary extends ItemLibraryPanel<AddComponentLibr
         return builder.build();
     }
 
-    /** What the highlighted kind is, beside the list, as a node's description is in the node library. */
     @Override
     @Nullable
     protected UIElement createDescriptionUI(Entry item) {
@@ -120,7 +119,7 @@ public final class AddComponentLibrary extends ItemLibraryPanel<AddComponentLibr
     static final class Entry implements ILibraryItem {
         @Nullable
         private final ESComponentType type;
-        /** The way of adding it this row stands for, if it is one of its type's presets. */
+        /** The preset this row adds, if it is one. */
         @Nullable
         private final ESComponentType.Preset preset;
         /** How a pick of this row makes its component; null for a folder, which is not a pick. */
@@ -178,7 +177,7 @@ public final class AddComponentLibrary extends ItemLibraryPanel<AddComponentLibr
 
         /** A kind with presets: its own folder, drawn with its icon, which is not itself a pick. */
         static Entry folderOf(ESComponentType type) {
-            // the type, so the folder describes its kind; still not a pick, having no factory
+            // the type so the folder shows its kind's description; still not a pick, having no factory
             return new Entry(
                     type,
                     null,

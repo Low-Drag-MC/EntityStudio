@@ -10,13 +10,13 @@ import com.lowdragmc.entitystudio.runtime.material.RuntimeMaterials;
  * The built-in player's materials, by the slot names its model file gives them.
  *
  * <p>The skin is the engine's player material ({@value MaterialData#PLAYER}): the wearer's own skin. The second layer
- * ({@value PlayerModelAssets#LAYER_MATERIAL}, the one material of its own) is the same texture drawn as vanilla draws
- * the whole player ({@code RenderType.entityTranslucent}): both faces, blended, so a hat's inside shows through its gaps
- * and a half-transparent pixel stays half transparent. The base layer keeps cutout and culling: vanilla makes those
- * regions of every skin opaque when it loads one, and a closed box shows no inside.
+ * ({@value PlayerModelAssets#LAYER_MATERIAL}) is the same texture drawn as vanilla draws the whole player
+ * ({@code RenderType.entityTranslucent}): both faces, blended, so a hat's inside shows through its gaps and a
+ * half-transparent pixel stays so. The base layer keeps cutout and culling: vanilla makes those regions of every skin
+ * opaque when it loads one, and a closed box shows no inside.
  *
- * <p>The armour slots are the engine's equipped-armour materials, which draw nothing when the slot is empty; the cape
- * and the elytra are the engine's too, which draw them as vanilla does, when vanilla would.
+ * <p>The armour, cape and elytra slots are the engine's built-in materials, which draw them as vanilla does, when
+ * vanilla would.
  */
 public final class PlayerMaterials {
 

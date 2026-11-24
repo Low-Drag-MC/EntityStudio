@@ -45,12 +45,12 @@ public final class PreviewRig {
     /** Prefab templates, parsed once per version of the file — invalidated by timestamp. */
     private static final PrefabLoader.Cache PREFABS = new PrefabLoader.Cache();
 
-    /** Prefabs code builds (the built-in player): built once; one never changes while the game runs. */
+    /** Prefabs built in code (the built-in player), built once: they never change while the game runs. */
     private static final Map<ResourceLocation, ESObject> BUILT_IN = new ConcurrentHashMap<>();
 
     private PreviewRig() {}
 
-    /** A prefab's template: its file's, or a built-in's, which has no file. Read, never changed. */
+    /** A prefab's template, from its file or built in code; shared, so read and never changed. */
     @Nullable
     private static ESObject template(@Nullable ResourceLocation id) {
         if (id == null) {

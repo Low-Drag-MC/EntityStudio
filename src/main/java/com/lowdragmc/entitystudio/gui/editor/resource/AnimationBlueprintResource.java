@@ -77,7 +77,6 @@ public class AnimationBlueprintResource extends Resource<CompoundTag> {
         return "es_abp";
     }
 
-    /** And the built-in player's blueprint ({@link PlayerBuiltins}). */
     @Override
     public void buildBuiltin(ResourceInstance<CompoundTag> instance) {
         super.buildBuiltin(instance);
@@ -216,8 +215,7 @@ public class AnimationBlueprintResource extends Resource<CompoundTag> {
         for (Tag id : tag.getList(AnimationBlueprint.JAVA_UPDATES_TAG, Tag.TAG_STRING)) {
             updates.add(id.getAsString());
         }
-        // and what they write that the document lacks (an update a newer mod gave another variable): declared on open,
-        // saved with the next save
+        // also declares what they write that the document lacks (a variable a newer update added); saved on next save
         blueprint.setJavaUpdates(updates);
         return blueprint;
     }

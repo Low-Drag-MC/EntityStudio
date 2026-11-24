@@ -93,10 +93,10 @@ public class ESObject implements ESTarget, Destroyable {
     private PrefabLink prefabLink;
     /** Root-only: how tall the prefab is, in blocks, or 0 when nothing measured it — see {@link #unitHeight()}. */
     private float unitHeight;
-    /** Root-only: how the prefab is worn when nobody says, {@code ESMountFlags} bits, or {@link #WORN_AS_AUTO}. */
+    /** Root-only: see {@link #wornAs()}. */
     private int wornAs = WORN_AS_AUTO;
 
-    /** {@link #wornAs()} left to whoever wears it: what each way of wearing does when nothing is said. */
+    /** {@link #wornAs()} left to whoever wears it. */
     public static final int WORN_AS_AUTO = -1;
 
     @Nullable
@@ -275,10 +275,9 @@ public class ESObject implements ESTarget, Destroyable {
     }
 
     /**
-     * Root-only: how this prefab is worn (its {@code ESMountFlags}) when it is put on an entity and nobody says how —
-     * {@code /es mount} without flags, the editor's Play as Player — or {@link #WORN_AS_AUTO}, each of those doing what
-     * it does by default. A body that stands in for its wearer says Skin (the built-in player); a pair of wings is fine
-     * left to the default.
+     * Root-only: how this prefab is worn (its {@code ESMountFlags}) when it is put on an entity without saying how
+     * ({@code /es mount} without flags, the editor's Play as Player), or {@link #WORN_AS_AUTO} to leave it to each of
+     * those. A body that stands in for its wearer says Skin (the built-in player).
      */
     public int wornAs() {
         return wornAs;

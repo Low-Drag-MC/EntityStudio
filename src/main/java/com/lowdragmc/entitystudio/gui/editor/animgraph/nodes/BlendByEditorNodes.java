@@ -214,7 +214,7 @@ public final class BlendByEditorNodes {
 
     @NodeAttribute(name = "es.node.blend_int", group = "pose", graphTypes = AnimGraph.class)
     public static class ByInt extends BlendList {
-        /** The compiler's bound, {@link BlendPosesByIntNode#MAX_POSES}: a pin past it would compile to nothing. */
+        /** The compiler's bound: a pin past it would compile to nothing. */
         public static final int MAX_POSES = BlendPosesByIntNode.MAX_POSES;
 
         @Override

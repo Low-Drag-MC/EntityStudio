@@ -155,7 +155,6 @@ public class PlayerBuiltinsScenario implements UIScenario {
                             && EsVariableDefaults.read(rate, VarType.FLOAT)[0] == 1f;
                 }));
 
-        // a built-in opens, read only, and previews on the player
         s.step("open the built-in blueprint", ctx -> openBuiltIn(ctx, AnimationBlueprintResource.INSTANCE, "es_player"))
                 .timeoutMs(10_000)
                 .waitUntil("it previews the player", ctx -> {
@@ -257,8 +256,8 @@ public class PlayerBuiltinsScenario implements UIScenario {
                 .settleMs(800)
                 .screenshot("02_player_template");
 
-        // a document with no file yet had nowhere to remember the pick by, and the controls' refresh put it back to "as
-        // the prefab says" on the next tick
+        // a document with no file yet has nowhere to remember the pick by: the controls' next refresh must not put it
+        // back to "as the prefab says"
         s.step("pick Replace for the run's Worn As", ctx -> wornAsPicker(ctx).setValue(ESMountFlags.REPLACE, true))
                 .ticks(5)
                 .check("the drop-down and the run still say Replace, the prefab still unsaved", ctx -> {
@@ -314,7 +313,6 @@ public class PlayerBuiltinsScenario implements UIScenario {
                 .step("redo it", ctx -> EsUiTest.editor(ctx).historyView.redo())
                 .waitUntil("and back", ctx -> skinLists(skin(ctx)).equals(ctx.get(SKIN_BY_HAND)));
 
-        // a component's description, beside the Add Component list
         s.step(
                         "Add Component",
                         ctx -> clickCenter(

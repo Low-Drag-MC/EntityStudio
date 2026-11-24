@@ -2668,8 +2668,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             resolvedEventGraph = tag;
         }
         boolean live = liveEventGraph != null;
-        // the asset's Java updates before its Event Graph. Not under the editor's live preview: nothing there is a
-        // body for one to read, and the document's updates are its asset's once saved
+        // not under the editor's live preview: it has no body for an update to read (the document's run once saved)
         List<EventGraphRunner> updates = live ? List.of() : javaUpdates(heldBlueprint);
         EventGraphRunner graphRunner = null;
         if (tag != null) {
@@ -2684,11 +2683,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         animator.instance().setEventGraph(BlueprintJavaUpdates.chain(updates, graphRunner));
     }
 
-    /**
-     * Fresh runners of the Java updates {@code blueprint} names ({@link BlueprintJavaUpdates}), in order. One the
-     * blueprint names that is not registered on this side is said once and left out; the rest run, and the variables
-     * it would have written stay at their defaults.
-     */
+    /** Fresh runners of the Java updates {@code blueprint} names, in order; one not registered here is skipped. */
     private static List<EventGraphRunner> javaUpdates(@Nullable CompoundTag blueprint) {
         if (blueprint == null) {
             return List.of();

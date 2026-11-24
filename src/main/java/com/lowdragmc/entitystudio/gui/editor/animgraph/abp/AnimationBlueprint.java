@@ -96,10 +96,9 @@ public class AnimationBlueprint {
     /** How this blueprint treats clip root motion — Unreal's class default of the same name, {@link RootMotionMode}. */
     private RootMotionMode rootMotionMode = RootMotionMode.DEFAULT;
     /**
-     * The Java updates that run before the Event Graph and write variables ({@code BlueprintJavaUpdates}), by id, in the
-     * order they run. The variables they write are this blueprint's as a parent class's properties are a child
-     * blueprint's in Unreal: declared for it, not removed, renamed or retyped while one of them is picked
-     * ({@link #requiredBy}).
+     * Ids of the Java updates ({@code BlueprintJavaUpdates}) run before the Event Graph, in order. The variables they
+     * write are this blueprint's as a parent class's properties are a child blueprint's in Unreal: declared for it, and
+     * not removed, renamed or retyped while the update is picked ({@link #requiredBy}).
      */
     private final List<String> javaUpdates = new ArrayList<>();
 
@@ -159,15 +158,13 @@ public class AnimationBlueprint {
         this.rootMotionMode = mode == null ? RootMotionMode.DEFAULT : mode;
     }
 
-    /** @see #javaUpdates */
     public List<String> javaUpdates() {
         return List.copyOf(javaUpdates);
     }
 
     /**
-     * Picks the Java updates, in order, and declares every variable they write that the blueprint does not have yet,
-     * with the default the update gives it. Variables of an update no longer picked stay, as ordinary variables: the
-     * graphs may read them.
+     * Picks the Java updates in order and declares every variable they write that the blueprint lacks, at the update's
+     * default. Variables of an update no longer picked stay as ordinary variables: the graphs may read them.
      *
      * @return whether a variable was declared
      */
@@ -182,8 +179,8 @@ public class AnimationBlueprint {
     }
 
     /**
-     * Declares what the picked updates write and the blueprint lacks — an update a newer version of its mod gave
-     * another variable, or a blueprint edited elsewhere.
+     * Declares what the picked updates write and the blueprint lacks: a variable a newer version of an update added, or
+     * a blueprint edited elsewhere.
      *
      * @return whether one was declared
      */
@@ -218,10 +215,9 @@ public class AnimationBlueprint {
     }
 
     /**
-     * The picked update that writes this variable — the first in order — or null when none does. Such a variable keeps
-     * its name and type for as long as the update is picked: the update finds it by both. One of the right name and the
-     * wrong type is not held (the update cannot write it anyway): it is left free to be given the right type, and
-     * {@link #wrongTypes} reports it.
+     * The first picked update that writes this variable, or null. Such a variable keeps its name and type while the
+     * update is picked: the update finds it by both. One with the right name and the wrong type is not held (the update
+     * cannot write it anyway), so it can be retyped; {@link #wrongTypes} reports it.
      */
     @Nullable
     public BlueprintJavaUpdates.Update requiredBy(VariableDeclarationModelBase variable) {
@@ -239,7 +235,6 @@ public class AnimationBlueprint {
     public record WrongType(
             VariableDeclarationModelBase variable, BlueprintJavaUpdates.Update update, VarType wanted) {}
 
-    /** Every variable a picked update would write but cannot, for its type: an author's, or an older update's. */
     public List<WrongType> wrongTypes() {
         List<WrongType> wrong = new ArrayList<>();
         for (String id : javaUpdates) {

@@ -29,7 +29,6 @@ import net.minecraft.world.level.GameType;
         environment = RegistrationEnvironment.DEV_ONLY)
 public class MpPlayerFlightScenario implements MPScenario {
 
-    /** {@link VanillaPlayerAnimUpdate.BaseState}: standing and creative flight. */
     private static final float STAND = VanillaPlayerAnimUpdate.BaseState.STAND.ordinal();
 
     private static final float FLY = VanillaPlayerAnimUpdate.BaseState.FLY.ordinal();

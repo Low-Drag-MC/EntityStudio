@@ -124,8 +124,8 @@ public class AbpOutlinerPanel extends UIElement {
                         }));
         VariableDeclarationModelBase variable = node.variable();
         if (variable != null) {
-            // what a picked Java update writes: a link, and on hover which update. Kept up from a tick: the tree list
-            // keeps a row while its variable lives, so one made before an update was picked would never learn of it
+            // polled each tick: the tree list keeps a row for its variable's whole life, so a row made before an update
+            // was picked would never learn of it
             BlueprintJavaUpdates.Update[] shown = {null};
             icon.addEventListener(UIEvents.TICK, e -> {
                 BlueprintJavaUpdates.Update writer = blueprint.requiredBy(variable);
@@ -250,7 +250,7 @@ public class AbpOutlinerPanel extends UIElement {
     private void decorateRow(AbpTreeNode node, UIElement rowUI) {
         rowUI.setId(rowId(node));
         if (!host.isWritable()) {
-            return; // a built-in is looked at, not added to
+            return;
         }
         if (node.kind() == AbpTreeNode.Kind.LAYERS) {
             rowUI.addChild(addButton(event -> addLayer()));
@@ -343,7 +343,6 @@ public class AbpOutlinerPanel extends UIElement {
         AbpLayer layer = hovered == null ? null : hovered.layer();
         TreeBuilder.Menu menu = TreeBuilder.Menu.start();
         if (!host.isWritable()) {
-            // a built-in: only what looks
             if (layer != null) {
                 menu.leaf("es.abp.open_layer", () -> host.loadLayerGraph(layer));
                 openMenu(menu, event.x, event.y);
@@ -352,7 +351,7 @@ public class AbpOutlinerPanel extends UIElement {
             return;
         }
         if (variable != null && blueprint.requiredBy(variable) != null) {
-            // written by a picked Java update, which finds it by name: neither offered
+            // no rename or delete: the picked Java update finds it by name
             event.stopPropagation();
             return;
         } else if (variable != null) {

@@ -29,14 +29,9 @@ import org.joml.Vector3f;
  * <p>Worn as {@code skin} unless told otherwise ({@link ESObject#wornAs}): it hides the vanilla model and takes nothing
  * over; {@code replace} would also make the prefab the player's controller, which this one has nothing to be.
  *
- * <p>The tree, built the same on both sides (object ids come from names): one object per joint of the
- * {@link PlayerModelAssets} skeleton, holding its bind pose; one object per mesh with a skinned renderer; the
- * Animation Blueprint ({@value PlayerModelAssets#BLUEPRINT}, run by {@link VanillaPlayerAnimUpdate}) on the root; the
- * held items under the two grip joints and the head slot's under the head; the wearer's skin settings
- * ({@link PlayerSkinComponent}).
- *
- * <p>Every reference in it is to a built-in, by name, so the same tree saved as a prefab file (the editor's New Prefab
- * menu offers it as a template) resolves wherever Entity Studio is installed.
+ * <p>The tree is built the same on both sides (object ids come from names), and every reference in it is to a
+ * built-in by name, so the same tree saved as a prefab file (the editor's New Prefab menu offers it as a template)
+ * resolves wherever Entity Studio is installed. Its blueprint runs {@link VanillaPlayerAnimUpdate}.
  */
 public final class PlayerPrefab {
 
@@ -46,7 +41,7 @@ public final class PlayerPrefab {
     /** Vanilla draws the player at 15/16 ({@code PlayerRenderer.scale}). */
     private static final float VANILLA_SCALE = 0.9375f;
 
-    /** Vanilla draws the player at 15/16, which the model has baked in: this tall standing. */
+    /** Standing height, blocks, with vanilla's 15/16 baked in as the model has it. */
     public static final float HEIGHT = 32f / 16f * VANILLA_SCALE;
 
     public static final String RIGHT_ITEM = "RightHandItem";
@@ -70,8 +65,7 @@ public final class PlayerPrefab {
         Skeleton skeleton = assets.skeleton();
         ESObject root = new ESObject("Player");
         root.setUnitHeight(HEIGHT);
-        // our model instead of the wearer's, which goes on behaving as vanilla: /es mount without flags and Play as
-        // Player wear it so, and so does a prefab started from it
+        // how /es mount without a mode, Play as Player and a prefab started from this template wear it
         root.setWornAs(ESMountFlags.SKIN);
         ESObject[] bones = bones(root, skeleton);
 
@@ -106,8 +100,8 @@ public final class PlayerPrefab {
         wornOnHead(joints.get("head"));
 
         root.addComponent(skin(meshes));
-        // the wide arms until the wearer's skin says otherwise: a tree with no wearer (the editor's previews, a
-        // template being edited) would otherwise draw both pairs, one inside the other
+        // wide arms until a wearer's skin says otherwise: with no wearer (the editor's previews, a template being
+        // edited) both pairs would be drawn, one inside the other
         for (String name : List.of("arms_slim", "layer_sleeve_r_slim", "layer_sleeve_l_slim")) {
             meshes.get(name).setVisible(false);
         }
@@ -150,8 +144,7 @@ public final class PlayerPrefab {
 
     private static ESObject item(String name, EntityItemSlot slot, ItemDisplay display) {
         ESObject item = new ESObject(name);
-        // vanilla draws the whole player, and so what it holds and wears, at 15/16; the bones have it baked in, an
-        // item model does not
+        // vanilla's 15/16, which the bones have baked in and an item model does not
         item.transform().localScale(new Vector3f(VANILLA_SCALE));
         InventoryRendererComponent renderer = new InventoryRendererComponent();
         renderer.setSlot(slot);

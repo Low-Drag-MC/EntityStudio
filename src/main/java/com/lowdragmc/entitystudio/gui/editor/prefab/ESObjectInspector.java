@@ -68,7 +68,7 @@ import org.joml.Vector2f;
  */
 public class ESObjectInspector implements IConfigurable {
 
-    /** The root's Worn As: left to the wearer, then the ways of wearing a prefab that have a name. */
+    /** The root's Worn As choices: left to the wearer, then each named way of wearing a prefab. */
     private static final List<Integer> WORN_AS = List.of(
             ESObject.WORN_AS_AUTO,
             ESMountFlags.SKIN,
@@ -754,8 +754,7 @@ public class ESObjectInspector implements IConfigurable {
                 })
                 .style(style -> style.backgroundTexture(ComponentIcons.of(component.componentType())));
         icon.setId("es_component_icon_" + idKey);
-        // what the kind is for, on the name and the icon: the rows below say what each value does, nothing said
-        // what the component itself was (the Add Component menu's side panel has the whole description)
+        // the kind's one-sentence summary on the name and the icon; the Add Component menu has the whole description
         Component summary = ComponentDescriptions.summary(component.componentType());
         if (summary != null) {
             group.label.style(style -> style.tooltips(summary));

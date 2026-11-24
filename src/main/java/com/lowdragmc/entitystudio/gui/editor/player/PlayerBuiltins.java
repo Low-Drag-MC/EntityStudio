@@ -21,18 +21,16 @@ import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The built-in player's assets as the editor's built-ins (doc 71 §12): its skeleton, meshes, clips, blend spaces, the
- * skin-layer material and the blueprint, each listed under {@code built-in} on its kind's Resources tab beside the
- * engine's own, where an author picks, opens and copies them like any asset.
+ * The built-in player's assets as the editor's built-ins (doc 71 §12), listed under {@code built-in} on each kind's
+ * Resources tab.
  *
- * <p>The same objects {@link PlayerModelAssets} serves the runtime, not copies: a library hands out one instance per
- * asset, and an editor tells "changed under me" by identity.
+ * <p>The same objects {@link PlayerModelAssets} serves the runtime, not copies: an editor tells "changed under me" by
+ * identity.
  *
- * <p>Lazy, unlike LDLib2's built-in provider, which is handed every value as the library is built: every client builds
- * its libraries on its first asset lookup, in every world, and decoding a hundred clips and assembling a blueprint there
- * is a hitch for a player who never uses the model. So the kind's built-in provider is swapped, after LDLib2 has filled
- * it, for one that keeps what it held and adds the player's by name: the names come from the bundle's index, read the
- * first time something lists them, and each asset is made the first time it is asked for.
+ * <p>Lazy, unlike LDLib2's built-in provider, which is handed every value up front: every client builds its libraries
+ * on its first asset lookup, and decoding a hundred clips there is a hitch for a player who never uses the model. So
+ * the kind's built-in provider is swapped, after LDLib2 has filled it, for one that keeps what it held and adds the
+ * player's names from the bundle's index on first listing, making each asset the first time it is asked for.
  */
 public final class PlayerBuiltins {
 
@@ -40,8 +38,7 @@ public final class PlayerBuiltins {
     public static final String PROVIDER = "built-in";
 
     static {
-        // with the assets, before anything can open one: the skeleton's clips, blend spaces and the skeleton itself
-        // preview on the player, which no file or import records for a built-in
+        // no file or import records a built-in's preview subject, so it is set here, before anything can open one
         PreviewSubjects.registerBuiltInSkeleton(
                 PlayerModelAssets.SKELETON, PreviewSubject.prefab(PlayerPrefab.ID_STRING));
     }
@@ -56,7 +53,6 @@ public final class PlayerBuiltins {
                 ref -> PlayerModelAssets.INSTANCE.find(kind, ref));
     }
 
-    /** The blueprint, {@value PlayerModelAssets#BLUEPRINT}, built by {@link PlayerBlueprintAsset}. */
     public static void installBlueprint(ResourceInstance<CompoundTag> instance) {
         install(instance, () -> List.of(PlayerModelAssets.BLUEPRINT), name -> PlayerBlueprintAsset.tag());
     }
@@ -74,8 +70,8 @@ public final class PlayerBuiltins {
                     for (Map.Entry<IResourcePath, T> entry : plain) {
                         lazy.keep(entry.getKey(), entry.getValue());
                     }
-                    // in its place: built-ins are the first providers a panel lists and a bare name resolves
-                    // against, and a remove and an add would put them after the global folder and the import cache
+                    // in place: built-ins must be listed and resolve bare names first, and a remove and an add would
+                    // put them after the global folder and the import cache
                     builtins.set(i, lazy);
                     instance.clearCache();
                     return;
@@ -89,7 +85,7 @@ public final class PlayerBuiltins {
 
         private final Supplier<List<String>> names;
         private final Function<String, T> make;
-        /** What was handed over already made, in the order it was listed. */
+        /** What the replaced provider held, in its order. */
         private final Set<IResourcePath> kept = new LinkedHashSet<>();
 
         @Nullable
@@ -106,10 +102,7 @@ public final class PlayerBuiltins {
             contents.put(path, value);
         }
 
-        /**
-         * Read once; a failure lists nothing rather than taking the library down with it, every file of the kind
-         * included.
-         */
+        /** Read once; a failure lists nothing rather than taking down the kind's whole library. */
         private synchronized Set<IResourcePath> paths() {
             if (paths == null) {
                 Set<IResourcePath> listed = new LinkedHashSet<>(kept);

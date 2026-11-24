@@ -38,7 +38,7 @@ public class BlendSpaceProviderContainer extends ResourceProviderContainer<Blend
                     layout.heightPercent(100);
                 })
                 .style(style -> style.backgroundTexture(ESIcons.BLEND_SPACE_BG)));
-        // canOpen, not canEdit: a built-in blend space is opened to be looked at, though it cannot be saved
+        // a built-in cannot be edited but still opens, to be looked at
         setCanOpen(path -> true);
         setOnEdit(this::openForEdit);
     }

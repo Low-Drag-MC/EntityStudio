@@ -24,10 +24,8 @@ import net.minecraft.world.item.Items;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * What an {@link EquippedElytraMaterial} draws: vanilla's {@code ElytraLayer}, rule for rule, on the author's mesh.
- * Nothing unless the chest slot holds an elytra; then one pass with a player's own elytra picture, or their cape's when
- * they show it, or the elytra's own ({@code textures/entity/elytra.png}), cut out at 0.1 and both faces as
- * {@code armorCutoutNoCull}; and the glint over it when the item has one.
+ * What an {@link EquippedElytraMaterial} draws: vanilla's {@code ElytraLayer}, rule for rule, on the author's mesh;
+ * cut out at 0.1 on both faces, as {@code armorCutoutNoCull}, and the glint over it when the item has one.
  */
 public final class ElytraPasses implements MaterialPassProviders.Provider<EquippedElytraMaterial> {
 

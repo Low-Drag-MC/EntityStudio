@@ -20,12 +20,9 @@ import net.minecraft.world.item.Items;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * What a {@link PlayerCapeMaterial} draws: vanilla's {@code CapeLayer}, rule for rule, on the author's mesh. Nothing on
- * an invisible wearer, nor when the cape's owner has switched it off, has none, or the wearer has an elytra on (which
- * wears the cape's picture); otherwise the cape, opaque and culled, as {@code entitySolid}.
- *
- * <p>The cape is a player's: on anything else, and in a preview, the person looking lends theirs, as the player skin
- * material lends their skin.
+ * What a {@link PlayerCapeMaterial} draws: vanilla's {@code CapeLayer}, rule for rule, on the author's mesh; the cape
+ * opaque and culled, as {@code entitySolid}. On anything but a player, and in a preview, the person looking lends
+ * theirs.
  */
 public final class CapePasses implements MaterialPassProviders.Provider<PlayerCapeMaterial> {
 
@@ -70,7 +67,6 @@ public final class CapePasses implements MaterialPassProviders.Provider<PlayerCa
         out.accept(pass);
     }
 
-    /** Whose cape: the wearer's on a player, the person looking's on anything else. */
     @Nullable
     private static AbstractClientPlayer owner(MaterialDrawContext context) {
         if (context.host() instanceof AbstractClientPlayer player) {

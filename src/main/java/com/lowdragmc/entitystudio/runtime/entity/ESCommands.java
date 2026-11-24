@@ -86,8 +86,9 @@ public final class ESCommands {
      * Hangs an EntityStudio prefab on any entity (a pig, a boat, a player): an entity selector rather than the nearest
      * {@code StudioEntity}, because through {@link IESEntity} the host need not be ours. The server resolves no asset
      * here; it stores an id, a prefab name and flags.
+     *
+     * @param asked the flags given, or {@link ESObject#WORN_AS_AUTO}: as the prefab says (its Worn As), else Additive
      */
-    /** @param asked the flags given, or {@link ESObject#WORN_AS_AUTO}: as the prefab says (its Worn As), else Additive */
     private static int mount(CommandContext<CommandSourceStack> context, int asked) throws CommandSyntaxException {
         String id = StringArgumentType.getString(context, "id");
         ResourceLocation prefab = ResourceLocationArgument.getId(context, "prefab");

@@ -160,8 +160,8 @@ public class ESPrefabProject implements IProject {
     }
 
     /**
-     * A new, unsaved prefab that starts as {@code root} — a template's tree, built fresh for it — rather than empty.
-     * Saved, it is the author's own file; nothing links it back to the template.
+     * A new, unsaved prefab starting as {@code root}, a template's tree built fresh for it. Saved, it is the author's
+     * own file; nothing links it back to the template.
      */
     public static ESPrefabProject fromTemplate(ESObject root) {
         ESPrefabProject project = (ESPrefabProject) TYPE.newEmptyProject();

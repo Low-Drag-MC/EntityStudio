@@ -45,8 +45,8 @@ public final class ESMountFlags {
 
     /**
      * Suppress the host entity's own rendering, its vanilla model. Takes the whole layer stack with it (armour, held
-     * items, the red damage flash) but not the name tag, which {@code ESMountRenderer} draws again in third person; that
-     * is why it is asked for rather than implied by carrying a mesh. Any mount
+     * items, the red damage flash), which is why it is asked for rather than implied by carrying a mesh; only the name
+     * tag is drawn again, by {@code ESMountRenderer} in third person. Any mount
      * asking for it hides the host: one prefab wanting to be the body is not overruled by another that only hangs off
      * it.
      */

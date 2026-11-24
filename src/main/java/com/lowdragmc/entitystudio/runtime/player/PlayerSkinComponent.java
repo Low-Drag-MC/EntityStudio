@@ -22,16 +22,14 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Shows the parts of a player model the wearer's skin settings ask for, as vanilla's player renderer does: the arms
- * that fit the skin (wide or slim), the second-layer parts the player has switched on in Skin Customisation, and the
- * skin itself only while the wearer is not invisible to whoever is looking (armour and held items stay, as vanilla's
- * do).
+ * that fit the skin (wide or slim), the second-layer parts switched on in Skin Customisation, and the skin itself only
+ * while the wearer is not invisible to whoever is looking (armour and held items stay, as vanilla's do).
  *
- * <p>Each list names objects that need that one condition; an object in several lists is shown only when all of them
- * hold (a slim left sleeve needs slim arms and the left sleeve). Objects in none are left alone. On a host that is not a
- * player every part condition holds and the arms are the wide ones.
+ * <p>An object in several lists is shown only when all their conditions hold (a slim left sleeve needs slim arms and
+ * the left sleeve); objects in none are left alone. On a host that is not a player every part is on and the arms are
+ * the wide ones.
  *
- * <p>Drawing only ({@link ESObject#setVisible}): nothing about the tree's behaviour changes, and the same tree on the
- * server never looks.
+ * <p>Drawing only ({@link ESObject#setVisible}): the tree's behaviour does not change, and the server never looks.
  */
 public class PlayerSkinComponent extends ESComponent {
 
@@ -39,7 +37,6 @@ public class PlayerSkinComponent extends ESComponent {
 
     /** What only the client knows about a player: the skin's arm width, and who is looking. */
     public interface Viewer {
-        /** Whether the wearer's skin has slim arms. */
         boolean slimArms(Entity wearer);
 
         /** Whether the wearer's own body is hidden from the person looking (invisible, and not a teammate's). */
@@ -127,7 +124,6 @@ public class PlayerSkinComponent extends ESComponent {
         return slimArms;
     }
 
-    /** The list for one Skin Customisation part. */
     public List<ESObjectRef> part(PlayerModelPart part) {
         return switch (part) {
             case HAT -> hat;

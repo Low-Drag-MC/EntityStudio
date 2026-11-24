@@ -264,7 +264,7 @@ public class PlayerPrefabScenario implements UIScenario {
         stepsRound(s, BaseState.SNEAK_TURN, BaseState.SNEAK_STAND);
         s.step("let go", ctx -> HeldKeys.release(ctx.mc().player)).settleMs(400);
 
-        // standing and moving are two states the body fades between (doc 71 §16); walk a little way and back
+        // standing and moving are two states the body fades between (doc 71 §16)
         s.step("walk ahead", ctx -> {
                     walkFrom = ctx.mc().player.position();
                     HeldKeys.hold(ctx.mc().player, 1f, 0f, false);
@@ -555,10 +555,6 @@ public class PlayerPrefabScenario implements UIScenario {
                 .settleMs(400);
     }
 
-    /**
-     * The view turned 70 degrees at once: the body plays its step ({@code stepping}), is back as it stood
-     * ({@code stood}), and faces the view to within what a step leaves.
-     */
     private static void stepsRound(ScenarioBuilder s, BaseState stepping, BaseState stood) {
         s.step("look 70 degrees round", ctx -> {
                     LocalPlayer player = ctx.mc().player;

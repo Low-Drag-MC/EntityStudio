@@ -105,7 +105,6 @@ public class BlendSpaceEditorView extends View {
     private IResourcePath assetPath;
 
     private boolean dirty;
-    /** See the constructor. */
     private final boolean writable;
     /** The driver the live resolver is attached to; re-attaching invalidates, so do it once. */
     @Nullable
@@ -116,9 +115,8 @@ public class BlendSpaceEditorView extends View {
     }
 
     /**
-     * @param writable false for a blend space that cannot be saved where it is (a built-in): it is looked at and
-     *                 previewed, the cursor scrubs it, but no sample moves, no row writes and Save does nothing; a copy
-     *                 is how it is changed
+     * @param writable false for a blend space that cannot be saved where it is (a built-in): it previews and scrubs,
+     *                 but nothing changes and Save does nothing; it is changed by copying it
      */
     public BlendSpaceEditorView(BlendSpaceDocument document, Consumer<BlendSpace> onSaved, boolean writable) {
         super(VIEW_NAME, Icons.NODE);

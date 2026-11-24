@@ -66,9 +66,9 @@ import org.joml.Vector3f;
  * The built-in player ({@code es:player}, doc 71 §11–12) on a server: it builds from what the jar ships, with no library
  * behind it, and its Java update ({@link VanillaPlayerAnimUpdate}) picks what to play from vanilla's own state.
  *
- * <p>The blueprint asset is built by the editor's code and only a client asks for it (a server runs no pose graph), so
- * the update is run here on a graph that declares exactly its variables, handed to the component as a Java source:
- * the half that reads the player, through the real component. The drawing is {@code es_player_prefab}'s.
+ * <p>Only a client asks for the blueprint asset (a server runs no pose graph), so the update runs here on a graph that
+ * declares exactly its variables, handed to the real component as a Java source. The drawing is
+ * {@code es_player_prefab}'s.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class PlayerPrefabGameTest {
@@ -109,7 +109,6 @@ public final class PlayerPrefabGameTest {
     private static final int SPEAR = VanillaPlayerAnimUpdate.ArmAction.SPEAR.ordinal();
     private static final int SPYGLASS = VanillaPlayerAnimUpdate.ArmAction.SPYGLASS.ordinal();
 
-    /** A graph with the update's variables and the idle clip, its Event Graph the update. */
     private static final AnimBlueprintSource UPDATE_ONLY = new AnimBlueprintSource() {
         @Override
         public CompiledAnimGraph compile(@Nullable RootMotionMode rootMotionOverride) {
@@ -170,7 +169,6 @@ public final class PlayerPrefabGameTest {
                         .getComponent(SkinnedMeshRendererComponent.class)
                         .materials()));
         assertTrue(helper, "the skin settings are on it", root.getComponent(PlayerSkinComponent.class) != null);
-        // worn as Skin when nobody says: what a prefab started from it keeps once saved
         assertEq(helper, "worn as a skin by default", ESMountFlags.SKIN, root.wornAs());
         assertEq(
                 helper,
@@ -236,9 +234,8 @@ public final class PlayerPrefabGameTest {
     }
 
     /**
-     * Auto Detect on the built-in player finds what the prefab was given by hand, list for list: the meshes drawn with
-     * the wearer's skin, the second layer by part, and which arms are the slim ones — from the bones and the materials,
-     * not the names.
+     * Auto Detect on the built-in player finds what the prefab was given by hand, list for list, from the bones and the
+     * materials, not the names.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -252,7 +249,6 @@ public final class PlayerPrefabGameTest {
         for (String list : byHand.keySet()) {
             assertEq(helper, "the " + list + " list", byHand.get(list), detected.get(list));
         }
-        // a prefab with nothing drawn with the skin keeps what its lists held
         ESObject bare = new ESObject("Bare");
         PlayerSkinComponent bareSkin = new PlayerSkinComponent();
         bare.addComponent(bareSkin);
@@ -262,7 +258,6 @@ public final class PlayerPrefabGameTest {
         helper.succeed();
     }
 
-    /** Each of a Player Skin's lists, by name, as the names of the objects in it. */
     private static Map<String, java.util.Set<String>> skinLists(ESObject root, PlayerSkinComponent skin) {
         Map<String, java.util.Set<String>> out = new LinkedHashMap<>();
         out.put("skin", names(root, skin.skin()));
@@ -516,7 +511,6 @@ public final class PlayerPrefabGameTest {
 
             boolean vanillaFlipped = false;
             for (int tick = 0; tick < 24; tick++) {
-                // 88 and 102 degrees to the right of the view by turns, three ticks each
                 float off = (tick / 3) % 2 == 0 ? 88f : 102f;
                 float drawn = step(player, instance, view, off, vanilla);
                 vanillaFlipped |= Mth.wrapDegrees(vanilla[0] - view) < 0f;
@@ -696,7 +690,6 @@ public final class PlayerPrefabGameTest {
             turnCurves(instance, 1f, 0f, 0.05f);
             base(instance);
             asking(helper, "by no more than it may be behind", -75f, instance);
-            // the view gone on as the step ends: the pose stays, and the next sets off as the clip comes round
             look(player, -130f);
             turnCurves(instance, 1f, -64f, 1f);
             assertEq(helper, "the view still far as the step ends, it goes on stepping", turn, base(instance));
@@ -706,7 +699,6 @@ public final class PlayerPrefabGameTest {
             base(instance);
             asking(helper, "then the next step", -75f, instance);
 
-            // crouching in the middle of a step: the crouched pose's, from its own start
             turnCurves(instance, 1f, -20f, 0.5f);
             player.setPose(net.minecraft.world.entity.Pose.CROUCHING);
             assertEq(helper, "crouched, the crouched step", sneakTurn, base(instance));
@@ -1004,10 +996,6 @@ public final class PlayerPrefabGameTest {
         helper.succeed();
     }
 
-    /**
-     * Leaving the ground upward starts a jump; in the air a while it is in the air; down after half a second of that, it
-     * lands, and then stands.
-     */
     @GameTest(template = "empty", timeoutTicks = 100, batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
     @PrefixGameTestTemplate(false)
     public static void aJumpStartsThenHangsThenLands(GameTestHelper helper) {
@@ -1028,7 +1016,6 @@ public final class PlayerPrefabGameTest {
         helper.succeed();
     }
 
-    /** Crouched, moving sneaks and still crouches; in a boat, paddling rows where the oars still ride. */
     @GameTest(template = "empty", timeoutTicks = 100, batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
     @PrefixGameTestTemplate(false)
     public static void aMovingCrouchSneaksAndAPaddledBoatRows(GameTestHelper helper) {
@@ -1051,10 +1038,6 @@ public final class PlayerPrefabGameTest {
         helper.succeed();
     }
 
-    /**
-     * Charging a crossbow takes the upper body, its clip played through in the time vanilla charges the crossbow in;
-     * loaded, it is held up.
-     */
     @GameTest(template = "empty", timeoutTicks = 100, batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
     @PrefixGameTestTemplate(false)
     public static void aCrossbowChargesInItsChargeTimeAndIsHeldUpLoaded(GameTestHelper helper) {
@@ -1075,7 +1058,6 @@ public final class PlayerPrefabGameTest {
         helper.succeed();
     }
 
-    /** Quick Charge shortens the charge, and the clip keeps to it, as vanilla's arms do. */
     @GameTest(template = "empty", timeoutTicks = 100, batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
     @PrefixGameTestTemplate(false)
     public static void aQuickChargeCrossbowChargesInItsShorterTime(GameTestHelper helper) {
@@ -1098,7 +1080,6 @@ public final class PlayerPrefabGameTest {
         helper.succeed();
     }
 
-    /** {@code crossbow} charged from the main hand: the upper body's charge, played to end as the crossbow is loaded. */
     private static void chargesInItsTime(
             GameTestHelper helper, ServerPlayer player, AnimGraphInstance instance, ItemStack crossbow) {
         player.setItemInHand(InteractionHand.MAIN_HAND, crossbow);
@@ -1120,7 +1101,6 @@ public final class PlayerPrefabGameTest {
                 0.05f);
     }
 
-    /** Letting go of a drawn bow plays the shot, of a drawn trident the throw; each for a moment, then lets go. */
     @GameTest(template = "empty", timeoutTicks = 100, batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
     @PrefixGameTestTemplate(false)
     public static void aBowShootsAndATridentIsThrownWhenLetGo(GameTestHelper helper) {
@@ -1150,7 +1130,6 @@ public final class PlayerPrefabGameTest {
         helper.succeed();
     }
 
-    /** Eating and drinking are the using arm's; a hit, which raises vanilla's hurt timer, flinches the upper body. */
     @GameTest(template = "empty", timeoutTicks = 100, batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
     @PrefixGameTestTemplate(false)
     public static void eatingDrinkingAndAHitPlayTheirActions(GameTestHelper helper) {
@@ -1169,7 +1148,7 @@ public final class PlayerPrefabGameTest {
             player.stopUsingItem();
             player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
 
-            // what LivingEntity.hurt sets it to
+            // what LivingEntity.hurt sets it to on a hit
             player.hurtTime = 10;
             frames(instance, 1);
             assertEq(helper, "hit, the upper body flinches", HURT, upper(instance));
@@ -1223,15 +1202,14 @@ public final class PlayerPrefabGameTest {
         helper.succeed();
     }
 
-    /** What a test does with a mock player and the update running on its body. */
     @FunctionalInterface
     private interface OnAPlayer {
         void run(ServerPlayer player, AnimGraphInstance instance);
     }
 
     /**
-     * Runs {@code test} on a fresh mock player standing at (1.5, 2, 1.5) facing south and looking level, with the
-     * update on its body, then takes both away. Nothing ticks a mock player: it stays where and as it is put.
+     * A fresh mock player on the ground facing south and looking level, the update on its body. Nothing ticks a mock
+     * player: it stays where and as it is put.
      */
     private static void onAPlayer(GameTestHelper helper, OnAPlayer test) {
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
@@ -1404,7 +1382,6 @@ public final class PlayerPrefabGameTest {
                 .transform(new Vector3f(0f, -1f, 0f));
     }
 
-    /** The view, and the head with it, at {@code yaw}. */
     private static void look(ServerPlayer player, float yaw) {
         player.setYRot(yaw);
         player.yRotO = yaw;
@@ -1427,7 +1404,6 @@ public final class PlayerPrefabGameTest {
         instance.accumulateCurve(curve, value - instance.curveValue(curve));
     }
 
-    /** One tick of next to no move (a hundredth of a block), then one drawn frame. */
     private static void creep(ServerPlayer player, AnimGraphInstance instance) {
         move(player, instance, 0.01, 0.0);
     }
@@ -1509,7 +1485,6 @@ public final class PlayerPrefabGameTest {
         return -instance.getParam(instance.paramIndex(VanillaPlayerAnimUpdate.BODY_TURN) + 1);
     }
 
-    /** The clip a blend space has at exactly this speed and direction, or null. */
     @Nullable
     private static String sampleAt(@Nullable BlendSpace space, float speed, float direction) {
         if (space == null) {

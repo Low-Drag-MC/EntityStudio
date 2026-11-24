@@ -8,26 +8,24 @@ import java.util.function.Function;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The built-in player's blend spaces: each a speed in blocks per second against the direction of travel, in degrees
- * from the way the body faces, positive to its right (Unreal's {@code CalculateDirection}).
+ * The built-in player's blend spaces: speed in blocks per second against the direction of travel, in degrees from the
+ * way the body faces, positive to its right (Unreal's {@code CalculateDirection}).
  *
- * <p>Speeds are vanilla's: walking 4.317, sprinting 5.612, sneaking 1.295 (three tenths of a walk), creative flight
- * 10.92; and {@value #STROLL}, a player slowed by an item in use or soul sand. Each moving clip is made, when the model is
- * generated, to cover the speed of the row it is on at rate 1: a foot on the ground goes back as fast as the ground
- * does. Between rows the blend covers about the speed between, so the rate stays 1 (doc 71 §15).
+ * <p>Speeds are vanilla's: walking 4.317, sprinting 5.612, sneaking 1.295, creative flight 10.92; and {@value #STROLL},
+ * a player slowed by an item in use or soul sand. The model generator paces each moving clip so a planted foot covers
+ * its row's speed at rate 1, and between rows the rate stays 1 (doc 71 §15).
  *
- * <p>A walking player's walk is {@code trot_*}: a run's legs under a walk's upper body. A walk's legs cannot cover 4.3
- * blocks a second without sliding: a player's legs are 0.6 blocks to the ankle, which walks at most about 1.7.
+ * <p>Walking plays {@code trot_*}, a run's legs under a walk's upper body: a player's legs, 0.6 blocks to the ankle,
+ * cannot walk 4.3 blocks a second without sliding.
  *
- * <p>The walk and the sneak have no standing in them: standing is a state of its own
- * ({@link VanillaPlayerAnimUpdate.BaseState#STAND}), faded to and from, and the space starts its phase again each time
- * the body sets off. The clips play at one shared phase; standing in the blend, setting off took the walk at whatever
- * point of the stride the phase stood, a leg jumping there in a frame, and the phase ran at the standing clip's length,
- * three times a step's, so a walk blended with standing covered half the ground. Their speed axis starts at the slowest
- * row, which takes any slower speed; the rate then slows the clips to it. The crawl's and the flight's keep standing in.
+ * <p>The walk and the sneak have no standing in them: standing is its own state
+ * ({@link VanillaPlayerAnimUpdate.BaseState#STAND}), and the space starts its phase again each time the body sets off.
+ * Inside the space, standing would start the stride wherever the shared phase stood and stretch the phase to the
+ * standing clip's length (doc 71 §15.2, §16). Their speed axis starts at the slowest row, which takes any slower speed, and
+ * the rate slows the clips to it. The crawl's and the flight's keep standing in.
  *
- * <p>Every moving clip starts its loop in the middle of the left foot's stance, so the clips a blend passes between (a
- * walk to a trot setting off, the diagonals turning from one side to the other) are at the same point of the stride.
+ * <p>Every moving clip starts its loop in the middle of the left foot's stance, so the clips a blend passes between
+ * are at the same point of the stride.
  */
 public final class PlayerBlendSpaces {
 
@@ -40,9 +38,8 @@ public final class PlayerBlendSpaces {
 
     public static final String BOW_LEFT = "bow_aim_left";
     /**
-     * A turn on the spot, over how far it turns (degrees, to the right positive, as vanilla counts yaw): the turn to
-     * each side at as far as its clip turns, and standing between them, so a smaller turn is a turn blended with
-     * standing. Standing, and sneaking.
+     * A step on the spot, standing or sneaking, over how far it turns (degrees, right positive as vanilla counts yaw):
+     * each side's step at its clip's own angle and standing between, so a smaller turn is a step blended with standing.
      */
     public static final String TURN = "turn";
 
@@ -60,9 +57,8 @@ public final class PlayerBlendSpaces {
     public static final float FLY_SPEED = 10.92f;
 
     /**
-     * Short enough to follow a change of key within a stride, long enough that the tick of next to no speed in turning
-     * round, or a set-off's first tick, does not swing the blend across its rows in a frame. (At 0.2 s the turn from D
-     * to A took the legs from a trot to a stroll and back, and from one diagonal to the other, in two frames.)
+     * Short enough to follow a change of key within a stride, long enough that the near-stop of turning round or a
+     * set-off's first tick does not swing the blend across its rows in a frame (0.2 s did, doc 71 §16).
      */
     private static final BlendSpace.Smoothing SPEED_SMOOTHING =
             BlendSpace.Smoothing.of(0.3f, BlendSpace.SmoothingType.EXPONENTIAL);

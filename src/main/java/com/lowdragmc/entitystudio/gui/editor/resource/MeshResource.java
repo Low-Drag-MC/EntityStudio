@@ -44,7 +44,6 @@ public class MeshResource extends Resource<Mesh> {
         return "es_mesh";
     }
 
-    /** And the built-in player's meshes: skin, second layer, armour ({@link PlayerBuiltins}). */
     @Override
     public void buildBuiltin(ResourceInstance<Mesh> instance) {
         super.buildBuiltin(instance);

@@ -43,31 +43,26 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 /**
- * The built-in player's Animation Blueprint, {@value PlayerModelAssets#BLUEPRINT}: an ordinary blueprint asset, made
- * here in code and listed among the editor's built-ins, so it opens in the blueprint editor and the debugger like any
- * other, and a copy of it is the start of an author's own.
+ * The built-in player's Animation Blueprint, {@value PlayerModelAssets#BLUEPRINT}: an ordinary blueprint asset built in
+ * code and listed among the editor's built-ins; a copy of it is the start of an author's own.
  *
- * <p>Its variables are written by the Java update {@value VanillaPlayerAnimUpdate#ID_STRING}, which reads what vanilla
- * says the player is doing; its Event Graph is empty for an author to add to. The Anim Graph, back to front:
+ * <p>Its variables are written by the Java update {@value VanillaPlayerAnimUpdate#ID_STRING} from what vanilla says the
+ * player is doing; its Event Graph is left empty. The Anim Graph, back to front:
  *
  * <ol>
- *   <li>The body: one Blend Poses by Int over everything the legs can be doing ({@link BaseState}, in its order), each
- *       a clip or a blend space.
- *   <li>A montage slot, {@value #SLOT}, so a montage plays over all of it.
- *   <li>The hands: a Layered Blend per Bone with three layers — the whole upper body from the spine, the right arm, the
- *       left arm — each a Blend Poses by Int over what that part does with an item ({@link UpperAction},
- *       {@link ArmAction}), faded by its weight.
- *   <li>An arm using an item vanilla draws by its own arm pose set to that pose against the body
- *       ({@link VanillaPlayerAnimUpdate#RIGHT_ARM_AIM}).
- *   <li>The cape and the elytra's wings turned against the chest as vanilla turns them
- *       ({@link VanillaPlayerAnimUpdate#CAPE_TURN}).
- *   <li>The body tipped with the view where vanilla tips it, then the head turned after the view, pitch before yaw.
- *   <li>The whole body faced as the Java update draws it ({@link VanillaPlayerAnimUpdate#BODY_TURN}).
+ *   <li>The body: a Blend Poses by Int over {@link BaseState}, each a clip or a blend space.
+ *   <li>The montage slot {@value #SLOT}.
+ *   <li>The hands: a Layered Blend per Bone with three layers (upper body from the spine, right arm, left arm), each a
+ *       Blend Poses by Int over {@link UpperAction} or {@link ArmAction}, faded by its weight.
+ *   <li>An arm using an item vanilla draws by its own arm pose, set to that pose against the body.
+ *   <li>The cape and the elytra's wings turned against the chest as vanilla turns them.
+ *   <li>The body tipped with the view, then the head turned after it, pitch before yaw.
+ *   <li>The whole body faced as the Java update draws it.
  * </ol>
  *
- * <p>Built in the editor's code because a blueprint's graphs are editor models, which the runtime may not build; it is
- * built where it is needed, on a client, from this class, so it cannot fall out of step with the node set the way a
- * stored copy would. A server runs no pose graph and never asks for it.
+ * <p>Built in editor code because a blueprint's graphs are editor models, which the runtime may not build; built on the
+ * client from this class rather than stored, so it cannot fall out of step with the node set. A server runs no pose
+ * graph and never asks for it.
  */
 public final class PlayerBlueprintAsset {
 
@@ -81,13 +76,11 @@ public final class PlayerBlueprintAsset {
     /** How fast a step round on the spot plays: the library's takes a second, a player's view is round in half. */
     private static final float TURN_RATE = 1.6f;
 
-    /** Columns of the Anim Graph, left to right. */
     private static final float READ_X = -1500f;
-
     private static final float PLAYER_X = -1150f;
     private static final float LIST_X = -700f;
     private static final float ROW = 130f;
-    /** How far apart the hands' three lists stand, side by side under the body. */
+    /** Spacing of the hands' three lists, side by side under the body. */
     private static final float BAND = 1300f;
 
     @Nullable
@@ -95,10 +88,7 @@ public final class PlayerBlueprintAsset {
 
     private PlayerBlueprintAsset() {}
 
-    /**
-     * The asset tag, built on first use and kept: a built-in is one object for as long as it does not change, and the
-     * library compares identity to tell whether an asset changed under an open editor.
-     */
+    /** Built once and kept: the library compares identity to tell whether an asset changed under an open editor. */
     public static synchronized CompoundTag tag() {
         if (built == null) {
             built = AnimationBlueprintResource.INSTANCE.serializeBlueprint(build());
@@ -106,7 +96,6 @@ public final class PlayerBlueprintAsset {
         return built;
     }
 
-    /** A fresh document of it. */
     public static AnimationBlueprint build() {
         AnimGraph main = new AnimGraph(true);
         AnimationBlueprint blueprint = new AnimationBlueprint(main);
@@ -114,14 +103,12 @@ public final class PlayerBlueprintAsset {
         blueprint.setTargetSkeleton(PlayerModelAssets.SKELETON);
         // the body is moved by vanilla; a clip's own travel would fight it
         blueprint.setRootMotionMode(RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY);
-        // which declares everything it writes, at the defaults it gives
+        // the update declares every variable it writes, so none are declared here
         blueprint.setJavaUpdates(List.of(VanillaPlayerAnimUpdate.ID_STRING));
         anim(main.graphModel);
         note(blueprint.eventGraph().graphModel, new Vector2f(200f, 0f), "es.player.blueprint.note.event");
         return blueprint;
     }
-
-    // ---- the Anim Graph ----
 
     private static void anim(CustomGraphModelImpl model) {
         NodeModel body = body(model, 0f);
@@ -129,8 +116,7 @@ public final class PlayerBlueprintAsset {
         setOption(slot, "slotName", SLOT);
         wire(model, body, "pose", slot, "source");
 
-        // the hands below the body, their three lists side by side: one tall column of fifty-odd players opened as a
-        // sliver too small to read
+        // the hands' three lists side by side: one tall column of fifty-odd players opens too small to read
         float handsY = ROW * (BaseState.values().length + 2);
         NodeModel upper = upper(model, handsY);
         NodeModel right = shifted(model, BAND, () -> arm(model, "right", VanillaPlayerAnimUpdate.RIGHT, handsY));
@@ -146,8 +132,8 @@ public final class PlayerBlueprintAsset {
         wire(model, left, "pose", hands, "blend2");
         wire(model, read(model, VanillaPlayerAnimUpdate.LEFT_WEIGHT, -350f, 320f), "out", hands, "weight2");
 
-        // an arm using an item vanilla draws by its own arm pose (a shield, a trident, a horn) is set to that pose
-        // against the body, whatever the chest it hangs from is doing: the item is placed for it
+        // an arm using an item vanilla draws by its own arm pose (shield, trident, horn) is set to that pose against
+        // the body, whatever the chest is doing: the item is placed for that pose
         NodeModel rightAimed = faced(
                 model,
                 hands,
@@ -162,21 +148,18 @@ public final class PlayerBlueprintAsset {
                 VanillaPlayerAnimUpdate.LEFT_ARM_AIM,
                 VanillaPlayerAnimUpdate.LEFT_ARM_AIM_WEIGHT,
                 550f);
-        // the cape and the elytra's wings hang from the chest, turned as vanilla turns them against it
         NodeModel caped = hung(
                 model, aimed, "cape", VanillaPlayerAnimUpdate.CAPE_TURN, VanillaPlayerAnimUpdate.CAPE_OFFSET, 850f);
         NodeModel winged = hung(model, caped, "wing_l", VanillaPlayerAnimUpdate.LEFT_WING_TURN, null, 1150f);
         NodeModel bothWings = hung(model, winged, "wing_r", VanillaPlayerAnimUpdate.RIGHT_WING_TURN, null, 1450f);
-        // the whole body tipped about the hips, in the middle of a lying body; then the head: one Modify Bone turns by
-        // X, then Y, then Z about the body's axes, which would roll a head turned aside, so the pitch is one and the
-        // yaw another over it, as vanilla's head turns
+        // the body tips about the hips (the middle of a lying body). The head's pitch and yaw are two nodes: one Modify
+        // Bone turns X, Y, Z about the body's axes, which would roll a head turned aside
         NodeModel tilted = turn(model, bothWings, "hips", VanillaPlayerAnimUpdate.BODY_TILT, null, 1750f);
         NodeModel nodding = turn(
                 model, tilted, "head", VanillaPlayerAnimUpdate.HEAD_PITCH, VanillaPlayerAnimUpdate.HEAD_WEIGHT, 2050f);
         NodeModel looking = turn(
                 model, nodding, "head", VanillaPlayerAnimUpdate.HEAD_YAW, VanillaPlayerAnimUpdate.HEAD_WEIGHT, 2350f);
-        // last, the whole body faced where the Java update draws it, about the feet: every turn above is in the body's
-        // own space and goes round with it
+        // last, about the feet: every turn above is in the body's own space and goes round with it
         NodeModel facing = turn(model, looking, "root", VanillaPlayerAnimUpdate.BODY_TURN, null, 2650f);
         NodeModel output = require(model, OutputPoseEditorNode.class);
         output.setPosition(new Vector2f(2950f, 0f));
@@ -200,7 +183,6 @@ public final class PlayerBlueprintAsset {
         return built;
     }
 
-    /** The legs: {@link BaseState}'s poses, picked by {@link VanillaPlayerAnimUpdate#BASE}. */
     private static NodeModel body(CustomGraphModelImpl model, float top) {
         List<NodeModel> poses = new ArrayList<>();
         List<Float> blends = new ArrayList<>();
@@ -250,7 +232,6 @@ public final class PlayerBlueprintAsset {
         return list(model, poses, blends, VanillaPlayerAnimUpdate.BASE, top);
     }
 
-    /** Both arms and the chest: {@link UpperAction}'s poses, picked by {@link VanillaPlayerAnimUpdate#UPPER}. */
     private static NodeModel upper(CustomGraphModelImpl model, float top) {
         List<NodeModel> poses = new ArrayList<>();
         List<Float> blends = new ArrayList<>();
@@ -277,7 +258,6 @@ public final class PlayerBlueprintAsset {
         return list(model, poses, blends, VanillaPlayerAnimUpdate.UPPER, top);
     }
 
-    /** One arm: {@link ArmAction}'s poses for {@code side}, picked by {@code variable}. */
     private static NodeModel arm(CustomGraphModelImpl model, String side, String variable, float top) {
         List<NodeModel> poses = new ArrayList<>();
         List<Float> blends = new ArrayList<>();
@@ -306,10 +286,7 @@ public final class PlayerBlueprintAsset {
         return list(model, poses, blends, variable, top);
     }
 
-    /**
-     * A Blend Poses by Int that starts a pose again whenever it comes back, so a one-shot (a landing, a shot) plays
-     * from its start each time.
-     */
+    /** Restarts a pose whenever it comes back, so a one-shot (a landing, a shot) plays from its start each time. */
     private static NodeModel list(
             CustomGraphModelImpl model, List<NodeModel> poses, List<Float> blends, String index, float top) {
         float middle = top + ROW * (poses.size() - 1) / 2f;
@@ -338,7 +315,6 @@ public final class PlayerBlueprintAsset {
         return player;
     }
 
-    /** A moving state's blend space: speed against direction, at the state's rate when {@code rated}. */
     private static NodeModel walk(CustomGraphModelImpl model, String space, boolean rated, float y) {
         NodeModel player = space(model, space, y);
         wire(model, read(model, VanillaPlayerAnimUpdate.SPEED, READ_X, y - 40f), "out", player, "x");
@@ -349,10 +325,7 @@ public final class PlayerBlueprintAsset {
         return player;
     }
 
-    /**
-     * A step round on the spot: the turns' blend space at the angle the update asks for. The update turns the body by
-     * the curves this plays, so the pace is this node's to set.
-     */
+    /** A step round on the spot. The update turns the body by the curves this plays, so the pace is this node's. */
     private static NodeModel turning(CustomGraphModelImpl model, String space, float y) {
         NodeModel player = space(model, space, y);
         wire(model, read(model, VanillaPlayerAnimUpdate.TURN_ANGLE, READ_X, y), "out", player, "x");
@@ -360,7 +333,6 @@ public final class PlayerBlueprintAsset {
         return player;
     }
 
-    /** The bow drawn, over the view's pitch. */
     private static NodeModel aim(CustomGraphModelImpl model, String space, float y) {
         NodeModel player = space(model, space, y);
         wire(model, read(model, VanillaPlayerAnimUpdate.AIM_PITCH, READ_X, y), "out", player, "x");
@@ -373,22 +345,19 @@ public final class PlayerBlueprintAsset {
         return player;
     }
 
-    /** An additive turn of one bone in the body's space, by the degrees in a vector variable. */
+    /** Additive, in the body's space; {@code angles} names a vector variable in degrees. */
     private static NodeModel turn(
             CustomGraphModelImpl model, NodeModel input, String bone, String angles, @Nullable String alpha, float x) {
         return modify(model, input, bone, "Additive", angles, alpha, x);
     }
 
-    /** One bone set to face as a vector variable says, in the body's space, whatever its parents do. */
+    /** Replaces the bone's rotation in the body's space, whatever its parents do. */
     private static NodeModel faced(
             CustomGraphModelImpl model, NodeModel input, String bone, String angles, String alpha, float x) {
         return modify(model, input, bone, "Replace", angles, alpha, x);
     }
 
-    /**
-     * One bone set to turn as a vector variable says against its parent, and moved by another in the parent's space
-     * when {@code offset} is given.
-     */
+    /** Replaces the bone's rotation against its parent; {@code offset}, when given, moves it in the parent's space. */
     private static NodeModel hung(
             CustomGraphModelImpl model, NodeModel input, String bone, String angles, @Nullable String offset, float x) {
         NodeModel modify = modify(model, input, bone, "Replace", "ParentBoneSpace", angles, null, x);
@@ -432,12 +401,11 @@ public final class PlayerBlueprintAsset {
         return modify;
     }
 
-    /** A branch filter: {@code bone} and everything under it. */
     private static String branch(String bone) {
         return BranchFilters.write(List.of(new BranchFilters.Entry(bone, BranchFilters.INCLUDE)));
     }
 
-    /** A Get of a number variable; its pin takes the variable's own type. Its answer is {@code out}. */
+    /** A Get of a number variable; its pin takes the variable's own type. */
     private static NodeModel read(CustomGraphModelImpl model, String variable, float x, float y) {
         NodeModel get = addNode(model, GetVariableEditorNodes.GetFloat.class, new Vector2f(x, y));
         setOption(get, "var", variable);

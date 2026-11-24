@@ -42,7 +42,6 @@ public class SkeletonResource extends Resource<Skeleton> {
         return "es_skeleton";
     }
 
-    /** And the built-in player's skeleton ({@link PlayerBuiltins}). */
     @Override
     public void buildBuiltin(ResourceInstance<Skeleton> instance) {
         super.buildBuiltin(instance);

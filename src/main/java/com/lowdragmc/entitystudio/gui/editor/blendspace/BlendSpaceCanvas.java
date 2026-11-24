@@ -89,7 +89,7 @@ public class BlendSpaceCanvas extends UIElement {
     /** Crosshair position in axis units. */
     private float cursorX, cursorY;
 
-    /** A built-in's: samples are picked and the cursor scrubs, nothing moves or is added. */
+    /** Samples can still be picked and the cursor scrubs; nothing moves or is added. */
     private boolean readOnly;
 
     public void setReadOnly(boolean readOnly) {
@@ -249,7 +249,6 @@ public class BlendSpaceCanvas extends UIElement {
             startDrag(new SampleDrag(hit), null);
         } else {
             if (hit != null) {
-                // read only: picked to be looked at, and the drag scrubs instead of moving it
                 selected = hit;
                 onSampleSelected.accept(hit);
             }

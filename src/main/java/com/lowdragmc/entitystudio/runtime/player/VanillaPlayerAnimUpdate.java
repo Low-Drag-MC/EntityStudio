@@ -29,23 +29,19 @@ import org.joml.Vector3f;
 
 /**
  * The Java update {@value #ID_STRING} ({@link BlueprintJavaUpdates}): reads the vanilla living entity a blueprint is on
- * and writes what its pose graph should play. The built-in player's blueprint ({@code es_player}) runs it; any
- * blueprint declaring the same variables ({@link #VARIABLES}) can, a mob's included. Nothing here moves the entity;
- * vanilla does, and this watches. The one thing drawn otherwise than vanilla has it is which way a player's body faces
- * ({@link #facing}).
+ * and writes what its pose graph should play. The built-in player's blueprint runs it; any blueprint declaring the same
+ * {@link #VARIABLES} can, a mob's included. It moves nothing (vanilla does); the one thing drawn otherwise than vanilla
+ * is which way a player's body faces ({@link #facing}).
  *
- * <p>The integer variables pick a pose out of an ordered list: {@link #BASE} out of {@link BaseState}, the arms' out of
- * {@link ArmAction}, the upper body's out of {@link UpperAction}, in declaration order — the order of a Blend Poses by
- * Int's pins. The weights fade a layer in and out; {@link #HEAD_PITCH}, {@link #HEAD_YAW}, {@link #BODY_TILT} and
- * {@link #BODY_TURN} are turns in degrees for a Modify Bone (additive, in the body's space).
+ * <p>The integer variables are ordinals of {@link BaseState}, {@link ArmAction} and {@link UpperAction}, in the order
+ * of a Blend Poses by Int's pins. {@link #HEAD_PITCH}, {@link #HEAD_YAW}, {@link #BODY_TILT} and {@link #BODY_TURN}
+ * are turns in degrees for a Modify Bone (additive, in the body's space).
  *
- * <p>Everything is read from state vanilla already sends every client (pose, shared flags, position, the hurt timer,
- * the item in use, the swing), so a player seen from another machine plays what the player sees. Speed comes from the
- * change of position over the last tick rather than the velocity, which vanilla does not send for players. The one
- * thing not sent is creative flight, which for other players is read from how they move ({@link #flying}).
+ * <p>Only state vanilla sends every client is read, so another machine draws a player as the player sees themselves.
+ * Speed is the change of position over the last tick: vanilla does not send a player's velocity. Creative flight is
+ * not sent either, and is read from how other players move ({@link #flying}).
  *
- * <p>One per animated body: it keeps the few things that need memory (how long it has been in the air, a landing, a
- * shot just released, the smoothed head). A variable the blueprint lacks, or declares with another width, is skipped.
+ * <p>One per animated body. A variable the blueprint lacks, or declares with another width, is skipped.
  */
 public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
 
@@ -53,13 +49,12 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     public static final ResourceLocation ID =
             ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "vanilla_player");
 
-    /** What the legs are doing: a {@link BaseState} ordinal. */
     public static final String BASE = "Base";
     /** Blocks per second over the ground. */
     public static final String SPEED = "Speed";
     /** Degrees from where the body faces to where it moves, positive to its right. */
     public static final String DIRECTION = "Direction";
-    /** How fast the body's clip plays, for the states whose clip follows the speed. */
+    /** How fast the body's clip plays ({@link #rate}). */
     public static final String RATE = "Rate";
 
     public static final String RIGHT = "RightAction";
@@ -80,21 +75,17 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
 
     public static final String BODY_TILT = "BodyTilt";
     /**
-     * The turn from where vanilla faces a player's body to where it is drawn, degrees about the vertical, for a Modify
-     * Bone on the root after everything else ({@link #facing}).
+     * From vanilla's body facing to the drawn one, degrees about the vertical, for a Modify Bone on the root after
+     * everything else ({@link #facing}).
      */
     public static final String BODY_TURN = "BodyTurn";
-    /**
-     * How far the turn on the spot being played turns the body, degrees, to the right positive: where the turns' blend
-     * space is read ({@link BaseState#TURN}).
-     */
+    /** Where the turns' blend space is read: how far the step being played turns, degrees, right positive. */
     public static final String TURN_ANGLE = "TurnAngle";
     /**
-     * Where an upper arm lies while it uses an item vanilla draws by an arm pose of its own (a shield raised, a trident
-     * drawn back, a horn): that pose, with the view and a crouch as vanilla adds them, as the angles a Modify Bone sets
-     * the bone to in the body's space ({@link #armAim}); and how much of it is on, which is all of it while the arm
-     * does one of those and none otherwise. Not a spyglass: vanilla draws one in use at the head, and its arm pose
-     * alone holds the spyglass out upright at arm's length, so the spyglass is the clip's, folded to the eye.
+     * An upper arm's vanilla pose, with the view and crouch as vanilla adds them, while it uses an item vanilla poses
+     * the arm for (a raised shield, a drawn trident, a horn): Modify Bone angles in the body's space ({@link #armAim}),
+     * with a weight that is 1 while the arm does one of those. Not the spyglass: vanilla draws it at the head, and its
+     * arm pose alone holds it out upright at arm's length, so the clip keeps it folded to the eye (doc 71 §19.4).
      */
     public static final String RIGHT_ARM_AIM = "RightArmAim";
 
@@ -102,8 +93,8 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     public static final String LEFT_ARM_AIM = "LeftArmAim";
     public static final String LEFT_ARM_AIM_WEIGHT = "LeftArmAimWeight";
     /**
-     * The cape and the elytra's wings, turned as vanilla turns them ({@link #back}): angles a Modify Bone sets each bone
-     * to against the chest it hangs from, and the cape's move back off a chestplate, in blocks.
+     * The cape and the elytra's wings as vanilla turns them ({@link #back}): angles a Modify Bone sets each bone to
+     * against the chest it hangs from, and the cape's move back off a chestplate, in blocks.
      */
     public static final String CAPE_TURN = "CapeTurn";
 
@@ -112,11 +103,9 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     public static final String RIGHT_WING_TURN = "RightWingTurn";
 
     /**
-     * The curves a clip that turns on the spot carries, for the body to be turned under it as it steps
-     * ({@link #onTheSpot}): how far it has turned (degrees, to the right positive), how far through its turn it is (0
-     * at its start to 1, where it stays until the clip comes round), and 1 all along. Read off the graph, so they are
-     * the blend's (a turn blended with standing to turn less says it has turned less), and the first two are read over
-     * the third: a pose fading in says less of all three.
+     * Curves a turn-on-the-spot clip carries ({@link #onTheSpot}): how far it has turned (degrees, right positive), how
+     * far through its turn it is (0 at its start to 1, held until the clip comes round), and 1 all along. Read off the
+     * graph, so they are the blend's; the first two are divided by the third, which a pose fading in scales as well.
      */
     public static final String TURN_YAW_CURVE = "TurnYaw";
 
@@ -124,8 +113,8 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     public static final String TURN_WEIGHT_CURVE = "TurnYawWeight";
 
     /**
-     * Everything it writes, in the order a blueprint picking it declares them. The rates and the head's weight start at
-     * 1: what the editor's preview, which has no body to read, plays at — clips at their own speed, not frozen.
+     * In the order a blueprint picking it declares them. The rates and the head's weight default to 1 so the editor's
+     * preview, which has no body to read, plays clips at their own speed instead of frozen.
      */
     public static final List<Variable> VARIABLES = List.of(
             new Variable(BASE, VarType.INT),
@@ -156,11 +145,10 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
             new Variable(RIGHT_WING_TURN, VarType.VECTOR));
 
     /**
-     * What the legs are doing, in the order of {@link #BASE}'s poses. Standing is a state of its own, not the slow end
-     * of moving: a blend space plays all its clips at one phase, which from standing is anywhere in the stride, and
-     * blended in from standing that is a leg jumping to wherever it was ({@link #STILL_HOLD}). {@link #TURN} and
-     * {@link #SNEAK_TURN} are standing and crouching still while the body steps round after the view
-     * ({@link #onTheSpot}).
+     * What the legs are doing, in the order of {@link #BASE}'s poses. Standing is its own state, not the slow end of
+     * moving: a blend space plays all its clips at one phase, and setting off from standing inside one jumps a leg to
+     * wherever that phase is in the stride (doc 71 §16). {@link #TURN} and {@link #SNEAK_TURN} are steps round after
+     * the view, standing or crouching ({@link #onTheSpot}).
      */
     public enum BaseState {
         STAND,
@@ -254,29 +242,29 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     /** How far vanilla lets the head turn from the body, degrees. */
     private static final float HEAD_YAW_LIMIT = 75f;
     /**
-     * Vanilla's body turns its back to the way it moves when that is more than 95 degrees from the view; these are
-     * where ours turns its back and where it turns round again ({@link #facing}).
+     * Vanilla turns the body's back to the move past 95 degrees from the view; ours turns it past this and round again
+     * under {@link #BACK_OFF}, so a sideways step does not flip back and forth as the view turns (doc 71 §14).
      */
     private static final float BACK_ON = 115f;
 
     private static final float BACK_OFF = 65f;
-    /** More ticks than this since the body was last drawn and its facing starts over from vanilla's. */
+    /** Not drawn for more ticks than this, a body starts over from what vanilla says now ({@link #forgetTheGap}). */
     private static final int FACING_GAP = 10;
     /** Degrees vanilla's body angle may be off what its turn makes it before it is taken as set by something else. */
     private static final float SET_ELSEWHERE = 20f;
     /**
-     * The speed (blocks a second) over which vanilla turns the body to the move ({@code LivingEntity.tick}'s 0.05 a
-     * tick), and ticks after the last move that fast that the legs are still measured from where the body turns to
-     * ({@link #aim}): a sneak turning round spends about three under it with its body not yet turned. Slower than that
-     * all along (an item in use, sneaking with one), the body does not turn, and the legs are measured from it.
+     * Over this speed (blocks a second) vanilla turns the body to the move ({@code LivingEntity.tick}'s 0.05 a tick).
+     * Until {@link #AIM_GRACE} ticks after the last such move the legs are measured from where the body turns to
+     * ({@link #aim}): a sneak turning round spends about three ticks under it with its body not yet turned. Slower all
+     * along, they are measured from the body.
      */
     private static final float TURNING_SPEED = 1f;
 
     private static final int AIM_GRACE = 4;
     /**
-     * Standing, the view this far from the body starts a step round to it, and the body is never left further behind
-     * than the second (it is carried round with the view from there, as vanilla carries it): a little past vanilla's
-     * 50 degrees, which a body stopped from a sideways step stands at, and the furthest the head turns.
+     * Standing, the view this far from the body starts a step round to it: a little past vanilla's 50 degrees, where a
+     * body stopped from a sideways step stands. Past {@link #TURN_LIMIT}, the furthest the head turns, the body is
+     * carried round with the view as vanilla carries it.
      */
     private static final float TURN_START = 55f;
 
@@ -287,14 +275,13 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
      */
     private static final float TURN_START_USING = 20f;
     /**
-     * Seconds a step waits for its pose's curves. They are missing while something plays over the body (a montage at
-     * full weight leaves the poses under it out), and for {@link #TURN_RETRY} seconds after that the body is carried
-     * round as vanilla carries it, before a step is tried again.
+     * Seconds a step waits for its pose's curves, which are missing while a full-weight montage plays over the body;
+     * then for {@link #TURN_RETRY} seconds the body is carried round as vanilla's is before a step is tried again.
      */
     private static final float TURN_WAIT = 0.3f;
 
     private static final float TURN_RETRY = 1f;
-    /** A step sets off while its clip, which plays round and round, is this near its start ({@link #TURN_PHASE_CURVE}). */
+    /** A step sets off while its looping clip is this near its start ({@link #TURN_PHASE_CURVE}). */
     private static final float TURN_ARMED = 0.15f;
 
     /** Vanilla's resting wing ({@code ElytraModel.setupAnim}): 15 degrees back, 15 out, radians. */
@@ -304,7 +291,7 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     /**
      * How far vanilla leans a crouching body forward ({@code HumanoidModel}'s {@code body.xRot}), radians. Vanilla's
      * cape and wings hang from the model, not the body, and turn this much further when crouching to follow it; ours
-     * hang from the chest, which leans already.
+     * hang from the chest, which leans already, so it comes off.
      */
     private static final float CROUCH_LEAN = 0.5f;
 
@@ -346,7 +333,6 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     private int turnYawCurve = -1;
     private int turnPhaseCurve = -1;
 
-    /** The tick the update last ran on; {@link Integer#MIN_VALUE} before it has. */
     private int lastRunTick = Integer.MIN_VALUE;
 
     private boolean wasGrounded = true;
@@ -401,7 +387,6 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     private float facing;
 
     private float facingO;
-    /** The tick {@link #facing} was last moved on; {@link Integer#MIN_VALUE} before it has been set. */
     private int facingTick = Integer.MIN_VALUE;
     /** Vanilla's body angle when {@link #facing} last moved on: where the next tick should find it. */
     private float seenBody;
@@ -414,7 +399,6 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     /** The last tick the body moved over {@link #TURNING_SPEED}. */
     private int lastTurningTick = Integer.MIN_VALUE / 2;
 
-    /** Whether the body stood on the spot the frame before ({@link #onTheSpot}). */
     private boolean wasOnTheSpot;
     /** The step's pose is being played: the legs' state says so. */
     private boolean turning;
@@ -472,14 +456,13 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         float horizontal = Mth.sqrt(vx * vx + vz * vz);
         BaseState state = baseState(body, dt, vy, horizontal);
         float pt = FrameTime.partialTicks();
-        // the body as drawn, between ticks for the head, which turns with the camera
+        // as drawn, between ticks: the head, which turns with the camera, is measured from it
         float bodyRot = facing(instance, body, state, dt, pt);
         if (horizontal > TURNING_SPEED) {
             lastTurningTick = body.tickCount;
         }
         if (horizontal > 0.1f) {
-            // this tick's move, from where the body is turning to (aim) while it turns with the move, else from where
-            // the body faces this tick
+            // measured from where the body is turning to while it turns with the move (aim), else from its facing
             boolean withTheMove = facingOurs && body.tickCount - lastTurningTick <= AIM_GRACE;
             float from = withTheMove
                     ? aim(body, vx, vz)
@@ -490,7 +473,7 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
             lastDirection = (float) Math.toDegrees(Math.atan2(rightward, forward));
         }
 
-        // a step round to the view is the legs' pose while it lasts; everything else goes by the state it is taken in
+        // a step round is only the legs' pose: everything else reads the state it is taken in
         BaseState legs = !turning ? state : state == BaseState.SNEAK_STAND ? BaseState.SNEAK_TURN : BaseState.TURN;
         put(instance, base, legs.ordinal());
         put(instance, speed, horizontal);
@@ -504,9 +487,8 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     }
 
     /**
-     * An update runs only for a body that is drawn: back in view after a while, what was last seen of the body (in the
-     * air, drawing a bow, swinging, hurt, hovering) is not what it is doing now, and would play a landing, a release or
-     * a flight it never made.
+     * Updates run only while a body is drawn: back in view after a while, what was last seen of it (in the air, drawing
+     * a bow, hurt, hovering) is stale and would play a landing, a release or a flight it never made.
      */
     private void forgetTheGap(LivingEntity body) {
         wasGrounded = body.onGround();
@@ -591,11 +573,9 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     // ---- the body ----
 
     /**
-     * Whether a player is flying (creative or spectator flight). Their own client and the server know
-     * ({@code Abilities.flying}); nobody else is told, as abilities go only to their own player
-     * ({@code ClientboundPlayerAbilitiesPacket}). For another player on this client it is read from what is sent: one who
-     * may fly, off the ground and out of water, that has hung in the air without falling for a moment, flies until it
-     * lands — a jump's top lasts a fraction of that, a fall is fast.
+     * Whether a player is in creative or spectator flight. Only their own client and the server know: abilities go to
+     * their own player alone ({@code ClientboundPlayerAbilitiesPacket}). Another player who may fly, off the ground and
+     * out of water, is taken as flying once it has hung in the air for {@link #HOVER_TIME}, until it lands.
      */
     private boolean flying(Player player, boolean grounded, float vy, float dt) {
         if (!player.level().isClientSide() || player.isLocalPlayer()) {
@@ -619,7 +599,7 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     }
 
     private BaseState baseState(LivingEntity body, float dt, float vy, float horizontal) {
-        // kept in every state, so the state after a landing, a ladder, a boat or water knows whether the body is still
+        // in every state, so the one after a landing, a ladder, a boat or water knows whether the body is still
         stillTime = horizontal >= STILL_SPEED ? 0f : stillTime + dt;
         boolean grounded = body.onGround();
         if (grounded) {
@@ -688,16 +668,15 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     }
 
     /**
-     * How fast the state's clip plays. The moving clips cover their blend space row's speed at rate 1
-     * ({@link PlayerBlendSpaces}), so between the rows it is 1, past the fastest the speed over that row's, and under
-     * the slowest (the space holds its input at it) the speed over that row's: the feet keep to the ground, and a body
-     * coming to a stop slows its stride before it stands. The crawl's and the swim's do not (a crawl's knees cover a
-     * fifth of a crawling player's speed), and keep a cadence that reads as moving.
+     * How fast the state's clip plays. Each moving clip covers its blend space row's speed at rate 1
+     * ({@link PlayerBlendSpaces}), so the rate is 1 between rows and the speed over the nearest row's outside them: the
+     * feet keep to the ground, and a body coming to a stop slows its stride before it stands. Crawling and swimming
+     * keep a cadence that reads as moving instead (a crawl's knees cover a fifth of a crawling player's speed).
      */
     private static float rate(BaseState state, float horizontal, float vy) {
         return switch (state) {
-            // standing too: the moving space fades out over standing, still reading the rate, and a stride that slowed
-            // as the body stopped would otherwise pick up again as it fades (standing's clip does not read it)
+            // standing too: the moving space still reads the rate as it fades out, and its stride, slowed as the body
+            // stopped, would otherwise pick up again
             case STAND, LOCOMOTION -> locomotionRate(horizontal);
             // faster than a sneak only with Swift Sneak
             case SNEAK_STAND, SNEAK -> Math.min(horizontal / PlayerBlendSpaces.SNEAK_SPEED, 2.5f);
@@ -721,23 +700,20 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     // ---- the facing ----
 
     /**
-     * Where the body faces, drawn: vanilla's {@code yBodyRot} but for one thing, written to {@link #BODY_TURN} as the
+     * Where the body faces as drawn: vanilla's {@code yBodyRot} with two changes, written to {@link #BODY_TURN} as the
      * difference. Returns the facing drawn this frame, degrees.
      *
-     * <p>Vanilla turns a moving body toward where it goes, or its back to it when that is past 95 degrees from the
-     * view, and keeps it within 50 degrees of the view ({@code LivingEntity.tick}, {@code tickHeadTurn}). A step
-     * straight sideways is 90 degrees from the view; turning the view during it carries the step past 95 and back as
-     * the body's speed catches up with the keys, and vanilla turns the body half round and back within a few ticks,
-     * which a pose blended by direction shows as the upper body swinging round. Here the back turns at
-     * {@value #BACK_ON} and round again under {@value #BACK_OFF}, the rest as vanilla does it, tick by tick.
+     * <p>Vanilla turns a moving body toward the move, or its back to it past 95 degrees from the view, within 50
+     * degrees of the view ({@code LivingEntity.tick}, {@code tickHeadTurn}). A sideways step is 90 degrees off; turning
+     * the view during it crosses 95 back and forth, and vanilla flips the body half round within a few ticks, which the
+     * legs' direction blend shows as the upper body swinging. Here the back turns at {@value #BACK_ON} and round again
+     * under {@value #BACK_OFF}, the rest as vanilla does it, tick by tick (doc 71 §14). Standing still, where vanilla
+     * drags the body round with the view, the feet stay and the body steps round ({@link #onTheSpot}).
      *
-     * <p>Standing still, vanilla carries the body round with the view once the two are 50 degrees apart, the legs as
-     * they stood. Here the feet stay where they are and the body steps round ({@link #onTheSpot}).
-     *
-     * <p>Only where vanilla's angle is vanilla's turn: a player's, on its feet or in the air. A mob's body is faced by
-     * its own rules ({@code BodyRotationControl}); a vehicle, a bed, a death or a mover driving the body sets it
-     * otherwise. Anything else that sets it (a command, a mod) is seen when the angle is not what vanilla's turn would
-     * have made it, and taken as it is.
+     * <p>Only where vanilla's angle comes from that turn: a player's, on its feet or in the air. A mob's body has its
+     * own rules ({@code BodyRotationControl}); a vehicle, a bed, a death or a driving mover sets it otherwise. Anything
+     * else that sets it (a command, a mod) is noticed when the angle is not what the turn would have made it, and
+     * taken as it is.
      */
     private float facing(AnimGraphInstance instance, LivingEntity body, BaseState state, float dt, float pt) {
         boolean ours = body instanceof Player
@@ -777,15 +753,14 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     }
 
     /**
-     * A body standing on the spot: its feet stay where they are while the view turns, the head turning to it, and once
-     * the view is {@value #TURN_START} degrees round the body steps after it. The step is a clip that turns in place
-     * ({@link BaseState#TURN}, blended with standing to turn by less than the clip does), and the body is turned under
-     * it by what the clip's curves say it has turned ({@link #TURN_YAW_CURVE}), so the foot on the ground is not dragged
-     * over it. A view that outruns the step carries the body with it from {@value #TURN_LIMIT} degrees, as vanilla does
-     * from 50.
+     * A body standing still: the feet stay while the view turns, and once the view is {@value #TURN_START} degrees
+     * round the body steps after it. The step is a clip that turns in place ({@link BaseState#TURN}, blended with
+     * standing to turn less), and the body is turned by what the clip's curves say it has turned, so the planted foot
+     * is not dragged. A view that outruns the steps carries the body from {@value #TURN_LIMIT} degrees, as vanilla
+     * does from 50 (doc 71 §18.2).
      *
-     * <p>Behind a shield there are no steps: the shield has to be where the game blocks, and vanilla keeps the body
-     * within 15 degrees of the view for it, closer than a step is worth.
+     * <p>No steps behind a shield: vanilla keeps the body within 15 degrees of the view so the shield is where the game
+     * blocks, closer than a step is worth.
      *
      * <p>Frame by frame, where the rest of {@link #facing} goes tick by tick: the curves are the pose graph's last
      * update's, a frame behind the legs.
@@ -801,7 +776,7 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         boolean steps = !body.isBlocking() && turnBlocked == 0f;
         float start = using ? TURN_START_USING : TURN_START;
         if (turning && (crouched != turnCrouched || !steps)) {
-            // the step's pose is the other posture's now, and its clip not where a step of this one would be
+            // the posture changed under the step: its clip is not where a step of this one would be
             endTurn();
         }
         if (body.attackAnim > 0f) {
@@ -830,11 +805,10 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     }
 
     /**
-     * One frame of a step. Its clip plays round and round, in whatever pose list or fade the blueprint has it, so
-     * where it is comes from its curves and nothing is taken of how the graph got there: the step sets off as the
-     * clip passes its start, which is when the blend is given the angle to turn; the body is turned by what the clip
-     * has turned since the frame before; and when the clip has done turning the blend is stood again, so what is
-     * left of the clip, or a fade out of it, is the body standing.
+     * One frame of a step. The clip loops in whatever pose list or fade the blueprint gives it, so only its curves say
+     * where it is: the step sets off as the clip passes its start (the blend gets the angle then), the body turns by
+     * what the clip turned since the last frame, and once it is done the angle goes back to 0, so the rest of the clip,
+     * or its fade out, is standing.
      */
     private void followTurn(AnimGraphInstance instance, float view, float start, float dt) {
         float weight = instance.curveValue(turnWeightCurve);
@@ -862,7 +836,7 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
             }
             return;
         }
-        // back at its start without having been seen done: a frame longer than the clip stands at its end
+        // wrapped round without being seen done: a frame longer than the clip stands at its end
         boolean round = phase < turnPhase;
         if (!round) {
             float yaw = instance.curveValue(turnYawCurve) / weight;
@@ -886,12 +860,12 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         stepping = false;
     }
 
-    /** How far vanilla lets the view turn from the body before the body goes with it: closer behind a shield. */
+    /** How far the view may turn from the body before it goes along ({@code getMaxHeadRotationRelativeToBody}). */
     private static float headReach(LivingEntity body) {
         return body.isBlocking() ? 15f : 50f;
     }
 
-    /** Vanilla's angle as it is, and its back to the move if vanilla's is: what goes on from here goes on from that. */
+    /** Starts over from vanilla's angle, with the back turned to the move if vanilla's is. */
     private void takeVanillas(LivingEntity body) {
         endTurn();
         facing = body.yBodyRot;
@@ -909,11 +883,10 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     }
 
     /**
-     * Where {@link #facing} is turning the body to, for the move {@code (vx, vz)}: the move, or its back to it as the
-     * back is turned now, as near the view as the body may face. The legs' {@link #DIRECTION} is measured from here,
-     * not from where the body faces this tick: turning from one side to the other, the move goes round in a tick and
-     * the body in four, and measured from the body the legs were asked to step back for those four ticks, through the
-     * clips in between. Only while the body turns with the move ({@link #TURNING_SPEED}, {@link #AIM_GRACE}).
+     * Where {@link #facing} is turning the body to for the move {@code (vx, vz)}: toward it, or its back to it, as near
+     * the view as the body may face. While the body turns with the move the legs' {@link #DIRECTION} is measured from
+     * here: turning from one side to the other, the move goes round in a tick and the body in four, and measured from
+     * the body the legs would step back through the clips in between (doc 71 §16).
      */
     private float aim(LivingEntity body, float vx, float vz) {
         float view = tickView(body);
@@ -928,9 +901,9 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     }
 
     /**
-     * The view vanilla turned the body by in the last tick. A player's own view has moved with the mouse since
-     * ({@code Entity.turn}, every frame); its head angle was set to the view in the tick ({@code Player.serverAiStep})
-     * and the mouse leaves it alone. Anyone else's view only moves in the tick.
+     * The view vanilla turned the body by in the last tick. The local player's view has moved with the mouse since
+     * ({@code Entity.turn}, every frame), but its head angle was set to the view in the tick
+     * ({@code Player.serverAiStep}); anyone else's view only moves in the tick.
      */
     private static float tickView(LivingEntity body) {
         return body instanceof Player player && player.isLocalPlayer() ? player.yHeadRot : body.getYRot();
@@ -985,7 +958,6 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         }
         float to = from + Mth.wrapDegrees(target - from) * 0.3f;
         float fromView = Mth.wrapDegrees(view - to);
-        // LivingEntity.getMaxHeadRotationRelativeToBody, and Player's behind a shield
         float limit = headReach(body);
         if (Math.abs(fromView) > limit) {
             to += fromView - Math.signum(fromView) * limit;
@@ -1036,8 +1008,8 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
             whole = useArm == HumanoidArm.RIGHT ? UpperAction.BOW_AIM_RIGHT : UpperAction.BOW_AIM_LEFT;
         } else if (use == ItemUseAnimation.CROSSBOW) {
             whole = useArm == HumanoidArm.RIGHT ? UpperAction.CROSSBOW_CHARGE_RIGHT : UpperAction.CROSSBOW_CHARGE_LEFT;
-            // the clip is 1.7 s; a crossbow charges in 1.25 s, Quick Charge shortens it (the use lasts 3 ticks longer:
-            // the arms follow the charge, AnimationUtils.animateCrossbowCharge)
+            // the 1.7 s clip follows the charge, as vanilla's arms do (AnimationUtils.animateCrossbowCharge), not the
+            // use, which lasts 3 ticks longer
             int total = CrossbowItem.getChargeDuration(body.getUseItem(), body);
             charge = total > 0 ? Mth.clamp(1.7f / (total / TICKS_PER_SECOND), 0.5f, 4f) : 1f;
         } else if (shootTimer > 0f) {
@@ -1083,7 +1055,6 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         put(instance, leftWeight, leftNow);
     }
 
-    /** Sets {@code out} to {action ordinal, weight} for one arm. */
     private void arm(
             float[] out,
             LivingEntity body,
@@ -1180,9 +1151,8 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     // ---- the head ----
 
     /**
-     * Vanilla's head: turned from the body by the head's yaw and tipped by the view's pitch, both limited as vanilla
-     * limits them. Lying states (swimming, crawling, the elytra, the riptide, sleeping, dying) leave the head to their
-     * clip.
+     * Vanilla's head: turned from the body by the head's yaw and tipped by the view's pitch, limited as vanilla limits
+     * them. Lying states leave the head to their clip.
      */
     private void head(
             AnimGraphInstance instance, LivingEntity body, BaseState state, float dt, float pt, float bodyRot) {
@@ -1228,10 +1198,8 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
 
     /**
      * Vanilla's pose for an arm using {@code action}'s item ({@code HumanoidModel.poseRightArm}, {@code poseLeftArm}
-     * and the crouch after them): raised about the shoulders' line, then turned about the body's height, both going
-     * with the head where vanilla's do. The game draws the item where that arm would hold it (a shield upright, a
-     * trident level over the head), so the upper arm is set to it against the body rather than posed under the chest,
-     * which a crouch leans and a walk sways.
+     * and the crouch after them). The game draws the item where that arm would hold it, so the upper arm is set to it
+     * against the body rather than posed under the chest, which a crouch leans and a walk sways (doc 71 §19.2).
      *
      * @param headPitch the view's pitch, degrees, down positive
      * @param headYaw the head's turn from the body, degrees, to the right positive
@@ -1326,10 +1294,10 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     }
 
     /**
-     * Vanilla's elytra bank: the angle from where the player looks to where they fly, both flat, signed by the turn. The
-     * flight is the body's move over the last tick, eased from the tick before's through the tick as vanilla eases its
-     * velocity ({@code getDeltaMovementLerped}): vanilla reads the velocity, which only the player's own client has
-     * right, and a move held for the tick against a view turned every frame shakes the bank twenty times a second.
+     * Vanilla's elytra bank: the signed angle from where the player looks to where they fly, both flat. The flight is
+     * the move over the last tick eased from the tick before's, as vanilla eases its velocity
+     * ({@code getDeltaMovementLerped}), which only the player's own client has right: a move held for the tick against
+     * a view turned every frame would shake the bank twenty times a second (doc 71 §20.7).
      */
     private static float bank(LivingEntity body, float pt, float vx, float vz) {
         // getViewVector's flat part (Entity.calculateViewVector), without the Vec3 a frame
@@ -1350,16 +1318,13 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     // ---- the cape and the elytra ----
 
     /**
-     * The cape as vanilla's {@code CapeLayer} swings it, and the elytra's wings as {@code ElytraModel} spreads them, as
-     * turns of their bones against the chest. The cape trails a point vanilla moves after the player every tick
-     * ({@code Player.moveCloak}): lifted by a fall, swung back by going forward, aside by going sideways, and bobbing
-     * with the walk. The wings rest folded, spread with a glide as the fall slows, and droop crouching, eased toward
-     * where they are going as vanilla eases them each frame.
+     * The cape as vanilla's {@code CapeLayer} swings it and the elytra's wings as {@code ElytraModel} spreads them, as
+     * turns of their bones against the chest. The cape trails the point vanilla moves after the player every tick
+     * ({@code Player.moveCloak}).
      *
-     * <p>Vanilla's angles are against its model, ours against the chest: the crouch's lean comes off, since our chest
-     * leans already, outside the rest of the turn as the body's lean is (a wing droops about its own hinge before it
-     * spreads). A wing's fall is read from the move over the last tick, as everything here is, where vanilla reads the
-     * velocity only the player's own client has right.
+     * <p>Vanilla's angles are against its model, ours against the chest, which leans already in a crouch: the crouch's
+     * lean comes off, inside the cape's pitch and outside the wings' whole turn (a wing droops about its own hinge
+     * before it spreads). A wing's fall is read from the move over the last tick, as every speed here is.
      *
      * @param bodyRot the body's facing as drawn, degrees
      */

@@ -247,8 +247,8 @@ public final class EditorSimulation {
     }
 
     /**
-     * How Play as Player wears the prefab: {@link ESObject#WORN_AS_AUTO} for as the prefab says (its own Worn As), or
-     * flags the author picked for this document, remembered for it as the mode is. A scene's is one for every scene.
+     * How Play as Player wears the prefab: {@link ESObject#WORN_AS_AUTO} for the prefab's own Worn As, or flags picked
+     * for this document, remembered like the mode. All scenes share one.
      */
     public int wornAs() {
         Object project = editor.getCurrentProject();

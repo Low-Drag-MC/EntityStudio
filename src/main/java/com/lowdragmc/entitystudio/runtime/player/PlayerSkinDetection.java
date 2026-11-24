@@ -20,13 +20,12 @@ import org.jetbrains.annotations.Nullable;
  * ({@code es_player}: {@code head}, {@code chest}, {@code upper_arm_l} …), for a model made to that skeleton.
  *
  * <ul>
- *   <li>A mesh is part of the skin when a material it is drawn with is the wearer's skin; the rest (armour, items) is
- *       left alone. Of those, one drawn only blended is the second layer, as vanilla draws it; the others are the
- *       base.
- *   <li>Which part of the body a mesh is: the bones its vertices are weighted to (an unskinned mesh: the bone it hangs
- *       under), counted by weight, the parts with a large share of it.
- *   <li>Wide arms or slim: two meshes of the same layer covering the same arm, the thinner across it is the slim one
- *       and the other the wide one. A single one is shown whatever the skin.
+ *   <li>A mesh is skin when a material it is drawn with is the wearer's skin; the rest (armour, items) is left alone.
+ *       One drawn only blended is the second layer, as vanilla draws it; the others are the base.
+ *   <li>A mesh's body parts are those with a large share of its vertex weights (an unskinned mesh: the bone it hangs
+ *       under).
+ *   <li>Of two meshes of the same layer on the same arm, the thinner across it is slim and the other wide. A single
+ *       one is shown whatever the skin.
  * </ul>
  */
 public final class PlayerSkinDetection {
@@ -49,7 +48,6 @@ public final class PlayerSkinDetection {
     /** What one mesh is, as far as the skin goes. */
     public record Found(ESObject object, boolean layer, List<Part> parts, Map<Part, Float> armWidths) {}
 
-    /** What the lists should hold. */
     public record Lists(
             List<ESObject> skin,
             List<ESObject> wideArms,
@@ -175,7 +173,6 @@ public final class PlayerSkinDetection {
         }
     }
 
-    /** The lists {@code found} makes. */
     public static Lists lists(List<Found> found) {
         List<ESObject> skin = new ArrayList<>();
         Map<PlayerModelPart, List<ESObject>> parts = new LinkedHashMap<>();

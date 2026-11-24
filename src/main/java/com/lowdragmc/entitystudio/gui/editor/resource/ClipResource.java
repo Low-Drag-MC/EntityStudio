@@ -41,7 +41,6 @@ public class ClipResource extends Resource<Clip> {
         return "es_animation";
     }
 
-    /** And the built-in player's clips ({@link PlayerBuiltins}). */
     @Override
     public void buildBuiltin(ResourceInstance<Clip> instance) {
         super.buildBuiltin(instance);

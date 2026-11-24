@@ -23,23 +23,21 @@ import net.minecraft.network.chat.Style;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * What a component is, for the Add Component menu's side panel and the tooltip on a component's header in the
- * Inspector — in the shape a node's description has in the node library ({@link NodeDescriptionUI}), so the two read
- * alike.
+ * What a component is, for the Add Component menu's side panel and the Inspector header's tooltip, in the shape of a
+ * node's description ({@link NodeDescriptionUI}) so the two read alike.
  *
- * <p>Written in the lang files, under {@code es.component.<type id>}, every part optional:
+ * <p>Written in the lang files under {@code es.component.<type id>}, every part optional:
  *
  * <ul>
- *   <li>{@code .tooltip} — one sentence: what it is for. The header's tooltip, and the first line here.
- *   <li>{@code .desc.1} … {@code .N} — paragraphs: what it does, how it works with the rest of a prefab.
- *   <li>{@code .tags} — extra labels for the row of chips, comma separated (what it needs, what it takes over).
- *   <li>{@code .example.1} … {@code .N} — a worked use.
- *   <li>{@code .note.1} … {@code .N} — what catches people out.
+ *   <li>{@code .tooltip}: one sentence; the header's tooltip and the first line here.
+ *   <li>{@code .desc.1} … {@code .N}: paragraphs.
+ *   <li>{@code .tags}: extra chips, comma separated.
+ *   <li>{@code .example.1} … {@code .N}: a worked use.
+ *   <li>{@code .note.1} … {@code .N}: what catches people out.
  * </ul>
  *
- * <p>What the code already knows is not written twice: the category, the chips for one-per-object, client-only, the
- * components brought along and the ways of adding it come from the type, and the Properties section lists the
- * component's own fields with their tooltips.
+ * <p>What the type already states (category, one per object, client only, companions, presets) and the fields' own
+ * tooltips are not written again.
  */
 public final class ComponentDescriptions {
 
@@ -52,9 +50,7 @@ public final class ComponentDescriptions {
 
     private static final int COLOR_DIVIDER = 0x33FFFFFF;
     private static final int CHIP_TEXT = 0xFFE8E8E8;
-    /** One colour per kind of chip, so a row of them reads at a glance: the category, a rule, a requirement. */
     private static final int CHIP_CATEGORY = 0x804A6FA5;
-
     private static final int CHIP_RULE = 0x80A5794A;
     private static final int CHIP_NEEDS = 0x804A8C5C;
     private static final int CHIP_AUTHORED = 0x80705A9A;
@@ -149,10 +145,6 @@ public final class ComponentDescriptions {
         return line;
     }
 
-    /**
-     * The chips: the category, the rules the type states (one per object, client only), what it brings along, and any
-     * the description adds ({@code .tags}).
-     */
     private static UIElement chips(ESComponentType type, String base) {
         UIElement row = new UIElement().layout(layout -> {
             layout.flexDirection(FlexDirection.ROW);
@@ -214,10 +206,7 @@ public final class ComponentDescriptions {
         return label;
     }
 
-    /**
-     * The fields the Inspector shows for a type, in declaration order from the base class down — the ones with a name,
-     * which is what makes a row.
-     */
+    /** The fields the Inspector shows as rows (those with a name), base class first. */
     private static List<Field> configurableFields(ESComponentType type) {
         ESComponent probe = ESComponents.create(type.id());
         List<Field> out = new ArrayList<>();

@@ -29,24 +29,21 @@ import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The built-in player's model, skeleton and animations, shipped inside the mod: one compressed NBT bundle
- * ({@value #BUNDLE}) of what the glTF importer made of {@code es_player.glb}, in the engine's own codecs. Baked at
- * development time ({@code PlayerBundleBakeTest}); the importer itself cannot run here (it is editor code, and jglTF
- * stays out of the runtime).
+ * The built-in player's model, skeleton and animations, shipped in the mod as one compressed NBT bundle
+ * ({@value #BUNDLE}) of what the glTF importer made of {@code es_player.glb}. Baked at development time
+ * ({@code PlayerBundleBakeTest}): the importer is editor code, and jglTF stays out of the runtime.
  *
- * <p>Served to every library first, on both sides, by name: {@value #SKELETON} for the skeleton and
- * {@code es_player_<name>} for a mesh, a clip or a blend space; the skin's second layer is the material
- * {@value #LAYER_MATERIAL}. The editor lists the same objects as built-ins of each kind, so an author picks them like
- * any asset, and a picker's spelling of a built-in ({@code built-in(<provider>:es_player_idle)}) resolves here too.
- * No colon in a name: a built-in copied into a project becomes a file of that name.
+ * <p>Served to every library first, on both sides, by name: {@value #SKELETON} for the skeleton,
+ * {@code es_player_<name>} for a mesh, a clip or a blend space, {@value #LAYER_MATERIAL} for the skin's second layer.
+ * The editor lists the same objects as built-ins, and a picker's spelling ({@code built-in(<provider>:es_player_idle)})
+ * resolves here too. No colon in a name: a built-in copied into a project becomes a file of that name.
  *
- * <p>The blueprint, {@value #BLUEPRINT}, is not here: it is a graph the editor's code assembles, which the runtime
- * cannot run, so the editor lists it and a client finds it in its library. A server runs no pose graph.
+ * <p>The blueprint, {@value #BLUEPRINT}, is not here: the editor's code assembles it, which the runtime cannot, so a
+ * client finds it in its library. A server runs no pose graph.
  *
- * <p>Read once, on first use, and kept: the assets are small and every player shares them, and the source contract
- * wants one instance per asset for as long as it does not change, which a bundle in the jar never does. A clip or a
- * mesh is decoded the first time it is asked for, so listing them (the editor does, in every world) reads the bundle
- * and decodes nothing; a dedicated server never decodes a mesh.
+ * <p>The bundle is read once and kept (an asset source must give one instance per asset while it does not change). A
+ * clip or a mesh is decoded the first time it is asked for, so listing them (the editor does, in every world) decodes
+ * nothing, and a dedicated server never decodes a mesh.
  */
 public final class PlayerModelAssets implements AssetSource {
 
@@ -55,11 +52,11 @@ public final class PlayerModelAssets implements AssetSource {
     public static final int FORMAT = 1;
 
     public static final String SKELETON = EntityStudio.MODID + "_player";
-    /** The built-in player's Animation Blueprint (editor-built, see the class comment). */
+    /** The built-in player's Animation Blueprint, which the editor assembles. */
     public static final String BLUEPRINT = SKELETON;
     /** The skin's second layer; the base layer and the armour are the engine's own built-in materials. */
     public static final String LAYER_MATERIAL = MaterialData.PLAYER + "_layer";
-    /** Every mesh, clip and blend space name starts with this. */
+
     public static final String PREFIX = SKELETON + "_";
 
     private static final String BUILTIN_PATH = "built-in(";
@@ -181,10 +178,6 @@ public final class PlayerModelAssets implements AssetSource {
         return List.of();
     }
 
-    /**
-     * Decoded on first use, then kept: a world that never shows the player decodes none of its hundred clips, and the
-     * editor lists them all by name without reading one.
-     */
     @Nullable
     private synchronized Clip clip(String name) {
         Clip clip = decodedClips.get(name);

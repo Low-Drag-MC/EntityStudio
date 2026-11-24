@@ -54,20 +54,17 @@ public final class PreviewSubjects {
     private static final float MATCH_THRESHOLD = 0.5f;
 
     /**
-     * What a built-in skeleton previews on, by its name — Unreal's {@code USkeleton::PreviewSkeletalMesh} for a rig
-     * that has no file to record one in and no source it was imported from. The built-in player's skeleton names the
-     * built-in player prefab, so its clips, blend spaces and itself preview on the model they were made for.
+     * What a built-in skeleton previews on, by its name: Unreal's {@code USkeleton::PreviewSkeletalMesh} for a rig that
+     * has no file to record one in and no source it was imported from.
      */
     private static final Map<String, PreviewSubject> BUILT_IN_SKELETONS = new ConcurrentHashMap<>();
 
     private PreviewSubjects() {}
 
-    /** Declares what the built-in skeleton {@code skeletonName} previews on. */
     public static void registerBuiltInSkeleton(String skeletonName, PreviewSubject subject) {
         BUILT_IN_SKELETONS.put(skeletonName, subject);
     }
 
-    /** What a skeleton at {@code path} previews on when it is a registered built-in, or nothing. */
     private static PreviewSubject builtInFor(@Nullable IResourcePath path) {
         if (path == null) {
             return PreviewSubject.NONE;
@@ -110,7 +107,6 @@ public final class PreviewSubjects {
             if (!fromJoints.isEmpty()) {
                 return fromJoints;
             }
-            // a built-in rig's clips (the built-in player's) on the prefab it names
             PreviewSubject builtIn = builtInFor(rig);
             if (!builtIn.isEmpty()) {
                 return builtIn;
@@ -157,7 +153,6 @@ public final class PreviewSubjects {
             case SOURCE_MODEL -> AssetLookup.findByRef(SourceModelResource.INSTANCE, subject.ref()) != null;
             case PREFAB -> {
                 ResourceLocation id = ResourceLocation.tryParse(subject.ref());
-                // a file, or a prefab code builds (the built-in player), which has none
                 yield id != null
                         && (PrefabLoader.fileFor(id).isFile() || BuiltInPrefabs.has(id))
                         && !PreviewRig.skeletonRefOf(subject).isEmpty();
@@ -257,8 +252,8 @@ public final class PreviewSubjects {
         for (var entry : AssetLookup.listEntries(SkeletonResource.INSTANCE)) {
             // only a rig a source with geometry still owns: a cache folder left behind by a source deleted or
             // re-imported under a new uuid holds the very same rig, sorts wherever its uuid falls, and resolves to no
-            // subject — a copied clip matched to one on a tie previewed nothing. A built-in rig that names a prefab to
-            // preview on counts too.
+            // subject — a copied clip matched to one on a tie previewed nothing. A built-in rig with a preview counts
+            // too.
             if (sourceWithGeometry(cacheUuidOf(entry.getKey())).isEmpty()
                     && builtInFor(entry.getKey()).isEmpty()) {
                 continue;

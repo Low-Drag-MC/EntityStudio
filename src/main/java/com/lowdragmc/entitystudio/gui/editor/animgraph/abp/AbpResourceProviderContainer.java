@@ -39,7 +39,7 @@ public class AbpResourceProviderContainer extends ResourceProviderContainer<Comp
                     layout.heightPercent(100);
                 })
                 .style(style -> style.backgroundTexture(ESIcons.ABP_BG)));
-        // canOpen, not canEdit: a built-in blueprint is opened to be looked at, though it cannot be saved
+        // a built-in cannot be edited but still opens, to be looked at
         setCanOpen(path -> true);
         setOnEdit(this::openBlueprintForEdit);
     }
@@ -61,7 +61,6 @@ public class AbpResourceProviderContainer extends ResourceProviderContainer<Comp
         // the path can change under us (rename); OPENED_VIEWS is the live answer, pathCache the
         // last known value for the window between construction and attachment
         AtomicReference<IResourcePath> pathCache = new AtomicReference<>(path);
-        // a built-in opens to be read: its graphs read only, nothing saved back (copy it to change it)
         boolean writable = resourceProvider.canEdit(path);
         var view = new ABPEditorView(
                 blueprint,

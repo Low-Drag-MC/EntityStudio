@@ -195,7 +195,6 @@ public final class SimulationControls extends UIElement {
         start.style(style -> style.tooltips(Component.translatable("es.simulation.scene_start.tips")))
                 .moveInlineAsDefault();
 
-        // how Play as Player wears the prefab this time: as the prefab says, or one of the ways a mount can be worn
         wornAs = new Selector<Integer>()
                 .setCandidates(WORN_AS)
                 .setValue(simulation.wornAs(), false)
@@ -223,7 +222,7 @@ public final class SimulationControls extends UIElement {
         refresh();
     }
 
-    /** As the prefab says, then the ways of wearing one that make sense for a body someone plays. */
+    /** As the prefab says, then only the ways of wearing that make sense for a body someone plays. */
     private static final List<Integer> WORN_AS =
             List.of(ESObject.WORN_AS_AUTO, ESMountFlags.SKIN, ESMountFlags.REPLACE, ESMountFlags.ADDITIVE);
 

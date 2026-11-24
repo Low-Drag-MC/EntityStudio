@@ -104,7 +104,7 @@ public class ABPEditorView extends View implements AnimDebugSource {
     private AbpGraphEditorView lastClickedGraph;
     /** The whole-document save handler, shared by every tab. */
     private final Consumer<CompoundTag> onSaved;
-    /** See the constructor. */
+
     private final boolean writable;
     /** The panes this editor owns, for the drag guard below. */
     private final Set<View> panes = Collections.newSetFromMap(new IdentityHashMap<>());
@@ -122,9 +122,8 @@ public class ABPEditorView extends View implements AnimDebugSource {
     }
 
     /**
-     * @param writable false for a blueprint that cannot be saved where it is (a built-in): its graphs open read only,
-     *                 as the debugger shows them, and Save does nothing. Copying it into the project is how it is
-     *                 changed.
+     * @param writable false for a blueprint that cannot be saved where it is (a built-in): its graphs open read only
+     *                 and Save does nothing; it is changed by copying it into the project.
      */
     public ABPEditorView(AnimationBlueprint blueprint, Consumer<CompoundTag> onSaved, boolean writable) {
         super(VIEW_NAME, Icons.NODE);
@@ -312,7 +311,6 @@ public class ABPEditorView extends View implements AnimDebugSource {
         return Component.literal(graphEditor.isDirty() ? name + " *" : name);
     }
 
-    /** False for a built-in, opened to be looked at and copied (see the constructor). */
     public boolean isWritable() {
         return writable;
     }
@@ -325,7 +323,6 @@ public class ABPEditorView extends View implements AnimDebugSource {
      */
     @Override
     protected void onClose() {
-        // a read-only document has nothing a save could keep
         if (!writable || !isAnyEditorDirty()) {
             clearGraphEditors();
             removeSelf();
@@ -529,8 +526,8 @@ public class ABPEditorView extends View implements AnimDebugSource {
     }
 
     /**
-     * @param live rows that write into the running preview rather than the document, which a read-only document keeps:
-     *             driving a built-in's preview is how it is looked at
+     * @param live rows that write into the running preview, not the document: they stay editable on a read-only
+     *             document, since driving a built-in's preview is how it is looked at
      */
     private void inspectDocument(IConfigurable configurable, boolean live) {
         selfInspecting = true;
@@ -582,12 +579,6 @@ public class ABPEditorView extends View implements AnimDebugSource {
         }));
     }
 
-    /**
-     * Java Updates: Java code run before the Event Graph, in order, each writing variables
-     * ({@link BlueprintJavaUpdates}). A list, each row a search over what is registered. Picking one declares the
-     * variables it writes that the blueprint does not have yet; while it is picked they keep their names and types
-     * ({@link AnimationBlueprint#requiredBy}); nothing is removed when it is unpicked.
-     */
     private Configurator javaUpdatesRow() {
         List<String> picked = new ArrayList<>(blueprint.javaUpdates());
         ArrayConfiguratorGroup<String> rows =
@@ -600,7 +591,7 @@ public class ABPEditorView extends View implements AnimDebugSource {
         rows.setOnUpdate(list -> {
             picked.clear();
             picked.addAll(list);
-            // blanks are rows still being filled in; the document keeps what names an update
+            // blanks are rows still being filled in; setJavaUpdates drops them
             blueprint.setJavaUpdates(list);
             revalidate();
         });
@@ -629,7 +620,6 @@ public class ABPEditorView extends View implements AnimDebugSource {
         return ConfiguratorLayouts.shrinkLabel(picker);
     }
 
-    /** An update as the editor names it: its translated name, or its id and "not installed" when nothing registered it. */
     private static String javaUpdateName(@Nullable String id) {
         if (id == null || id.isEmpty()) {
             return Component.translatable("es.abp.java_update.none").getString();
@@ -640,10 +630,7 @@ public class ABPEditorView extends View implements AnimDebugSource {
                 : Component.translatable(update.translationKey()).getString();
     }
 
-    /**
-     * What is wrong with the picked updates, as one line, or nothing: an update not installed, and a variable two of
-     * them write (the later one's value is the one the graph sees).
-     */
+    /** Problems with the picked updates as one line. Of two updates writing one variable, the later one wins. */
     private String javaUpdateNotes() {
         List<String> notes = new ArrayList<>();
         Map<String, String> writer = new HashMap<>();
@@ -890,7 +877,6 @@ public class ABPEditorView extends View implements AnimDebugSource {
                     TypeHandle::getFriendlyName,
                     UIElementProvider.text(type -> Component.literal(type == null ? "---" : type.getFriendlyName())));
             group.addConfigurator(typeRow);
-            // what a Java update writes keeps its name and type while the update is picked: it finds it by both
             BlueprintJavaUpdates.Update writer = blueprint.requiredBy(variable);
             if (writer != null) {
                 ReadOnlyRows.apply(nameRow);
@@ -920,7 +906,6 @@ public class ABPEditorView extends View implements AnimDebugSource {
             // Graph and a server runs none, was a bug: a LOCAL variable can be written by a server-side script
             // and read by the pose graph, and then it must reach the other clients. Scope says who may set a
             // variable; replication says who needs to be told.
-            // not for what a Java update writes: it writes it on every client every frame, over what the server sent
             if (EsVarTypes.canReplicate(variable.getDataTypeHandle()) && writer == null) {
                 group.addConfigurator(new BooleanConfigurator(
                                 "es.abp.variable.replicate",
