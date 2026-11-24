@@ -64,7 +64,6 @@ public final class SequenceRigExamples {
 
     public record Built(ResourceLocation prefabRef, String sequenceRef, String scriptRef) {}
 
-    /** The role each sequence plays on its own body. */
     public static final String ROLE = "body";
 
     // ------------------------------------------------------------------------------------------- the arm
@@ -133,7 +132,6 @@ public final class SequenceRigExamples {
 
     public static final float WAVE_LENGTH = 5f;
 
-    /** The mc_man bones it keys. */
     public static final String ARM = "Arm_R";
 
     public static final String SHOULDER = "Shoulder_R";

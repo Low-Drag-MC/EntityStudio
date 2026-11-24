@@ -35,7 +35,8 @@ import org.jetbrains.annotations.Nullable;
  *       over them: a bone whose control is keyed is the key's, the others the animation's.
  *   <li>{@link Blend#ADDITIVE}: the pose read back, the keys added to it: the animation with a keyed change on top.
  * </ul>
- * The two that read the pose back need a rig that can solve backwards (an FK rig can: {@code FkRig}).
+ * The two that read the pose back need a rig that can solve backwards (an FK rig can: {@code FkRig}); with one that
+ * cannot, the keys meet the rig's own controls instead (warned once).
  *
  * <p>What a frame keys is handed on the render thread before the frame ({@link #frame}, {@link #key}); the rig is run
  * on the worker evaluating the pose ({@link #apply}), the one thread that touches it then.

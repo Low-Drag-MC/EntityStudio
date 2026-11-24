@@ -35,7 +35,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * taken off, and the pose read as the animation's the layered one.
  *
  * <p>The entity is a server's and its frames are run by hand, as {@code ControlRigComponentGameTest} says; the track
- * that lays these on in the game is a client's, and is played in {@code ControlRigTrackScenario}.
+ * that lays these on in the game is a client's, and is played in {@code SequenceControlRigScenario}.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class ControlRigLayerGameTest {

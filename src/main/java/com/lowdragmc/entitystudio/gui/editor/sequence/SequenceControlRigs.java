@@ -266,7 +266,6 @@ final class SequenceControlRigs {
         return false;
     }
 
-    /** The Control Rig row a control row is under. */
     @Nullable
     static Row trackOf(SequenceDocument document, Row control) {
         Row track = document.trackOf(control);
@@ -333,7 +332,6 @@ final class SequenceControlRigs {
                 && playing.blend() == blendOf(track);
     }
 
-    /** The control of the row's name in the rig playing; null with none. */
     @Nullable
     static RigControlElement elementOf(@Nullable ControlRig rig, Row control) {
         return rig == null ? null : rig.hierarchy().findControl(control.label);
@@ -703,7 +701,6 @@ final class SequenceControlRigs {
         return row;
     }
 
-    /** The body's Control Rig components, each where it is; one picked that the body has not got still shows. */
     /**
      * Another rig picked: set up as the Add menu sets one up, the body's first Control Rig component for a component's,
      * a rig asset as it is authored, a rig from the skeleton over the animation.
@@ -736,6 +733,7 @@ final class SequenceControlRigs {
         return found;
     }
 
+    /** The body's Control Rig components, each where it is; one picked that the body has not got still shows. */
     private static Configurator componentRow(
             Map<String, Object> values, SequenceDocument document, @Nullable Slot slot, Consumer<Runnable> edit) {
         List<ComponentPath> found = rigComponentsOf(slot);

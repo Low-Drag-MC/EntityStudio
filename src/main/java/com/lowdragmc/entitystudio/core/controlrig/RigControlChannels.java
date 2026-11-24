@@ -16,12 +16,10 @@ import org.joml.Vector3f;
  */
 public final class RigControlChannels {
 
-    /** The most channels a control has. */
     public static final int MAX = 9;
 
     private RigControlChannels() {}
 
-    /** How many numbers a control of {@code type} is keyed as. */
     public static int count(RigControlType type) {
         return switch (type) {
             case BOOL, FLOAT, INTEGER, SCALE_FLOAT -> 1;
@@ -56,7 +54,6 @@ public final class RigControlChannels {
         return part(type, channel) == Part.SCALE || type == RigControlType.SCALE_FLOAT ? 1f : 0f;
     }
 
-    /** Channel {@code channel} of {@code value}. */
     public static float get(RigControlValue value, RigControlType type, EulerRotationOrder order, int channel) {
         if ((type == RigControlType.TRANSFORM || type == RigControlType.TRANSFORM_NO_SCALE)
                 && channel >= 3

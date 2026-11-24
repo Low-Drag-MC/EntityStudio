@@ -301,7 +301,6 @@ public class SequenceScenePanel extends UIElement {
         return onScreenForTests(world.arrowForTests(axis, along));
     }
 
-    /** The control the handles are on, by name; null for none. */
     @Nullable
     public String handledControlForTests() {
         return world.handledControl();

@@ -1626,7 +1626,6 @@ public final class SequenceRowTypes {
         }
     }
 
-    /** The row kind of a control of {@code type}. */
     static RigControlRow rigControl(RigControlType type) {
         return RIG_CONTROLS.get(type);
     }
@@ -1636,7 +1635,6 @@ public final class SequenceRowTypes {
         return RIG_CONTROLS.values();
     }
 
-    /** A new, empty row for the control named {@code name}. */
     static Row rigControl(RigControlType type, String name) {
         Row row = new Row(rigControl(type));
         row.label = name;
