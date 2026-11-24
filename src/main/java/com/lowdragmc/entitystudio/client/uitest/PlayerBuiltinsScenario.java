@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.ABPEditorView;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
 import com.lowdragmc.entitystudio.gui.editor.blendspace.BlendSpaceEditorView;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipEditorView;
+import com.lowdragmc.entitystudio.gui.editor.player.PlayerBuiltins;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
@@ -132,17 +133,22 @@ public class PlayerBuiltinsScenario implements UIScenario {
                             && document.requiredBy(headYaw) != null
                             && document.wrongTypes().isEmpty();
                 })
-                .check("the engine's own built-ins are still listed, the built-in provider still first", ctx -> {
-                    var instance = MaterialResource.INSTANCE.getResourceInstance();
-                    var builtins = instance.getBuiltinProviders();
-                    boolean first = builtins.keySet().iterator().next() == BuiltinResourceProvider.TYPE
-                            && builtins.get(BuiltinResourceProvider.TYPE).size() == 1;
+                .check("the built-in folder replaced in place, the engine's own materials still listed", ctx -> {
+                    var builtins = MaterialResource.INSTANCE
+                            .getResourceInstance()
+                            .getBuiltinProviders()
+                            .get(BuiltinResourceProvider.TYPE);
+                    long folders = builtins.stream()
+                            .filter(provider -> PlayerBuiltins.PROVIDER.equals(provider.getName()))
+                            .count();
                     boolean kept = AssetLookup.findByRef(MaterialResource.INSTANCE, MaterialData.PLAYER) != null
                             && AssetLookup.findByRef(
                                             MaterialResource.INSTANCE, RuntimeMaterials.ARMOR.get(ArmorSlot.HEAD))
                                     != null;
-                    ctx.log("first " + first + ", kept " + kept);
-                    return first && kept;
+                    boolean own =
+                            AssetLookup.findByRef(MaterialResource.INSTANCE, PlayerModelAssets.LAYER_MATERIAL) != null;
+                    ctx.log("built-in folders " + folders + ", kept " + kept + ", own " + own);
+                    return folders == 1 && kept && own;
                 })
                 .check("picking it again declares what is missing, at the defaults it gives", ctx -> {
                     AnimationBlueprint document = new AnimationBlueprint();
