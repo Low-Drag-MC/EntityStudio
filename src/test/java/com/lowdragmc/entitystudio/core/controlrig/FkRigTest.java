@@ -150,6 +150,31 @@ class FkRigTest {
         assertEquals(0.5f, frames.getLast()[1], EPS, "the root's rise, not where the import left it");
     }
 
+    /**
+     * Read as authored, for keys to be baked back: the rise put back though the clip is locked, and a looping clip's
+     * end its own last keys rather than its start.
+     */
+    @Test
+    void readAsAuthoredALockedClipRisesAndALoopEndsWhereItEnds() {
+        Skeleton skeleton = skeleton();
+        Track lifted =
+                new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+                    0f, 0f, 0f, 0f, 0.5f, 0f
+                });
+        Track lift = new Track("spine", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+            0f, 1f, 0f, 0f, 3f, 0f
+        });
+        Clip clip = new Clip("hop", 1f, true, new Track[] {lift}, Clip.NO_NOTIFIES, new RootMotionTrack(lifted, 1f))
+                .withForceRootLock(true);
+        List<float[]> played = FkRig.framesOf(clip, skeleton, 2f);
+        List<float[]> authored = FkRig.framesOf(clip, skeleton, 2f, true);
+        assertEquals(0f, played.get(1)[1], EPS, "played, held at the first frame");
+        assertEquals(0.25f, authored.get(1)[1], EPS, "as authored, risen");
+        int spineY = RigControlChannels.MAX + 1;
+        assertEquals(1f, played.getLast()[spineY], EPS, "played looping, the end is the start again");
+        assertEquals(3f, authored.getLast()[spineY], EPS, "as authored, the end is the end");
+    }
+
     /** A bone whose name a rig will not take as a control's: its control is named otherwise and still drives it. */
     @Test
     void aBoneWithANameARigCleansIsStillItsControls() {

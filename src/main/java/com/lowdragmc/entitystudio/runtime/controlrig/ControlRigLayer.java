@@ -117,6 +117,11 @@ public final class ControlRigLayer implements PoseSourceComponent.RigLayer {
         return blend;
     }
 
+    /** Whether its rig broke, which leaves it doing nothing from then on. Unlike {@link #rig()}, not looking at it. */
+    public boolean hasFailed() {
+        return rig.hasFailed();
+    }
+
     /** The skeleton it was made for: a body posing another one needs another layer. */
     @Nullable
     public Skeleton skeleton() {

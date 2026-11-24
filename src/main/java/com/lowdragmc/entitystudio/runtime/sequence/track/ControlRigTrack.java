@@ -2,9 +2,12 @@ package com.lowdragmc.entitystudio.runtime.sequence.track;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.clip.ClipFrames;
+import com.lowdragmc.entitystudio.core.clip.KeyReduction;
 import com.lowdragmc.entitystudio.core.controlrig.ControlRig;
 import com.lowdragmc.entitystudio.core.controlrig.ControlRigDefinition;
 import com.lowdragmc.entitystudio.core.controlrig.FkRig;
+import com.lowdragmc.entitystudio.core.controlrig.RigBake;
 import com.lowdragmc.entitystudio.core.controlrig.RigControlChannels;
 import com.lowdragmc.entitystudio.core.controlrig.RigWorld;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlElement;
@@ -17,6 +20,7 @@ import com.lowdragmc.entitystudio.runtime.controlrig.ControlRigComponent;
 import com.lowdragmc.entitystudio.runtime.controlrig.ControlRigLayer;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRetry;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent;
@@ -128,6 +132,69 @@ public record ControlRigTrack(
 
     public static Builder builder() {
         return new Builder();
+    }
+
+    // ---- laid over a pose: what a playback and a bake do alike
+
+    /**
+     * The rig this track lays over a body posing {@code skeleton}: the skeleton's FK rig, or the asset it names as
+     * {@code assets} has it. Null when that is not found, and for a track keying a component's rig.
+     */
+    @Nullable
+    public ControlRigDefinition rigFor(Skeleton skeleton, @Nullable ESAssets assets) {
+        if (component != null) {
+            return null;
+        }
+        if (fk) {
+            return FkRig.definition(skeleton);
+        }
+        return assets == null || rig.isEmpty() ? null : assets.get(ESAssetKinds.CONTROL_RIG, rig);
+    }
+
+    /**
+     * The layer that lays {@code definition} over a body posing {@code skeleton} for this track, lined up among the
+     * body's other layers ({@link #priorityOf}).
+     *
+     * @param serial which of the binding's tracks began first: its place among them
+     */
+    public ControlRigLayer layerFor(ControlRigDefinition definition, Skeleton skeleton, int serial) {
+        return new ControlRigLayer(definition, skeleton, blend, priorityOf(blend, order, serial));
+    }
+
+    /**
+     * Hands {@code layer} what this track keys at {@code time}: its weight there, and each control's channels.
+     *
+     * @param rigToWorld   where the body stands
+     * @param deltaSeconds what the rig is stepped by ({@link #stepOf})
+     */
+    public void keyAt(ControlRigLayer layer, float time, Trs rigToWorld, float deltaSeconds) {
+        keyAt(layer, time, rigToWorld, deltaSeconds, new float[RigControlChannels.MAX], null, null);
+    }
+
+    /** {@link #keyAt}, with one control held at {@code held} over its keys, or keyed with no type when it has none. */
+    private void keyAt(
+            ControlRigLayer layer,
+            float time,
+            Trs rigToWorld,
+            float deltaSeconds,
+            float[] channels,
+            @Nullable String heldControl,
+            @Nullable float[] held) {
+        layer.frame(rigToWorld, RigWorld.NONE, deltaSeconds, weight.isEmpty() ? 1f : weight.eval(time));
+        boolean heldKeyed = false;
+        for (Control control : controls) {
+            Arrays.fill(channels, Float.NaN);
+            if (held != null && control.name().equals(heldControl)) {
+                System.arraycopy(held, 0, channels, 0, Math.min(held.length, channels.length));
+                heldKeyed = true;
+            } else {
+                control.eval(time, channels);
+            }
+            layer.key(control.name(), control.type(), channels);
+        }
+        if (held != null && !heldKeyed) {
+            layer.key(heldControl, null, held);
+        }
     }
 
     // ---- saved
@@ -294,41 +361,99 @@ public record ControlRigTrack(
             return this;
         }
 
+        /** {@link #loadClip(Clip, Skeleton, float, float, boolean)} as a body playing the clip shows it. */
+        public Builder loadClip(Clip clip, Skeleton skeleton, float start, float frameRate) {
+            return loadClip(clip, skeleton, start, frameRate, false);
+        }
+
         /**
          * A clip as keys of an FK rig: each bone's transform from its parent, sampled {@code frameRate} times a second
-         * from the clip's start to its end, keyed from {@code start} on. A channel that never moves is keyed at its two
-         * ends only.
+         * from the clip's start to its end ({@link ClipFrames}), keyed from {@code start} on. A channel that never moves
+         * is keyed at its two ends only.
          *
+         * @param asAuthored the clip as its file has it, for keys to be baked back into it
+         *     ({@link FkRig#framesOf(Clip, Skeleton, float, boolean)})
          * @implNote Unreal's Load Anim Sequence Into Section on an FK Control Rig section: frame by frame, the pose
          *     read back into the controls and keyed.
          */
-        public Builder loadClip(Clip clip, Skeleton skeleton, float start, float frameRate) {
-            List<float[]> frames = FkRig.framesOf(clip, skeleton, frameRate);
-            float step = 1f / FkRig.framesPerSecond(frameRate);
+        public Builder loadClip(Clip clip, Skeleton skeleton, float start, float frameRate, boolean asAuthored) {
+            List<float[]> frames = FkRig.framesOf(clip, skeleton, frameRate, asAuthored);
+            float[] times = new float[frames.size()];
+            for (int i = 0; i < times.length; i++) {
+                times[i] = ClipFrames.time(i, clip.duration(), frameRate);
+            }
+            float[] series = new float[frames.size()];
             for (int joint = 0; joint < skeleton.jointCount(); joint++) {
                 String bone = FkRig.controlName(skeleton, joint);
                 for (int channel = 0; channel < RigControlChannels.MAX; channel++) {
                     int at = joint * RigControlChannels.MAX + channel;
-                    float first = frames.getFirst()[at];
-                    boolean moves = false;
-                    for (float[] frame : frames) {
-                        moves |= Math.abs(frame[at] - first) > 1e-5f;
+                    for (int i = 0; i < series.length; i++) {
+                        series[i] = frames.get(i)[at];
                     }
-                    if (!moves) {
-                        // keyed at both ends: held over the clip, whatever else is keyed after it
-                        key(bone, RigControlType.EULER_TRANSFORM, channel, start, first);
-                        if (clip.duration() > 0f) {
-                            key(bone, RigControlType.EULER_TRANSFORM, channel, start + clip.duration(), first);
-                        }
-                        continue;
-                    }
-                    for (int i = 0; i < frames.size(); i++) {
-                        float time = Math.min(start + i * step, start + clip.duration());
-                        key(bone, RigControlType.EULER_TRANSFORM, channel, time, frames.get(i)[at]);
-                    }
+                    keyFrames(bone, RigControlType.EULER_TRANSFORM, channel, start, clip.duration(), times, series, 0f);
                 }
             }
             return this;
+        }
+
+        /** {@link #bakeClip(RigBake.Baked, float, float)} with every frame keyed. */
+        public Builder bakeClip(RigBake.Baked baked, float start) {
+            return bakeClip(baked, start, 0f);
+        }
+
+        /**
+         * A clip read into a rig's controls ({@link RigBake#bake}) as keys of them, from {@code start} on: a key a frame
+         * for each channel that moves, a channel that never does keyed at its two ends only.
+         *
+         * @param tolerance the most a channel may be off where a key is left out; none for zero
+         * @implNote Unreal's Bake To Control Rig keys every frame and then, asked to, smart-reduces the keys by a
+         *     tolerance given as a percentage ({@code FControlRigParameterTrackEditor::LoadAnimationIntoSection},
+         *     ControlRigParameterTrackEditor.cpp:1300-1323); ours is in the channel's own unit.
+         */
+        public Builder bakeClip(RigBake.Baked baked, float start, float tolerance) {
+            float[] times = baked.times();
+            float[] series = new float[times.length];
+            for (RigBake.Control control : baked.controls()) {
+                for (int channel = 0; channel < RigControlChannels.count(control.type()); channel++) {
+                    for (int i = 0; i < series.length; i++) {
+                        series[i] = control.frames()[i][channel];
+                    }
+                    keyFrames(
+                            control.name(), control.type(), channel, start, baked.duration(), times, series, tolerance);
+                }
+            }
+            return this;
+        }
+
+        /** One channel's value at each of {@code times} of a clip {@code duration} long, keyed from {@code start} on. */
+        private void keyFrames(
+                String control,
+                RigControlType type,
+                int channel,
+                float start,
+                float duration,
+                float[] times,
+                float[] values,
+                float tolerance) {
+            float first = values[0];
+            boolean moves = false;
+            for (float value : values) {
+                moves |= Math.abs(value - first) > 1e-5f;
+            }
+            if (!moves) {
+                // keyed at both ends: held over the clip, whatever else is keyed after it
+                key(control, type, channel, start, first);
+                if (duration > 0f) {
+                    key(control, type, channel, start + duration, first);
+                }
+                return;
+            }
+            boolean[] kept = KeyReduction.keep(times, values, 1, false, tolerance);
+            for (int i = 0; i < times.length; i++) {
+                if (kept[i]) {
+                    key(control, type, channel, start + times[i], values[i]);
+                }
+            }
         }
 
         public Builder whenFinished(WhenFinished whenFinished) {
@@ -403,7 +528,7 @@ public record ControlRigTrack(
      * The time a rig is stepped by from the evaluation before: none going back, and none from before the start, which
      * a playback marks with a time below zero.
      */
-    static float stepOf(float time, float previous) {
+    public static float stepOf(float time, float previous) {
         return previous < 0f || !(time > previous) ? 0f : time - previous;
     }
 
@@ -585,15 +710,7 @@ public record ControlRigTrack(
             if (owner != null) {
                 rigToWorld.set(owner.levelMatrix(matrix, context.partialTicks()));
             }
-            float weight = track.weight.isEmpty() ? 1f : track.weight.eval(time);
-            layer.frame(rigToWorld, RigWorld.NONE, deltaSeconds, weight);
-            for (Control control : track.controls) {
-                values(control, time);
-                layer.key(control.name(), control.type(), channels);
-            }
-            if (heldAlone()) {
-                layer.key(heldControl, null, held);
-            }
+            track.keyAt(layer, time, rigToWorld, deltaSeconds, channels, heldControl, held);
         }
 
         private final List<PoseSourceComponent> sources = new ArrayList<>();
@@ -646,16 +763,9 @@ public record ControlRigTrack(
                 return null;
             }
             try {
-                ControlRigDefinition definition;
-                if (track.fk) {
-                    definition = FkRig.definition(skeleton);
-                } else {
-                    ESObject owner = source.owner();
-                    PrefabInstance tree = owner == null ? null : owner.tree();
-                    definition = tree == null || track.rig.isEmpty()
-                            ? null
-                            : tree.assets().get(ESAssetKinds.CONTROL_RIG, track.rig);
-                }
+                ESObject owner = source.owner();
+                PrefabInstance tree = owner == null ? null : owner.tree();
+                ControlRigDefinition definition = track.rigFor(skeleton, tree == null ? null : tree.assets());
                 if (definition == null) {
                     makeRetry.failed();
                     if (!toldMissing && !track.rig.isEmpty()) {
@@ -667,8 +777,7 @@ public record ControlRigTrack(
                     return null;
                 }
                 makeRetry.resolved();
-                return new ControlRigLayer(
-                        definition, skeleton, track.blend, priorityOf(track.blend, track.order, serial));
+                return track.layerFor(definition, skeleton, serial);
             } catch (RuntimeException e) {
                 // a rig that cannot be made keys nothing; the rest of the sequence plays on
                 makeRetry.failed();

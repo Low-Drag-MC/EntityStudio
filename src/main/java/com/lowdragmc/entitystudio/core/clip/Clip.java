@@ -281,6 +281,29 @@ public final class Clip {
                 additive);
     }
 
+    /**
+     * The same clip with these bone tracks and this length in place of its own: its notifies, curves, sync markers,
+     * root motion and every setting as they are. What a clip edited elsewhere and baked back is written as.
+     *
+     * @throws IllegalArgumentException when something the clip keeps (a notify, a curve) or a track ends after
+     *     {@code duration}
+     */
+    public Clip withTracks(Track[] tracks, float duration) {
+        return new Clip(
+                name,
+                duration,
+                loop,
+                tracks,
+                notifies,
+                notifyTracks,
+                curves,
+                syncMarkers,
+                rootMotion,
+                enableRootMotion,
+                forceRootLock,
+                additive);
+    }
+
     /** The same clip with {@link #additive()} set; this instance when nothing changes. */
     public Clip withAdditive(AdditiveSettings settings) {
         AdditiveSettings wanted = settings == null ? AdditiveSettings.NONE : settings;
@@ -411,7 +434,18 @@ public final class Clip {
      * Zero allocation.
      */
     public void sample(float time, ClipBinding binding, LocalPose dest, SampleCursors cursors) {
-        float t = normalizeTime(time);
+        sampleAt(normalizeTime(time), binding, dest, cursors);
+    }
+
+    /**
+     * {@link #sample} at a time held within the clip rather than wrapped: a looping clip's end is its last keys, not its
+     * first. What reads the clip as its file has it, a frame at a time ({@link ClipFrames}).
+     */
+    public void sampleWithin(float time, ClipBinding binding, LocalPose dest, SampleCursors cursors) {
+        sampleAt(Math.min(Math.max(time, 0f), duration), binding, dest, cursors);
+    }
+
+    private void sampleAt(float t, ClipBinding binding, LocalPose dest, SampleCursors cursors) {
         float[] out = cursors.scratch;
         for (int i = 0; i < tracks.length; i++) {
             int joint = binding.jointOf(i);

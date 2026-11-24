@@ -258,6 +258,10 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
      * before the frame's work leaves it.
      */
     public interface RigLayer {
+
+        /** The order layers run in: by {@link #priority}. */
+        Comparator<RigLayer> ORDER = Comparator.comparingLong(RigLayer::priority);
+
         /**
          * Lower first. A layer that replaces bones goes before one that adds to them; two that would tie need telling
          * apart here, or which runs first is which was laid on first.
@@ -285,7 +289,7 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     public void addRigLayer(RigLayer layer) {
         RigLayer[] next = Arrays.copyOf(rigLayers, rigLayers.length + 1);
         next[next.length - 1] = layer;
-        Arrays.sort(next, Comparator.comparingLong(RigLayer::priority));
+        Arrays.sort(next, RigLayer.ORDER);
         rigLayers = next;
         layeredValid = false;
         rigLayersChanged();
@@ -341,19 +345,33 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
             layeredPose = copy;
         }
         copy.copyFrom(animated);
+        layOver(layers, skeleton, copy);
+        model.computeFrom(skeleton, copy);
+        layeredValid = true;
+        return copy;
+    }
+
+    /**
+     * {@code layers}, already in their {@link RigLayer#ORDER}, applied over {@code pose} in place, one after another:
+     * what a body's frame does with its layers and what a bake of them does with each frame it reads, so that the two
+     * come to the same pose.
+     *
+     * @return whether every layer was applied; one that throws is left out, said once
+     */
+    public static boolean layOver(RigLayer[] layers, Skeleton skeleton, LocalPose pose) {
+        boolean all = true;
         for (RigLayer layer : layers) {
             try {
-                layer.apply(skeleton, copy);
+                layer.apply(skeleton, pose);
             } catch (RuntimeException e) {
                 // one layer that breaks is left out, not the body's whole frame with it (its physics, its travel)
+                all = false;
                 if (BROKEN_LAYERS.add(layer)) {
                     EntityStudio.LOGGER.error("[es] a rig laid over a pose failed and is left out", e);
                 }
             }
         }
-        model.computeFrom(skeleton, copy);
-        layeredValid = true;
-        return copy;
+        return all;
     }
 
     /** Whether {@link #layeredPose} is of the layers on now: not until a frame has laid them on. */

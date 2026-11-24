@@ -9,8 +9,14 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.giveBlu
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.clip.ClipFrames;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
+import com.lowdragmc.entitystudio.core.clip.Track;
+import com.lowdragmc.entitystudio.core.clip.TrackPath;
 import com.lowdragmc.entitystudio.core.controlrig.FkRig;
 import com.lowdragmc.entitystudio.core.controlrig.RigWorld;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlType;
 import com.lowdragmc.entitystudio.core.ik.Trs;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
@@ -22,12 +28,22 @@ import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.sequence.LinkedClipSequence;
+import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
+import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
+import com.lowdragmc.entitystudio.runtime.sequence.SequenceClipBake;
+import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.ControlRigTrack;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.animal.Pig;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.joml.Quaternionf;
 
 /**
  * A rig laid over a body's animation (doc 70 §13.13), on each source that poses a body: a blueprint, a clip player
@@ -264,6 +280,90 @@ public final class ControlRigLayerGameTest {
         }
         assertTrue(helper, "a frame the rate skipped", skipped);
         assertEq(helper, "⭐ taken off that frame: what shows is the animation's", 1f, spineX(blueprint), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * What a sequence's rigs lay over a body is what baking that sequence into a clip gives (doc 70 §13.14): the
+     * tracks' layers made and keyed by the tracks' own code, laid on a clip player frame by frame, against
+     * {@code SequenceClipBake} reading the same sequence from the rest pose. An absolute FK track holding a clip, an
+     * added one weighed in over the second and an overriding one ordered before it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void whatASequenceLaysOverABodyIsWhatItsBakeHas(GameTestHelper helper) {
+        buildFloor(helper);
+        Pig pig = pig(helper, new BlockPos(1, 2, 1));
+        AnimationComponent body = clipPlayer(helper, pig);
+        body.play();
+        frameThenTick(pig);
+        Skeleton skeleton = body.poseSkeleton();
+        Track lift = new Track("spine", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+            0f, 1f, 0f, 0.5f, 2f, 0f
+        });
+        Quaternionf bent = new Quaternionf().rotationZ((float) Math.toRadians(70));
+        Track bend = new Track("arm", TrackPath.ROTATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+            0f, 0f, 0f, 1f, bent.x, bent.y, bent.z, bent.w
+        });
+        Clip clip = new Clip("authored", 1f, false, new Track[] {lift, bend}, Clip.NO_NOTIFIES, null);
+        Sequence sequence = Sequence.builder()
+                .duration(1f)
+                .role(LinkedClipSequence.ROLE, keys -> keys.controlRig(fk -> fk.fk()
+                                .blend(ControlRigLayer.Blend.ABSOLUTE)
+                                .loadClip(clip, skeleton, 0f, Sequence.DEFAULT_FRAME_RATE, true))
+                        .controlRig(added -> added.fk()
+                                .blend(ControlRigLayer.Blend.ADDITIVE)
+                                .key("spine", RigControlType.EULER_TRANSFORM, 1, 0f, 0.75f)
+                                .weight(0f, 0f)
+                                .weight(1f, 1f))
+                        .controlRig(over -> over.fk()
+                                .blend(ControlRigLayer.Blend.OVERRIDE)
+                                .order(-3)
+                                .key("arm", RigControlType.EULER_TRANSFORM, 3, 0f, 0f)
+                                .key("arm", RigControlType.EULER_TRANSFORM, 3, 1f, 45f)))
+                .build();
+        UUID role = SequenceBinding.idOf(LinkedClipSequence.ROLE);
+        List<LocalPose> baked = SequenceClipBake.poses(
+                sequence, role, skeleton, body.owner().tree().assets(), Sequence.DEFAULT_FRAME_RATE);
+
+        List<ControlRigTrack> tracks = new ArrayList<>();
+        List<ControlRigLayer> layers = new ArrayList<>();
+        List<SequenceTrack> all = sequence.binding(role).tracks();
+        for (int serial = 0; serial < all.size(); serial++) {
+            ControlRigTrack track = (ControlRigTrack) all.get(serial);
+            ControlRigLayer layer =
+                    track.layerFor(track.rigFor(skeleton, body.owner().tree().assets()), skeleton, serial);
+            tracks.add(track);
+            layers.add(layer);
+            body.addRigLayer(layer);
+        }
+        float previous = -1f;
+        for (int frame = 0; frame < baked.size(); frame++) {
+            float time = ClipFrames.time(frame, 1f, Sequence.DEFAULT_FRAME_RATE);
+            for (int i = 0; i < tracks.size(); i++) {
+                tracks.get(i).keyAt(layers.get(i), time, new Trs(), ControlRigTrack.stepOf(time, previous));
+            }
+            previous = time;
+            frameThenTick(pig);
+            LocalPose live = body.animationPose();
+            LocalPose bake = baked.get(frame);
+            for (int joint = 0; joint < skeleton.jointCount(); joint++) {
+                assertEq(helper, "frame " + frame + " joint " + joint + " x", bake.tx(joint), live.tx(joint), 1e-5f);
+                assertEq(helper, "frame " + frame + " joint " + joint + " y", bake.ty(joint), live.ty(joint), 1e-5f);
+                assertEq(helper, "frame " + frame + " joint " + joint + " z", bake.tz(joint), live.tz(joint), 1e-5f);
+                float dot = bake.rx(joint) * live.rx(joint)
+                        + bake.ry(joint) * live.ry(joint)
+                        + bake.rz(joint) * live.rz(joint)
+                        + bake.rw(joint) * live.rw(joint);
+                assertEq(helper, "frame " + frame + " joint " + joint + " turn", 1f, Math.abs(dot), 1e-5f);
+            }
+        }
+        assertEq(
+                helper,
+                "the weight all in at the end: lifted 2 and added 0.75",
+                2.75f,
+                baked.getLast().ty(1),
+                1e-4f);
         helper.succeed();
     }
 

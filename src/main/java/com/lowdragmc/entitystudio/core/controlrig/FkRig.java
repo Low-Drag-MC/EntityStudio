@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.core.controlrig;
 
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipBinding;
+import com.lowdragmc.entitystudio.core.clip.ClipFrames;
 import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
 import com.lowdragmc.entitystudio.core.clip.SampleCursors;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigBoneElement;
@@ -149,38 +150,49 @@ public final class FkRig {
 
     /** The rate a clip is read at: 1 to 240 frames a second, 30 for one that is no rate. */
     public static float framesPerSecond(float frameRate) {
-        return Float.isFinite(frameRate) && frameRate > 0f ? Math.max(1f, Math.min(240f, frameRate)) : 30f;
+        return ClipFrames.rate(frameRate);
+    }
+
+    /** {@link #framesOf(Clip, Skeleton, float, boolean)} as a body playing the clip shows it. */
+    public static List<float[]> framesOf(Clip clip, Skeleton skeleton, float frameRate) {
+        return framesOf(clip, skeleton, frameRate, false);
     }
 
     /**
      * A clip as the FK rig's control values, frame by frame: {@code frameRate} frames a second from its start to its
-     * end (the end always one), each {@code 9 × joints} numbers, a joint's nine in {@link RigControlChannels} order
-     * (location, rotation in degrees in the controls' order, scale). Each frame's angles are the ones nearest the frame
-     * before, so a turn past 180° goes on turning rather than jumping back.
+     * end (the end always one, {@link ClipFrames}), each {@code 9 × joints} numbers, a joint's nine in
+     * {@link RigControlChannels} order (location, rotation in degrees in the controls' order, scale). Each frame's
+     * angles are the ones nearest the frame before, so a turn past 180° goes on turning rather than jumping back.
+     *
+     * @param asAuthored the clip as its file has it ({@link ClipFrames#authoredPose}): its root lock ignored and a
+     *     looping clip's end its own, for keys that are to be baked back into it. Otherwise as a body playing it shows
+     *     it: locked, and a looping clip's end its start
      */
-    public static List<float[]> framesOf(Clip clip, Skeleton skeleton, float frameRate) {
+    public static List<float[]> framesOf(Clip clip, Skeleton skeleton, float frameRate, boolean asAuthored) {
         ClipBinding binding = ClipBinding.bind(clip, skeleton);
         SampleCursors cursors = new SampleCursors(clip);
         LocalPose pose = new LocalPose(skeleton.jointCount());
         EulerRotationOrder order = new RigControlSettings(RigControlType.EULER_TRANSFORM).rotationOrder();
-        float step = 1f / framesPerSecond(frameRate);
-        int frames = Math.max(1, (int) Math.ceil(clip.duration() / step - 1e-4f)) + 1;
+        int frames = ClipFrames.count(clip.duration(), frameRate);
         List<float[]> out = new ArrayList<>(frames);
         Quaternionf rotation = new Quaternionf();
         Vector3f euler = new Vector3f();
         float[] previous = null;
         for (int frame = 0; frame < frames; frame++) {
-            skeleton.copyBindPoseTo(pose);
-            float time = Math.min(frame * step, clip.duration());
-            clip.sample(time, binding, pose, cursors);
-            // what the import lifted off the root goes back on, as a clip played on a body has it: its height and
-            // heading (its travel does not, a clip player never moving its body), or held at the first frame
-            RootMotionTrack motion = clip.rootMotion();
-            if (motion != null && clip.forceRootLock()) {
-                binding.lockRoot(pose, motion);
-            } else if (motion != null) {
-                binding.addRootRise(pose, motion.riseAt(time));
-                binding.addRootTurn(pose, motion.turnAt(time));
+            float time = ClipFrames.time(frame, clip.duration(), frameRate);
+            if (asAuthored) {
+                ClipFrames.authoredPose(clip, binding, cursors, skeleton, time, pose);
+            } else {
+                skeleton.copyBindPoseTo(pose);
+                clip.sample(time, binding, pose, cursors);
+                // what the import lifted off the root goes back on, as a clip played on a body has it: its height and
+                // heading (its travel does not, a clip player never moving its body), or held at the first frame
+                RootMotionTrack motion = clip.rootMotion();
+                if (motion != null && clip.forceRootLock()) {
+                    binding.lockRoot(pose, motion);
+                } else if (motion != null) {
+                    binding.addRootMotion(pose, motion, time);
+                }
             }
             float[] values = new float[skeleton.jointCount() * RigControlChannels.MAX];
             for (int joint = 0; joint < skeleton.jointCount(); joint++) {

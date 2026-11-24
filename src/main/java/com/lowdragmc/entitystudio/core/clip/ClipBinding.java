@@ -141,6 +141,25 @@ public final class ClipBinding {
     }
 
     /**
+     * The height and heading {@code motion} lifted off the root at clip time {@code time} put back on it
+     * ({@link #addRootRise}, {@link #addRootTurn}): the root of {@code pose} where the clip as authored has it, but for
+     * its travel.
+     */
+    public void addRootMotion(LocalPose pose, RootMotionTrack motion, float time) {
+        addRootRise(pose, motion.riseAt(time));
+        addRootTurn(pose, motion.turnAt(time));
+    }
+
+    /**
+     * {@link #addRootMotion} undone: the turn and the rise taken off again, in the other order, for a pose that shows the
+     * root as authored to be stored as the clip stores it.
+     */
+    public void removeRootMotion(LocalPose pose, RootMotionTrack motion, float time) {
+        addRootTurn(pose, -motion.turnAt(time));
+        addRootRise(pose, -motion.riseAt(time));
+    }
+
+    /**
      * Joint index the clip's root motion was lifted from, or {@code -1} when the clip carries none
      * (or its root joint is absent here). Writing the motion back into the pose needs it.
      */
