@@ -7,7 +7,7 @@ import org.joml.Vector3d;
  * A goal for one bone: where it should be and how it should be turned, and the chain of bones above it that is
  * worked on with it.
  *
- * @implNote Unreal's {@code PBIK::FEffector} (PBIKSolver.h:195, PBIKSolver.cpp:13-218). Its distances along the
+ * @implNote Unreal's {@code PBIK::FEffector} (PBIKSolver.h:63, PBIKSolver.cpp:13-218). Its distances along the
  *     chain are kept in an array as long as the skeleton, made once, where Unreal refills a list each frame; its
  *     place in the pose coming in starts at the bone's reference place, where Unreal's starts unset and is read
  *     before it is set by a goal whose chain ends at an effector listed after it.
@@ -158,7 +158,6 @@ final class PbikEffector {
                 chainRoot.effector >= 0 ? solver.effectors[chainRoot.effector].positionFinal : chainRoot.position;
         double distToSubRootCurrent = rootAt.distance(positionFinal);
         if (distToSubRootCurrent >= distToChainRootInInputPose) {
-            // stretched
             return;
         }
         double squash = (distToChainRootInInputPose - distToSubRootCurrent) / distToChainRootInInputPose;

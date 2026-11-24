@@ -52,14 +52,12 @@ public final class FullBodyIkRows {
 
     // ------------------------------------------------------------------------------------------------ editing
 
-    /** Reads the value now, or a fresh one of the type where there is none. */
     @SuppressWarnings("unchecked")
     private static <T> T now(RigType<T> type, Supplier<Object> get) {
         Object value = get.get();
         return type.valueClass().isInstance(value) ? (T) value : type.defaultValue();
     }
 
-    /** Hands on a copy of the value with one change made to it. */
     private static <T> void change(RigType<T> type, Supplier<Object> get, Consumer<Object> set, Consumer<T> edit) {
         T copy = type.create();
         type.copy(copy, now(type, get));
@@ -87,7 +85,6 @@ public final class FullBodyIkRows {
         return "es_fbik_" + key;
     }
 
-    /** A number row from {@code min} to {@code max}. */
     private static NumberConfigurator number(
             String key,
             float min,
@@ -126,7 +123,6 @@ public final class FullBodyIkRows {
         return tipped(row, key);
     }
 
-    /** A bone of the rig, picked: never typed, and nothing but a bone offered. */
     private static RigElementRefConfigurator bone(
             String key, RigValueRows.Context context, Supplier<RigElementKey> read, Consumer<RigElementKey> write) {
         RigElementRefConfigurator row = new RigElementRefConfigurator(KEY + key, read, write, context.hierarchy());

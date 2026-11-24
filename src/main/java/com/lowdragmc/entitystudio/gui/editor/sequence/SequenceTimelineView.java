@@ -45,7 +45,6 @@ public class SequenceTimelineView extends TimelineView {
         return view.getEditor();
     }
 
-    /** The tab this is the timeline of. */
     public SequenceEditorView view() {
         return view;
     }

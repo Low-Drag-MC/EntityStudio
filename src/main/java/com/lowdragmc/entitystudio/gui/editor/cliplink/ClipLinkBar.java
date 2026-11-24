@@ -142,7 +142,6 @@ public final class ClipLinkBar extends UIElement {
         refresh();
     }
 
-    /** Asks again how the link stands, and redraws the line if that changed. */
     public void refresh() {
         sinceAsked = 0;
         Shown next = shown.get();
@@ -179,7 +178,6 @@ public final class ClipLinkBar extends UIElement {
         message.setDisplay(true);
     }
 
-    /** What is said under the link now; empty when nothing is. */
     public String saidForTests() {
         return message.isDisplayed() ? message.getText().getString() : "";
     }
@@ -190,12 +188,10 @@ public final class ClipLinkBar extends UIElement {
 
     // ------------------------------------------------------------------------------------------- the two kinds
 
-    /** The bar of a clip's tab. */
     public static ClipLinkBar forClip(ClipEditorView view) {
         return new ClipLinkBar("es_clip_link", ESIcons.SEQUENCE, () -> ofClip(view));
     }
 
-    /** The bar of a sequence's tab. */
     public static ClipLinkBar forSequence(SequenceEditorView view) {
         return new ClipLinkBar("es_sequence_link", ESIcons.ANIMATION_CLIP, () -> ofSequence(view));
     }

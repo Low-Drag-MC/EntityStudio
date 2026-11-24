@@ -103,7 +103,6 @@ public final class FullBodyIkBoneSetting {
         return type(axis, FullBodyIkLimitType.LOCKED);
     }
 
-    /** Lets the bone turn freely about {@code axis}. */
     public FullBodyIkBoneSetting free(RigAxis axis) {
         return type(axis, FullBodyIkLimitType.FREE);
     }

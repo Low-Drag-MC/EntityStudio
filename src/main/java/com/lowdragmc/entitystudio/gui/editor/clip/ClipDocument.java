@@ -724,7 +724,6 @@ public final class ClipDocument extends KeyedDocument
         sequenceLink = link;
     }
 
-    /** Whether there are corrections on top of the keys. */
     public boolean hasCorrections() {
         return !additive.isEmpty();
     }

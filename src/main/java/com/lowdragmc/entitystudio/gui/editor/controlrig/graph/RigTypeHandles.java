@@ -181,11 +181,10 @@ public final class RigTypeHandles {
     }
 
     /**
-     * How a value of a type is typed on a pin, by the rows the rig editor has for the type wherever a value of it is
-     * typed ({@link RigValueRows}), folded on the node. Null for a type the editor has a row of its own for (an enum,
-     * a two-number vector, a rotation), and nothing for one with no text, which is wired and never typed. A node's
-     * pins have their own, which can also pick from the rig they belong to: this is what a pin with no rig behind it
-     * has.
+     * How a value of a type is typed on a pin with no rig behind it: the rig editor's rows for the type
+     * ({@link RigValueRows}), folded. Null for a type the graph editor has a row of its own for ({@link #editorsOwn}),
+     * nothing for one with no text, which is wired and never typed. A node's pins have their own, which can also pick
+     * from the rig they belong to.
      */
     @Nullable
     private static ITypeConfigurable editor(RigType<?> type) {

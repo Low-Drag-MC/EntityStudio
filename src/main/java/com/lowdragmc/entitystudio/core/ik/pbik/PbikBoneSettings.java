@@ -51,7 +51,6 @@ public final class PbikBoneSettings {
         return this;
     }
 
-    /** Back to the defaults: free, not stiff, no preferred angles. */
     public PbikBoneSettings reset() {
         rotationStiffness = 0f;
         positionStiffness = 0f;
@@ -64,7 +63,6 @@ public final class PbikBoneSettings {
         return this;
     }
 
-    /** Whether every axis turns freely. */
     public boolean isFree() {
         return x == PbikLimitType.FREE && y == PbikLimitType.FREE && z == PbikLimitType.FREE;
     }

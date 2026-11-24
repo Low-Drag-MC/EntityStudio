@@ -121,7 +121,6 @@ public final class FullBodyIkArmExample {
 
     // ---------------------------------------------------------------------------------------------- the rig
 
-    /** The rig as it is saved: bones, target, variable and graph. */
     public static ControlRigAsset rigAsset() {
         ControlRigAsset asset = ControlRigAsset.of(definition());
         if (asset == null) {
@@ -130,7 +129,6 @@ public final class FullBodyIkArmExample {
         return asset;
     }
 
-    /** The rig, ready to run. */
     public static ControlRigDefinition definition() {
         return definition(boneSettings());
     }
@@ -238,7 +236,6 @@ public final class FullBodyIkArmExample {
                 .out("result");
     }
 
-    /** A gold diamond: the control a hand reaches for. */
     private static RigControlSettings target() {
         RigControlSettings settings = new RigControlSettings(RigControlType.POSITION);
         settings.shapeName = "Diamond";
@@ -287,10 +284,7 @@ public final class FullBodyIkArmExample {
 
     // ---------------------------------------------------------------------------------------------- the prefab
 
-    /**
-     * Writes the skeleton, the rig, the script and the prefab, and hands back the prefab's id. The rig's preview in
-     * its editor is the prefab: the arm's own skeleton.
-     */
+    /** Writes the skeleton, the rig, the script and the prefab, and hands back the prefab's id. */
     public static ResourceLocation install(String name) {
         String skeletonRef = CharacterExample.writeAsset(SkeletonResource.INSTANCE, name, skeleton());
         String path = PrefabLoader.nameFrom(name);
@@ -362,7 +356,6 @@ public final class FullBodyIkArmExample {
         return found;
     }
 
-    /** A block stretched to {@code sx × sy × sz} on an object, lifted by {@code lift} along it. */
     private static void block(ESObject on, String name, Block block, float sx, float sy, float sz, float lift) {
         ESObject shown = new ESObject(name);
         on.addChild(shown);

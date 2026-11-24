@@ -276,7 +276,6 @@ public final class SequenceClipBake {
         return new Track(name, path, Interpolation.LINEAR, keptTimes, keptValues);
     }
 
-    /** Whether any frame has the joint's channel away from its rest pose. */
     private static boolean leavesRest(int joint, TrackPath path, List<LocalPose> poses, LocalPose rest) {
         float[] still = new float[4];
         float[] now = new float[4];

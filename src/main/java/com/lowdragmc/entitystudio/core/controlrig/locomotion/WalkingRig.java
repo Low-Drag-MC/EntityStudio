@@ -538,7 +538,6 @@ public final class WalkingRig implements RigLogic {
                 .out("transforms");
     }
 
-    /** The transform at {@code index} of one of the graph's arrays of a leg's transforms. */
     private static RigGraphBuilder.Pin element(RigGraphBuilder g, String variable, RigGraphBuilder.Pin index) {
         return g.unit(RigArrayUnits.GET, RigType.TRANSFORM)
                 .in("array", g.getVariable(variable).out("value"))

@@ -38,8 +38,8 @@ import org.joml.Vector3f;
  *     (MovieSceneControlRigParameterSection.cpp:4241-4458) behind Bake To Control Rig: the pose reset to initial each
  *     frame, the clip's local pose into the bones, the inverse event, every control recorded. Its first frame is meant
  *     to be solved twice (UE-100069, :4401-4406), but it tests the key index after counting it up (:4356) and never
- *     does; here it is. Unreal's rate is the clip's own sampling rate, ours the one asked for (a clip has none of its own). The
- *     check is ours.
+ *     does; here it is. Unreal's rate is the clip's own sampling rate, ours the one asked for (a clip has none of its
+ *     own). The check is ours.
  */
 public final class RigBake {
 
@@ -97,7 +97,6 @@ public final class RigBake {
      * A clip baked into a rig.
      *
      * @param frameRate what it was read at ({@link ClipFrames#rate})
-     * @param duration  the clip's
      * @param times     each frame's time in the clip
      * @param controls  every animatable control of the rig, in the rig's order
      */
@@ -221,10 +220,6 @@ public final class RigBake {
         }
     }
 
-    /**
-     * The baked controls solved forwards over the clip, frame by frame, as a layer laid over it to override it runs
-     * them (its pose read back first, every control set over that), each bone's furthest from the clip's measured.
-     */
     private static Check check(
             ControlRigDefinition definition,
             Clip clip,

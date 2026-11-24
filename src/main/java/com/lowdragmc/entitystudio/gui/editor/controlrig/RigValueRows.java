@@ -79,7 +79,6 @@ public final class RigValueRows {
 
     private static final Map<RigType<?>, Factory> REGISTERED = new ConcurrentHashMap<>();
 
-    /** An enum's constants, as a list. */
     @SuppressWarnings({"unchecked", "rawtypes"})
     public static final Factory ENUM = (name, type, get, set, context) -> {
         List<Enum> constants =
@@ -95,7 +94,6 @@ public final class RigValueRows {
             () -> (Trs) valueOr(type, get),
             set::accept);
 
-    /** A colour to pick. */
     public static final Factory COLOR = (name, type, get, set, context) -> new ColorConfigurator(
             name,
             () -> ((RigColor) valueOr(type, get)).argb(),
@@ -120,10 +118,8 @@ public final class RigValueRows {
         return text(name, type, get, set);
     };
 
-    /** The type's text, typed in a box. */
     public static final Factory TEXT = (name, type, get, set, context) -> text(name, type, get, set);
 
-    /** A list of the elements' rows ({@link #array}). */
     public static final Factory ARRAY = RigValueRows::array;
 
     static {
@@ -185,7 +181,6 @@ public final class RigValueRows {
         return row(name, type, get, set, Context.NONE);
     }
 
-    /** The value now, or the type's own default where there is none, for a row to read. */
     static Object valueOr(RigType<?> type, Supplier<Object> get) {
         Object now = get.get();
         return now != null ? now : type.defaultValue();
@@ -206,8 +201,6 @@ public final class RigValueRows {
                 true);
     }
 
-    // ---------------------------------------------------------------------------------------------- arrays
-
     /** The id of an array's button that adds an element: for a test to press. */
     public static final String ADD_ID = "es_rig_value_add";
 
@@ -215,8 +208,7 @@ public final class RigValueRows {
      * An array as a list of its elements' rows, each by the element type's own factory, with buttons to add one, take
      * the selected one away and drag them into another order.
      *
-     * <p>Every change, an element's row's included, writes the whole array back as a new one ({@link RigArrayItems}):
-     * the list is read from the value every tick, and an element added to the list alone would be gone the next.
+     * <p>Every change, an element's row's included, writes the whole array back as a new one ({@link RigArrayItems}).
      */
     private static Configurator array(
             String name, RigType<?> type, Supplier<Object> get, Consumer<Object> set, Context context) {

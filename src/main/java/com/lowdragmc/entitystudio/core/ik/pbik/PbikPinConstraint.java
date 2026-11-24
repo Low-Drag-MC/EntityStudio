@@ -6,7 +6,7 @@ import org.joml.Vector3d;
  * Pulls a goal's bone to the goal: the bone is a point on its parent's body, and the body is turned and moved until
  * the point is there.
  *
- * @implNote Unreal's {@code PBIK::FPinConstraint} (PBIKConstraint.cpp:464-517). As there, the move ignores the body's
+ * @implNote Unreal's {@code PBIK::FPinConstraint} (PBIKConstraint.cpp:299-352). As there, the move ignores the body's
  *     position stiffness and locks: a goal on a child of a root held in place moves the root.
  */
 final class PbikPinConstraint {

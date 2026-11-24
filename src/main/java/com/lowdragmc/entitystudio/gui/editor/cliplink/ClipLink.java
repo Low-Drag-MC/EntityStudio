@@ -22,10 +22,8 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class ClipLink {
 
-    /** The key in a clip file's editor segment. */
     public static final String ON_CLIP = "sequenceLink";
 
-    /** The key in a sequence file's editor segment. */
     public static final String ON_SEQUENCE = "clipLink";
 
     private ClipLink() {}
@@ -89,7 +87,6 @@ public final class ClipLink {
             tolerance = Float.isFinite(tolerance) ? Math.max(0f, tolerance) : DEFAULT_TOLERANCE;
         }
 
-        /** What a bake is handed: none when keys are not reduced. */
         public float bakeTolerance() {
             return reduceKeys ? tolerance : 0f;
         }
@@ -256,7 +253,6 @@ public final class ClipLink {
         return folder.toPath().resolve(relative).normalize().toFile();
     }
 
-    /** {@code wanted}, or it with the first of 2, 3, … after it that is not {@code taken}. */
     public static String freeName(String wanted, Predicate<String> taken) {
         if (!taken.test(wanted)) {
             return wanted;

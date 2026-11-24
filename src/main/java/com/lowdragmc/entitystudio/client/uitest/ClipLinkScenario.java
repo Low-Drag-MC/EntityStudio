@@ -99,7 +99,6 @@ public class ClipLinkScenario implements UIScenario {
     private static final String BEFORE = "es.clip_link.before";
     private static final String KEYED_AT = "es.clip_link.keyed_at";
     private static final String GUI_SCALE = "es.clip_link.gui_scale";
-    /** Everything written, for the teardown: files, and prefab ids. */
     private static final String WRITTEN = "es.clip_link.written";
 
     private static final String STAND_INS = "es.clip_link.stand_ins";
@@ -917,7 +916,6 @@ public class ClipLinkScenario implements UIScenario {
         }
     }
 
-    /** The middle of the first element under {@code root} whose id starts so. */
     private static float[] middleOf(UIElement root, String id) {
         UIElement found = EsUiTest.descendantsWithIdPrefix(root, id).getFirst();
         return new float[] {

@@ -409,7 +409,6 @@ public class ClipEditorView extends View implements TimelineHost {
         linkBar.refresh();
     }
 
-    /** The line under the toolbar about the sequence this clip is edited in. */
     public ClipLinkBar linkBar() {
         return linkBar;
     }

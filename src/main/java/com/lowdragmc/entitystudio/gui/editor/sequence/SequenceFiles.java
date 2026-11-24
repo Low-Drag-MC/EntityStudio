@@ -23,7 +23,6 @@ public final class SequenceFiles {
 
     private SequenceFiles() {}
 
-    /** A sequence file's contents. */
     public record Read(Sequence sequence, @Nullable CompoundTag editor) {}
 
     /** Null when the file is not there or cannot be read as one. */

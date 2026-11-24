@@ -78,7 +78,8 @@ public class SequenceEditorView extends View implements TimelineHost {
 
     /**
      * A write back into the linked clip that was refused (the clip had unsaved edits in its own tab) and is still owed:
-     * the next Save makes it whether or not anything changed here, as Write Back Now does.
+     * Write Back Now makes it, and so does the next Save when the link writes on save, whether or not anything changed
+     * here.
      */
     private boolean writeBackPending;
 

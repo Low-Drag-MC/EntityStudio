@@ -31,21 +31,21 @@ import org.joml.Vector3fc;
  *     <ul>
  *       <li>Joint limits are measured from the rig's initial pose: the frame a joint's angles are measured in is the
  *           parent bone's rotation now times the child's initial rotation relative to it. Unreal measures from the
- *           pose coming in, with the initial pose's axes (PBIKConstraint.cpp:409-450), which is the same only when
+ *           pose coming in, with the initial pose's axes (PBIKConstraint.cpp:244-285), which is the same only when
  *           the pose coming in is the initial pose. A locked axis keeps the initial pose's angle.
  *       <li>A single locked axis, and a limited range narrower than 2 degrees, are enforced; Unreal ignores the
- *           first and locks the second at 0 (PBIKConstraint.cpp:294-341).
+ *           first and locks the second at 0 (PBIKConstraint.cpp:129-176).
  *       <li>Three locked axes keep the initial local rotation exactly; Unreal's comparison of {@code A * B^-1}
- *           (PBIKConstraint.cpp:302-307) keeps it only when it commutes with the error.
+ *           (PBIKConstraint.cpp:137-139) keeps it only when it commutes with the error.
  *       <li>The angle about y is the right-hand turn, as the other two and this project's Euler angles are; Unreal
- *           negates it (PBIKConstraint.cpp:448), to match its rotator's pitch.
+ *           negates it (PBIKConstraint.cpp:283), to match its rotator's pitch.
  *       <li>The solver is set up again when the rig, its elements, the root, the goals' bones (in order) or the
  *           excluded bones change. Unreal hashes the goals' and the bone settings' bone names only
- *           (RigUnit_PBIK.cpp:205-215): it misses a new root, new excluded bones and a changed hierarchy, and sets
+ *           (RigUnit_PBIK.cpp:25-35): it misses a new root, new excluded bones and a changed hierarchy, and sets
  *           everything up again for a changed bone setting, which here is only looked up again. The initial pose a
  *           limited joint is measured from is read each frame, so a changed initial pose is followed without one.
  *       <li>Only the bones it moves are written back, root first, their children carried along; Unreal writes every
- *           bone of the rig (:377-383), which comes to the same pose.
+ *           bone of the rig (:197-203), which comes to the same pose.
  *       <li>The skeleton handed to the solver is the root and the bones under it, which are all the solve reads;
  *           Unreal hands it every bone. A goal on a bone that does not hang under the root is left out with a
  *           warning, where Unreal's solver refuses to start at all.

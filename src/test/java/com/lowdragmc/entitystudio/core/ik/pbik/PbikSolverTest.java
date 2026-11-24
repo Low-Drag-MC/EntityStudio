@@ -69,7 +69,6 @@ class PbikSolverTest {
             }
         }
 
-        /** The reference pose, every bone a copy to change. */
         Trs[] copy() {
             Trs[] out = new Trs[reference.length];
             for (int i = 0; i < out.length; i++) {

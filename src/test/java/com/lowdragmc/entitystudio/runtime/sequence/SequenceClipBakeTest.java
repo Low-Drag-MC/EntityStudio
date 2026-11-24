@@ -375,7 +375,6 @@ class SequenceClipBakeTest {
         });
     }
 
-    /** {@code sequence} with its one binding's tracks as {@code change} makes them. */
     static Sequence withTracks(Sequence sequence, UnaryOperator<List<SequenceTrack>> change) {
         SequenceBinding body = sequence.bindings().getFirst();
         List<SequenceTrack> tracks = change.apply(new ArrayList<>(body.tracks()));

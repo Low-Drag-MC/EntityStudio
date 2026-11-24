@@ -70,7 +70,6 @@ public final class RigArrayItems {
         return fresh;
     }
 
-    /** What an element added to the list starts as: the element type's nothing. */
     public Object newElement() {
         return element.defaultValue();
     }

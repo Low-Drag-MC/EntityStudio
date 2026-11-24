@@ -38,7 +38,6 @@ public final class ClipLinkMenu {
 
     private ClipLinkMenu() {}
 
-    /** The toolbar's dropdown: under it, the menu. */
     public static Button button(ClipEditorView view) {
         Button button = new Button();
         button.setText("es.clip_link.menu").setId("es_clip_link_menu");
@@ -52,7 +51,6 @@ public final class ClipLinkMenu {
         menu.branch(ESIcons.SEQUENCE, "es.clip_link.menu", sub -> fill(sub, editor, clip, null, null, null));
     }
 
-    /** Opens the menu under {@code button}, each entry explained on hover. */
     public static void open(ClipEditorView view, UIElement button) {
         Editor editor = view.getEditor();
         IResourcePath clip = view.assetPath();

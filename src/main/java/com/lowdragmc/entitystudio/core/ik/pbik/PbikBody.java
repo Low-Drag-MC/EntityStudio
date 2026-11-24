@@ -9,8 +9,8 @@ import org.joml.Vector3dc;
  * what those bones are long, and is pushed and turned by the constraints on it.
  *
  * @implNote Unreal's {@code PBIK::FRigidBody} (PBIKBody.h, PBIKBody.cpp). Its mass is scaled for blocks rather than
- *     centimetres (see {@link #MIN_MASS}); its {@code InputPosition} and {@code MaxAngle} are written and never read,
- *     and are not here.
+ *     centimetres (see {@link #MIN_MASS}); its {@code InputPosition} (written, never read) and {@code MaxAngle} (never
+ *     used) are not here.
  */
 final class PbikBody {
 

@@ -261,7 +261,6 @@ public final class ClipLinks {
                         .equals(b.getAbsoluteFile().toPath().normalize());
     }
 
-    /** A clip's side of a link naming {@code sequence}, and the way to it from the clip's folder. */
     static ClipLink.OnClip naming(IResourcePath clip, IResourcePath sequence) {
         return new ClipLink.OnClip(sequence.getPathWithType(), way(clip, sequence));
     }
@@ -271,7 +270,6 @@ public final class ClipLinks {
         return from instanceof FilePath a && to instanceof FilePath b ? ClipLink.relative(a.file, b.file) : "";
     }
 
-    /** What the editor calls a linked file. */
     public static String nameOf(@Nullable IResourcePath path) {
         return path == null ? "?" : AssetLookup.displayName(path);
     }
@@ -651,12 +649,10 @@ public final class ClipLinks {
 
     // ------------------------------------------------------------------------------------------- opening, breaking
 
-    /** Opens a linked sequence in its tab. */
     public static void openSequence(Editor editor, IResourcePath sequence) {
         SequenceProviderContainer.open(editor, sequence);
     }
 
-    /** Opens a linked clip in its tab. */
     public static void openClip(Editor editor, IResourcePath clip) {
         ClipProviderContainer.open(editor, clip);
     }
@@ -792,7 +788,6 @@ public final class ClipLinks {
         return null;
     }
 
-    /** The link settings of a linked clip's sequence, changed: its file and its tab. */
     public static void changeSettings(IResourcePath sequence, ClipLink.Settings settings) {
         ClipLink.OnSequence link = onSequence(sequence);
         if (link != null) {
@@ -820,8 +815,8 @@ public final class ClipLinks {
     /**
      * The sequence as its tab has it now, baked into the clip it is linked to, said in the tab's bar. Not when the link
      * is broken, the clip cannot be written, or its own tab has edits not yet saved (they would be lost or the bake
-     * thrown away): that one is owed ({@link SequenceEditorView#writeBackPending}) and made by the next Save or Write
-     * Back Now. The clip's tab, with no edits of its own, is reloaded.
+     * thrown away): that one is owed ({@link SequenceEditorView#writeBackPending}) and made by Write Back Now, or by the
+     * next Save when the link writes on save. The clip's tab, with no edits of its own, is reloaded.
      *
      * @return whether the clip was written
      */

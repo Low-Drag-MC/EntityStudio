@@ -10,7 +10,7 @@ import java.util.Map;
  *
  * <p>Written as text by its parts that are not the defaults, {@code iterations=40; rootBehavior=PIN_TO_INPUT}.
  *
- * @implNote Unreal's {@code FPBIKSolverSettings} (PBIKSolver.h:280) with its {@code FRootPrePullSettings} as parts of
+ * @implNote Unreal's {@code FPBIKSolverSettings} (PBIKSolver.h:148) with its {@code FRootPrePullSettings} as parts of
  *     its own, named {@code prePull...}, and without the deprecated {@code bStartSolveFromInputPose}.
  */
 public final class FullBodyIkSettings {

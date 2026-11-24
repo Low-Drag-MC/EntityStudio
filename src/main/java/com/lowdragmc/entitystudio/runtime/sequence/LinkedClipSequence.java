@@ -26,7 +26,6 @@ import com.lowdragmc.entitystudio.runtime.sequence.track.ControlRigTrack;
  */
 public final class LinkedClipSequence {
 
-    /** The role the clip's body plays. */
     public static final String ROLE = "body";
 
     private LinkedClipSequence() {}
@@ -47,9 +46,7 @@ public final class LinkedClipSequence {
                 .build();
     }
 
-    /**
-     * A sequence for a clip linked to a rig asset, and how well the rig gives the clip back ({@link RigBake.Check}).
-     */
+    /** A sequence for a clip linked to a rig asset, and how well the rig gives the clip back. */
     public record Linked(Sequence sequence, RigBake.Check check) {}
 
     /**

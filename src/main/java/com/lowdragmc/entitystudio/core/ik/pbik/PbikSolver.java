@@ -90,8 +90,6 @@ public final class PbikSolver {
      * Adds a bone in its reference pose, the pose its joint limits are measured from.
      *
      * @param parentIndex  the bone it hangs under, added before it; -1 for none
-     * @param position     where it is
-     * @param rotation     how it is turned
      * @param isSolverRoot whether it is the root of the solve: the bone the goals' chains end at, and the one that
      *                     stays put or is moved by the pre-pull. Exactly one bone is
      * @return its index
@@ -209,7 +207,6 @@ public final class PbikSolver {
                 }
             }
         }
-        // from each goal up to the root
         for (int e = 0; e < effectorCount; e++) {
             int at = effectors[e].bone;
             bones[at].isSolved = true;
@@ -411,7 +408,6 @@ public final class PbikSolver {
         }
     }
 
-    /** Sets a goal: where its bone should be, how it should be turned, and how it pulls. */
     public void setEffectorGoal(int index, Vector3fc position, Quaternionfc rotation, PbikEffectorSettings goal) {
         if (index < 0 || index >= effectorCount) {
             throw new IndexOutOfBoundsException(index);

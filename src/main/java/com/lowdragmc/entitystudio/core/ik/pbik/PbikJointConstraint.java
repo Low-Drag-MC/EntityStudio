@@ -17,17 +17,17 @@ import org.joml.Vector3dc;
  *     it:
  *     <ul>
  *       <li>The frame: Unreal's is the parent's turn since the pose coming in times the child's reference axes
- *           ({@code ARot * XOrig}, PBIKConstraint.cpp:409-414,433-441), and the child's axes are its turn since the
+ *           ({@code ARot * XOrig}, PBIKConstraint.cpp:244-263,268-276), and the child's axes are its turn since the
  *           pose coming in times the same reference axes. That measures how far the solve turned the joint from where
  *           the pose had it, which is the reference pose only when the pose coming in is the reference pose.
  *       <li>A single locked axis is held, as a limit of [0, 0]; and a limited axis whose range is under 2 degrees is
- *           a limit like any other. Unreal treats such a range as locked (:294-297) and a lone locked axis is then
- *           neither a hinge, nor fixed, nor limited (:339-341): it does nothing.
+ *           a limit like any other. Unreal treats such a range as locked (:129-132) and a lone locked axis is then
+ *           neither a hinge, nor fixed, nor limited (:174-176): it does nothing.
  *       <li>Three locked axes hold the child at {@code parent * referenceLocal}. Unreal compares
- *           {@code A * B.Inverse()} with its value in the pose coming in (:302-307), which keeps the local rotation
+ *           {@code A * B.Inverse()} with its value in the pose coming in (:137-139), which keeps the local rotation
  *           only while it commutes with the error; and the error is taken the short way round.
  *       <li>Every angle is the right-hand turn about its axis, as this project's Euler angles are. Unreal negates the
- *           angle about y (:448, and the axis it turns about, :354), which matches its rotator's pitch; here that
+ *           angle about y (:283, and the axis it turns about, :189), which matches its rotator's pitch; here that
  *           would have a preferred angle about y and a limit about y count opposite ways.
  *     </ul>
  */
@@ -159,7 +159,6 @@ final class PbikJointConstraint {
         if (j.isFree()) {
             return;
         }
-        // the most at least the least
         j.maxX = j.maxX < j.minX ? j.minX + 1f : j.maxX;
         j.maxY = j.maxY < j.minY ? j.minY + 1f : j.maxY;
         j.maxZ = j.maxZ < j.minZ ? j.minZ + 1f : j.maxZ;

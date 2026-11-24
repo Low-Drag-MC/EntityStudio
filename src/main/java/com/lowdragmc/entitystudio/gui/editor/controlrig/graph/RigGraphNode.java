@@ -374,7 +374,6 @@ public class RigGraphNode extends Node {
     @FunctionalInterface
     public interface PinWrite {
 
-        /** Makes {@code change}, a write of the pin called {@code pin}. */
         void write(String pin, Runnable change);
     }
 
@@ -792,8 +791,8 @@ public class RigGraphNode extends Node {
     }
 
     /**
-     * What a pin is for: in the language being read where somebody has written it there, otherwise as the node's library
-     * entry says it; null for a pin nothing is said of. Keyed by the node as well as the pin
+     * What a pin is for: in the language being read where somebody has written it there, otherwise as the node's
+     * library entry says it; null for a pin nothing is said of. Keyed by the node as well as the pin
      * ({@code es.pin.<node>.<pin>.tips}): one name is the pin of many nodes, each for something of its own.
      */
     @Nullable

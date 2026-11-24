@@ -87,7 +87,6 @@ public class FullBodyIkEditorScenario implements UIScenario {
         return null;
     }
 
-    /** The Full Body IK node of the main graph. */
     private static NodeModel solveNode(TestContext ctx) {
         for (var each : view(ctx).document().mainGraph().graphModel.getNodeModels()) {
             if (each instanceof NodeModel node
