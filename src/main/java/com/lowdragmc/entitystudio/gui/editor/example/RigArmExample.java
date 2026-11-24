@@ -99,7 +99,15 @@ public final class RigArmExample {
                     RigBoneElement upper = controller.addBone("upper", base, at(0f, SHOULDER, 0f));
                     RigBoneElement lower = controller.addBone("lower", upper, at(0f, UPPER, 0f));
                     controller.addBone("hand", lower, at(0f, LOWER, 0f));
-                    controller.addNull(TARGET, null, at(1.6f, 1.2f, 0f), false);
+                    controller.addControl(
+                            TARGET,
+                            null,
+                            target(),
+                            new RigControlValue()
+                                    .setIdentity(RigControlType.POSITION)
+                                    .setVector(1.6f, 1.2f, 0f),
+                            null,
+                            null);
                     controller.addControl(
                             REACH,
                             null,
@@ -112,6 +120,14 @@ public final class RigArmExample {
                 })
                 .logic(Arm::new)
                 .build();
+    }
+
+    /** A gold diamond, a control a hand reaches for: where something hands the rig it, or a sequence keys it. */
+    private static RigControlSettings target() {
+        RigControlSettings settings = new RigControlSettings(RigControlType.POSITION);
+        settings.shapeName = "Diamond";
+        settings.shapeColor = 0xFFE0B040;
+        return settings;
     }
 
     private static Trs at(float x, float y, float z) {
@@ -156,7 +172,7 @@ public final class RigArmExample {
                             hierarchy
                                     .getControlValue(hierarchy.findControl(REACH), RigControlValueType.CURRENT, value)
                                     .getFloat()));
-            hierarchy.getGlobalTransform(hierarchy.findNull(TARGET), target);
+            hierarchy.getGlobalTransform(hierarchy.findControl(TARGET), target);
 
             hierarchy.getGlobalTransform(baseBone, base);
             toward.set(target.translation).sub(base.translation);
@@ -184,6 +200,19 @@ public final class RigArmExample {
     public static ResourceLocation install(String name) {
         register();
         String script = CharacterExample.writeAsset(ScriptResource.INSTANCE, name + "Script", script());
+        ESObject root = arm(name, RigMapping.Direction.INPUT);
+        ScriptComponent scripted = new ScriptComponent();
+        scripted.setScriptRef(script);
+        root.addComponent(scripted);
+        return CharacterExample.writePrefab(name, root);
+    }
+
+    /**
+     * The arm's tree, not yet written: its blocks, and the component with a mapping each, the gold target's {@code
+     * target} way: handed to the rig's Target ({@code INPUT}, where something moves the block), or put where the rig's
+     * Target is ({@code OUTPUT}, where something keys the control).
+     */
+    static ESObject arm(String name, RigMapping.Direction target) {
         ESObject root = new ESObject();
         root.setName(name);
 
@@ -191,8 +220,8 @@ public final class RigArmExample {
         ESObject upper = part(root, "Upper", Blocks.IRON_BLOCK, 0.22f, UPPER, 0.22f, UPPER / 2f);
         ESObject lower = part(root, "Lower", Blocks.IRON_BLOCK, 0.18f, LOWER, 0.18f, LOWER / 2f);
         ESObject hand = part(root, "Hand", Blocks.COPPER_BLOCK, 0.3f, 0.3f, 0.3f, 0f);
-        ESObject target = part(root, TARGET_OBJECT, Blocks.GOLD_BLOCK, 0.35f, 0.35f, 0.35f, 0f);
-        target.transform().localPosition(1.6f, 1.2f, 0f);
+        ESObject gold = part(root, TARGET_OBJECT, Blocks.GOLD_BLOCK, 0.35f, 0.35f, 0.35f, 0f);
+        gold.transform().localPosition(1.6f, 1.2f, 0f);
 
         ControlRigComponent rig = new ControlRigComponent();
         rig.setControlRigRef(AssetRef.of(RIG.toString()));
@@ -201,12 +230,8 @@ public final class RigArmExample {
         rig.addMapping(new RigMapping(upper, RigElementKey.bone("upper"), RigMapping.Direction.OUTPUT));
         rig.addMapping(new RigMapping(lower, RigElementKey.bone("lower"), RigMapping.Direction.OUTPUT));
         rig.addMapping(new RigMapping(hand, RigElementKey.bone("hand"), RigMapping.Direction.OUTPUT));
-        rig.addMapping(new RigMapping(target, RigElementKey.nul(TARGET), RigMapping.Direction.INPUT));
-
-        ScriptComponent scripted = new ScriptComponent();
-        scripted.setScriptRef(script);
-        root.addComponent(scripted);
-        return CharacterExample.writePrefab(name, root);
+        rig.addMapping(new RigMapping(gold, RigElementKey.control(TARGET), target));
+        return root;
     }
 
     /**

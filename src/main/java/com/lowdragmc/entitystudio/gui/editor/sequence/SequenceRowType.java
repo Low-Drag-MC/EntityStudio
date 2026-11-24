@@ -66,7 +66,12 @@ public abstract class SequenceRowType {
          * The warp targets of an animation section ({@code AnimationTrack.Warp}), each at one of the sequence's
          * objects; named after the Motion Warping windows of the animation in the point's {@code animation} field.
          */
-        WARPS
+        WARPS,
+        /**
+         * Which rig a Control Rig row keys and how: one made from the body's skeleton or a rig asset, laid over its
+         * pose as the row's {@code blend} says, or the rig of one of the body's Control Rig components.
+         */
+        CONTROL_RIG
     }
 
     /**
@@ -190,6 +195,10 @@ public abstract class SequenceRowType {
         public static Field warps(String key) {
             return of(key, FieldKind.WARPS, List.of(), 0f, 0f, List.of());
         }
+
+        public static Field controlRig(String key) {
+            return of(key, FieldKind.CONTROL_RIG, "", 0f, 0f, List.of());
+        }
     }
 
     /** Where a row of this kind may be added. */
@@ -227,6 +236,11 @@ public abstract class SequenceRowType {
     }
 
     public final String id() {
+        return id;
+    }
+
+    /** The mark before its rows' names ({@link SequenceIcons}): its id, unless it shares another kind's. */
+    public String icon() {
         return id;
     }
 

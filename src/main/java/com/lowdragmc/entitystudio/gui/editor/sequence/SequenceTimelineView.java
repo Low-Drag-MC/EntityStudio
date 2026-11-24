@@ -268,6 +268,82 @@ public class SequenceTimelineView extends TimelineView {
         pickedSlot = slotOf(track);
         pickedKind =
                 track instanceof SequenceTracks.TrackRow row && row.row().type.single() ? row.row().type : null;
+        Row control = track instanceof SequenceTracks.TrackRow row
+                ? row.row()
+                : track instanceof SequenceTracks.CurveRow curves ? curves.row(sequenceState.document) : null;
+        pickedControl = null;
+        if (control != null && control.type instanceof SequenceRowTypes.RigControlRow) {
+            SequenceDocument.Slot slot = sequenceState.document.slotOf(control);
+            Row rig = sequenceState.document.trackOf(control);
+            if (slot != null && rig != null) {
+                pickedControl = new ControlPick(slot.id, rigIndex(slot, rig), control.label);
+            }
+        }
+    }
+
+    /**
+     * The control row last worked in (the row, its curves or a key on it), kept by where it is: its object, which of the
+     * object's Control Rig rows, and the control's name. Rows are made again on every change, the control still the one
+     * being worked on.
+     */
+    @Nullable
+    private ControlPick pickedControl;
+
+    private record ControlPick(UUID slot, int rig, String control) {}
+
+    /** A control picked: its object, its Control Rig row and its own row. */
+    record PickedControl(SequenceDocument.Slot slot, Row track, Row control) {}
+
+    private static int rigIndex(SequenceDocument.Slot slot, Row rig) {
+        int index = 0;
+        for (Row row : slot.rows) {
+            if (row == rig) {
+                return index;
+            }
+            if (row.type == SequenceRowTypes.CONTROL_RIG) {
+                index++;
+            }
+        }
+        return -1;
+    }
+
+    /** The control being worked on: what the handles in the picture move. Null with none, or once it is gone. */
+    @Nullable
+    PickedControl pickedControl() {
+        ControlPick pick = pickedControl;
+        SequenceDocument.Slot slot = pick == null ? null : sequenceState.document.slot(pick.slot());
+        if (slot == null || !slot.id.equals(pickedSlot)) {
+            return null;
+        }
+        int index = 0;
+        for (Row row : slot.rows) {
+            if (row.type != SequenceRowTypes.CONTROL_RIG) {
+                continue;
+            }
+            if (index++ == pick.rig()) {
+                for (Row child : row.children) {
+                    if (child.type instanceof SequenceRowTypes.RigControlRow && child.label.equals(pick.control())) {
+                        return new PickedControl(slot, row, child);
+                    }
+                }
+                return null;
+            }
+        }
+        return null;
+    }
+
+    /** Picks a control's row, as a click on its shape in the picture does. */
+    void selectControl(SequenceDocument.Slot slot, Row track, Row control) {
+        for (ClipTrack row : rows()) {
+            if (row instanceof SequenceTracks.TrackRow each && each.row() == control) {
+                selectTrack(row);
+                break;
+            }
+        }
+        // even when its row is not showing (its Control Rig row folded)
+        pickedSlot = slot.id;
+        pickedKind = null;
+        pickedControl = new ControlPick(slot.id, rigIndex(slot, track), control.label);
     }
 
     /**

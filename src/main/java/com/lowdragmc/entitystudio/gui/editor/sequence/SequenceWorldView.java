@@ -1,10 +1,20 @@
 package com.lowdragmc.entitystudio.gui.editor.sequence;
 
 import com.lowdragmc.entitystudio.client.render.ESRenderTypes;
+import com.lowdragmc.entitystudio.client.runtime.ESAnimParallel;
 import com.lowdragmc.entitystudio.client.simulation.FreeCamera;
 import com.lowdragmc.entitystudio.client.simulation.GameFrame;
 import com.lowdragmc.entitystudio.client.simulation.GameGizmo;
 import com.lowdragmc.entitystudio.client.simulation.GameSelection;
+import com.lowdragmc.entitystudio.core.controlrig.ControlRig;
+import com.lowdragmc.entitystudio.core.controlrig.RigControlChannels;
+import com.lowdragmc.entitystudio.core.controlrig.RigShapeLibrary;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlElement;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlType;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlValue;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigHierarchy;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigTransformType;
+import com.lowdragmc.entitystudio.core.ik.Trs;
 import com.lowdragmc.entitystudio.core.movement.Orientation;
 import com.lowdragmc.entitystudio.gui.editor.prefab.LightGizmo;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Row;
@@ -17,8 +27,10 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceCamera;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceOrigin;
+import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePreviews;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTarget;
+import com.lowdragmc.entitystudio.runtime.sequence.track.ControlRigTrack;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.TransformGizmo;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -335,6 +347,12 @@ final class SequenceWorldView {
         return originPose != null;
     }
 
+    /** The control the handles are on, by name; null when they are on none. */
+    @Nullable
+    String handledControl() {
+        return controlPose == null || !gizmo.hasTarget() ? null : controlPose.name;
+    }
+
     /** A body turns in its own space: about up for yaw, about its own right for pitch. */
     boolean handledTurnsAsBody() {
         return pose != null && pose.turnsAsBody();
@@ -374,6 +392,19 @@ final class SequenceWorldView {
             // its handles would be in the eye
             slot = null;
         }
+        // a control picked, of the picked object: the handles are on it, while its rig is playing
+        SequenceTimelineView.PickedControl control =
+                slot == null ? null : timeline.get().pickedControl();
+        if (control != null) {
+            pose = null;
+            originPose = null;
+            if (controlPose == null || !controlPose.is(control)) {
+                controlPose = new ControlPose(control);
+            }
+            gizmo.aimAt(controlPose.live() ? controlPose : null);
+            return;
+        }
+        controlPose = null;
         boolean onOrigin = slot == null
                 && isShown()
                 && timeline.get().originPicked()
@@ -402,7 +433,7 @@ final class SequenceWorldView {
 
     /** @return whether a handle was pressed at the picture's {@code u, v} and its drag begun */
     boolean press(double u, double v) {
-        return (pose != null || originPose != null) && gizmo.press(u, v);
+        return (pose != null || originPose != null || controlPose != null) && gizmo.press(u, v);
     }
 
     void release() {
@@ -418,8 +449,424 @@ final class SequenceWorldView {
         if (originPose != null) {
             originPose.cancelling = true;
         }
+        if (controlPose != null) {
+            controlPose.cancelling = true;
+        }
         gizmo.cancel();
         endKeyDrag(true);
+    }
+
+    // ------------------------------------------------------------------------------------------- rig controls
+
+    @Nullable
+    private ControlPose controlPose;
+
+    /** The picked one's colour among the shapes of its rig's controls. */
+    private static final int CONTROL_PICKED = 0xFFFFFFFF;
+
+    /** Each shape line of each control of the picked object's rigs playing now, in the level. */
+    private interface ControlLines {
+        void line(Row track, String control, Vector3f from, Vector3f to, int colour);
+    }
+
+    private void eachControlLine(Slot slot, ControlLines each) {
+        SequencePlayer player = preview.playback();
+        if (player == null) {
+            return;
+        }
+        Trs scratch = new Trs();
+        Trs world = new Trs();
+        Vector3f from = new Vector3f();
+        Vector3f to = new Vector3f();
+        for (Row row : slot.rows) {
+            if (row.type != SequenceRowTypes.CONTROL_RIG) {
+                continue;
+            }
+            ControlRigTrack.Playing playing = SequenceControlRigs.playingOf(player, slot, row);
+            ControlRig rig = playing == null ? null : playing.rig();
+            if (rig == null) {
+                continue;
+            }
+            // read with the frame's poses joined: an element works its transforms out as it is asked
+            ESAnimParallel.await();
+            RigHierarchy hierarchy = rig.hierarchy();
+            for (int i = 0; i < hierarchy.size(); i++) {
+                if (!(hierarchy.get(i) instanceof RigControlElement control)
+                        || !control.settings().isAnimatable()
+                        || !control.settings().isVisible()) {
+                    continue;
+                }
+                hierarchy.getControlShapeTransform(control, RigTransformType.CURRENT_GLOBAL, scratch);
+                rig.context().toWorld(scratch, world);
+                int colour = control.settings().shapeColor | 0xFF000000;
+                float[] lines =
+                        RigShapeLibrary.get(control.settings().shapeName).lines();
+                for (int at = 0; at + 5 < lines.length; at += 6) {
+                    world.transformPosition(from.set(lines[at], lines[at + 1], lines[at + 2]));
+                    world.transformPosition(to.set(lines[at + 3], lines[at + 4], lines[at + 5]));
+                    each.line(row, control.key().name(), from, to, colour);
+                }
+            }
+        }
+    }
+
+    /** The shapes of the picked object's controls, the one being worked on in white. */
+    private void drawControls(PoseStack pose, VertexConsumer lines, Vec3 cameraAt, Slot slot) {
+        SequenceTimelineView.PickedControl picked = timeline.get().pickedControl();
+        eachControlLine(slot, (track, control, from, to, colour) -> {
+            boolean it = picked != null
+                    && picked.track() == track
+                    && picked.control().label.equals(control);
+            line(pose, lines, cameraAt, of(from), of(to), it ? CONTROL_PICKED : colour);
+        });
+    }
+
+    /**
+     * A control's shape under the pointer: its row is picked, and the handles go to it. The nearest within a few
+     * pixels of a line of a shape.
+     *
+     * @param width  of the picture, in pixels
+     * @param height of the picture, in pixels
+     * @return whether one was there
+     */
+    boolean pickControl(double u, double v, double width, double height) {
+        Slot slot = picked();
+        if (slot == null) {
+            return false;
+        }
+        double[] best = {PICK_PIXELS};
+        Row[] track = {null};
+        String[] name = {null};
+        eachControlLine(slot, (row, control, from, to, colour) -> {
+            double[] a = GameSelection.toPicture(of(from));
+            double[] b = GameSelection.toPicture(of(to));
+            if (a == null || b == null) {
+                return;
+            }
+            double off = pixelsOff(u * width, v * height, a[0] * width, a[1] * height, b[0] * width, b[1] * height);
+            if (off < best[0]) {
+                best[0] = off;
+                track[0] = row;
+                name[0] = control;
+            }
+        });
+        if (track[0] == null) {
+            return false;
+        }
+        for (Row child : track[0].children) {
+            if (child.type instanceof SequenceRowTypes.RigControlRow && child.label.equals(name[0])) {
+                timeline.get().selectControl(slot, track[0], child);
+                return true;
+            }
+        }
+        // a control the editor could not list before it played (a role nobody stands in for): its row, made now
+        ControlRigTrack.Playing playing = SequenceControlRigs.playingOf(preview.playback(), slot, track[0]);
+        ControlRig rig = playing == null ? null : playing.rig();
+        RigControlElement element = rig == null ? null : rig.hierarchy().findControl(name[0]);
+        if (element == null) {
+            return false;
+        }
+        Row made = SequenceRowTypes.rigControl(element.settings().controlType, name[0]);
+        made.document = preview.state().document;
+        track[0].children.add(made);
+        timeline.get().requestRebuild();
+        timeline.get().selectControl(slot, track[0], made);
+        return true;
+    }
+
+    /** Picture {@code u, v} of the middle of a line of the shape of the picked object's control; null for none. */
+    @Nullable
+    double[] controlForTests(String name) {
+        Slot slot = picked();
+        double[][] found = {null};
+        if (slot != null) {
+            eachControlLine(slot, (track, control, from, to, colour) -> {
+                if (found[0] == null && control.equals(name)) {
+                    found[0] = GameSelection.toPicture(
+                            of(new Vector3f(from).add(to).mul(0.5f)));
+                }
+            });
+        }
+        return found[0];
+    }
+
+    /** How far the point {@code (x, y)} is from the segment {@code a b}. */
+    private static double pixelsOff(double x, double y, double ax, double ay, double bx, double by) {
+        double dx = bx - ax;
+        double dy = by - ay;
+        double length = dx * dx + dy * dy;
+        double t = length < 1e-12 ? 0 : Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / length));
+        return Math.hypot(x - (ax + t * dx), y - (ay + t * dy));
+    }
+
+    /**
+     * A rig's control as the gizmo holds it: where the playing rig has it, and dragged, held there by its track
+     * ({@link ControlRigTrack.Playing#hold}) and keyed at the playhead when let go of, the whole drag one step of
+     * History. On a row whose keys are added to the animation, what is held and keyed is the change from what the
+     * animation gives it.
+     *
+     * @implNote Unreal's Sequencer with a Control Rig track's control selected in the viewport: the transform widget on
+     *     the control, auto-key on release.
+     */
+    private final class ControlPose implements GameGizmo.Posed {
+
+        private final UUID slot;
+        private final Row track;
+        private final String name;
+        private final Trs scratch = new Trs();
+        private final Trs world = new Trs();
+
+        @Nullable
+        private CompoundTag before;
+
+        private int versionBefore;
+        private float grabbedTime;
+
+        /** What the animation gives the control, for a row whose keys are added to it; null otherwise. */
+        @Nullable
+        private float[] base;
+
+        @Nullable
+        private float[] held;
+
+        boolean cancelling;
+
+        ControlPose(SequenceTimelineView.PickedControl control) {
+            this.slot = control.slot().id;
+            this.track = control.track();
+            this.name = control.control().label;
+        }
+
+        boolean is(SequenceTimelineView.PickedControl control) {
+            return control.slot().id.equals(slot)
+                    && control.track() == track
+                    && control.control().label.equals(name);
+        }
+
+        @Nullable
+        private SequenceTimelineView.PickedControl picked() {
+            SequenceTimelineView.PickedControl now = timeline.get().pickedControl();
+            return now != null && is(now) ? now : null;
+        }
+
+        @Nullable
+        private ControlRigTrack.Playing playing() {
+            SequenceTimelineView.PickedControl now = picked();
+            return now == null ? null : SequenceControlRigs.playingOf(preview.playback(), now.slot(), now.track());
+        }
+
+        @Nullable
+        private ControlRig rig() {
+            ControlRigTrack.Playing playing = playing();
+            return playing == null ? null : playing.rig();
+        }
+
+        @Nullable
+        private RigControlElement element(@Nullable ControlRig rig) {
+            return rig == null ? null : rig.hierarchy().findControl(name);
+        }
+
+        boolean live() {
+            return element(rig()) != null;
+        }
+
+        @Nullable
+        private Trs now() {
+            if (before != null && held != null) {
+                // dragged: where the handle put it, which the rig shows only from the next frame
+                return heldAt;
+            }
+            ControlRig rig = rig();
+            RigControlElement element = element(rig);
+            if (element == null) {
+                return null;
+            }
+            ESAnimParallel.await();
+            rig.hierarchy().getGlobalTransform(element, scratch);
+            return rig.context().toWorld(scratch, world);
+        }
+
+        /** Where the drag last put it, in the level. */
+        private final Trs heldAt = new Trs();
+
+        private RigControlType type() {
+            RigControlElement element = element(rig());
+            return element == null ? RigControlType.FLOAT : element.settings().controlType;
+        }
+
+        @Override
+        public boolean turnsAsBody() {
+            return false;
+        }
+
+        @Override
+        public boolean turns() {
+            return switch (type()) {
+                case ROTATOR, TRANSFORM, TRANSFORM_NO_SCALE, EULER_TRANSFORM -> true;
+                default -> false;
+            };
+        }
+
+        private boolean moves() {
+            return switch (type()) {
+                case POSITION, TRANSFORM, TRANSFORM_NO_SCALE, EULER_TRANSFORM -> true;
+                default -> false;
+            };
+        }
+
+        @Override
+        public void grab() {
+            preview.pause();
+            grabbedTime = preview.state().playhead();
+            before = preview.state().document.snapshot();
+            versionBefore = preview.state().document.version();
+            cancelling = false;
+            held = null;
+            base = null;
+            SequenceTimelineView.PickedControl control = picked();
+            ControlRig rig = rig();
+            RigControlElement element = element(rig);
+            if (control != null && element != null && SequenceControlRigs.adds(control.track())) {
+                float[] now = SequenceControlRigs.channelsOf(rig, element);
+                float[] keyed = SequenceControlRigs.keyedAt(control.control(), grabbedTime);
+                base = new float[now.length];
+                for (int i = 0; i < now.length; i++) {
+                    float added = i < keyed.length ? keyed[i] : 0f;
+                    base[i] = scales(element.settings().controlType, i)
+                            ? now[i] / (Math.abs(added) < 1e-6f ? 1f : added)
+                            : now[i] - added;
+                }
+            }
+        }
+
+        private static boolean scales(RigControlType type, int channel) {
+            return type == RigControlType.SCALE_FLOAT
+                    || RigControlChannels.part(type, channel) == RigControlChannels.Part.SCALE;
+        }
+
+        /** The control put where the handle has it, and held there till it is keyed. */
+        private void write(Trs inWorld) {
+            ControlRigTrack.Playing playing = playing();
+            ControlRig rig = playing == null ? null : playing.rig();
+            RigControlElement element = element(rig);
+            if (element == null || before == null) {
+                return;
+            }
+            // the rig works the control's value out from the place: what it holds after is what is keyed. Put back at
+            // once: the hold moves it from the next frame, and a component's rig keeps what it held before the
+            // sequence, to be given back
+            RigControlValue kept = rig.getControlValue(element, new RigControlValue());
+            rig.setControlGlobalTransform(element, rig.context().toRig(inWorld, new Trs()), null);
+            float[] value = SequenceControlRigs.channelsOf(rig, element);
+            // where it went, its limits had: what the handles show till the rig has it
+            rig.context().toWorld(rig.hierarchy().getGlobalTransform(element, scratch), heldAt);
+            rig.setControlValue(element, kept, null);
+            if (base != null) {
+                for (int i = 0; i < value.length && i < base.length; i++) {
+                    value[i] = scales(element.settings().controlType, i)
+                            ? value[i] / (Math.abs(base[i]) < 1e-6f ? 1f : base[i])
+                            : value[i] - base[i];
+                }
+            }
+            held = value;
+            playing.hold(name, value);
+        }
+
+        @Override
+        public void letGo() {
+            CompoundTag was = before;
+            before = null;
+            ControlRigTrack.Playing playing = playing();
+            SequenceTimelineView.PickedControl control = picked();
+            if (was == null) {
+                return;
+            }
+            if (cancelling || held == null || control == null) {
+                if (playing != null) {
+                    playing.hold(name, null);
+                }
+                cancelling = false;
+                return;
+            }
+            SequenceDocument document = preview.state().document;
+            SequenceControlRigs.key(document, control.control(), grabbedTime, held);
+            if (document.version() == versionBefore) {
+                if (playing != null) {
+                    playing.hold(name, null);
+                }
+                return;
+            }
+            // held on till the playing made from the keyed sequence takes this one's place: let go of now, the old keys
+            // would show for the frames between
+            SequenceTimelineView rows = timeline.get();
+            CompoundTag after = document.snapshot();
+            rows.pushApplied(
+                    "es.sequence.edit.key_control",
+                    () -> SequenceSettingsRowEditor.restore(rows, document, after),
+                    () -> SequenceSettingsRowEditor.restore(rows, document, was));
+            rows.requestRebuild();
+        }
+
+        @Override
+        public Vector3f position() {
+            Trs at = now();
+            return at == null ? new Vector3f() : new Vector3f(at.translation);
+        }
+
+        @Override
+        public Quaternionf rotation() {
+            Trs at = now();
+            return at == null ? new Quaternionf() : new Quaternionf(at.rotation);
+        }
+
+        @Override
+        public void position(Vector3f position) {
+            Trs at = now();
+            if (at != null && moves()) {
+                Trs moved = new Trs().set(at);
+                moved.translation.set(position);
+                write(moved);
+            }
+        }
+
+        @Override
+        public void rotation(Quaternionf rotation) {
+            Trs at = now();
+            if (at != null && turns()) {
+                Trs turned = new Trs().set(at);
+                turned.rotation.set(rotation);
+                write(turned);
+            }
+        }
+
+        @Override
+        public Vector3f localPosition() {
+            return position();
+        }
+
+        @Override
+        public Quaternionf localRotation() {
+            return rotation();
+        }
+
+        @Override
+        public Vector3f localScale() {
+            Trs at = now();
+            return at == null ? new Vector3f(1f) : new Vector3f(at.scale);
+        }
+
+        @Override
+        public void localPosition(Vector3f localPosition) {
+            position(localPosition);
+        }
+
+        @Override
+        public void localRotation(Quaternionf localRotation) {
+            rotation(localRotation);
+        }
+
+        @Override
+        public void localScale(Vector3f localScale) {}
     }
 
     /**
@@ -1354,6 +1801,7 @@ final class SequenceWorldView {
                 aimed = true;
             }
         }
+        view.drawControls(pose, lines, cameraAt, slot);
         buffers.endBatch(heavy);
         view.drawnLast = new Drawn(slot.name, marked, aimed, reach);
         view.drawnPass = passes;
@@ -1363,7 +1811,7 @@ final class SequenceWorldView {
     public static void drawHandles(
             Matrix4f cameraTurn, Vec3 cameraAt, MultiBufferSource.BufferSource buffers, float partialTicks) {
         SequenceWorldView view = drawn();
-        if (view != null && (view.pose != null || view.originPose != null)) {
+        if (view != null && (view.pose != null || view.originPose != null || view.controlPose != null)) {
             view.gizmo.draw(cameraTurn, cameraAt, buffers, partialTicks);
         }
     }

@@ -2,6 +2,8 @@ package com.lowdragmc.entitystudio.gui.editor.sequence;
 
 import com.lowdragmc.entitystudio.client.notify.FxDrive;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.controlrig.RigControlChannels;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlType;
 import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.curve.RichCurveInterpMode;
 import com.lowdragmc.entitystudio.core.curve.RichCurveKey;
@@ -17,6 +19,7 @@ import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceRowType.Field;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceRowType.Where;
 import com.lowdragmc.entitystudio.runtime.camera.CameraShake;
 import com.lowdragmc.entitystudio.runtime.camera.ShakeValue;
+import com.lowdragmc.entitystudio.runtime.controlrig.ControlRigLayer;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrack.WhenFinished;
@@ -25,6 +28,7 @@ import com.lowdragmc.entitystudio.runtime.sequence.track.AttachTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.CameraCutTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ColorTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ComponentPath;
+import com.lowdragmc.entitystudio.runtime.sequence.track.ControlRigTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.EventTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.FadeTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.FocusTrack;
@@ -1445,6 +1449,321 @@ public final class SequenceRowTypes {
                 }
             };
 
+    // ---- a rig's controls keyed on a body (doc 70 §13.13)
+
+    /** A Control Rig row's settings: which rig it keys, and how ({@link SequenceControlRigs}). */
+    static final String RIG_SOURCE = "source";
+
+    static final String RIG_FK = "FK";
+    static final String RIG_ASSET = "ASSET";
+    static final String RIG_COMPONENT = "COMPONENT";
+    static final String RIG = "rig";
+    static final String RIG_BLEND = "blend";
+    static final String RIG_ORDER = "order";
+
+    /** A control row's channel {@code i}, as its points hold it; {@link #rigKeyed} says whether it is saved. */
+    public static String rigChannel(int i) {
+        return "c" + i;
+    }
+
+    /** A control row's setting: whether channel {@code i} is keyed. Off, the rig or the animation keeps it. */
+    static String rigKeyed(int i) {
+        return "k" + i;
+    }
+
+    /** One of a rig's controls under a Control Rig row, named by its row's label: a key holds all its channels. */
+    static final class RigControlRow extends SequenceRowType {
+
+        final RigControlType controlType;
+        private final List<Field> channels;
+        private final List<Field> values;
+        private final List<Field> settings;
+
+        private RigControlRow(RigControlType controlType, List<Field> channels) {
+            super(
+                    "rig_control_" + controlType.name().toLowerCase(java.util.Locale.ROOT),
+                    "es.sequence.row.rig_control",
+                    "es.sequence.row.rig_control.tips",
+                    Where.CHANNEL,
+                    PURPLE);
+            this.controlType = controlType;
+            this.channels = channels;
+            List<Field> all = new ArrayList<>(channels);
+            all.add(SHAPE_FIELD);
+            this.values = List.copyOf(all);
+            List<Field> flags = new ArrayList<>();
+            for (int i = 0; i < channels.size(); i++) {
+                flags.add(Field.flag(rigKeyed(i), true)
+                        .named(keyedLabel(channels.get(i).label()), "es.sequence.tip.rig.keyed"));
+            }
+            this.settings = List.copyOf(flags);
+        }
+
+        @Override
+        public String icon() {
+            return "rig_control";
+        }
+
+        @Override
+        public List<Field> settings() {
+            return settings;
+        }
+
+        @Override
+        public List<Field> values() {
+            return values;
+        }
+
+        /** The channels, in {@code RigControlChannels} order. */
+        List<Field> channels() {
+            return channels;
+        }
+
+        /**
+         * A key added holds the control where it is there: as its keys have it, or as its rig has it before anything
+         * keys it. Zeros would throw it to its parent's place and its scale to nothing.
+         */
+        @Override
+        public Point newPoint(Row row, float time) {
+            Point point = super.newPoint(row, time);
+            float[] start = SequenceControlRigs.startingAt(row, time);
+            for (int i = 0; i < channels.size() && i < start.length; i++) {
+                point.values.put(rigChannel(i), start[i]);
+                point.values.remove(rigChannel(i) + ARRIVE);
+                point.values.remove(rigChannel(i) + LEAVE);
+            }
+            return point;
+        }
+
+        boolean keyed(Row row, int channel) {
+            return !(row.settings.get(rigKeyed(channel)) instanceof Boolean on) || on;
+        }
+
+        @Override
+        public @Nullable Row fromTrack(SequenceTrack track) {
+            return null;
+        }
+
+        @Override
+        public @Nullable SequenceTrack toTrack(Row row, SequenceDocument document) {
+            return null;
+        }
+    }
+
+    /** The name of the switch that says whether a channel of this name is keyed: not the value's own name. */
+    private static String keyedLabel(String channel) {
+        return switch (channel) {
+            case "es.sequence.field.rig_location_x" -> "es.sequence.field.rig_keyed_location_x";
+            case "es.sequence.field.rig_location_y" -> "es.sequence.field.rig_keyed_location_y";
+            case "es.sequence.field.rig_location_z" -> "es.sequence.field.rig_keyed_location_z";
+            case "es.sequence.field.rig_rotation_x" -> "es.sequence.field.rig_keyed_rotation_x";
+            case "es.sequence.field.rig_rotation_y" -> "es.sequence.field.rig_keyed_rotation_y";
+            case "es.sequence.field.rig_rotation_z" -> "es.sequence.field.rig_keyed_rotation_z";
+            case "es.sequence.field.rig_scale_x" -> "es.sequence.field.rig_keyed_scale_x";
+            case "es.sequence.field.rig_scale_y" -> "es.sequence.field.rig_keyed_scale_y";
+            case "es.sequence.field.rig_scale_z" -> "es.sequence.field.rig_keyed_scale_z";
+            case "es.sequence.field.x" -> "es.sequence.field.rig_keyed_x";
+            case "es.sequence.field.y" -> "es.sequence.field.rig_keyed_y";
+            default -> "es.sequence.field.rig_keyed_value";
+        };
+    }
+
+    private static List<Field> rigChannels(RigControlType type) {
+        List<Field> location = List.of(
+                Field.number("c0", 0f).named("es.sequence.field.rig_location_x", "es.sequence.tip.rig.location"),
+                Field.number("c1", 0f).named("es.sequence.field.rig_location_y", "es.sequence.tip.rig.location"),
+                Field.number("c2", 0f).named("es.sequence.field.rig_location_z", "es.sequence.tip.rig.location"));
+        return switch (type) {
+            case BOOL ->
+                List.of(Field.number("c0", 0f, 0f, 1f)
+                        .named("es.sequence.field.rig_switch", "es.sequence.tip.rig.switch"));
+            case INTEGER ->
+                List.of(Field.number("c0", 0f).named("es.sequence.field.value", "es.sequence.tip.rig.whole"));
+            case FLOAT, SCALE_FLOAT ->
+                List.of(Field.number("c0", 0f).named("es.sequence.field.value", "es.sequence.tip.rig.value"));
+            case VECTOR2D ->
+                List.of(
+                        Field.number("c0", 0f).named("es.sequence.field.x", "es.sequence.tip.rig.value"),
+                        Field.number("c1", 0f).named("es.sequence.field.y", "es.sequence.tip.rig.value"));
+            case POSITION -> location;
+            case ROTATOR ->
+                List.of(
+                        Field.number("c0", 0f)
+                                .named("es.sequence.field.rig_rotation_x", "es.sequence.tip.rig.rotation"),
+                        Field.number("c1", 0f)
+                                .named("es.sequence.field.rig_rotation_y", "es.sequence.tip.rig.rotation"),
+                        Field.number("c2", 0f)
+                                .named("es.sequence.field.rig_rotation_z", "es.sequence.tip.rig.rotation"));
+            case SCALE ->
+                List.of(
+                        Field.number("c0", 1f).named("es.sequence.field.rig_scale_x", "es.sequence.tip.rig.scale"),
+                        Field.number("c1", 1f).named("es.sequence.field.rig_scale_y", "es.sequence.tip.rig.scale"),
+                        Field.number("c2", 1f).named("es.sequence.field.rig_scale_z", "es.sequence.tip.rig.scale"));
+            case TRANSFORM_NO_SCALE, TRANSFORM, EULER_TRANSFORM -> {
+                List<Field> all = new ArrayList<>(location);
+                all.add(Field.number("c3", 0f)
+                        .named("es.sequence.field.rig_rotation_x", "es.sequence.tip.rig.rotation"));
+                all.add(Field.number("c4", 0f)
+                        .named("es.sequence.field.rig_rotation_y", "es.sequence.tip.rig.rotation"));
+                all.add(Field.number("c5", 0f)
+                        .named("es.sequence.field.rig_rotation_z", "es.sequence.tip.rig.rotation"));
+                if (type != RigControlType.TRANSFORM_NO_SCALE) {
+                    all.add(Field.number("c6", 1f).named("es.sequence.field.rig_scale_x", "es.sequence.tip.rig.scale"));
+                    all.add(Field.number("c7", 1f).named("es.sequence.field.rig_scale_y", "es.sequence.tip.rig.scale"));
+                    all.add(Field.number("c8", 1f).named("es.sequence.field.rig_scale_z", "es.sequence.tip.rig.scale"));
+                }
+                yield List.copyOf(all);
+            }
+        };
+    }
+
+    private static final Map<RigControlType, RigControlRow> RIG_CONTROLS =
+            new java.util.EnumMap<>(RigControlType.class);
+
+    static {
+        for (RigControlType type : RigControlType.values()) {
+            RIG_CONTROLS.put(type, new RigControlRow(type, rigChannels(type)));
+        }
+    }
+
+    /** The row kind of a control of {@code type}. */
+    static RigControlRow rigControl(RigControlType type) {
+        return RIG_CONTROLS.get(type);
+    }
+
+    /** Every control row kind, for whoever looks a row kind up by its id. */
+    static java.util.Collection<RigControlRow> rigControls() {
+        return RIG_CONTROLS.values();
+    }
+
+    /** A new, empty row for the control named {@code name}. */
+    static Row rigControl(RigControlType type, String name) {
+        Row row = new Row(rigControl(type));
+        row.label = name;
+        return row;
+    }
+
+    /** How much of a laid-over rig the body takes, always a Control Rig row's first channel. */
+    public static final SequenceRowType RIG_WEIGHT =
+            new NumberChannel(
+                    "rig_weight",
+                    "es.sequence.row.rig_weight",
+                    "es.sequence.row.rig_weight.tips",
+                    PURPLE,
+                    Field.number(VALUE, 1f, 0f, 1f)
+                            .named("es.sequence.field.weight", "es.sequence.tip.rig_weight.value")) {
+                @Override
+                public String icon() {
+                    return "weight";
+                }
+            };
+
+    public static final SequenceRowType CONTROL_RIG =
+            new SequenceRowType(
+                    "control_rig",
+                    "es.sequence.row.control_rig",
+                    "es.sequence.row.control_rig.tips",
+                    Where.SLOT,
+                    PURPLE) {
+                /** Bodies only: the sequence's own cameras and lights have no skeleton. */
+                @Override
+                public boolean fits(@Nullable SequenceDocument.Slot slot) {
+                    return slot != null && !slot.kind.isBuiltIn();
+                }
+
+                @Override
+                public List<Field> settings() {
+                    return List.of(Field.controlRig(RIG_SOURCE)
+                            .named("es.sequence.field.rig_source", "es.sequence.tip.control_rig.source"));
+                }
+
+                @Override
+                public boolean hasPoints() {
+                    return false;
+                }
+
+                @Override
+                public @Nullable Row fromTrack(SequenceTrack track) {
+                    if (!(track instanceof ControlRigTrack rig)) {
+                        return null;
+                    }
+                    Row row = new Row(this);
+                    row.settings.put(
+                            RIG_SOURCE, rig.component() != null ? RIG_COMPONENT : rig.fk() ? RIG_FK : RIG_ASSET);
+                    row.settings.put(RIG, rig.rig());
+                    if (rig.component() != null) {
+                        putComponent(row.settings, rig.component());
+                    }
+                    row.settings.put(RIG_BLEND, rig.blend().name());
+                    row.settings.put(RIG_ORDER, (float) rig.order());
+                    row.settings.put(WHEN_FINISHED, rig.whenFinished().name());
+                    row.children.add(((NumberChannel) RIG_WEIGHT).of(rig.weight(), ""));
+                    for (ControlRigTrack.Control control : rig.controls()) {
+                        row.children.add(controlOf(control));
+                    }
+                    return row;
+                }
+
+                @Override
+                public @Nullable SequenceTrack toTrack(Row row, SequenceDocument document) {
+                    String source = row.text(RIG_SOURCE);
+                    RichCurve weight = new RichCurve();
+                    List<ControlRigTrack.Control> controls = new ArrayList<>();
+                    for (Row child : row.children) {
+                        if (child.type == RIG_WEIGHT) {
+                            weight = curve(child, VALUE);
+                        } else if (child.type instanceof RigControlRow control && !child.points.isEmpty()) {
+                            // a control with no keys is left out: the rig, or the animation under it, keeps it
+                            List<RichCurve> channels = new ArrayList<>();
+                            for (int i = 0; i < control.channels().size(); i++) {
+                                channels.add(control.keyed(child, i) ? curve(child, rigChannel(i)) : new RichCurve());
+                            }
+                            controls.add(new ControlRigTrack.Control(child.label, control.controlType, channels));
+                        }
+                    }
+                    return new ControlRigTrack(
+                            RIG_ASSET.equals(source) ? row.text(RIG) : "",
+                            RIG_FK.equals(source),
+                            RIG_COMPONENT.equals(source) ? componentOf(row.settings) : null,
+                            enumOf(ControlRigLayer.Blend.class, row.text(RIG_BLEND)),
+                            Math.round(row.number(RIG_ORDER)),
+                            weight,
+                            controls,
+                            whenFinished(row));
+                }
+            };
+
+    /**
+     * A control's keys as a row: a point at every moment any of its channels is keyed, holding every channel there; a
+     * channel with no keys at all is kept unkeyed.
+     */
+    private static Row controlOf(ControlRigTrack.Control control) {
+        Row row = rigControl(control.type(), control.name());
+        List<RichCurve> keyed = new ArrayList<>();
+        for (int i = 0; i < control.channels().size(); i++) {
+            RichCurve curve = control.channels().get(i);
+            if (curve.isEmpty()) {
+                row.settings.put(rigKeyed(i), false);
+            } else {
+                keyed.add(curve);
+            }
+        }
+        RichCurve[] curves = keyed.toArray(new RichCurve[0]);
+        for (float time : times(curves)) {
+            Point point = new Point(time);
+            for (int i = 0; i < control.channels().size(); i++) {
+                RichCurve curve = control.channels().get(i);
+                point.values.put(
+                        rigChannel(i),
+                        curve.isEmpty() ? RigControlChannels.identity(control.type(), i) : curve.eval(time, 0f));
+                keepTangentsAt(point, rigChannel(i), curve, time);
+            }
+            point.values.put(SHAPE, shapeAt(time, curves));
+            row.points.add(point);
+        }
+        return row;
+    }
+
     /** A track of a kind this editor does not know: kept opaque, shown, and not edited. */
     public static final SequenceRowType UNKNOWN =
             new SequenceRowType(
@@ -1474,6 +1793,7 @@ public final class SequenceRowTypes {
             TRANSFORM,
             ATTACH,
             ANIMATION,
+            CONTROL_RIG,
             PROPERTY,
             COLOR,
             LOOK_AT,
@@ -1504,6 +1824,14 @@ public final class SequenceRowTypes {
         Row row = new Row(type);
         if (type == POST_EFFECT) {
             row.children.add(new Row(WEIGHT));
+        }
+        if (type == CONTROL_RIG) {
+            // over the animation, a key taking a bone and the animation keeping the rest
+            row.settings.put(RIG_SOURCE, RIG_FK);
+            row.settings.put(RIG_BLEND, ControlRigLayer.Blend.OVERRIDE.name());
+            row.settings.put(RIG_ORDER, 0f);
+            row.settings.put(WHEN_FINISHED, WhenFinished.RESTORE.name());
+            row.children.add(new Row(RIG_WEIGHT));
         }
         return row;
     }

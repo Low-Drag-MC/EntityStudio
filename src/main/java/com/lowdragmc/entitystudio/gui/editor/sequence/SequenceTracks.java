@@ -51,6 +51,18 @@ public final class SequenceTracks {
     public record TrackRow(String key, Row row, @Nullable Slot slot, int depth, List<ClipTrack> children)
             implements ClipTrack {
 
+        /** "Control Rig Component", with which and where on the body when it is not the root's first. */
+        private static Component componentRig(ComponentPath path) {
+            Component kind = Component.translatable("es.sequence.choice." + SequenceRowTypes.RIG_COMPONENT);
+            if (path.index() == 0 && path.object().isEmpty()) {
+                return kind;
+            }
+            return Component.empty()
+                    .append(kind)
+                    .append(path.index() > 0 ? " #" + (path.index() + 1) : "")
+                    .append(path.object().isEmpty() ? "" : " (" + path.object() + ")");
+        }
+
         @Override
         public Component displayName() {
             if (!row.label.isEmpty()) {
@@ -70,6 +82,17 @@ public final class SequenceTracks {
                                 .append(SequenceProperties.nameOf(SequenceProperties.canonical(slot, component)))
                                 .append(": ")
                                 .append(keyed);
+            }
+            if (row.type == SequenceRowTypes.CONTROL_RIG) {
+                // which rig: made from the skeleton, the asset's name, or the component it is on
+                String source = row.text(SequenceRowTypes.RIG_SOURCE);
+                Component rig = SequenceRowTypes.RIG_ASSET.equals(source)
+                        ? Component.literal(
+                                SequenceRowTypes.shortName(AssetLookup.displayName(row.text(SequenceRowTypes.RIG))))
+                        : SequenceRowTypes.RIG_COMPONENT.equals(source)
+                                ? componentRig(SequenceRowTypes.componentOf(row.settings))
+                                : Component.translatable("es.sequence.choice." + SequenceRowTypes.RIG_FK);
+                return Component.empty().append(name).append(": ").append(rig);
             }
             if (row.type == SequenceRowTypes.POST_EFFECT) {
                 // just the effect's name, without its library path: there is little room

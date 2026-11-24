@@ -23,6 +23,7 @@ import com.lowdragmc.entitystudio.gui.editor.example.ReplicationExample;
 import com.lowdragmc.entitystudio.gui.editor.example.RibbonExample;
 import com.lowdragmc.entitystudio.gui.editor.example.RigArmExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SequenceExample;
+import com.lowdragmc.entitystudio.gui.editor.example.SequenceRigExamples;
 import com.lowdragmc.entitystudio.gui.editor.example.SkirtExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SnowSwordExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SnowSwordExecution;
@@ -296,7 +297,11 @@ public class ClientCommands {
                 .then(createLiteral("hud").executes(context -> install(context.getSource(), Which.HUD)))
                 .then(createLiteral("replication").executes(context -> install(context.getSource(), Which.REPLICATION)))
                 .then(createLiteral("physics").executes(context -> install(context.getSource(), Which.PHYSICS)))
-                .then(createLiteral("sequence").executes(context -> install(context.getSource(), Which.SEQUENCE)));
+                .then(createLiteral("sequence").executes(context -> install(context.getSource(), Which.SEQUENCE)))
+                .then(createLiteral("sequence_rig_arm")
+                        .executes(context -> install(context.getSource(), Which.SEQUENCE_RIG_ARM)))
+                .then(createLiteral("sequence_wave")
+                        .executes(context -> install(context.getSource(), Which.SEQUENCE_WAVE)));
     }
 
     /** Which example to build. */
@@ -405,7 +410,17 @@ public class ClientCommands {
          * A finisher played from a script: a sequence, the script that plays it on whoever hurts its body, and a dummy
          * to hit — see {@link SequenceExample}. Needs no imported source.
          */
-        SEQUENCE
+        SEQUENCE,
+        /**
+         * The block arm, its Control Rig component's controls keyed by a sequence it plays on itself — see
+         * {@link SequenceRigExamples#installArm}. Needs no imported source.
+         */
+        SEQUENCE_RIG_ARM,
+        /**
+         * The mc_man character in its idle, waving and nodding by a sequence laying rigs made from its skeleton over it
+         * — see {@link SequenceRigExamples#installWave}.
+         */
+        SEQUENCE_WAVE
     }
 
     private static final Component TAG = Component.literal("[es] ").withStyle(ChatFormatting.GRAY);
@@ -549,7 +564,9 @@ public class ClientCommands {
                                 + "the rig {n:" + RigArmExample.RIG + "}, written in Java, with no Animation Blueprint",
                         "open the prefab: on the component, four {n:Output} mappings put {n:Base}, {n:Upper}, "
                                 + "{n:Lower} and {n:Hand} where the rig's bones are, and an {n:Input} mapping hands the "
-                                + "rig where {n:" + RigArmExample.TARGET_OBJECT + "} is",
+                                + "rig's {n:" + RigArmExample.TARGET + "} control where {n:"
+                                + RigArmExample.TARGET_OBJECT
+                                + "} is",
                         "its script {n:RigArmScript} moves the gold block round in a circle every tick, and sets the "
                                 + "rig's {n:" + RigArmExample.REACH + "} control with {n:Set Control Float}: that is "
                                 + "how far the hand goes towards it",
@@ -780,6 +797,37 @@ public class ClientCommands {
                                 + "{n:Add Sequence Viewer} → {n:Play Sequence}",
                         "⚠ each hit takes its health as any hit does, and so does the blow: an empty hand gives the "
                                 + "most tries");
+            } else if (which == Which.SEQUENCE_RIG_ARM) {
+                var built = SequenceRigExamples.installArm("SequenceRigArm");
+                prefab = built.prefabRef().toString();
+                mount = null;
+                next = List.of(
+                        "the arm reaches for the gold block as it flies round, draws back and reaches again, over "
+                                + "and over: a sequence it plays on itself ({n:SequenceRigArmScript}: {n:Begin Play} → "
+                                + "{n:Play Sequence}, and again {n:On Finished})",
+                        "open the sequence {n:SequenceRigArm} (under {n:Animation → Sequence}): the {n:Control Rig} "
+                                + "row on its object keys the rig of its {n:Control Rig} component, a row a control: "
+                                + "{n:" + RigArmExample.REACH + "} and {n:" + RigArmExample.TARGET + "}",
+                        "with the scene shown in the sequence editor, pick the object and click the gold diamond: "
+                                + "drag its handles and let go, and a key of where it is goes in at the playhead; "
+                                + "{n:K} on a row keys the control as it is",
+                        "the gold block is put where the rig's target is by an {n:Output} mapping on the component "
+                                + "(in {c:/es example rig_arm} an {n:Input} mapping hands it to the rig instead)");
+            } else if (which == Which.SEQUENCE_WAVE) {
+                var built = SequenceRigExamples.installWave("SequenceWave");
+                prefab = built.prefabRef().toString();
+                mount = null;
+                next = List.of(
+                        "it stands in its idle, raises its right arm and waves, nodding along, then lets the arm "
+                                + "down, over and over: a sequence it plays on itself",
+                        "open the sequence {n:SequenceWave}: two {n:Control Rig} rows, each a rig made from the "
+                                + "body's skeleton ({n:FK}), a control a bone. The first keys {n:"
+                                + SequenceRigExamples.ARM + "}'s turn, {n:Override}: the keys take the bone, the "
+                                + "animation keeps the rest; its {n:Weight} brings it in and out. The second "
+                                + "{n:Additive}: {n:" + SequenceRigExamples.HEAD + "}'s nod is added to the idle",
+                        "pick a control's row, or click its blue ring on the body in the scene, and drag the "
+                                + "handles: a key goes in where you let go. {n:Load Clip} on an FK row reads a clip "
+                                + "into keys at the playhead");
             } else if (which == Which.FIRST_PERSON) {
                 FirstPersonExample.Built built = FirstPersonExample.install("McManFirstPerson");
                 prefab = built.prefabRef().toString();

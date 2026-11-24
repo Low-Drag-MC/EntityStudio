@@ -55,7 +55,7 @@ final class SequenceIcons {
 
     /** The unknown-row icon for a kind with none drawn. */
     static IGuiTexture of(SequenceRowType type) {
-        return mark(DRAWN.contains(type.id()) ? type.id() : "unknown", type.tint());
+        return mark(DRAWN.contains(type.icon()) ? type.icon() : "unknown", type.tint());
     }
 
     /** In the colour of the row whose curves they are. */
@@ -100,6 +100,8 @@ final class SequenceIcons {
             "post_effect",
             "weight",
             "parameter",
+            "control_rig",
+            "rig_control",
             "unknown");
 
     private static IGuiTexture mark(String name, int colour) {

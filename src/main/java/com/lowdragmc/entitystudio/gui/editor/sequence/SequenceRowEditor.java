@@ -126,7 +126,12 @@ public final class SequenceRowEditor extends PointLaneEditor<Point> {
     @Override
     public UIElement buildHeaderContent(ClipTimelineContext ctx, ClipTrack track, ClipTrackUIState state) {
         UIElement header = super.buildHeaderContent(ctx, track, state);
-        SequenceSettingsRowEditor.marked(header, rowOf(track));
+        Row row = rowOf(track);
+        SequenceSettingsRowEditor.marked(header, row);
+        if (row.type instanceof SequenceRowTypes.RigControlRow && ctx.writable()) {
+            header.addChild(SequenceControlRigs.keyButton(
+                    ctx, row, ctx.idPrefix() + "_key_" + ClipTimelineContext.safeKey(track)));
+        }
         return header;
     }
 
@@ -214,6 +219,7 @@ public final class SequenceRowEditor extends PointLaneEditor<Point> {
     protected void restore(TimelineDocument document, Object snapshot) {
         ((SequenceDocument) document).restore(((Snapshot) snapshot).sequence());
         SequencePostEffects.syncAll((SequenceDocument) document);
+        SequenceControlRigs.syncAll((SequenceDocument) document);
     }
 
     @Override

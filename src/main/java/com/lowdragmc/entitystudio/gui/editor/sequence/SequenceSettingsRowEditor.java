@@ -46,6 +46,10 @@ public final class SequenceSettingsRowEditor extends ClipTrackEditor {
                 track.displayName(),
                 row.type.editable() ? ColorPattern.LIGHT_GRAY.color : ColorPattern.GRAY.color);
         marked(header, row);
+        if (row.type == SequenceRowTypes.CONTROL_RIG && ctx.writable()) {
+            header.addChild(SequenceControlRigs.keyButton(
+                    ctx, row, ctx.idPrefix() + "_key_" + ClipTimelineContext.safeKey(track)));
+        }
         return header;
     }
 
@@ -116,8 +120,10 @@ public final class SequenceSettingsRowEditor extends ClipTrackEditor {
 
     static void restore(ClipTimelineContext ctx, SequenceDocument document, net.minecraft.nbt.CompoundTag snapshot) {
         document.restore(snapshot);
-        // a post effect has a channel per parameter, keyed or not, but only keyed ones are saved
+        // a post effect has a channel per parameter, a Control Rig row one per control, keyed or not, but only keyed
+        // ones are saved
         SequencePostEffects.syncAll(document);
+        SequenceControlRigs.syncAll(document);
         // the restore rebuilds every row: the selection and Details point at rows the document no longer has
         ctx.dropSelections();
         ctx.state().notifyReloaded();
@@ -131,20 +137,32 @@ public final class SequenceSettingsRowEditor extends ClipTrackEditor {
         Row row = SequenceRowEditor.rowOf(track);
         SequenceDocument document = SequenceEditorState.documentOf(ctx);
         Slot slot = track instanceof SequenceTracks.TrackRow at ? at.slot() : null;
-        // another effect has other parameters: rebuild the channels under the row with it
-        Consumer<Runnable> change = row.type != SequenceRowTypes.POST_EFFECT
+        // another effect has other parameters, another rig other controls: rebuild the channels under the row with it
+        Consumer<Runnable> plain = row.type != SequenceRowTypes.POST_EFFECT && row.type != SequenceRowTypes.CONTROL_RIG
                 ? edit
                 : each -> {
                     edit.accept(() -> {
                         each.run();
                         SequencePostEffects.sync(row, true);
+                        SequenceControlRigs.sync(row, slot);
                     });
                     ctx.requestRebuild();
                 };
+        // a control's channel switched to keyed: its keys' stand-in values for it become real ones
+        Consumer<Runnable> change = !(row.type instanceof SequenceRowTypes.RigControlRow)
+                ? plain
+                : each -> plain.accept(() -> {
+                    boolean[] before = SequenceControlRigs.keyedNow(row);
+                    each.run();
+                    SequenceControlRigs.keyedFromNow(row, before);
+                });
         return IConfigurable.create(group -> {
             describe(group, document, row);
             if (row.type.editable()) {
                 SequenceFields.add(group, row.type.settings(), row.settings, document, slot, change);
+            }
+            if (row.type == SequenceRowTypes.CONTROL_RIG) {
+                SequenceControlRigs.addLoadClip(group, ctx, row, slot);
             }
         });
     }
@@ -180,7 +198,9 @@ public final class SequenceSettingsRowEditor extends ClipTrackEditor {
         // and may be removed.
         boolean fixedChannel = row.type.where() == SequenceRowType.Where.CHANNEL
                 && row.type != SequenceRowTypes.UNKNOWN
-                && !(row.type == SequenceRowTypes.PARAMETER && SequencePostEffects.ownValue(document, row) == null);
+                && !(row.type == SequenceRowTypes.PARAMETER && SequencePostEffects.ownValue(document, row) == null)
+                && !(row.type instanceof SequenceRowTypes.RigControlRow
+                        && !SequenceControlRigs.isListed(document, row));
         if (!fixedChannel) {
             menu.leaf(
                     Component.translatable("es.sequence.menu.remove_track"),

@@ -9,7 +9,10 @@ import com.lowdragmc.entitystudio.gui.editor.configurator.ButtonConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.PrefabRefRow;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Slot;
 import com.lowdragmc.entitystudio.gui.editor.simulation.ShortcutTips;
+import com.lowdragmc.entitystudio.runtime.controlrig.ControlRigComponent;
+import com.lowdragmc.entitystudio.runtime.controlrig.ControlRigLayer;
 import com.lowdragmc.entitystudio.runtime.light.LightComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceCamera;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ComponentPath;
@@ -338,6 +341,13 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
             if (type.single() && there.stream().anyMatch(row -> row.type == type)) {
                 continue;
             }
+            if (type == SequenceRowTypes.CONTROL_RIG) {
+                menu.branch(
+                        SequenceIcons.of(type),
+                        Component.translatable(type.nameKey()),
+                        rigs -> controlRigMenu(rigs, ctx, slot));
+                continue;
+            }
             menu.leaf(
                     SequenceIcons.of(type),
                     Component.translatable(type.nameKey()),
@@ -367,6 +377,55 @@ public final class SequenceHeaderEditor extends ClipTrackEditor {
                     SequenceProperties.nameOf(slot, component),
                     properties -> propertyMenu(properties, ctx, slot, component));
         }
+    }
+
+    /**
+     * A rig made from the body's skeleton (when it has one), a rig asset (picked after, in Details), and the rig of each
+     * of its Control Rig components.
+     */
+    private static void controlRigMenu(TreeBuilder.Menu menu, ClipTimelineContext ctx, @Nullable Slot slot) {
+        SequenceDocument document = SequenceEditorState.documentOf(ctx);
+        if (SequenceControlRigs.skeletonOf(slot) != null) {
+            menu.leaf(
+                    SequenceIcons.of(SequenceRowTypes.CONTROL_RIG),
+                    Component.translatable("es.sequence.menu.rig_fk"),
+                    () -> addControlRig(ctx, document, slot, row -> {}));
+        }
+        menu.leaf(
+                SequenceIcons.of(SequenceRowTypes.CONTROL_RIG),
+                Component.translatable("es.sequence.menu.rig_asset"),
+                () -> addControlRig(ctx, document, slot, row -> {
+                    row.settings.put(SequenceRowTypes.RIG_SOURCE, SequenceRowTypes.RIG_ASSET);
+                    row.settings.put(SequenceRowTypes.RIG_BLEND, ControlRigLayer.Blend.ABSOLUTE.name());
+                }));
+        ESObject body = slot == null ? null : SequenceProperties.bodyOf(slot);
+        if (body == null) {
+            return;
+        }
+        SequenceProperties.walk(body, "", (component, path) -> {
+            if (component instanceof ControlRigComponent) {
+                menu.leaf(
+                        SequenceIcons.of(SequenceRowTypes.CONTROL_RIG),
+                        Component.translatable("es.sequence.menu.rig_component", SequenceProperties.nameOf(slot, path)),
+                        () -> addControlRig(ctx, document, slot, row -> {
+                            row.settings.put(SequenceRowTypes.RIG_SOURCE, SequenceRowTypes.RIG_COMPONENT);
+                            SequenceRowTypes.putComponent(row.settings, path);
+                        }));
+            }
+        });
+    }
+
+    private static void addControlRig(
+            ClipTimelineContext ctx,
+            SequenceDocument document,
+            @Nullable Slot slot,
+            java.util.function.Consumer<SequenceDocument.Row> made) {
+        SequenceSettingsRowEditor.edit(ctx, "es.sequence.edit.add_track", () -> {
+            SequenceDocument.Row row = SequenceRowTypes.create(SequenceRowTypes.CONTROL_RIG);
+            made.accept(row);
+            document.addRow(slot, row);
+            SequenceControlRigs.sync(row, slot);
+        });
     }
 
     private static void propertyMenu(

@@ -181,7 +181,7 @@ final class SequenceProperties {
      *
      * @param path the object's names below the root, empty for the root ({@link ComponentPath#object()})
      */
-    private static void walk(ESObject object, String path, BiConsumer<ESComponent, ComponentPath> each) {
+    static void walk(ESObject object, String path, BiConsumer<ESComponent, ComponentPath> each) {
         Map<String, Integer> seen = new HashMap<>();
         for (ESComponent component : object.components()) {
             String kind = component.type();
@@ -194,7 +194,7 @@ final class SequenceProperties {
 
     /** As far as the editor can know it; null for a role with no stand-in. */
     @Nullable
-    private static ESObject bodyOf(Slot slot) {
+    static ESObject bodyOf(Slot slot) {
         return switch (slot.kind) {
             case CAMERA -> SequenceCamera.tree();
             case LIGHT -> SequenceCamera.light(slot.settings);

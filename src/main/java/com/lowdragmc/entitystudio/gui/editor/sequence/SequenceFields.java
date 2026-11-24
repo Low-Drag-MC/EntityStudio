@@ -256,6 +256,7 @@ final class SequenceFields {
                 }
                 case EVENT -> SequenceEventFields.add(group, field, values, document, slot, edit, merged);
                 case WARPS -> SequenceWarpFields.add(group, field, values, document, slot, edit);
+                case CONTROL_RIG -> SequenceControlRigs.addSource(group, field, values, document, slot, edit);
                 case COMPONENT -> said(group, field, componentRow(field, fields, values, document, slot, edit));
                 case NUMBER_PROPERTY, COLOR_PROPERTY -> said(group, field, propertyRow(field, values, document, edit));
             }

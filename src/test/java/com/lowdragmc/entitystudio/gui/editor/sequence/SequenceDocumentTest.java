@@ -16,6 +16,7 @@ import com.lowdragmc.entitystudio.client.notify.FxPropertyDrive;
 import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
 import com.lowdragmc.entitystudio.core.clip.ClipCurve;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlType;
 import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.curve.RichCurveExtrapolation;
 import com.lowdragmc.entitystudio.core.curve.RichCurveInterpMode;
@@ -30,6 +31,7 @@ import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Row;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument.Slot;
 import com.lowdragmc.entitystudio.runtime.camera.CameraShake;
 import com.lowdragmc.entitystudio.runtime.camera.ShakeValue;
+import com.lowdragmc.entitystudio.runtime.controlrig.ControlRigLayer;
 import com.lowdragmc.entitystudio.runtime.light.LightComponent;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
@@ -43,6 +45,7 @@ import com.lowdragmc.entitystudio.runtime.sequence.track.AttachTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.CameraCutTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ColorTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ComponentPath;
+import com.lowdragmc.entitystudio.runtime.sequence.track.ControlRigTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.EventTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.FxTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.LifetimeTrack;
@@ -668,6 +671,8 @@ class SequenceDocumentTest {
         types.add(SequenceRowTypes.ROLL);
         types.add(SequenceRowTypes.WEIGHT);
         types.add(SequenceRowTypes.PARAMETER);
+        types.add(SequenceRowTypes.RIG_WEIGHT);
+        types.addAll(SequenceRowTypes.rigControls());
         types.add(SequenceRowTypes.UNKNOWN);
         return types;
     }
@@ -1430,6 +1435,172 @@ class SequenceDocumentTest {
         Slot camera = document.addSlot(SequenceBinding.Kind.CAMERA, "cam");
         document.setSceneObject(camera, stand);
         assertNull(document.sceneObject(camera), "only a role is played by a scene's object");
+    }
+
+    // ---- Control Rig rows (doc 70 §13.13)
+
+    /** An FK rig over the actor keying the arm's turn about Z alone, and a component's rig keying Reach. */
+    private static Sequence rigged() {
+        return Sequence.builder()
+                .duration(3f)
+                .role("actor", "estest:stand_in", tracks -> tracks.controlRig(keys -> keys.fk()
+                                .blend(ControlRigLayer.Blend.OVERRIDE)
+                                .weight(0f, 0f)
+                                .weight(1f, 1f)
+                                .key("arm", RigControlType.EULER_TRANSFORM, 5, 0f, 10f)
+                                .key("arm", RigControlType.EULER_TRANSFORM, 5, 2f, 90f))
+                        .controlRig(keys -> keys.component(new ComponentPath("Body", "control_rig", 1))
+                                .key("Reach", RigControlType.FLOAT, 0, 0.5f, 1f)
+                                .whenFinished(SequenceTrack.WhenFinished.KEEP)))
+                .build();
+    }
+
+    private static Row control(Row rig, String name) {
+        for (Row child : rig.children) {
+            if (child.label.equals(name)) {
+                return child;
+            }
+        }
+        throw new AssertionError("no row for " + name);
+    }
+
+    @Test
+    void aControlRigTrackIsARowOfItsControlsAndIsPutBackAsItWas() {
+        Sequence written = rigged();
+        SequenceDocument document = SequenceDocument.of(written);
+        assertEquals(written, document.toSequence());
+        Slot actor = document.slot("actor");
+        Row fk = actor.rows.get(0);
+        assertEquals(SequenceRowTypes.CONTROL_RIG, fk.type);
+        assertEquals(SequenceRowTypes.RIG_FK, fk.text(SequenceRowTypes.RIG_SOURCE));
+        assertEquals(SequenceRowTypes.RIG_WEIGHT, fk.children.get(0).type, "its weight, first");
+        assertEquals(2, fk.children.get(0).points.size());
+        Row arm = control(fk, "arm");
+        assertEquals(SequenceRowTypes.rigControl(RigControlType.EULER_TRANSFORM), arm.type);
+        assertEquals(2, arm.points.size(), "a point where any of its channels is keyed");
+        assertEquals(90f, arm.points.get(1).number(SequenceRowTypes.rigChannel(5)), 1e-4f);
+        SequenceRowTypes.RigControlRow kind = (SequenceRowTypes.RigControlRow) arm.type;
+        assertTrue(kind.keyed(arm, 5));
+        assertFalse(kind.keyed(arm, 0), "a channel the track does not key is not keyed by its row");
+        Row component = actor.rows.get(1);
+        assertEquals(SequenceRowTypes.RIG_COMPONENT, component.text(SequenceRowTypes.RIG_SOURCE));
+        assertEquals(new ComponentPath("Body", "control_rig", 1), SequenceRowTypes.componentOf(component.settings));
+    }
+
+    @Test
+    void anEditedControlKeepsTheChannelsItDoesNotKeyUnkeyed() {
+        SequenceDocument document = SequenceDocument.of(rigged());
+        Row fk = document.slot("actor").rows.get(0);
+        Row arm = control(fk, "arm");
+        arm.points.get(1).values.put(SequenceRowTypes.rigChannel(5), 45f);
+        document.touch();
+        ControlRigTrack track = (ControlRigTrack)
+                document.toSequence().bindings().get(0).tracks().get(0);
+        ControlRigTrack.Control saved = track.controls().get(0);
+        assertEquals(45f, saved.channels().get(5).eval(2f), 1e-4f);
+        assertTrue(saved.channels().get(0).isEmpty(), "unkeyed it stays: the animation keeps the arm's place");
+        assertTrue(saved.channels().get(3).isEmpty());
+        assertEquals(ControlRigLayer.Blend.OVERRIDE, track.blend());
+        assertTrue(track.fk());
+    }
+
+    @Test
+    void aControlWithNoKeysIsLeftOutAndKeyingOneKeysAllItsChannels() {
+        SequenceDocument document = SequenceDocument.of(rigged());
+        Row fk = document.slot("actor").rows.get(0);
+        Row spine = SequenceRowTypes.rigControl(RigControlType.EULER_TRANSFORM, "spine");
+        fk.children.add(spine);
+        document.touch();
+        ControlRigTrack track = (ControlRigTrack)
+                document.toSequence().bindings().get(0).tracks().get(0);
+        assertEquals(1, track.controls().size(), "a control row with no keys keys nothing");
+
+        float[] values = {0.5f, 1f, 0f, 0f, 30f, 0f, 1f, 1f, 2f};
+        SequenceControlRigs.key(document, spine, 1f, values);
+        SequenceControlRigs.key(document, spine, 0.25f, values);
+        values[4] = 60f;
+        SequenceControlRigs.key(document, spine, 1f, values);
+        assertEquals(2, spine.points.size(), "a key where there is one takes it over");
+        assertEquals(0.25f, spine.points.get(0).time, 1e-6f, "in time order");
+        track = (ControlRigTrack)
+                document.toSequence().bindings().get(0).tracks().get(0);
+        ControlRigTrack.Control keyed = track.controls().get(1);
+        assertEquals("spine", keyed.name());
+        for (int channel = 0; channel < 9; channel++) {
+            assertFalse(keyed.channels().get(channel).isEmpty(), "every channel keyed: " + channel);
+        }
+        assertEquals(60f, keyed.channels().get(4).eval(1f), 1e-4f);
+        assertEquals(2f, keyed.channels().get(8).eval(1f), 1e-4f);
+    }
+
+    @Test
+    void anAddedRowsKeyNowIsTheChangeItsKeysMakeAndNothingWithNone() {
+        SequenceDocument document = SequenceDocument.of(rigged());
+        Row fk = document.slot("actor").rows.get(0);
+        fk.settings.put(SequenceRowTypes.RIG_BLEND, ControlRigLayer.Blend.ADDITIVE.name());
+        assertTrue(SequenceControlRigs.adds(fk));
+        float[] keyed = SequenceControlRigs.keyNow(fk, control(fk, "arm"), null, 1f);
+        assertNotNull(keyed, "the keys it adds: nothing playing is needed");
+        assertEquals(50f, keyed[5], 1e-3f, "halfway from 10 to 90");
+        Row empty = SequenceRowTypes.rigControl(RigControlType.EULER_TRANSFORM, "spine");
+        float[] none = SequenceControlRigs.keyNow(fk, empty, null, 1f);
+        assertEquals(0f, none[0]);
+        assertEquals(1f, none[6], "a scale adds nothing at 1");
+        assertNull(
+                SequenceControlRigs.keyNow(
+                        document.slot("actor").rows.get(1),
+                        control(document.slot("actor").rows.get(1), "Reach"),
+                        null,
+                        0f),
+                "a value from the rig needs the rig playing");
+    }
+
+    /** Review H1 (editor): a key added on a control's lane holds it where it is, never zeros. */
+    @Test
+    void aKeyAddedOnAControlsLaneHoldsItWhereItIs() {
+        SequenceDocument document = SequenceDocument.of(rigged());
+        Row fk = document.slot("actor").rows.get(0);
+        Row spine = SequenceRowTypes.rigControl(RigControlType.EULER_TRANSFORM, "spine");
+        spine.document = document;
+        fk.children.add(spine);
+        Point first = spine.type.newPoint(spine, 1f);
+        assertEquals(1f, first.number(SequenceRowTypes.rigChannel(6)), "a scale of nothing would hide the bone");
+        assertEquals(1f, first.number(SequenceRowTypes.rigChannel(8)));
+        Row arm = control(fk, "arm");
+        Point between = arm.type.newPoint(arm, 1f);
+        assertEquals(50f, between.number(SequenceRowTypes.rigChannel(5)), 1e-3f, "as the arm's keys have it there");
+        Point before = arm.type.newPoint(arm, -1f);
+        assertEquals(10f, before.number(SequenceRowTypes.rigChannel(5)), 1e-3f, "before its first key, that key's");
+    }
+
+    /** Review M6 (editor): a row is matched to what plays only while it still keys the same rig the same way. */
+    @Test
+    void aRowIsWhatPlaysOnlyWhileItKeysTheSameRigTheSameWay() {
+        SequenceDocument document = SequenceDocument.of(rigged());
+        Row fk = document.slot("actor").rows.get(0);
+        Row component = document.slot("actor").rows.get(1);
+        ControlRigTrack fkPlaying =
+                (ControlRigTrack) rigged().bindings().get(0).tracks().get(0);
+        ControlRigTrack componentPlaying =
+                (ControlRigTrack) rigged().bindings().get(0).tracks().get(1);
+        assertTrue(SequenceControlRigs.keysTheSameRig(fkPlaying, fk));
+        assertTrue(SequenceControlRigs.keysTheSameRig(componentPlaying, component));
+        assertFalse(SequenceControlRigs.keysTheSameRig(componentPlaying, fk), "another row's");
+        fk.settings.put(SequenceRowTypes.RIG_BLEND, ControlRigLayer.Blend.ADDITIVE.name());
+        assertFalse(SequenceControlRigs.keysTheSameRig(fkPlaying, fk), "set another way since it was sent");
+    }
+
+    @Test
+    void aRigWithControlsNobodyCanFindKeepsItsKeyedRowsAndItsWeight() {
+        SequenceDocument document = SequenceDocument.of(rigged());
+        Row fk = document.slot("actor").rows.get(0);
+        fk.children.add(SequenceRowTypes.rigControl(RigControlType.FLOAT, "unkeyed"));
+        // no object to find a skeleton on: no rig, so nothing listed
+        SequenceControlRigs.sync(fk, null);
+        assertEquals(SequenceRowTypes.RIG_WEIGHT, fk.children.get(0).type);
+        assertEquals(
+                2, fk.children.size(), "the weight and the keyed arm; the unkeyed row of a control not found goes");
+        assertEquals("arm", fk.children.get(1).label);
     }
 
     @Test

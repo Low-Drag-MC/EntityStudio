@@ -23,7 +23,7 @@ class RigArmExampleTest {
         RigHierarchy hierarchy = rig.hierarchy();
         Trs at = new Trs();
         at.translation.set(target);
-        hierarchy.setGlobalTransform(hierarchy.findNull(RigArmExample.TARGET), at, true);
+        hierarchy.setGlobalTransform(hierarchy.findControl(RigArmExample.TARGET), at, true);
         rig.setControlFloat(RigArmExample.REACH, reach);
         rig.setDeltaTime(1f / 60f);
         rig.evaluate();

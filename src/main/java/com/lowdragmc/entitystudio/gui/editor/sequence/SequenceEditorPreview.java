@@ -981,7 +981,7 @@ public final class SequenceEditorPreview implements TimelineHost.Preview {
 
     /** This client's copy of what the server is showing; null before it is told of it, and once it is finished. */
     @Nullable
-    private SequencePlayer playback() {
+    SequencePlayer playback() {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.level == null) {
             return null;

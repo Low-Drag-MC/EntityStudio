@@ -170,12 +170,14 @@ public class SequenceScenePanel extends UIElement {
             if (e.button == 0 && at != null && world.isShown()) {
                 pointerX = e.x;
                 pointerY = e.y;
-                // click order: a handle of the picked slot (drag keys it), then a key mark on its path (moves the
-                // playhead there, and dragged on moves the key), then a body the sequence plays on (picks its slot, as
-                // in the timeline)
+                // click order: a handle of the picked slot (drag keys it), then the shape of one of its rig's controls
+                // (picks the control, the handles going to it), then a key mark on its path (moves the playhead there,
+                // and dragged on moves the key), then a body the sequence plays on (picks its slot, as in the timeline)
                 SequenceWorldView.PickedKey key;
                 if (world.press(at[0], at[1])) {
                     frame.startDrag(HANDLE_DRAG, null);
+                } else if (world.pickControl(at[0], at[1], picture[2], picture[3])) {
+                    // picked: the handles come to it on the next frame
                 } else if ((key = world.keyAt(at[0], at[1], picture[2], picture[3])) != null) {
                     if (world.pressKey(key, at[0], at[1], picture[2], picture[3])) {
                         frame.startDrag(HANDLE_DRAG, null);
@@ -228,14 +230,16 @@ public class SequenceScenePanel extends UIElement {
         addEventListener(UIEvents.TICK, e -> {
             bar.setDisplay(world.isShown() && preview.state().writable);
             bar.mirror();
-            bar.setActive(world.handled() != null);
+            bar.setActive(world.handled() != null || world.handledControl() != null);
             // As the Game view's bar for a body. Nothing in a sequence scales: the tool is shown disabled so that,
             // when it is chosen in the Scene, the bar explains why there are no handles. A body's rings are always
             // in its own space, so the space toggle is off for them.
             bar.tool(TransformGizmo.Mode.SCALE).setActive(false);
             bar.space()
-                    .setActive(world.handled() != null
-                            && !(world.handledTurnsAsBody() && tools.get().getMode() == TransformGizmo.Mode.ROTATE));
+                    .setActive(world.handledControl() != null
+                            || world.handled() != null
+                                    && !(world.handledTurnsAsBody()
+                                            && tools.get().getMode() == TransformGizmo.Mode.ROTATE));
         });
         // the bar swallows its clicks: let through, a click on a tool would also pick whatever is behind the button
         bar.addEventListener(UIEvents.MOUSE_DOWN, UIEvent::stopPropagation);
@@ -291,6 +295,17 @@ public class SequenceScenePanel extends UIElement {
 
     public float @Nullable [] arrowForTests(int axis, double along) {
         return onScreenForTests(world.arrowForTests(axis, along));
+    }
+
+    /** The control the handles are on, by name; null for none. */
+    @Nullable
+    public String handledControlForTests() {
+        return world.handledControl();
+    }
+
+    /** A point on the shape of the picked object's control {@code name}, on screen; null when none is drawn. */
+    public float @Nullable [] controlForTests(String name) {
+        return onScreenForTests(world.controlForTests(name));
     }
 
     public float @Nullable [] ringForTests(int axis, double degrees) {
@@ -457,6 +472,10 @@ public class SequenceScenePanel extends UIElement {
         SequenceDocument.Slot flown = preview.isFlying() ? preview.piloted() : null;
         if (flown != null) {
             return Component.translatable("es.sequence.scene.piloting", flown.name);
+        }
+        String control = world.handledControl();
+        if (control != null) {
+            return Component.translatable("es.sequence.scene.control_handles", control);
         }
         SequenceDocument.Slot handled = world.handled();
         if (handled != null) {
