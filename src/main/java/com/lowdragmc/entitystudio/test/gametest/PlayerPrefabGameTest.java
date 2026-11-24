@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.core.animgraph.nodes.SequencePlayerNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.ValuePin;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
+import com.lowdragmc.entitystudio.runtime.material.RuntimeMaterials;
 import com.lowdragmc.entitystudio.runtime.player.PlayerBlendSpaces;
 import com.lowdragmc.entitystudio.runtime.player.PlayerModelAssets;
 import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
@@ -31,6 +32,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -106,7 +108,8 @@ public final class PlayerPrefabGameTest {
         ESObject root = PlayerPrefab.build();
         Map<String, ESObject> byName = new LinkedHashMap<>();
         ESObject.collectByName(root, byName);
-        for (String joint : new String[] {"root", "hips", "head", "grip_r", "grip_l", "foot_l"}) {
+        for (String joint :
+                new String[] {"root", "hips", "head", "grip_r", "grip_l", "foot_l", "cape", "wing_l", "wing_r"}) {
             assertTrue(helper, "the tree has the joint " + joint, byName.containsKey(joint));
         }
         int meshes = 0;
@@ -114,10 +117,24 @@ public final class PlayerPrefabGameTest {
             SkinnedMeshRendererComponent renderer = object.getComponent(SkinnedMeshRendererComponent.class);
             if (renderer != null) {
                 meshes++;
-                assertEq(helper, object.name() + " is skinned to the whole skeleton", 22, renderer.bones().length);
+                assertEq(helper, object.name() + " is skinned to the whole skeleton", 25, renderer.bones().length);
             }
         }
-        assertEq(helper, "one renderer per mesh of the model", 15, meshes);
+        assertEq(helper, "one renderer per mesh of the model", 17, meshes);
+        assertEq(
+                helper,
+                "the cape is drawn as the wearer's",
+                List.of(RuntimeMaterials.PLAYER_CAPE),
+                List.of(byName.get("cloak")
+                        .getComponent(SkinnedMeshRendererComponent.class)
+                        .materials()));
+        assertEq(
+                helper,
+                "the elytra as one worn",
+                List.of(RuntimeMaterials.ELYTRA),
+                List.of(byName.get("elytra")
+                        .getComponent(SkinnedMeshRendererComponent.class)
+                        .materials()));
         assertTrue(helper, "the skin settings are on it", root.getComponent(PlayerSkinComponent.class) != null);
         // worn as Skin when nobody says: what a prefab started from it keeps once saved
         assertEq(helper, "worn as a skin by default", ESMountFlags.SKIN, root.wornAs());
@@ -690,6 +707,144 @@ public final class PlayerPrefabGameTest {
         AnimGraphInstance instance = animator.instance();
         instance.setHost(tree.root());
         return instance;
+    }
+
+    /**
+     * The cape trails the point vanilla moves after the player ({@code xCloak}...), and the elytra's wings rest folded,
+     * spread in a glide, droop crouching, as vanilla's do; both against the chest, so a crouch's lean comes off.
+     */
+    @GameTest(template = "empty", timeoutTicks = 100, batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void theCapeAndTheWingsHangAsVanillasDo(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        player.moveTo(helper.absoluteVec(new net.minecraft.world.phys.Vec3(1.5, 2, 1.5)));
+        PrefabInstance tree = PrefabInstance.forEntity(player, () -> false).instantiate(PlayerPrefab.ID);
+        try {
+            AnimGraphInstance instance = updateOnly(tree);
+            player.yBodyRot = player.yBodyRotO = 0f;
+            player.setOnGround(true);
+            player.xo = player.getX();
+            player.yo = player.getY();
+            player.zo = player.getZ();
+            // the cape's point 0.3 blocks behind a player facing +Z, level with it, no walk to bob with
+            player.xCloak = player.xCloakO = player.getX();
+            player.yCloak = player.yCloakO = player.getY();
+            player.zCloak = player.zCloakO = player.getZ() - 0.3;
+            player.bob = player.oBob = 0f;
+            base(instance);
+            // vanilla's CapeLayer: XP(6 + behind / 2 + lift), ZP(aside / 2), YP(180 - aside / 2); behind = 30 here
+            capeAs(helper, "the point behind swings the cape back", instance, 21f, 0f, 0f);
+            // the point 0.2 blocks to the player's left (east of a player facing +Z): aside = -20
+            player.xCloak = player.xCloakO = player.getX() + 0.2;
+            player.zCloak = player.zCloakO = player.getZ();
+            base(instance);
+            capeAs(helper, "the point aside swings it aside", instance, 6f, -10f, 0f);
+            // crouched, behind again: 25 more, less the lean of vanilla's crouching body, which our chest has
+            player.xCloak = player.xCloakO = player.getX();
+            player.zCloak = player.zCloakO = player.getZ() - 0.3;
+            player.setPose(Pose.CROUCHING);
+            base(instance);
+            capeAs(helper, "crouched", instance, 46f, 0f, 28.6479f);
+            player.setPose(Pose.STANDING);
+            base(instance);
+            assertTrue(
+                    helper,
+                    "and sits on the back with nothing on the chest",
+                    vector(instance, VanillaPlayerAnimUpdate.CAPE_OFFSET).length() < 1e-6f);
+            player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, new ItemStack(Items.IRON_CHESTPLATE));
+            base(instance);
+            Vector3f off = vector(instance, VanillaPlayerAnimUpdate.CAPE_OFFSET);
+            assertTrue(helper, "off a chestplate, back and up (" + off + ")", off.z < 0f && off.y > 0f);
+            player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, ItemStack.EMPTY);
+
+            // the wings, eased toward vanilla's: resting 15 back and 15 out
+            for (int i = 0; i < 40; i++) {
+                base(instance);
+            }
+            wingsAs(helper, "resting", instance, 0f, 15f, 0f, -15f);
+            player.startFallFlying();
+            for (int i = 0; i < 40; i++) {
+                base(instance);
+            }
+            wingsAs(helper, "spread in a glide that is not falling", instance, 0f, 20f, 0f, -90f);
+            player.stopFallFlying();
+            player.setPose(Pose.CROUCHING);
+            for (int i = 0; i < 40; i++) {
+                base(instance);
+            }
+            // vanilla's 40 back, 5 round and 45 out, inside the 28.6 its crouching body leans, which our chest does
+            wingsAs(helper, "drooping, crouched", instance, 28.6479f, 40f, 5f, -45f);
+            player.setPose(Pose.STANDING);
+        } finally {
+            tree.destroy();
+            helper.getLevel().getServer().getPlayerList().remove(player);
+        }
+        helper.succeed();
+    }
+
+    private static Vector3f vector(AnimGraphInstance instance, String variable) {
+        int slot = instance.paramIndex(variable);
+        return new Vector3f(instance.getParam(slot), instance.getParam(slot + 1), instance.getParam(slot + 2));
+    }
+
+    /**
+     * A point of vanilla's model (+Y down, -Z ahead) in ours (+Y up, +Z ahead): the model turned half round about X.
+     * The expectations below are worked in vanilla's model, as vanilla's renderer works them, and only then brought here,
+     * so a slip in how the update maps vanilla's turns onto ours shows.
+     */
+    private static Vector3f ours(Vector3f vanilla) {
+        return new Vector3f(vanilla.x, -vanilla.y, -vanilla.z);
+    }
+
+    /** Where a bone set to the angles in {@code variable} (about X, then Y, then Z) carries {@code point} of its own. */
+    private static Vector3f turned(AnimGraphInstance instance, String variable, Vector3f point) {
+        Vector3f angles = vector(instance, variable);
+        return new Quaternionf()
+                .rotationXYZ(angles.x * Mth.DEG_TO_RAD, angles.y * Mth.DEG_TO_RAD, angles.z * Mth.DEG_TO_RAD)
+                .transform(new Vector3f(point));
+    }
+
+    /**
+     * The cape where vanilla's {@code CapeLayer} hangs it, swung by {@code x} and {@code aside} degrees ({@code XP(x)},
+     * {@code ZP(aside)}, {@code YP(180 - aside)}), less {@code lean} for a body that leans: a point of the cloak box off
+     * its middle, low down.
+     */
+    private static void capeAs(
+            GameTestHelper helper, String what, AnimGraphInstance instance, float x, float aside, float lean) {
+        Vector3f cloak = new Vector3f(2f, 16f, -0.5f);
+        Vector3f want = ours(new Quaternionf()
+                .rotationX(-lean * Mth.DEG_TO_RAD)
+                .rotateX(x * Mth.DEG_TO_RAD)
+                .rotateZ(aside * Mth.DEG_TO_RAD)
+                .rotateY((180f - aside) * Mth.DEG_TO_RAD)
+                .transform(new Vector3f(cloak)));
+        // the mesh is the cloak box as vanilla turns it half round, at rest
+        Vector3f rest = ours(new Quaternionf().rotationY(Mth.PI).transform(new Vector3f(cloak)));
+        Vector3f got = turned(instance, VanillaPlayerAnimUpdate.CAPE_TURN, rest);
+        assertTrue(helper, what + " (" + got + ", for " + want + ")", got.distance(want) < 0.05f);
+    }
+
+    /**
+     * Both wings where vanilla's {@code ElytraModel} puts them: the left turned by ({@code x}, {@code y}, {@code z})
+     * degrees as a model part turns (Z, then Y, then X), the right by ({@code x}, {@code -y}, {@code -z}); less
+     * {@code lean}, outside it, for a body that leans. A point at each wing's far end.
+     */
+    private static void wingsAs(
+            GameTestHelper helper, String what, AnimGraphInstance instance, float lean, float x, float y, float z) {
+        for (int side = -1; side <= 1; side += 2) {
+            // the left wing's box runs from its hinge across to -X, the right one's to +X
+            Vector3f tip = new Vector3f(side * 10f, 20f, 1f);
+            Vector3f want = ours(new Quaternionf()
+                    .rotationX(-lean * Mth.DEG_TO_RAD)
+                    .rotateZ(-side * z * Mth.DEG_TO_RAD)
+                    .rotateY(-side * y * Mth.DEG_TO_RAD)
+                    .rotateX(x * Mth.DEG_TO_RAD)
+                    .transform(new Vector3f(tip)));
+            String variable =
+                    side < 0 ? VanillaPlayerAnimUpdate.LEFT_WING_TURN : VanillaPlayerAnimUpdate.RIGHT_WING_TURN;
+            Vector3f got = turned(instance, variable, ours(tip));
+            assertTrue(helper, what + ": " + variable + " (" + got + ", for " + want + ")", got.distance(want) < 0.05f);
+        }
     }
 
     private static void turnedTo(GameTestHelper helper, String what, float want, AnimGraphInstance instance) {

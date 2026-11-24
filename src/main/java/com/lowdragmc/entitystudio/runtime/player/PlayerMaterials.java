@@ -15,7 +15,8 @@ import com.lowdragmc.entitystudio.runtime.material.RuntimeMaterials;
  * and a half-transparent pixel stays half transparent. The base layer keeps cutout and culling: vanilla makes those
  * regions of every skin opaque when it loads one, and a closed box shows no inside.
  *
- * <p>The armour slots are the engine's equipped-armour materials, which draw nothing when the slot is empty.
+ * <p>The armour slots are the engine's equipped-armour materials, which draw nothing when the slot is empty; the cape
+ * and the elytra are the engine's too, which draw them as vanilla does, when vanilla would.
  */
 public final class PlayerMaterials {
 
@@ -33,6 +34,8 @@ public final class PlayerMaterials {
             case "armor_chest" -> RuntimeMaterials.ARMOR.get(ArmorSlot.CHEST);
             case "armor_legs" -> RuntimeMaterials.ARMOR.get(ArmorSlot.LEGS);
             case "armor_feet" -> RuntimeMaterials.ARMOR.get(ArmorSlot.FEET);
+            case "player_cape" -> RuntimeMaterials.PLAYER_CAPE;
+            case "worn_elytra" -> RuntimeMaterials.ELYTRA;
             default -> throw new IllegalArgumentException("the built-in player model has no material slot " + slot);
         };
     }

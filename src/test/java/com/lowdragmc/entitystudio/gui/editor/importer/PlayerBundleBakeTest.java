@@ -73,7 +73,10 @@ class PlayerBundleBakeTest {
             "grip_r",
             "upper_leg_r",
             "lower_leg_r",
-            "foot_r");
+            "foot_r",
+            "cape",
+            "wing_l",
+            "wing_r");
 
     @Test
     void theBundleIsTheModelFile() throws Exception {
@@ -100,7 +103,7 @@ class PlayerBundleBakeTest {
             joints.add(skeleton.joint(j).name());
         }
         assertEquals(JOINTS, joints);
-        assertEquals(15, assets.meshEntries().size());
+        assertEquals(17, assets.meshEntries().size());
         for (PlayerModelAssets.MeshEntry entry : assets.meshEntries()) {
             assertEquals(1, entry.materialSlots().size(), entry.name());
         }

@@ -82,10 +82,31 @@ public final class RuntimeMaterials {
         return (EquippedArmorMaterial) new EquippedArmorMaterial(slot).withName(ARMOR.get(slot));
     }
 
+    /** The built-in cape material: the wearer's cape, as vanilla draws it. */
+    public static final String PLAYER_CAPE = "es_player_cape";
+
+    /** The built-in elytra material: an elytra the wearer has on, as vanilla draws it. */
+    public static final String ELYTRA = "es_equipped_elytra";
+
+    public static PlayerCapeMaterial playerCape() {
+        return (PlayerCapeMaterial) new PlayerCapeMaterial().withName(PLAYER_CAPE);
+    }
+
+    public static EquippedElytraMaterial elytra() {
+        return (EquippedElytraMaterial) new EquippedElytraMaterial().withName(ELYTRA);
+    }
+
     public static void bootstrap() {
         BuiltinShaders.bootstrap();
         BuiltinTextureSources.bootstrap();
-        touch(GameTextureSource.TYPE, AtlasSpriteSource.TYPE, GLINT, MaterialTypes.SHADER, EquippedArmorMaterial.TYPE);
+        touch(
+                GameTextureSource.TYPE,
+                AtlasSpriteSource.TYPE,
+                GLINT,
+                MaterialTypes.SHADER,
+                EquippedArmorMaterial.TYPE,
+                PlayerCapeMaterial.TYPE,
+                EquippedElytraMaterial.TYPE);
         registerAssets();
     }
 
@@ -99,6 +120,8 @@ public final class RuntimeMaterials {
         for (ArmorSlot slot : ArmorSlot.values()) {
             Materials.register(ARMOR.get(slot), armor(slot));
         }
+        Materials.register(PLAYER_CAPE, playerCape());
+        Materials.register(ELYTRA, elytra());
         Materials.register(ENCHANT_GLINT, enchantGlint());
     }
 

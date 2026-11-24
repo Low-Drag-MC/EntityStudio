@@ -59,6 +59,8 @@ import org.joml.Vector2f;
  *       {@link ArmAction}), faded by its weight.
  *   <li>An arm using an item vanilla draws by its own arm pose set to that pose against the body
  *       ({@link VanillaPlayerAnimUpdate#RIGHT_ARM_AIM}).
+ *   <li>The cape and the elytra's wings turned against the chest as vanilla turns them
+ *       ({@link VanillaPlayerAnimUpdate#CAPE_TURN}).
  *   <li>The body tipped with the view where vanilla tips it, then the head turned after the view, pitch before yaw.
  *   <li>The whole body faced as the Java update draws it ({@link VanillaPlayerAnimUpdate#BODY_TURN}).
  * </ol>
@@ -160,19 +162,24 @@ public final class PlayerBlueprintAsset {
                 VanillaPlayerAnimUpdate.LEFT_ARM_AIM,
                 VanillaPlayerAnimUpdate.LEFT_ARM_AIM_WEIGHT,
                 550f);
+        // the cape and the elytra's wings hang from the chest, turned as vanilla turns them against it
+        NodeModel caped = hung(
+                model, aimed, "cape", VanillaPlayerAnimUpdate.CAPE_TURN, VanillaPlayerAnimUpdate.CAPE_OFFSET, 850f);
+        NodeModel winged = hung(model, caped, "wing_l", VanillaPlayerAnimUpdate.LEFT_WING_TURN, null, 1150f);
+        NodeModel bothWings = hung(model, winged, "wing_r", VanillaPlayerAnimUpdate.RIGHT_WING_TURN, null, 1450f);
         // the whole body tipped about the hips, in the middle of a lying body; then the head: one Modify Bone turns by
         // X, then Y, then Z about the body's axes, which would roll a head turned aside, so the pitch is one and the
         // yaw another over it, as vanilla's head turns
-        NodeModel tilted = turn(model, aimed, "hips", VanillaPlayerAnimUpdate.BODY_TILT, null, 850f);
+        NodeModel tilted = turn(model, bothWings, "hips", VanillaPlayerAnimUpdate.BODY_TILT, null, 1750f);
         NodeModel nodding = turn(
-                model, tilted, "head", VanillaPlayerAnimUpdate.HEAD_PITCH, VanillaPlayerAnimUpdate.HEAD_WEIGHT, 1150f);
+                model, tilted, "head", VanillaPlayerAnimUpdate.HEAD_PITCH, VanillaPlayerAnimUpdate.HEAD_WEIGHT, 2050f);
         NodeModel looking = turn(
-                model, nodding, "head", VanillaPlayerAnimUpdate.HEAD_YAW, VanillaPlayerAnimUpdate.HEAD_WEIGHT, 1450f);
+                model, nodding, "head", VanillaPlayerAnimUpdate.HEAD_YAW, VanillaPlayerAnimUpdate.HEAD_WEIGHT, 2350f);
         // last, the whole body faced where the Java update draws it, about the feet: every turn above is in the body's
         // own space and goes round with it
-        NodeModel facing = turn(model, looking, "root", VanillaPlayerAnimUpdate.BODY_TURN, null, 1750f);
+        NodeModel facing = turn(model, looking, "root", VanillaPlayerAnimUpdate.BODY_TURN, null, 2650f);
         NodeModel output = require(model, OutputPoseEditorNode.class);
-        output.setPosition(new Vector2f(2050f, 0f));
+        output.setPosition(new Vector2f(2950f, 0f));
         wire(model, facing, "pose", output, "result");
 
         note(model, new Vector2f(READ_X, -220f), "es.player.blueprint.note.body");
@@ -378,6 +385,21 @@ public final class PlayerBlueprintAsset {
         return modify(model, input, bone, "Replace", angles, alpha, x);
     }
 
+    /**
+     * One bone set to turn as a vector variable says against its parent, and moved by another in the parent's space
+     * when {@code offset} is given.
+     */
+    private static NodeModel hung(
+            CustomGraphModelImpl model, NodeModel input, String bone, String angles, @Nullable String offset, float x) {
+        NodeModel modify = modify(model, input, bone, "Replace", "ParentBoneSpace", angles, null, x);
+        if (offset != null) {
+            setOption(modify, "translationMode", "Additive");
+            setOption(modify, "translationSpace", "ParentBoneSpace");
+            wire(model, readVector(model, offset, x - 60f, 300f), "out", modify, "translation");
+        }
+        return modify;
+    }
+
     private static NodeModel modify(
             CustomGraphModelImpl model,
             NodeModel input,
@@ -386,10 +408,22 @@ public final class PlayerBlueprintAsset {
             String angles,
             @Nullable String alpha,
             float x) {
+        return modify(model, input, bone, mode, "ComponentSpace", angles, alpha, x);
+    }
+
+    private static NodeModel modify(
+            CustomGraphModelImpl model,
+            NodeModel input,
+            String bone,
+            String mode,
+            String space,
+            String angles,
+            @Nullable String alpha,
+            float x) {
         NodeModel modify = addNode(model, ModifyBoneEditorNode.class, new Vector2f(x, 0f));
         setOption(modify, "bone", BoneName.of(bone));
         setOption(modify, "rotationMode", mode);
-        setOption(modify, "rotationSpace", "ComponentSpace");
+        setOption(modify, "rotationSpace", space);
         wire(model, input, "pose", modify, "source");
         wire(model, readVector(model, angles, x - 60f, 220f), "out", modify, "rotation");
         if (alpha != null) {

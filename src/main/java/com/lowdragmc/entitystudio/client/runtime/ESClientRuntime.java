@@ -9,6 +9,8 @@ import com.lowdragmc.entitystudio.client.fx.FxPickers;
 import com.lowdragmc.entitystudio.client.input.ESClientInput;
 import com.lowdragmc.entitystudio.client.light.PhotonLightBackend;
 import com.lowdragmc.entitystudio.client.material.ArmorPasses;
+import com.lowdragmc.entitystudio.client.material.CapePasses;
+import com.lowdragmc.entitystudio.client.material.ElytraPasses;
 import com.lowdragmc.entitystudio.client.material.MaterialPassProviders;
 import com.lowdragmc.entitystudio.client.material.TextureSourceResolvers;
 import com.lowdragmc.entitystudio.client.notify.ClientNotifyTypes;
@@ -45,6 +47,8 @@ import com.lowdragmc.entitystudio.runtime.eventgraph.SharedEventGraphs;
 import com.lowdragmc.entitystudio.runtime.fx.FxPlaybacks;
 import com.lowdragmc.entitystudio.runtime.light.Lights;
 import com.lowdragmc.entitystudio.runtime.material.EquippedArmorMaterial;
+import com.lowdragmc.entitystudio.runtime.material.EquippedElytraMaterial;
+import com.lowdragmc.entitystudio.runtime.material.PlayerCapeMaterial;
 import com.lowdragmc.entitystudio.runtime.movement.BasedRiders;
 import com.lowdragmc.entitystudio.runtime.notify.ScriptNotifyRunner;
 import com.lowdragmc.entitystudio.runtime.physics.RigidBodySimulation;
@@ -180,8 +184,11 @@ public final class ESClientRuntime {
                 // and how each kind of texture source becomes pixels — the client half of the kinds
                 // the common bootstrap registered; an add-on registers its own beside them
                 TextureSourceResolvers.registerBuiltins();
-                // and what each kind of material draws — the built-in armor kind beside any an add-on adds
+                // and what each kind of material draws — the built-in armor, cape and elytra kinds beside any an
+                // add-on adds
                 MaterialPassProviders.register(EquippedArmorMaterial.TYPE, ArmorPasses.INSTANCE);
+                MaterialPassProviders.register(PlayerCapeMaterial.TYPE, CapePasses.INSTANCE);
+                MaterialPassProviders.register(EquippedElytraMaterial.TYPE, ElytraPasses.INSTANCE);
                 // and what a script's FX nodes reach on this side — a dedicated server installs
                 // nothing, and the nodes there do nothing (doc 27 §9.5)
                 FxPlaybacks.install(ClientFxPlayback.INSTANCE);

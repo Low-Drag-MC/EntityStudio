@@ -16,6 +16,7 @@ import java.util.List;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -100,6 +101,15 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     public static final String RIGHT_ARM_AIM_WEIGHT = "RightArmAimWeight";
     public static final String LEFT_ARM_AIM = "LeftArmAim";
     public static final String LEFT_ARM_AIM_WEIGHT = "LeftArmAimWeight";
+    /**
+     * The cape and the elytra's wings, turned as vanilla turns them ({@link #back}): angles a Modify Bone sets each bone
+     * to against the chest it hangs from, and the cape's move back off a chestplate, in blocks.
+     */
+    public static final String CAPE_TURN = "CapeTurn";
+
+    public static final String CAPE_OFFSET = "CapeOffset";
+    public static final String LEFT_WING_TURN = "LeftWingTurn";
+    public static final String RIGHT_WING_TURN = "RightWingTurn";
 
     /**
      * The curves a clip that turns on the spot carries, for the body to be turned under it as it steps
@@ -139,7 +149,11 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
             new Variable(RIGHT_ARM_AIM, VarType.VECTOR),
             new Variable(RIGHT_ARM_AIM_WEIGHT, VarType.FLOAT),
             new Variable(LEFT_ARM_AIM, VarType.VECTOR),
-            new Variable(LEFT_ARM_AIM_WEIGHT, VarType.FLOAT));
+            new Variable(LEFT_ARM_AIM_WEIGHT, VarType.FLOAT),
+            new Variable(CAPE_TURN, VarType.VECTOR),
+            new Variable(CAPE_OFFSET, VarType.VECTOR),
+            new Variable(LEFT_WING_TURN, VarType.VECTOR),
+            new Variable(RIGHT_WING_TURN, VarType.VECTOR));
 
     /**
      * What the legs are doing, in the order of {@link #BASE}'s poses. Standing is a state of its own, not the slow end
@@ -281,6 +295,17 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     /** A step sets off while its clip, which plays round and round, is this near its start ({@link #TURN_PHASE_CURVE}). */
     private static final float TURN_ARMED = 0.15f;
 
+    /** Vanilla's resting wing ({@code ElytraModel.setupAnim}): 15 degrees back, 15 out, radians. */
+    private static final float WING_X = Mth.PI / 12f;
+
+    private static final float WING_Z = -Mth.PI / 12f;
+    /**
+     * How far vanilla leans a crouching body forward ({@code HumanoidModel}'s {@code body.xRot}), radians. Vanilla's
+     * cape and wings hang from the model, not the body, and turn this much further when crouching to follow it; ours
+     * hang from the chest, which leans already.
+     */
+    private static final float CROUCH_LEAN = 0.5f;
+
     private static final float SHOOT_TIME = 0.45f;
     private static final float THROW_TIME = 0.6f;
     private static final float CAST_TIME = 0.9f;
@@ -311,6 +336,10 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     private int rightArmAimWeight;
     private int leftArmAim;
     private int leftArmAimWeight;
+    private int capeTurn;
+    private int capeOffset;
+    private int leftWingTurn;
+    private int rightWingTurn;
     private int turnWeightCurve = -1;
     private int turnYawCurve = -1;
     private int turnPhaseCurve = -1;
@@ -337,6 +366,14 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     private float leftAimNow;
     private final Quaternionf armTurn = new Quaternionf();
     private final Vector3f armAngles = new Vector3f();
+    /** The elytra's wing, as vanilla keeps it eased on the player ({@code elytraRotX}...), radians. */
+    private float wingX = WING_X;
+
+    private float wingY;
+    private float wingZ = WING_Z;
+    /** The crouch's lean taken off the wings, eased as they are. */
+    private float wingLean;
+
     private int rightPose;
     private int leftPose;
     private int upperPose;
@@ -442,6 +479,7 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         hands(instance, body, dt);
         head(instance, body, state, dt, pt, bodyRot);
         tilt(instance, body, state, dt, vx, vz);
+        back(instance, body, dt, pt, bodyRot, vx, vy, vz);
     }
 
     @Nullable
@@ -474,6 +512,10 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         rightArmAimWeight = slot(instance, RIGHT_ARM_AIM_WEIGHT);
         leftArmAim = slot(instance, LEFT_ARM_AIM);
         leftArmAimWeight = slot(instance, LEFT_ARM_AIM_WEIGHT);
+        capeTurn = slot(instance, CAPE_TURN);
+        capeOffset = slot(instance, CAPE_OFFSET);
+        leftWingTurn = slot(instance, LEFT_WING_TURN);
+        rightWingTurn = slot(instance, RIGHT_WING_TURN);
         // known to the graph only if a clip it plays carries them: a blueprint with no turn in it has none
         turnWeightCurve = instance.curveIndex(TURN_WEIGHT_CURVE);
         turnYawCurve = instance.curveIndex(TURN_YAW_CURVE);
@@ -1225,5 +1267,99 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         double cos = Mth.clamp((vx * view.x + vz * view.z) / Math.sqrt(flightSq * viewSq), -1.0, 1.0);
         double side = vx * view.z - vz * view.x;
         return (float) Math.toDegrees(Math.signum(side) * Math.acos(cos));
+    }
+
+    // ---- the cape and the elytra ----
+
+    /**
+     * The cape as vanilla's {@code CapeLayer} swings it, and the elytra's wings as {@code ElytraModel} spreads them, as
+     * turns of their bones against the chest. The cape trails a point vanilla moves after the player every tick
+     * ({@code Player.moveCloak}): lifted by a fall, swung back by going forward, aside by going sideways, and bobbing
+     * with the walk. The wings rest folded, spread with a glide as the fall slows, and droop crouching, eased toward
+     * where they are going as vanilla eases them each frame.
+     *
+     * <p>Vanilla's angles are against its model, ours against the chest: the crouch's lean comes off, since our chest
+     * leans already, outside the rest of the turn as the body's lean is (a wing droops about its own hinge before it
+     * spreads). A wing's fall is read from the move over the last tick, as everything here is, where vanilla reads the
+     * velocity only the player's own client has right.
+     *
+     * @param bodyRot the body's facing as drawn, degrees
+     */
+    private void back(
+            AnimGraphInstance instance,
+            LivingEntity body,
+            float dt,
+            float pt,
+            float bodyRot,
+            float vx,
+            float vy,
+            float vz) {
+        boolean crouching = body.isCrouching();
+        float lean = crouching ? CROUCH_LEAN * Mth.RAD_TO_DEG : 0f;
+
+        float lift = 0f;
+        float behind = 0f;
+        float aside = 0f;
+        if (body instanceof Player player) {
+            double dx = Mth.lerp(pt, player.xCloakO, player.xCloak) - Mth.lerp(pt, player.xo, player.getX());
+            double dy = Mth.lerp(pt, player.yCloakO, player.yCloak) - Mth.lerp(pt, player.yo, player.getY());
+            double dz = Mth.lerp(pt, player.zCloakO, player.zCloak) - Mth.lerp(pt, player.zo, player.getZ());
+            float sin = Mth.sin(bodyRot * Mth.DEG_TO_RAD);
+            float cos = -Mth.cos(bodyRot * Mth.DEG_TO_RAD);
+            lift = Mth.clamp((float) dy * 10f, -6f, 32f);
+            behind = Mth.clamp((float) (dx * sin + dz * cos) * 100f, 0f, 150f);
+            aside = Mth.clamp((float) (dx * cos - dz * sin) * 100f, -20f, 20f);
+            float bob = Mth.lerp(pt, player.oBob, player.bob);
+            lift += Mth.sin(Mth.lerp(pt, player.walkDistO, player.walkDist) * 6f) * 32f * bob;
+        }
+        if (crouching) {
+            lift += 25f;
+        }
+        // Vanilla's XP(6 + behind / 2 + lift), ZP(aside / 2), YP(180 - aside / 2); the half turn is the mesh's own. Our
+        // model is vanilla's turned half round about X (+Y up, +Z ahead), which turns Y and Z the other way.
+        armTurn.rotationX((6f + behind / 2f + lift - lean) * Mth.DEG_TO_RAD)
+                .rotateZ(-aside / 2f * Mth.DEG_TO_RAD)
+                .rotateY(aside / 2f * Mth.DEG_TO_RAD);
+        putAngles(instance, capeTurn, armTurn);
+        // off a chestplate as vanilla moves it (PlayerModel.setupAnim's cloak.y and z): up and back, in blocks
+        boolean chestplate = !body.getItemBySlot(EquipmentSlot.CHEST).isEmpty();
+        float pixel = PlayerPrefab.HEIGHT / 32f;
+        put(instance, capeOffset, 0f, chestplate ? 0.85f * pixel : 0f, chestplate ? -1.1f * pixel : 0f);
+
+        float x = WING_X;
+        float y = 0f;
+        float z = WING_Z;
+        if (body.isFallFlying()) {
+            float open = 1f;
+            float speed = Mth.sqrt(vx * vx + vy * vy + vz * vz);
+            if (vy < 0f && speed > 1e-4f) {
+                open = 1f - (float) Math.pow(-vy / speed, 1.5);
+            }
+            x = open * (Mth.PI / 9f) + (1f - open) * x;
+            z = open * (-Mth.PI / 2f) + (1f - open) * z;
+        } else if (crouching) {
+            x = Mth.PI * 2f / 9f;
+            z = -Mth.PI / 4f;
+            y = 0.08726646f;
+        }
+        // vanilla eases a tenth of the way each frame: here a tenth each sixtieth of a second, whatever the frame rate.
+        // The lean taken off eases with them, as our chest fades into its crouch.
+        float ease = 1f - (float) Math.pow(0.9, dt * 60f);
+        wingX += (x - wingX) * ease;
+        wingY += (y - wingY) * ease;
+        wingZ += (z - wingZ) * ease;
+        wingLean += ((crouching ? CROUCH_LEAN : 0f) - wingLean) * ease;
+        // ModelPart turns Z, then Y, then X; the right wing is the left mirrored (ElytraModel). The lean is the body's,
+        // outside all of it.
+        armTurn.rotationX(-wingLean).rotateZ(-wingZ).rotateY(-wingY).rotateX(wingX);
+        putAngles(instance, leftWingTurn, armTurn);
+        armTurn.rotationX(-wingLean).rotateZ(wingZ).rotateY(wingY).rotateX(wingX);
+        putAngles(instance, rightWingTurn, armTurn);
+    }
+
+    /** A turn as the angles a Modify Bone takes (about X, then Y, then Z), degrees. */
+    private void putAngles(AnimGraphInstance instance, int slot, Quaternionf turn) {
+        turn.getEulerAnglesXYZ(armAngles);
+        put(instance, slot, armAngles.x * Mth.RAD_TO_DEG, armAngles.y * Mth.RAD_TO_DEG, armAngles.z * Mth.RAD_TO_DEG);
     }
 }
