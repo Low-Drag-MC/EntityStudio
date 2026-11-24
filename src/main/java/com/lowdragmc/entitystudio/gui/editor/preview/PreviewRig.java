@@ -9,13 +9,13 @@ import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -56,8 +56,8 @@ public final class PreviewRig {
         if (id == null) {
             return null;
         }
-        if (BuiltInPrefabs.has(id)) {
-            return BUILT_IN.computeIfAbsent(id, BuiltInPrefabs::instantiate);
+        if (Prefabs.has(id)) {
+            return BUILT_IN.computeIfAbsent(id, Prefabs::instantiate);
         }
         return PREFABS.template(id);
     }

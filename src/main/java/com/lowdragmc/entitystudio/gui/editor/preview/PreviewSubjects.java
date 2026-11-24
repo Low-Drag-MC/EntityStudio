@@ -10,8 +10,8 @@ import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.runtime.asset.SkeletonCodec;
-import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import java.io.File;
@@ -154,7 +154,7 @@ public final class PreviewSubjects {
             case PREFAB -> {
                 ResourceLocation id = ResourceLocation.tryParse(subject.ref());
                 yield id != null
-                        && (PrefabLoader.fileFor(id).isFile() || BuiltInPrefabs.has(id))
+                        && (PrefabLoader.fileFor(id).isFile() || Prefabs.has(id))
                         && !PreviewRig.skeletonRefOf(subject).isEmpty();
             }
         };

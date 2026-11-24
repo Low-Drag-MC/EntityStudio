@@ -99,8 +99,8 @@ public final class ESCommands {
         }
         final int flags;
         if (asked == ESObject.WORN_AS_AUTO) {
-            ESObject root = BuiltInPrefabs.has(prefab)
-                    ? BuiltInPrefabs.instantiate(prefab)
+            ESObject root = Prefabs.has(prefab)
+                    ? Prefabs.instantiate(prefab)
                     : ESAssets.server().get(ESAssetKinds.PREFAB, prefab.toString());
             flags = root != null && root.wornAs() != ESObject.WORN_AS_AUTO ? root.wornAs() : ESMountFlags.ADDITIVE;
         } else {

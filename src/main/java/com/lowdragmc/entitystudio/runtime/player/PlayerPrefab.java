@@ -5,12 +5,12 @@ import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
 import com.lowdragmc.entitystudio.runtime.prefab.EntityItemSlot;
 import com.lowdragmc.entitystudio.runtime.prefab.InventoryRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ItemDisplay;
+import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import java.util.HashMap;
 import java.util.List;
@@ -51,13 +51,13 @@ public final class PlayerPrefab {
     private PlayerPrefab() {}
 
     /**
-     * The prefab and the Java update its blueprint runs, from {@link BuiltInPrefabs#bootstrap}. Its model comes from
+     * The prefab and the Java update its blueprint runs, from {@link Prefabs#bootstrap}. Its model comes from
      * {@link PlayerModelAssets}, which common setup registers as an asset source; its blueprint from the editor's
      * built-ins ({@link PlayerModelAssets#BLUEPRINT}).
      */
     public static void register() {
         VanillaPlayerAnimUpdate.register();
-        BuiltInPrefabs.register(ID, PlayerPrefab::build);
+        Prefabs.register(ID, PlayerPrefab::build);
     }
 
     public static ESObject build() {

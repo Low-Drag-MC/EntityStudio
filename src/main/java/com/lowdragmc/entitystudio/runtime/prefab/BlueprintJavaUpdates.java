@@ -28,7 +28,7 @@ import org.jetbrains.annotations.Nullable;
  * update's variables declared while it is picked, but an update still tolerates a blueprint without them
  * ({@link #slot}), such as one written elsewhere or by an older version of the mod.
  *
- * <p>Registered on both sides from common setup, like {@link BuiltInBlueprints}: a side that lacks one leaves its
+ * <p>Registered on both sides from common setup, like {@link AnimBlueprints}: a side that lacks one leaves its
  * variables at their defaults.
  *
  * @implNote Unreal's equivalent is an Animation Blueprint's parent class, a C++ {@code UAnimInstance} whose

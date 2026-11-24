@@ -25,7 +25,6 @@ import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
 import com.lowdragmc.entitystudio.runtime.player.PlayerSkinComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.BlueprintJavaUpdates;
-import com.lowdragmc.entitystudio.runtime.prefab.BuiltInPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESCommonComponents;
@@ -34,6 +33,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -507,12 +507,12 @@ public final class PlayerPrefabDataGameTest {
     @GameTest(template = "empty", batch = MOUNT_COMMAND_ALONE)
     @PrefixGameTestTemplate(false)
     public static void mountingWithoutFlagsWearsThePrefabAsItsRootSays(GameTestHelper helper) {
-        BuiltInPrefabs.register(WORN_AS_LOGIC, () -> {
+        Prefabs.register(WORN_AS_LOGIC, () -> {
             ESObject root = new ESObject("Logic");
             root.setWornAs(ESMountFlags.LOGIC);
             return root;
         });
-        BuiltInPrefabs.register(WORN_AS_NOTHING, () -> new ESObject("Plain"));
+        Prefabs.register(WORN_AS_NOTHING, () -> new ESObject("Plain"));
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
         // the mount is sent to every player tracking this one: mock players other tests left at the login spot too
         for (ServerPlayer each : helper.getLevel().getServer().getPlayerList().getPlayers()) {
