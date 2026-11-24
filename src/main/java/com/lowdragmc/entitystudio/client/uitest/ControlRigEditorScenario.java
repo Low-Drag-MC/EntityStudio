@@ -139,7 +139,8 @@ public class ControlRigEditorScenario implements UIScenario {
         });
         s.check(
                 "and its variables listed",
-                ctx -> view(ctx).document().variables().size() == 4);
+                // two a host sets, and four of the graph's own
+                ctx -> view(ctx).document().variables().size() == 6);
         s.timeoutMs(30_000)
                 .waitUntil(
                         "the viewport runs the rig on the spider",
@@ -257,13 +258,13 @@ public class ControlRigEditorScenario implements UIScenario {
         s.settleMs(600).click("#" + RigOutlinerPanel.ADD_VARIABLE_ID);
         s.check("a variable added in the left pane is the rig's", ctx -> {
             ControlRigDocument document = view(ctx).document();
-            return document.variables().size() == 5 && view(ctx).inspectorHasContent();
+            return document.variables().size() == 7 && view(ctx).inspectorHasContent();
         });
         s.screenshot("06_variable_added");
         s.settleMs(600).step("undo", ControlRigEditorScenario::undo);
         s.check(
                 "and Undo takes it back, with the rows that showed it",
-                ctx -> view(ctx).document().variables().size() == 4
+                ctx -> view(ctx).document().variables().size() == 6
                         && !view(ctx).inspectorHasContent());
 
         s.settleMs(800).step("save", ctx -> view(ctx).mainEditor().notifySaved());

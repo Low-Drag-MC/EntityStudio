@@ -21,6 +21,7 @@ import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.ui.SplittableWindow;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.utils.HistoryStack;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -33,6 +34,7 @@ import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import java.util.Arrays;
 import java.util.List;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
@@ -40,7 +42,8 @@ import org.lwjgl.glfw.GLFW;
 /**
  * Full Body IK's limits in the rig editor, as an author edits them: the arm example's rig open, its Full Body IK node
  * selected, the elbow's range drawn in the viewport, a bone setting added with the list's {@code +} in the Details
- * pane, and the elbow's most angle typed there, the fan following.
+ * pane, and the elbow's most angle typed there, the fan following. Then what was typed undone and done again, the rows
+ * made again for the node drawn again, and gone with the node when it is deleted.
  *
  * <p>What is asserted is what a picture cannot say: that the node's state is drawn only once it is selected, that the
  * added setting is on the node's pin a moment later and still there after (an element added to a list and not
@@ -59,6 +62,12 @@ public class FullBodyIkEditorScenario implements UIScenario {
 
     private static final String PREFAB = "es.fbik.prefab";
     private static final String DRAWN = "es.fbik.drawn";
+    private static final String MAX_BEFORE = "es.fbik.max_before";
+
+    /** The main graph's history, which keeps the rig's own edits beside the graph's. */
+    private static HistoryStack history(TestContext ctx) {
+        return view(ctx).mainEditor().getCurrentView().getHistoryStack();
+    }
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -192,7 +201,10 @@ public class FullBodyIkEditorScenario implements UIScenario {
                                 && !EsUiTest.descendantsWithIdPrefix(
                                                 view(ctx).inspectorForTests(), FullBodyIkRows.fieldId("max_x"))
                                         .isEmpty());
-        s.step("remember what is drawn", ctx -> ctx.put(DRAWN, drawn(ctx)));
+        s.step("remember what is drawn, and the elbow's Max X", ctx -> {
+            ctx.put(DRAWN, drawn(ctx));
+            ctx.put(MAX_BEFORE, boneSettings(view(ctx).document()).<FullBodyIkBoneSetting>get(0).maxX);
+        });
         shot(s, "es_fbik_01_selected");
 
         // ---- a bone setting added with the list's +
@@ -236,6 +248,65 @@ public class FullBodyIkEditorScenario implements UIScenario {
         });
         shot(s, "es_fbik_04_details_narrow");
         s.step("put the Details pane back", ctx -> detailsShare(ctx, 76f));
+
+        // ---- what is typed in Details is the rig's edit: undone and done again, the rows following the node
+        s.check("⭐ typing it was a step of the rig's history", ctx -> {
+            HistoryStack history = history(ctx);
+            var top = history.getCurrentHistory();
+            ctx.log("history: " + history.getUndoStack().size() + " steps, the last "
+                    + (top == null ? null : top.name().getString()));
+            return history.getUndoStack().size() > 1
+                    && top != null
+                    && top.name()
+                            .getString()
+                            .equals(Component.translatable("es.control_rig.edit.node_value")
+                                    .getString());
+        });
+        s.step("undo", ctx -> history(ctx).undo());
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "⭐ the elbow's Max X on the pin is what it was before it was typed",
+                        ctx -> boneSettings(view(ctx).document()).<FullBodyIkBoneSetting>get(0).maxX
+                                == ctx.<Float>get(MAX_BEFORE));
+        s.step("redo", ctx -> history(ctx).redo());
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "and is 60 again",
+                        ctx -> boneSettings(view(ctx).document()).<FullBodyIkBoneSetting>get(0).maxX == 60f);
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "⭐ the node, drawn again, still selected and its rows in Details again",
+                        ctx -> view(ctx).selectedNode() != null
+                                && !EsUiTest.descendantsWithIdPrefix(
+                                                view(ctx).inspectorForTests(), FullBodyIkRows.fieldId("max_x"))
+                                        .isEmpty());
+        EsUiTest.clickPoint(
+                s,
+                "click the elbow's Max X, drawn again",
+                ctx -> middleOf(inDetails(ctx, FullBodyIkRows.fieldId("max_x"))));
+        s.key(GLFW.GLFW_KEY_A, Keys.MOD_CONTROL);
+        s.key(Keys.BACKSPACE);
+        s.type("45");
+        s.key(Keys.ENTER);
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "⭐ what is typed there reaches the node as it is now",
+                        ctx -> boneSettings(view(ctx).document()).<FullBodyIkBoneSetting>get(0).maxX == 45f);
+
+        s.step("delete the node", ctx -> view(ctx).mainEditor().getCurrentView().deleteSelectedElements());
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "⭐ its rows go with it: none left to write to a node that is gone",
+                        ctx -> EsUiTest.descendantsWithIdPrefix(
+                                        view(ctx).inspectorForTests(), ControlRigEditorView.NODE_VALUES_ID)
+                                .isEmpty());
+        s.step("undo the delete", ctx -> history(ctx).undo());
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "the node is back", ctx -> view(ctx).document().mainGraph().graphModel.getNodeModels().stream()
+                                .anyMatch(each -> each instanceof ICustomNodeModel custom
+                                        && custom.getNode() instanceof RigGraphNode rig
+                                        && rig.ref().equals("ik.full_body")));
 
         s.step("nothing selected", ctx -> {
             var canvas = view(ctx).mainEditor().getCurrentView();

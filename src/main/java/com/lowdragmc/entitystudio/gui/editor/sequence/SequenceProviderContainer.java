@@ -15,7 +15,6 @@ import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
-import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import java.util.Map;
 import java.util.UUID;
@@ -175,33 +174,5 @@ public class SequenceProviderContainer extends ResourceProviderContainer<Sequenc
             }
         }
         ClipLinks.sequenceMoved(from, to);
-    }
-
-    /**
-     * Asked here rather than by the toolkit, and then removed without asking again: the toolkit's question is answered
-     * after this returns, and a linked clip has to be told once the sequence is really gone.
-     */
-    @Override
-    public void removeResource(IResourcePath path, boolean confirmed) {
-        if (path == null || !canRemove.test(path) || resourceProvider.getResource(path) == null) {
-            return;
-        }
-        if (confirmed) {
-            Editor editor = getEditor();
-            if (editor != null) {
-                Dialog.showCheckBox("ldlib.gui.editor.menu.remove", "editor.remove.confirm", yes -> {
-                            if (yes) {
-                                removeResource(path, false);
-                            }
-                        })
-                        .show(editor);
-            }
-            return;
-        }
-        ClipLink.OnSequence link = path instanceof FilePath file ? ClipLinks.onSequence(file) : null;
-        super.removeResource(path, false);
-        if (!resourceProvider.hasResource(path)) {
-            ClipLinks.sequenceRemoved(path, link);
-        }
     }
 }

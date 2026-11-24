@@ -90,6 +90,11 @@ public final class RootMotionTrack {
         return position;
     }
 
+    /** The length of the clip it was lifted from: where a looping clip's motion wraps. */
+    public float duration() {
+        return duration;
+    }
+
     @Nullable
     public Track rotation() {
         return rotation;

@@ -448,7 +448,7 @@ public record ControlRigTrack(
                 }
                 return;
             }
-            boolean[] kept = KeyReduction.keep(times, values, 1, false, tolerance);
+            boolean[] kept = KeyReduction.keep(times, values, tolerance);
             for (int i = 0; i < times.length; i++) {
                 if (kept[i]) {
                     key(control, type, channel, start + times[i], values[i]);

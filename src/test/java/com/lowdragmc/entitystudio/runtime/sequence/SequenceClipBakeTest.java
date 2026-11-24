@@ -45,6 +45,7 @@ import java.util.UUID;
 import java.util.function.UnaryOperator;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
+import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -541,12 +542,15 @@ class SequenceClipBakeTest {
         Sequence linked = LinkedClipSequence.fk(walk, skeleton, "", RATE);
         Sequence shorter = new Sequence(0.5f, RATE, linked.bindings(), linked.tracks());
         Clip cut = SequenceClipBake.bake(shorter, BODY, skeleton, walk, ESAssets.NONE, RATE);
-        assertEquals(1f, cut.duration(), "its notifies, curve and root motion still run to 1s");
+        assertEquals(1f, cut.duration(), "its notifies and curve still run to 1s");
+        assertSame(walk.rootMotion(), cut.rootMotion(), "and its root motion is its own over that second");
         assertEquals(0.5f, trackOf(cut, "arm", TrackPath.ROTATION).endTime(), 1e-6f, "its bones to the sequence's end");
         Apart held = apart(walk, cut, skeleton, 0.5f);
         assertTrue(held.degrees() <= SAME_TURN, "as they were up to there");
 
-        Clip noMore = new Clip("arm", 1f, false, new Track[] {armTurning(0f, 90f)}, Clip.NO_NOTIFIES, null);
+        // a clip that travels and keeps nothing else: its root motion does not hold it at its old length
+        Clip noMore =
+                new Clip("arm", 1f, false, new Track[] {armTurning(0f, 90f)}, Clip.NO_NOTIFIES, travelling(1f, false));
         Sequence linkedArm = LinkedClipSequence.fk(noMore, skeleton, "", RATE);
         Clip trimmed = SequenceClipBake.bake(
                 new Sequence(0.4f, RATE, linkedArm.bindings(), linkedArm.tracks()),
@@ -556,6 +560,7 @@ class SequenceClipBakeTest {
                 ESAssets.NONE,
                 RATE);
         assertEquals(0.4f, trimmed.duration(), 1e-6f, "nothing kept past it: as long as the sequence");
+        assertEquals(0.4f, trimmed.rootMotion().duration(), 1e-6f, "its root motion too");
         Clip longer = SequenceClipBake.bake(
                 new Sequence(1.5f, RATE, linkedArm.bindings(), linkedArm.tracks()),
                 BODY,
@@ -564,6 +569,172 @@ class SequenceClipBakeTest {
                 ESAssets.NONE,
                 RATE);
         assertEquals(1.5f, longer.duration(), 1e-6f);
+        assertEquals(1.5f, longer.rootMotion().duration(), 1e-6f);
+    }
+
+    /**
+     * Root motion that travels {@code 2 * length} along z over {@code length} seconds, rising half a block at the
+     * middle, turning a quarter turn if asked.
+     */
+    private static RootMotionTrack travelling(float length, boolean turns) {
+        Track travel = new Track(
+                "hips",
+                TrackPath.TRANSLATION,
+                Interpolation.LINEAR,
+                new float[] {0f, length / 2f, length},
+                new float[] {0f, 1f, 0f, 0f, 1.5f, length, 0f, 1f, 2f * length});
+        Track heading = new Track(
+                "hips",
+                TrackPath.ROTATION,
+                Interpolation.LINEAR,
+                new float[] {0f, length},
+                quaternions(aboutY(0f), aboutY(90f)));
+        return new RootMotionTrack(travel, turns ? heading : null, length);
+    }
+
+    /**
+     * Shown on the spot and not keyed in the sequence, root motion covers exactly the clip's new length: cut where the
+     * clip is made shorter (a two-second attack trimmed to one and a half stops travelling there, rather than going on
+     * for half a second with its bones frozen), held still over what is added where it is made longer, and wrapping at
+     * the new length.
+     */
+    @Test
+    void rootMotionCoversTheClipsNewLength() {
+        Skeleton skeleton = skeleton();
+        RootMotionTrack motion = travelling(2f, true);
+        Clip attack = new Clip("attack", 2f, true, new Track[] {armTurning(0f, 90f)}, Clip.NO_NOTIFIES, motion);
+        Sequence linked = LinkedClipSequence.fk(attack, skeleton, "", RATE);
+
+        Clip trimmed = SequenceClipBake.bake(
+                new Sequence(1.5f, RATE, linked.bindings(), linked.tracks()),
+                BODY,
+                skeleton,
+                attack,
+                ESAssets.NONE,
+                RATE);
+        RootMotionTrack cut = trimmed.rootMotion();
+        assertEquals(1.5f, trimmed.duration(), 1e-6f, "as long as the sequence");
+        assertEquals(1.5f, cut.duration(), 1e-6f);
+        assertEquals(1.5f, cut.position().endTime(), 1e-6f, "its travel ends where the clip does");
+        assertEquals(
+                motion.samplePosition(1.5f, new Vector3f()), cut.samplePosition(1.5f, new Vector3f()), "where it was");
+        assertEquals(motion.sampleYaw(1.5f), cut.sampleYaw(1.5f), 1e-6f, "turned as it was");
+        assertEquals(motion.samplePosition(0.7f, new Vector3f()), cut.samplePosition(0.7f, new Vector3f()));
+        // a loop wraps at the clip's own end: a frame across it travels the lap that is there, not the old one
+        Vector3f across = cut.deltaBetween(1.4f, 1.6f, true, new Vector3f());
+        Vector3f expected = new Vector3f(motion.samplePosition(1.5f, new Vector3f()))
+                .sub(motion.samplePosition(1.4f, new Vector3f()))
+                .add(motion.samplePosition(0.1f, new Vector3f()))
+                .sub(motion.samplePosition(0f, new Vector3f()));
+        assertTrue(across.distance(expected) < 1e-5f, "wrapped at 1.5s: " + across + " against " + expected);
+        assertEquals(1.5f, trackOf(trimmed, "arm", TrackPath.ROTATION).endTime(), 1e-6f, "and no bone frozen past it");
+
+        Clip longer = SequenceClipBake.bake(
+                new Sequence(2.5f, RATE, linked.bindings(), linked.tracks()),
+                BODY,
+                skeleton,
+                attack,
+                ESAssets.NONE,
+                RATE);
+        RootMotionTrack held = longer.rootMotion();
+        assertEquals(2.5f, held.duration(), 1e-6f);
+        assertEquals(
+                motion.samplePosition(2f, new Vector3f()),
+                held.samplePosition(2.4f, new Vector3f()),
+                "held at its last place over what is added");
+        assertEquals(motion.sampleYaw(2f), held.sampleYaw(2.4f), 1e-6f, "and its last heading");
+        assertEquals(0f, held.deltaBetween(2.1f, 2.4f, false, new Vector3f()).length(), 1e-6f, "no travel there");
+        assertEquals(
+                motion.samplePosition(1.2f, new Vector3f()),
+                held.samplePosition(1.2f, new Vector3f()),
+                "and as it was before");
+
+        // and the bones over the length baked are the clip as authored, its rise and turn taken off by the motion kept
+        assertTheSame(attack, roundTrip(attack, skeleton), skeleton, "the same length: as it was");
+    }
+
+    /**
+     * A clip made at 24 or 60 frames a second, with a bone thrown out for one frame and back: linked at the rate its own
+     * keys are on, and baked back unedited, it is the clip again at each of its keys, the one-frame throw included. At
+     * the editor's 30 frames a second the throw falls between two frames and comes back as a fraction of itself.
+     */
+    @Test
+    void aClipLinkedAtTheRateItsKeysAreOnComesBackAtEveryKey() {
+        Skeleton skeleton = skeleton();
+        for (int made : new int[] {24, 60}) {
+            Clip thrown = thrownOnce(made);
+            int rate = ClipFrames.keyRate(thrown, SHOWN_RATE);
+            assertEquals(made, rate, "the rate its keys are on");
+            Sequence linked = LinkedClipSequence.fk(thrown, skeleton, "", rate);
+            Clip back = SequenceClipBake.bake(linked, BODY, skeleton, thrown, ESAssets.NONE, rate);
+            float off = worstAtKeys(thrown, back, skeleton);
+            assertTrue(off <= SAME_TURN, "at " + made + " frames a second, " + off + "° off at a key");
+
+            Sequence at30 = LinkedClipSequence.fk(thrown, skeleton, "", SHOWN_RATE);
+            Clip lost = SequenceClipBake.bake(at30, BODY, skeleton, thrown, ESAssets.NONE, SHOWN_RATE);
+            assertTrue(
+                    worstAtKeys(thrown, lost, skeleton) > 5f,
+                    "read at 30 the throw of a clip made at " + made + " is lost: what the rate is for");
+        }
+        Clip offFrames = new Clip(
+                "odd",
+                1f,
+                false,
+                new Track[] {
+                    new Track(
+                            "arm",
+                            TrackPath.ROTATION,
+                            Interpolation.LINEAR,
+                            new float[] {0f, 0.013f, 1f},
+                            quaternions(aboutZ(90f), aboutZ(100f), aboutZ(120f)))
+                },
+                Clip.NO_NOTIFIES,
+                null);
+        assertEquals(-1, ClipFrames.keyRate(offFrames, SHOWN_RATE), "keys on no common rate's frames");
+        Clip twoKeys = new Clip("two", 1f, false, new Track[] {armTurning(0f, 90f)}, Clip.NO_NOTIFIES, null);
+        assertEquals(30, ClipFrames.keyRate(twoKeys, 30), "keys on the rate shown: that rate");
+    }
+
+    /** The rate the clip editor shows a clip at, which a link used to take for every clip. */
+    private static final int SHOWN_RATE = 30;
+
+    /**
+     * A second keyed every frame at {@code rate}, the arm turned 70° further for the second frame alone: a frame no
+     * frame of 30 a second falls on, for 24 and for 60.
+     */
+    private static Clip thrownOnce(int rate) {
+        float[] times = new float[rate + 1];
+        Quaternionf[] turns = new Quaternionf[rate + 1];
+        for (int i = 0; i <= rate; i++) {
+            times[i] = i / (float) rate;
+            turns[i] = aboutZ(90f + (i == 1 ? 70f : 0f));
+        }
+        return new Clip(
+                "thrown",
+                1f,
+                false,
+                new Track[] {new Track("arm", TrackPath.ROTATION, Interpolation.LINEAR, times, quaternions(turns))},
+                Clip.NO_NOTIFIES,
+                null);
+    }
+
+    /** The most the arm of two clips is apart at the first clip's own key times, not the bake's frames. */
+    private static float worstAtKeys(Clip original, Clip back, Skeleton skeleton) {
+        ClipBinding boundA = ClipBinding.bind(original, skeleton);
+        ClipBinding boundB = ClipBinding.bind(back, skeleton);
+        SampleCursors cursorsA = new SampleCursors(original);
+        SampleCursors cursorsB = new SampleCursors(back);
+        LocalPose poseA = new LocalPose(skeleton.jointCount());
+        LocalPose poseB = new LocalPose(skeleton.jointCount());
+        float worst = 0f;
+        for (float time : trackOf(original, "arm", TrackPath.ROTATION).copyTimes()) {
+            skeleton.copyBindPoseTo(poseA);
+            skeleton.copyBindPoseTo(poseB);
+            original.sampleWithin(time, boundA, poseA, cursorsA);
+            back.sampleWithin(time, boundB, poseB, cursorsB);
+            worst = Math.max(worst, degreesBetween(poseA, poseB, ARM));
+        }
+        return worst;
     }
 
     @Test

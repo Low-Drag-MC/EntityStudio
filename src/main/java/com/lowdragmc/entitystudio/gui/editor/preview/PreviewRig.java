@@ -9,9 +9,11 @@ import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
-import com.lowdragmc.entitystudio.runtime.prefab.BoundedRenderer;
+import com.lowdragmc.entitystudio.runtime.prefab.BlockRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.ItemRendererBase;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
@@ -133,13 +135,14 @@ public final class PreviewRig {
 
     /**
      * A body to stand in for a clip's character in a sequence, to be written as a prefab: the subject's meshes and
-     * bones and nothing else, posed by one clip component holding {@code clipRef}, which never moves on (a sequence
-     * lays its rigs over it). Its clip is what makes the component find a skeleton at all.
+     * bones and nothing else, posed by one clip component with a skeleton and no clip. It stands at its rest pose, the
+     * pose a sequence's bake starts every frame from, and the rigs a sequence lays over it pose it; naming no clip, it
+     * has none to lose when the clip is renamed.
      *
      * @return the tree's root, with no parent; null when the subject resolves to nothing
      */
     @Nullable
-    public static ESObject standIn(PreviewSubject subject, String skeletonOverride, String clipRef) {
+    public static ESObject standIn(PreviewSubject subject, String skeletonOverride) {
         String override = skeletonOverride == null ? "" : skeletonOverride;
         if (subject.isEmpty() && override.isEmpty()) {
             return null;
@@ -181,8 +184,6 @@ public final class PreviewRig {
                 clip,
                 clip::setSkeletonRef,
                 clip::rebindByName);
-        clip.setClipName(clipRef);
-        clip.setPlayRate(0f);
         return modelRoot;
     }
 
@@ -216,15 +217,26 @@ public final class PreviewRig {
         return modelRoot;
     }
 
-    /** Keeps what a viewport can show and pose; drops what makes a character act. */
-    private static void stripToRig(ESObject modelRoot) {
+    /**
+     * Keeps what a viewport can show and pose: the body's meshes, the blocks and items it carries, its pose sources.
+     * Drops what makes a character act, and what draws something other than the body: an effect that plays when it is
+     * switched on, a world UI.
+     */
+    static void stripToRig(ESObject modelRoot) {
         modelRoot.forEachInSubtree(object -> {
             for (ESComponent component : new ArrayList<>(object.components())) {
-                if (!(component instanceof BoundedRenderer) && !(component instanceof PoseSourceComponent)) {
+                if (!keptInPreview(component)) {
                     object.removeComponent(component);
                 }
             }
         });
+    }
+
+    private static boolean keptInPreview(ESComponent component) {
+        return component instanceof MeshRendererBase
+                || component instanceof BlockRendererComponent
+                || component instanceof ItemRendererBase
+                || component instanceof PoseSourceComponent;
     }
 
     // ---- taking the pose source's place

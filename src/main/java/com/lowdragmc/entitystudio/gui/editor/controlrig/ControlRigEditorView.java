@@ -111,6 +111,10 @@ public class ControlRigEditorView extends View implements RigRunViewer {
     @Nullable
     private Runnable deferredInspect;
 
+    /** The graph node the Details pane shows now ({@link #describe}); null while it shows anything else. */
+    @Nullable
+    private RigGraphNode describing;
+
     private boolean selfInspecting;
 
     public ControlRigEditorView(ControlRigDocument document, Consumer<CompoundTag> onSaved) {
@@ -303,6 +307,7 @@ public class ControlRigEditorView extends View implements RigRunViewer {
     }
 
     private void inspectElement(RigElementKey key) {
+        describing = null;
         selfInspecting = true;
         try {
             inspector.inspect(RigElementDetails.of(this, key), null, () -> {
@@ -526,6 +531,7 @@ public class ControlRigEditorView extends View implements RigRunViewer {
 
     /** Shows something's properties in the Details pane. */
     public void inspect(IConfigurable configurable) {
+        describing = null;
         if (selectedElement != null) {
             // the pane is another thing's now
             selectedElement = null;
@@ -546,15 +552,25 @@ public class ControlRigEditorView extends View implements RigRunViewer {
     /** The id of the Details pane's group of a node's typed values: for a test to find. */
     public static final String NODE_VALUES_ID = "es_rig_node_values";
 
+    /** What a value typed in the Details pane is called in the history. */
+    private static final String NODE_VALUE_EDIT = "es.control_rig.edit.node_value";
+
     /**
      * Shows a node of a graph in the Details pane: a row for each value typed on it, to change it there as on the
-     * node; then what it is, what it does, and what each of its pins is for. Nothing for a node with neither, which
-     * leaves the pane as it was.
+     * node; then what it is, what it does, and what each of its pins is for. A node with neither clears the pane of
+     * another node.
+     *
+     * <p>A value typed there is one of the rig's edits, kept for undoing; one pin typed in again and again is one step.
      */
     public void describe(RigGraphNode node) {
-        List<Configurator> rows = node.valueRows();
+        UUID uid = node.getNodeModel() == null ? null : node.getNodeModel().getUid();
+        List<Configurator> rows =
+                node.valueRows((pin, change) -> edit(NODE_VALUE_EDIT, uid == null ? null : List.of(uid, pin), change));
         UIElement described = node.createDescriptionUI();
         if (rows.isEmpty() && described == null) {
+            if (describing != null) {
+                inspectNothing();
+            }
             return;
         }
         inspect(IConfigurable.create(group -> {
@@ -571,6 +587,17 @@ public class ControlRigEditorView extends View implements RigRunViewer {
                 group.addConfigurator(new PanelConfigurator(described));
             }
         }));
+        describing = node;
+    }
+
+    /**
+     * Clears the Details pane if it is showing {@code node}: the node is not the one selected any more, or not in its
+     * graph (deleted, or drawn again as another node object by an undo). Its rows would write to nothing.
+     */
+    public void undescribe(RigGraphNode node) {
+        if (describing == node) {
+            inspectNothing();
+        }
     }
 
     /**
@@ -614,6 +641,7 @@ public class ControlRigEditorView extends View implements RigRunViewer {
     }
 
     public void inspectNothing() {
+        describing = null;
         selfInspecting = true;
         try {
             inspector.clear();

@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.runtime.asset.ControlRigCodec;
 import java.lang.management.ManagementFactory;
 import java.util.ArrayList;
 import java.util.List;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
@@ -214,6 +215,112 @@ class WalkingRigTest {
                                 + " off the line from hip to foot");
                 assertEquals(FEET[i][0], w.footInWorld(i).x, 0.02f, "and its foot where it was put");
             }
+        }
+    }
+
+    /**
+     * {@link #skeleton()}'s legs where they are, each bone turned in its bind pose so that one of its own axes runs along
+     * it and twisted about that: {@code along} for the legs on the right, {@code leftAlong} for those on the left, as a
+     * model whose sides were built mirrored has them.
+     */
+    private static Skeleton turnedLegs(Vector3f along, float twist, Vector3f leftAlong, float leftTwist) {
+        Skeleton plain = skeleton();
+        LocalPose bind = new LocalPose(plain.jointCount());
+        plain.copyBindPoseTo(bind);
+        for (int i = 0; i < FEET.length; i++) {
+            boolean right = FEET[i][0] > 0f;
+            Vector3f own = right ? along : leftAlong;
+            float turn = right ? twist : leftTwist;
+            int hip = 2 + i * 3;
+            int shin = 3 + i * 3;
+            // the hip's way to the knee, and the knee's to the foot, as the plain skeleton has them in the body's space
+            Vector3f thigh = new Vector3f(bind.tx(shin), bind.ty(shin), bind.tz(shin));
+            Vector3f hipAt = new Vector3f(bind.tx(hip), bind.ty(hip), bind.tz(hip)).add(0f, 1f, 0f);
+            Vector3f footAt = new Vector3f(bind.tx(4 + i * 3), bind.ty(4 + i * 3), bind.tz(4 + i * 3));
+            Vector3f calf = new Vector3f(footAt).sub(hipAt).sub(thigh);
+            Quaternionf hipTurn = alongWith(own, thigh, turn);
+            Quaternionf shinTurn = alongWith(own, calf, turn);
+            bind.setRotation(hip, hipTurn.x, hipTurn.y, hipTurn.z, hipTurn.w);
+            Quaternionf shinLocal = new Quaternionf(hipTurn).conjugate().mul(shinTurn);
+            bind.setRotation(shin, shinLocal.x, shinLocal.y, shinLocal.z, shinLocal.w);
+            Vector3f thighLocal = new Quaternionf(hipTurn).conjugate().transform(new Vector3f(thigh));
+            bind.setTranslation(shin, thighLocal.x, thighLocal.y, thighLocal.z);
+        }
+        Joint[] joints = new Joint[plain.jointCount()];
+        for (int j = 0; j < joints.length; j++) {
+            joints[j] = plain.joint(j);
+        }
+        return new Skeleton(joints, bind);
+    }
+
+    /** A turn that puts {@code own} along {@code direction}, then twists by {@code twist} degrees about it. */
+    private static Quaternionf alongWith(Vector3f own, Vector3f direction, float twist) {
+        Vector3f to = new Vector3f(direction).normalize();
+        return new Quaternionf()
+                .rotationAxis((float) Math.toRadians(twist), to)
+                .mul(new Quaternionf().rotationTo(new Vector3f(own).normalize(), to));
+    }
+
+    private static float degrees(Quaternionf a, Quaternionf b) {
+        return (float) Math.toDegrees(2 * Math.acos(Math.min(1.0, Math.abs((double) a.dot(b)))));
+    }
+
+    private static float degrees(Vector3f a, Vector3f b) {
+        return (float) Math.toDegrees(a.angle(b));
+    }
+
+    /**
+     * However a model's leg bones are turned, the walk keeps each one turned about itself as the pose has it and
+     * pointing at its next joint: standing where its pose stands, a leg comes out as it went in; walking, each bone's
+     * next joint is where the bone's own geometry has it. Spring IK turns its bones to two axes the rig is given, which
+     * on any skeleton but one whose bones run along those axes turned every hip, even at rest.
+     */
+    @Test
+    void legBonesKeepTheirOwnTurnWhicheverWayTheirAxesRun() {
+        Skeleton[] skeletons = {
+            skeleton(),
+            turnedLegs(new Vector3f(0f, -1f, 0f), 30f, new Vector3f(0f, -1f, 0f), 30f),
+            turnedLegs(new Vector3f(0f, -1f, 0f), 25f, new Vector3f(0f, 1f, 0f), -40f),
+            turnedLegs(new Vector3f(1f, 0f, 0f), 0f, new Vector3f(-1f, 0f, 0f), 0f)
+        };
+        String[] named = {"axes as the rig's", "-Y along every bone", "mirrored", "along X, mirrored"};
+        for (int s = 0; s < skeletons.length; s++) {
+            Walk w = new Walk(WalkingRig.definition(config()), skeletons[s]);
+            for (int frame = 0; frame < 60; frame++) {
+                w.frame();
+            }
+            for (int i = 0; i < FEET.length; i++) {
+                for (int joint : new int[] {2 + i * 3, 3 + i * 3}) {
+                    float turned = degrees(
+                            new Quaternionf(w.bind.rx(joint), w.bind.ry(joint), w.bind.rz(joint), w.bind.rw(joint)),
+                            new Quaternionf(w.pose.rx(joint), w.pose.ry(joint), w.pose.rz(joint), w.pose.rw(joint)));
+                    assertTrue(
+                            turned < 0.5f,
+                            named[s] + ", standing: " + w.skeleton.joint(joint).name() + " turned " + turned + "°");
+                }
+            }
+            float worst = 0f;
+            for (int frame = 0; frame < 300; frame++) {
+                w.stand.translation.z -= 1.2f * DT;
+                w.frame();
+                RigHierarchy h = w.rig.hierarchy();
+                for (int i = 0; i < FEET.length; i++) {
+                    int shin = 3 + i * 3;
+                    // the knee where the thigh's own geometry has it, the foot where the shin's has it
+                    worst = Math.max(
+                            worst,
+                            degrees(
+                                    new Vector3f(w.bind.tx(shin), w.bind.ty(shin), w.bind.tz(shin)),
+                                    new Vector3f(w.pose.tx(shin), w.pose.ty(shin), w.pose.tz(shin))));
+                    RigTransformElement foot = h.findNull("shin_" + i + "_foot");
+                    worst = Math.max(
+                            worst,
+                            degrees(
+                                    h.getInitialLocalTransform(foot, new Trs()).translation,
+                                    h.getLocalTransform(foot, new Trs()).translation));
+                }
+            }
+            assertTrue(worst < 0.5f, named[s] + ", walking: a bone points " + worst + "° off its next joint");
         }
     }
 

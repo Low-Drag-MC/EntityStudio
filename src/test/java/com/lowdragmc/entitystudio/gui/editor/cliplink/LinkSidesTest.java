@@ -31,9 +31,11 @@ import org.junit.jupiter.api.io.TempDir;
  */
 class LinkSidesTest {
 
-    private static final ClipLink.OnClip ON_CLIP = new ClipLink.OnClip("file(./ldlib2/assets/x/Seq.es_sequence.nbt)");
+    private static final ClipLink.OnClip ON_CLIP =
+            new ClipLink.OnClip("file(./ldlib2/assets/x/Seq.es_sequence.nbt)", "Seq.es_sequence.nbt");
     private static final ClipLink.OnSequence ON_SEQUENCE = new ClipLink.OnSequence(
             "file(./ldlib2/assets/x/Walk.es_animation.nbt)",
+            "Walk.es_animation.nbt",
             UUID.nameUUIDFromBytes("body".getBytes()),
             "skeleton",
             "",

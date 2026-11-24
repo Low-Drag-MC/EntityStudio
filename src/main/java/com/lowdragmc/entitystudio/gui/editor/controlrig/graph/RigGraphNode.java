@@ -228,8 +228,9 @@ public class RigGraphNode extends Node {
             if (pin.input() && pin.constant() && !pin.isExecution()) {
                 var option = context.addOption(pin.name(), RigTypeHandles.of(pin.type()))
                         .withDisplayName(pinLabel(pin));
-                if (!pin.doc().isEmpty()) {
-                    option.withTooltips(Tooltips.of(Component.literal(pin.doc())));
+                Component tips = pinTips(pin);
+                if (tips != null) {
+                    option.withTooltips(Tooltips.of(tips));
                 }
                 if (RigTypeHandles.typed(pin.type())) {
                     Codec<Object> codec = RigTypeHandles.codec(pin.type());
@@ -337,6 +338,21 @@ public class RigGraphNode extends Node {
         return names;
     }
 
+    /**
+     * What the Details pane's rows for this node are made from: each typed pin's name and type. A pin can keep its name
+     * and change its type (a Switch by a number made one by an enum), and a row made for the old type would write the
+     * wrong kind of value into it.
+     */
+    public List<String> detailsKey() {
+        List<String> key = new ArrayList<>();
+        for (RigNodeShape.Pin pin : shape()) {
+            if (isTypedNow(pin)) {
+                key.add(pin.name() + ":" + pin.type().id());
+            }
+        }
+        return key;
+    }
+
     private boolean isTypedNow(RigNodeShape.Pin pin) {
         if (!pin.input() || pin.isExecution() || !RigTypeHandles.typed(pin.type())) {
             return false;
@@ -354,12 +370,20 @@ public class RigGraphNode extends Node {
         return getNodeModel() instanceof NodeModel node ? node.getInputsById().get(name) : null;
     }
 
+    /** How a row of the Details pane writes a pin: as one of the editor's edits, kept for undoing. */
+    @FunctionalInterface
+    public interface PinWrite {
+
+        /** Makes {@code change}, a write of the pin called {@code pin}. */
+        void write(String pin, Runnable change);
+    }
+
     /**
      * A row for each pin with a value typed on it ({@link #typedPinNames}), open, under the pin's name and with its
-     * description for a tip: the same rows as on the node, for the Details pane. Each reads and writes the pin as it
-     * is when it is used, so a row outlives the node being drawn again.
+     * description for a tip: the same rows as on the node, for the Details pane. Each reads the pin of this node as it
+     * is when it is read, and writes it through {@code write}.
      */
-    public List<Configurator> valueRows() {
+    public List<Configurator> valueRows(PinWrite write) {
         List<Configurator> rows = new ArrayList<>();
         for (RigNodeShape.Pin pin : shape()) {
             if (!isTypedNow(pin)) {
@@ -371,21 +395,22 @@ public class RigGraphNode extends Node {
                 PortModel port = valuePort(name, constant);
                 return port == null ? null : port.getValue();
             };
-            Consumer<Object> set = value -> {
+            Consumer<Object> set = value -> write.write(name, () -> {
                 PortModel port = valuePort(name, constant);
                 if (port != null) {
                     port.setValue(value);
                     port.notifyValueChanged();
                 }
-            };
+            });
             Configurator row = isPicked(pin)
                     ? nameSelector(pinLabelKey(pin), get, set, () -> pickable(get, pin.choices()))
                     : RigValueRows.row(pinLabelKey(pin), pin.type(), get, set, valueContext(false));
             if (row == null) {
                 continue;
             }
-            if (!pin.doc().isEmpty()) {
-                row.setTips(Component.literal(pin.doc()));
+            Component tips = pinTips(pin);
+            if (tips != null) {
+                row.setTips(tips);
             }
             rows.add(row);
         }
@@ -562,10 +587,11 @@ public class RigGraphNode extends Node {
                 continue;
             }
             TypeHandle handle = RigTypeHandles.of(pin.type());
+            Component tips = pinTips(pin);
             if (!pin.input()) {
                 var port = context.addOutputPort(portId(shape, pin), handle).withDisplayName(pinLabel(pin));
-                if (!pin.doc().isEmpty()) {
-                    port.withTooltips(Tooltips.of(Component.literal(pin.doc())));
+                if (tips != null) {
+                    port.withTooltips(Tooltips.of(tips));
                 }
                 port.build();
                 continue;
@@ -575,8 +601,8 @@ public class RigGraphNode extends Node {
                 continue;
             }
             var port = context.addInputPort(pin.name(), handle).withDisplayName(pinLabel(pin));
-            if (!pin.doc().isEmpty()) {
-                port.withTooltips(Tooltips.of(Component.literal(pin.doc())));
+            if (tips != null) {
+                port.withTooltips(Tooltips.of(tips));
             }
             if (!RigTypeHandles.typed(pin.type())) {
                 // nothing to type: an array, a pose
@@ -675,22 +701,24 @@ public class RigGraphNode extends Node {
             }
             List<RigNodeShape.Pin> shape = node.shape();
             // what goes in, then what comes out: the same word may be on both sides of a node
-            pins(ui, shape, true);
-            pins(ui, shape, false);
+            pins(ui, node, shape, true);
+            pins(ui, node, shape, false);
             return ui.hasContent() ? ui.build() : null;
         }
 
-        private static void pins(NodeDescriptionUI ui, List<RigNodeShape.Pin> shape, boolean inputs) {
+        private static void pins(
+                NodeDescriptionUI ui, RigGraphNode node, List<RigNodeShape.Pin> shape, boolean inputs) {
             boolean any = false;
             for (RigNodeShape.Pin pin : shape) {
-                if (pin.isExecution() || pin.input() != inputs || pin.doc().isEmpty()) {
+                Component tips = pin.isExecution() || pin.input() != inputs ? null : node.pinTips(pin);
+                if (tips == null) {
                     continue;
                 }
                 if (!any) {
                     ui.section(inputs ? "es.rig.node.described.inputs" : "es.rig.node.described.outputs");
                     any = true;
                 }
-                ui.entry(pinLabel(pin), RigTypeHandles.of(pin.type()), Component.literal(pin.doc()));
+                ui.entry(pinLabel(pin), RigTypeHandles.of(pin.type()), tips);
             }
         }
     }
@@ -761,6 +789,22 @@ public class RigGraphNode extends Node {
     public static String pinLabelKey(RigNodeShape.Pin pin) {
         String key = "es.pin." + pin.name();
         return Language.getInstance().has(key) ? key : words(pin.name());
+    }
+
+    /**
+     * What a pin is for: in the language being read where somebody has written it there, otherwise as the node's library
+     * entry says it; null for a pin nothing is said of. Keyed by the node as well as the pin
+     * ({@code es.pin.<node>.<pin>.tips}): one name is the pin of many nodes, each for something of its own.
+     */
+    @Nullable
+    public Component pinTips(RigNodeShape.Pin pin) {
+        if (kind().equals(RigNodeKinds.UNIT)) {
+            String key = "es.pin." + ref() + "." + pin.name() + ".tips";
+            if (Language.getInstance().has(key)) {
+                return Component.translatable(key);
+            }
+        }
+        return pin.doc().isEmpty() ? null : Component.literal(pin.doc());
     }
 
     /** {@code primaryAxis} as {@code Primary Axis}, {@code just_started} as {@code Just Started}. */

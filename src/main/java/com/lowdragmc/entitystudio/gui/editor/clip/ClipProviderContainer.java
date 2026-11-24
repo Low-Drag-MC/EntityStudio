@@ -4,7 +4,6 @@ import com.google.common.collect.Maps;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
-import com.lowdragmc.entitystudio.gui.editor.cliplink.ClipLink;
 import com.lowdragmc.entitystudio.gui.editor.cliplink.ClipLinkMenu;
 import com.lowdragmc.entitystudio.gui.editor.cliplink.ClipLinks;
 import com.lowdragmc.entitystudio.gui.editor.cliplink.LinkFiles;
@@ -368,9 +367,9 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
     }
 
     /**
-     * A removed clip takes its sidecar record with it — the record is about the asset, not the path — and a linked
-     * sequence's link. Asked here, then removed without asking again, as a sequence is
-     * ({@code SequenceProviderContainer#removeResource}).
+     * A removed clip takes its sidecar record with it — the record is about the asset, not the path. Asked here, then
+     * removed without asking again: the toolkit's own question is answered after this returns. A sequence linked to the
+     * clip keeps its side of the link, so that an undo of the removal can mend it ({@code ClipLinks}).
      */
     @Override
     public void removeResource(IResourcePath path, boolean confirmed) {
@@ -389,11 +388,9 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
             }
             return;
         }
-        ClipLink.OnClip link = ClipLinks.onClip(path);
         super.removeResource(path, false);
         if (!resourceProvider.hasResource(path)) {
             EditorMeta.forget(path);
-            ClipLinks.clipRemoved(path, link);
         }
     }
 }

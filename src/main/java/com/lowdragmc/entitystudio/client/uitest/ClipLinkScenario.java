@@ -21,6 +21,8 @@ import com.lowdragmc.entitystudio.gui.editor.preview.EditorMeta;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders;
+import com.lowdragmc.entitystudio.gui.editor.resource.SequenceResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceDocument;
 import com.lowdragmc.entitystudio.gui.editor.sequence.SequenceEditorView;
@@ -36,10 +38,12 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.sequence.LinkedClipSequence;
+import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePreviews;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
+import com.lowdragmc.lowdraglib2.editor.resource.FileResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
@@ -54,6 +58,7 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaterniond;
@@ -62,11 +67,13 @@ import org.joml.Quaterniond;
  * <b>A clip edited in a sequence and written back</b> (doc 70 §13.14), through the editor as an author goes: Edit in
  * Sequence on a clip's toolbar makes the sequence (a stand-in body, a control for every bone), a key changed there and
  * the sequence saved rewrites the clip's keys with only that bone changed, and the clip's tab takes it in. The link
- * follows a rename, reopens from the clip, and is broken from the sequence's bar. A clip from an import is copied into
- * the library and the copy linked; removing the copy takes the sequence's side of the link with it.
+ * follows a rename, reopens from the clip, and is broken from the sequence's bar. A write back refused while the clip
+ * has edits of its own is made by the next Save. A clip from an import is copied into the library and the copy linked;
+ * removing the copy leaves the sequence naming it, and once the removal is undone the link is mended from the sequence.
+ * A body baked over a clip open in a tab waits for that tab's edits to be saved; a folder renamed under a link keeps it.
  *
  * <p>Written into the library and taken out again: a copy of mc_man's walk, the sequences and stand-ins Edit in
- * Sequence makes, and the copy an import's clip gets.
+ * Sequence makes, the copy an import's clip gets, and a folder with a copy of the walk linked in it.
  */
 @LDLRegisterClient(
         name = "es_clip_link",
@@ -81,10 +88,14 @@ public class ClipLinkScenario implements UIScenario {
     private static final String BONE = "Head";
     private static final String RIG = "es:uitest_clip_link_fk";
     private static final String CORRECTED = "Arm_R";
+    /** A folder of the library's the scenario makes, links a clip in, and renames. */
+    private static final String FOLDER = "UitestClipLinkFolder";
 
     private static final String CLIP = "es.clip_link.clip";
     private static final String CACHE_CLIP = "es.clip_link.cache_clip";
     private static final String SKELETON = "es.clip_link.skeleton";
+    private static final String SKELETON_REF = "es.clip_link.skeleton_ref";
+    private static final String SOURCE_PREVIEW = "es.clip_link.source_preview";
     private static final String BEFORE = "es.clip_link.before";
     private static final String KEYED_AT = "es.clip_link.keyed_at";
     private static final String GUI_SCALE = "es.clip_link.gui_scale";
@@ -169,6 +180,8 @@ public class ClipLinkScenario implements UIScenario {
             ctx.put(CLIP, new FilePath(file));
             ctx.put(CACHE_CLIP, new FilePath(walk));
             ctx.put(SKELETON, skeleton);
+            ctx.put(SOURCE_PREVIEW, PreviewSubject.source(sourceRef));
+            ctx.put(SKELETON_REF, skeletonRef);
             // as the game plays it: the correction in the keys
             ctx.put(BEFORE, ClipFiles.readPlayed(file));
         });
@@ -218,7 +231,7 @@ public class ClipLinkScenario implements UIScenario {
                     && ClipLinks.ofClip(clip).linked()
                     && ClipLinks.ofSequence(sequence).linked();
         });
-        s.check("⭐ its body is a stand-in of only a model and a skeleton, holding the clip still", ctx -> {
+        s.check("⭐ its body is a stand-in of only a model and a skeleton, naming no clip", ctx -> {
             SequenceDocument.Slot body = sequenceView(ctx).state().document.slot(LinkedClipSequence.ROLE);
             ESObject template = new PrefabLoader.Cache().template(ResourceLocation.parse(body.prefab));
             List<ESComponent> components = new ArrayList<>();
@@ -234,12 +247,13 @@ public class ClipLinkScenario implements UIScenario {
                 }
             }
             boolean renderers = components.stream().anyMatch(c -> c instanceof BoundedRenderer);
+            // no clip to lose when the clip is renamed: it stands at its rest pose, which the bake starts from
             return onlyModel
                     && renderers
                     && poses.size() == 1
                     && poses.getFirst() instanceof AnimationComponent clip
-                    && clip.clipName().equals(clipPath(ctx).getPathWithType())
-                    && clip.playRate() == 0f;
+                    && clip.clipName().isEmpty()
+                    && !clip.skeletonRef().isEmpty();
         });
         s.check("⭐ one Control Rig track on it, with a control for every bone", ctx -> {
             SequenceDocument.Row rig = rigRow(ctx);
@@ -301,7 +315,6 @@ public class ClipLinkScenario implements UIScenario {
 
         // ---- a key changed and the sequence saved
         s.step("turn the head 30° about X at the key nearest half a second", ctx -> {
-            SequenceEditorView view = sequenceView(ctx);
             SequenceDocument.Row head = controlRow(ctx, BONE);
             SequenceDocument.Point nearest = head.points.getFirst();
             for (SequenceDocument.Point point : head.points) {
@@ -309,16 +322,27 @@ public class ClipLinkScenario implements UIScenario {
                     nearest = point;
                 }
             }
-            SequenceDocument.Point key = nearest;
-            float was = key.number(SequenceRowTypes.rigChannel(3));
-            ctx.put(KEYED_AT, key.time);
-            view.edit("es.sequence.edit.setting", () -> {
-                key.values.put(SequenceRowTypes.rigChannel(3), was + 30f);
-                view.state().document.touch();
-            });
-            ctx.log("keyed " + BONE + " at " + key.time + " from " + was + " to " + (was + 30f));
+            ctx.put(KEYED_AT, nearest.time);
+            turnHead(ctx, 30f);
         });
         s.check("the sequence has unsaved changes", ctx -> sequenceView(ctx).isDirty());
+        s.step(
+                "the clip's file without a preview, as a copy made in the library is; its tab shows one all the same",
+                ctx -> {
+                    ctx.require(
+                            "taken out of the file",
+                            LinkFiles.changeEditorSegment(((FilePath) clipPath(ctx)).file, segment -> {
+                                segment.remove(PreviewSubject.KIND_TAG);
+                                segment.remove(PreviewSubject.REF_TAG);
+                                segment.remove("previewSkeleton");
+                            }));
+                    ctx.require(
+                            "the tab shows one",
+                            !clipView(ctx, clipPath(ctx))
+                                    .state()
+                                    .previewSubject()
+                                    .isEmpty());
+                });
         EsUiTest.clickPoint(s, "Save", EsUiTest.at("#es_sequence_save"));
         s.timeoutMs(10_000).waitUntil("⭐ written back: the head turned there, every other bone as it was", ctx -> {
             if (sequenceView(ctx).isDirty()) {
@@ -357,6 +381,47 @@ public class ClipLinkScenario implements UIScenario {
         });
         s.check("still linked after the write", ctx -> ClipLinks.ofClip(clipPath(ctx))
                 .linked());
+        s.check("⭐ the clip's tab still shows the model it showed, and its file has it now", ctx -> {
+            CompoundTag segment = LinkFiles.editorSegment(((FilePath) clipPath(ctx)).file);
+            return !clipView(ctx, clipPath(ctx)).state().previewSubject().isEmpty()
+                    && segment != null
+                    && !segment.getString(PreviewSubject.REF_TAG).isEmpty();
+        });
+
+        // ---- refused while the clip has edits of its own in its tab, and owed: the next Save writes it back
+        s.step("an edit of the clip's own in its tab, not saved", ctx -> {
+            ClipEditorView view = clipView(ctx, clipPath(ctx));
+            view.edit(
+                    "es.clip.edit.rename",
+                    () -> view.state().document.setName(view.state().document.name() + "Edited"));
+        });
+        s.check("the clip's tab has unsaved changes", ctx -> clipView(ctx, clipPath(ctx))
+                .isDirty());
+        s.step("turn the head 10° further, at the same key", ctx -> turnHead(ctx, 10f));
+        EsUiTest.clickPoint(s, "Save the sequence", EsUiTest.at("#es_sequence_save"));
+        s.timeoutMs(5_000).waitUntil("⭐ saved and not written back, and both lines say what will write it", ctx -> {
+            String said = sequenceView(ctx).linkBar().saidForTests();
+            String bar = EsUiTest.textOf(ctx.el("#es_sequence_link_text").element());
+            ctx.log("said: " + said + " / bar: " + bar);
+            return !sequenceView(ctx).isDirty()
+                    && said.contains("unsaved changes in its own tab")
+                    && said.contains("writes back even with nothing changed")
+                    && bar.contains("not written back yet");
+        });
+        s.step(
+                "save the clip's own edit, in its tab",
+                ctx -> ctx.require("saved", clipView(ctx, clipPath(ctx)).saveDocument()));
+        s.step("the sequence's tab in front", ctx -> EsUiTest.bringToFront(sequenceView(ctx)));
+        EsUiTest.clickPoint(s, "Save the sequence again, nothing changed in it", EsUiTest.at("#es_sequence_save"));
+        s.timeoutMs(10_000).waitUntil("⭐ written back now: the head turned the further 10°", ctx -> {
+            String said = sequenceView(ctx).linkBar().saidForTests();
+            String bar = EsUiTest.textOf(ctx.el("#es_sequence_link_text").element());
+            Clip after = ClipFiles.readPlayed(((FilePath) clipPath(ctx)).file);
+            float[] head = new float[1];
+            worstOtherBone(ctx.get(BEFORE), after, skeleton(ctx), ctx.get(KEYED_AT), head);
+            ctx.log("said: " + said + " / bar: " + bar + " / head " + head[0] + "°");
+            return said.contains("Written back into " + NAME) && !bar.contains("not written back yet") && head[0] > 35f;
+        });
 
         // ---- the clip's own bar, and both bars narrow
         s.step("the clip's tab in front", ctx -> EsUiTest.bringToFront(clipView(ctx, clipPath(ctx))));
@@ -400,7 +465,10 @@ public class ClipLinkScenario implements UIScenario {
 
         // ---- renamed, followed
         s.step("rename the clip", ctx -> {
-            IResourcePath renamed = clipContainer(ctx).renameResourceTo(clipPath(ctx), RENAMED);
+            var container = clipContainer(ctx);
+            ctx.log(clipPath(ctx).getPathWithType() + " listed: "
+                    + EsUiTest.fileProvider(ClipResource.INSTANCE).hasResource(clipPath(ctx)));
+            IResourcePath renamed = container.renameResourceTo(clipPath(ctx), RENAMED);
             ctx.require("renamed", renamed != null && !renamed.equals(clipPath(ctx)));
             written(ctx, ((FilePath) renamed).file);
             ctx.put(CLIP, renamed);
@@ -462,6 +530,58 @@ public class ClipLinkScenario implements UIScenario {
             IResourcePath sequence = sequenceView(ctx).assetPath();
             ClipLinks.changeSettings(
                     sequence, ClipLinks.onSequence(sequence).settings().withWriteOnSave(true));
+        });
+
+        // ---- a bar that reads the same after its own file is renamed acts on where the file is now
+        s.step("rename the sequence", ctx -> {
+            IResourcePath sequence = sequenceView(ctx).assetPath();
+            IResourcePath renamed = sequenceContainer(ctx, sequence).renameResourceTo(sequence, NAME + "SequenceMoved");
+            ctx.require("renamed", renamed != null && !renamed.equals(sequence));
+            written(ctx, ((FilePath) renamed).file);
+        });
+        s.check(
+                "its tab followed it, still linked",
+                ctx -> sequenceView(ctx).assetPath().getPathWithType().contains("SequenceMoved")
+                        && ClipLinks.ofSequence(sequenceView(ctx).assetPath()).linked());
+        s.step("the sequence's tab in front, nothing said under its link yet", ctx -> {
+            EsUiTest.bringToFront(sequenceView(ctx));
+            sequenceView(ctx).linkBar().say(Component.literal("-"), false);
+        });
+        s.settleMs(200);
+        EsUiTest.clickPoint(s, "Write Back Now, the sequence renamed", EsUiTest.at("#es_sequence_link_write"));
+        s.timeoutMs(10_000).waitUntil("⭐ written back from where the sequence is now, not said to be broken", ctx -> {
+            String said = sequenceView(ctx).linkBar().saidForTests();
+            ctx.log("said: " + said);
+            return said.contains("Written back into " + NAME);
+        });
+        s.step("the sequence made to write into a clip that is not there, in its tab", ctx -> {
+            SequenceDocument document = sequenceView(ctx).state().document;
+            document.setClipLink(
+                    document.clipLink().withClip("file(./ldlib2/assets/uitest_nowhere/Gone.es_animation.nbt)", ""));
+        });
+        s.step("the clip's tab in front", ctx -> EsUiTest.bringToFront(clipView(ctx, clipPath(ctx))));
+        s.timeoutMs(5_000).waitUntil("the clip's bar offers Relink", ctx -> !EsUiTest.descendantsWithIdPrefix(
+                        clipView(ctx, clipPath(ctx)), "es_clip_link_relink")
+                .isEmpty());
+        s.step("rename the clip: its bar reads as it did", ctx -> {
+            IResourcePath renamed = clipContainer(ctx).renameResourceTo(clipPath(ctx), RENAMED);
+            ctx.require("renamed", renamed != null && !renamed.equals(clipPath(ctx)));
+            written(ctx, ((FilePath) renamed).file);
+            ctx.put(CLIP, renamed);
+        });
+        s.settleMs(200);
+        EsUiTest.clickPoint(
+                s, "Relink in the clip's bar", ctx -> middleOf(clipView(ctx, clipPath(ctx)), "es_clip_link_relink"));
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "⭐ the renamed clip linked again, the sequence naming it where it is",
+                        ctx -> ClipLinks.ofClip(clipPath(ctx)).linked()
+                                && ClipLinks.ofSequence(sequenceView(ctx).assetPath())
+                                        .linked());
+        s.step("rename the clip back", ctx -> {
+            IResourcePath back = clipContainer(ctx).renameResourceTo(clipPath(ctx), NAME);
+            ctx.require("renamed back", back != null);
+            ctx.put(CLIP, back);
         });
 
         // ---- closed and opened again from the clip
@@ -552,14 +672,29 @@ public class ClipLinkScenario implements UIScenario {
                     && said.contains("comes from an import");
         });
         s.step("remove the copy from the library", ctx -> clipContainer(ctx).removeResource(clipPath(ctx), false));
-        s.timeoutMs(5_000).waitUntil("⭐ the sequence's side of the link went with it", ctx -> {
-            File sequence = ((FilePath) sequenceView(ctx).assetPath()).file;
-            CompoundTag segment = LinkFiles.editorSegment(sequence);
-            return !((FilePath) clipPath(ctx)).file.exists()
-                    && segment != null
-                    && !segment.contains(ClipLink.ON_SEQUENCE)
-                    && sequenceView(ctx).state().document.clipLink() == null;
-        });
+        s.timeoutMs(5_000)
+                .waitUntil("⭐ the sequence still names it, and its bar says it is gone: Unlink, no Relink", ctx -> {
+                    String bar =
+                            EsUiTest.textOf(ctx.el("#es_sequence_link_text").element());
+                    ctx.log("bar: " + bar);
+                    return !((FilePath) clipPath(ctx)).file.exists()
+                            && sequenceView(ctx).state().document.clipLink() != null
+                            && bar.contains("which is gone")
+                            && ctx.exists("#es_sequence_link_unlink")
+                            && !ctx.exists("#es_sequence_link_relink");
+                });
+        s.step("undo the removal", ctx -> EsUiTest.editor(ctx).historyView.undo());
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "⭐ the copy back, without its side of the link: the sequence's bar offers Relink",
+                        ctx -> ((FilePath) clipPath(ctx)).file.isFile() && ctx.exists("#es_sequence_link_relink"));
+        EsUiTest.clickPoint(s, "Relink in the sequence's bar", EsUiTest.at("#es_sequence_link_relink"));
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "⭐ linked again",
+                        ctx -> ClipLinks.ofClip(clipPath(ctx)).linked()
+                                && ClipLinks.ofSequence(sequenceView(ctx).assetPath())
+                                        .linked());
         s.step("close the tabs", ctx -> {
             sequenceView(ctx).preview().setOn(false);
             sequenceView(ctx).removeSelf();
@@ -622,15 +757,173 @@ public class ClipLinkScenario implements UIScenario {
             ctx.log("through the rig, every bone within " + off + "° / blocks");
             return off < 0.01f;
         });
+
+        // ---- the body baked over the clip open in a tab, as Bake to a New Clip does when the file picked is there
+        s.step("an edit of the clip's own in its tab, not saved", ctx -> {
+            ClipEditorView view = clipView(ctx, clipPath(ctx));
+            view.edit(
+                    "es.clip.edit.rename",
+                    () -> view.state().document.setName(view.state().document.name() + "Edited"));
+        });
+        s.step("bake the body over that clip", ctx -> {
+            SequenceEditorView view = sequenceView(ctx);
+            view.linkBar().say(Component.literal("-"), false);
+            ClipLinks.bakeToClip(
+                    view, view.state().document.slot(LinkedClipSequence.ROLE), ((FilePath) clipPath(ctx)).file, false);
+        });
+        s.check("⭐ not baked: the clip's own edits are not written over, and the link stands", ctx -> {
+            String said = sequenceView(ctx).linkBar().saidForTests();
+            ctx.log("said: " + said);
+            return said.contains("Not baked")
+                    && clipView(ctx, clipPath(ctx)).isDirty()
+                    && ClipLinks.ofClip(clipPath(ctx)).linked();
+        });
+        s.step("save the clip's edit, and bake again", ctx -> {
+            ctx.require("saved", clipView(ctx, clipPath(ctx)).saveDocument());
+            SequenceEditorView view = sequenceView(ctx);
+            ClipLinks.bakeToClip(
+                    view, view.state().document.slot(LinkedClipSequence.ROLE), ((FilePath) clipPath(ctx)).file, false);
+        });
+        s.timeoutMs(5_000)
+                .waitUntil("⭐ baked: the clip's tab took it in, and the link was let go of on both sides", ctx -> {
+                    String said = sequenceView(ctx).linkBar().saidForTests();
+                    ClipEditorView clip = clipView(ctx, clipPath(ctx));
+                    File file = ((FilePath) clipPath(ctx)).file;
+                    CompoundTag segment = LinkFiles.editorSegment(file);
+                    String inFile = ClipFiles.readPlayed(file).name();
+                    ctx.log("said: " + said + " / tab's clip "
+                            + clip.state().document.name() + ", file's " + inFile);
+                    return said.contains("Baked")
+                            && !clip.isDirty()
+                            && clip.state().document.name().equals(inFile)
+                            && clip.state().document.sequenceLink() == null
+                            && sequenceView(ctx).state().document.clipLink() == null
+                            && segment != null
+                            && !segment.contains(ClipLink.ON_CLIP);
+                });
         s.step("close the tabs", ctx -> {
             sequenceView(ctx).preview().setOn(false);
             sequenceView(ctx).removeSelf();
             clipView(ctx, clipPath(ctx)).removeSelf();
         });
+
+        // ---- the folder a clip and its sequence are in renamed in the library, which tells neither file
+        s.teardown("take the renamed folder out, and the sequence panel's folder for it", ctx -> {
+            for (String name : new String[] {FOLDER, FOLDER + "Moved"}) {
+                File dir = new File(ClipFiles.defaultSaveDir(), name);
+                var provider = ResourceFolders.find(SequenceResource.INSTANCE, dir);
+                if (provider != null) {
+                    SequenceResource.INSTANCE.getResourceInstance().removeCustomProvider(provider);
+                }
+                File[] inside = dir.listFiles();
+                if (inside != null) {
+                    for (File file : inside) {
+                        EditorMeta.forget(new FilePath(file));
+                        if (!file.delete()) {
+                            ctx.log("could not delete " + file);
+                        }
+                    }
+                }
+                if (dir.isDirectory() && !dir.delete()) {
+                    ctx.log("could not delete " + dir);
+                }
+            }
+        });
+        s.step("a copy of the walk in a folder of its own, edited in a sequence beside it", ctx -> {
+            File dir = new File(ClipFiles.defaultSaveDir(), FOLDER);
+            ctx.require("a folder", dir.isDirectory() || dir.mkdirs());
+            ClipDocument copy = ClipDocument.fromAsset(ctx.<Clip>get(BEFORE));
+            copy.setPreviewSubject(ctx.get(SOURCE_PREVIEW));
+            copy.setPreviewSkeletonRef(ctx.get(SKELETON_REF));
+            File file = new File(dir, "Folded" + ClipFiles.EXTENSION);
+            ctx.require("written", ClipFiles.write(file, copy));
+            AssetLookup.invalidate();
+            ClipLinks.editInSequence(EsUiTest.editor(ctx), new FilePath(file), null, null);
+        });
+        s.timeoutMs(20_000)
+                .waitUntil(
+                        "its sequence tab",
+                        ctx -> ctx.exists("#es_sequence_view")
+                                && sequenceView(ctx).state().document.clipLink() != null);
+        s.step("note it, and close it", ctx -> {
+            standIn(ctx, sequenceView(ctx));
+            sequenceView(ctx).preview().setOn(false);
+            sequenceView(ctx).removeSelf();
+        });
+        s.waitUntil("closed", ctx -> !ctx.exists("#es_sequence_view"));
+        s.step("rename the folder, as the library's browser does: the files moved, nothing told", ctx -> {
+            File dir = new File(ClipFiles.defaultSaveDir(), FOLDER);
+            ctx.require("renamed", dir.renameTo(new File(ClipFiles.defaultSaveDir(), FOLDER + "Moved")));
+        });
+        s.check("⭐ still linked where they are now, and each file names the other there", ctx -> {
+            File dir = new File(ClipFiles.defaultSaveDir(), FOLDER + "Moved");
+            FilePath clip = new FilePath(new File(dir, "Folded" + ClipFiles.EXTENSION));
+            File[] sequences = dir.listFiles(file -> file.getName().endsWith(SequenceFiles.EXTENSION));
+            ctx.require("the sequence moved with it", sequences != null && sequences.length == 1);
+            FilePath sequence = new FilePath(sequences[0]);
+            boolean linked = ClipLinks.ofClip(clip).linked()
+                    && ClipLinks.ofSequence(sequence).linked();
+            ClipLink.OnClip onClip = ClipLink.OnClip.read(LinkFiles.editorSegment(clip.file));
+            ClipLink.OnSequence onSequence = ClipLink.OnSequence.read(LinkFiles.editorSegment(sequence.file));
+            ctx.log("clip names " + onClip + ", sequence names " + onSequence);
+            return linked
+                    && onClip != null
+                    && ClipLink.samePath(onClip.sequence(), sequence.getPathWithType())
+                    && onSequence != null
+                    && ClipLink.samePath(onSequence.clip(), clip.getPathWithType());
+        });
         s.step("close the editor", ctx -> ctx.mc().setScreen(null));
     }
 
     // ------------------------------------------------------------------------------------------- helpers
+
+    /** The head's turn about X at the key at {@link #KEYED_AT} made {@code degrees} more, as an edit of the sequence. */
+    private static void turnHead(TestContext ctx, float degrees) {
+        SequenceEditorView view = sequenceView(ctx);
+        float at = ctx.get(KEYED_AT);
+        for (SequenceDocument.Point point : controlRow(ctx, BONE).points) {
+            if (point.time == at) {
+                float was = point.number(SequenceRowTypes.rigChannel(3));
+                view.edit("es.sequence.edit.setting", () -> {
+                    point.values.put(SequenceRowTypes.rigChannel(3), was + degrees);
+                    view.state().document.touch();
+                });
+                ctx.log("keyed " + BONE + " at " + at + " from " + was + " to " + (was + degrees));
+                return;
+            }
+        }
+        ctx.require("the head has a key at " + at, false);
+    }
+
+    /** A container of the sequence panel's on the folder {@code sequence} is in, as the panel would rename it with. */
+    @SuppressWarnings("unchecked")
+    private static ResourceProviderContainer<Sequence> sequenceContainer(TestContext ctx, IResourcePath sequence) {
+        IResourceProvider<Sequence> provider =
+                ResourceFolders.find(SequenceResource.INSTANCE, ((FilePath) sequence).file.getParentFile());
+        lookAgain(provider);
+        ResourceProviderContainer<Sequence> container =
+                SequenceResource.INSTANCE.createResourceProviderContainer(provider);
+        container.setEditor(EsUiTest.editor(ctx));
+        return container;
+    }
+
+    /**
+     * Has a folder's provider list the folder now: it lists what it finds when the panel showing it looks, and a file
+     * written moments ago may not be among them yet, which a rename then refuses.
+     */
+    private static void lookAgain(@Nullable IResourceProvider<?> provider) {
+        if (provider instanceof FileResourceProvider<?> files) {
+            files.checkAndUpdateResourceProvider();
+        }
+    }
+
+    /** The middle of the first element under {@code root} whose id starts so. */
+    private static float[] middleOf(UIElement root, String id) {
+        UIElement found = EsUiTest.descendantsWithIdPrefix(root, id).getFirst();
+        return new float[] {
+            found.getPositionX() + found.getSizeWidth() / 2f, found.getPositionY() + found.getSizeHeight() / 2f
+        };
+    }
 
     /** How many track headers in the sequence's timeline carry the not-written-back mark. */
     private static int notWrittenMarks(TestContext ctx) {
@@ -713,6 +1006,7 @@ public class ClipLinkScenario implements UIScenario {
     @SuppressWarnings("unchecked")
     private static ResourceProviderContainer<Clip> clipContainer(TestContext ctx) {
         IResourceProvider<Clip> provider = EsUiTest.fileProvider(ClipResource.INSTANCE);
+        lookAgain(provider);
         ResourceProviderContainer<Clip> container = ClipResource.INSTANCE.createResourceProviderContainer(provider);
         container.setEditor(EsUiTest.editor(ctx));
         return container;

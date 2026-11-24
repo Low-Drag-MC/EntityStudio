@@ -184,32 +184,75 @@ public class RigGraphView extends GraphView {
     }
 
     /**
-     * The node last said of in the Details pane, and the pins it then had a value to type on, so that it is said of
-     * once and not every tick, and again when a wire comes or goes.
+     * The node last said of in the Details pane, and the pins it then had a value to type on with their types, so that
+     * it is said of once and not every tick, and again when a wire comes or goes or a pin changes type.
      */
     @Nullable
     private Object described;
 
     /**
+     * The node object last said of: the graph is drawn again with other node objects (an undo, a redo), and rows made
+     * for the old ones write to nothing.
+     */
+    @Nullable
+    private RigGraphNode describedNode;
+
+    /**
      * The one node selected says what it does in the editor's Details pane, as an element selected there says what
      * it is, with a row for each value typed on it: a node's title is a word or two, and what it does and what each
-     * pin is for is what somebody who has not met it needs to read.
+     * pin is for is what somebody who has not met it needs to read. When it is not selected any more, or is gone, what
+     * the pane says of it goes too.
      */
     private void describeSelected() {
         AbstractNodeModel node = soleSelected();
-        if (node == null || !(((ICustomNodeModel) node).getNode() instanceof RigGraphNode rig)) {
+        RigGraphNode rig =
+                node != null && ((ICustomNodeModel) node).getNode() instanceof RigGraphNode selected ? selected : null;
+        if (rig == null) {
+            RigGraphNode was = describedNode;
             described = null;
+            describedNode = null;
+            ControlRigEditorView editor = was == null ? null : getFirstAncestorOfType(ControlRigEditorView.class);
+            if (editor != null) {
+                editor.undescribe(was);
+            }
             return;
         }
-        Object now = List.of(node.getUid(), rig.typedPinNames());
-        if (now.equals(described)) {
+        Object now = List.of(node.getUid(), rig.detailsKey());
+        if (rig == describedNode && now.equals(described)) {
             return;
         }
         described = now;
+        describedNode = rig;
         ControlRigEditorView editor = getFirstAncestorOfType(ControlRigEditorView.class);
         if (editor != null) {
             editor.describe(rig);
         }
+    }
+
+    /**
+     * Drawn again from the graph as it now is (an undo, a redo, the rig put back), with what was selected selected
+     * again where it is still there: the drawing is new, the selection is the author's.
+     */
+    @Override
+    public void rebuildGraphUI() {
+        List<UUID> wasSelected = new ArrayList<>();
+        for (Object selected : getSelected()) {
+            if (selected instanceof Model model) {
+                wasSelected.add(model.getUid());
+            }
+        }
+        super.rebuildGraphUI();
+        if (wasSelected.isEmpty() || getGraph() == null) {
+            return;
+        }
+        batchSelection(() -> {
+            for (UUID uid : wasSelected) {
+                Model model = getGraph().graphModel.getModel(uid);
+                if (model != null) {
+                    addSelected(model);
+                }
+            }
+        });
     }
 
     /** The one node of the rig's selected, or null for none or several. */

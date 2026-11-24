@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.ESEditorActions;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineHost;
 import com.lowdragmc.entitystudio.gui.editor.cliplink.ClipLinkBar;
+import com.lowdragmc.entitystudio.gui.editor.cliplink.ClipLinks;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.simulation.ShortcutTips;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
@@ -74,6 +75,12 @@ public class SequenceEditorView extends View implements TimelineHost {
     private IResourcePath assetPath;
 
     private int savedVersion;
+
+    /**
+     * A write back into the linked clip that was refused (the clip had unsaved edits in its own tab) and is still owed:
+     * the next Save makes it whether or not anything changed here, as Write Back Now does.
+     */
+    private boolean writeBackPending;
 
     public SequenceEditorView(SequenceEditorState state, Predicate<SequenceDocument> onSave) {
         super(VIEW_NAME, Icons.FILE);
@@ -222,7 +229,7 @@ public class SequenceEditorView extends View implements TimelineHost {
         Button save = new Button();
         save.setText("es.sequence.save").setOnClick(e -> saveDocument()).setId("es_sequence_save");
         ShortcutTips.onHover(save, this::getEditor, "es.sequence.save.tips", EditorActions.SAVE);
-        row.addEventListener(UIEvents.TICK, e -> save.setActive(state.writable && isDirty()));
+        row.addEventListener(UIEvents.TICK, e -> save.setActive(state.writable && (isDirty() || writeBackPending)));
 
         addSlot.setText("es.sequence.add_slot")
                 .setOnClick(e -> openAddMenu(e.x, e.y))
@@ -393,6 +400,18 @@ public class SequenceEditorView extends View implements TimelineHost {
         return linkBar;
     }
 
+    /** See {@link #writeBackPending}. */
+    public boolean writeBackPending() {
+        return writeBackPending;
+    }
+
+    public void setWriteBackPending(boolean pending) {
+        if (pending != writeBackPending) {
+            writeBackPending = pending;
+            linkBar.refresh();
+        }
+    }
+
     @Nullable
     public IResourcePath assetPath() {
         return assetPath;
@@ -413,7 +432,10 @@ public class SequenceEditorView extends View implements TimelineHost {
             return false;
         }
         if (!isDirty()) {
-            // a file is not rewritten for having been looked at
+            // a file is not rewritten for having been looked at; a write back still owed to the linked clip is made
+            if (writeBackPending && assetPath != null) {
+                ClipLinks.sequenceSaved(this, assetPath);
+            }
             return true;
         }
         if (!onSave.test(state.document)) {

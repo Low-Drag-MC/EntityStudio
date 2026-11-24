@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.core.controlrig.RigVariables;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementKey;
 import com.lowdragmc.entitystudio.core.controlrig.locomotion.WalkingRig;
 import com.lowdragmc.entitystudio.core.controlrig.units.FullBodyIkBoneSetting;
+import com.lowdragmc.entitystudio.core.controlrig.units.FullBodyIkLimitType;
 import com.lowdragmc.entitystudio.core.rigvm.RigArray;
 import com.lowdragmc.entitystudio.core.rigvm.RigAxis;
 import com.lowdragmc.entitystudio.core.rigvm.RigSpace;
@@ -341,6 +342,48 @@ public class RigGraphEditorGameTest {
                 "and it is still a rig that compiles",
                 List.of(),
                 asset.copy().setGraph(back).define().graphMessages());
+        helper.succeed();
+    }
+
+    /**
+     * A pin that keeps its name and changes its type (a Switch by a number made one by an enum, an If over one type made
+     * one over another) asks for the Details pane's rows again: they are made for a type, and a row made for a number
+     * would write a number into an enum's pin.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aPinThatChangesTypeKeepingItsNameAsksForItsRowsAgain(GameTestHelper helper) {
+        RigGraphBuilder g = new RigGraphBuilder();
+        g.switchOn(2);
+        g.switchOn(RigType.enumOf(FullBodyIkLimitType.class));
+        g.ifElse(RigType.FLOAT);
+        g.ifElse(RigType.INT);
+        RigEditorGraph drawn = RigGraphAuthoring.draw(g.build(), RigGraphHost.of(List.of(), List.of()), "");
+        Map<String, List<RigGraphNode>> byKind = new HashMap<>();
+        for (var each : drawn.graphModel.getNodeModels()) {
+            if (each instanceof ICustomNodeModel custom && custom.getNode() instanceof RigGraphNode rigNode) {
+                byKind.computeIfAbsent(rigNode.kind(), kind -> new ArrayList<>())
+                        .add(rigNode);
+            }
+        }
+        for (String kind : List.of(RigNodeKinds.SWITCH, RigNodeKinds.IF)) {
+            List<RigGraphNode> two = byKind.getOrDefault(kind, List.of());
+            assertEq(helper, kind + ": both drawn", 2, two.size());
+            assertTrue(
+                    helper,
+                    kind + ": a pin is typed on them",
+                    !two.get(0).typedPinNames().isEmpty());
+            assertEq(
+                    helper,
+                    kind + ": the same names typed on both",
+                    two.get(0).typedPinNames(),
+                    two.get(1).typedPinNames());
+            assertTrue(
+                    helper,
+                    "⭐ " + kind + ": and what the Details pane's rows are made from is not the same: "
+                            + two.get(0).detailsKey() + " / " + two.get(1).detailsKey(),
+                    !two.get(0).detailsKey().equals(two.get(1).detailsKey()));
+        }
         helper.succeed();
     }
 }

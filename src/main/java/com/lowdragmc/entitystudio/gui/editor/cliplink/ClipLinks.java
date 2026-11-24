@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.cliplink;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.clip.ClipFrames;
 import com.lowdragmc.entitystudio.core.controlrig.ControlRigDefinition;
 import com.lowdragmc.entitystudio.core.controlrig.RigBake;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigBoneElement;
@@ -136,6 +137,9 @@ public final class ClipLinks {
         SequenceEditorView open = SequenceProviderContainer.openView(sequence);
         if (open != null) {
             open.state().document.setClipLink(link);
+            if (link == null) {
+                open.setWriteBackPending(false);
+            }
         }
         boolean written = sequence instanceof FilePath file
                 && LinkFiles.changeEditorSegment(file.file, editor -> ClipLink.OnSequence.write(editor, link));
@@ -169,7 +173,12 @@ public final class ClipLinks {
         }
         IResourcePath sequence = IResourcePath.parse(link.sequence());
         if (sequence == null || !exists(sequence)) {
-            return new Status(ClipLink.State.MISSING, sequence, null);
+            IResourcePath moved = followMovedSequence(clip, link);
+            if (moved == null) {
+                return new Status(ClipLink.State.MISSING, sequence, null);
+            }
+            sequence = moved;
+            link = onClip(clip);
         }
         ClipLink.OnSequence back = onSequence(sequence);
         if (ClipLink.holds(clip.getPathWithType(), link, sequence.getPathWithType(), back)) {
@@ -185,7 +194,12 @@ public final class ClipLinks {
         }
         IResourcePath clip = IResourcePath.parse(link.clip());
         if (clip == null || !exists(clip)) {
-            return new Status(ClipLink.State.MISSING, clip, null);
+            IResourcePath moved = followMovedClip(sequence, link);
+            if (moved == null) {
+                return new Status(ClipLink.State.MISSING, clip, null);
+            }
+            clip = moved;
+            link = onSequence(sequence);
         }
         ClipLink.OnClip back = onClip(clip);
         if (ClipLink.holds(clip.getPathWithType(), back, sequence.getPathWithType(), link)) {
@@ -198,6 +212,65 @@ public final class ClipLinks {
         return path instanceof FilePath file ? file.file.isFile() : false;
     }
 
+    // The folder a clip and its sequence are in can be moved or renamed in the library, which tells neither file: each
+    // then names the other where it was. Each also keeps the way to the other from its own folder, and where that finds
+    // the other, naming this one back the same way, the two are still linked and are made to name each other again.
+
+    /** See above: the sequence a clip names, found from the clip; null where it is not. */
+    @Nullable
+    private static IResourcePath followMovedSequence(IResourcePath clip, ClipLink.OnClip link) {
+        File clipFile = clip instanceof FilePath file ? file.file : null;
+        File found = clipFile == null ? null : ClipLink.follow(clipFile, link.relative());
+        if (found == null || !found.isFile()) {
+            return null;
+        }
+        FilePath sequence = new FilePath(found);
+        ClipLink.OnSequence back = onSequence(sequence);
+        if (back == null || !sameFile(ClipLink.follow(found, back.relative()), clipFile)) {
+            return null;
+        }
+        setOnClip(clip, naming(clip, sequence));
+        setOnSequence(sequence, back.withClip(clip.getPathWithType(), way(sequence, clip)));
+        return sequence;
+    }
+
+    /** See above: the clip a sequence names, found from the sequence; null where it is not. */
+    @Nullable
+    private static IResourcePath followMovedClip(IResourcePath sequence, ClipLink.OnSequence link) {
+        File sequenceFile = sequence instanceof FilePath file ? file.file : null;
+        File found = sequenceFile == null ? null : ClipLink.follow(sequenceFile, link.relative());
+        if (found == null || !found.isFile()) {
+            return null;
+        }
+        FilePath clip = new FilePath(found);
+        ClipLink.OnClip back = onClip(clip);
+        if (back == null || !sameFile(ClipLink.follow(found, back.relative()), sequenceFile)) {
+            return null;
+        }
+        setOnSequence(sequence, link.withClip(clip.getPathWithType(), way(sequence, clip)));
+        setOnClip(clip, naming(clip, sequence));
+        return clip;
+    }
+
+    private static boolean sameFile(@Nullable File a, @Nullable File b) {
+        return a != null
+                && b != null
+                && a.getAbsoluteFile()
+                        .toPath()
+                        .normalize()
+                        .equals(b.getAbsoluteFile().toPath().normalize());
+    }
+
+    /** A clip's side of a link naming {@code sequence}, and the way to it from the clip's folder. */
+    static ClipLink.OnClip naming(IResourcePath clip, IResourcePath sequence) {
+        return new ClipLink.OnClip(sequence.getPathWithType(), way(clip, sequence));
+    }
+
+    /** {@code to} from {@code from}'s folder ({@link ClipLink#relative}); empty for what is not a file. */
+    static String way(IResourcePath from, IResourcePath to) {
+        return from instanceof FilePath a && to instanceof FilePath b ? ClipLink.relative(a.file, b.file) : "";
+    }
+
     /** What the editor calls a linked file. */
     public static String nameOf(@Nullable IResourcePath path) {
         return path == null ? "?" : AssetLookup.displayName(path);
@@ -207,7 +280,11 @@ public final class ClipLinks {
 
     /**
      * A clip as it is linked: as the game plays it (its corrections in the keys), what it is previewed on, the skeleton
-     * its body is posed on, the rate it is keyed at, and whether it can be written.
+     * its body is posed on, the rate it is keyed at, whether its keys are all on that rate's frames, and whether it can
+     * be written.
+     *
+     * <p>The rate is the one the clip's keys are on ({@link ClipFrames#keyRate}): read at any other, a key between two
+     * frames is lost, and with writing on save a linked sequence saved unedited would change the clip.
      */
     record Subject(
             IResourcePath path,
@@ -216,6 +293,7 @@ public final class ClipLinks {
             PreviewSubject preview,
             String skeletonRef,
             int frameRate,
+            boolean keysOnFrames,
             boolean writable) {}
 
     /** From its open tab if there is one, else from its file as a tab would open it; null for nothing at the path. */
@@ -230,6 +308,10 @@ public final class ClipLinks {
             return null;
         }
         boolean writable = ClipProviderContainer.isWritable(path);
+        // the rate the editor shows the clip at, when the keys are on its frames
+        int shown = open != null ? open.state().frameRate() : ClipLink.Settings.DEFAULT_RATE;
+        int keyed = ClipFrames.keyRate(played, shown);
+        int rate = keyed > 0 ? keyed : shown;
         if (open != null) {
             String skeleton = open.preview().skeletonRef();
             if (skeleton.isEmpty()) {
@@ -244,7 +326,8 @@ public final class ClipLinks {
                     open.state().document.hasCorrections(),
                     open.state().previewSubject(),
                     skeleton,
-                    open.state().frameRate(),
+                    rate,
+                    keyed > 0,
                     writable);
         }
         ClipDocument document = path instanceof FilePath file ? ClipFiles.read(file.file) : null;
@@ -264,7 +347,8 @@ public final class ClipLinks {
                 document != null && document.hasCorrections(),
                 preview,
                 skeleton,
-                ClipLink.Settings.DEFAULT_RATE,
+                rate,
+                keyed > 0,
                 writable);
     }
 
@@ -413,14 +497,21 @@ public final class ClipLinks {
             }
             copiedFrom = subject.path();
             subject = new Subject(
-                    copy, subject.clip(), false, subject.preview(), subject.skeletonRef(), subject.frameRate(), true);
+                    copy,
+                    subject.clip(),
+                    false,
+                    subject.preview(),
+                    subject.skeletonRef(),
+                    subject.frameRate(),
+                    subject.keysOnFrames(),
+                    true);
         }
         File clipFile = ((FilePath) subject.path()).file;
         String clipRef = subject.path().getPathWithType();
         // a copy made for a link that then could not be made is taken back out
         Runnable dropCopy = copiedFrom == null ? () -> {} : () -> deleteQuietly(clipFile);
 
-        ESObject body = PreviewRig.standIn(subject.preview(), subject.skeletonRef(), clipRef);
+        ESObject body = PreviewRig.standIn(subject.preview(), subject.skeletonRef());
         ResourceLocation standIn = body == null ? null : freePrefab(standInWord(clipFile, subject.preview()));
         if (body == null || !PrefabLoader.write(standIn, body)) {
             dropCopy.run();
@@ -456,6 +547,7 @@ public final class ClipLinks {
         FilePath sequencePath = new FilePath(sequenceFile);
         ClipLink.OnSequence back = new ClipLink.OnSequence(
                 clipRef,
+                ClipLink.relative(sequenceFile, clipFile),
                 SequenceBinding.idOf(LinkedClipSequence.ROLE),
                 subject.skeletonRef(),
                 rig == null ? "" : rig,
@@ -470,7 +562,7 @@ public final class ClipLinks {
         }
         // listed in the sequence panel beside the clip, wherever the clip is
         ResourceFolders.at(SequenceResource.INSTANCE, sequenceFile.getParentFile());
-        setOnClip(subject.path(), new ClipLink.OnClip(sequencePath.getPathWithType()));
+        setOnClip(subject.path(), naming(subject.path(), sequencePath));
         AssetLookup.invalidate();
 
         SequenceEditorView tab = SequenceProviderContainer.open(editor, sequencePath);
@@ -487,13 +579,17 @@ public final class ClipLinks {
         if (subject.corrections()) {
             said.add(Component.translatable("es.clip_link.made.corrections"));
         }
-        boolean warn = false;
+        boolean warn = !subject.keysOnFrames();
+        if (warn) {
+            said.add(Component.translatable("es.clip_link.made.off_frames", subject.frameRate()));
+        }
         if (check != null) {
             int worst = check.worstJoint();
             String joint = worst < 0 ? "-" : check.joints()[worst];
-            warn = check.maxDistance() > 0.01f || check.maxDegrees() > 1f;
+            boolean off = check.maxDistance() > 0.01f || check.maxDegrees() > 1f;
+            warn |= off;
             said.add(Component.translatable(
-                    warn ? "es.clip_link.made.check.off" : "es.clip_link.made.check",
+                    off ? "es.clip_link.made.check.off" : "es.clip_link.made.check",
                     format(check.maxDistance(), 3),
                     format(check.maxDegrees(), 1),
                     joint));
@@ -606,7 +702,8 @@ public final class ClipLinks {
                     setOnClip(previous, null);
                 }
             }
-            ClipLink.OnSequence mended = back != null ? back.withClip(clip.getPathWithType()) : fresh(clip, sequence);
+            ClipLink.OnSequence mended =
+                    back != null ? back.withClip(clip.getPathWithType(), way(sequence, clip)) : fresh(clip, sequence);
             if (mended == null) {
                 ClipEditorView tab = ClipProviderContainer.openView(clip);
                 tell(editor, tab, Component.translatable("es.clip_link.fail.no_body", nameOf(sequence)), true);
@@ -649,7 +746,7 @@ public final class ClipLinks {
                     setOnSequence(previous, null);
                 }
             }
-            setOnClip(clip, new ClipLink.OnClip(sequence.getPathWithType()));
+            setOnClip(clip, naming(clip, sequence));
         };
         Status before = previous == null || previous.equals(sequence) ? Status.NONE : ofSequence(previous);
         if (before.linked() && clip.equals(before.partner())) {
@@ -673,6 +770,7 @@ public final class ClipLinks {
         }
         return new ClipLink.OnSequence(
                 clip.getPathWithType(),
+                way(sequence, clip),
                 body,
                 subject.skeletonRef(),
                 "",
@@ -704,7 +802,10 @@ public final class ClipLinks {
 
     // ------------------------------------------------------------------------------------------- writing back
 
-    /** After a sequence's save: written back when it is linked and writes on save. */
+    /**
+     * After a sequence's save: written back when it is linked and writes on save. Also asked by a Save with nothing
+     * changed while a write back is owed ({@link SequenceEditorView#writeBackPending}).
+     */
     public static void sequenceSaved(@Nullable SequenceEditorView view, IResourcePath sequence) {
         if (view == null) {
             return;
@@ -719,7 +820,8 @@ public final class ClipLinks {
     /**
      * The sequence as its tab has it now, baked into the clip it is linked to, said in the tab's bar. Not when the link
      * is broken, the clip cannot be written, or its own tab has edits not yet saved (they would be lost or the bake
-     * thrown away); the clip's tab, with none, is reloaded.
+     * thrown away): that one is owed ({@link SequenceEditorView#writeBackPending}) and made by the next Save or Write
+     * Back Now. The clip's tab, with no edits of its own, is reloaded.
      *
      * @return whether the clip was written
      */
@@ -741,7 +843,15 @@ public final class ClipLinks {
         }
         ClipEditorView clipTab = ClipProviderContainer.openView(clip);
         if (clipTab != null && clipTab.isDirty()) {
-            view.linkBar().say(Component.translatable("es.clip_link.back.unsaved", nameOf(clip)), true);
+            view.setWriteBackPending(true);
+            view.linkBar()
+                    .say(
+                            Component.translatable(
+                                    link.settings().writeOnSave()
+                                            ? "es.clip_link.back.unsaved"
+                                            : "es.clip_link.back.unsaved.manual",
+                                    nameOf(clip)),
+                            true);
             return false;
         }
         Skeleton skeleton = skeleton(link.skeleton());
@@ -773,13 +883,26 @@ public final class ClipLinks {
             return false;
         }
         ClipDocument written = ClipDocument.fromAsset(baked);
-        written.setPreviewSubject(before.previewSubject());
-        written.setPreviewSkeletonRef(before.previewSkeletonRef());
+        PreviewSubject preview = before.previewSubject();
+        String previewSkeleton = before.previewSkeletonRef();
+        if (preview.isEmpty()) {
+            // a file that never recorded one (a copy made in the library): what its tab shows, or would show, is kept
+            Subject shown = subjectOf(clip);
+            if (shown != null) {
+                preview = shown.preview();
+                if (previewSkeleton.isEmpty()) {
+                    previewSkeleton = shown.skeletonRef();
+                }
+            }
+        }
+        written.setPreviewSubject(preview);
+        written.setPreviewSkeletonRef(previewSkeleton);
         written.setSequenceLink(before.sequenceLink());
         if (!ClipFiles.write(file.file, written)) {
             view.linkBar().say(Component.translatable("es.clip_link.fail.write", file.file.getName()), true);
             return false;
         }
+        view.setWriteBackPending(false);
         if (clipTab != null) {
             clipTab.reloadFrom(written);
         }
@@ -825,7 +948,7 @@ public final class ClipLinks {
     }
 
     private static int frames(float duration, int rate) {
-        return com.lowdragmc.entitystudio.core.clip.ClipFrames.count(duration, rate);
+        return ClipFrames.count(duration, rate);
     }
 
     // ------------------------------------------------------------------------------------------- the other side told
@@ -836,7 +959,10 @@ public final class ClipLinks {
         IResourcePath sequence = link == null ? null : IResourcePath.parse(link.sequence());
         ClipLink.OnSequence back = sequence == null ? null : onSequence(sequence);
         if (back != null && ClipLink.samePath(back.clip(), from.getPathWithType())) {
-            setOnSequence(sequence, back.withClip(to.getPathWithType()));
+            setOnSequence(sequence, back.withClip(to.getPathWithType(), way(sequence, to)));
+            if (!way(to, sequence).equals(link.relative())) {
+                setOnClip(to, naming(to, sequence));
+            }
         }
         ClipEditorView tab = ClipProviderContainer.openView(to);
         if (tab != null) {
@@ -850,7 +976,10 @@ public final class ClipLinks {
         IResourcePath clip = link == null ? null : IResourcePath.parse(link.clip());
         ClipLink.OnClip back = clip == null ? null : onClip(clip);
         if (back != null && ClipLink.samePath(back.sequence(), from.getPathWithType())) {
-            setOnClip(clip, new ClipLink.OnClip(to.getPathWithType()));
+            setOnClip(clip, naming(clip, to));
+            if (!way(to, clip).equals(link.relative())) {
+                setOnSequence(to, link.withClip(link.clip(), way(to, clip)));
+            }
         }
         SequenceEditorView tab = SequenceProviderContainer.openView(to);
         if (tab != null) {
@@ -858,23 +987,9 @@ public final class ClipLinks {
         }
     }
 
-    /** A clip removed: the sequence it was linked to is linked to nothing. */
-    public static void clipRemoved(IResourcePath clip, @Nullable ClipLink.OnClip link) {
-        IResourcePath sequence = link == null ? null : IResourcePath.parse(link.sequence());
-        ClipLink.OnSequence back = sequence == null ? null : onSequence(sequence);
-        if (back != null && ClipLink.samePath(back.clip(), clip.getPathWithType())) {
-            setOnSequence(sequence, null);
-        }
-    }
-
-    /** A sequence removed: the clip it was linked to is linked to nothing. */
-    public static void sequenceRemoved(IResourcePath sequence, @Nullable ClipLink.OnSequence link) {
-        IResourcePath clip = link == null ? null : IResourcePath.parse(link.clip());
-        ClipLink.OnClip back = clip == null ? null : onClip(clip);
-        if (back != null && ClipLink.samePath(back.sequence(), sequence.getPathWithType())) {
-            setOnClip(clip, null);
-        }
-    }
+    // A clip or a sequence removed leaves the other side as it is: it names a file that is not there (Unlink offered),
+    // and when the removal is undone, a file that does not name it back (Relink offered). The library puts a removed
+    // file back without its editor segment, so the removed side's own half of the link cannot come back with it.
 
     // ------------------------------------------------------------------------------------------- a body baked anew
 
@@ -887,10 +1002,7 @@ public final class ClipLinks {
         if (editor == null) {
             return;
         }
-        String skeletonRef = PreviewRig.skeletonRefOf(PreviewSubject.prefab(slot.prefab));
-        Skeleton skeleton = skeleton(skeletonRef);
-        if (skeleton == null) {
-            view.linkBar().say(Component.translatable("es.clip_link.bake.no_skeleton", slot.name), true);
+        if (bodySkeleton(view, slot) == null) {
             return;
         }
         IResourcePath sequencePath = view.assetPath();
@@ -908,7 +1020,7 @@ public final class ClipLinks {
                                 view.linkBar().say(Component.translatable("es.clip_link.bake.in_cache"), true);
                                 return;
                             }
-                            Runnable bake = () -> bakeInto(view, slot, skeleton, skeletonRef, file, link);
+                            Runnable bake = () -> bakeToClip(view, slot, file, link);
                             if (file.exists()) {
                                 confirm(
                                         editor,
@@ -919,6 +1031,36 @@ public final class ClipLinks {
                             }
                         })
                 .show(editor);
+    }
+
+    /** The skeleton a role's stand-in is posed on, said in the sequence's bar when it has none. */
+    @Nullable
+    private static Skeleton bodySkeleton(SequenceEditorView view, SequenceDocument.Slot slot) {
+        Skeleton skeleton = skeleton(PreviewRig.skeletonRefOf(PreviewSubject.prefab(slot.prefab)));
+        if (skeleton == null) {
+            view.linkBar().say(Component.translatable("es.clip_link.bake.no_skeleton", slot.name), true);
+        }
+        return skeleton;
+    }
+
+    /**
+     * A role's rigs baked into the clip file {@code file}, new or written over, said in the sequence's bar: what Bake to
+     * a New Clip does with the file picked. A clip written over is not while its own tab has edits not yet saved; its
+     * tab, with none, takes the bake in; and a sequence it was linked to lets go of it.
+     *
+     * @param link whether this sequence is then linked to the clip, written each time it is saved
+     */
+    public static void bakeToClip(SequenceEditorView view, SequenceDocument.Slot slot, File file, boolean link) {
+        Skeleton skeleton = bodySkeleton(view, slot);
+        if (skeleton != null) {
+            bakeInto(
+                    view,
+                    slot,
+                    skeleton,
+                    PreviewRig.skeletonRefOf(PreviewSubject.prefab(slot.prefab)),
+                    ClipFiles.withExtension(file),
+                    link);
+        }
     }
 
     private static void bakeInto(
@@ -935,6 +1077,13 @@ public final class ClipLinks {
             view.linkBar().say(Component.translatable("es.clip_link.bake.linked_already"), true);
             return;
         }
+        FilePath clipPath = new FilePath(file);
+        // a clip written over is written back into as writeBack does: not over edits of its own not yet saved
+        ClipEditorView clipTab = ClipProviderContainer.openView(clipPath);
+        if (clipTab != null && clipTab.isDirty()) {
+            view.linkBar().say(Component.translatable("es.clip_link.bake.unsaved", nameOf(clipPath)), true);
+            return;
+        }
         Sequence sequence = document.toSequence();
         int rate = Math.max(1, Math.round(document.frameRate()));
         Clip baked;
@@ -947,22 +1096,33 @@ public final class ClipLinks {
                     .say(Component.translatable("es.clip_link.back.failed", String.valueOf(e.getMessage())), true);
             return;
         }
+        // and the sequence it was linked to lets go of it, as Unlink does: the keys it would write are not there any
+        // more
+        if (file.isFile() && onClip(clipPath) != null) {
+            unlinkClip(clipPath);
+        }
         ClipDocument written = ClipDocument.fromAsset(baked);
         written.setPreviewSubject(PreviewSubject.prefab(slot.prefab));
         written.setPreviewSkeletonRef(skeletonRef);
-        FilePath clipPath = new FilePath(file);
         if (link) {
-            written.setSequenceLink(new ClipLink.OnClip(sequencePath.getPathWithType()));
+            written.setSequenceLink(naming(clipPath, sequencePath));
         }
         if (!ClipFiles.write(file, written)) {
             view.linkBar().say(Component.translatable("es.clip_link.fail.write", file.getName()), true);
             return;
+        }
+        if (clipTab != null) {
+            // the link is no part of what a reload takes in
+            clipTab.reloadFrom(written);
+            clipTab.state().document.setSequenceLink(written.sequenceLink());
+            clipTab.linkBar().refresh();
         }
         if (link) {
             setOnSequence(
                     sequencePath,
                     new ClipLink.OnSequence(
                             clipPath.getPathWithType(),
+                            way(sequencePath, clipPath),
                             slot.id,
                             skeletonRef,
                             "",

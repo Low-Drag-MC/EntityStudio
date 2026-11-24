@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.gui.editor.cliplink;
 
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import java.io.File;
+import java.nio.file.Path;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
@@ -32,11 +34,14 @@ public final class ClipLink {
      * What a clip keeps: the sequence it is edited in.
      *
      * @param sequence the sequence's path, as {@link IResourcePath#getPathWithType()} writes it
+     * @param relative the same file from the clip's folder ({@link #relative}): where it is found when the folder the
+     *                 two are in is moved or renamed, which nothing tells either of them; empty for not known
      */
-    public record OnClip(String sequence) {
+    public record OnClip(String sequence, String relative) {
 
         public OnClip {
             sequence = sequence == null ? "" : sequence;
+            relative = relative == null ? "" : relative;
         }
 
         @Nullable
@@ -44,8 +49,9 @@ public final class ClipLink {
             if (editor == null || !editor.contains(ON_CLIP, Tag.TAG_COMPOUND)) {
                 return null;
             }
-            String sequence = editor.getCompound(ON_CLIP).getString("sequence");
-            return sequence.isEmpty() ? null : new OnClip(sequence);
+            CompoundTag tag = editor.getCompound(ON_CLIP);
+            String sequence = tag.getString("sequence");
+            return sequence.isEmpty() ? null : new OnClip(sequence, tag.getString("relative"));
         }
 
         /** Into an editor segment; none takes it out. */
@@ -56,6 +62,9 @@ public final class ClipLink {
             }
             CompoundTag tag = new CompoundTag();
             tag.putString("sequence", link.sequence);
+            if (!link.relative.isEmpty()) {
+                tag.putString("relative", link.relative);
+            }
             editor.put(ON_CLIP, tag);
         }
     }
@@ -65,7 +74,8 @@ public final class ClipLink {
      *
      * @param frameRate   a key a frame of this rate, 1 to 240
      * @param reduceKeys  whether keys the motion does not need are left out
-     * @param tolerance   how far, in each number of a key, a left-out key may be from the motion
+     * @param tolerance   how far a left-out key may be from the motion: degrees of a bone's turn, the skeleton's units
+     *                    of where it is, each number of its scale ({@link com.lowdragmc.entitystudio.core.clip.KeyReduction})
      * @param writeOnSave whether saving the sequence writes the clip
      */
     public record Settings(int frameRate, boolean reduceKeys, float tolerance, boolean writeOnSave) {
@@ -106,25 +116,28 @@ public final class ClipLink {
      * posed on, and how the clip is written.
      *
      * @param clip     the clip's path, as {@link IResourcePath#getPathWithType()} writes it
+     * @param relative the same file from the sequence's folder, as {@link OnClip#relative}
      * @param binding  the object whose rigs are baked into the clip
      * @param skeleton the skeleton the clip is baked on, a reference to it
      * @param rig      the rig asset the clip was keyed into when it was linked; empty for one control a bone
      */
-    public record OnSequence(String clip, UUID binding, String skeleton, String rig, Settings settings) {
+    public record OnSequence(
+            String clip, String relative, UUID binding, String skeleton, String rig, Settings settings) {
 
         public OnSequence {
             clip = clip == null ? "" : clip;
+            relative = relative == null ? "" : relative;
             skeleton = skeleton == null ? "" : skeleton;
             rig = rig == null ? "" : rig;
             settings = settings == null ? Settings.DEFAULT : settings;
         }
 
         public OnSequence withSettings(Settings value) {
-            return new OnSequence(clip, binding, skeleton, rig, value);
+            return new OnSequence(clip, relative, binding, skeleton, rig, value);
         }
 
-        public OnSequence withClip(String value) {
-            return new OnSequence(value, binding, skeleton, rig, settings);
+        public OnSequence withClip(String value, String valueRelative) {
+            return new OnSequence(value, valueRelative, binding, skeleton, rig, settings);
         }
 
         @Nullable
@@ -143,7 +156,12 @@ public final class ClipLink {
                     tag.contains("tolerance") ? tag.getFloat("tolerance") : Settings.DEFAULT_TOLERANCE,
                     !tag.contains("writeOnSave") || tag.getBoolean("writeOnSave"));
             return new OnSequence(
-                    clip, tag.getUUID("binding"), tag.getString("skeleton"), tag.getString("rig"), settings);
+                    clip,
+                    tag.getString("relative"),
+                    tag.getUUID("binding"),
+                    tag.getString("skeleton"),
+                    tag.getString("rig"),
+                    settings);
         }
 
         /** Into an editor segment; none takes it out. */
@@ -154,6 +172,9 @@ public final class ClipLink {
             }
             CompoundTag tag = new CompoundTag();
             tag.putString("clip", link.clip);
+            if (!link.relative.isEmpty()) {
+                tag.putString("relative", link.relative);
+            }
             tag.putUUID("binding", link.binding);
             if (!link.skeleton.isEmpty()) {
                 tag.putString("skeleton", link.skeleton);
@@ -204,6 +225,35 @@ public final class ClipLink {
 
     private static String spelled(String path) {
         return path.trim().replace('\\', '/');
+    }
+
+    /**
+     * {@code to} from the folder {@code from} is in, with {@code /} between names ({@code Walk.es_animation.nbt},
+     * {@code ../sequences/Walk.es_sequence.nbt}); empty when there is no way from one to the other.
+     */
+    public static String relative(File from, File to) {
+        File folder = from.getAbsoluteFile().getParentFile();
+        if (folder == null) {
+            return "";
+        }
+        try {
+            Path way = folder.toPath()
+                    .normalize()
+                    .relativize(to.getAbsoluteFile().toPath().normalize());
+            return way.toString().replace('\\', '/');
+        } catch (IllegalArgumentException differentRoots) {
+            return "";
+        }
+    }
+
+    /** The file {@link #relative} names from {@code from}; null for none named. */
+    @Nullable
+    public static File follow(File from, String relative) {
+        File folder = from.getAbsoluteFile().getParentFile();
+        if (folder == null || relative == null || relative.isBlank()) {
+            return null;
+        }
+        return folder.toPath().resolve(relative).normalize().toFile();
     }
 
     /** {@code wanted}, or it with the first of 2, 3, … after it that is not {@code taken}. */

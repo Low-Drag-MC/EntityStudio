@@ -367,6 +367,93 @@ public final class ControlRigLayerGameTest {
         helper.succeed();
     }
 
+    /** A body with a skeleton and no clip, as a clip's stand-in in a sequence is made. */
+    private static AnimationComponent restPlayer(Pig pig) {
+        PrefabInstance tree = MoverPrefabs.giveBody(pig, ESMountFlags.CONTROL_ONLY, clipLibrary(), () -> {
+            ESObject root = new ESObject();
+            root.setName("prefab");
+            AnimationComponent body = new AnimationComponent();
+            body.setSkeletonRef("s");
+            root.addComponent(body);
+            return root;
+        });
+        return tree.root().getComponent(AnimationComponent.class);
+    }
+
+    /**
+     * A clip player with no clip poses nothing, as it always has, until rigs are laid over it: then it stands at its
+     * rest pose with them over it, as a sequence's bake has each frame, and poses nothing again once they are off. A
+     * stand-in that named its clip and held it still showed the clip's first frame under the rigs (the bake starts from
+     * the rest pose), and lost the rigs altogether once the clip was renamed.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBodyWithNoClipIsPosedByTheRigsOverItsRestPose(GameTestHelper helper) {
+        buildFloor(helper);
+        Pig pig = pig(helper, new BlockPos(1, 2, 1));
+        AnimationComponent body = restPlayer(pig);
+        frameThenTick(pig);
+        assertTrue(
+                helper,
+                "⭐ nothing laid over it: it poses nothing, as a clip player with no clip",
+                body.modelPose() == null);
+        Skeleton skeleton = body.poseSkeleton();
+        assertTrue(helper, "and knows its skeleton", skeleton != null);
+        Sequence sequence = Sequence.builder()
+                .duration(1f)
+                .role(LinkedClipSequence.ROLE, keys -> keys.controlRig(added -> added.fk()
+                                .blend(ControlRigLayer.Blend.ADDITIVE)
+                                .key("spine", RigControlType.EULER_TRANSFORM, 1, 0f, 0.25f)
+                                .key("spine", RigControlType.EULER_TRANSFORM, 1, 1f, 0.75f))
+                        .controlRig(over -> over.fk()
+                                .blend(ControlRigLayer.Blend.OVERRIDE)
+                                .key("arm", RigControlType.EULER_TRANSFORM, 3, 0f, 0f)
+                                .key("arm", RigControlType.EULER_TRANSFORM, 3, 1f, 45f)))
+                .build();
+        UUID role = SequenceBinding.idOf(LinkedClipSequence.ROLE);
+        List<LocalPose> baked = SequenceClipBake.poses(
+                sequence, role, skeleton, body.owner().tree().assets(), Sequence.DEFAULT_FRAME_RATE);
+        List<ControlRigTrack> tracks = new ArrayList<>();
+        List<ControlRigLayer> layers = new ArrayList<>();
+        List<SequenceTrack> all = sequence.binding(role).tracks();
+        for (int serial = 0; serial < all.size(); serial++) {
+            ControlRigTrack track = (ControlRigTrack) all.get(serial);
+            ControlRigLayer layer =
+                    track.layerFor(track.rigFor(skeleton, body.owner().tree().assets()), skeleton, serial);
+            tracks.add(track);
+            layers.add(layer);
+            body.addRigLayer(layer);
+        }
+        float previous = -1f;
+        for (int frame = 0; frame < baked.size(); frame++) {
+            float time = ClipFrames.time(frame, 1f, Sequence.DEFAULT_FRAME_RATE);
+            for (int i = 0; i < tracks.size(); i++) {
+                tracks.get(i).keyAt(layers.get(i), time, new Trs(), ControlRigTrack.stepOf(time, previous));
+            }
+            previous = time;
+            frameThenTick(pig);
+            LocalPose live = body.animationPose();
+            assertTrue(helper, "⭐ posed with the rigs over it, frame " + frame, live != null);
+            LocalPose bake = baked.get(frame);
+            for (int joint = 0; joint < skeleton.jointCount(); joint++) {
+                assertEq(helper, "frame " + frame + " joint " + joint + " x", bake.tx(joint), live.tx(joint), 1e-5f);
+                assertEq(helper, "frame " + frame + " joint " + joint + " y", bake.ty(joint), live.ty(joint), 1e-5f);
+                assertEq(helper, "frame " + frame + " joint " + joint + " z", bake.tz(joint), live.tz(joint), 1e-5f);
+                float dot = bake.rx(joint) * live.rx(joint)
+                        + bake.ry(joint) * live.ry(joint)
+                        + bake.rz(joint) * live.rz(joint)
+                        + bake.rw(joint) * live.rw(joint);
+                assertEq(helper, "frame " + frame + " joint " + joint + " turn", 1f, Math.abs(dot), 1e-5f);
+            }
+        }
+        for (ControlRigLayer layer : layers) {
+            body.removeRigLayer(layer);
+        }
+        frameThenTick(pig);
+        assertTrue(helper, "⭐ the rigs taken off: it poses nothing again", body.modelPose() == null);
+        helper.succeed();
+    }
+
     /** Review M4: a layer laid on again does not read as the last pose an earlier layer made, before it has run. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.notify.NotifyTrack;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import java.util.Arrays;
 import java.util.Comparator;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * An immutable animation clip: a set of {@link Track}s plus notifies and metadata.
@@ -289,6 +290,11 @@ public final class Clip {
      *     {@code duration}
      */
     public Clip withTracks(Track[] tracks, float duration) {
+        return withTracks(tracks, duration, rootMotion);
+    }
+
+    /** {@link #withTracks(Track[], float)} with this root motion in place of its own (none for none). */
+    public Clip withTracks(Track[] tracks, float duration, @Nullable RootMotionTrack rootMotion) {
         return new Clip(
                 name,
                 duration,

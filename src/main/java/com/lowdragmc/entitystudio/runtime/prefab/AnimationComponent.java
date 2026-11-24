@@ -420,6 +420,18 @@ public class AnimationComponent extends PoseSourceComponent {
     @Override
     protected void rigLayersChanged() {
         reposePending = true;
+        if (clip.isEmpty() && liveClip == null) {
+            // with no clip the rig is bound only while something is laid over it: looked at again on the next resolve
+            resolvedFor = null;
+        }
+    }
+
+    /**
+     * Whether this component poses its skeleton with no clip: its rest pose, with the rig layers over it (a sequence's
+     * stand-in for a body). With no clip and no layers it poses nothing and binds no bone, as it always has.
+     */
+    private boolean posesRestPose() {
+        return clip.isEmpty() && liveClip == null && hasRigLayers();
     }
 
     /** How much {@link #evaluateFrame()} will advance by, decided on the render thread. */
@@ -598,7 +610,16 @@ public class AnimationComponent extends PoseSourceComponent {
         LocalPose local = pose;
         ModelPose model = modelPose;
         Skeleton bones = resolvedSkeleton;
-        if (clip == null || local == null || model == null || bones == null) {
+        if (local == null || model == null || bones == null) {
+            return;
+        }
+        if (clip == null) {
+            // bound with no clip only while rigs are laid over it (posesRestPose): they are laid over the rest pose
+            bones.copyBindPoseTo(local);
+            model.computeFrom(bones, local);
+            applyRigLayers(bones, local, model);
+            physics().blend();
+            poseVersion++;
             return;
         }
         float t = clip.normalizeTime(time);
@@ -661,7 +682,9 @@ public class AnimationComponent extends PoseSourceComponent {
             return;
         }
         boolean same = clip.ref().equals(resolvedFor);
-        if (same && ((resolvedClip != null && resolvedSkeleton != null) || clip.isEmpty())) {
+        if (same
+                && ((resolvedClip != null && resolvedSkeleton != null)
+                        || (clip.isEmpty() && (pose != null || !posesRestPose())))) {
             return;
         }
         if (same && retry.waiting()) {
@@ -688,7 +711,7 @@ public class AnimationComponent extends PoseSourceComponent {
         Skeleton previous = resolvedSkeleton;
         resolvedClip = nextClip;
         resolvedSkeleton = nextSkeleton;
-        if (nextClip == null || nextSkeleton == null) {
+        if (nextSkeleton == null || (nextClip == null && !posesRestPose())) {
             releaseBones();
             pose = null;
             modelPose = null;
@@ -708,6 +731,13 @@ public class AnimationComponent extends PoseSourceComponent {
         // contract), so a joint whose channel was just deleted would otherwise stay frozen at its last value instead of
         // falling back to the bind pose.
         nextSkeleton.copyBindPoseTo(pose);
+        if (nextClip == null) {
+            trackJoints = new int[0];
+            trackCursors = new int[0];
+            rootBinding = null;
+            applyPose();
+            return;
+        }
         trackJoints = new int[nextClip.trackCount()];
         trackCursors = new int[nextClip.trackCount()];
         for (int i = 0; i < trackJoints.length; i++) {

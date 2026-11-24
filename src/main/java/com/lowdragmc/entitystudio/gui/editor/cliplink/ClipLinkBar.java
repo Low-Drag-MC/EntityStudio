@@ -200,6 +200,9 @@ public final class ClipLinkBar extends UIElement {
         return new ClipLinkBar("es_sequence_link", ESIcons.ANIMATION_CLIP, () -> ofSequence(view));
     }
 
+    // A button is kept while the bar reads the same, and the bar reads the same after its own file is renamed: what a
+    // button acts on is asked for when it is pressed, never kept from when it was made.
+
     private static Shown ofClip(ClipEditorView view) {
         IResourcePath path = view.assetPath();
         if (path == null) {
@@ -211,14 +214,24 @@ public final class ClipLinkBar extends UIElement {
                 "open",
                 "es.clip_link.bar.open_sequence",
                 "es.clip_link.bar.open_sequence.tips",
-                () -> withEditor(view, editor -> ClipLinks.openSequence(editor, status.partner())));
+                () -> withEditor(
+                        view,
+                        editor -> here(view::assetPath, clip -> {
+                            IResourcePath sequence = ClipLinks.ofClip(clip).partner();
+                            if (sequence != null) {
+                                ClipLinks.openSequence(editor, sequence);
+                            }
+                        })));
         Action unlink = new Action(
-                "unlink", "es.clip_link.bar.unlink", "es.clip_link.bar.unlink.tips", () -> ClipLinks.unlinkClip(path));
+                "unlink",
+                "es.clip_link.bar.unlink",
+                "es.clip_link.bar.unlink.tips",
+                () -> here(view::assetPath, ClipLinks::unlinkClip));
         Action relink = new Action(
                 "relink",
                 "es.clip_link.bar.relink",
                 "es.clip_link.bar.relink_clip.tips",
-                () -> withEditor(view, editor -> ClipLinks.relinkClip(editor, path)));
+                () -> withEditor(view, editor -> here(view::assetPath, clip -> ClipLinks.relinkClip(editor, clip))));
         return switch (status.state()) {
             case NONE -> Shown.HIDDEN;
             case LINKED -> {
@@ -266,36 +279,49 @@ public final class ClipLinkBar extends UIElement {
                 "unlink",
                 "es.clip_link.bar.unlink",
                 "es.clip_link.bar.unlink.tips",
-                () -> ClipLinks.unlinkSequence(path));
+                () -> here(view::assetPath, ClipLinks::unlinkSequence));
         Action relink = new Action(
                 "relink",
                 "es.clip_link.bar.relink",
                 "es.clip_link.bar.relink_sequence.tips",
-                () -> withEditor(view, editor -> ClipLinks.relinkSequence(editor, path)));
+                () -> withEditor(
+                        view, editor -> here(view::assetPath, sequence -> ClipLinks.relinkSequence(editor, sequence))));
         return switch (status.state()) {
             case NONE -> Shown.HIDDEN;
             case LINKED -> {
                 ClipLink.OnSequence link = view.state().document.clipLink();
                 boolean onSave = link == null || link.settings().writeOnSave();
+                String text = view.writeBackPending()
+                        ? (onSave ? "es.clip_link.bar.sequence.pending" : "es.clip_link.bar.sequence.pending.manual")
+                        : onSave ? "es.clip_link.bar.sequence.linked" : "es.clip_link.bar.sequence.linked.manual";
                 yield new Shown(
                         status,
                         true,
-                        false,
+                        view.writeBackPending(),
+                        Component.translatable(text, other),
                         Component.translatable(
-                                onSave ? "es.clip_link.bar.sequence.linked" : "es.clip_link.bar.sequence.linked.manual",
-                                other),
-                        Component.translatable("es.clip_link.bar.sequence.linked.tips"),
+                                view.writeBackPending()
+                                        ? "es.clip_link.bar.sequence.pending.tips"
+                                        : "es.clip_link.bar.sequence.linked.tips"),
                         List.of(
                                 new Action(
                                         "write",
                                         "es.clip_link.bar.write",
                                         "es.clip_link.bar.write.tips",
-                                        () -> ClipLinks.writeBack(view, path)),
+                                        () -> here(view::assetPath, sequence -> ClipLinks.writeBack(view, sequence))),
                                 new Action(
                                         "open",
                                         "es.clip_link.bar.open_clip",
                                         "es.clip_link.bar.open_clip.tips",
-                                        () -> withEditor(view, editor -> ClipLinks.openClip(editor, status.partner()))),
+                                        () -> withEditor(
+                                                view,
+                                                editor -> here(view::assetPath, sequence -> {
+                                                    IResourcePath clip = ClipLinks.ofSequence(sequence)
+                                                            .partner();
+                                                    if (clip != null) {
+                                                        ClipLinks.openClip(editor, clip);
+                                                    }
+                                                }))),
                                 unlink));
             }
             case MISSING ->
@@ -324,6 +350,14 @@ public final class ClipLinkBar extends UIElement {
         Editor editor = view.getEditor();
         if (editor != null) {
             run.accept(editor);
+        }
+    }
+
+    /** Runs {@code run} on where the tab's file is now. */
+    private static void here(Supplier<@Nullable IResourcePath> tabPath, Consumer<IResourcePath> run) {
+        IResourcePath path = tabPath.get();
+        if (path != null) {
+            run.accept(path);
         }
     }
 }

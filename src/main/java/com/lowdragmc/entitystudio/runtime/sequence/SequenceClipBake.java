@@ -39,9 +39,9 @@ import java.util.UUID;
  * <p>Written: a frame of the given rate a key, linear, each joint's local transform. A joint's track is written where the
  * clip had one, or where the joint leaves its rest pose; one that never moves gets one key; a turn's keys are kept on one
  * side of the sphere. Kept as they were: the tracks of joints the skeleton has not got, notifies and their tracks, curves,
- * sync markers, the loop, the root motion settings and the root motion itself, additive settings. The clip is as long
- * as the sequence, or as long as what it keeps if that is longer, its bones holding their last frame after the
- * sequence's end.
+ * sync markers, the loop, the root motion settings, additive settings. The clip is as long as the sequence, or as long as
+ * what it keeps if that is longer, its bones holding their last frame after the sequence's end. Its root motion is its
+ * own over that length: cut where the clip is made shorter, held still over what is added ({@link #fitted}).
  *
  * <p>A frame at the very end is read at the end, where a playback reads a hair before it ({@link Sequence#within}): what
  * is keyed there is baked as keyed.
@@ -75,8 +75,8 @@ public final class SequenceClipBake {
      *
      * @param assets    where the rig assets the tracks name are found, as a playback on this side finds them
      * @param frameRate a key a frame of this rate ({@link ClipFrames#rate})
-     * @param tolerance the most any number of a key may be off where a key is left out ({@link KeyReduction}); none for
-     *                  zero
+     * @param tolerance how far off a frame may be where a key is left out ({@link KeyReduction}): degrees of a turn, the
+     *                  clip's units of a place, each number of a scale; none for zero
      * @throws IllegalArgumentException for a binding the sequence has not got, or a sequence of no length
      * @throws IllegalStateException    when a rig a track names is not found, or breaks
      */
@@ -90,8 +90,9 @@ public final class SequenceClipBake {
             float tolerance) {
         List<LocalPose> poses = poses(sequence, binding, skeleton, assets, frameRate);
         float[] times = new float[poses.size()];
+        float duration = Math.max(sequence.duration(), keptUntil(original, skeleton));
         ClipBinding bound = ClipBinding.bind(original, skeleton);
-        RootMotionTrack motion = original.rootMotion();
+        RootMotionTrack motion = original.rootMotion() == null ? null : fitted(original.rootMotion(), duration);
         for (int frame = 0; frame < times.length; frame++) {
             times[frame] = ClipFrames.time(frame, sequence.duration(), frameRate);
             if (motion != null) {
@@ -99,7 +100,45 @@ public final class SequenceClipBake {
             }
         }
         Track[] tracks = tracks(original, skeleton, poses, times, tolerance);
-        return original.withTracks(tracks, Math.max(sequence.duration(), keptUntil(original, skeleton)));
+        return original.withTracks(tracks, duration, motion);
+    }
+
+    /**
+     * {@code motion} over exactly {@code duration}: cut there when the clip is made shorter; held at its last place and
+     * heading over what is added when it is made longer, since nothing in the sequence keys travel there (it is shown
+     * on the spot); wrapping at the new length. The same object when the length is its own.
+     */
+    static RootMotionTrack fitted(RootMotionTrack motion, float duration) {
+        if (Math.abs(motion.duration() - duration) <= 1e-6f) {
+            return motion;
+        }
+        Track rotation = motion.rotation();
+        return new RootMotionTrack(
+                cut(motion.position(), duration), rotation == null ? null : cut(rotation, duration), duration);
+    }
+
+    /**
+     * A track's keys before {@code end} and a key at {@code end} with what it plays there, its last key held past its
+     * end. Linear for a cubic track: the keys are where the curve was, the bends between them are not kept.
+     */
+    private static Track cut(Track track, float end) {
+        float[] times = track.copyTimes();
+        int components = track.path().components();
+        Interpolation interp = track.interp() == Interpolation.STEP ? Interpolation.STEP : Interpolation.LINEAR;
+        int kept = 0;
+        while (kept < times.length && times[kept] < end - 1e-6f) {
+            kept++;
+        }
+        float[] keptTimes = new float[kept + 1];
+        float[] values = new float[(kept + 1) * components];
+        float[] one = new float[4];
+        int cursor = -1;
+        for (int k = 0; k <= kept; k++) {
+            keptTimes[k] = k < kept ? times[k] : end;
+            cursor = track.sample(keptTimes[k], cursor, one);
+            System.arraycopy(one, 0, values, k * components, components);
+        }
+        return new Track(track.jointName(), track.path(), interp, keptTimes, values);
     }
 
     /**
@@ -219,7 +258,7 @@ public final class SequenceClipBake {
         if (still) {
             return new Track(name, path, Interpolation.LINEAR, new float[] {0f}, Arrays.copyOf(values, components));
         }
-        boolean[] kept = KeyReduction.keep(times, values, components, path == TrackPath.ROTATION, tolerance);
+        boolean[] kept = KeyReduction.keep(times, values, path, tolerance);
         int count = 0;
         for (boolean each : kept) {
             count += each ? 1 : 0;
@@ -281,8 +320,9 @@ public final class SequenceClipBake {
     }
 
     /**
-     * Where what the clip keeps unbaked ends: its notifies, curves, sync markers and root motion, and the tracks of joints
-     * the skeleton has not got. The clip is never made shorter than this.
+     * Where what the clip keeps unbaked ends: its notifies, curves and sync markers, and the tracks of joints the skeleton
+     * has not got. The clip is never made shorter than this. Not its root motion, which follows the clip's length
+     * ({@link #fitted}).
      */
     private static float keptUntil(Clip clip, Skeleton skeleton) {
         float end = 0f;
@@ -294,13 +334,6 @@ public final class SequenceClipBake {
         }
         for (int i = 0; i < clip.syncMarkerCount(); i++) {
             end = Math.max(end, clip.syncMarker(i).time());
-        }
-        RootMotionTrack motion = clip.rootMotion();
-        if (motion != null) {
-            end = Math.max(end, motion.position().endTime());
-            if (motion.rotation() != null) {
-                end = Math.max(end, motion.rotation().endTime());
-            }
         }
         for (int i = 0; i < clip.trackCount(); i++) {
             if (skeleton.indexOf(clip.track(i).jointName()) < 0) {
