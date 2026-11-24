@@ -3,7 +3,9 @@ package com.lowdragmc.entitystudio.gui.editor.controlrig;
 import com.lowdragmc.entitystudio.core.controlrig.ControlRig;
 import com.lowdragmc.entitystudio.core.controlrig.RigContext;
 import com.lowdragmc.entitystudio.core.controlrig.RigDebugger;
+import com.lowdragmc.entitystudio.core.controlrig.RigDrawInterface;
 import com.lowdragmc.entitystudio.core.controlrig.RigGraphLogic;
+import com.lowdragmc.entitystudio.core.controlrig.RigSelectedDrawing;
 import com.lowdragmc.entitystudio.core.rigvm.graph.RigNodeShape;
 import com.lowdragmc.entitystudio.gui.editor.controlrig.graph.RigGraphHost;
 import com.lowdragmc.entitystudio.gui.editor.controlrig.graph.RigGraphNode;
@@ -216,6 +218,27 @@ public final class RigDebugSession implements RigGraphRun {
     @Nullable
     private RigDebugger.Node name(UUID node) {
         return shown ? document.runName(node) : null;
+    }
+
+    /**
+     * Has a node draw what it did on the frame last taken in, where its state can ({@link RigSelectedDrawing}):
+     * nothing for a node that did not run on it, or whose state draws nothing.
+     *
+     * @return whether a state of the node was asked to draw
+     */
+    public boolean drawSelected(UUID node, RigDrawInterface draw) {
+        RigDebugger.Node name = name(node);
+        if (name == null) {
+            return false;
+        }
+        boolean[] asked = {false};
+        debugger.states(name, state -> {
+            if (state instanceof RigSelectedDrawing drawing) {
+                drawing.drawSelected(draw);
+                asked[0] = true;
+            }
+        });
+        return asked[0];
     }
 
     // -------------------------------------------------------------------------------------------- what is drawn

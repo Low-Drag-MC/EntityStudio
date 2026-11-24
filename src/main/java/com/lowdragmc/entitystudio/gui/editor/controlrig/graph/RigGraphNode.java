@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.gui.editor.controlrig.graph;
 
 import com.lowdragmc.entitystudio.core.controlrig.RigEvents;
 import com.lowdragmc.entitystudio.core.controlrig.RigVariables;
-import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementKey;
 import com.lowdragmc.entitystudio.core.rigvm.RigType;
 import com.lowdragmc.entitystudio.core.rigvm.RigUnitFactory;
 import com.lowdragmc.entitystudio.core.rigvm.RigUnitInfo;
@@ -10,9 +9,10 @@ import com.lowdragmc.entitystudio.core.rigvm.RigUnits;
 import com.lowdragmc.entitystudio.core.rigvm.graph.RigGraph;
 import com.lowdragmc.entitystudio.core.rigvm.graph.RigNodeKinds;
 import com.lowdragmc.entitystudio.core.rigvm.graph.RigNodeShape;
-import com.lowdragmc.entitystudio.gui.editor.controlrig.RigElementRefConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.controlrig.RigValueRows;
 import com.lowdragmc.kilagraph.graph.util.NodeDescriptionUI;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Tooltips;
@@ -20,18 +20,23 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.IFieldValueConfigurable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.port.PortConnectorUI;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.ITypeConfigurable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.AbstractNodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeOption;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
 import com.mojang.serialization.Codec;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
+import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
@@ -236,10 +241,9 @@ public class RigGraphNode extends Node {
                         option.withDefaultValue(start);
                     }
                 }
-                if (pin.type() == RigElementKey.TYPE) {
-                    option.withConfigurable((value, type) -> elementRow(value));
-                } else if (isPicked(pin)) {
-                    option.withConfigurable((value, type) -> nameRow(value, pin.choices()));
+                ITypeConfigurable rows = valueConfigurable(pin);
+                if (rows != null) {
+                    option.withConfigurable(rows);
                 }
                 option.build();
             }
@@ -278,18 +282,114 @@ public class RigGraphNode extends Node {
     }
 
     /**
-     * The row a pin that names an element of the rig is set by: picked from the rig's tree, where the graph belongs
-     * to a rig.
+     * What the rows of a pin's value are made with on this node: the rig the graph belongs to, for a row that picks
+     * one of its elements.
+     *
+     * @param folded whether a value of several rows starts folded: on the node, and not in the Details pane
      */
-    private IConfigurable elementRow(IFieldValueConfigurable value) {
-        return IConfigurable.create(group -> group.addConfigurator(new RigElementRefConfigurator(
-                "",
-                () -> value.getValue() instanceof RigElementKey key ? key : RigElementKey.NONE,
-                value::setValue,
+    public RigValueRows.Context valueContext(boolean folded) {
+        return new RigValueRows.Context(
                 () -> {
                     RigEditorGraph graph = graph();
                     return graph == null ? null : graph.host().hierarchy();
-                })));
+                },
+                set -> {
+                    RigEditorGraph graph = graph();
+                    return graph == null ? null : graph.host().names(set);
+                },
+                folded);
+    }
+
+    /**
+     * The rows a typed pin's value is set by on the node: the names of its set to pick from, for a pin of text that
+     * says it is one of them; otherwise the rows the rig editor has for its type ({@link RigValueRows}), folded, for
+     * a type the graph editor has no row of its own for. Null to leave it to the graph editor.
+     */
+    @Nullable
+    private ITypeConfigurable valueConfigurable(RigNodeShape.Pin pin) {
+        if (isPicked(pin)) {
+            return (value, type) -> nameRow(value, pin.choices());
+        }
+        if (RigTypeHandles.editorsOwn(pin.type())) {
+            return null;
+        }
+        return (value, type) -> IConfigurable.create(group -> {
+            Configurator row = RigValueRows.row("", pin.type(), value::getValue, value::setValue, valueContext(true));
+            if (row != null) {
+                group.addConfigurator(row);
+            }
+        });
+    }
+
+    // ----------------------------------------------------------------------------------- typed in the Details pane
+
+    /**
+     * The pins that have a value typed on them now, by name: the inputs that can be typed and have no wire, and the
+     * pins that are only ever typed. What the Details pane has a row for.
+     */
+    public List<String> typedPinNames() {
+        List<String> names = new ArrayList<>();
+        for (RigNodeShape.Pin pin : shape()) {
+            if (isTypedNow(pin)) {
+                names.add(pin.name());
+            }
+        }
+        return names;
+    }
+
+    private boolean isTypedNow(RigNodeShape.Pin pin) {
+        if (!pin.input() || pin.isExecution() || !RigTypeHandles.typed(pin.type())) {
+            return false;
+        }
+        PortModel port = valuePort(pin.name(), pin.constant());
+        return port != null && port.isConfiguratorEnabled() && (pin.constant() || !port.isConnected());
+    }
+
+    /** Where a pin's typed value is held: its port, or for a pin that is only ever typed, its option. */
+    @Nullable
+    private PortModel valuePort(String name, boolean constant) {
+        if (constant) {
+            return getNodeOptionById(name) instanceof NodeOption option ? option.portModel : null;
+        }
+        return getNodeModel() instanceof NodeModel node ? node.getInputsById().get(name) : null;
+    }
+
+    /**
+     * A row for each pin with a value typed on it ({@link #typedPinNames}), open, under the pin's name and with its
+     * description for a tip: the same rows as on the node, for the Details pane. Each reads and writes the pin as it
+     * is when it is used, so a row outlives the node being drawn again.
+     */
+    public List<Configurator> valueRows() {
+        List<Configurator> rows = new ArrayList<>();
+        for (RigNodeShape.Pin pin : shape()) {
+            if (!isTypedNow(pin)) {
+                continue;
+            }
+            String name = pin.name();
+            boolean constant = pin.constant();
+            Supplier<Object> get = () -> {
+                PortModel port = valuePort(name, constant);
+                return port == null ? null : port.getValue();
+            };
+            Consumer<Object> set = value -> {
+                PortModel port = valuePort(name, constant);
+                if (port != null) {
+                    port.setValue(value);
+                    port.notifyValueChanged();
+                }
+            };
+            Configurator row = isPicked(pin)
+                    ? nameSelector(pinLabelKey(pin), get, set, () -> pickable(get, pin.choices()))
+                    : RigValueRows.row(pinLabelKey(pin), pin.type(), get, set, valueContext(false));
+            if (row == null) {
+                continue;
+            }
+            if (!pin.doc().isEmpty()) {
+                row.setTips(Component.literal(pin.doc()));
+            }
+            rows.add(row);
+        }
+        return rows;
     }
 
     /**
@@ -309,43 +409,50 @@ public class RigGraphNode extends Node {
      * or not anything is called that: a name that is gone, or not there yet, is still what the node asks for.
      */
     private IConfigurable nameRow(IFieldValueConfigurable value, String set) {
-        return nameList(value, () -> {
-            List<String> names = new ArrayList<>();
-            RigEditorGraph graph = graph();
-            List<String> known = graph == null ? null : graph.host().names(set);
-            if (known != null) {
-                names.addAll(known);
-            }
-            String current = value.getValue() instanceof String text ? text : "";
-            if (!names.contains(current)) {
-                names.add(0, current);
-            }
-            return names;
-        });
+        return nameList(value, () -> pickable(value::getValue, set));
+    }
+
+    /** The names of a set to pick from, with the one named now first when nothing is called that. */
+    private List<String> pickable(Supplier<Object> value, String set) {
+        List<String> names = new ArrayList<>();
+        RigEditorGraph graph = graph();
+        List<String> known = graph == null ? null : graph.host().names(set);
+        if (known != null) {
+            names.addAll(known);
+        }
+        String current = value.get() instanceof String text ? text : "";
+        if (!names.contains(current)) {
+            names.add(0, current);
+        }
+        return names;
+    }
+
+    private static IConfigurable nameList(IFieldValueConfigurable value, Supplier<List<String>> names) {
+        return IConfigurable.create(
+                group -> group.addConfigurator(nameSelector("", value::getValue, value::setValue, names)));
     }
 
     /**
-     * A list to pick one of some names from, on a node: as wide as the longest of the names, up to a point. The
-     * stock list is as narrow as its row leaves it, which on a node is a few letters, and a name cut to
-     * {@code Con} is not one that can be read.
+     * A list to pick one of some names from: as wide as the longest of the names, up to a point. The stock list is
+     * as narrow as its row leaves it, which on a node is a few letters, and a name cut to {@code Con} is not one
+     * that can be read.
      */
-    private static IConfigurable nameList(IFieldValueConfigurable value, Supplier<List<String>> names) {
+    private static SelectorConfigurator<String> nameSelector(
+            String label, Supplier<Object> get, Consumer<Object> set, Supplier<List<String>> names) {
         List<String> resolved = names.get();
         String fallback = resolved.isEmpty() ? "" : resolved.getFirst();
-        return IConfigurable.create(group -> {
-            SelectorConfigurator<String> row = new SelectorConfigurator<>(
-                    "",
-                    () -> value.getValue() instanceof String text ? text : fallback,
-                    value::setValue,
-                    fallback,
-                    value.forceUpdate(),
-                    resolved,
-                    name -> name);
-            // the words, and the arrow beside them
-            int width = Math.max(MIN_LIST_WIDTH, Math.min(MAX_LIST_WIDTH, Words.widest(resolved) + 26));
-            row.selector.layout(l -> l.minWidth(width));
-            group.addConfigurator(row);
-        });
+        SelectorConfigurator<String> row = new SelectorConfigurator<>(
+                label,
+                () -> get.get() instanceof String text ? text : fallback,
+                set::accept,
+                fallback,
+                true,
+                resolved,
+                name -> name);
+        // the words, and the arrow beside them
+        int width = Math.max(MIN_LIST_WIDTH, Math.min(MAX_LIST_WIDTH, Words.widest(resolved) + 26));
+        row.selector.layout(l -> l.minWidth(width));
+        return row;
     }
 
     private static final int MIN_LIST_WIDTH = 44;
@@ -483,10 +590,9 @@ public class RigGraphNode extends Node {
                 if (start != null) {
                     port.withDefaultValue(start);
                 }
-                if (pin.type() == RigElementKey.TYPE) {
-                    port.withConfigurable((value, type) -> elementRow(value));
-                } else if (isPicked(pin)) {
-                    port.withConfigurable((value, type) -> nameRow(value, pin.choices()));
+                ITypeConfigurable rows = valueConfigurable(pin);
+                if (rows != null) {
+                    port.withConfigurable(rows);
                 }
             }
             port.build();
@@ -649,6 +755,12 @@ public class RigGraphNode extends Node {
     /** What a pin is called: its name in words, or in the language being read when somebody has written it there. */
     public static Component pinLabel(RigNodeShape.Pin pin) {
         return Component.translatableWithFallback("es.pin." + pin.name(), words(pin.name()));
+    }
+
+    /** {@link #pinLabel} as a row is named: the key where somebody has written it, otherwise the words. */
+    public static String pinLabelKey(RigNodeShape.Pin pin) {
+        String key = "es.pin." + pin.name();
+        return Language.getInstance().has(key) ? key : words(pin.name());
     }
 
     /** {@code primaryAxis} as {@code Primary Axis}, {@code just_started} as {@code Just Started}. */

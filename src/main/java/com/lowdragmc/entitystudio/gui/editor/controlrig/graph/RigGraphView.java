@@ -183,40 +183,50 @@ public class RigGraphView extends GraphView {
         describeSelected();
     }
 
-    /** The node last said of in the Details pane, so that it is said of once and not every tick. */
+    /**
+     * The node last said of in the Details pane, and the pins it then had a value to type on, so that it is said of
+     * once and not every tick, and again when a wire comes or goes.
+     */
     @Nullable
-    private UUID described;
+    private Object described;
 
     /**
      * The one node selected says what it does in the editor's Details pane, as an element selected there says what
-     * it is: a node's title is a word or two, and what it does and what each pin is for is what somebody who has
-     * not met it needs to read.
+     * it is, with a row for each value typed on it: a node's title is a word or two, and what it does and what each
+     * pin is for is what somebody who has not met it needs to read.
      */
     private void describeSelected() {
-        RigGraphNode sole = null;
-        UUID uid = null;
-        int count = 0;
-        for (Object selected : getSelected()) {
-            if (selected instanceof AbstractNodeModel node
-                    && node instanceof ICustomNodeModel custom
-                    && custom.getNode() instanceof RigGraphNode rig) {
-                sole = rig;
-                uid = node.getUid();
-                count++;
-            }
-        }
-        if (count != 1) {
+        AbstractNodeModel node = soleSelected();
+        if (node == null || !(((ICustomNodeModel) node).getNode() instanceof RigGraphNode rig)) {
             described = null;
             return;
         }
-        if (uid.equals(described)) {
+        Object now = List.of(node.getUid(), rig.typedPinNames());
+        if (now.equals(described)) {
             return;
         }
-        described = uid;
+        described = now;
         ControlRigEditorView editor = getFirstAncestorOfType(ControlRigEditorView.class);
         if (editor != null) {
-            editor.describe(sole);
+            editor.describe(rig);
         }
+    }
+
+    /** The one node of the rig's selected, or null for none or several. */
+    @Nullable
+    public AbstractNodeModel soleSelected() {
+        AbstractNodeModel sole = null;
+        for (Object selected : getSelected()) {
+            if (selected instanceof AbstractNodeModel node
+                    && node instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof RigGraphNode) {
+                if (sole != null) {
+                    return null;
+                }
+                sole = node;
+            }
+        }
+        return sole;
     }
 
     /** The rig's run, when this graph belongs to a rig that something is running. */

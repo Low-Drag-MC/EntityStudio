@@ -124,4 +124,20 @@ public final class RigMemory {
         }
         return state;
     }
+
+    /**
+     * How many turns the stateful node in {@code slot} has room for so far, for a debugger to look through with
+     * {@link #sliceAt}: at least as many as it has been run in.
+     */
+    public int sliceCount(int slot) {
+        Object[] states = slot >= 0 && slot < slices.length ? slices[slot] : null;
+        return states == null ? 0 : states.length;
+    }
+
+    /** The state of the node in {@code slot} for one turn, or null for a turn it has not been run in. */
+    @Nullable
+    public Object sliceAt(int slot, int index) {
+        Object[] states = slot >= 0 && slot < slices.length ? slices[slot] : null;
+        return states == null || index < 0 || index >= states.length ? null : states[index];
+    }
 }

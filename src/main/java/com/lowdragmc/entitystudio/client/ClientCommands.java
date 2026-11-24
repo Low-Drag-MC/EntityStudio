@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenExample;
 import com.lowdragmc.entitystudio.gui.editor.example.CharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.example.ClipSet;
 import com.lowdragmc.entitystudio.gui.editor.example.FirstPersonExample;
+import com.lowdragmc.entitystudio.gui.editor.example.FullBodyIkArmExample;
 import com.lowdragmc.entitystudio.gui.editor.example.GasExample;
 import com.lowdragmc.entitystudio.gui.editor.example.HUDExample;
 import com.lowdragmc.entitystudio.gui.editor.example.JavaGasExample;
@@ -289,6 +290,8 @@ public class ClientCommands {
                 .then(createLiteral("spider_rig_graph")
                         .executes(context -> install(context.getSource(), Which.SPIDER_RIG_GRAPH)))
                 .then(createLiteral("rig_arm").executes(context -> install(context.getSource(), Which.RIG_ARM)))
+                .then(createLiteral("full_body_ik_arm")
+                        .executes(context -> install(context.getSource(), Which.FULL_BODY_IK_ARM)))
                 .then(createLiteral("sword_strafe")
                         .executes(context -> install(context.getSource(), Which.SWORD_STRAFE)))
                 .then(createLiteral("gas").executes(context -> install(context.getSource(), Which.GAS)))
@@ -363,6 +366,11 @@ public class ClientCommands {
          * see {@link RigArmExample}. Needs no imported source.
          */
         RIG_ARM,
+        /**
+         * An arm of blocks whose elbow bends one way only, reaching for a target with a Full Body IK node; its rig is
+         * a graph asset to open in the rig editor — see {@link FullBodyIkArmExample}. Needs no imported source.
+         */
+        FULL_BODY_IK_ARM,
         /**
          * The sword character with its body locked to the camera and Orientation Warping wired in —
          * the same character, strafing.
@@ -573,6 +581,26 @@ public class ClientCommands {
                         "{c:/es debugger}, then pick the arm: the component's page has a {n:Control Rig} section with "
                                 + "the rig's controls and what a frame of it costs; tick {n:Draw Bones} on the component "
                                 + "to see its bones in the world");
+            } else if (which == Which.FULL_BODY_IK_ARM) {
+                prefab = FullBodyIkArmExample.install("FullBodyIkArm").toString();
+                mount = null;
+                next = List.of(
+                        "the gold block sweeps round the arm, in close over its shoulder and round behind it, and the "
+                                + "hand follows it every frame. Its elbow only ever bends forwards, as far as it is "
+                                + "allowed: a {n:Full Body IK} node with a limit on the elbow, in the rig {n:FullBodyIkArm"
+                                + FullBodyIkArmExample.RIG_SUFFIX
+                                + "} (under {n:Animation → Control Rig})",
+                        "open that rig and click the {n:Full Body IK} node: the preview draws each limited joint's "
+                                + "range at the joint (a red fan for the elbow's turn about X), the line in it where "
+                                + "the joint is now, and a yellow line where it prefers to bend",
+                        "in {n:Details}, under {n:Values → Bone Settings}, change the elbow's {n:Max X} (or {n:Min X}): "
+                                + "the fan follows as you type. {n:+} adds a setting for another bone; pick the bone "
+                                + "and set its axes to {n:Free}, {n:Limited} or {n:Locked}",
+                        "select the gold diamond {n:" + FullBodyIkArmExample.TARGET + "} in the preview and drag it: "
+                                + "the arm reaches for it there. In the world the rig moves it by itself, because "
+                                + "the prefab's script turns the rig's {n:" + FullBodyIkArmExample.SWEEP + "} "
+                                + "variable on; tick {n:" + FullBodyIkArmExample.SWEEP + "}'s starting value in the "
+                                + "rig to watch the sweep in the preview too");
             } else if (which == Which.GAS) {
                 var built = GasExample.install("Gas");
                 prefab = built.prefab().toString();

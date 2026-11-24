@@ -47,4 +47,19 @@ public final class ConfiguratorLayouts {
         });
         return configurator;
     }
+
+    /**
+     * {@link #labelShare}, until the row is too narrow for its value to keep {@code valueMinWidth}: then the name gives
+     * way, and the value keeps that much. Without it, in a narrow pane the share leaves the value a few pixels, and a
+     * value that cannot be that narrow (an element's slot, three number boxes) runs out under the row's tip icon.
+     */
+    public static <T extends Configurator> T labelShare(T configurator, float percent, float valueMinWidth) {
+        labelShare(configurator, percent);
+        configurator.label.layout(layout -> {
+            layout.flexShrink(1);
+            layout.minWidth(0);
+        });
+        configurator.inlineContainer.layout(layout -> layout.minWidth(valueMinWidth));
+        return configurator;
+    }
 }

@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.core.controlrig.units;
 
 import com.lowdragmc.entitystudio.core.controlrig.RigContext;
 import com.lowdragmc.entitystudio.core.controlrig.RigDrawInterface;
+import com.lowdragmc.entitystudio.core.controlrig.RigSelectedDrawing;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigBoneElement;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElement;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementKey;
@@ -61,9 +62,10 @@ public final class RigFullBodyIkUnits {
 
     /**
      * What {@link #fullBodyIk} remembers: the solver set up for the rig's skeleton, which of the rig's bones each of
-     * its bones is, and which of its goals and bone settings each one handed in is.
+     * its bones is, and which of its goals and bone settings each one handed in is. Selected in a rig editor, the node
+     * draws its limits ({@link #drawLimits}).
      */
-    public static final class Work {
+    public static final class Work implements RigSelectedDrawing {
         final PbikSolver solver = new PbikSolver();
         final PbikSolverSettings solverSettings = new PbikSolverSettings();
         final PbikEffectorSettings goal = new PbikEffectorSettings();
@@ -262,6 +264,11 @@ public final class RigFullBodyIkUnits {
         }
 
         // ---------------------------------------------------------------------------------------- drawing
+
+        @Override
+        public void drawSelected(RigDrawInterface draw) {
+            drawLimits(draw);
+        }
 
         private static final int COLOR_X = 0xFFFF5050;
         private static final int COLOR_Y = 0xFF50E050;

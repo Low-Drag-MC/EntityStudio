@@ -2,9 +2,13 @@ package com.lowdragmc.entitystudio.core.controlrig;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlSettings;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlType;
 import com.lowdragmc.entitystudio.core.rigvm.RigType;
 import com.lowdragmc.entitystudio.core.rigvm.graph.RigGraphBuilder;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -560,5 +564,53 @@ class RigDebuggerTest {
         assertEquals(at, debugger.haltedInstruction());
         assertEquals(node(sums.report), debugger.haltedNode());
         assertFalse(debugger.runToInstruction(list.size()));
+    }
+
+    /**
+     * Forwards Solve: a loop of three turns setting a control, then a branch that never takes its true side to set it
+     * once more, then setting it once more on the way out.
+     */
+    @Test
+    void aNodesStatesAreHandedOverOnlyWhenItRanOneATurnInALoop() {
+        RigGraphBuilder g = new RigGraphBuilder();
+        var loop = g.forLoop().set("count", 3);
+        var inLoop = g.unit("control.set_vector")
+                .set("control", "C")
+                .in(
+                        "value",
+                        g.unit("math.vector.make").in("x", loop.out("ratio")).out("result"));
+        var never = g.unit("control.set_vector").set("control", "C");
+        var branch = g.branch().set("condition", false);
+        var last = g.unit("control.set_vector").set("control", "C");
+        g.event(RigEvents.FORWARDS_SOLVE).then(loop);
+        loop.on("body", inLoop);
+        loop.on("completed", branch);
+        branch.on("true", never);
+        branch.on("completed", last);
+        ControlRigDefinition definition = ControlRigDefinition.builder()
+                .hierarchy(
+                        h -> h.addControl("C", null, new RigControlSettings(RigControlType.POSITION), null, null, null))
+                .graph(g.build())
+                .build();
+        assertEquals(List.of(), definition.graphMessages());
+        ControlRig rig = new ControlRig(definition);
+        RigDebugger debugger = new RigDebugger();
+        debugger.attach(rig);
+        rig.evaluate();
+        debugger.sample();
+
+        List<Object> states = new ArrayList<>();
+        debugger.states(node(inLoop), states::add);
+        assertEquals(3, states.size(), "one a turn");
+        assertEquals(3, Set.copyOf(states).size(), "each turn its own");
+        states.clear();
+        debugger.states(node(last), states::add);
+        assertEquals(1, states.size());
+        states.clear();
+        debugger.states(node(never), states::add);
+        assertEquals(List.of(), states, "nothing of a node that did not run");
+        // a node with no state hands over none
+        debugger.states(node(branch), states::add);
+        assertEquals(List.of(), states);
     }
 }

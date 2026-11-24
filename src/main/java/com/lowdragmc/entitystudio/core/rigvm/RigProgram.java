@@ -160,8 +160,21 @@ public final class RigProgram {
     public record Event(String name, int node, int entry) {}
 
     /**
+     * Where a node that remembers something from one run to the next keeps it.
+     *
+     * @param function the function whose body the node is in, by name; empty for the graph itself
+     * @param inner    the node within that body, as {@link Value#inner}
+     * @param frame    for a node inside a function, the call it was compiled for ({@link #frames}); -1 for none
+     * @param register the object register it is in, for a node that is not inside a loop; -1 for one that is
+     * @param slot     for a node inside a loop, which keeps one a turn, where those are in the memory
+     *                 ({@link RigMemory#sliceCount}); -1 for one that is not
+     */
+    public record State(String function, int inner, int frame, int register, int slot) {}
+
+    /**
      * What the compiler knew about the program beyond what it takes to run it: which node of which graph each
-     * instruction is for, and where each node's values are. Read by debuggers; nothing that runs a rig looks here.
+     * instruction is for, and where each node's values and states are. Read by debuggers; nothing that runs a rig
+     * looks here.
      */
     public record Symbols(
             String[] instructionFunctions,
@@ -171,7 +184,8 @@ public final class RigProgram {
             boolean[] instructionSteps,
             List<Frame> frames,
             List<Event> events,
-            List<Value> values) {}
+            List<Value> values,
+            List<State> states) {}
 
     /**
      * Whether an instruction is one of a step's own: of a node on the execution wire, rather than of a node that
@@ -243,6 +257,11 @@ public final class RigProgram {
     /** Every value a node of the graph gave; see {@link Value}. */
     public List<Value> values() {
         return symbols.values;
+    }
+
+    /** Where every node that remembers something keeps it; see {@link State}. */
+    public List<State> states() {
+        return symbols.states;
     }
 
     /** A memory for one instance, with every constant in place and every object made. */

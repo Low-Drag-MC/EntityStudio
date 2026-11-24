@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.rigvm.graph;
 
+import com.lowdragmc.entitystudio.core.rigvm.RigArray;
 import com.lowdragmc.entitystudio.core.rigvm.RigType;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -75,8 +76,8 @@ public final class RigGraphBuilder {
         }
 
         /**
-         * Types a value on an input pin: a vector, a transform, an enum constant, an element's key, anything whose
-         * class is a rig type that can be written as text.
+         * Types a value on an input pin: a vector, a transform, an enum constant, an element's key, an array, anything
+         * whose class is a rig type that can be written as text.
          */
         public Node set(String pin, Object value) {
             if (value instanceof String text) {
@@ -123,6 +124,10 @@ public final class RigGraphBuilder {
     }
 
     private static RigType<?> typeOf(Object value) {
+        if (value instanceof RigArray array) {
+            // every array is one class: its type is its elements'
+            return RigType.arrayOf(array.elementType());
+        }
         RigType<?> type = RigType.forClass(value.getClass());
         if (type == null) {
             // a vector handed in as its implementation, an anonymous enum constant

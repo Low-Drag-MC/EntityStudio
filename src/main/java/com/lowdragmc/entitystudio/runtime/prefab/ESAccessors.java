@@ -6,6 +6,9 @@ import com.lowdragmc.entitystudio.core.collision.ChannelName;
 import com.lowdragmc.entitystudio.core.collision.ChannelRule;
 import com.lowdragmc.entitystudio.core.collision.ProfileName;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementKey;
+import com.lowdragmc.entitystudio.core.controlrig.units.FullBodyIkBoneSetting;
+import com.lowdragmc.entitystudio.core.controlrig.units.FullBodyIkEffector;
+import com.lowdragmc.entitystudio.core.controlrig.units.FullBodyIkSettings;
 import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.curve.RichCurveCodec;
 import com.lowdragmc.entitystudio.core.movement.turn.TurnGenerator;
@@ -419,6 +422,9 @@ public final class ESAccessors {
         rigValue(RigType.RAY);
         rigValue(RigElementKey.TYPE);
         rigValue(RigAxisFilter.TYPE);
+        rigValue(FullBodyIkEffector.TYPE);
+        rigValue(FullBodyIkBoneSetting.TYPE);
+        rigValue(FullBodyIkSettings.TYPE);
     }
 
     /** A rig value as its type's text; one that is changed in place is copied by making another. */

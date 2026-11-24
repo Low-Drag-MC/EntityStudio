@@ -9,9 +9,9 @@ import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.BoundedRenderer;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
-import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
@@ -165,7 +165,7 @@ public final class PreviewRig {
     private static void stripToRig(ESObject modelRoot) {
         modelRoot.forEachInSubtree(object -> {
             for (ESComponent component : new ArrayList<>(object.components())) {
-                if (!(component instanceof MeshRendererBase) && !(component instanceof PoseSourceComponent)) {
+                if (!(component instanceof BoundedRenderer) && !(component instanceof PoseSourceComponent)) {
                     object.removeComponent(component);
                 }
             }

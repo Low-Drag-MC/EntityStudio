@@ -8,7 +8,6 @@ import com.lowdragmc.entitystudio.gui.editor.controlrig.RigValueRows;
 import com.lowdragmc.entitystudio.runtime.animation.EsTypeHandles;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
-import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.ITypeConfigurable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
@@ -42,7 +41,6 @@ public final class RigTypeHandles {
     private static final Map<RigType<?>, TypeHandle> BY_TYPE = new ConcurrentHashMap<>();
     private static final Map<TypeHandle, RigType<?>> BY_HANDLE = new ConcurrentHashMap<>();
     private static final Map<RigType<?>, Codec<Object>> CODECS = new ConcurrentHashMap<>();
-    private static final Map<RigType<?>, ITypeConfigurable> EDITORS = new ConcurrentHashMap<>();
 
     static {
         bind(RigType.FLOAT, TypeHandles.FLOAT);
@@ -183,61 +181,42 @@ public final class RigTypeHandles {
     }
 
     /**
-     * How a value of a type is typed on a pin when the editor has no row of its own for the type's class: as the
-     * type's text. Null for a type with a row of its own (a number, a flag, a vector, an enum) and for one with no
-     * text, which is wired and never typed.
+     * How a value of a type is typed on a pin, by the rows the rig editor has for the type wherever a value of it is
+     * typed ({@link RigValueRows}), folded on the node. Null for a type the editor has a row of its own for (an enum,
+     * a two-number vector, a rotation), and nothing for one with no text, which is wired and never typed. A node's
+     * pins have their own, which can also pick from the rig they belong to: this is what a pin with no rig behind it
+     * has.
      */
     @Nullable
     private static ITypeConfigurable editor(RigType<?> type) {
-        ITypeConfigurable registered = EDITORS.get(type);
-        if (registered != null) {
-            return registered;
-        }
-        if (type.isEnum() || type == RigType.VECTOR2 || type == RigType.QUAT) {
+        if (editorsOwn(type)) {
             return null;
         }
         if (!type.hasText()) {
             return ITypeConfigurable.NOP;
         }
-        if (type == RigType.TRANSFORM || type == RigType.COLOR) {
-            // the rows these have wherever else they are typed: where, turned how and how big; a colour to pick
-            return (value, handle) -> IConfigurable.create(group -> {
-                Configurator row = RigValueRows.row(
-                        type == RigType.TRANSFORM ? "es.rig.type.transform" : "",
-                        type,
-                        value::getValue,
-                        value::setValue);
-                if (row != null) {
-                    group.addConfigurator(row);
-                }
-            });
-        }
-        return (value, handle) -> IConfigurable.create(group -> group.addConfigurator(new StringConfigurator(
-                "",
-                () -> value.getValue() == null ? "" : type.format(value.getValue()),
-                text -> {
-                    try {
-                        value.setValue(type.parse(text));
-                    } catch (IllegalArgumentException e) {
-                        // half typed: the pin keeps what it had until the text is a value again
-                    }
-                },
-                type.format(type.defaultValue()),
-                value.forceUpdate())));
+        return (value, handle) -> IConfigurable.create(group -> {
+            Configurator row = RigValueRows.row(
+                    "", type, value::getValue, value::setValue, RigValueRows.Context.NONE.folded(true));
+            if (row != null) {
+                group.addConfigurator(row);
+            }
+        });
     }
 
     /**
-     * Gives a rig type a row of its own for typing its values on a pin, in place of its text. To be said before a
-     * pin of the type is first drawn.
+     * Whether a pin of the type is typed on the graph editor's own row for its class (a number, a flag, text, a
+     * vector, an enum, a two-number vector, a rotation), with no row of the rig editor's own.
      */
-    public static void editor(RigType<?> type, ITypeConfigurable editor) {
-        EDITORS.put(type, editor);
-        TypeHandle handle = BY_TYPE.get(type);
-        if (handle != null
-                && handle.getIdentification() != null
-                && handle.getIdentification().startsWith("ES_RIG_")) {
-            TypeHandleHelpers.setCustomConfigurable(handle, editor);
-        }
+    public static boolean editorsOwn(RigType<?> type) {
+        return type == RigType.FLOAT
+                || type == RigType.INT
+                || type == RigType.BOOL
+                || type == RigType.STRING
+                || type == RigType.VECTOR3
+                || type.isEnum()
+                || type == RigType.VECTOR2
+                || type == RigType.QUAT;
     }
 
     /** Whether a value of the type can be typed on a pin: whether the type has a text. */

@@ -34,8 +34,14 @@ public final class RigDrawing {
      * aimed. Nothing for a rig whose drawing is switched off ({@link RigDrawInterface#setEnabled}).
      */
     public static void drawn(ControlRig rig, Sink sink) {
-        RigContext context = rig.context();
-        RigDrawInterface draw = context.draw();
+        drawn(rig.context(), rig.context().draw(), sink);
+    }
+
+    /**
+     * What was asked of a drawing other than the rig's own, in the world the rig stands in: what a node selected in an
+     * editor draws ({@link RigSelectedDrawing}).
+     */
+    public static void drawn(RigContext context, RigDrawInterface draw, Sink sink) {
         float[] vertices = draw.vertices();
         Vector3f a = new Vector3f();
         Vector3f b = new Vector3f();

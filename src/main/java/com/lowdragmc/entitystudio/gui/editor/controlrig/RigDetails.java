@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.gui.editor.controlrig;
 
 import com.lowdragmc.entitystudio.core.controlrig.ControlRigAsset;
 import com.lowdragmc.entitystudio.core.controlrig.RigVariables;
-import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementKey;
 import com.lowdragmc.entitystudio.core.rigvm.RigType;
 import com.lowdragmc.entitystudio.core.rigvm.graph.RigGraph;
 import com.lowdragmc.entitystudio.gui.editor.configurator.CommitTextRow;
@@ -188,18 +187,13 @@ final class RigDetails {
                 RigVariables.Variable v = now.get();
                 change.accept(new RigVariables.Variable(v.name(), v.type(), v.isPublic(), v.readOnly(), value));
             };
-            // an element is picked from the rig, as it is on a pin: its name is not something to type
-            Configurator start = now.get().type() == RigElementKey.TYPE
-                    ? new RigElementRefConfigurator(
-                            KEY + "variable.default",
-                            () -> now.get().defaultValue() instanceof RigElementKey key ? key : RigElementKey.NONE,
-                            start0::accept,
-                            document::hierarchy)
-                    : RigValueRows.row(
-                            KEY + "variable.default",
-                            now.get().type(),
-                            () -> now.get().defaultValue(),
-                            start0);
+            // the rows the type has on a pin: an element picked from the rig, an array as a list of its elements
+            Configurator start = RigValueRows.row(
+                    KEY + "variable.default",
+                    now.get().type(),
+                    () -> now.get().defaultValue(),
+                    start0,
+                    RigValueRows.Context.of(document::hierarchy, true));
             if (start != null) {
                 rows.addConfigurator(tipped(start, "variable.default"));
             }

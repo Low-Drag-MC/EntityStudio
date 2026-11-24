@@ -10,8 +10,11 @@ import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.configurator.PanelConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.controlrig.graph.RigEditorGraph;
 import com.lowdragmc.entitystudio.gui.editor.controlrig.graph.RigGraphNode;
+import com.lowdragmc.entitystudio.gui.editor.controlrig.graph.RigGraphView;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.ui.SplittableWindow;
 import com.lowdragmc.lowdraglib2.editor.ui.View;
@@ -23,6 +26,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.AbstractNodeModel;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -539,15 +543,59 @@ public class ControlRigEditorView extends View implements RigRunViewer {
         }
     }
 
+    /** The id of the Details pane's group of a node's typed values: for a test to find. */
+    public static final String NODE_VALUES_ID = "es_rig_node_values";
+
     /**
-     * Shows what a node of a graph does in the Details pane: what it is, what it does, and what each of its pins is
-     * for. Nothing for a node nothing is said of, which leaves the pane as it was.
+     * Shows a node of a graph in the Details pane: a row for each value typed on it, to change it there as on the
+     * node; then what it is, what it does, and what each of its pins is for. Nothing for a node with neither, which
+     * leaves the pane as it was.
      */
     public void describe(RigGraphNode node) {
+        List<Configurator> rows = node.valueRows();
         UIElement described = node.createDescriptionUI();
-        if (described != null) {
-            inspect(IConfigurable.create(group -> group.addConfigurator(new PanelConfigurator(described))));
+        if (rows.isEmpty() && described == null) {
+            return;
         }
+        inspect(IConfigurable.create(group -> {
+            if (!rows.isEmpty()) {
+                ConfiguratorGroup values = new ConfiguratorGroup("es.control_rig.node.values", false);
+                values.setTips("es.control_rig.node.values.tips");
+                values.setId(NODE_VALUES_ID);
+                rows.forEach(values::addConfigurator);
+                // a rig that cannot be written: its values are read here, as its graphs are
+                values.setActive(document.writable());
+                group.addConfigurator(values);
+            }
+            if (described != null) {
+                group.addConfigurator(new PanelConfigurator(described));
+            }
+        }));
+    }
+
+    /**
+     * The one node selected in the graph tab in front, or null for none or several: whose workings the viewport draws
+     * where the node's state can draw them.
+     */
+    @Nullable
+    public UUID selectedNode() {
+        for (RigGraphEditorView view : graphEditors()) {
+            ViewContainer container = view.getViewContainer();
+            if (container != null
+                    && container.isViewSelected(view)
+                    && view.getCurrentView() instanceof RigGraphView graph) {
+                AbstractNodeModel node = graph.soleSelected();
+                return node == null ? null : node.getUid();
+            }
+        }
+        return null;
+    }
+
+    private List<RigGraphEditorView> graphEditors() {
+        List<RigGraphEditorView> all = new ArrayList<>();
+        all.add(mainEditor);
+        all.addAll(functionEditors.values());
+        return all;
     }
 
     /** Shows one of the rig's variables in the Details pane, as picking it in the list beside the graphs does. */

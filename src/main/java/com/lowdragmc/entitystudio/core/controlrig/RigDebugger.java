@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.core.controlrig;
 
 import com.lowdragmc.entitystudio.core.ik.Trs;
 import com.lowdragmc.entitystudio.core.rigvm.RigArray;
+import com.lowdragmc.entitystudio.core.rigvm.RigMemory;
 import com.lowdragmc.entitystudio.core.rigvm.RigProgram;
 import com.lowdragmc.entitystudio.core.rigvm.RigType;
 import com.lowdragmc.entitystudio.core.rigvm.RigVmDebug;
@@ -12,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Consumer;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionfc;
 import org.joml.Vector3fc;
@@ -165,6 +167,8 @@ public final class RigDebugger {
     private final Map<Node, Integer> eventEntry = new HashMap<>();
 
     private final Map<Node, List<RigProgram.Value>> values = new HashMap<>();
+
+    private final Map<Node, List<RigProgram.State>> states = new HashMap<>();
 
     /** The frame of the rig's last sampled: see {@link RigVmDebug#frames}. */
     private long sampledFrame = -1;
@@ -322,6 +326,10 @@ public final class RigDebugger {
             values.computeIfAbsent(new Node(value.function(), value.inner()), n -> new ArrayList<>())
                     .add(value);
         }
+        for (RigProgram.State state : program.states()) {
+            states.computeIfAbsent(new Node(state.function(), state.inner()), n -> new ArrayList<>())
+                    .add(state);
+        }
         frameRuns = new long[count];
         nodeRuns = new long[nodes.size()];
         nodeNanos = new long[nodes.size()];
@@ -362,6 +370,7 @@ public final class RigDebugger {
         endIsEntry.clear();
         eventEntry.clear();
         values.clear();
+        states.clear();
         sampledFrame = -1;
         frameRuns = new long[0];
         nodeRuns = new long[0];
@@ -951,6 +960,40 @@ public final class RigDebugger {
             }
         }
         return shown;
+    }
+
+    /**
+     * What a node remembers from one run to the next, for a tool that shows what the node did: hands over each of the
+     * node's states that ran on the frame last sampled, nothing for a node that did not run. A node inside a function
+     * has one for each call of it, and only those of calls that ran are handed over; one inside a loop has one for
+     * each turn it has been run in, and all of those are. They are the rig's own, to be read there and then and not
+     * changed or kept.
+     */
+    public void states(Node node, Consumer<Object> each) {
+        RigGraphLogic graph = logic();
+        List<RigProgram.State> known = states.get(node);
+        if (graph == null || known == null || !ran(node)) {
+            return;
+        }
+        RigMemory memory = graph.memory();
+        for (RigProgram.State state : known) {
+            if (state.frame() >= 0 && (state.frame() >= frameRan.length || !frameRan[state.frame()])) {
+                continue;
+            }
+            if (state.slot() >= 0) {
+                for (int turn = 0, turns = memory.sliceCount(state.slot()); turn < turns; turn++) {
+                    Object made = memory.sliceAt(state.slot(), turn);
+                    if (made != null) {
+                        each.accept(made);
+                    }
+                }
+            } else if (state.register() >= 0 && state.register() < memory.o.length) {
+                Object made = memory.o[state.register()];
+                if (made != null) {
+                    each.accept(made);
+                }
+            }
+        }
     }
 
     /** Whether the register a value is said to be in holds it now: whether what writes it ran on this frame. */

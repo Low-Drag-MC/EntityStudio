@@ -300,6 +300,9 @@ public final class RigCompiler {
     /** For whoever watches the program run: each value a node gave, and the register it is in. */
     private final List<RigProgram.Value> values = new ArrayList<>();
 
+    /** For whoever watches the program run: where each node that remembers something keeps it. */
+    private final List<RigProgram.State> stateSymbols = new ArrayList<>();
+
     /** Every call of a function put in, for whoever watches the program run: see {@link RigProgram.Frame}. */
     private final List<RigProgram.Frame> frames = new ArrayList<>();
 
@@ -407,7 +410,8 @@ public final class RigCompiler {
                         steps,
                         List.copyOf(frames),
                         List.copyOf(events),
-                        List.copyOf(values)));
+                        List.copyOf(values),
+                        List.copyOf(stateSymbols)));
     }
 
     /**
@@ -1220,13 +1224,23 @@ public final class RigCompiler {
                 objectImage.add(new RigProgram.ObjectInit(null, null, factory));
                 reg = new Reg(null, objectImage.size() - 1, false);
                 states.put(key, reg);
+                stateSymbols.add(new RigProgram.State(inst.function, inst.inner, inst.frame, reg.index, -1));
             }
             return reg.index;
         }
         // one state a turn: picked into a register of its own just before the node runs
         objectImage.add(new RigProgram.ObjectInit(null, null, null));
         int reg = objectImage.size() - 1;
-        int slot = sliceSlotOf.computeIfAbsent(new SliceKey(inst.id, name, scope.loop), k -> sliceSlots++);
+        SliceKey sliceKey = new SliceKey(inst.id, name, scope.loop);
+        Integer known = sliceSlotOf.get(sliceKey);
+        int slot;
+        if (known != null) {
+            slot = known;
+        } else {
+            slot = sliceSlots++;
+            sliceSlotOf.put(sliceKey, slot);
+            stateSymbols.add(new RigProgram.State(inst.function, inst.inner, inst.frame, -1, slot));
+        }
         call(RigBuiltinOps.selectSlice(factory), "state", reg, slot, scope.loop.sliceReg);
         return reg;
     }

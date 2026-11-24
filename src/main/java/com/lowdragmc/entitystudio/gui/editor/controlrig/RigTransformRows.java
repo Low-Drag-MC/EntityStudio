@@ -38,13 +38,11 @@ final class RigTransformRows {
 
     /**
      * The same three rows for a transform that is a value somewhere and not a thing of its own (typed on a pin, a
-     * variable's starting value): folded away under the name it is given until it is opened, since three rows of
-     * three numbers are a lot to have open on every node that takes a transform.
-     *
-     * @param name what the value is called where it is; shown as it is, not translated
+     * variable's starting value), under the name it is given: folded away until it is opened where three rows of
+     * three numbers would be a lot to have open, as on every node that takes a transform.
      */
-    static ConfiguratorGroup folded(String name, Supplier<Trs> get, Consumer<Trs> set) {
-        return fill(new ConfiguratorGroup(name, true), get, set, true);
+    static ConfiguratorGroup rows(String name, boolean folded, Supplier<Trs> get, Consumer<Trs> set) {
+        return fill(new ConfiguratorGroup(name, folded), get, set, true);
     }
 
     private static ConfiguratorGroup fill(

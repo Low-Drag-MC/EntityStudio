@@ -6,8 +6,10 @@ import com.lowdragmc.entitystudio.core.animgraph.control.ControlRigBindings;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.ControlRigNode;
 import com.lowdragmc.entitystudio.core.controlrig.ControlRig;
 import com.lowdragmc.entitystudio.core.controlrig.RigContext;
+import com.lowdragmc.entitystudio.core.controlrig.RigDrawInterface;
 import com.lowdragmc.entitystudio.core.controlrig.RigDrawing;
 import com.lowdragmc.entitystudio.core.controlrig.RigEvents;
+import com.lowdragmc.entitystudio.core.controlrig.RigSelectedDrawing;
 import com.lowdragmc.entitystudio.core.controlrig.RigShapeLibrary;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigBoneElement;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlElement;
@@ -58,6 +60,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.network.chat.Component;
@@ -181,6 +184,9 @@ public class RigPreviewPanel extends UIElement {
 
     private TransformGizmo.Mode gizmoMode = TransformGizmo.Mode.TRANSLATE;
     private boolean dragging;
+
+    /** What the node selected in the graph draws, made anew each frame: the rig's own drawing is the rig's. */
+    private final RigDrawInterface selectedDrawing = new RigDrawInterface();
 
     private Movement movement = Movement.STILL;
     /** How fast the body is walked about, in blocks a second. */
@@ -732,6 +738,36 @@ public class RigPreviewPanel extends UIElement {
         });
         VertexConsumer thick = buffers.getBuffer(ESRenderTypes.thickNoDepthLines());
         drawElements(thick, pose, h, context, selected, true);
+        drawSelectedNode(thick, pose, context);
+    }
+
+    /**
+     * What the one node selected in the graph did on this frame's run, where its state can say
+     * ({@link RigSelectedDrawing}): a Full Body IK node, how far each limited joint may turn. Nothing for a node that
+     * did not run on this frame, and nothing with none or several selected.
+     */
+    private void drawSelectedNode(VertexConsumer consumer, PoseStack.Pose pose, RigContext context) {
+        selectedDrawing.reset();
+        UUID node = host.selectedNode();
+        if (node == null || !host.debug().drawSelected(node, selectedDrawing)) {
+            return;
+        }
+        RigDrawing.drawn(context, selectedDrawing, new RigDrawing.Sink() {
+            @Override
+            public void segment(Vector3f from, Vector3f to, int argb) {
+                PreviewSkeletonLines.segment(consumer, pose, from, to, argb);
+            }
+
+            @Override
+            public void point(Vector3f at, float size, int argb) {
+                PreviewSkeletonLines.marker(consumer, pose, at, argb);
+            }
+        });
+    }
+
+    /** What the selected node drew on the frame last drawn, in the rig's space: for a test to read. */
+    public RigDrawInterface selectedDrawingForTests() {
+        return selectedDrawing;
     }
 
     /** One line width's worth of the rig: the selected and hovered elements in the heavy one, the rest in the thin. */

@@ -8,22 +8,28 @@ import com.lowdragmc.entitystudio.core.controlrig.RigEvents;
 import com.lowdragmc.entitystudio.core.controlrig.RigVariables;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementKey;
 import com.lowdragmc.entitystudio.core.controlrig.locomotion.WalkingRig;
+import com.lowdragmc.entitystudio.core.controlrig.units.FullBodyIkBoneSetting;
+import com.lowdragmc.entitystudio.core.rigvm.RigArray;
+import com.lowdragmc.entitystudio.core.rigvm.RigAxis;
 import com.lowdragmc.entitystudio.core.rigvm.RigSpace;
 import com.lowdragmc.entitystudio.core.rigvm.RigType;
 import com.lowdragmc.entitystudio.core.rigvm.graph.RigGraph;
 import com.lowdragmc.entitystudio.core.rigvm.graph.RigGraphBuilder;
 import com.lowdragmc.entitystudio.core.rigvm.graph.RigNodeKinds;
 import com.lowdragmc.entitystudio.core.rigvm.graph.RigNodeShape;
+import com.lowdragmc.entitystudio.gui.editor.controlrig.RigArrayItems;
 import com.lowdragmc.entitystudio.gui.editor.controlrig.graph.RigEditorGraph;
 import com.lowdragmc.entitystudio.gui.editor.controlrig.graph.RigGraphAuthoring;
 import com.lowdragmc.entitystudio.gui.editor.controlrig.graph.RigGraphFrontend;
 import com.lowdragmc.entitystudio.gui.editor.controlrig.graph.RigGraphHost;
 import com.lowdragmc.entitystudio.gui.editor.controlrig.graph.RigGraphNode;
 import com.lowdragmc.entitystudio.gui.editor.controlrig.graph.RigTypeHandles;
+import com.lowdragmc.entitystudio.gui.editor.example.FullBodyIkArmExample;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
 import com.lowdragmc.lowdraglib2.syncdata.AccessorRegistries;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -266,6 +272,75 @@ public class RigGraphEditorGameTest {
                     AccessorRegistries.findByTypeOrNull(ours.valueClass()) != null
                             && RigTypeHandles.codec(ours) == null);
         }
+        helper.succeed();
+    }
+
+    /**
+     * A node whose pins take an array of values with parts, typed: the Full Body IK arm's graph, through the editor and
+     * back; and an element added to the node's bone settings the way the Details pane adds one (the whole array
+     * written back), saved, loaded and read back with every number it was given.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void typedArraysOfValuesWithPartsGoThroughTheEditorAndComeBackThemselves(GameTestHelper helper) {
+        ControlRigAsset asset = FullBodyIkArmExample.rigAsset();
+        RigGraph graph = asset.graph();
+        RigGraphHost host = host(asset.variables(), graph);
+        sameGraph(helper, "drawn, saved, loaded and read back", graph, throughTheEditor(graph, host, true), host);
+
+        RigEditorGraph drawn = RigGraphAuthoring.draw(graph, host, "");
+        NodeModel solve = null;
+        for (var each : drawn.graphModel.getNodeModels()) {
+            if (each instanceof NodeModel node
+                    && each instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof RigGraphNode rigNode
+                    && rigNode.ref().equals("ik.full_body")) {
+                solve = node;
+                assertTrue(
+                        helper,
+                        "its bone settings and its settings have rows in the Details pane",
+                        rigNode.typedPinNames().containsAll(List.of("boneSettings", "settings")));
+                assertTrue(
+                        helper,
+                        "its goals are wired, and have none",
+                        !rigNode.typedPinNames().contains("effectors"));
+            }
+        }
+        assertTrue(helper, "the Full Body IK node is drawn", solve != null);
+        PortModel pin = GraphAuthoring.port(solve, "boneSettings", true);
+        RigArrayItems items = new RigArrayItems(FullBodyIkBoneSetting.TYPE);
+        List<Object> listed = new ArrayList<>(items.items(pin.getValue()));
+        assertEq(helper, "the elbow's setting is listed", 1, listed.size());
+        FullBodyIkBoneSetting shoulder = (FullBodyIkBoneSetting) items.newElement();
+        shoulder.bone(RigElementKey.bone(FullBodyIkArmExample.UPPER))
+                .rotationStiffness(0.25f)
+                .limit(RigAxis.X, -95.5f, 120f)
+                .lock(RigAxis.Z)
+                .preferredAngles(10f, -5f, 2.5f);
+        listed.add(shoulder);
+        pin.setValue(items.write(listed));
+        pin.notifyValueChanged();
+
+        RigEditorGraph loaded = reopened(drawn, host, true);
+        RigGraph back = RigGraphFrontend.translate(loaded, Map.of()).graph();
+        RigArray expected = FullBodyIkArmExample.boneSettings();
+        expected.add(shoulder);
+        boolean found = false;
+        for (RigGraph.Node node : back.nodes()) {
+            if (node.ref().equals("ik.full_body")) {
+                found = true;
+                RigArray read = RigType.arrayOf(FullBodyIkBoneSetting.TYPE)
+                        .parse(node.values().get("boneSettings"));
+                assertEq(helper, "two settings", 2, read.size());
+                assertTrue(helper, "every number as it was given: " + read, read.sameAs(expected));
+            }
+        }
+        assertTrue(helper, "read back", found);
+        assertEq(
+                helper,
+                "and it is still a rig that compiles",
+                List.of(),
+                asset.copy().setGraph(back).define().graphMessages());
         helper.succeed();
     }
 }
