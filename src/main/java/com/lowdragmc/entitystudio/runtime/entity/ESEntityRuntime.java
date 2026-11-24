@@ -19,6 +19,7 @@ import com.lowdragmc.entitystudio.runtime.simulation.Sandboxes;
 import java.util.*;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import net.minecraft.Util;
 import net.minecraft.gametest.framework.GameTestServer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
@@ -1152,7 +1153,8 @@ public final class ESEntityRuntime {
     // ---- drawing ----
 
     /**
-     * When any of these trees was last drawn, on {@code System.nanoTime()}'s clock; 0 if never. The one thing a test
+     * When any of these trees was last drawn, on the game's clock ({@code Util.getNanos()}, the frame pass's); 0 if
+     * never. The one thing a test
      * can ask that only the renderer answers: position, velocity and pose are all true of an entity nobody is looking
      * at, so a check built on them passes over a screenshot of an empty field.
      */
@@ -1182,7 +1184,7 @@ public final class ESEntityRuntime {
 
     /** @param screenRadiusSquared how big it was drawn — {@code ESScreenProjection.radiusSquared} */
     public void noteDrawn(float screenRadiusSquared) {
-        lastDrawnNanos = System.nanoTime();
+        lastDrawnNanos = Util.getNanos();
         // max: an entity wearing four prefabs is drawn four times, and the biggest is what a player sees detail in
         if (screenRadiusSquared > pendingScreenRadiusSquared) {
             pendingScreenRadiusSquared = screenRadiusSquared;
@@ -1305,6 +1307,6 @@ public final class ESEntityRuntime {
      * mouse cannot be built on a frame.
      */
     public boolean drawnRecently() {
-        return System.nanoTime() - lastDrawnNanos < SEEN_WINDOW_NANOS;
+        return Util.getNanos() - lastDrawnNanos < SEEN_WINDOW_NANOS;
     }
 }

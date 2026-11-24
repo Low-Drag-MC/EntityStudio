@@ -34,6 +34,7 @@ import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import net.minecraft.Util;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4d;
 import org.joml.Quaternionf;
@@ -275,7 +276,7 @@ public final class PhysicsSimulation {
             scene.setFloor(floor(), 0);
         }
         simulated = driver;
-        lastFrame = System.nanoTime();
+        lastFrame = Util.getNanos();
         time = 0;
         state.setSimulating(true);
         // Simulate runs everything: an animation paused on its bar before plays — while simulating, the bar's play and
@@ -418,7 +419,7 @@ public final class PhysicsSimulation {
         if (!isRunning()) {
             return;
         }
-        long now = System.nanoTime();
+        long now = Util.getNanos(); // the game's clock, which a video recording steps per frame
         // a tab out of sight draws no frames: coming back is not half a minute of walking in one step
         float seconds = Math.min((now - lastFrame) / 1e9f * rate, PreviewPhysicsScene.MAX_CATCH_UP);
         lastFrame = now;
@@ -647,7 +648,7 @@ public final class PhysicsSimulation {
             return;
         }
         paused = false;
-        lastFrame = System.nanoTime();
+        lastFrame = Util.getNanos();
         if (animationWasPlaying && simulated instanceof AnimationBlueprintComponent blueprint) {
             blueprint.play();
         }

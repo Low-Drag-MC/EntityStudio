@@ -31,6 +31,7 @@ import com.lowdragmc.minebox3d.mc.LevelPhysics;
 import com.lowdragmc.minebox3d.physics.Body;
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.Util;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.resources.ResourceLocation;
@@ -485,7 +486,7 @@ public final class EsMpClient {
         if (handle == null || handle.lastDrawnNanos() == 0) {
             return false;
         }
-        return (System.nanoTime() - handle.lastDrawnNanos()) / 1_000_000L <= withinMs;
+        return (Util.getNanos() - handle.lastDrawnNanos()) / 1_000_000L <= withinMs;
     }
 
     /**

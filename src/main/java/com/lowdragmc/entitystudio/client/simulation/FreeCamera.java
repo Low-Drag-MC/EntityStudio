@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.client.camera.ESCameraDriver;
 import com.lowdragmc.entitystudio.mixin.client.CameraAccessor;
 import java.lang.ref.WeakReference;
 import java.util.function.BooleanSupplier;
+import net.minecraft.Util;
 import net.minecraft.client.Camera;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
@@ -292,7 +293,7 @@ public final class FreeCamera {
         glideFrom = at;
         glideTo =
                 box.getCenter().subtract(Vec3.directionFromRotation(pitch, yaw).scale(distance));
-        glideStart = System.nanoTime();
+        glideStart = Util.getNanos();
     }
 
     /** Whether a framing is still on its way: for tests. */
@@ -304,7 +305,7 @@ public final class FreeCamera {
     public static void fly(
             boolean forward, boolean back, boolean left, boolean right, boolean up, boolean down, boolean fast) {
         glideTo = null;
-        long now = System.nanoTime();
+        long now = Util.getNanos(); // the game's clock, which a video recording steps per frame
         float seconds = flownAt == 0 ? 0 : Math.min((now - flownAt) / 1e9f, MAX_STEP_SECONDS);
         flownAt = now;
         Vec3 look = Vec3.directionFromRotation(pitch, yaw);
@@ -360,7 +361,7 @@ public final class FreeCamera {
         }
         Vec3 to = glideTo;
         if (to != null) {
-            double t = (System.nanoTime() - glideStart) / (double) GLIDE_NANOS;
+            double t = (Util.getNanos() - glideStart) / (double) GLIDE_NANOS;
             if (t >= 1) {
                 at = to;
                 glideTo = null;

@@ -22,6 +22,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.UnaryOperator;
+import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.texture.AbstractTexture;
@@ -202,7 +203,7 @@ public final class WorldUIs {
     static Live seen(WorldUIComponent component) {
         Live live = LIVE.computeIfAbsent(component, Live::new);
         live.lastSeenFrame = frame;
-        live.lastSeenNanos = System.nanoTime();
+        live.lastSeenNanos = Util.getNanos();
         return live.ready ? live : null;
     }
 
@@ -255,7 +256,7 @@ public final class WorldUIs {
         if (LIVE.isEmpty()) {
             return;
         }
-        long now = System.nanoTime();
+        long now = Util.getNanos();
         try (var ignored = RenderTargetScope.capture()) {
             for (Live live : copyOfLive()) {
                 boolean unseen = now - live.lastSeenNanos > UNSEEN_NANOS_BEFORE_RELEASE;
@@ -379,7 +380,7 @@ public final class WorldUIs {
          */
         private int lastSeenFrame = Integer.MIN_VALUE / 2;
 
-        private long lastSeenNanos = System.nanoTime();
+        private long lastSeenNanos = Util.getNanos();
         /** The value of {@code component.redrawRequests()} at the last draw — see {@link #shouldRedraw}. */
         private int drawnRequests;
         /**
@@ -556,7 +557,7 @@ public final class WorldUIs {
                 return;
             }
             if (due) {
-                lastRedrawNanos = System.nanoTime();
+                lastRedrawNanos = Util.getNanos();
                 drawnRequests = component.redrawRequests();
                 // A redraw shows the interface as it is now. One not running (DISABLED, drawn because it was asked)
                 // has not been ticked since its last picture and its bindings hold old values, so it is ticked first,
@@ -747,7 +748,7 @@ public final class WorldUIs {
         @Nullable
         private ResourceLocation askUpright() {
             uprightAskedFrame = frame;
-            uprightAskedNanos = System.nanoTime();
+            uprightAskedNanos = Util.getNanos();
             return uprightCurrent ? uprightName : null;
         }
 
@@ -866,7 +867,7 @@ public final class WorldUIs {
                 return false;
             }
             float interval = component.redrawInterval();
-            return interval <= 0f || System.nanoTime() - lastRedrawNanos >= (long) (interval * 1_000_000_000L);
+            return interval <= 0f || Util.getNanos() - lastRedrawNanos >= (long) (interval * 1_000_000_000L);
         }
 
         /**

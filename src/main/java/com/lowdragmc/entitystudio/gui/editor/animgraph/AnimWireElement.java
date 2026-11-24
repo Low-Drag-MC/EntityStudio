@@ -10,6 +10,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.WireElement;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.wire.WireModel;
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.Util;
 import org.jetbrains.annotations.NotNull;
 import org.joml.Vector2f;
 
@@ -89,9 +90,9 @@ public class AnimWireElement extends WireElement {
         return node == null ? 0f : AnimGraphDebug.weightOf(instance, node.getUid());
     }
 
-    /** Wall-clock phase advance, frozen while the debugged instance is paused. */
+    /** Phase advance on the game's clock, frozen while the debugged instance is paused. */
     private void advancePhase(float weight) {
-        long now = System.nanoTime();
+        long now = Util.getNanos();
         long previous = lastPhaseNanos;
         lastPhaseNanos = now;
         if (previous == 0 || !AnimGraphDebug.isPlaying(this)) {

@@ -15,6 +15,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
 import com.lowdragmc.entitystudio.runtime.simulation.HeldStill;
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.entity.Entity;
@@ -64,7 +65,13 @@ public final class ESFrameDriver {
         return lastDeltaSeconds;
     }
 
-    /** When the previous frame pass ran, on {@code System.nanoTime()}'s clock; 0 before the first. */
+    /**
+     * When the previous frame pass ran, on the game's clock ({@code Util.getNanos()}); 0 before the first.
+     *
+     * <p>The game's clock and not {@code System.nanoTime()}: the two are the same in play, but a video recording
+     * replaces the game's clock with one that advances a fixed step per recorded frame, and a pass timed on the system
+     * clock then played every animation at the speed the frames were rendered, a fraction of the video's.
+     */
     private static long lastPassNanos;
 
     /**
@@ -84,7 +91,7 @@ public final class ESFrameDriver {
      * here because vanilla's no longer applies to this number.
      */
     private static float measurePassSeconds() {
-        long now = System.nanoTime();
+        long now = Util.getNanos();
         long previous = lastPassNanos;
         lastPassNanos = now;
         if (previous == 0L) {
@@ -150,7 +157,7 @@ public final class ESFrameDriver {
             return;
         }
         long started = StudioProfiler.begin();
-        long now = System.nanoTime();
+        long now = Util.getNanos();
         boolean parallel = ESAnimParallel.enabled();
         // The world's trees stand still while the game is paused — advanced by zero, so the pose
         // is still drawn. A paused world does not tick in Unreal (FTickFunction.bTickEvenWhenPaused

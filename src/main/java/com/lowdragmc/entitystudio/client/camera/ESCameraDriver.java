@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.runtime.camera.CameraView;
 import com.lowdragmc.entitystudio.runtime.camera.CameraViewer;
 import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
 import com.lowdragmc.entitystudio.runtime.input.ViewPerspective;
+import net.minecraft.Util;
 import net.minecraft.client.Camera;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
@@ -235,12 +236,12 @@ public final class ESCameraDriver {
     private static final ViewPoint viewPoint = new ViewPoint();
 
     /**
-     * Real seconds since the previous camera setup, measured here and nowhere else: the interval the lag eases by. Not
+     * Seconds since the previous camera setup, measured here and nowhere else: the interval the lag eases by. Not
      * {@code ESFrameDriver}'s, which times its own event; an interpolation has to run on the clock of the event it
      * runs on. Clamped, so a stalled client does not hand the arm one enormous step.
      */
     private static float sinceLastSetup() {
-        long now = System.nanoTime();
+        long now = Util.getNanos(); // the game's clock, which a video recording steps per frame
         long previous = lastSetupNanos;
         lastSetupNanos = now;
         if (previous == 0L) {
