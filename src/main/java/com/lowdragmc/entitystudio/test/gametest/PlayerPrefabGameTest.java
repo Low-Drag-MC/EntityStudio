@@ -16,6 +16,7 @@ import com.lowdragmc.entitystudio.core.animgraph.nodes.OutputPoseNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.SequencePlayerNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.ValuePin;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.material.RuntimeMaterials;
 import com.lowdragmc.entitystudio.runtime.player.PlayerBlendSpaces;
@@ -35,6 +36,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
@@ -43,11 +47,18 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.vehicle.Boat;
+import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.ChargedProjectiles;
+import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LadderBlock;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -74,6 +85,29 @@ public final class PlayerPrefabGameTest {
     private static final int SLEEP = VanillaPlayerAnimUpdate.BaseState.SLEEP.ordinal();
     private static final int DEATH = VanillaPlayerAnimUpdate.BaseState.DEATH.ordinal();
     private static final int DEATH_FORWARD = VanillaPlayerAnimUpdate.BaseState.DEATH_FORWARD.ordinal();
+    private static final int SNEAK = VanillaPlayerAnimUpdate.BaseState.SNEAK.ordinal();
+    private static final int JUMP_START = VanillaPlayerAnimUpdate.BaseState.JUMP_START.ordinal();
+    private static final int JUMP_AIR = VanillaPlayerAnimUpdate.BaseState.JUMP_AIR.ordinal();
+    private static final int JUMP_LAND = VanillaPlayerAnimUpdate.BaseState.JUMP_LAND.ordinal();
+    private static final int SWIM_IDLE = VanillaPlayerAnimUpdate.BaseState.SWIM_IDLE.ordinal();
+    private static final int SWIM = VanillaPlayerAnimUpdate.BaseState.SWIM.ordinal();
+    private static final int CLIMB_UP = VanillaPlayerAnimUpdate.BaseState.CLIMB_UP.ordinal();
+    private static final int CLIMB_DOWN = VanillaPlayerAnimUpdate.BaseState.CLIMB_DOWN.ordinal();
+    private static final int CLIMB_IDLE = VanillaPlayerAnimUpdate.BaseState.CLIMB_IDLE.ordinal();
+    private static final int ROW = VanillaPlayerAnimUpdate.BaseState.ROW.ordinal();
+
+    private static final int BOW_AIM_RIGHT = VanillaPlayerAnimUpdate.UpperAction.BOW_AIM_RIGHT.ordinal();
+    private static final int BOW_SHOOT_RIGHT = VanillaPlayerAnimUpdate.UpperAction.BOW_SHOOT_RIGHT.ordinal();
+    private static final int CROSSBOW_CHARGE_RIGHT =
+            VanillaPlayerAnimUpdate.UpperAction.CROSSBOW_CHARGE_RIGHT.ordinal();
+    private static final int CROSSBOW_HOLD_RIGHT = VanillaPlayerAnimUpdate.UpperAction.CROSSBOW_HOLD_RIGHT.ordinal();
+    private static final int THROW_RIGHT = VanillaPlayerAnimUpdate.UpperAction.THROW_RIGHT.ordinal();
+    private static final int HURT = VanillaPlayerAnimUpdate.UpperAction.HURT.ordinal();
+
+    private static final int EAT = VanillaPlayerAnimUpdate.ArmAction.EAT.ordinal();
+    private static final int DRINK = VanillaPlayerAnimUpdate.ArmAction.DRINK.ordinal();
+    private static final int SPEAR = VanillaPlayerAnimUpdate.ArmAction.SPEAR.ordinal();
+    private static final int SPYGLASS = VanillaPlayerAnimUpdate.ArmAction.SPYGLASS.ordinal();
 
     /** A graph with the update's variables and the idle clip, its Event Graph the update. */
     private static final AnimBlueprintSource UPDATE_ONLY = new AnimBlueprintSource() {
@@ -423,6 +457,8 @@ public final class PlayerPrefabGameTest {
                     helper,
                     "the arm at the spyglass is its clip's",
                     param(instance, VanillaPlayerAnimUpdate.RIGHT_ARM_AIM_WEIGHT) == 0f);
+            assertEq(helper, "and that clip is the spyglass's", SPYGLASS, rightAction(instance));
+            assertEq(helper, "with all its weight", 1f, param(instance, VanillaPlayerAnimUpdate.RIGHT_WEIGHT), 1e-6f);
             player.stopUsingItem();
             player.setYHeadRot(player.yBodyRot);
             player.yHeadRotO = player.yHeadRot;
@@ -782,6 +818,501 @@ public final class PlayerPrefabGameTest {
         helper.succeed();
     }
 
+    /**
+     * A raised shield and a trident drawn back set the arm to vanilla's pose for them ({@code HumanoidModel}'s
+     * {@code poseBlockingArm} and {@code THROW_SPEAR}), with the view and a crouch as vanilla adds them; a shield in
+     * the off hand is the left arm's, turned in from the other side.
+     */
+    @GameTest(template = "empty", timeoutTicks = 100, batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aShieldAndATridentHoldTheArmAsVanillaPosesIt(GameTestHelper helper) {
+        onAPlayer(helper, (player, instance) -> {
+            headAt(player, 20f);
+            pitch(player, 10f);
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.SHIELD));
+            player.startUsingItem(InteractionHand.MAIN_HAND);
+            frames(instance, 6);
+            assertEq(
+                    helper,
+                    "the arm at the shield is vanilla's",
+                    1f,
+                    param(instance, VanillaPlayerAnimUpdate.RIGHT_ARM_AIM_WEIGHT),
+                    1e-6f);
+            assertEq(
+                    helper,
+                    "the other arm is its clip's",
+                    0f,
+                    param(instance, VanillaPlayerAnimUpdate.LEFT_ARM_AIM_WEIGHT),
+                    1e-6f);
+            armAs(helper, "raised, round with the head", instance, true, blockingX(10f), blockingY(true, 20f));
+            headAt(player, -45f);
+            pitch(player, 40f);
+            frames(instance, 1);
+            armAs(
+                    helper,
+                    "following the head and the view no further than vanilla's",
+                    instance,
+                    true,
+                    blockingX(40f),
+                    blockingY(true, -45f));
+            player.setPose(Pose.CROUCHING);
+            frames(instance, 1);
+            // HumanoidModel.setupAnim adds 0.4 to an arm's xRot crouching
+            armAs(helper, "crouched", instance, true, blockingX(40f) + 0.4f, blockingY(true, -45f));
+            player.setPose(Pose.STANDING);
+            player.stopUsingItem();
+            player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+
+            player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.SHIELD));
+            player.startUsingItem(InteractionHand.OFF_HAND);
+            frames(instance, 6);
+            assertEq(
+                    helper,
+                    "a shield in the off hand is the left arm's",
+                    1f,
+                    param(instance, VanillaPlayerAnimUpdate.LEFT_ARM_AIM_WEIGHT),
+                    1e-6f);
+            assertEq(
+                    helper,
+                    "and not the right's",
+                    0f,
+                    param(instance, VanillaPlayerAnimUpdate.RIGHT_ARM_AIM_WEIGHT),
+                    1e-6f);
+            armAs(helper, "the left arm raised", instance, false, blockingX(40f), blockingY(false, -45f));
+            player.stopUsingItem();
+            player.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.TRIDENT));
+            player.startUsingItem(InteractionHand.MAIN_HAND);
+            frames(instance, 6);
+            assertEq(
+                    helper,
+                    "the arm drawing a trident back is vanilla's",
+                    1f,
+                    param(instance, VanillaPlayerAnimUpdate.RIGHT_ARM_AIM_WEIGHT),
+                    1e-6f);
+            // THROW_SPEAR: the walk's swing halved, less a half turn; standing still, straight up, whatever the view
+            armAs(helper, "straight up", instance, true, -Mth.PI, 0f);
+            player.setPose(Pose.CROUCHING);
+            frames(instance, 1);
+            armAs(helper, "crouched", instance, true, -Mth.PI + 0.4f, 0f);
+            player.setPose(Pose.STANDING);
+            player.stopUsingItem();
+        });
+        helper.succeed();
+    }
+
+    /** {@code HumanoidModel.poseBlockingArm}'s xRot for a view {@code pitch} degrees down, with no walk swing. */
+    private static float blockingX(float pitch) {
+        return -0.9424779f + Mth.clamp(pitch * Mth.DEG_TO_RAD, (float) (-Math.PI * 4.0 / 9.0), 0.43633232f);
+    }
+
+    /** Its yRot, for the head turned {@code headYaw} degrees right of the body. */
+    private static float blockingY(boolean right, float headYaw) {
+        return (right ? -30f : 30f) * Mth.DEG_TO_RAD
+                + Mth.clamp(headYaw * Mth.DEG_TO_RAD, (float) (-Math.PI / 6), (float) (Math.PI / 6));
+    }
+
+    /**
+     * On the elytra the body banks as vanilla's does ({@code PlayerRenderer.setupRotations}): by the angle from the
+     * flight to the view, both flat, to the side the view is on; read at the end of the tick, this tick's flight.
+     */
+    @GameTest(template = "empty", timeoutTicks = 100, batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void theElytraBanksTowardTheViewAsVanillasDoes(GameTestHelper helper) {
+        onAPlayer(helper, (player, instance) -> {
+            player.setOnGround(false);
+            player.startFallFlying();
+            bankAs(helper, "flying south, looking 30 degrees right of it", player, instance, 30f, 0.0, 0.5);
+            // the tick before flew south, from which the bank would be 80
+            float left = 40f * Mth.DEG_TO_RAD;
+            bankAs(
+                    helper,
+                    "flying 40 degrees left of south, looking 80 left",
+                    player,
+                    instance,
+                    -80f,
+                    0.5 * Mth.sin(left),
+                    0.5 * Mth.cos(left));
+            player.stopFallFlying();
+        });
+        helper.succeed();
+    }
+
+    /**
+     * In water: off the bottom the body treads water, in the swimming pose it swims, tipped with the view as vanilla's
+     * renderer tips a swimmer ({@code XP(-90 - pitch)}, of which the clip lies the body down), and level again once it
+     * stops swimming.
+     */
+    @GameTest(template = "empty", timeoutTicks = 100, batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void inWaterTheBodySwimsOrTreadsWater(GameTestHelper helper) {
+        BlockPos pool = new BlockPos(1, 2, 1);
+        helper.setBlock(pool, Blocks.WATER);
+        try {
+            onAPlayer(helper, (player, instance) -> {
+                player.setOnGround(false);
+                // vanilla looks for the water in the body's tick, which nothing runs for a mock player
+                player.baseTick();
+                assertTrue(helper, "the player is in the water", player.isInWater());
+                assertEq(helper, "off the bottom, it treads water", SWIM_IDLE, base(instance));
+                player.setPose(Pose.SWIMMING);
+                pitch(player, 30f);
+                assertEq(helper, "in the swimming pose, it swims", SWIM, base(instance));
+                frames(instance, 2);
+                assertEq(
+                        helper,
+                        "tipped down with the view",
+                        -30f,
+                        param(instance, VanillaPlayerAnimUpdate.BODY_TILT),
+                        0.01f);
+                pitch(player, -20f);
+                frames(instance, 3);
+                assertEq(helper, "and up with it", 20f, param(instance, VanillaPlayerAnimUpdate.BODY_TILT), 0.01f);
+                player.setPose(Pose.STANDING);
+                assertEq(helper, "out of the swimming pose, it treads water", SWIM_IDLE, base(instance));
+                frames(instance, 3);
+                assertEq(helper, "level", 0f, param(instance, VanillaPlayerAnimUpdate.BODY_TILT), 0.01f);
+            });
+        } finally {
+            // gone in the tick it came: none of it runs off into the tests beside this one
+            helper.setBlock(pool, Blocks.AIR);
+        }
+        helper.succeed();
+    }
+
+    /** On a ladder, off the ground: up at vanilla's 0.1176 a tick it climbs up, down at 0.15 down, still it holds on. */
+    @GameTest(template = "empty", timeoutTicks = 100, batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void onALadderTheBodyClimbsUpOrDownOrHolds(GameTestHelper helper) {
+        for (int y = 2; y <= 4; y++) {
+            helper.setBlock(new BlockPos(2, y, 1), Blocks.STONE);
+            helper.setBlock(
+                    new BlockPos(1, y, 1),
+                    Blocks.LADDER.defaultBlockState().setValue(LadderBlock.FACING, Direction.WEST));
+        }
+        onAPlayer(helper, (player, instance) -> {
+            player.setOnGround(false);
+            player.setPos(player.getX(), player.getY() + 0.5, player.getZ());
+            move(player, instance, 0.0, 0.1176, 0.0);
+            assertEq(helper, "going up, it climbs up", CLIMB_UP, lastBase(instance));
+            move(player, instance, 0.0, 0.0, 0.0);
+            assertEq(helper, "still, it holds on", CLIMB_IDLE, lastBase(instance));
+            move(player, instance, 0.0, -0.15, 0.0);
+            assertEq(helper, "going down, it climbs down", CLIMB_DOWN, lastBase(instance));
+        });
+        helper.succeed();
+    }
+
+    /**
+     * Leaving the ground upward starts a jump; in the air a while it is in the air; down after half a second of that, it
+     * lands, and then stands.
+     */
+    @GameTest(template = "empty", timeoutTicks = 100, batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aJumpStartsThenHangsThenLands(GameTestHelper helper) {
+        onAPlayer(helper, (player, instance) -> {
+            assertEq(helper, "on the ground, it stands", STAND, base(instance));
+            player.setOnGround(false);
+            // vanilla's jump: 0.42 up in its first tick
+            move(player, instance, 0.0, 0.42, 0.0);
+            assertEq(helper, "leaving the ground upward, the jump starts", JUMP_START, lastBase(instance));
+            ticks(player, instance, 10);
+            assertEq(helper, "half a second on, it is in the air", JUMP_AIR, lastBase(instance));
+            player.setOnGround(true);
+            ticks(player, instance, 1);
+            assertEq(helper, "down, it lands", JUMP_LAND, lastBase(instance));
+            ticks(player, instance, 10);
+            assertEq(helper, "and then stands", STAND, lastBase(instance));
+        });
+        helper.succeed();
+    }
+
+    /** Crouched, moving sneaks and still crouches; in a boat, paddling rows where the oars still ride. */
+    @GameTest(template = "empty", timeoutTicks = 100, batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aMovingCrouchSneaksAndAPaddledBoatRows(GameTestHelper helper) {
+        onAPlayer(helper, (player, instance) -> {
+            player.setPose(Pose.CROUCHING);
+            move(player, instance, 0.05, 0.0);
+            assertEq(helper, "crouched and moving, it sneaks", SNEAK, lastBase(instance));
+            ticks(player, instance, 4);
+            assertEq(helper, "crouched and still a moment, it crouches", SNEAK_STAND, lastBase(instance));
+            player.setPose(Pose.STANDING);
+
+            Boat boat = helper.spawn(EntityType.BOAT, new BlockPos(3, 2, 3));
+            assertTrue(helper, "aboard", player.startRiding(boat, true));
+            assertEq(helper, "the oars still, it rides", RIDE, base(instance));
+            boat.setPaddleState(true, false);
+            assertEq(helper, "paddling, it rows", ROW, base(instance));
+            player.stopRiding();
+            boat.discard();
+        });
+        helper.succeed();
+    }
+
+    /**
+     * Charging a crossbow takes the upper body, its clip played through in the time vanilla charges the crossbow in;
+     * loaded, it is held up.
+     */
+    @GameTest(template = "empty", timeoutTicks = 100, batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aCrossbowChargesInItsChargeTimeAndIsHeldUpLoaded(GameTestHelper helper) {
+        onAPlayer(helper, (player, instance) -> {
+            ItemStack crossbow = new ItemStack(Items.CROSSBOW);
+            chargesInItsTime(helper, player, instance, crossbow);
+            player.stopUsingItem();
+            crossbow.set(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.of(new ItemStack(Items.ARROW)));
+            frames(instance, 1);
+            assertEq(helper, "loaded, it is held up", CROSSBOW_HOLD_RIGHT, upper(instance));
+            assertEq(
+                    helper,
+                    "its clip at its own pace",
+                    1f,
+                    param(instance, VanillaPlayerAnimUpdate.ACTION_RATE),
+                    1e-6f);
+        });
+        helper.succeed();
+    }
+
+    /** Quick Charge shortens the charge, and the clip keeps to it, as vanilla's arms do. */
+    @GameTest(template = "empty", timeoutTicks = 100, batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aQuickChargeCrossbowChargesInItsShorterTime(GameTestHelper helper) {
+        onAPlayer(helper, (player, instance) -> {
+            ItemStack crossbow = new ItemStack(Items.CROSSBOW);
+            crossbow.enchant(
+                    helper.getLevel()
+                            .registryAccess()
+                            .lookupOrThrow(Registries.ENCHANTMENT)
+                            .getOrThrow(Enchantments.QUICK_CHARGE),
+                    3);
+            assertTrue(
+                    helper,
+                    "Quick Charge charges it sooner",
+                    CrossbowItem.getChargeDuration(crossbow, player)
+                            < CrossbowItem.getChargeDuration(new ItemStack(Items.CROSSBOW), player));
+            chargesInItsTime(helper, player, instance, crossbow);
+            player.stopUsingItem();
+        });
+        helper.succeed();
+    }
+
+    /** {@code crossbow} charged from the main hand: the upper body's charge, played to end as the crossbow is loaded. */
+    private static void chargesInItsTime(
+            GameTestHelper helper, ServerPlayer player, AnimGraphInstance instance, ItemStack crossbow) {
+        player.setItemInHand(InteractionHand.MAIN_HAND, crossbow);
+        player.startUsingItem(InteractionHand.MAIN_HAND);
+        frames(instance, 6);
+        assertEq(helper, "charging a crossbow takes the upper body", CROSSBOW_CHARGE_RIGHT, upper(instance));
+        assertEq(helper, "all of it", 1f, param(instance, VanillaPlayerAnimUpdate.UPPER_WEIGHT), 1e-6f);
+        // vanilla's arms pull the string over the charge time (AnimationUtils.animateCrossbowCharge)
+        float seconds = CrossbowItem.getChargeDuration(crossbow, player) / 20f;
+        float clip = PlayerModelAssets.INSTANCE
+                .find(ESAssetKinds.CLIP, PlayerModelAssets.clipRef("crossbow_charge_right"))
+                .duration();
+        float rate = param(instance, VanillaPlayerAnimUpdate.ACTION_RATE);
+        assertEq(
+                helper,
+                "its clip (" + clip + " s) played through at " + rate + " in the " + seconds + " s it charges in",
+                clip,
+                rate * seconds,
+                0.05f);
+    }
+
+    /** Letting go of a drawn bow plays the shot, of a drawn trident the throw; each for a moment, then lets go. */
+    @GameTest(template = "empty", timeoutTicks = 100, batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aBowShootsAndATridentIsThrownWhenLetGo(GameTestHelper helper) {
+        onAPlayer(helper, (player, instance) -> {
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BOW));
+            player.startUsingItem(InteractionHand.MAIN_HAND);
+            frames(instance, 4);
+            assertEq(helper, "drawing a bow aims it", BOW_AIM_RIGHT, upper(instance));
+            player.stopUsingItem();
+            frames(instance, 1);
+            assertEq(helper, "let go, it shoots", BOW_SHOOT_RIGHT, upper(instance));
+            assertEq(helper, "with the whole upper body", 1f, upperWeight(instance), 1e-6f);
+            frames(instance, 30);
+            assertEq(helper, "a moment later the upper body is free", 0f, upperWeight(instance), 1e-6f);
+
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.TRIDENT));
+            player.startUsingItem(InteractionHand.MAIN_HAND);
+            frames(instance, 4);
+            assertEq(helper, "a trident drawn back is the arm's", SPEAR, rightAction(instance));
+            player.stopUsingItem();
+            frames(instance, 1);
+            assertEq(helper, "let go, it is thrown", THROW_RIGHT, upper(instance));
+            assertTrue(helper, "the throw fading in", upperWeight(instance) > 0f);
+            frames(instance, 30);
+            assertEq(helper, "a moment later the upper body is free", 0f, upperWeight(instance), 1e-6f);
+        });
+        helper.succeed();
+    }
+
+    /** Eating and drinking are the using arm's; a hit, which raises vanilla's hurt timer, flinches the upper body. */
+    @GameTest(template = "empty", timeoutTicks = 100, batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void eatingDrinkingAndAHitPlayTheirActions(GameTestHelper helper) {
+        onAPlayer(helper, (player, instance) -> {
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BREAD));
+            player.startUsingItem(InteractionHand.MAIN_HAND);
+            frames(instance, 6);
+            assertEq(helper, "eating", EAT, rightAction(instance));
+            assertEq(helper, "with the whole arm", 1f, param(instance, VanillaPlayerAnimUpdate.RIGHT_WEIGHT), 1e-6f);
+            player.stopUsingItem();
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.POTION));
+            player.startUsingItem(InteractionHand.MAIN_HAND);
+            frames(instance, 6);
+            assertEq(helper, "drinking", DRINK, rightAction(instance));
+            assertEq(helper, "with the whole arm", 1f, param(instance, VanillaPlayerAnimUpdate.RIGHT_WEIGHT), 1e-6f);
+            player.stopUsingItem();
+            player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+
+            // what LivingEntity.hurt sets it to
+            player.hurtTime = 10;
+            frames(instance, 1);
+            assertEq(helper, "hit, the upper body flinches", HURT, upper(instance));
+            assertTrue(helper, "fading in", upperWeight(instance) > 0f);
+            frames(instance, 30);
+            assertEq(helper, "a moment later it is free", 0f, upperWeight(instance), 1e-6f);
+        });
+        helper.succeed();
+    }
+
+    /**
+     * An update that has not run for a while (the body out of sight) does not play what it last saw ending: a bow let
+     * go meanwhile is not shot, a body come down meanwhile does not land. A tick apart, both are.
+     */
+    @GameTest(template = "empty", timeoutTicks = 100, batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void anUpdateBackAfterAGapForgetsWhatItLastSaw(GameTestHelper helper) {
+        onAPlayer(helper, (player, instance) -> {
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.BOW));
+            player.startUsingItem(InteractionHand.MAIN_HAND);
+            ticks(player, instance, 1);
+            player.stopUsingItem();
+            ticks(player, instance, 1);
+            assertEq(helper, "let go a tick after it was seen drawn, it shoots", BOW_SHOOT_RIGHT, upper(instance));
+            ticks(player, instance, 30);
+            player.startUsingItem(InteractionHand.MAIN_HAND);
+            ticks(player, instance, 1);
+            player.stopUsingItem();
+            player.tickCount += 20;
+            ticks(player, instance, 1);
+            assertTrue(
+                    helper,
+                    "let go while out of sight, no shot plays back in sight (" + upper(instance) + ")",
+                    upper(instance) != BOW_SHOOT_RIGHT);
+
+            player.setOnGround(false);
+            ticks(player, instance, 12);
+            assertEq(helper, "in the air", JUMP_AIR, lastBase(instance));
+            player.setOnGround(true);
+            ticks(player, instance, 1);
+            assertEq(helper, "down a tick after it was seen in the air, it lands", JUMP_LAND, lastBase(instance));
+            ticks(player, instance, 10);
+            player.setOnGround(false);
+            ticks(player, instance, 12);
+            assertEq(helper, "in the air again", JUMP_AIR, lastBase(instance));
+            player.setOnGround(true);
+            player.tickCount += 20;
+            ticks(player, instance, 1);
+            assertEq(helper, "come down while out of sight, it stands", STAND, lastBase(instance));
+        });
+        helper.succeed();
+    }
+
+    /** What a test does with a mock player and the update running on its body. */
+    @FunctionalInterface
+    private interface OnAPlayer {
+        void run(ServerPlayer player, AnimGraphInstance instance);
+    }
+
+    /**
+     * Runs {@code test} on a fresh mock player standing at (1.5, 2, 1.5) facing south and looking level, with the
+     * update on its body, then takes both away. Nothing ticks a mock player: it stays where and as it is put.
+     */
+    private static void onAPlayer(GameTestHelper helper, OnAPlayer test) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        player.moveTo(helper.absoluteVec(new Vec3(1.5, 2, 1.5)));
+        player.yBodyRot = player.yBodyRotO = 0f;
+        look(player, 0f);
+        pitch(player, 0f);
+        player.setOnGround(true);
+        PrefabInstance tree = PrefabInstance.forEntity(player, () -> false).instantiate(PlayerPrefab.ID);
+        try {
+            test.run(player, updateOnly(tree));
+        } finally {
+            tree.destroy();
+            helper.getLevel().getServer().getPlayerList().remove(player);
+        }
+    }
+
+    /**
+     * An upper arm where vanilla's {@code HumanoidModel} turns it against the body: by {@code xRot}, then {@code yRot},
+     * radians, as a model part turns, from hanging straight down. Checked at a point of vanilla's arm box at the hand,
+     * on its front, so a roll about the arm shows as well as where it points. The bone's own space is the skeleton's:
+     * its arms hang straight down at rest, as vanilla's do.
+     */
+    private static void armAs(
+            GameTestHelper helper, String what, AnimGraphInstance instance, boolean right, float xRot, float yRot) {
+        Skeleton skeleton = PlayerModelAssets.INSTANCE.skeleton();
+        Quaternionf rest = skeleton.bindComponentTransform(
+                        skeleton.indexOf(right ? "upper_arm_r" : "upper_arm_l"), new Matrix4f(), new Matrix4f())
+                .getUnnormalizedRotation(new Quaternionf())
+                .normalize();
+        // the arm boxes hang 12 from the shoulder, 4 wide, each one's middle a pixel out from its pivot
+        Vector3f hand = new Vector3f(right ? -1f : 1f, 10f, -2f);
+        Vector3f want = inBody(new Quaternionf().rotationZYX(0f, yRot, xRot).transform(new Vector3f(hand)));
+        Vector3f own = rest.invert(new Quaternionf()).transform(inBody(hand));
+        Vector3f got = turned(
+                instance, right ? VanillaPlayerAnimUpdate.RIGHT_ARM_AIM : VanillaPlayerAnimUpdate.LEFT_ARM_AIM, own);
+        assertTrue(helper, what + " (" + got + ", for " + want + ")", got.distance(want) < 0.05f);
+    }
+
+    /**
+     * A point of vanilla's model (+Y down, +X to the model's left, -Z ahead) in the body's space (+Y up, +X to its
+     * right, -Z ahead): turned half round about Z, as vanilla's renderer scales the model by (-1, -1, 1).
+     */
+    private static Vector3f inBody(Vector3f vanilla) {
+        return new Vector3f(-vanilla.x, -vanilla.y, vanilla.z);
+    }
+
+    /**
+     * One tick of an elytra flight, {@code dx} and {@code dz} a tick, the view level at {@code yaw}; then the bank
+     * against vanilla's. Vanilla lies the body down ({@code XP(-90 - pitch)}, the glide's clip here) and banks it
+     * about the body's height inside that ({@code YP(bank)}); the update turns the lying body by {@code BodyTilt} in
+     * the body's space. So a point off the body's middle is compared.
+     */
+    private static void bankAs(
+            GameTestHelper helper,
+            String what,
+            ServerPlayer player,
+            AnimGraphInstance instance,
+            float yaw,
+            double dx,
+            double dz) {
+        look(player, yaw);
+        move(player, instance, dx, dz);
+        // vanilla's renderer reads the velocity, which only the player's own client has; the tick's move stands for it
+        Vec3 view = player.getViewVector(1f);
+        double cos = (dx * view.x + dz * view.z) / Math.sqrt((dx * dx + dz * dz) * view.horizontalDistanceSqr());
+        double side = dx * view.z - dz * view.x;
+        float bank = (float) (Math.signum(side) * Math.acos(cos));
+        Vector3f shoulder = new Vector3f(1f, 1f, 0f);
+        Vector3f want = new Quaternionf().rotationX(-Mth.HALF_PI).rotateY(bank).transform(new Vector3f(shoulder));
+        Vector3f tilt = vector(instance, VanillaPlayerAnimUpdate.BODY_TILT);
+        Vector3f got = new Quaternionf()
+                .rotationXYZ(tilt.x * Mth.DEG_TO_RAD, tilt.y * Mth.DEG_TO_RAD, tilt.z * Mth.DEG_TO_RAD)
+                .rotateX(-Mth.HALF_PI)
+                .transform(new Vector3f(shoulder));
+        assertTrue(
+                helper,
+                what + " (vanilla banks " + Math.toDegrees(bank) + " degrees: " + got + ", for " + want + ")",
+                got.distance(want) < 0.01f);
+    }
+
     private static Vector3f vector(AnimGraphInstance instance, String variable) {
         int slot = instance.paramIndex(variable);
         return new Vector3f(instance.getParam(slot), instance.getParam(slot + 1), instance.getParam(slot + 2));
@@ -906,13 +1437,43 @@ public final class PlayerPrefabGameTest {
      * 0 looks along +Z, with its right at -X.
      */
     private static void move(ServerPlayer player, AnimGraphInstance instance, double dx, double dz) {
+        move(player, instance, dx, 0.0, dz);
+    }
+
+    private static void move(ServerPlayer player, AnimGraphInstance instance, double dx, double dy, double dz) {
         player.xo = player.getX();
         player.yo = player.getY();
         player.zo = player.getZ();
-        player.setPosRaw(player.getX() + dx, player.getY(), player.getZ() + dz);
+        player.setPosRaw(player.getX() + dx, player.getY() + dy, player.getZ() + dz);
         player.tickCount++;
         player.yBodyRotO = player.yBodyRot;
         instance.runEventGraphs(0.05f);
+    }
+
+    /** {@code n} ticks of the player where it is, a drawn frame each. */
+    private static void ticks(ServerPlayer player, AnimGraphInstance instance, int n) {
+        for (int i = 0; i < n; i++) {
+            move(player, instance, 0.0, 0.0, 0.0);
+        }
+    }
+
+    /** {@code n} drawn frames within one tick. */
+    private static void frames(AnimGraphInstance instance, int n) {
+        for (int i = 0; i < n; i++) {
+            instance.runEventGraphs(0.05f);
+        }
+    }
+
+    /** The head turned {@code yaw} degrees, which is right of a body facing south by as much. */
+    private static void headAt(ServerPlayer player, float yaw) {
+        player.setYHeadRot(yaw);
+        player.yHeadRotO = yaw;
+    }
+
+    /** The view {@code degrees} down. */
+    private static void pitch(ServerPlayer player, float degrees) {
+        player.setXRot(degrees);
+        player.xRotO = degrees;
     }
 
     /**
@@ -967,6 +1528,23 @@ public final class PlayerPrefabGameTest {
     private static int base(AnimGraphInstance instance) {
         instance.runEventGraphs(0.05f);
         return Math.round(param(instance, "Base"));
+    }
+
+    /** The state the last step chose. */
+    private static int lastBase(AnimGraphInstance instance) {
+        return Math.round(param(instance, VanillaPlayerAnimUpdate.BASE));
+    }
+
+    private static int upper(AnimGraphInstance instance) {
+        return Math.round(param(instance, VanillaPlayerAnimUpdate.UPPER));
+    }
+
+    private static float upperWeight(AnimGraphInstance instance) {
+        return param(instance, VanillaPlayerAnimUpdate.UPPER_WEIGHT);
+    }
+
+    private static int rightAction(AnimGraphInstance instance) {
+        return Math.round(param(instance, VanillaPlayerAnimUpdate.RIGHT));
     }
 
     private static float param(AnimGraphInstance instance, String name) {

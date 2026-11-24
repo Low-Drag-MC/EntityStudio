@@ -31,13 +31,14 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class ElytraPasses implements MaterialPassProviders.Provider<EquippedElytraMaterial> {
 
-    public static final ElytraPasses INSTANCE = new ElytraPasses();
-
     /** {@code ElytraLayer.WINGS_LOCATION}. */
     private static final ResourceLocation WINGS = ResourceLocation.withDefaultNamespace("textures/entity/elytra.png");
 
     private static final ResourceLocation ELYTRA_ITEM = BuiltInRegistries.ITEM.getKey(Items.ELYTRA);
     private static final int CACHE_LIMIT = 256;
+
+    /** After the fields it is built from: the glint pass reads {@link #ELYTRA_ITEM}. */
+    public static final ElytraPasses INSTANCE = new ElytraPasses();
 
     private final Map<ResourceLocation, MaterialPass> passes = new ConcurrentHashMap<>();
     private final MaterialPass glint = new MaterialPass(RuntimeMaterials.enchantGlint(), true, ELYTRA_ITEM);

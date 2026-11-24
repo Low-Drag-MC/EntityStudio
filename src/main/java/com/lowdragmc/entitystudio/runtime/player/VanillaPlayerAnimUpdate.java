@@ -21,8 +21,8 @@ import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.vehicle.Boat;
+import net.minecraft.world.item.CrossbowItem;
 import net.minecraft.world.item.FishingRodItem;
-import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -204,6 +204,8 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         REEL
     }
 
+    private static final ArmAction[] ARM_ACTIONS = ArmAction.values();
+
     /** What both arms and the chest do together, in the order of {@link #UPPER}'s poses. */
     public enum UpperAction {
         BOW_AIM_RIGHT,
@@ -344,6 +346,9 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     private int turnYawCurve = -1;
     private int turnPhaseCurve = -1;
 
+    /** The tick the update last ran on; {@link Integer#MIN_VALUE} before it has. */
+    private int lastRunTick = Integer.MIN_VALUE;
+
     private boolean wasGrounded = true;
     /** Seconds under {@link #STILL_SPEED}; past {@link #STILL_HOLD} the body stands. Starts standing. */
     private float stillTime = Float.MAX_VALUE;
@@ -364,6 +369,10 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     private ArmAction leftAimed = ArmAction.HOLD;
     private float rightAimNow;
     private float leftAimNow;
+    /** Each arm's {action ordinal, weight} this frame ({@link #arm}). */
+    private final float[] rightTarget = new float[2];
+
+    private final float[] leftTarget = new float[2];
     private final Quaternionf armTurn = new Quaternionf();
     private final Vector3f armAngles = new Vector3f();
     /** The elytra's wing, as vanilla keeps it eased on the player ({@code elytraRotX}...), radians. */
@@ -451,6 +460,11 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
             resolve(instance);
         }
         dt = Math.max(0f, Math.min(dt, 0.25f));
+        int tick = body.tickCount;
+        if (lastRunTick == Integer.MIN_VALUE || tick < lastRunTick || tick - lastRunTick > FACING_GAP) {
+            forgetTheGap(body);
+        }
+        lastRunTick = tick;
 
         float vx = (float) (body.getX() - body.xo) * TICKS_PER_SECOND;
         float vy = (float) (body.getY() - body.yo) * TICKS_PER_SECOND;
@@ -483,10 +497,31 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         put(instance, direction, lastDirection);
         put(instance, rate, rate(state, horizontal, vy));
 
-        hands(instance, body, dt);
+        hands(instance, body, dt, pt);
         head(instance, body, state, dt, pt, bodyRot);
         tilt(instance, body, state, dt, vx, vz);
         back(instance, body, dt, pt, bodyRot, vx, vy, vz);
+    }
+
+    /**
+     * An update runs only for a body that is drawn: back in view after a while, what was last seen of the body (in the
+     * air, drawing a bow, swinging, hurt, hovering) is not what it is doing now, and would play a landing, a release or
+     * a flight it never made.
+     */
+    private void forgetTheGap(LivingEntity body) {
+        wasGrounded = body.onGround();
+        airTime = 0f;
+        jumpTimer = 0f;
+        landTimer = 0f;
+        hovering = 0f;
+        seenFlying = false;
+        lastUse = ItemUseAnimation.NONE;
+        shootTimer = 0f;
+        throwTimer = 0f;
+        castTimer = 0f;
+        hurtTimer = 0f;
+        wasSwinging = ItemUseLibrary.isSwinging(body);
+        lastHurtTime = body.hurtTime;
     }
 
     @Nullable
@@ -960,7 +995,7 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
 
     // ---- the hands ----
 
-    private void hands(AnimGraphInstance instance, LivingEntity body, float dt) {
+    private void hands(AnimGraphInstance instance, LivingEntity body, float dt, float pt) {
         boolean using = ItemUseLibrary.isUsingItem(body);
         ItemUseAnimation use = using ? ItemUseLibrary.getItemUseAnimation(body) : ItemUseAnimation.NONE;
         HumanoidArm useArm = using ? ItemUseLibrary.getItemUseArm(body) : lastUseArm;
@@ -1001,9 +1036,10 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
             whole = useArm == HumanoidArm.RIGHT ? UpperAction.BOW_AIM_RIGHT : UpperAction.BOW_AIM_LEFT;
         } else if (use == ItemUseAnimation.CROSSBOW) {
             whole = useArm == HumanoidArm.RIGHT ? UpperAction.CROSSBOW_CHARGE_RIGHT : UpperAction.CROSSBOW_CHARGE_LEFT;
-            int total = body.getUseItem().getUseDuration(body);
-            // the clip is 1.7 s; a crossbow charges in 1.25 s (Quick Charge shortens it)
-            charge = total > 0 ? Mth.clamp(1.7f / (Math.min(total, 25) / TICKS_PER_SECOND), 0.5f, 4f) : 1f;
+            // the clip is 1.7 s; a crossbow charges in 1.25 s, Quick Charge shortens it (the use lasts 3 ticks longer:
+            // the arms follow the charge, AnimationUtils.animateCrossbowCharge)
+            int total = CrossbowItem.getChargeDuration(body.getUseItem(), body);
+            charge = total > 0 ? Mth.clamp(1.7f / (total / TICKS_PER_SECOND), 0.5f, 4f) : 1f;
         } else if (shootTimer > 0f) {
             whole = releasedArm == HumanoidArm.RIGHT ? UpperAction.BOW_SHOOT_RIGHT : UpperAction.BOW_SHOOT_LEFT;
         } else if (throwTimer > 0f) {
@@ -1021,11 +1057,11 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         upperNow = approach(upperNow, whole != null ? 1f : 0f, dt);
         put(instance, upper, upperPose);
         put(instance, upperWeight, upperNow);
-        put(instance, aimPitch, Mth.clamp(body.getXRot(), -60f, 60f));
+        put(instance, aimPitch, Mth.clamp(Mth.lerp(pt, body.xRotO, body.getXRot()), -60f, 60f));
         put(instance, actionRate, whole != null && charge != 1f ? charge : 1f);
 
-        float[] rightTarget = arm(body, HumanoidArm.RIGHT, whole != null, use, useArm, swinging, swingArm);
-        float[] leftTarget = arm(body, HumanoidArm.LEFT, whole != null, use, useArm, swinging, swingArm);
+        arm(rightTarget, body, HumanoidArm.RIGHT, whole != null, use, useArm, swinging, swingArm);
+        arm(leftTarget, body, HumanoidArm.LEFT, whole != null, use, useArm, swinging, swingArm);
         if (rightTarget[1] > 0f) {
             rightPose = (int) rightTarget[0];
         }
@@ -1047,8 +1083,31 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         put(instance, leftWeight, leftNow);
     }
 
-    /** {action ordinal, weight} for one arm. */
-    private float[] arm(
+    /** Sets {@code out} to {action ordinal, weight} for one arm. */
+    private void arm(
+            float[] out,
+            LivingEntity body,
+            HumanoidArm arm,
+            boolean upperBusy,
+            ItemUseAnimation use,
+            HumanoidArm useArm,
+            boolean swinging,
+            HumanoidArm swingArm) {
+        ArmAction action = armAction(body, arm, upperBusy, use, useArm, swinging, swingArm);
+        out[0] = action == null ? 0 : action.ordinal();
+        if (action == null) {
+            out[1] = 0f;
+        } else if (action != ArmAction.HOLD) {
+            out[1] = 1f;
+        } else {
+            // vanilla's "holding something" pose halves the arm's swing and brings it forward a little: half of the
+            // held pose over the walking arm is the same
+            out[1] = ItemUseLibrary.getArmPose(body, arm) == ItemArmPose.EMPTY ? 0f : 0.5f;
+        }
+    }
+
+    @Nullable
+    private ArmAction armAction(
             LivingEntity body,
             HumanoidArm arm,
             boolean upperBusy,
@@ -1057,13 +1116,13 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
             boolean swinging,
             HumanoidArm swingArm) {
         if (upperBusy) {
-            return new float[] {0, 0f};
+            return null;
         }
         if (castTimer > 0f && castArm == arm) {
-            return new float[] {castAction.ordinal(), 1f};
+            return castAction;
         }
         if (swinging && swingArm == arm) {
-            return new float[] {ArmAction.SWING.ordinal(), 1f};
+            return ArmAction.SWING;
         }
         if (use != ItemUseAnimation.NONE && useArm == arm) {
             ArmAction action =
@@ -1078,17 +1137,13 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
                         default -> null;
                     };
             if (action != null) {
-                return new float[] {action.ordinal(), 1f};
+                return action;
             }
         }
         if (body instanceof Player player && player.fishing != null && holdsRod(body, arm)) {
-            return new float[] {ArmAction.FISHING.ordinal(), 1f};
+            return ArmAction.FISHING;
         }
-        // vanilla's "holding something" pose halves the arm's swing and brings it forward a little: half of the
-        // held pose over the walking arm is the same
-        return ItemUseLibrary.getArmPose(body, arm) == ItemArmPose.EMPTY
-                ? new float[] {ArmAction.HOLD.ordinal(), 0f}
-                : new float[] {ArmAction.HOLD.ordinal(), 0.5f};
+        return ArmAction.HOLD;
     }
 
     /** The action of an arm's target that vanilla poses the arm for ({@link #armAim}), or null. */
@@ -1097,7 +1152,7 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         if (target[1] <= 0f) {
             return null;
         }
-        ArmAction action = ArmAction.values()[(int) target[0]];
+        ArmAction action = ARM_ACTIONS[(int) target[0]];
         return switch (action) {
             case BLOCK, SPEAR, HORN -> action;
             default -> null;
@@ -1277,14 +1332,18 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
      * right, and a move held for the tick against a view turned every frame shakes the bank twenty times a second.
      */
     private static float bank(LivingEntity body, float pt, float vx, float vz) {
-        Vec3 view = body.getViewVector(pt);
+        // getViewVector's flat part (Entity.calculateViewVector), without the Vec3 a frame
+        float level = Mth.cos(body.getViewXRot(pt) * Mth.DEG_TO_RAD);
+        float yaw = -body.getViewYRot(pt) * Mth.DEG_TO_RAD;
+        double viewX = Mth.sin(yaw) * level;
+        double viewZ = Mth.cos(yaw) * level;
         double flightSq = vx * vx + vz * vz;
-        double viewSq = view.horizontalDistanceSqr();
+        double viewSq = viewX * viewX + viewZ * viewZ;
         if (flightSq <= 1e-6 || viewSq <= 1e-6) {
             return 0f;
         }
-        double cos = Mth.clamp((vx * view.x + vz * view.z) / Math.sqrt(flightSq * viewSq), -1.0, 1.0);
-        double side = vx * view.z - vz * view.x;
+        double cos = Mth.clamp((vx * viewX + vz * viewZ) / Math.sqrt(flightSq * viewSq), -1.0, 1.0);
+        double side = vx * viewZ - vz * viewX;
         return (float) Math.toDegrees(Math.signum(side) * Math.acos(cos));
     }
 

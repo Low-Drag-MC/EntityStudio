@@ -78,6 +78,12 @@ public final class EditorSimulation {
     /** The author's mode for that document, picked now or in an earlier session; null follows the recommendation. */
     @Nullable
     private SimulationMode picked;
+    /** As {@link #pickedFor} and {@link #picked}, for Play as Player's Worn As: kept until the document has a file. */
+    @Nullable
+    private Object wornAsFor;
+
+    @Nullable
+    private Integer pickedWornAs;
 
     public EditorSimulation(ESEditor editor) {
         this.editor = editor;
@@ -245,12 +251,26 @@ public final class EditorSimulation {
      * flags the author picked for this document, remembered for it as the mode is. A scene's is one for every scene.
      */
     public int wornAs() {
+        Object project = editor.getCurrentProject();
+        if (project != wornAsFor) {
+            wornAsFor = project;
+            pickedWornAs = null;
+        }
+        if (pickedWornAs != null) {
+            return pickedWornAs;
+        }
         String key = wornAsKey();
-        CompoundTag picked = EditorPrefs.compound(WORN_AS_PREF);
-        return key != null && picked.contains(key) ? picked.getInt(key) : ESObject.WORN_AS_AUTO;
+        CompoundTag remembered = EditorPrefs.compound(WORN_AS_PREF);
+        return key != null && remembered.contains(key) ? remembered.getInt(key) : ESObject.WORN_AS_AUTO;
     }
 
     public void pickWornAs(int flags) {
+        wornAsFor = editor.getCurrentProject();
+        pickedWornAs = flags;
+        rememberWornAs(flags);
+    }
+
+    private void rememberWornAs(int flags) {
         String key = wornAsKey();
         if (key == null) {
             return;
@@ -351,9 +371,13 @@ public final class EditorSimulation {
             return;
         }
         SimulationMode mode = mode();
+        int wornAs = wornAs();
+        // picked before the document had a file to be remembered by
         if (picked != null) {
-            // picked before the document had a file to be remembered by
             remember(picked);
+        }
+        if (pickedWornAs != null) {
+            rememberWornAs(pickedWornAs);
         }
         SimulationStage stage = stage();
         SimulationStage.Options options = SimulationStage.Options.NONE;
@@ -365,7 +389,7 @@ public final class EditorSimulation {
                     && SimulationState.previewing().equals(on);
             options = new SimulationStage.Options(on, fromCamera ? cameraSpot() : Optional.empty());
         }
-        ClientSimulation.requestStart(editor, id, mode, stage, options.withWornAs(wornAs()));
+        ClientSimulation.requestStart(editor, id, mode, stage, options.withWornAs(wornAs));
     }
 
     private void notify(String message) {

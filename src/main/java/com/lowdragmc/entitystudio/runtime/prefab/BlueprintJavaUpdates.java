@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.animgraph.EventGraphRunner;
 import com.lowdragmc.entitystudio.core.animgraph.ParameterTable;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.notify.NotifyFire;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -109,14 +110,30 @@ public final class BlueprintJavaUpdates {
     public static int slot(AnimGraphInstance instance, String name, VarType type) {
         ParameterTable params = instance.binding().graph().params();
         int index = params.indexOf(name);
-        if (index < 0 || params.type(index).isReference() != type.isReference()) {
+        if (index < 0 || type.isReference() || params.type(index).isReference()) {
             return -1;
         }
-        return params.width(index) == width(type) ? params.slotOf(index) : -1;
+        return params.width(index) == type.width() ? params.slotOf(index) : -1;
     }
 
-    private static int width(VarType type) {
-        return type == VarType.VECTOR ? 3 : 1;
+    /**
+     * A fresh runner of {@code update} for one body, or null when its factory throws. A callback of it that throws is
+     * logged once with its stack and switches the update off for that body; the rest of the chain and the Event Graph
+     * run on, as the Event Graph's own runner stops at its first failure instead of taking the frame down with it.
+     */
+    @Nullable
+    public static EventGraphRunner instantiate(Update update) {
+        try {
+            EventGraphRunner runner = update.factory().get();
+            return runner == null ? null : new Guarded(update.id(), runner);
+        } catch (RuntimeException | LinkageError e) {
+            WarnOnce.warn(
+                    "abp-java-update-create-" + update.id(),
+                    e,
+                    "the Java update '{}' could not be made; what it writes stays at its defaults",
+                    update.id());
+            return null;
+        }
     }
 
     /**
@@ -131,6 +148,96 @@ public final class BlueprintJavaUpdates {
             chained = chained == null ? updates.get(i) : new Chained(updates.get(i), chained);
         }
         return chained;
+    }
+
+    private static final class Guarded implements EventGraphRunner {
+
+        private final ResourceLocation id;
+        private final EventGraphRunner update;
+        private boolean failed;
+
+        private Guarded(ResourceLocation id, EventGraphRunner update) {
+            this.id = id;
+            this.update = update;
+        }
+
+        private void fail(Throwable thrown) {
+            failed = true;
+            WarnOnce.warn(
+                    "abp-java-update-failed-" + id,
+                    thrown,
+                    "the Java update '{}' threw and is switched off for this body; what it writes stays as it was",
+                    id);
+        }
+
+        private void guard(Runnable call) {
+            if (failed) {
+                return;
+            }
+            try {
+                call.run();
+            } catch (RuntimeException | LinkageError e) {
+                fail(e);
+            }
+        }
+
+        @Override
+        public void run(AnimGraphInstance instance, float deltaSeconds) {
+            if (failed) {
+                return;
+            }
+            // not through guard: this one runs every frame, and a lambda capturing its arguments is an allocation
+            try {
+                update.run(instance, deltaSeconds);
+            } catch (RuntimeException | LinkageError e) {
+                fail(e);
+            }
+        }
+
+        @Override
+        public boolean readyForWorker() {
+            return update.readyForWorker();
+        }
+
+        @Override
+        public void onNotify(AnimGraphInstance instance, NotifyFire fire) {
+            guard(() -> update.onNotify(instance, fire));
+        }
+
+        @Override
+        public void initialize(AnimGraphInstance instance) {
+            guard(() -> update.initialize(instance));
+        }
+
+        @Override
+        public void beginPlay(AnimGraphInstance instance) {
+            guard(() -> update.beginPlay(instance));
+        }
+
+        @Override
+        public void tick(AnimGraphInstance instance) {
+            guard(() -> update.tick(instance));
+        }
+
+        @Override
+        public void postEvaluate(AnimGraphInstance instance) {
+            guard(() -> update.postEvaluate(instance));
+        }
+
+        @Override
+        public void linkedLayersInitialized(AnimGraphInstance instance) {
+            guard(() -> update.linkedLayersInitialized(instance));
+        }
+
+        @Override
+        public void retire(AnimGraphInstance instance) {
+            guard(() -> update.retire(instance));
+        }
+
+        @Override
+        public void reopen(AnimGraphInstance instance) {
+            guard(() -> update.reopen(instance));
+        }
     }
 
     private record Chained(EventGraphRunner update, EventGraphRunner graph) implements EventGraphRunner {

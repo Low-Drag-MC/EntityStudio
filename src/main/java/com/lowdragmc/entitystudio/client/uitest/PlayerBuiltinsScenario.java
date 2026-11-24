@@ -34,6 +34,7 @@ import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
 import com.lowdragmc.lowdraglib2.editor.ui.View;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
@@ -256,6 +257,20 @@ public class PlayerBuiltinsScenario implements UIScenario {
                 .settleMs(800)
                 .screenshot("02_player_template");
 
+        // a document with no file yet had nowhere to remember the pick by, and the controls' refresh put it back to "as
+        // the prefab says" on the next tick
+        s.step("pick Replace for the run's Worn As", ctx -> wornAsPicker(ctx).setValue(ESMountFlags.REPLACE, true))
+                .ticks(5)
+                .check("the drop-down and the run still say Replace, the prefab still unsaved", ctx -> {
+                    Integer shown = wornAsPicker(ctx).getValue();
+                    int run = EsUiTest.editor(ctx).simulation.wornAs();
+                    ctx.log("shown " + shown + ", run " + run);
+                    return ESEditor.current().prefabId() == null
+                            && Integer.valueOf(ESMountFlags.REPLACE).equals(shown)
+                            && run == ESMountFlags.REPLACE;
+                })
+                .step("back to as the prefab says", ctx -> wornAsPicker(ctx).setValue(ESObject.WORN_AS_AUTO, true));
+
         // Player Skin's Auto Detect, on the template's lists emptied as an author's own model would come
         s.step("select the template's root, its lists emptied", ctx -> {
                     ESEditor editor = ESEditor.current();
@@ -334,6 +349,12 @@ public class PlayerBuiltinsScenario implements UIScenario {
     }
 
     private static final String SKIN_BY_HAND = "es.player_builtins.skin_by_hand";
+
+    @SuppressWarnings("unchecked")
+    private static Selector<Integer> wornAsPicker(TestContext ctx) {
+        return (Selector<Integer>)
+                ctx.query().withId("es_simulation_worn_as").one().element();
+    }
 
     private static PlayerSkinComponent skin(TestContext ctx) {
         return ESEditor.current().prefabRoot().getComponent(PlayerSkinComponent.class);

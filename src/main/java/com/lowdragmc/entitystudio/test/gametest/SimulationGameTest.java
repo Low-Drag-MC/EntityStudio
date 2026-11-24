@@ -755,7 +755,9 @@ public final class SimulationGameTest {
     @PrefixGameTestTemplate(false)
     public static void playingWearsThePrefabAsItSaysUnlessAskedOtherwise(GameTestHelper helper) {
         ServerPlayer player = player(helper);
+        MinecraftServer server = player.server;
         SandboxLevel sandbox = Simulations.start(player, PlayerPrefab.ID, SimulationMode.PLAY, SimulationStage.FLAT);
+        SandboxLevel asked;
         try {
             assertEq(
                     helper,
@@ -763,7 +765,7 @@ public final class SimulationGameTest {
                     List.of(new ESMount(Simulations.MOUNT_ID, PlayerPrefab.ID, ESMountFlags.SKIN)),
                     IESEntity.of(player).esMounts());
             Simulations.stop(player);
-            Simulations.start(
+            asked = Simulations.start(
                     player,
                     PlayerPrefab.ID,
                     SimulationMode.PLAY,
@@ -778,7 +780,18 @@ public final class SimulationGameTest {
         } finally {
             leave(helper, player);
         }
-        succeedWhenGone(helper, sandbox.dimension());
+        ResourceKey<Level> first = sandbox.dimension();
+        ResourceKey<Level> second = asked.dimension();
+        // both, or the second can still be closing when the next test in the batch runs
+        helper.succeedWhen(() -> {
+            assertGone(helper, first);
+            assertGone(helper, second);
+            assertTrue(
+                    helper,
+                    "nothing of theirs left open",
+                    Sandboxes.all(server).stream()
+                            .noneMatch(level -> level.owner().equals(player.getUUID())));
+        });
     }
 
     /** Respawned the way the death screen's button does it: at the sandbox's start, still simulating. */

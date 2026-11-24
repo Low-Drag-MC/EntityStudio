@@ -68,41 +68,48 @@ public final class ESMountRenderer {
         if (!(entity instanceof IESEntity studio) || !studio.hasESContent()) {
             return;
         }
+        boolean replaced = false;
+        for (ESMount mount : studio.esMounts()) {
+            if (mount.hidesHostRender() && studio.esInstance(mount.id()) != null) {
+                replaced = true;
+                break;
+            }
+        }
         // The body looked out of (doc 67): only what it shows from inside, and never the vanilla model, which would be
         // the inside of its own head
         if (FirstPersonBody.passFor(entity).isFirstPerson()) {
             event.setCanceled(true);
-            drawInsteadOfModel(event, studio);
+            drawInsteadOfModel(event, studio, replaced);
             return;
         }
         // past its distance only its never-distance-culled renderers are drawn, not its own model (bNeverDistanceCull)
         if (RenderBounds.drawnBeyondReach(entity)) {
             event.setCanceled(true);
-            drawInsteadOfModel(event, studio);
+            drawInsteadOfModel(event, studio, replaced);
             return;
         }
-        for (ESMount mount : studio.esMounts()) {
-            if (mount.hidesHostRender() && studio.esInstance(mount.id()) != null) {
-                event.setCanceled(true);
-                drawInsteadOfModel(event, studio);
-                drawNameTag(event);
-                return;
-            }
+        if (replaced) {
+            event.setCanceled(true);
+            drawInsteadOfModel(event, studio, true);
+            drawNameTag(event);
         }
     }
 
     /**
-     * The mounts, where the vanilla model would have been — less the renderer's own offset. That offset belongs to the
-     * vanilla model (a crouching player's renderer sinks it 0.125 because its crouch bends no knees); a prefab drawn
-     * instead poses its own body, and sunk as well its feet would go into the floor (doc 71 §11).
+     * The mounts, where the vanilla model would have been. A prefab that replaces the body is drawn less the renderer's
+     * own offset: that offset belongs to the vanilla model (a crouching player's renderer sinks it 0.125 because its
+     * crouch bends no knees), and a body posing itself sunk as well would put its feet into the floor (doc 71 §11).
+     * Mounts worn over the vanilla body keep it, as they do where that body is drawn ({@link #onRenderPost}).
      */
-    private static void drawInsteadOfModel(RenderLivingEvent.Pre<?, ?> event, IESEntity studio) {
+    private static void drawInsteadOfModel(RenderLivingEvent.Pre<?, ?> event, IESEntity studio, boolean replaced) {
         PoseStack poseStack = event.getPoseStack();
-        @SuppressWarnings("unchecked")
-        var renderer = (net.minecraft.client.renderer.entity.EntityRenderer<Entity>) (Object) event.getRenderer();
-        Vec3 offset = renderer.getRenderOffset(event.getEntity(), event.getPartialTick());
         poseStack.pushPose();
-        poseStack.translate(-offset.x, -offset.y, -offset.z);
+        if (replaced) {
+            @SuppressWarnings("unchecked")
+            var renderer = (net.minecraft.client.renderer.entity.EntityRenderer<Entity>) (Object) event.getRenderer();
+            Vec3 offset = renderer.getRenderOffset(event.getEntity(), event.getPartialTick());
+            poseStack.translate(-offset.x, -offset.y, -offset.z);
+        }
         drawMounts(studio, poseStack, event.getMultiBufferSource(), event.getPackedLight(), event.getPartialTick());
         poseStack.popPose();
     }

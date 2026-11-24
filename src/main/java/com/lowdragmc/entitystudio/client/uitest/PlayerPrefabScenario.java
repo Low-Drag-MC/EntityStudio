@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.runtime.player.VanillaPlayerAnimUpdate.BaseSta
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
@@ -17,24 +18,35 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import net.minecraft.client.CameraType;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.PlayerModelPart;
 import net.minecraft.world.entity.vehicle.Boat;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BedPart;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RenderFrameEvent;
+import net.neoforged.neoforge.common.NeoForge;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
@@ -60,7 +72,11 @@ public class PlayerPrefabScenario implements UIScenario {
     }
 
     /** Where the walk set off from, for the server to put the player back: one JVM, the client's step sets it. */
-    private static net.minecraft.world.phys.Vec3 walkFrom = net.minecraft.world.phys.Vec3.ZERO;
+    private static volatile Vec3 walkFrom = Vec3.ZERO;
+
+    /** Where the glide went up from, for the server to land the player: set on the server, read on this client. */
+    @Nullable
+    private static volatile Vec3 glideFrom;
 
     @Override
     public void define(ScenarioBuilder s) {
@@ -159,17 +175,17 @@ public class PlayerPrefabScenario implements UIScenario {
         s.step(
                         "hide the hat layer in Skin Customisation",
                         ctx -> ctx.mc().options.toggleModelPart(PlayerModelPart.HAT, false))
-                .settleMs(400)
-                .check("the hat layer follows the setting", ctx -> !visible(ctx, "layer_hat"))
+                .timeoutMs(5_000)
+                .waitUntil("the hat layer follows the setting", ctx -> !visible(ctx, "layer_hat"))
                 .step("and show it again", ctx -> ctx.mc().options.toggleModelPart(PlayerModelPart.HAT, true))
-                .settleMs(400)
-                .check("and back", ctx -> visible(ctx, "layer_hat"));
+                .timeoutMs(5_000)
+                .waitUntil("and back", ctx -> visible(ctx, "layer_hat"));
 
         equip(s);
         s.screenshot("02_armour_and_items")
                 .step("turn the body from the head", ctx -> turnBody(ctx, TURN))
-                .settleMs(60)
-                .check("the head stays on the view while the body turns", ctx -> {
+                .timeoutMs(5_000)
+                .waitUntil("the head stays on the view while the body turns", ctx -> {
                     float yaw = param(ctx, "HeadYaw", 1);
                     ctx.log("head turn y " + yaw);
                     return Math.abs(yaw) > 20f;
@@ -181,8 +197,8 @@ public class PlayerPrefabScenario implements UIScenario {
                     player.setXRot(40f);
                     player.xRotO = 40f;
                 })
-                .settleMs(200)
-                .check("the head nods 40 degrees and stays level side to side", ctx -> {
+                .timeoutMs(5_000)
+                .waitUntil("the head nods 40 degrees and stays level side to side", ctx -> {
                     Map<String, ESObject> byName = new LinkedHashMap<>();
                     ESObject.collectByName(tree(ctx), byName);
                     var head = byName.get("head").transform().localToWorld();
@@ -204,11 +220,13 @@ public class PlayerPrefabScenario implements UIScenario {
                             && draws.stream().noneMatch(d -> d.endsWith("@worn_on_head"));
                 });
         wear(s, "minecraft:carved_pumpkin");
-        s.check("a carved pumpkin is drawn on the head", ctx -> VanillaDrawing.recordedDraws()
+        s.timeoutMs(5_000)
+                .waitUntil("a carved pumpkin is drawn on the head", ctx -> VanillaDrawing.recordedDraws()
                         .contains("item minecraft:carved_pumpkin x1 @worn_on_head"))
                 .screenshot("03_pumpkin");
         wear(s, "minecraft:creeper_head");
-        s.check("so is a mob head", ctx -> VanillaDrawing.recordedDraws()
+        s.timeoutMs(5_000)
+                .waitUntil("so is a mob head", ctx -> VanillaDrawing.recordedDraws()
                         .contains("item minecraft:creeper_head x1 @worn_on_head"))
                 .screenshot("03_mob_head")
                 .step("stop recording", ctx -> VanillaDrawing.recordDraws(false));
@@ -223,8 +241,8 @@ public class PlayerPrefabScenario implements UIScenario {
                 .settleMs(300);
 
         s.step("look down", ctx -> face(ctx, 0f, 45f))
-                .settleMs(500)
-                .check("the head follows the view (pitch reaches the blueprint)", ctx -> {
+                .timeoutMs(5_000)
+                .waitUntil("the head follows the view (pitch reaches the blueprint)", ctx -> {
                     float pitch = param(ctx, "HeadPitch");
                     ctx.log("head turn x " + pitch);
                     return pitch < -30f;
@@ -348,11 +366,93 @@ public class PlayerPrefabScenario implements UIScenario {
                 .screenshot("10_sleep");
         wake(s);
 
+        // the elytra's bank while the view turns at a steady rate: read off the move a tick at a time, it fell back by
+        // a tick's turn wherever a tick began
+        s.server("put on an elytra and go up high", sc -> {
+                    var player = sc.player();
+                    sc.server()
+                            .getCommands()
+                            .performPrefixedCommand(
+                                    player.createCommandSourceStack()
+                                            .withPermission(4)
+                                            .withSuppressedOutput(),
+                                    "item replace entity @s armor.chest with minecraft:elytra");
+                    glideFrom = player.position();
+                    player.connection.teleport(player.getX(), player.getY() + GLIDE_HEIGHT, player.getZ(), 0f, 0f);
+                })
+                .timeoutMs(5_000)
+                .waitUntil("up there on this side too, the elytra on", ctx -> {
+                    LocalPlayer player = ctx.mc().player;
+                    return player.getY() > glideFrom.y + GLIDE_HEIGHT / 2
+                            && player.getItemBySlot(EquipmentSlot.CHEST).is(Items.ELYTRA);
+                })
+                .step("let it fall from there", ctx -> {
+                    LocalPlayer player = ctx.mc().player;
+                    player.setOnGround(false);
+                    player.setDeltaMovement(Vec3.ZERO);
+                    face(ctx, 0f, 0f);
+                })
+                // or the server refuses to open the elytra
+                .timeoutMs(5_000)
+                .waitUntilServer(
+                        "the server has it off the ground", sc -> !sc.player().onGround())
+                .step("open the elytra, the camera behind", ctx -> {
+                    LocalPlayer player = ctx.mc().player;
+                    // south, the way it faces
+                    player.setDeltaMovement(0, -0.1, 0.8);
+                    player.startFallFlying();
+                    player.connection.send(new ServerboundPlayerCommandPacket(
+                            player, ServerboundPlayerCommandPacket.Action.START_FALL_FLYING));
+                    ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_BACK);
+                })
+                .timeoutMs(5_000)
+                .waitUntil("the body glides", ctx -> base(ctx, BaseState.GLIDE))
+                .timeoutMs(5_000)
+                .waitUntilServer("and the server lets it", sc -> sc.player().isFallFlying())
+                .step("turn the view to the right at a steady rate", ctx -> startTurning(ctx.mc().player))
+                .timeoutMs(20_000)
+                .waitUntil("three seconds of the turn", ctx -> turnTicks >= BANK_TURN_TICKS)
+                .step("stop turning", ctx -> turning = false)
+                .check("the body banks into the turn", ctx -> {
+                    BankRun run = bankRun();
+                    ctx.log(BANK_SAMPLES.size() + " frames sampled, " + run);
+                    // vanilla's bank is positive turning right, and BodyTilt's z holds it negated
+                    return run.last() < -10f;
+                })
+                .check("and the bank never steps back by more than a degree from one frame to the next", ctx -> {
+                    BankRun run = bankRun();
+                    // enough frames inside one tick that a fall where the next began would have been seen
+                    return run.compared() >= 40 && run.inOneTick() >= 10 && run.worstBack() < 1f;
+                })
+                .server("land, the elytra off", sc -> {
+                    var player = sc.player();
+                    player.stopFallFlying();
+                    player.connection.teleport(glideFrom.x, glideFrom.y, glideFrom.z, 0f, 0f);
+                    sc.server()
+                            .getCommands()
+                            .performPrefixedCommand(
+                                    player.createCommandSourceStack()
+                                            .withPermission(4)
+                                            .withSuppressedOutput(),
+                                    "item replace entity @s armor.chest with minecraft:iron_chestplate");
+                })
+                .timeoutMs(5_000)
+                .waitUntil(
+                        "back on its feet",
+                        ctx -> !ctx.mc().player.isFallFlying()
+                                && ctx.mc().player.onGround());
+
         s.teardown("give the keys and the camera back", ctx -> {
+            turning = false;
+            BANK_SAMPLES.clear();
             LocalPlayer player = ctx.mc().player;
             if (player != null) {
                 HeldKeys.release(player);
                 player.getAbilities().flying = false;
+                // stopFallFlying sets the flag before it clears it, and one not gliding would hear the elytra open
+                if (player.isFallFlying()) {
+                    player.stopFallFlying();
+                }
             }
             VanillaDrawing.recordDraws(false);
             ctx.mc().options.toggleModelPart(PlayerModelPart.HAT, true);
@@ -361,6 +461,14 @@ public class PlayerPrefabScenario implements UIScenario {
         s.teardownServer("take the player and its things back", sc -> {
             var source =
                     sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput();
+            Vec3 landing = glideFrom;
+            if (landing != null) {
+                glideFrom = null;
+                if (sc.player().isFallFlying()) {
+                    sc.player().stopFallFlying();
+                }
+                sc.player().connection.teleport(landing.x, landing.y, landing.z, 0f, 0f);
+            }
             sc.player().getSleepingPos().ifPresent(head -> {
                 sc.player().stopSleeping();
                 sc.player().serverLevel().setBlock(head, Blocks.AIR.defaultBlockState(), 3);
@@ -496,9 +604,108 @@ public class PlayerPrefabScenario implements UIScenario {
         player.yBodyRotO = yaw;
     }
 
+    /** Degrees a tick the view turns while the bank is sampled; read a tick at a time, it fell back about this much. */
+    private static final float BANK_TURN_RATE = 3f;
+
+    private static final int BANK_TURN_TICKS = 60;
+    private static final double GLIDE_HEIGHT = 40;
+
+    /** A drawn frame while the view turned: the player's tick, whether the body glided, BodyTilt's bank (its z). */
+    private record BankSample(int tick, boolean gliding, float bank) {}
+
+    private static final List<BankSample> BANK_SAMPLES = new ArrayList<>();
+    private static boolean listeningToTheTurn;
+    /** Whether the view is being turned, on this client's own thread like everything the listeners touch. */
+    private static boolean turning;
+
+    private static float turnFrom;
+    private static float turnStart;
+    private static int turnTicks;
+
+    /**
+     * Turns the view as a mouse moved at a steady speed would, until {@link #turning} is put down, sampling the bank
+     * every drawn frame. The view is put where that speed has it at every tick as well as every frame: a frame that
+     * takes several ticks (headless ones have taken nine) would otherwise leave the flight catching up on a view
+     * standing still, and the bank falling back by itself.
+     */
+    private static void startTurning(LocalPlayer player) {
+        if (!listeningToTheTurn) {
+            listeningToTheTurn = true;
+            NeoForge.EVENT_BUS.addListener(ClientTickEvent.Pre.class, event -> {
+                if (turning) {
+                    turnTicks++;
+                    turnTo(turnTicks);
+                }
+            });
+            // ahead of ESFrameDriver's pass, which runs the blueprint's update on the view it finds
+            NeoForge.EVENT_BUS.addListener(EventPriority.HIGH, RenderFrameEvent.Pre.class, event -> {
+                if (turning) {
+                    turnTo(turnTicks + FrameTime.partialTicks());
+                }
+            });
+            // after ESFrameDriver's end of the frame has joined the pose workers
+            NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, RenderFrameEvent.Post.class, event -> {
+                LocalPlayer drawn = Minecraft.getInstance().player;
+                if (turning && drawn != null) {
+                    BANK_SAMPLES.add(new BankSample(
+                            drawn.tickCount,
+                            Math.round(param(drawn, "Base", 0)) == BaseState.GLIDE.ordinal(),
+                            param(drawn, VanillaPlayerAnimUpdate.BODY_TILT, 2)));
+                }
+            });
+        }
+        BANK_SAMPLES.clear();
+        turnFrom = player.getYRot();
+        turnStart = FrameTime.partialTicks();
+        turnTicks = 0;
+        turning = true;
+    }
+
+    private static void turnTo(float ticks) {
+        LocalPlayer player = Minecraft.getInstance().player;
+        if (player != null) {
+            float yaw = turnFrom + BANK_TURN_RATE * (ticks - turnStart);
+            // what a mouse calls, at 0.15 degrees a count
+            player.turn((yaw - player.getYRot()) / 0.15, 0);
+        }
+    }
+
+    /** The frames compared, how many of them in the same tick, the worst step back against the turn, the last bank. */
+    private record BankRun(int compared, int inOneTick, float worstBack, float last) {}
+
+    private static BankRun bankRun() {
+        int compared = 0;
+        int inOneTick = 0;
+        float worstBack = 0f;
+        boolean eased = false;
+        BankSample before = null;
+        for (BankSample sample : BANK_SAMPLES) {
+            int ticks = before == null ? -1 : sample.tick() - before.tick();
+            boolean wasEased = eased;
+            // the update eases the flight from the move it saw a tick before: after a frame that took two ticks or more
+            // it eases from further back and the next frame puts that right, so only frames a tick or less after an
+            // eased one are compared
+            eased = ticks == 1 || (ticks == 0 && eased);
+            if (wasEased && eased && before.gliding() && sample.gliding()) {
+                compared++;
+                if (ticks == 0) {
+                    inOneTick++;
+                }
+                // turning right the bank grows negative: back is up
+                worstBack = Math.max(worstBack, sample.bank() - before.bank());
+            }
+            before = sample;
+        }
+        return new BankRun(compared, inOneTick, worstBack, before == null ? 0f : before.bank());
+    }
+
     @Nullable
     private static ESObject tree(TestContext ctx) {
-        LocalPlayer player = ctx.mc().player;
+        return tree(ctx.mc().player);
+    }
+
+    @Nullable
+    private static ESObject tree(@Nullable LocalPlayer player) {
         PrefabInstance instance = player == null ? null : IESEntity.of(player).esInstance(ESMount.BODY);
         return instance == null ? null : instance.root();
     }
@@ -516,7 +723,13 @@ public class PlayerPrefabScenario implements UIScenario {
 
     /** One component of a blueprint variable (a vector's y is 1). */
     private static float param(TestContext ctx, String name, int component) {
-        AnimationBlueprintComponent animator = animator(ctx);
+        return param(ctx.mc().player, name, component);
+    }
+
+    private static float param(@Nullable LocalPlayer player, String name, int component) {
+        ESObject root = tree(player);
+        AnimationBlueprintComponent animator =
+                root == null ? null : root.getComponent(AnimationBlueprintComponent.class);
         AnimGraphInstance instance = animator == null ? null : animator.instance();
         int slot = instance == null ? -1 : instance.paramIndex(name);
         return slot < 0 ? -1f : instance.getParam(slot + component);

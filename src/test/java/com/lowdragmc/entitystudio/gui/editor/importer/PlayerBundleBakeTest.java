@@ -10,7 +10,10 @@ import com.google.gson.JsonParser;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipCurve;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
+import com.lowdragmc.entitystudio.core.clip.Track;
+import com.lowdragmc.entitystudio.core.clip.TrackPath;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
+import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.player.PlayerModelAssets;
 import com.lowdragmc.entitystudio.runtime.player.VanillaPlayerAnimUpdate;
@@ -24,6 +27,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -31,6 +35,8 @@ import java.util.stream.Stream;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -142,9 +148,81 @@ class PlayerBundleBakeTest {
     @Test
     void clipsAreInPlace() {
         // the hips move, the root never does: the root is what a host moves by, and the model is animated in place
+        Skeleton skeleton = PlayerModelAssets.INSTANCE.skeleton();
+        int root = skeleton.indexOf("root");
+        LocalPose bind = new LocalPose(skeleton.jointCount());
+        skeleton.copyBindPoseTo(bind);
+        float[] translation = toArray(bind.getTranslation(root, new Vector3f()));
+        float[] rotation = toArray(bind.getRotation(root, new Quaternionf()));
+        float[] scale = toArray(bind.getScale(root, new Vector3f()));
+        boolean hipsMove = false;
         for (Clip clip : PlayerModelAssets.INSTANCE.clips().values()) {
             assertTrue(clip.duration() > 0f, clip.name());
+            for (int i = 0; i < clip.trackCount(); i++) {
+                Track track = clip.track(i);
+                if (track.jointName().equals("root")) {
+                    float[] rest =
+                            switch (track.path()) {
+                                case TRANSLATION -> translation;
+                                case ROTATION -> rotation;
+                                case SCALE -> scale;
+                            };
+                    for (float time : sampleTimes(track)) {
+                        float[] got = new float[track.path().components()];
+                        track.sample(time, -1, got);
+                        assertTrue(
+                                track.path() == TrackPath.ROTATION ? sameRotation(rest, got) : same(rest, got),
+                                clip.name() + ": the root's " + track.path() + " at " + time + " is "
+                                        + Arrays.toString(got) + ", not its rest " + Arrays.toString(rest));
+                    }
+                } else if (track.jointName().equals("hips")) {
+                    float[] first = new float[track.path().components()];
+                    float[] other = new float[track.path().components()];
+                    track.sample(track.startTime(), -1, first);
+                    for (float time : sampleTimes(track)) {
+                        track.sample(time, -1, other);
+                        hipsMove |= !same(first, other);
+                    }
+                }
+            }
         }
+        assertTrue(hipsMove, "no clip moves the hips, so the root staying put says nothing");
+    }
+
+    /** Every key, and halfway between each two: a curved track can leave its keys' values in between. */
+    private static List<Float> sampleTimes(Track track) {
+        float[] times = track.copyTimes();
+        List<Float> out = new ArrayList<>();
+        for (int k = 0; k < times.length; k++) {
+            out.add(times[k]);
+            if (k + 1 < times.length) {
+                out.add((times[k] + times[k + 1]) * 0.5f);
+            }
+        }
+        return out;
+    }
+
+    private static float[] toArray(Vector3f v) {
+        return new float[] {v.x, v.y, v.z};
+    }
+
+    private static float[] toArray(Quaternionf q) {
+        return new float[] {q.x, q.y, q.z, q.w};
+    }
+
+    private static boolean same(float[] a, float[] b) {
+        for (int i = 0; i < a.length; i++) {
+            if (!(Math.abs(a[i] - b[i]) <= 1e-4f)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** {@code q} and {@code -q} are one rotation. */
+    private static boolean sameRotation(float[] a, float[] b) {
+        float dot = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
+        return Math.abs(dot) >= 1f - 1e-5f;
     }
 
     static CompoundTag bake(File glb) {

@@ -2705,7 +2705,10 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                         id);
                 continue;
             }
-            runners.add(update.factory().get());
+            EventGraphRunner runner = BlueprintJavaUpdates.instantiate(update);
+            if (runner != null) {
+                runners.add(runner);
+            }
         }
         return runners;
     }

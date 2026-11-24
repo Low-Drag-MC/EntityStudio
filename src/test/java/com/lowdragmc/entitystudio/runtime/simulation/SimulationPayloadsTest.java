@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.scene.SceneEditing;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
@@ -44,6 +46,27 @@ class SimulationPayloadsTest {
         assertEquals(fromCamera, roundTrip(SimulationPayloads.Request.STREAM_CODEC, fromCamera));
         var stop = SimulationPayloads.Request.of(SimulationPayloads.Action.STOP);
         assertEquals(stop, roundTrip(SimulationPayloads.Request.STREAM_CODEC, stop));
+    }
+
+    @Test
+    void theOptionsKeepHowThePrefabIsWorn() {
+        var asItSays = SimulationStage.Options.NONE;
+        assertEquals(ESObject.WORN_AS_AUTO, asItSays.wornAs());
+        assertEquals(asItSays, roundTrip(SimulationStage.Options.STREAM_CODEC, asItSays));
+        var asSkin = SimulationStage.Options.NONE.withWornAs(ESMountFlags.SKIN);
+        assertEquals(asSkin, roundTrip(SimulationStage.Options.STREAM_CODEC, asSkin));
+        var asAdditive = SimulationStage.Options.NONE.withWornAs(ESMountFlags.ADDITIVE);
+        assertEquals(
+                ESMountFlags.ADDITIVE,
+                roundTrip(SimulationStage.Options.STREAM_CODEC, asAdditive).wornAs(),
+                "additive is a choice, not the same as saying nothing");
+        var everything = new SimulationStage.Options(
+                Optional.of(SCENE),
+                Optional.of(new SceneEditing.Spot(new Vec3(4.5, -60, -7.25), 180f, 30f)),
+                ESMountFlags.REPLACE | ESMountFlags.FIT_HOST);
+        assertEquals(everything, roundTrip(SimulationStage.Options.STREAM_CODEC, everything));
+        var request = SimulationPayloads.Request.start(PREFAB, SimulationMode.PLAY, SimulationStage.FLAT, asSkin);
+        assertEquals(request, roundTrip(SimulationPayloads.Request.STREAM_CODEC, request));
     }
 
     @Test
