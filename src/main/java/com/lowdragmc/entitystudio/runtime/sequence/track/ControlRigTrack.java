@@ -1,0 +1,645 @@
+package com.lowdragmc.entitystudio.runtime.sequence.track;
+
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.controlrig.ControlRig;
+import com.lowdragmc.entitystudio.core.controlrig.ControlRigDefinition;
+import com.lowdragmc.entitystudio.core.controlrig.FkRig;
+import com.lowdragmc.entitystudio.core.controlrig.RigControlChannels;
+import com.lowdragmc.entitystudio.core.controlrig.RigWorld;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlElement;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlType;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlValue;
+import com.lowdragmc.entitystudio.core.curve.RichCurve;
+import com.lowdragmc.entitystudio.core.ik.Trs;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.runtime.controlrig.ControlRigComponent;
+import com.lowdragmc.entitystudio.runtime.controlrig.ControlRigLayer;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer;
+import com.lowdragmc.entitystudio.runtime.sequence.SequenceRestores;
+import com.lowdragmc.entitystudio.runtime.sequence.SequenceTarget;
+import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrackType;
+import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrackTypes;
+import com.lowdragmc.entitystudio.runtime.sequence.TrackContext;
+import com.lowdragmc.entitystudio.runtime.sequence.TrackRuntime;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.WeakHashMap;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+
+/**
+ * A rig's controls keyed on a binding's body: each animatable control its channels
+ * ({@link RigControlChannels}), and a weight.
+ *
+ * <p>Two ways onto the body:
+ * <ul>
+ *   <li><b>Laid over its pose</b> ({@link #component} null): a rig named by {@link #rig}, or with {@link #fk} one made
+ *       from the body's skeleton ({@link FkRig}), run after whatever animates the body
+ *       ({@link ControlRigLayer}), as {@link #blend} says.
+ *   <li><b>The rig of a Control Rig component</b> on the body ({@link #component}): its controls set before it solves,
+ *       its own way of driving the body untouched.
+ * </ul>
+ *
+ * <p>Played on clients alone, as every pose is: a server runs no rig. A channel with no keys is left as the rig has it
+ * (as the animation has it, laid over a pose; unchanged, added to one).
+ *
+ * @param rig          the rig asset; ignored with {@code fk} or a component
+ * @param fk           a rig made from the body's skeleton, a control a bone
+ * @param component    the Control Rig component whose rig is keyed; null to lay a rig over the pose
+ * @param blend        how the keys meet the pose, laid over it
+ * @param order        among the rigs laid over one body: lower first (and every absolute one before the rest)
+ * @param weight       how much of the rig the body takes, 0 to 1; no keys = all of it
+ * @param controls     the keyed controls
+ * @param whenFinished what a component's controls are left at when the sequence is over
+ * @implNote Unreal's {@code UMovieSceneControlRigParameterTrack} with one section, its blend type and weight channel,
+ *     laid over the mesh by {@code ControlRigLayerInstance}; on a Control Rig component's rig, the track Unreal makes
+ *     for one ({@code FindOrCreateControlRigComponentTrack}). One section a track, where Unreal stacks several.
+ */
+public record ControlRigTrack(
+        String rig,
+        boolean fk,
+        @Nullable ComponentPath component,
+        ControlRigLayer.Blend blend,
+        int order,
+        RichCurve weight,
+        List<Control> controls,
+        WhenFinished whenFinished)
+        implements SequenceTrack {
+
+    public static final SequenceTrackType<ControlRigTrack> TYPE = SequenceTrackTypes.register(new SequenceTrackType<>(
+                    "es:control_rig", ControlRigTrack.class, ControlRigTrack::write, ControlRigTrack::read)
+            .playedBy(Runtime::start));
+
+    /**
+     * One control's keys.
+     *
+     * @param channels as many as {@code type} has, each empty where it is not keyed
+     */
+    public record Control(String name, RigControlType type, List<RichCurve> channels) {
+
+        public Control {
+            List<RichCurve> padded = new ArrayList<>(channels);
+            while (padded.size() < RigControlChannels.count(type)) {
+                padded.add(new RichCurve());
+            }
+            channels = List.copyOf(padded.subList(0, RigControlChannels.count(type)));
+        }
+
+        /** Its channels at {@code time} into {@code dest}, NaN for one with no keys. */
+        public void eval(float time, float[] dest) {
+            for (int i = 0; i < channels.size(); i++) {
+                RichCurve curve = channels.get(i);
+                dest[i] = curve.isEmpty() ? Float.NaN : curve.eval(time);
+            }
+        }
+    }
+
+    public ControlRigTrack {
+        controls = List.copyOf(controls);
+        blend = blend == null ? ControlRigLayer.Blend.ABSOLUTE : blend;
+        whenFinished = whenFinished == null ? WhenFinished.RESTORE : whenFinished;
+        rig = rig == null ? "" : rig;
+    }
+
+    @Override
+    public SequenceTrackType<?> type() {
+        return TYPE;
+    }
+
+    public static Builder builder() {
+        return new Builder();
+    }
+
+    // ---- saved
+
+    private static CompoundTag write(ControlRigTrack track) {
+        CompoundTag tag = new CompoundTag();
+        if (!track.rig.isEmpty()) {
+            tag.putString("rig", track.rig);
+        }
+        if (track.fk) {
+            tag.putBoolean("fk", true);
+        }
+        if (track.component != null) {
+            CompoundTag component = new CompoundTag();
+            track.component.write(component);
+            tag.put("on", component);
+        }
+        tag.putString("blend", track.blend.name());
+        if (track.order != 0) {
+            tag.putInt("order", track.order);
+        }
+        TransformTrack.putCurve(tag, "weight", track.weight);
+        ListTag controls = new ListTag();
+        for (Control control : track.controls) {
+            CompoundTag each = new CompoundTag();
+            each.putString("name", control.name);
+            each.putString("type", control.type.name());
+            ListTag channels = new ListTag();
+            for (RichCurve curve : control.channels) {
+                CompoundTag channel = new CompoundTag();
+                TransformTrack.putCurve(channel, "curve", curve);
+                channels.add(channel);
+            }
+            each.put("channels", channels);
+            controls.add(each);
+        }
+        tag.put("controls", controls);
+        if (track.whenFinished != WhenFinished.RESTORE) {
+            tag.putString("whenFinished", track.whenFinished.name());
+        }
+        return tag;
+    }
+
+    private static ControlRigTrack read(CompoundTag tag) {
+        List<Control> controls = new ArrayList<>();
+        for (Tag each : tag.getList("controls", Tag.TAG_COMPOUND)) {
+            CompoundTag control = (CompoundTag) each;
+            RigControlType type = typeOf(control.getString("type"));
+            List<RichCurve> channels = new ArrayList<>();
+            for (Tag channel : control.getList("channels", Tag.TAG_COMPOUND)) {
+                channels.add(TransformTrack.getCurve((CompoundTag) channel, "curve"));
+            }
+            controls.add(new Control(control.getString("name"), type, channels));
+        }
+        ControlRigLayer.Blend blend;
+        try {
+            blend = ControlRigLayer.Blend.valueOf(tag.getString("blend"));
+        } catch (IllegalArgumentException unknown) {
+            blend = ControlRigLayer.Blend.ABSOLUTE;
+        }
+        return new ControlRigTrack(
+                tag.getString("rig"),
+                tag.getBoolean("fk"),
+                tag.contains("on") ? ComponentPath.read(tag.getCompound("on")) : null,
+                blend,
+                tag.getInt("order"),
+                TransformTrack.getCurve(tag, "weight"),
+                controls,
+                "KEEP".equals(tag.getString("whenFinished")) ? WhenFinished.KEEP : WhenFinished.RESTORE);
+    }
+
+    private static RigControlType typeOf(String name) {
+        try {
+            return RigControlType.valueOf(name);
+        } catch (IllegalArgumentException unknown) {
+            return RigControlType.FLOAT;
+        }
+    }
+
+    // ---- built in Java
+
+    public static final class Builder {
+        private String rig = "";
+        private boolean fk;
+
+        @Nullable
+        private ComponentPath component;
+
+        private ControlRigLayer.Blend blend = ControlRigLayer.Blend.ABSOLUTE;
+        private int order;
+        private final RichCurve weight = new RichCurve();
+        private final List<String> names = new ArrayList<>();
+        private final List<RigControlType> types = new ArrayList<>();
+        private final List<RichCurve[]> curves = new ArrayList<>();
+        private WhenFinished whenFinished = WhenFinished.RESTORE;
+        private boolean smooth;
+
+        /** A rig asset laid over the body's pose. */
+        public Builder rig(String ref) {
+            this.rig = ref == null ? "" : ref;
+            this.fk = false;
+            return this;
+        }
+
+        /** A rig made from the body's skeleton, laid over its pose: a control a bone, each named after its bone. */
+        public Builder fk() {
+            this.fk = true;
+            this.rig = "";
+            return this;
+        }
+
+        /** The rig of a Control Rig component on the body, keyed where it runs. */
+        public Builder component(ComponentPath path) {
+            this.component = path;
+            return this;
+        }
+
+        public Builder blend(ControlRigLayer.Blend blend) {
+            this.blend = blend;
+            return this;
+        }
+
+        public Builder order(int order) {
+            this.order = order;
+            return this;
+        }
+
+        public Builder weight(float time, float value) {
+            weight.addKey(time, value);
+            return this;
+        }
+
+        /**
+         * A key on one channel of a control: {@code channel} counts as {@link RigControlChannels} does (for a
+         * transform, 0-2 location, 3-5 rotation in degrees, 6-8 scale).
+         */
+        public Builder key(String control, RigControlType type, int channel, float time, float value) {
+            int at = names.indexOf(control);
+            if (at < 0) {
+                names.add(control);
+                types.add(type);
+                RichCurve[] made = new RichCurve[RigControlChannels.count(type)];
+                for (int i = 0; i < made.length; i++) {
+                    made[i] = new RichCurve();
+                }
+                curves.add(made);
+                at = names.size() - 1;
+            }
+            curves.get(at)[channel].addKey(time, value);
+            return this;
+        }
+
+        /** Eased through its keys instead of linear. */
+        public Builder smooth() {
+            this.smooth = true;
+            return this;
+        }
+
+        /**
+         * A clip as keys of an FK rig: each bone's transform from its parent, sampled {@code frameRate} times a second
+         * from the clip's start to its end, keyed from {@code start} on. A channel that never moves is one key.
+         *
+         * @implNote Unreal's Load Anim Sequence Into Section on an FK Control Rig section: frame by frame, the pose
+         *     read back into the controls and keyed.
+         */
+        public Builder loadClip(Clip clip, Skeleton skeleton, float start, float frameRate) {
+            List<float[]> frames = FkRig.framesOf(clip, skeleton, frameRate);
+            float step = 1f / Math.max(1f, frameRate);
+            for (int joint = 0; joint < skeleton.jointCount(); joint++) {
+                String bone = skeleton.joint(joint).name();
+                for (int channel = 0; channel < RigControlChannels.MAX; channel++) {
+                    int at = joint * RigControlChannels.MAX + channel;
+                    float first = frames.getFirst()[at];
+                    boolean moves = false;
+                    for (float[] frame : frames) {
+                        moves |= Math.abs(frame[at] - first) > 1e-5f;
+                    }
+                    if (!moves) {
+                        key(bone, RigControlType.EULER_TRANSFORM, channel, start, first);
+                        continue;
+                    }
+                    for (int i = 0; i < frames.size(); i++) {
+                        float time = Math.min(start + i * step, start + clip.duration());
+                        key(bone, RigControlType.EULER_TRANSFORM, channel, time, frames.get(i)[at]);
+                    }
+                }
+            }
+            return this;
+        }
+
+        public Builder whenFinished(WhenFinished whenFinished) {
+            this.whenFinished = whenFinished;
+            return this;
+        }
+
+        public ControlRigTrack build() {
+            List<Control> controls = new ArrayList<>();
+            for (int i = 0; i < names.size(); i++) {
+                if (smooth) {
+                    for (RichCurve curve : curves.get(i)) {
+                        TransformTrack.smooth(curve);
+                    }
+                }
+                controls.add(new Control(names.get(i), types.get(i), Arrays.asList(curves.get(i))));
+            }
+            if (smooth) {
+                TransformTrack.smooth(weight);
+            }
+            return new ControlRigTrack(rig, fk, component, blend, order, weight, controls, whenFinished);
+        }
+    }
+
+    // ---- played
+
+    /**
+     * The tracks playing on this client, for an editor that shows their rigs and lets controls be dragged:
+     * render thread.
+     */
+    private static final Set<Runtime> PLAYING = Collections.newSetFromMap(new WeakHashMap<>());
+
+    /** A Control Rig track playing on this client, as an editor sees it. Render thread. */
+    public interface Playing {
+
+        ControlRigTrack track();
+
+        /** The rig it runs on the body now; null while it has none (no body, no skeleton, no such rig). */
+        @Nullable
+        ControlRig rig();
+
+        /**
+         * Holds one control at {@code values} (its channels, as the track keys them: for an added rig, the change)
+         * whatever its keys say, from the next frame until {@code values} is null: what a control being dragged shows
+         * before it is keyed.
+         */
+        void hold(String control, @Nullable float[] values);
+    }
+
+    /** The Control Rig tracks of {@code player} playing on {@code binding}'s body, in the binding's order. */
+    public static List<Playing> playing(SequencePlayer player, UUID binding) {
+        List<Runtime> found = new ArrayList<>();
+        for (Runtime runtime : PLAYING) {
+            if (runtime.context.player() == player
+                    && runtime.context.binding() != null
+                    && runtime.context.binding().id().equals(binding)) {
+                found.add(runtime);
+            }
+        }
+        found.sort(Comparator.comparingInt(runtime -> runtime.serial));
+        return List.copyOf(found);
+    }
+
+    private static int started;
+
+    private static final class Runtime implements TrackRuntime, Playing {
+
+        private final ControlRigTrack track;
+        private final TrackContext context;
+        /** Started in the order of the binding's tracks: what the editor's rows are matched to. */
+        private final int serial = started++;
+
+        private final float[] channels = new float[RigControlChannels.MAX];
+        /** The keyed component's controls captured, to be put back. */
+        private final Set<String> captured = new HashSet<>();
+
+        private final Matrix4f matrix = new Matrix4f();
+        private final Trs rigToWorld = new Trs();
+        private final RigControlValue value = new RigControlValue();
+        private final float[] was = new float[RigControlChannels.MAX];
+        private final Quaternionf wasRotation = new Quaternionf();
+
+        @Nullable
+        private String heldControl;
+
+        @Nullable
+        private float[] held;
+
+        // laid over a pose
+        @Nullable
+        private PoseSourceComponent layeredOn;
+
+        @Nullable
+        private ControlRigLayer layer;
+
+        // a component's rig
+        @Nullable
+        private ControlRigComponent keyedOn;
+
+        private Runtime(ControlRigTrack track, TrackContext context) {
+            this.track = track;
+            this.context = context;
+        }
+
+        /**
+         * One for every track on a client, its body there or not yet: an editor matches the binding's tracks to these
+         * by their order ({@link #playing}).
+         */
+        @Nullable
+        static TrackRuntime start(ControlRigTrack track, TrackContext context) {
+            if (!context.isClient()) {
+                return null;
+            }
+            Runtime runtime = new Runtime(track, context);
+            PLAYING.add(runtime);
+            return runtime;
+        }
+
+        @Override
+        public ControlRigTrack track() {
+            return track;
+        }
+
+        @Override
+        @Nullable
+        public ControlRig rig() {
+            ControlRigLayer on = layer;
+            if (on != null) {
+                return on.rig();
+            }
+            ControlRigComponent component = keyedOn;
+            return component == null ? null : component.currentRig();
+        }
+
+        @Override
+        public void hold(String control, @Nullable float[] values) {
+            heldControl = values == null ? null : control;
+            held = values == null ? null : values.clone();
+        }
+
+        @Override
+        public void evaluate(float time, float previous, boolean played) {
+            float at = context.within(time);
+            if (track.component != null) {
+                keyComponent(at);
+            } else {
+                layOver(at, Math.max(0f, time - previous));
+            }
+        }
+
+        /** The controls of the body's Control Rig component, before it solves this frame. */
+        private void keyComponent(float time) {
+            SequenceTarget target = context.target();
+            ESComponent found = target == null ? null : target.component(track.component);
+            ControlRigComponent component = found instanceof ControlRigComponent rigged ? rigged : null;
+            if (component != keyedOn) {
+                restore();
+                keyedOn = component;
+            }
+            ControlRig running = component == null ? null : component.controlRig();
+            if (running == null) {
+                return;
+            }
+            boolean changed = false;
+            for (Control control : track.controls) {
+                values(control, time);
+                changed |= setOn(component, running, control.name());
+            }
+            if (heldAlone()) {
+                Arrays.fill(channels, Float.NaN);
+                System.arraycopy(held, 0, channels, 0, Math.min(held.length, channels.length));
+                changed |= setOn(component, running, heldControl);
+            }
+            // keys standing still (a paused sequence, a stretch with none) let a lazy rig rest
+            if (changed) {
+                component.requestEvaluation();
+            }
+        }
+
+        /**
+         * {@link #channels} into the component's control of that name, captured first to be put back.
+         *
+         * @return whether the control holds something else now
+         */
+        private boolean setOn(ControlRigComponent component, ControlRig running, String name) {
+            RigControlElement element = running.hierarchy().findControl(name);
+            if (element == null) {
+                return false;
+            }
+            if (track.whenFinished == WhenFinished.RESTORE && !captured.contains(name)) {
+                // once a control: each capture is a holder, and the value goes back when the last holder lets go
+                captured.add(name);
+                SequenceRestores.capture(component, restoreKey(name), () -> {
+                    RigControlValue before = new RigControlValue();
+                    running.getControlValue(element, before);
+                    return before;
+                });
+            }
+            running.getControlValue(element, value);
+            System.arraycopy(value.values, 0, was, 0, was.length);
+            wasRotation.set(value.rotation);
+            RigControlChannels.set(
+                    value, element.settings().controlType, element.settings().rotationOrder(), channels);
+            if (Arrays.equals(value.values, was) && value.rotation.equals(wasRotation)) {
+                return false;
+            }
+            running.setControlValue(element, value, null);
+            return true;
+        }
+
+        /** The rig laid over the body's pose, handed this frame's keys. */
+        private void layOver(float time, float deltaSeconds) {
+            SequenceTarget target = context.target();
+            PoseSourceComponent source = target == null ? null : target.find(PoseSourceComponent.class);
+            if (source != layeredOn) {
+                takeOff();
+                layeredOn = source;
+            }
+            if (source == null) {
+                return;
+            }
+            if (layer == null) {
+                layer = make(source);
+                if (layer == null) {
+                    return;
+                }
+                source.addRigLayer(layer);
+            }
+            ESObject owner = source.owner();
+            if (owner != null) {
+                rigToWorld.set(owner.levelMatrix(matrix, context.partialTicks()));
+            }
+            float weight = track.weight.isEmpty() ? 1f : track.weight.eval(time);
+            layer.frame(rigToWorld, RigWorld.NONE, deltaSeconds, weight);
+            for (Control control : track.controls) {
+                values(control, time);
+                layer.key(control.name(), channels);
+            }
+            if (heldAlone()) {
+                layer.key(heldControl, held);
+            }
+        }
+
+        /** Whether the control held is one the track has no keys for: held all the same. */
+        private boolean heldAlone() {
+            if (held == null) {
+                return false;
+            }
+            for (Control control : track.controls) {
+                if (control.name().equals(heldControl)) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        /** The control's channels at {@code time}, the held value over them for the control being dragged. */
+        private void values(Control control, float time) {
+            if (held != null && control.name().equals(heldControl)) {
+                Arrays.fill(channels, Float.NaN);
+                System.arraycopy(held, 0, channels, 0, Math.min(held.length, channels.length));
+                return;
+            }
+            control.eval(time, channels);
+        }
+
+        /** The layer for the body: its rig, made for its skeleton; null while the skeleton or the rig is not there. */
+        @Nullable
+        private ControlRigLayer make(PoseSourceComponent source) {
+            Skeleton skeleton = source.poseSkeleton();
+            if (skeleton == null) {
+                return null;
+            }
+            ControlRigDefinition definition;
+            if (track.fk) {
+                definition = FkRig.definition(skeleton);
+            } else {
+                ESObject owner = source.owner();
+                PrefabInstance tree = owner == null ? null : owner.tree();
+                definition = tree == null || track.rig.isEmpty()
+                        ? null
+                        : tree.assets().get(ESAssetKinds.CONTROL_RIG, track.rig);
+            }
+            if (definition == null) {
+                return null;
+            }
+            int priority = track.blend == ControlRigLayer.Blend.ABSOLUTE ? track.order : 1_000_000 + track.order;
+            return new ControlRigLayer(definition, skeleton, track.blend, priority);
+        }
+
+        private void takeOff() {
+            if (layeredOn != null && layer != null) {
+                layeredOn.removeRigLayer(layer);
+            }
+            layer = null;
+            layeredOn = null;
+        }
+
+        private String restoreKey(String control) {
+            return "control_rig:" + control;
+        }
+
+        /** What the component's keyed controls held before this, once the last playback keying them is over. */
+        private void restore() {
+            ControlRigComponent component = keyedOn;
+            if (component == null || captured.isEmpty()) {
+                captured.clear();
+                return;
+            }
+            ControlRig running = component.currentRig();
+            for (String name : captured) {
+                RigControlValue before = SequenceRestores.release(component, restoreKey(name));
+                RigControlElement element =
+                        running == null ? null : running.hierarchy().findControl(name);
+                if (before != null && element != null) {
+                    running.setControlValue(element, before, null);
+                }
+            }
+            captured.clear();
+            component.requestEvaluation();
+        }
+
+        @Override
+        public void finish() {
+            takeOff();
+            restore();
+            keyedOn = null;
+            PLAYING.remove(this);
+        }
+    }
+}

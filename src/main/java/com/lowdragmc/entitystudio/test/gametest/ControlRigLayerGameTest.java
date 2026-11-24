@@ -1,0 +1,229 @@
+package com.lowdragmc.entitystudio.test.gametest;
+
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.buildFloor;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.clipLibrary;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.frameThenTick;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.giveBlueprintReading;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.controlrig.FkRig;
+import com.lowdragmc.entitystudio.core.controlrig.RigWorld;
+import com.lowdragmc.entitystudio.core.ik.Trs;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.runtime.controlrig.ControlRigLayer;
+import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.entity.animal.Pig;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+/**
+ * A rig laid over a body's animation (doc 70 §13.13), on each source that poses a body: a blueprint, a clip player
+ * (held still too) and a Control Rig component (lazy too). Layers in their order, the pose given back when one is
+ * taken off, and the pose read as the animation's the layered one.
+ *
+ * <p>The entity is a server's and its frames are run by hand, as {@code ControlRigComponentGameTest} says; the track
+ * that lays these on in the game is a client's, and is played in {@code ControlRigTrackScenario}.
+ */
+@GameTestHolder(EntityStudio.MODID)
+public final class ControlRigLayerGameTest {
+
+    private static final float EPS = 1e-3f;
+    private static final int SPINE = 1;
+    private static final float NAN = Float.NaN;
+    private static final float DT = 1f / 60f;
+
+    private ControlRigLayerGameTest() {}
+
+    /** The blueprint's frame, as the driver runs it: this component is on a tree of its own (see the helper). */
+    private static void frame(AnimationBlueprintComponent blueprint) {
+        blueprint.updateFrame(DT);
+        blueprint.evaluateFrame();
+        blueprint.afterFrame(DT);
+    }
+
+    private static float spineX(PoseSourceComponent source) {
+        return source.modelPose().matrix(SPINE).m30();
+    }
+
+    private static float[] spineAt(float x) {
+        return new float[] {x, NAN, NAN, NAN, NAN, NAN, NAN, NAN, NAN};
+    }
+
+    private static ControlRigLayer fk(PoseSourceComponent source, ControlRigLayer.Blend blend, int priority) {
+        Skeleton skeleton = source.poseSkeleton();
+        return new ControlRigLayer(FkRig.definition(skeleton), skeleton, blend, priority);
+    }
+
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aLayerOverABlueprintKeysItsPoseAndTakenOffGivesItBack(GameTestHelper helper) {
+        buildFloor(helper);
+        Pig pig = pig(helper, new BlockPos(1, 2, 1));
+        AnimationBlueprintComponent blueprint = giveBlueprintReading(pig);
+        frame(blueprint);
+        assertEq(helper, "the animation has the spine a block aside", 1f, spineX(blueprint), EPS);
+
+        ControlRigLayer layer = fk(blueprint, ControlRigLayer.Blend.OVERRIDE, 0);
+        blueprint.addRigLayer(layer);
+        layer.frame(new Trs(), RigWorld.NONE, DT, 1f);
+        layer.key("spine", spineAt(3f));
+        frame(blueprint);
+        assertEq(helper, "⭐ keyed over the animation", 3f, spineX(blueprint), EPS);
+        assertEq(
+                helper,
+                "and read as the animation's pose",
+                3f,
+                blueprint.animationPose().tx(SPINE),
+                EPS);
+
+        frame(blueprint);
+        assertEq(helper, "the graph went on from its own pose, not the layered one", 3f, spineX(blueprint), EPS);
+
+        blueprint.removeRigLayer(layer);
+        frame(blueprint);
+        assertEq(helper, "⭐ taken off, the animation's again", 1f, spineX(blueprint), EPS);
+        assertEq(
+                helper,
+                "and so is the pose read as it",
+                1f,
+                blueprint.animationPose().tx(SPINE),
+                EPS);
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void layersRunInTheirOrderWhateverOrderTheyWereLaidOn(GameTestHelper helper) {
+        buildFloor(helper);
+        Pig pig = pig(helper, new BlockPos(1, 2, 1));
+        AnimationBlueprintComponent blueprint = giveBlueprintReading(pig);
+        frame(blueprint);
+
+        ControlRigLayer adds = fk(blueprint, ControlRigLayer.Blend.ADDITIVE, 1_000_000);
+        ControlRigLayer sets = fk(blueprint, ControlRigLayer.Blend.ABSOLUTE, 0);
+        blueprint.addRigLayer(adds);
+        blueprint.addRigLayer(sets);
+        adds.frame(new Trs(), RigWorld.NONE, DT, 1f);
+        adds.key("spine", spineAt(0.5f));
+        sets.frame(new Trs(), RigWorld.NONE, DT, 1f);
+        sets.key("spine", spineAt(4f));
+        frame(blueprint);
+        assertEq(helper, "set to 4, then half a block added", 4.5f, spineX(blueprint), EPS);
+
+        adds.frame(new Trs(), RigWorld.NONE, DT, 0.5f);
+        adds.key("spine", spineAt(1f));
+        frame(blueprint);
+        assertEq(helper, "the added one at half its weight", 4.5f, spineX(blueprint), EPS);
+
+        blueprint.removeRigLayer(sets);
+        frame(blueprint);
+        assertEq(helper, "the setting one off: added to the animation's", 1.5f, spineX(blueprint), EPS);
+        helper.succeed();
+    }
+
+    /** A clip player with the spine a block aside, on a pig. */
+    private static AnimationComponent clipPlayer(GameTestHelper helper, Pig pig) {
+        PrefabInstance tree = MoverPrefabs.giveBody(pig, ESMountFlags.CONTROL_ONLY, clipLibrary(), () -> {
+            ESObject root = new ESObject();
+            root.setName("prefab");
+            AnimationComponent clip = new AnimationComponent();
+            clip.setClipName("a");
+            clip.setSkeletonRef("s");
+            root.addComponent(clip);
+            return root;
+        });
+        return tree.root().getComponent(AnimationComponent.class);
+    }
+
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aLayerOverAClipHeldStillIsPosedAndTakenOff(GameTestHelper helper) {
+        buildFloor(helper);
+        Pig pig = pig(helper, new BlockPos(1, 2, 1));
+        AnimationComponent clip = clipPlayer(helper, pig);
+        clip.play();
+        frameThenTick(pig);
+        assertTrue(helper, "the clip posed", clip.modelPose() != null);
+        assertEq(helper, "the spine a block aside", 1f, spineX(clip), EPS);
+        clip.pause();
+        frameThenTick(pig);
+
+        ControlRigLayer layer = fk(clip, ControlRigLayer.Blend.ADDITIVE, 0);
+        clip.addRigLayer(layer);
+        layer.frame(new Trs(), RigWorld.NONE, DT, 1f);
+        layer.key("spine", spineAt(2f));
+        frameThenTick(pig);
+        assertEq(helper, "⭐ held still, and the layer is in its pose", 3f, spineX(clip), EPS);
+        layer.frame(new Trs(), RigWorld.NONE, DT, 1f);
+        layer.key("spine", spineAt(1f));
+        frameThenTick(pig);
+        assertEq(helper, "and goes on following the keys", 2f, spineX(clip), EPS);
+
+        clip.removeRigLayer(layer);
+        frameThenTick(pig);
+        assertEq(helper, "⭐ taken off while held still, the clip's pose again", 1f, spineX(clip), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * Review H1: a clip playing through frames with no time in them (the game paused, a body a paused sequence holds
+     * still) still shows the keys of the layer over it as they change.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aLayerOverAClipInFramesWithNoTimeFollowsItsKeys(GameTestHelper helper) {
+        buildFloor(helper);
+        Pig pig = pig(helper, new BlockPos(1, 2, 1));
+        AnimationComponent clip = clipPlayer(helper, pig);
+        clip.play();
+        frameThenTick(pig);
+        ControlRigLayer layer = fk(clip, ControlRigLayer.Blend.ADDITIVE, 0);
+        clip.addRigLayer(layer);
+        for (int frame = 1; frame <= 3; frame++) {
+            layer.frame(new Trs(), RigWorld.NONE, 0f, 1f);
+            layer.key("spine", spineAt(frame));
+            clip.updateFrame(0f);
+            clip.evaluateFrame();
+            clip.afterFrame(0f);
+            assertEq(helper, "⭐ the keys of this frame, the clip standing still", 1f + frame, spineX(clip), EPS);
+        }
+        helper.succeed();
+    }
+
+    /** Review M4: a layer laid on again does not read as the last pose an earlier layer made, before it has run. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aLayerLaidOnAgainIsNotReadAsAnEarliersPose(GameTestHelper helper) {
+        buildFloor(helper);
+        Pig pig = pig(helper, new BlockPos(1, 2, 1));
+        AnimationBlueprintComponent blueprint = giveBlueprintReading(pig);
+        frame(blueprint);
+        ControlRigLayer first = fk(blueprint, ControlRigLayer.Blend.OVERRIDE, 0);
+        blueprint.addRigLayer(first);
+        first.frame(new Trs(), RigWorld.NONE, DT, 1f);
+        first.key("spine", spineAt(3f));
+        frame(blueprint);
+        assertEq(helper, "the first layer's pose", 3f, blueprint.animationPose().tx(SPINE), EPS);
+        blueprint.removeRigLayer(first);
+        ControlRigLayer second = fk(blueprint, ControlRigLayer.Blend.OVERRIDE, 0);
+        blueprint.addRigLayer(second);
+        assertEq(
+                helper,
+                "⭐ laid on, not yet run: the animation's pose, not the first layer's",
+                1f,
+                blueprint.animationPose().tx(SPINE),
+                EPS);
+        helper.succeed();
+    }
+}

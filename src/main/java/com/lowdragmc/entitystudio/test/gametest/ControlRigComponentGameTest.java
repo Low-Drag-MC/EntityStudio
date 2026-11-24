@@ -10,9 +10,11 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.controlrig.ControlRig;
 import com.lowdragmc.entitystudio.core.controlrig.ControlRigDefinition;
+import com.lowdragmc.entitystudio.core.controlrig.FkRig;
 import com.lowdragmc.entitystudio.core.controlrig.RigContext;
 import com.lowdragmc.entitystudio.core.controlrig.RigLogic;
 import com.lowdragmc.entitystudio.core.controlrig.RigVariables;
+import com.lowdragmc.entitystudio.core.controlrig.RigWorld;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigBoneElement;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlElement;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlSettings;
@@ -29,6 +31,7 @@ import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.asset.Skeletons;
 import com.lowdragmc.entitystudio.runtime.controlrig.ControlRigComponent;
+import com.lowdragmc.entitystudio.runtime.controlrig.ControlRigLayer;
 import com.lowdragmc.entitystudio.runtime.controlrig.ControlRigs;
 import com.lowdragmc.entitystudio.runtime.controlrig.RigMapping;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
@@ -363,6 +366,52 @@ public final class ControlRigComponentGameTest {
         assertEq(helper, "a script setting a control has it solve", 3, solves[0]);
         frameThenTick(body.pig());
         assertEq(helper, "once", 3, solves[0]);
+        helper.succeed();
+    }
+
+    /**
+     * A rig laid over this one's pose (doc 70 §13.13) is in the pose every frame, its keys changing; a lazy rig solves
+     * once as it is laid on and once as it is taken off, and only the layer runs in between.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aLayerOverALazyRigIsPosedEveryFrameItIsOn(GameTestHelper helper) {
+        Body body = body(helper, template -> template.component().setLazyEvaluation(true));
+        int[] solves = {0};
+        ControlRigComponent.ON_POST_FORWARDS_SOLVE.listen(body.rig(), heard -> solves[0]++);
+        frameThenTick(body.pig());
+        frameThenTick(body.pig());
+        assertEq(helper, "lazy: once", 1, solves[0]);
+
+        Skeleton skeleton = body.rig().poseSkeleton();
+        ControlRigLayer layer =
+                new ControlRigLayer(FkRig.definition(skeleton), skeleton, ControlRigLayer.Blend.ADDITIVE, 0);
+        body.rig().addRigLayer(layer);
+        float nan = Float.NaN;
+        for (int frame = 1; frame <= 3; frame++) {
+            layer.frame(new Trs(), RigWorld.NONE, 1f / 60f, 1f);
+            layer.key("spine", new float[] {frame, nan, nan, nan, nan, nan, nan, nan, nan});
+            frameThenTick(body.pig());
+            assertEq(
+                    helper,
+                    "⭐ the layer's keys in the pose, frame by frame",
+                    frame,
+                    body.rig().modelPose().matrix(SPINE).m30(),
+                    EPS);
+            assertEq(helper, "and the bone object follows", frame, inTree(body.object("spine")).x, EPS);
+        }
+        assertEq(helper, "⭐ solving once as it is laid on: the rig itself rests while the layer runs", 2, solves[0]);
+
+        body.rig().removeRigLayer(layer);
+        frameThenTick(body.pig());
+        assertEq(
+                helper,
+                "⭐ taken off, the rig's own pose again",
+                0f,
+                body.rig().modelPose().matrix(SPINE).m30(),
+                EPS);
+        frameThenTick(body.pig());
+        assertEq(helper, "and lazy again", 3, solves[0]);
         helper.succeed();
     }
 

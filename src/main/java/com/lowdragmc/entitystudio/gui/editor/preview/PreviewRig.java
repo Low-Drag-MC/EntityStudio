@@ -274,12 +274,6 @@ public final class PreviewRig {
     }
 
     private static String skeletonRefOf(@Nullable PoseSourceComponent source) {
-        if (source instanceof AnimationComponent clip) {
-            return clip.skeletonRef();
-        }
-        if (source instanceof AnimationBlueprintComponent blueprint) {
-            return blueprint.skeletonRef();
-        }
-        return "";
+        return source == null ? "" : source.skeletonRef();
     }
 }

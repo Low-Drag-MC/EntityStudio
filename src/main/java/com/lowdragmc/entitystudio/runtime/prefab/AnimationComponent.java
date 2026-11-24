@@ -302,6 +302,7 @@ public class AnimationComponent extends PoseSourceComponent {
         this.speed = rate;
     }
 
+    @Override
     public String skeletonRef() {
         return skeleton.ref();
     }
@@ -402,14 +403,23 @@ public class AnimationComponent extends PoseSourceComponent {
             return;
         }
         var tree = owner.tree();
-        if (tree == null || !tree.isPlaying()) {
-            return;
-        }
-        if (!isPlaying()) {
+        if (tree == null || !tree.isPlaying() || !isPlaying()) {
+            // not stepped, the pose is posed again only for the rig layers over it, whose keys go on changing
+            reposePending |= hasRigLayers();
             return;
         }
         frameStep = deltaSeconds;
         frameDispatchPending = true;
+        // a frame with no time in it (the game paused, the body held still by a paused sequence) steps nothing either
+        reposePending |= deltaSeconds <= 0f && hasRigLayers();
+    }
+
+    /** Whether this frame poses the clip where it stands, for the rig layers laid on, over or taken off it. */
+    private transient boolean reposePending;
+
+    @Override
+    protected void rigLayersChanged() {
+        reposePending = true;
     }
 
     /** How much {@link #evaluateFrame()} will advance by, decided on the render thread. */
@@ -442,8 +452,13 @@ public class AnimationComponent extends PoseSourceComponent {
     @Override
     public void evaluateFrame() {
         if (frameStep <= 0f) {
+            if (reposePending) {
+                reposePending = false;
+                applyPose();
+            }
             return;
         }
+        reposePending = false;
         // A plain clip player has no bone controllers, as in Unreal: a skeletal mesh playing one animation without an
         // Animation Blueprint has no AnimDynamics, IK or foot placement. A swinging tail needs a blueprint, where the
         // chain is a node with an Alpha — see AnimDynamicsNode.
@@ -611,6 +626,7 @@ public class AnimationComponent extends PoseSourceComponent {
             root.addRootTurn(local, clip.rootMotion().turnAt(t));
         }
         model.computeFrom(bones, local);
+        applyRigLayers(bones, local, model);
         physics().blend();
         poseVersion++;
     }
@@ -618,7 +634,7 @@ public class AnimationComponent extends PoseSourceComponent {
     @Nullable
     @Override
     public LocalPose animationPose() {
-        return pose;
+        return layeredOr(pose);
     }
 
     @Override

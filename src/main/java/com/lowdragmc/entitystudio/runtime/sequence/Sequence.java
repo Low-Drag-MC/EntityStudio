@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.runtime.sequence.track.AttachTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.CameraCutTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ColorTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ComponentPath;
+import com.lowdragmc.entitystudio.runtime.sequence.track.ControlRigTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.EventTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.FadeTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.FocusTrack;
@@ -566,6 +567,17 @@ public record Sequence(
         public BindingBuilder event(
                 float time, String name, @Nullable CompoundTag payload, Map<String, String> objects) {
             tracks.event(time, name, payload, objects, false);
+            return this;
+        }
+
+        /**
+         * A rig's controls keyed on it: {@code keys.fk()} or {@code keys.rig(ref)} for one laid over its pose,
+         * {@code keys.component(path)} for its Control Rig component's ({@link ControlRigTrack}).
+         */
+        public BindingBuilder controlRig(Consumer<ControlRigTrack.Builder> keys) {
+            ControlRigTrack.Builder builder = ControlRigTrack.builder();
+            keys.accept(builder);
+            tracks.add(builder.build());
             return this;
         }
 

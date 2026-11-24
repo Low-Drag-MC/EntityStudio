@@ -102,12 +102,17 @@ public final class RigHierarchy {
     private int[] changedCurves = new int[8];
     private int changedCurveCount;
 
-    // ---- the plan of the last filtered reset (see resetPoseToInitial)
-    private int resetPlanMask = -1;
-    private int resetPlanTopology = -1;
-    private RigTransformElement[] resetRetainLocal = new RigTransformElement[0];
-    private RigTransformElement[] resetWhole = new RigTransformElement[0];
-    private RigTransformElement[] resetLocalOnly = new RigTransformElement[0];
+    // ---- the plans of the last few filtered resets (see resetPoseToInitial): a frame may reset its bones and its
+    // controls, each every frame, and a plan made again each time is garbage each time
+    private record ResetPlan(
+            int mask,
+            int topology,
+            RigTransformElement[] retainLocal,
+            RigTransformElement[] whole,
+            RigTransformElement[] localOnly) {}
+
+    private final ResetPlan[] resetPlans = new ResetPlan[4];
+    private int nextResetPlan;
 
     // ---- scratch. compute() and what it calls finish every recursion before they load anything, so one set serves
     // any depth; the solver has its own because compute() holds values across a call into it.
@@ -1025,19 +1030,28 @@ public final class RigHierarchy {
             poseVersion++;
             return;
         }
-        if (resetPlanMask != typeMask || resetPlanTopology != topologyVersion) {
-            planReset(typeMask);
+        ResetPlan plan = null;
+        for (ResetPlan each : resetPlans) {
+            if (each != null && each.mask == typeMask && each.topology == topologyVersion) {
+                plan = each;
+                break;
+            }
+        }
+        if (plan == null) {
+            plan = planReset(typeMask);
+            resetPlans[nextResetPlan] = plan;
+            nextResetPlan = (nextResetPlan + 1) % resetPlans.length;
         }
         // First, while everything is still where it was: what is going to move along keeps its local transform, so
         // that has to be read now.
-        for (RigTransformElement retained : resetRetainLocal) {
+        for (RigTransformElement retained : plan.retainLocal) {
             if (retained instanceof RigControlElement control) {
                 cleanOffset(control, CL);
             }
             clean(retained, CL);
             propagateDirtyFlags(retained, false, true, true, false);
         }
-        for (RigTransformElement element : resetLocalOnly) {
+        for (RigTransformElement element : plan.localOnly) {
             if (element instanceof RigControlElement control) {
                 cleanOffset(control, IL);
             }
@@ -1045,25 +1059,23 @@ public final class RigHierarchy {
             propagateDirtyFlags(element, false, true, true, false);
         }
         // Then the changes.
-        for (RigTransformElement retained : resetRetainLocal) {
+        for (RigTransformElement retained : plan.retainLocal) {
             if (isElementDirty(retained, CG)) {
                 continue;
             }
             markElementDirty(retained, CG);
             propagateDirtyFlags(retained, false, true, false, true);
         }
-        for (RigTransformElement element : resetWhole) {
+        for (RigTransformElement element : plan.whole) {
             copyInitialToCurrent(element);
         }
-        for (RigTransformElement element : resetLocalOnly) {
+        for (RigTransformElement element : plan.localOnly) {
             copyInitialLocalToCurrent(element);
         }
         poseVersion++;
     }
 
-    private void planReset(int typeMask) {
-        resetPlanMask = typeMask;
-        resetPlanTopology = topologyVersion;
+    private ResetPlan planReset(int typeMask) {
         ArrayList<RigTransformElement> retain = new ArrayList<>();
         ArrayList<RigTransformElement> whole = new ArrayList<>();
         ArrayList<RigTransformElement> localOnly = new ArrayList<>();
@@ -1087,9 +1099,12 @@ public final class RigHierarchy {
                 }
             }
         }
-        resetRetainLocal = retain.toArray(new RigTransformElement[0]);
-        resetWhole = whole.toArray(new RigTransformElement[0]);
-        resetLocalOnly = localOnly.toArray(new RigTransformElement[0]);
+        return new ResetPlan(
+                typeMask,
+                topologyVersion,
+                retain.toArray(new RigTransformElement[0]),
+                whole.toArray(new RigTransformElement[0]),
+                localOnly.toArray(new RigTransformElement[0]));
     }
 
     private byte resetState(RigTransformElement element, int typeMask, byte[] state) {

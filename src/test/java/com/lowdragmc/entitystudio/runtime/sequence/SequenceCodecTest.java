@@ -3,12 +3,24 @@ package com.lowdragmc.entitystudio.runtime.sequence;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
+import com.lowdragmc.entitystudio.core.clip.Track;
+import com.lowdragmc.entitystudio.core.clip.TrackPath;
+import com.lowdragmc.entitystudio.core.controlrig.RigControlChannels;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlType;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
+import com.lowdragmc.entitystudio.core.skeleton.Joint;
+import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.core.warp.OffsetDirection;
+import com.lowdragmc.entitystudio.runtime.controlrig.ControlRigLayer;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AttachTrack;
+import com.lowdragmc.entitystudio.runtime.sequence.track.ComponentPath;
+import com.lowdragmc.entitystudio.runtime.sequence.track.ControlRigTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.EventTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.LifetimeTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.TransformTrack;
@@ -196,6 +208,62 @@ class SequenceCodecTest {
         assertTrue(!tag.contains("preview"));
         assertEquals(SequencePreviewScene.NONE, SequenceCodec.read(tag).preview());
         assertEquals(SequencePreviewScene.NONE, new SequencePreviewScene("", UUID.randomUUID(), new Vec3(1, 2, 3), 9f));
+    }
+
+    @Test
+    void aControlRigTracksRigWeightAndControlsAreKept() {
+        Sequence written = Sequence.builder()
+                .duration(2f)
+                .role("actor", tracks -> tracks.controlRig(keys -> keys.fk()
+                                .blend(ControlRigLayer.Blend.ADDITIVE)
+                                .order(2)
+                                .weight(0f, 0f)
+                                .weight(0.5f, 1f)
+                                .key("arm", RigControlType.EULER_TRANSFORM, 5, 0f, 0f)
+                                .key("arm", RigControlType.EULER_TRANSFORM, 5, 1f, 90f)
+                                .smooth())
+                        .controlRig(keys -> keys.component(new ComponentPath("hand", "control_rig", 1))
+                                .key("Reach", RigControlType.FLOAT, 0, 0.25f, 1f)
+                                .whenFinished(SequenceTrack.WhenFinished.KEEP))
+                        .controlRig(keys -> keys.rig("es:arm_rig").key("Target", RigControlType.POSITION, 1, 0f, 2f)))
+                .build();
+        CompoundTag tag = SequenceCodec.write(written);
+        Sequence read = SequenceCodec.read(tag);
+        assertEquals(written, read);
+        ControlRigTrack fk = (ControlRigTrack) read.bindings().get(0).tracks().get(0);
+        assertTrue(fk.fk());
+        assertEquals(9, fk.controls().get(0).channels().size(), "every channel of its kind, those with no keys empty");
+        float[] at = new float[RigControlChannels.MAX];
+        fk.controls().get(0).eval(1f, at);
+        assertEquals(90f, at[5], 1e-4f);
+        assertTrue(Float.isNaN(at[0]), "a channel with no keys is none");
+        ControlRigTrack component =
+                (ControlRigTrack) read.bindings().get(0).tracks().get(1);
+        assertEquals(new ComponentPath("hand", "control_rig", 1), component.component());
+        assertEquals(SequenceTrack.WhenFinished.KEEP, component.whenFinished());
+    }
+
+    @Test
+    void aClipReadIntoAnFkTrackKeysOnlyTheChannelsThatMove() {
+        LocalPose bind = new LocalPose(2);
+        bind.setTranslation(1, 0f, 1f, 0f);
+        Skeleton skeleton = new Skeleton(new Joint[] {new Joint("root", -1), new Joint("spine", 0)}, bind);
+        Track lift =
+                new Track("spine", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 0.5f}, new float[] {
+                    0f, 1f, 0f, 0f, 2f, 0f
+                });
+        Clip clip = new Clip("lift", 0.5f, false, new Track[] {lift}, Clip.NO_NOTIFIES, null);
+        ControlRigTrack track =
+                ControlRigTrack.builder().fk().loadClip(clip, skeleton, 1f, 10f).build();
+        ControlRigTrack.Control spine = track.controls().stream()
+                .filter(control -> control.name().equals("spine"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(6, spine.channels().get(1).numKeys(), "a key each tenth of a second, the end one too");
+        assertEquals(1, spine.channels().get(0).numKeys(), "one that never moves is one key");
+        float[] at = new float[RigControlChannels.MAX];
+        spine.eval(1.25f, at);
+        assertEquals(1.5f, at[1], 1e-4f, "keyed from where the clip was put");
     }
 
     @Test

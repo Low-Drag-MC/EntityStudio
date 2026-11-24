@@ -982,12 +982,12 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         return serverPoseValid ? serverModelPose : null;
     }
 
-    /** The graph's pose before the physics is blended in; the animator keeps it untouched. */
+    /** The graph's pose, with the rig layers over it, before the physics is blended in; the animator keeps its own. */
     @Nullable
     @Override
     public LocalPose animationPose() {
         EntityAnimator current = animator;
-        return current == null ? null : current.localPose();
+        return current == null ? null : layeredOr(current.localPose());
     }
 
     @Override
@@ -1546,6 +1546,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         InspectorRefresh.request();
     }
 
+    @Override
     public String skeletonRef() {
         return skeleton.ref();
     }
@@ -2015,7 +2016,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         StudioProfiler.endEval(started);
         StudioProfiler.countAnimator(frameRate == null || frameRate.shouldEvaluate());
         if (posed) {
-            // the source's own last step: the simulated bodies blended in (doc 56 §7.1)
+            // the rigs a sequence lays over the animation, then the source's own last step: the simulated bodies
+            // blended in (doc 56 §7.1)
+            applyRigLayers(current.skeleton(), current.localPose(), current.modelPose());
             physics().blend();
             poseVersion++;
         }

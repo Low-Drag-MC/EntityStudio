@@ -24,6 +24,8 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -238,12 +240,119 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     /** UE's skeletal mesh component's physics, a part of this source as it is of UE's component (doc 56 §7.1, §12.1) */
     private final transient PoseSourcePhysics physics = new PoseSourcePhysics(this);
 
-    // Only the graph, and after it this source's own physics, edits the pose. A swinging chain is a node
-    // (AnimDynamicsNode), as Unreal's
-    // AnimDynamics is, so the graph orders it, blends it and can switch it off per state; IK and foot placement are
-    // graph nodes too, as in Unreal. (A registry of "pose post passes" here once let a component edit the composed
-    // pose; it is gone.) The one step after the graph is this source's own physics, as Unreal's skeletal mesh
-    // component blends its bodies in itself: a fixed part of the source, not a hook (doc 56 §12.1).
+    // Only the graph, then the rig layers, then this source's own physics, edit the pose. A swinging chain is a node
+    // (AnimDynamicsNode), as Unreal's AnimDynamics is, so the graph orders it, blends it and can switch it off per
+    // state; IK and foot placement are graph nodes too, as in Unreal. (A registry of "pose post passes" here once let
+    // any component edit the composed pose; it is gone.) The rig layers are what a sequence's Control Rig track lays
+    // over whatever animates the body — Unreal's ControlRigLayerInstance, which runs the mesh's own animation and its
+    // rigs after it — and nothing else (doc 70 §13.13). The last step is this source's own physics, as Unreal's
+    // skeletal mesh component blends its bodies in itself: a fixed part of the source, not a hook (doc 56 §12.1).
+
+    /**
+     * A rig run over this source's pose after its animation and before its physics: a sequence's Control Rig track.
+     * Applied on the worker that evaluates the pose; everything it is handed for a frame is handed on the render thread
+     * before the frame's work leaves it.
+     */
+    public interface RigLayer {
+        /** Lower first. A layer that replaces bones goes before one that adds to them. */
+        int priority();
+
+        /** Changes {@code pose}, the animation's pose with the layers before this one applied, in place. Worker. */
+        void apply(Skeleton skeleton, LocalPose pose);
+    }
+
+    private static final RigLayer[] NO_LAYERS = new RigLayer[0];
+
+    /** Replaced whole on a change, read by the worker as the array it finds: render thread writes, between frames. */
+    private transient RigLayer[] rigLayers = NO_LAYERS;
+
+    /** The animation's pose with the layers applied, kept apart from the animation's own (which it may go on from). */
+    @Nullable
+    private transient LocalPose layeredPose;
+
+    /** Lays a rig over this source's pose from the next frame on. On the render thread or the tick, between frames. */
+    public void addRigLayer(RigLayer layer) {
+        RigLayer[] next = Arrays.copyOf(rigLayers, rigLayers.length + 1);
+        next[next.length - 1] = layer;
+        Arrays.sort(next, Comparator.comparingInt(RigLayer::priority));
+        rigLayers = next;
+        layeredValid = false;
+        rigLayersChanged();
+    }
+
+    /** Takes a layer off; the pose is the animation's again from the next frame on. */
+    public void removeRigLayer(RigLayer layer) {
+        RigLayer[] now = rigLayers;
+        for (int i = 0; i < now.length; i++) {
+            if (now[i] == layer) {
+                RigLayer[] next = new RigLayer[now.length - 1];
+                System.arraycopy(now, 0, next, 0, i);
+                System.arraycopy(now, i + 1, next, i, now.length - i - 1);
+                rigLayers = next;
+                layeredValid = false;
+                rigLayersChanged();
+                return;
+            }
+        }
+    }
+
+    public boolean hasRigLayers() {
+        return rigLayers.length > 0;
+    }
+
+    /** The skeleton asset it poses, as saved: what an editor reads off a prefab it has not run. Empty for none. */
+    public String skeletonRef() {
+        return "";
+    }
+
+    /**
+     * A layer was laid on or taken off, between frames: a source that poses only when something changed (a paused
+     * clip, a lazy rig) poses again. While there are layers it poses every frame, as their keys go on changing.
+     */
+    protected void rigLayersChanged() {}
+
+    /**
+     * The rig layers over {@code animated}, into a copy of it (the animation may go on from its own pose next frame,
+     * as an interpolating blueprint does), and {@code model} composed again from the copy. With no layers, nothing:
+     * {@code model} is the caller's, from {@code animated}. A subclass calls this between composing its pose and
+     * blending its physics in.
+     *
+     * @return the pose the physics is to take as the animation's
+     */
+    protected LocalPose applyRigLayers(Skeleton skeleton, LocalPose animated, ModelPose model) {
+        RigLayer[] layers = rigLayers;
+        if (layers.length == 0) {
+            return animated;
+        }
+        LocalPose copy = layeredPose;
+        if (copy == null || copy.size() != animated.size()) {
+            copy = new LocalPose(animated.size());
+            layeredPose = copy;
+        }
+        copy.copyFrom(animated);
+        for (RigLayer layer : layers) {
+            layer.apply(skeleton, copy);
+        }
+        model.computeFrom(skeleton, copy);
+        layeredValid = true;
+        return copy;
+    }
+
+    /** Whether {@link #layeredPose} is of the layers on now: not until a frame has laid them on. */
+    private transient boolean layeredValid;
+
+    /** What {@link #animationPose()} answers for a source whose own pose is {@code animated}: the layered one, if any. */
+    @Nullable
+    protected LocalPose layeredOr(@Nullable LocalPose animated) {
+        LocalPose copy = layeredPose;
+        return rigLayers.length > 0
+                        && layeredValid
+                        && copy != null
+                        && animated != null
+                        && copy.size() == animated.size()
+                ? copy
+                : animated;
+    }
 
     public ESObjectRef rootBone() {
         return rootBone;

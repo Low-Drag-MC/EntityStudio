@@ -434,7 +434,7 @@ public class ControlRigComponent extends PoseSourceComponent {
     @Nullable
     @Override
     public LocalPose animationPose() {
-        return pose;
+        return layeredOr(pose);
     }
 
     @Override
@@ -482,6 +482,7 @@ public class ControlRigComponent extends PoseSourceComponent {
         setControlRigRef(AssetRef.of(rig == null ? "" : rig.strip()));
     }
 
+    @Override
     public String skeletonRef() {
         return skeleton.ref();
     }
@@ -884,6 +885,11 @@ public class ControlRigComponent extends PoseSourceComponent {
      * while lazy evaluation is on. Everything this component sets on it asks for this itself.
      */
     public void requestEvaluation() {
+        evaluationRequested = true;
+    }
+
+    @Override
+    protected void rigLayersChanged() {
         evaluationRequested = true;
     }
 
@@ -1347,6 +1353,7 @@ public class ControlRigComponent extends PoseSourceComponent {
         bones.copyBindPoseTo(local);
         poseMapping.output(local);
         model.computeFrom(bones, local);
+        applyRigLayers(bones, local, model);
         physics().blend();
         poseVersion++;
     }
@@ -1417,13 +1424,26 @@ public class ControlRigComponent extends PoseSourceComponent {
         // a preview standing still still solves, with no time passing: a script's control shows at once
         float seconds = tree != null && tree.isPlaying() ? deltaSeconds : 0f;
         solving = prepare(seconds, FrameTime.partialTicks());
+        // a lazy rig that rests still has the rigs laid over its pose to run, whose keys go on changing
+        relayering = !solving && everSolved && hasRigLayers();
     }
+
+    /** Whether this frame lays the rigs laid over the pose on it again, the rig itself not solved. */
+    private transient boolean relayering;
 
     @Override
     public void evaluateFrame() {
         if (solving) {
             solving = false;
             solve();
+        } else if (relayering) {
+            relayering = false;
+            Skeleton bones = resolvedSkeleton;
+            if (bones != null && pose != null && modelPose != null) {
+                applyRigLayers(bones, pose, modelPose);
+                physics().blend();
+                poseVersion++;
+            }
         }
     }
 
