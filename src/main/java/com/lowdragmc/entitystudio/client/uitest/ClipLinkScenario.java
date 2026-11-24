@@ -525,6 +525,14 @@ public class ClipLinkScenario implements UIScenario {
                     && sequenceBar.contains("only with Write Back Now")
                     && clipBar.contains("when Write Back Now is pressed");
         });
+        s.step("a write back owed while the link writes only when asked", ctx -> sequenceView(ctx)
+                .setWriteBackPending(true));
+        s.settleMs(200).check("⭐ Save stays off with nothing changed: it would not write back", ctx -> {
+            boolean active = ctx.el("#es_sequence_save").element().isActive();
+            ctx.log("save active: " + active + ", dirty: " + sequenceView(ctx).isDirty());
+            return !sequenceView(ctx).isDirty() && !active;
+        });
+        s.step("nothing owed again", ctx -> sequenceView(ctx).setWriteBackPending(false));
         s.step("written back on save again", ctx -> {
             IResourcePath sequence = sequenceView(ctx).assetPath();
             ClipLinks.changeSettings(

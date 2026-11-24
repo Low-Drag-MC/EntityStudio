@@ -706,9 +706,13 @@ public final class EsUiTest {
     public static ScenarioBuilder clearSubjects(ScenarioBuilder s) {
         esCommand(s, "clear");
         return s.timeoutMs(20_000)
-                .waitUntil(
-                        "the client's world holds no subject from anything that ran before",
-                        ctx -> studioEntity(ctx) == null);
+                .waitUntil("the client's world holds no subject from anything that ran before", ctx -> {
+                    StudioEntity left = studioEntity(ctx);
+                    if (left != null) {
+                        ctx.log("still there: " + left + " (prefab " + left.prefabRef() + ")");
+                    }
+                    return left == null;
+                });
     }
 
     /**

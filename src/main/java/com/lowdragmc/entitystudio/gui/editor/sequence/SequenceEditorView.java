@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.gui.editor.DocumentPanes;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.ESEditorActions;
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineHost;
+import com.lowdragmc.entitystudio.gui.editor.cliplink.ClipLink;
 import com.lowdragmc.entitystudio.gui.editor.cliplink.ClipLinkBar;
 import com.lowdragmc.entitystudio.gui.editor.cliplink.ClipLinks;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
@@ -230,7 +231,7 @@ public class SequenceEditorView extends View implements TimelineHost {
         Button save = new Button();
         save.setText("es.sequence.save").setOnClick(e -> saveDocument()).setId("es_sequence_save");
         ShortcutTips.onHover(save, this::getEditor, "es.sequence.save.tips", EditorActions.SAVE);
-        row.addEventListener(UIEvents.TICK, e -> save.setActive(state.writable && (isDirty() || writeBackPending)));
+        row.addEventListener(UIEvents.TICK, e -> save.setActive(state.writable && (isDirty() || saveOwesWriteBack())));
 
         addSlot.setText("es.sequence.add_slot")
                 .setOnClick(e -> openAddMenu(e.x, e.y))
@@ -406,6 +407,12 @@ public class SequenceEditorView extends View implements TimelineHost {
         return writeBackPending;
     }
 
+    /** Whether Save with nothing changed still has something to do: the owed write back, when the link writes on save. */
+    private boolean saveOwesWriteBack() {
+        ClipLink.OnSequence link = state.document.clipLink();
+        return writeBackPending && link != null && link.settings().writeOnSave();
+    }
+
     public void setWriteBackPending(boolean pending) {
         if (pending != writeBackPending) {
             writeBackPending = pending;
@@ -434,7 +441,7 @@ public class SequenceEditorView extends View implements TimelineHost {
         }
         if (!isDirty()) {
             // a file is not rewritten for having been looked at; a write back still owed to the linked clip is made
-            if (writeBackPending && assetPath != null) {
+            if (saveOwesWriteBack() && assetPath != null) {
                 ClipLinks.sequenceSaved(this, assetPath);
             }
             return true;
