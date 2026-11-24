@@ -57,14 +57,20 @@ import org.joml.Vector3f;
  *       skeleton laid over it: the right arm raised and waved (the keys replacing the animation, weighed in and out),
  *       the head nodding along (the keys added to the animation).
  * </ul>
+ *
+ * <p>Each sequence's stand-in is its body without the script: one with it, spawned for the editor's preview, would play
+ * the sequence on itself beside the preview, and go on moving while the preview is held.
  */
 public final class SequenceRigExamples {
 
     private SequenceRigExamples() {}
 
-    public record Built(ResourceLocation prefabRef, String sequenceRef, String scriptRef) {}
+    public record Built(
+            ResourceLocation prefabRef, ResourceLocation standInRef, String sequenceRef, String scriptRef) {}
 
     public static final String ROLE = "body";
+
+    public static final String STAND_IN = "Body";
 
     // ------------------------------------------------------------------------------------------- the arm
 
@@ -76,14 +82,14 @@ public final class SequenceRigExamples {
      */
     public static Built installArm(String name) {
         RigArmExample.register();
-        String prefabId = idOf(name);
-        String sequenceRef = writeAsset(SequenceResource.INSTANCE, name, armSequence(prefabId));
-        String scriptRef = writeAsset(ScriptResource.INSTANCE, name + "Script", playsOnItself(sequenceRef));
         ESObject root = RigArmExample.arm(name, RigMapping.Direction.OUTPUT);
+        ResourceLocation standInRef = writePrefab(name + STAND_IN, root);
+        String sequenceRef = writeAsset(SequenceResource.INSTANCE, name, armSequence(standInRef.toString()));
+        String scriptRef = writeAsset(ScriptResource.INSTANCE, name + "Script", playsOnItself(sequenceRef));
         ScriptComponent script = new ScriptComponent();
         script.setScriptRef(scriptRef);
         root.addComponent(script);
-        return new Built(writePrefab(name, root), sequenceRef, scriptRef);
+        return new Built(writePrefab(name, root), standInRef, sequenceRef, scriptRef);
     }
 
     /**
@@ -144,10 +150,10 @@ public final class SequenceRigExamples {
      * @throws IllegalStateException without the mc_man source imported
      */
     public static Built installWave(String name) {
-        String prefabId = idOf(name);
         Skeleton skeleton = skeletonOf(FirstPersonExample.SOURCE);
-        String sequenceRef = writeAsset(SequenceResource.INSTANCE, name, waveSequence(prefabId, skeleton));
+        String sequenceRef = writeAsset(SequenceResource.INSTANCE, name, waveSequence(idOf(name + STAND_IN), skeleton));
         String scriptRef = writeAsset(ScriptResource.INSTANCE, name + "Script", playsOnItself(sequenceRef));
+        ResourceLocation[] standInRef = new ResourceLocation[1];
         try {
             CharacterExample.Installed built = CharacterExample.install(
                     FirstPersonExample.SOURCE,
@@ -155,17 +161,21 @@ public final class SequenceRigExamples {
                     name,
                     true,
                     root -> {
+                        standInRef[0] = writePrefab(name + STAND_IN, root);
                         ScriptComponent script = new ScriptComponent();
                         script.setScriptRef(scriptRef);
                         root.addComponent(script);
                     },
                     null,
                     false);
-            return new Built(built.prefabRef(), sequenceRef, scriptRef);
+            return new Built(built.prefabRef(), standInRef[0], sequenceRef, scriptRef);
         } catch (RuntimeException e) {
             // no character to play them on: nothing of the wave is left behind
             remove(SequenceResource.INSTANCE, name);
             remove(ScriptResource.INSTANCE, name + "Script");
+            if (standInRef[0] != null) {
+                PrefabLoader.fileFor(standInRef[0]).delete();
+            }
             throw e;
         }
     }

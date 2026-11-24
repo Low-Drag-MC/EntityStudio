@@ -36,6 +36,7 @@ import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import java.util.List;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
@@ -74,6 +75,7 @@ public class SequenceControlRigScenario implements UIScenario {
     private static final String PATH = "es.seq_rig.path";
     private static final String KEYS_WAS = "es.seq_rig.keys_was";
     private static final String DRAGGED = "es.seq_rig.dragged";
+    private static final String HELD_SINCE = "es.seq_rig.held_since";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -94,6 +96,7 @@ public class SequenceControlRigScenario implements UIScenario {
                 SequenceRigExamples.Built built = ctx.get(name.equals(ARM) ? BUILT_ARM : BUILT_WAVE);
                 if (built != null) {
                     PrefabLoader.fileFor(built.prefabRef()).delete();
+                    PrefabLoader.fileFor(built.standInRef()).delete();
                 }
             }
         });
@@ -259,7 +262,7 @@ public class SequenceControlRigScenario implements UIScenario {
                                 SequenceResource.INSTANCE,
                                 EDITED,
                                 SequenceRigExamples.armSequence(
-                                        built.prefabRef().toString())));
+                                        built.standInRef().toString())));
             });
             g.waitUntil("its tab", ctx -> ctx.exists("#es_sequence_view")).settleMs(500);
             g.check("⭐ its Control Rig row has a row for each control of the component's rig, and no weight", ctx -> {
@@ -280,6 +283,38 @@ public class SequenceControlRigScenario implements UIScenario {
                 return shown != null
                         && Math.abs(shown.time() - 2f) < 1e-3f
                         && shown.entity(SequenceRigExamples.ROLE) != null;
+            });
+            // a stand-in with the example's script once played the sequence on itself here: held, it moved
+            g.timeoutMs(15_000).waitUntil("⭐ held, the arm stays still: nothing but the preview plays on it", ctx -> {
+                SequencePlayer shown = shown(ctx);
+                ControlRig rig = shownRig(ctx);
+                if (shown == null || rig == null) {
+                    return false;
+                }
+                Entity body = shown.entity(SequenceRigExamples.ROLE);
+                long others = Sequences.playing(ctx.mc().level).stream()
+                        .filter(each ->
+                                each != shown && !each.isFinished() && each.entity(SequenceRigExamples.ROLE) == body)
+                        .count();
+                float reach = rig.hierarchy()
+                        .getControlValue(
+                                rig.hierarchy().findControl(RigArmExample.REACH),
+                                RigControlValueType.CURRENT,
+                                new RigControlValue())
+                        .values[0];
+                float keyed = keyed(
+                        ControlRigTrack.playing(shown, SequenceBinding.idOf(SequenceRigExamples.ROLE))
+                                .getFirst()
+                                .track(),
+                        RigArmExample.REACH,
+                        0,
+                        2f);
+                ctx.require(
+                        others + " other playbacks on it, Reach " + reach + " where the key at 2 s is " + keyed,
+                        others == 0 && Math.abs(reach - keyed) < 0.02f);
+                long since = ctx.get(HELD_SINCE, System.currentTimeMillis());
+                ctx.put(HELD_SINCE, since);
+                return System.currentTimeMillis() - since > 4000;
             });
             g.step("into free view, looking at the arm", ctx -> {
                 view(ctx).preview().setFreeView(true);
