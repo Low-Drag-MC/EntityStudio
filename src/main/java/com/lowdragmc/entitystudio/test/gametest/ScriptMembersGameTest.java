@@ -646,6 +646,8 @@ public final class ScriptMembersGameTest {
             GameplayTagLibrary.class,
             com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent.class,
             com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent.JointAnglesInDegrees.class,
+            com.lowdragmc.entitystudio.runtime.controlrig.ControlRigComponent.class,
+            com.lowdragmc.entitystudio.runtime.controlrig.ControlRigComponent.ElementTransform.class,
             com.lowdragmc.entitystudio.runtime.physics.PhysicalAnimationComponent.class,
             com.lowdragmc.entitystudio.runtime.physics.PhysicalAnimationComponent.BodyTarget.class,
             com.lowdragmc.entitystudio.core.physics.SpringSetting.class,

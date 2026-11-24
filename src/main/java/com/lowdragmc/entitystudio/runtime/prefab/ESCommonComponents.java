@@ -19,6 +19,7 @@ import com.lowdragmc.entitystudio.runtime.combat.BossBarComponent;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent;
+import com.lowdragmc.entitystudio.runtime.controlrig.ControlRigComponent;
 import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.light.LightComponent;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
@@ -117,6 +118,15 @@ public final class ESCommonComponents {
                 // animation blending
                 .tickOrder(ESComponentType.TickOrder.ANIMATION)
                 // and the same on the frame pass, where it is the pose evaluation
+                .frameOrder(ESComponentType.TickOrder.ANIMATION));
+        // A Control Rig run without a blueprint (doc 70 §13.12): the pose source of its object's bones when it names a
+        // skeleton, and the mover of the objects its outputs name. Both sides, as every pose source: the server's copy
+        // binds the bones and the outputs and runs nothing. Several to an object, as Unreal allows: only one of them
+        // can
+        // drive the bones, and the others move objects. On the frame pass with the animation, after what moves objects
+        // it reads.
+        shipped(ESComponentType.of(ControlRigComponent.TYPE, ControlRigComponent::new)
+                .category(ESComponentType.ANIMATION)
                 .frameOrder(ESComponentType.TickOrder.ANIMATION));
         // the body's one mover: whatever moves the body asks for it, and a second would move it twice
         shipped(ESComponentType.of("character_movement", CharacterMovementComponent::new)

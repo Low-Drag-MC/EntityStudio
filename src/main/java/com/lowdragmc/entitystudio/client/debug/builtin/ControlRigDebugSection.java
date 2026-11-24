@@ -5,8 +5,6 @@ import com.lowdragmc.entitystudio.client.debug.DebugLine;
 import com.lowdragmc.entitystudio.client.debug.DebugLinesView;
 import com.lowdragmc.entitystudio.client.debug.DebugSection;
 import com.lowdragmc.entitystudio.client.runtime.ESAnimParallel;
-import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
-import com.lowdragmc.entitystudio.core.animgraph.nodes.ControlRigNode;
 import com.lowdragmc.entitystudio.core.controlrig.ControlRig;
 import com.lowdragmc.entitystudio.core.controlrig.ControlRigAsset;
 import com.lowdragmc.entitystudio.core.controlrig.ControlRigDefinition;
@@ -19,7 +17,6 @@ import com.lowdragmc.entitystudio.gui.editor.controlrig.RigRunView;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.ControlRigResource;
 import com.lowdragmc.entitystudio.runtime.asset.ControlRigCodec;
-import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.lowdraglib2.editor.ui.SplittableWindow;
 import com.lowdragmc.lowdraglib2.editor.ui.View;
 import com.lowdragmc.lowdraglib2.editor.ui.ViewContainer;
@@ -41,7 +38,7 @@ import org.appliedenergistics.yoga.YogaEdge;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The window's Control Rig section: on the left what each of the blueprint's rigs is and holds now, and on the right
+ * The window's Control Rig section: on the left what each of the component's rigs is and holds now, and on the right
  * the graphs of one of them with the rig the body is running shown on them, as the rig editor shows the rig its
  * viewport runs: which nodes ran and what each took, what each gave, where the rig is stopped, and under the graphs
  * the steps it runs. The rig can be stopped after a node and stepped from here, for as long as the section is in
@@ -63,9 +60,10 @@ import org.jetbrains.annotations.Nullable;
  * <p>The graphs are opened the first time the section shows, and again when the rig shown is another rig or the same
  * one saved again: they never describe a graph that is gone.
  */
-public final class ControlRigDebugSection extends UIElement implements DebugSection {
+public final class ControlRigDebugSection<C> extends UIElement implements DebugSection {
 
-    private final DebugContext<AnimationBlueprintComponent> context;
+    private final DebugContext<C> context;
+    private final ControlRigDebugger<C> debugger;
     private final DebugLinesView lines = new DebugLinesView();
     private final DebugLinesView noGraph = new DebugLinesView();
     private final Selector<Integer> rigPicker = new Selector<>();
@@ -76,7 +74,7 @@ public final class ControlRigDebugSection extends UIElement implements DebugSect
     /** The rigs not shown on graphs, each watched for its times while the section is in sight. */
     private final Map<ControlRig, RigDebugger> watching = new IdentityHashMap<>();
 
-    /** Which of the blueprint's Control Rig nodes is shown on graphs, by its place among them. */
+    /** Which of the component's rigs is shown on graphs, by its place among them. */
     private int picked;
 
     private List<Integer> pickable = List.of(0);
@@ -90,8 +88,9 @@ public final class ControlRigDebugSection extends UIElement implements DebugSect
     @Nullable
     private RigRunView run;
 
-    ControlRigDebugSection(DebugContext<AnimationBlueprintComponent> context) {
+    ControlRigDebugSection(DebugContext<C> context, ControlRigDebugger<C> debugger) {
         this.context = context;
+        this.debugger = debugger;
         layout(l -> l.widthPercent(100).flex(1).minHeight(220).flexDirection(FlexDirection.COLUMN));
 
         SplittableWindow root = new SplittableWindow().setImmortal(true);
@@ -120,12 +119,11 @@ public final class ControlRigDebugSection extends UIElement implements DebugSect
     }
 
     private Component rigLabel(@Nullable Integer index) {
-        List<ControlRigNode> nodes = nodes();
-        AnimGraphInstance instance = instance();
-        if (index == null || index < 0 || index >= nodes.size() || instance == null) {
+        List<ControlRigDebugger.Running> rigs = rigs();
+        if (index == null || index < 0 || index >= rigs.size()) {
             return Component.literal("—");
         }
-        return Component.literal(ControlRigDebugger.shortName(nodes.get(index).rigRef(instance)));
+        return Component.literal(ControlRigDebugger.shortName(rigs.get(index).ref()));
     }
 
     private static View pane(String name, UIElement content) {
@@ -143,25 +141,15 @@ public final class ControlRigDebugSection extends UIElement implements DebugSect
         }
     }
 
-    @Nullable
-    private AnimGraphInstance instance() {
-        AnimationBlueprintComponent component = context.local();
-        return component == null ? null : component.instance();
+    private List<ControlRigDebugger.Running> rigs() {
+        return debugger.running(context.local());
     }
 
-    private List<ControlRigNode> nodes() {
-        AnimGraphInstance instance = instance();
-        return instance == null ? List.of() : instance.nodesOf(ControlRigNode.class);
-    }
-
-    /** The rig of the node picked, as the body runs it now; null for none. */
+    /** The rig picked, as the body runs it now; null for none. */
     @Nullable
     private ControlRig pickedRig() {
-        List<ControlRigNode> nodes = nodes();
-        AnimGraphInstance instance = instance();
-        return instance == null || picked >= nodes.size()
-                ? null
-                : nodes.get(picked).rig(instance);
+        List<ControlRigDebugger.Running> rigs = rigs();
+        return picked >= rigs.size() ? null : rigs.get(picked).rig();
     }
 
     // ---------------------------------------------------------------------------------- DebugSection
@@ -191,7 +179,7 @@ public final class ControlRigDebugSection extends UIElement implements DebugSect
             view.frame();
         }
         // every other rig watched for its times, as long as it is in sight; the one on the graphs is watched there
-        Map<ControlRig, String> rigs = ControlRigDebugger.rigsOf(context.local());
+        Map<ControlRig, String> rigs = debugger.rigsOf(context.local());
         RigDebugger onGraphs = view == null ? null : view.debug().debugger();
         watching.entrySet().removeIf(entry -> {
             if (rigs.containsKey(entry.getKey()) && (onGraphs == null || onGraphs.rig() != entry.getKey())) {
@@ -211,7 +199,7 @@ public final class ControlRigDebugSection extends UIElement implements DebugSect
             debugger.sample();
         }
         List<DebugLine> text = new ArrayList<>();
-        ControlRigDebugger.lines(
+        debugger.lines(
                 context.local(),
                 rig -> onGraphs != null && onGraphs.rig() == rig ? onGraphs : watching.get(rig),
                 false,
@@ -243,9 +231,9 @@ public final class ControlRigDebugSection extends UIElement implements DebugSect
         }
     }
 
-    /** The picker offers each of the blueprint's Control Rig nodes, and is shown only when there is a choice. */
+    /** The picker offers each of the component's rigs, and is shown only when there is a choice. */
     private void refreshPickable() {
-        int count = nodes().size();
+        int count = rigs().size();
         List<Integer> now = new ArrayList<>();
         for (int i = 0; i < Math.max(1, count); i++) {
             now.add(i);
@@ -325,11 +313,8 @@ public final class ControlRigDebugSection extends UIElement implements DebugSect
      */
     @Nullable
     private ControlRigDocument documentOf(ControlRig rig) {
-        AnimGraphInstance instance = instance();
-        List<ControlRigNode> nodes = nodes();
-        String ref = instance == null || picked >= nodes.size()
-                ? ""
-                : nodes.get(picked).rigRef(instance);
+        List<ControlRigDebugger.Running> rigs = rigs();
+        String ref = picked >= rigs.size() ? "" : rigs.get(picked).ref();
         CompoundTag file = ref.isEmpty() ? null : AssetLookup.findByRef(ControlRigResource.INSTANCE, ref);
         if (file != null) {
             return ControlRigDocument.fromPayload(file, false);

@@ -1,8 +1,10 @@
 package com.lowdragmc.entitystudio.core.controlrig;
 
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigBoneElement;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlElement;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElement;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigHierarchy;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigTransformElement;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigTransformType;
 import com.lowdragmc.entitystudio.core.ik.Trs;
 import org.joml.Vector3f;
@@ -66,6 +68,33 @@ public final class RigDrawing {
                     }
                 }
             }
+        }
+    }
+
+    /** A bone's line, from its parent's place to its own. */
+    public static final int BONE_COLOR = 0xFFC8D2DC;
+
+    /** The rig's bones where they are now: a line from each to its parent, and a point at one with none. */
+    public static void bones(ControlRig rig, Sink sink) {
+        RigHierarchy hierarchy = rig.hierarchy();
+        RigContext context = rig.context();
+        Trs scratch = new Trs();
+        Vector3f from = new Vector3f();
+        Vector3f to = new Vector3f();
+        for (int i = 0, n = hierarchy.size(); i < n; i++) {
+            if (!(hierarchy.get(i) instanceof RigBoneElement bone)) {
+                continue;
+            }
+            hierarchy.getGlobalTransform(bone, scratch);
+            context.toWorldPosition(to.set(scratch.translation));
+            RigTransformElement parent = bone.firstParent();
+            if (parent == null) {
+                sink.point(to, 4f, BONE_COLOR);
+                continue;
+            }
+            hierarchy.getGlobalTransform(parent, scratch);
+            context.toWorldPosition(from.set(scratch.translation));
+            sink.segment(from, to, BONE_COLOR);
         }
     }
 

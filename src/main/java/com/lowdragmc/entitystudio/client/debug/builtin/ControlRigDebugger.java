@@ -27,6 +27,7 @@ import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementType;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigHierarchy;
 import com.lowdragmc.entitystudio.core.ik.Trs;
 import com.lowdragmc.entitystudio.core.rigvm.RigType;
+import com.lowdragmc.entitystudio.runtime.controlrig.ControlRigComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
@@ -37,9 +38,10 @@ import java.util.function.Function;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The Control Rigs an animation blueprint runs (its Control Rig nodes): for each, what it is made of, whether it
- * still runs, what it has said, its variables and its controls as they are now; and in the window, where there is
- * time to watch it, what a frame of it costs and which of its nodes that goes on.
+ * The Control Rigs a component runs — an animation blueprint's Control Rig nodes, or a Control Rig component's one
+ * rig: for each, what it is made of, whether it still runs, what it has said, its variables and its controls as they
+ * are now; and in the window, where there is time to watch it, what a frame of it costs and which of its nodes that
+ * goes on.
  *
  * <p>Looking at a rig here also draws it in the world ({@link ControlRigDebugRenderer}): its controls' shapes and
  * what its nodes asked to have drawn, which in a game is drawn for nobody else.
@@ -49,10 +51,21 @@ import org.jetbrains.annotations.Nullable;
  * <p>The window's section ({@link ControlRigDebugSection}) shows a rig on its graphs, as the rig editor does, and
  * watches the rig run ({@link RigDebugger}) for as long as it is in sight and no longer: a watched rig is timed
  * instruction by instruction, which is not what a game should be paying for unseen.
+ *
+ * @param <C> the component the rigs are found on
  */
-public final class ControlRigDebugger implements ComponentDebugger<AnimationBlueprintComponent> {
+public final class ControlRigDebugger<C> implements ComponentDebugger<C> {
 
-    public static final ControlRigDebugger INSTANCE = new ControlRigDebugger();
+    /** A rig a component runs: the reference it is named by, the rig (null while none could be made), its weight. */
+    public record Running(String ref, @Nullable ControlRig rig, float alpha) {}
+
+    /** An animation blueprint's: one rig a Control Rig node, at the node's alpha. */
+    public static final ControlRigDebugger<AnimationBlueprintComponent> BLUEPRINT =
+            new ControlRigDebugger<>(ControlRigDebugger::blueprintRigs, "this blueprint has no Control Rig node");
+
+    /** A Control Rig component's: its one rig, whole. */
+    public static final ControlRigDebugger<ControlRigComponent> COMPONENT =
+            new ControlRigDebugger<>(ControlRigDebugger::componentRigs, "this component names no rig");
 
     /** At most this many variables, controls or messages listed one by one; the rest counted. */
     private static final int LISTED = 16;
@@ -60,7 +73,13 @@ public final class ControlRigDebugger implements ComponentDebugger<AnimationBlue
     /** How many of a rig's nodes are named as where its time goes. */
     private static final int HOTTEST = 3;
 
-    private ControlRigDebugger() {}
+    private final Function<C, List<Running>> rigs;
+    private final String none;
+
+    private ControlRigDebugger(Function<C, List<Running>> rigs, String none) {
+        this.rigs = rigs;
+        this.none = none;
+    }
 
     @Override
     public String titleKey() {
@@ -68,70 +87,82 @@ public final class ControlRigDebugger implements ComponentDebugger<AnimationBlue
     }
 
     @Override
-    public void describe(DebugContext<AnimationBlueprintComponent> context, List<DebugLine> into) {
+    public void describe(DebugContext<C> context, List<DebugLine> into) {
         lines(context.local(), rig -> null, false, into);
     }
 
     @Override
-    public void describeBrief(DebugContext<AnimationBlueprintComponent> context, List<DebugLine> into) {
+    public void describeBrief(DebugContext<C> context, List<DebugLine> into) {
         lines(context.local(), rig -> null, true, into);
     }
 
     @Override
-    public DebugSection createSection(DebugContext<AnimationBlueprintComponent> context) {
-        return new ControlRigDebugSection(context);
+    public DebugSection createSection(DebugContext<C> context) {
+        return new ControlRigDebugSection<>(context, this);
     }
 
-    /** The rigs a blueprint is running now, each with the name its node gives it. */
-    static Map<ControlRig, String> rigsOf(@Nullable AnimationBlueprintComponent component) {
-        Map<ControlRig, String> rigs = new IdentityHashMap<>();
-        AnimGraphInstance instance = component == null ? null : component.instance();
+    /** The rigs {@code component} runs now, in order; none for none. */
+    List<Running> running(@Nullable C component) {
+        return component == null ? List.of() : rigs.apply(component);
+    }
+
+    private static List<Running> blueprintRigs(AnimationBlueprintComponent component) {
+        AnimGraphInstance instance = component.instance();
         if (instance == null) {
-            return rigs;
+            return List.of();
         }
+        List<Running> found = new ArrayList<>();
         for (ControlRigNode node : instance.nodesOf(ControlRigNode.class)) {
-            ControlRig rig = node.rig(instance);
-            if (rig != null) {
-                rigs.put(rig, node.rigRef(instance));
+            found.add(new Running(node.rigRef(instance), node.rig(instance), node.actualAlpha(instance)));
+        }
+        return found;
+    }
+
+    private static List<Running> componentRigs(ControlRigComponent component) {
+        String ref = component.controlRigRef().ref();
+        return ref.isEmpty() ? List.of() : List.of(new Running(ref, component.currentRig(), 1f));
+    }
+
+    /** The rigs {@code component} runs now, each with the reference that names it. */
+    Map<ControlRig, String> rigsOf(@Nullable C component) {
+        Map<ControlRig, String> made = new IdentityHashMap<>();
+        for (Running each : running(component)) {
+            if (each.rig() != null) {
+                made.put(each.rig(), each.ref());
             }
         }
-        return rigs;
+        return made;
     }
 
     /**
-     * Every rig of a blueprint, described, and said to be looked at so that it is drawn in the world.
+     * Every rig of a component, described, and said to be looked at so that it is drawn in the world.
      *
      * @param watching the debugger watching a rig, or null for a rig nobody is timing
      */
-    static void lines(
-            @Nullable AnimationBlueprintComponent component,
-            Function<ControlRig, RigDebugger> watching,
-            boolean brief,
-            List<DebugLine> into) {
-        AnimGraphInstance instance = component == null ? null : component.instance();
-        List<ControlRigNode> nodes = instance == null ? List.of() : instance.nodesOf(ControlRigNode.class);
-        if (!nodes.isEmpty()) {
+    void lines(@Nullable C component, Function<ControlRig, RigDebugger> watching, boolean brief, List<DebugLine> into) {
+        List<Running> found = running(component);
+        if (!found.isEmpty()) {
             // A rig is read below, and on a frame nothing of its body was drawn the workers may still be running
             // it: what it has said is a list being added to, and a control's place is worked out as it is asked
             // for.
             ESAnimParallel.await();
         }
-        if (nodes.isEmpty()) {
+        if (found.isEmpty()) {
             if (!brief) {
-                into.add(new DebugLine("  this blueprint has no Control Rig node", DIM));
+                into.add(new DebugLine("  " + none, DIM));
             }
             return;
         }
-        for (ControlRigNode node : nodes) {
-            String name = shortName(node.rigRef(instance));
-            ControlRig rig = node.rig(instance);
+        for (Running each : found) {
+            String name = shortName(each.ref());
+            ControlRig rig = each.rig();
             if (rig == null) {
                 into.add(
                         new DebugLine("  " + name + ": no rig made, its asset was not found or does not compile", BAD));
                 continue;
             }
             ControlRigDebugRenderer.show(rig);
-            describe(rig, name, node.actualAlpha(instance), watching.apply(rig), brief, into);
+            describe(rig, name, each.alpha(), watching.apply(rig), brief, into);
         }
     }
 

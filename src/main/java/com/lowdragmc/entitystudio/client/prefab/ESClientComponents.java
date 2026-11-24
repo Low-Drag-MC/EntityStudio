@@ -18,6 +18,7 @@ import com.lowdragmc.entitystudio.runtime.combat.BossBarComponent;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent;
+import com.lowdragmc.entitystudio.runtime.controlrig.ControlRigComponent;
 import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.light.LightComponent;
 import com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent;
@@ -110,6 +111,7 @@ public final class ESClientComponents {
         // a component that runs an asset looks like that asset
         icon("animation", "animation_clip");
         icon("animation_blueprint", "abp");
+        icon(ControlRigComponent.TYPE, "control_rig");
         icon(StateTreeComponent.TYPE, "state_tree");
         icon(ScriptComponent.TYPE, "blueprint");
         icon(InputContextComponent.TYPE, "input_context");

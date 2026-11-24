@@ -44,7 +44,20 @@ public final class ControlRig {
         void onControlModified(ControlRig rig, RigControlElement control, RigControlModifiedContext context);
     }
 
+    /**
+     * Told around a construction: as it starts from the rig as authored, before the logic builds anything (initial
+     * transforms set then are what it builds from), and once it is done.
+     */
+    public interface ConstructionListener {
+        void preConstruction(ControlRig rig);
+
+        void postConstruction(ControlRig rig);
+    }
+
     private static final String[] DEFAULT_QUEUE = {RigEvents.FORWARDS_SOLVE};
+
+    @Nullable
+    private ConstructionListener constructionListener;
 
     private final ControlRigDefinition definition;
     private final RigHierarchy hierarchy = new RigHierarchy();
@@ -256,6 +269,11 @@ public final class ControlRig {
         keepCurrentTransformsThroughConstruction = keep;
     }
 
+    /** Who is told around each construction; null for nobody. Called on whatever thread constructs. */
+    public void setConstructionListener(@Nullable ConstructionListener listener) {
+        constructionListener = listener;
+    }
+
     /** Whether the rig's logic threw. It stays stopped until {@link #requestInit}; the message is in the context. */
     public boolean hasFailed() {
         return failed;
@@ -383,6 +401,10 @@ public final class ControlRig {
         hierarchy.copyFrom(base);
         hierarchy.resetPoseToInitial(RigElementType.ALL);
         hierarchy.updateReferences();
+        ConstructionListener listener = constructionListener;
+        if (listener != null) {
+            listener.preConstruction(this);
+        }
         hierarchy.setControllerEnabled(true);
         try {
             run(RigEvents.CONSTRUCTION);
@@ -398,6 +420,9 @@ public final class ControlRig {
         }
         if (keepCurrentTransformsThroughConstruction && keptPose != null) {
             hierarchy.restoreCurrentValues(keptPose, KEPT_THROUGH_CONSTRUCTION);
+        }
+        if (listener != null) {
+            listener.postConstruction(this);
         }
         if (logic.isHalted()) {
             // Somebody watching stopped the rig partway through putting itself together. It is put together again

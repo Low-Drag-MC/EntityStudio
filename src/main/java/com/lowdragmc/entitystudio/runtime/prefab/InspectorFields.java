@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElement;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementKey;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigHierarchy;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
@@ -85,6 +88,20 @@ public final class InspectorFields {
         }
 
         /**
+         * An element of a rig, picked from the rig's own elements as they stand ({@code hierarchy}, null while there
+         * is no rig to pick from) among those {@code accepts}. Without an editor, the element as text, not to be
+         * changed.
+         */
+        default Configurator rigElement(
+                String name,
+                Supplier<RigElementKey> getter,
+                Consumer<RigElementKey> setter,
+                Supplier<@Nullable RigHierarchy> hierarchy,
+                Predicate<RigElement> accepts) {
+            return PLAIN.rigElement(name, getter, setter, hierarchy, accepts);
+        }
+
+        /**
          * What the effect a row names reads (doc 71), under the row: each parameter, what it is, what it is worth
          * unset; a button putting a number under one into {@code given}; each of {@code given} the effect does not
          * read, said so. Null without an editor — the library to look the effect up in is the editor's.
@@ -164,6 +181,24 @@ public final class InspectorFields {
             row.setTextValidator(text -> GameplayTagQuery.problemWith(text) == null);
             return row;
         }
+
+        @Override
+        public Configurator rigElement(
+                String name,
+                Supplier<RigElementKey> getter,
+                Consumer<RigElementKey> setter,
+                Supplier<@Nullable RigHierarchy> hierarchy,
+                Predicate<RigElement> accepts) {
+            return new StringConfigurator(
+                    name,
+                    () -> {
+                        RigElementKey key = getter.get();
+                        return key == null || !key.isValid() ? "" : key.toString();
+                    },
+                    value -> {},
+                    "",
+                    false);
+        }
     };
 
     private static Factory factory = PLAIN;
@@ -223,6 +258,15 @@ public final class InspectorFields {
     public static Configurator prefabClass(
             String name, Predicate<ESObject> accepts, Supplier<String> getter, Consumer<String> setter) {
         return factory.prefabClass(name, accepts, getter, setter);
+    }
+
+    public static Configurator rigElement(
+            String name,
+            Supplier<RigElementKey> getter,
+            Consumer<RigElementKey> setter,
+            Supplier<@Nullable RigHierarchy> hierarchy,
+            Predicate<RigElement> accepts) {
+        return factory.rigElement(name, getter, setter, hierarchy, accepts);
     }
 
     /** See {@link Factory#effectParameters}; null without an editor. */

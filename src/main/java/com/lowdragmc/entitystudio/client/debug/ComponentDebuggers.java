@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
+import com.lowdragmc.entitystudio.runtime.controlrig.ControlRigComponent;
 import com.lowdragmc.entitystudio.runtime.debug.DebugClassChain;
 import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
@@ -101,7 +102,8 @@ public final class ComponentDebuggers {
         register(PhysicsConstraintComponent.class, PhysicsConstraintDebugger.INSTANCE);
         register(AnimationBlueprintComponent.class, AnimationBlueprintDebugger.INSTANCE);
         // after the blueprint's own: the rigs its Control Rig nodes run
-        register(AnimationBlueprintComponent.class, ControlRigDebugger.INSTANCE);
+        register(AnimationBlueprintComponent.class, ControlRigDebugger.BLUEPRINT);
+        register(ControlRigComponent.class, ControlRigDebugger.COMPONENT);
         register(AnimationComponent.class, AnimationDebugger.INSTANCE);
         register(ColliderComponent.class, ColliderDebugger.INSTANCE);
         register(PlayerInputComponent.class, PlayerInputDebugger.INSTANCE);

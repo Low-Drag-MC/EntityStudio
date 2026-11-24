@@ -3,6 +3,9 @@ package com.lowdragmc.entitystudio.gui.editor.resource;
 import com.lowdragmc.entitystudio.client.material.MaterialDrawContext;
 import com.lowdragmc.entitystudio.client.material.TextureSourceResolvers;
 import com.lowdragmc.entitystudio.core.controlrig.ControlRigAsset;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElement;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementKey;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigHierarchy;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.material.MaterialParam;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
@@ -16,6 +19,7 @@ import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagQueryConfig
 import com.lowdragmc.entitystudio.gui.editor.configurator.ObjectRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.PrefabRefRow;
 import com.lowdragmc.entitystudio.gui.editor.configurator.SceneRefRow;
+import com.lowdragmc.entitystudio.gui.editor.controlrig.RigElementRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.effects.EditorEffectLibrary;
 import com.lowdragmc.entitystudio.gui.editor.effects.EffectDocument;
 import com.lowdragmc.entitystudio.gui.editor.effects.EffectParameterReadout;
@@ -207,6 +211,16 @@ public final class EditorAssetBridge {
         public Configurator effectParameters(
                 Supplier<String> effectRef, Supplier<List<GameplayTag>> given, Consumer<GameplayTag> add) {
             return new EffectParameterReadout(() -> EditorEffectLibrary.readsOf(effectRef.get()), given, add);
+        }
+
+        @Override
+        public Configurator rigElement(
+                String name,
+                Supplier<RigElementKey> getter,
+                Consumer<RigElementKey> setter,
+                Supplier<@Nullable RigHierarchy> hierarchy,
+                Predicate<RigElement> accepts) {
+            return new RigElementRefConfigurator(name, getter, setter, hierarchy).accepting(accepts);
         }
     }
 

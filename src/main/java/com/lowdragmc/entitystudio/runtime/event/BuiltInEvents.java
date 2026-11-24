@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.runtime.ai.perception.AIPerceptionComponent;
 import com.lowdragmc.entitystudio.runtime.animation.MontageEvents;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
+import com.lowdragmc.entitystudio.runtime.controlrig.ControlRigComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.navigation.NavLinkComponent;
 import com.lowdragmc.entitystudio.runtime.navigation.NavigationPath;
@@ -79,6 +80,8 @@ final class BuiltInEvents {
         // a physics constraint's (doc 56 §21.7 #8)
         ESEvents.register(PhysicsConstraintComponent.ON_CONSTRAINT_BROKEN);
         ESEvents.register(PhysicsConstraintComponent.ON_PLASTIC_DEFORMATION);
+        // a Control Rig component's rig starting, building itself and solving (doc 70 §13.12)
+        ControlRigComponent.events().forEach(ESEvents::register);
         // a target actor's reticle
         ESEvents.register(WorldReticleComponent.ON_VALID_TARGET_CHANGED);
         ESEvents.register(WorldReticleComponent.ON_TARGETING_AN_ACTOR);

@@ -437,7 +437,7 @@ public class SpiderRigScenario implements UIScenario {
      * presenting that ticks it.
      */
     private static String rigSection(TestContext ctx) {
-        ControlRigDebugSection section = rigDebugSection(ctx);
+        ControlRigDebugSection<?> section = rigDebugSection(ctx);
         return section == null ? "" : section.linesForTests();
     }
 
@@ -456,7 +456,7 @@ public class SpiderRigScenario implements UIScenario {
 
     /** The debugger window's Control Rig section for the spider's blueprint, brought up to date; null for none. */
     @Nullable
-    private static ControlRigDebugSection rigDebugSection(TestContext ctx) {
+    private static ControlRigDebugSection<?> rigDebugSection(TestContext ctx) {
         AnimationBlueprintComponent blueprint = EsUiTest.studioBlueprint(ctx);
         if (blueprint == null || DebuggerWindow.openDebuggers().isEmpty()) {
             return null;
@@ -464,7 +464,7 @@ public class SpiderRigScenario implements UIScenario {
         DebuggerWindow window = DebuggerWindow.openDebuggers().getFirst();
         window.refreshForTests();
         for (DebugSection section : window.sectionsForTests(ComponentAddress.of(blueprint))) {
-            if (section instanceof ControlRigDebugSection rig) {
+            if (section instanceof ControlRigDebugSection<?> rig) {
                 return rig;
             }
         }
@@ -474,7 +474,7 @@ public class SpiderRigScenario implements UIScenario {
     /** The rig's run as the debugger's graphs show it; null while there are no graphs. */
     @Nullable
     private static RigDebugSession debuggerRun(TestContext ctx) {
-        ControlRigDebugSection section = rigDebugSection(ctx);
+        ControlRigDebugSection<?> section = rigDebugSection(ctx);
         RigRunView view = section == null ? null : section.runViewForTests();
         return view == null ? null : view.debug();
     }

@@ -3,10 +3,12 @@ package com.lowdragmc.entitystudio.client.render;
 import com.lowdragmc.entitystudio.client.runtime.ESAnimParallel;
 import com.lowdragmc.entitystudio.core.controlrig.ControlRig;
 import com.lowdragmc.entitystudio.core.controlrig.RigDrawing;
+import com.lowdragmc.entitystudio.runtime.controlrig.ControlRigComponent;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
 import net.minecraft.client.Camera;
@@ -63,7 +65,8 @@ public final class ControlRigDebugRenderer {
      * @param cameraTurn the stage's model-view matrix
      */
     public static void render(Matrix4f cameraTurn, MultiBufferSource.BufferSource bufferSource, Camera camera) {
-        if (SHOWN.isEmpty()) {
+        List<ControlRigComponent> asked = ControlRigComponent.drawnWithin(KEPT);
+        if (SHOWN.isEmpty() && asked.isEmpty()) {
             return;
         }
         // Joined before a rig is read: its drawing is cleared and filled again as it runs (read then, it is some of
@@ -75,14 +78,18 @@ public final class ControlRigDebugRenderer {
         try {
             modelView.mul(cameraTurn);
             RenderSystem.applyModelViewMatrix();
-            draw(new PoseStack().last().pose(), bufferSource, camera);
+            draw(new PoseStack().last().pose(), bufferSource, camera, asked);
         } finally {
             modelView.popMatrix();
             RenderSystem.applyModelViewMatrix();
         }
     }
 
-    private static void draw(Matrix4f pose, MultiBufferSource.BufferSource bufferSource, Camera camera) {
+    private static void draw(
+            Matrix4f pose,
+            MultiBufferSource.BufferSource bufferSource,
+            Camera camera,
+            List<ControlRigComponent> asked) {
         long now = System.nanoTime();
         Vec3 eye = camera.getPosition();
         VertexConsumer lines = bufferSource.getBuffer(ESRenderTypes.xrayLines());
@@ -165,6 +172,19 @@ public final class ControlRigDebugRenderer {
             ControlRig rig = entry.getKey();
             RigDrawing.controls(rig, sink);
             RigDrawing.drawn(rig, sink);
+        }
+        // what a Control Rig component's own switches ask for, for as long as it goes on solving
+        for (ControlRigComponent component : asked) {
+            ControlRig rig = component.currentRig();
+            if (rig == null) {
+                continue;
+            }
+            if (component.drawsBones()) {
+                RigDrawing.bones(rig, sink);
+            }
+            if (component.showsDebugDrawing() && !isShown(rig)) {
+                RigDrawing.drawn(rig, sink);
+            }
         }
         bufferSource.endBatch(ESRenderTypes.xrayLines());
     }
