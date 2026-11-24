@@ -39,10 +39,6 @@ public final class PlayerBlendSpaces {
     public static final String BOW_RIGHT = "bow_aim_right";
 
     public static final String BOW_LEFT = "bow_aim_left";
-    /** A shield raised, over the view's pitch as the bow is: one per arm holding it. */
-    public static final String SHIELD_RIGHT = "shield_block_right";
-
-    public static final String SHIELD_LEFT = "shield_block_left";
     /**
      * A turn on the spot, over how far it turns (degrees, to the right positive, as vanilla counts yaw): the turn to
      * each side at as far as its clip turns, and standing between them, so a smaller turn is a turn blended with
@@ -54,10 +50,7 @@ public final class PlayerBlendSpaces {
 
     /** Every one, by the name its reference ends in ({@link #ref}). */
     public static final List<String> NAMES =
-            List.of(LOCOMOTION, SNEAK, CRAWL, FLY, BOW_RIGHT, BOW_LEFT, SHIELD_RIGHT, SHIELD_LEFT, TURN, SNEAK_TURN);
-
-    /** Vanilla lowers a raised shield with the view no further than this ({@code poseBlockingArm}), degrees down. */
-    private static final float SHIELD_DOWN = 25f;
+            List.of(LOCOMOTION, SNEAK, CRAWL, FLY, BOW_RIGHT, BOW_LEFT, TURN, SNEAK_TURN);
 
     public static final float STROLL = 1.6f;
     public static final float WALK = 4.317f;
@@ -106,8 +99,6 @@ public final class PlayerBlendSpaces {
             case FLY -> fourWay(FLY, "fly_hover", "fly_", FLY_SPEED);
             case BOW_RIGHT -> aim(BOW_RIGHT, "right");
             case BOW_LEFT -> aim(BOW_LEFT, "left");
-            case SHIELD_RIGHT -> shield(SHIELD_RIGHT, "right");
-            case SHIELD_LEFT -> shield(SHIELD_LEFT, "left");
             default -> null;
         };
     }
@@ -125,22 +116,6 @@ public final class PlayerBlendSpaces {
                         sample("bow_aim_up_" + hand, -60f, 0f),
                         sample("bow_aim_" + hand, 0f, 0f),
                         sample("bow_aim_down_" + hand, 60f, 0f)));
-    }
-
-    /**
-     * The arm follows the view as vanilla's blocking arm does: all the way up, {@value #SHIELD_DOWN} degrees down and
-     * no lower.
-     */
-    private static BlendSpace shield(String name, String hand) {
-        return new BlendSpace(
-                name,
-                new BlendSpace.Axis("Pitch", -60f, 60f),
-                null,
-                List.of(
-                        sample("shield_block_up_" + hand, -60f, 0f),
-                        sample("shield_block_" + hand, 0f, 0f),
-                        sample("shield_block_down_" + hand, SHIELD_DOWN, 0f),
-                        sample("shield_block_down_" + hand, 60f, 0f)));
     }
 
     /**

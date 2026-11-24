@@ -639,7 +639,7 @@
   "es.player.blueprint.note.event": "这些变量在本图运行之前就由这个蓝图的 Java 更新「原版玩家」（在基本设置里）写好了：原版认为玩家在做什么。要改它们或算出更多东西，在这里加节点。",
   "es.player.blueprint.note.body": "身体。Base 为腿的每种状态选一个姿势，顺序是：站立、移动、蹲着不动、潜行、起跳、空中、落地、踩水、游泳、爬行、往上爬、往下爬、攀住不动、飞行、鞘翅滑翔、激流、骑乘、划船、睡觉、向后倒下、向前倒下、原地转身、蹲着原地转身。最后两个是按 TurnAngle 取值的混合空间；身体转多少，由其中片段的曲线说它们已经转了多少来决定。",
   "es.player.blueprint.note.upper": "上半身（脊椎往上），两只手都在忙的时候：拉弓和放箭、弩上弦和端弩、投三叉戟（先右手、再左手），以及受伤时的退缩。UpperWeight 控制它的淡入淡出。",
-  "es.player.blueprint.note.arms": "两只手臂各自的动作，先右后左：拿着物品、挥动、吃、喝、举盾、望远镜、号角、刷子、举起三叉戟、钓鱼、抛竿、收竿。RightWeight 和 LeftWeight 控制淡入淡出。",
+  "es.player.blueprint.note.arms": "两只手臂各自的动作，先右后左：拿着物品、挥动、吃、喝、举盾、望远镜、号角、刷子、举起三叉戟、钓鱼、抛竿、收竿。RightWeight 和 LeftWeight 控制淡入淡出。举盾、蓄力三叉戟、望远镜和号角时，上臂随后会被设成原版对应的姿势（相对身体，随视线上下左右转；RightArmAim 和 LeftArmAim，由 RightArmAimWeight 和 LeftArmAimWeight 开关）：物品是按那条手臂的位置画的。",
   "es.scene.refused.from_world": "要在真实世界里才能从当前世界开始新场景：先关掉正在编辑的场景，或者结束仿真。",
   "es.scene.import": "导入 / 导出",
   "es.scene.import.file": "导入文件…",

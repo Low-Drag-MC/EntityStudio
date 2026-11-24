@@ -23,6 +23,8 @@ import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.item.FishingRodItem;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 /**
  * The Java update {@value #ID_STRING} ({@link BlueprintJavaUpdates}): reads the vanilla living entity a blueprint is on
@@ -86,6 +88,17 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
      * space is read ({@link BaseState#TURN}).
      */
     public static final String TURN_ANGLE = "TurnAngle";
+    /**
+     * Where an upper arm lies while it uses an item vanilla draws by an arm pose of its own (a shield raised, a trident
+     * drawn back, a spyglass, a horn): that pose, with the view and a crouch as vanilla adds them, as the angles a
+     * Modify Bone sets the bone to in the body's space ({@link #armAim}); and how much of it is on, which is all of it
+     * while the arm does one of those and none otherwise.
+     */
+    public static final String RIGHT_ARM_AIM = "RightArmAim";
+
+    public static final String RIGHT_ARM_AIM_WEIGHT = "RightArmAimWeight";
+    public static final String LEFT_ARM_AIM = "LeftArmAim";
+    public static final String LEFT_ARM_AIM_WEIGHT = "LeftArmAimWeight";
 
     /**
      * The curves a clip that turns on the spot carries, for the body to be turned under it as it steps
@@ -121,7 +134,11 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
             new Variable(HEAD_WEIGHT, VarType.FLOAT, 1f),
             new Variable(BODY_TILT, VarType.VECTOR),
             new Variable(BODY_TURN, VarType.VECTOR),
-            new Variable(TURN_ANGLE, VarType.FLOAT));
+            new Variable(TURN_ANGLE, VarType.FLOAT),
+            new Variable(RIGHT_ARM_AIM, VarType.VECTOR),
+            new Variable(RIGHT_ARM_AIM_WEIGHT, VarType.FLOAT),
+            new Variable(LEFT_ARM_AIM, VarType.VECTOR),
+            new Variable(LEFT_ARM_AIM_WEIGHT, VarType.FLOAT));
 
     /**
      * What the legs are doing, in the order of {@link #BASE}'s poses. Standing is a state of its own, not the slow end
@@ -289,6 +306,10 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     private int bodyTilt;
     private int bodyTurn;
     private int turnAngle;
+    private int rightArmAim;
+    private int rightArmAimWeight;
+    private int leftArmAim;
+    private int leftArmAimWeight;
     private int turnWeightCurve = -1;
     private int turnYawCurve = -1;
     private int turnPhaseCurve = -1;
@@ -307,6 +328,14 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     private float rightNow;
     private float leftNow;
     private float upperNow;
+    /** The action each arm's vanilla pose is for ({@link #RIGHT_ARM_AIM}), kept while it fades out, and how far in. */
+    private ArmAction rightAimed = ArmAction.HOLD;
+
+    private ArmAction leftAimed = ArmAction.HOLD;
+    private float rightAimNow;
+    private float leftAimNow;
+    private final Quaternionf armTurn = new Quaternionf();
+    private final Vector3f armAngles = new Vector3f();
     private int rightPose;
     private int leftPose;
     private int upperPose;
@@ -440,6 +469,10 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         bodyTilt = slot(instance, BODY_TILT);
         bodyTurn = slot(instance, BODY_TURN);
         turnAngle = slot(instance, TURN_ANGLE);
+        rightArmAim = slot(instance, RIGHT_ARM_AIM);
+        rightArmAimWeight = slot(instance, RIGHT_ARM_AIM_WEIGHT);
+        leftArmAim = slot(instance, LEFT_ARM_AIM);
+        leftArmAimWeight = slot(instance, LEFT_ARM_AIM_WEIGHT);
         // known to the graph only if a clip it plays carries them: a blueprint with no turn in it has none
         turnWeightCurve = instance.curveIndex(TURN_WEIGHT_CURVE);
         turnYawCurve = instance.curveIndex(TURN_YAW_CURVE);
@@ -952,6 +985,12 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         // a swing is on from its first frame, as vanilla's is; anything else fades
         rightNow = snaps(rightTarget) ? rightTarget[1] : approach(rightNow, rightTarget[1], dt);
         leftNow = snaps(leftTarget) ? leftTarget[1] : approach(leftNow, leftTarget[1], dt);
+        ArmAction rightAim = aimed(rightTarget);
+        ArmAction leftAim = aimed(leftTarget);
+        rightAimed = rightAim != null ? rightAim : rightAimed;
+        leftAimed = leftAim != null ? leftAim : leftAimed;
+        rightAimNow = approach(rightAimNow, rightAim != null ? 1f : 0f, dt);
+        leftAimNow = approach(leftAimNow, leftAim != null ? 1f : 0f, dt);
         put(instance, right, rightPose);
         put(instance, rightWeight, rightNow);
         put(instance, left, leftPose);
@@ -1002,6 +1041,19 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
                 : new float[] {ArmAction.HOLD.ordinal(), 0.5f};
     }
 
+    /** The action of an arm's target that vanilla poses the arm for ({@link #armAim}), or null. */
+    @Nullable
+    private static ArmAction aimed(float[] target) {
+        if (target[1] <= 0f) {
+            return null;
+        }
+        ArmAction action = ArmAction.values()[(int) target[0]];
+        return switch (action) {
+            case BLOCK, SPEAR, SPYGLASS, HORN -> action;
+            default -> null;
+        };
+    }
+
     private static boolean snaps(float[] target) {
         int action = (int) target[0];
         return target[1] > 0f
@@ -1045,6 +1097,89 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         put(instance, headPitchSlot, -headPitch, 0f, 0f);
         put(instance, headYawSlot, 0f, -headYaw, 0f);
         put(instance, headWeight, headNow);
+        // the arms that go with the head, where it does: a lying body's are its clip's
+        boolean crouching = body.isCrouching();
+        armAim(
+                instance,
+                rightArmAim,
+                rightArmAimWeight,
+                rightAimed,
+                true,
+                rightAimNow * headNow,
+                headPitch,
+                headYaw,
+                crouching);
+        armAim(
+                instance,
+                leftArmAim,
+                leftArmAimWeight,
+                leftAimed,
+                false,
+                leftAimNow * headNow,
+                headPitch,
+                headYaw,
+                crouching);
+    }
+
+    /**
+     * Vanilla's pose for an arm using {@code action}'s item ({@code HumanoidModel.poseRightArm}, {@code poseLeftArm}
+     * and the crouch after them): raised about the shoulders' line, then turned about the body's height, both going
+     * with the head where vanilla's do. The game draws the item where that arm would hold it (a shield upright, a
+     * trident level over the head), so the upper arm is set to it against the body rather than posed under the chest,
+     * which a crouch leans and a walk sways.
+     *
+     * @param headPitch the view's pitch, degrees, down positive
+     * @param headYaw the head's turn from the body, degrees, to the right positive
+     */
+    private void armAim(
+            AnimGraphInstance instance,
+            int angles,
+            int weight,
+            ArmAction action,
+            boolean right,
+            float on,
+            float headPitch,
+            float headYaw,
+            boolean crouching) {
+        put(instance, weight, on);
+        if (on <= 0f) {
+            return;
+        }
+        // vanilla's xRot and yRot, degrees: raised forward and up is negative, and so is a turn to the left
+        float inward = right ? -1f : 1f;
+        float raised;
+        float turned;
+        switch (action) {
+            case BLOCK -> {
+                raised = -54f + Mth.clamp(headPitch, -80f, 25f);
+                turned = inward * 30f + Mth.clamp(headYaw, -30f, 30f);
+            }
+            case SPYGLASS -> {
+                raised = Mth.clamp(headPitch - 110f - (crouching ? 15f : 0f), -137.5f, 189f);
+                turned = inward * 15f + headYaw;
+            }
+            case HORN -> {
+                raised = Mth.clamp(headPitch, -68.75f, 68.75f) - 85f;
+                turned = inward * 30f + headYaw;
+            }
+            default -> {
+                // a trident drawn back: straight up, whatever the view
+                raised = -180f;
+                turned = 0f;
+            }
+        }
+        if (crouching) {
+            raised += 22.9f;
+        }
+        // The body's space here faces the other way from vanilla's model (-Z ahead, +X to the right, +Y up, against
+        // vanilla's +Y down), which turns both angles round; and a bone at rest in it is turned half round about the
+        // height (the importer faces a model authored to +Z the game's way at its root). The yaw is about the body's
+        // height, so it is the outer turn, as in vanilla's.
+        armTurn.rotationY(-turned * Mth.DEG_TO_RAD)
+                .rotateX(-raised * Mth.DEG_TO_RAD)
+                .rotateY(Mth.PI)
+                .getEulerAnglesXYZ(armAngles);
+        put(instance, angles, armAngles.x * Mth.RAD_TO_DEG, armAngles.y * Mth.RAD_TO_DEG, armAngles.z * Mth.RAD_TO_DEG);
     }
 
     // ---- the whole body ----

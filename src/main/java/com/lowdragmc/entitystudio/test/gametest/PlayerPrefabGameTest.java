@@ -46,6 +46,8 @@ import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 /**
  * The built-in player ({@code es:player}, doc 71 §11–12) on a server: it builds from what the jar ships, with no library
@@ -355,6 +357,45 @@ public final class PlayerPrefabGameTest {
             assertTrue(helper, "and fades it in", param(instance, "UpperWeight") > 0f);
             player.stopUsingItem();
 
+            // an arm using an item vanilla poses the arm for is set to that pose against the body: a spyglass's, up
+            // ahead to the eye and round with the head (the body's space faces -Z, +X to its right)
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.SPYGLASS));
+            player.startUsingItem(InteractionHand.MAIN_HAND);
+            player.setYHeadRot(player.yBodyRot + 20f);
+            player.yHeadRotO = player.yHeadRot;
+            for (int i = 0; i < 6; i++) {
+                base(instance);
+            }
+            assertTrue(
+                    helper,
+                    "the arm at the spyglass is vanilla's",
+                    param(instance, VanillaPlayerAnimUpdate.RIGHT_ARM_AIM_WEIGHT) == 1f);
+            assertTrue(
+                    helper,
+                    "the other arm is its clip's",
+                    param(instance, VanillaPlayerAnimUpdate.LEFT_ARM_AIM_WEIGHT) == 0f);
+            Vector3f arm = armAimed(instance, VanillaPlayerAnimUpdate.RIGHT_ARM_AIM);
+            // vanilla: raised 110 degrees, 20 above level; turned 15 in and 20 out with the head, 5 to the right
+            assertTrue(helper, "up ahead to the eye (" + arm + ")", arm.z < -0.9f && Math.abs(arm.y - 0.34f) < 0.02f);
+            assertTrue(helper, "and round with the head (" + arm + ")", Math.abs(arm.x - 0.082f) < 0.02f);
+            player.setPose(Pose.CROUCHING);
+            base(instance);
+            Vector3f crouched = armAimed(instance, VanillaPlayerAnimUpdate.RIGHT_ARM_AIM);
+            // 15 further up for the spyglass, 22.9 down for the crouch
+            assertTrue(helper, "lower crouched, as vanilla's (" + crouched + ")", Math.abs(crouched.y - 0.21f) < 0.02f);
+            player.setPose(Pose.STANDING);
+            player.stopUsingItem();
+            for (int i = 0; i < 6; i++) {
+                base(instance);
+            }
+            assertTrue(
+                    helper,
+                    "the spyglass lowered, the arm is its clip's again",
+                    param(instance, VanillaPlayerAnimUpdate.RIGHT_ARM_AIM_WEIGHT) == 0f);
+            player.setYHeadRot(player.yBodyRot);
+            player.yHeadRotO = player.yHeadRot;
+            player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+
             // nothing public ends a spin before its ticks run out, so it goes last but for dying, which outranks it
             player.startAutoSpinAttack(20, 8f, ItemStack.EMPTY);
             assertEq(helper, "the riptide", RIPTIDE, base(instance));
@@ -645,6 +686,21 @@ public final class PlayerPrefabGameTest {
     private static void asking(GameTestHelper helper, String what, float want, AnimGraphInstance instance) {
         float asked = param(instance, VanillaPlayerAnimUpdate.TURN_ANGLE);
         assertTrue(helper, what + " (" + asked + ", for " + want + ")", Math.abs(asked - want) < 0.01f);
+    }
+
+    /**
+     * Where an upper arm points in the body's space, set as a Modify Bone sets it from the angles in {@code variable}
+     * (about X, then Y, then Z): the arm's length is down its bone, and a bone at rest is turned half round about the
+     * height.
+     */
+    private static Vector3f armAimed(AnimGraphInstance instance, String variable) {
+        int slot = instance.paramIndex(variable);
+        return new Quaternionf()
+                .rotationXYZ(
+                        instance.getParam(slot) * Mth.DEG_TO_RAD,
+                        instance.getParam(slot + 1) * Mth.DEG_TO_RAD,
+                        instance.getParam(slot + 2) * Mth.DEG_TO_RAD)
+                .transform(new Vector3f(0f, -1f, 0f));
     }
 
     /** The view, and the head with it, at {@code yaw}. */

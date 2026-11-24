@@ -57,6 +57,8 @@ import org.joml.Vector2f;
  *   <li>The hands: a Layered Blend per Bone with three layers — the whole upper body from the spine, the right arm, the
  *       left arm — each a Blend Poses by Int over what that part does with an item ({@link UpperAction},
  *       {@link ArmAction}), faded by its weight.
+ *   <li>An arm using an item vanilla draws by its own arm pose set to that pose against the body
+ *       ({@link VanillaPlayerAnimUpdate#RIGHT_ARM_AIM}).
  *   <li>The body tipped with the view where vanilla tips it, then the head turned after the view, pitch before yaw.
  *   <li>The whole body faced as the Java update draws it ({@link VanillaPlayerAnimUpdate#BODY_TURN}).
  * </ol>
@@ -142,19 +144,35 @@ public final class PlayerBlueprintAsset {
         wire(model, left, "pose", hands, "blend2");
         wire(model, read(model, VanillaPlayerAnimUpdate.LEFT_WEIGHT, -350f, 320f), "out", hands, "weight2");
 
+        // an arm using an item vanilla draws by its own arm pose (a shield, a trident, a spyglass, a horn) is set to
+        // that pose against the body, whatever the chest it hangs from is doing: the item is placed for it
+        NodeModel rightAimed = faced(
+                model,
+                hands,
+                "upper_arm_r",
+                VanillaPlayerAnimUpdate.RIGHT_ARM_AIM,
+                VanillaPlayerAnimUpdate.RIGHT_ARM_AIM_WEIGHT,
+                250f);
+        NodeModel aimed = faced(
+                model,
+                rightAimed,
+                "upper_arm_l",
+                VanillaPlayerAnimUpdate.LEFT_ARM_AIM,
+                VanillaPlayerAnimUpdate.LEFT_ARM_AIM_WEIGHT,
+                550f);
         // the whole body tipped about the hips, in the middle of a lying body; then the head: one Modify Bone turns by
         // X, then Y, then Z about the body's axes, which would roll a head turned aside, so the pitch is one and the
         // yaw another over it, as vanilla's head turns
-        NodeModel tilted = turn(model, hands, "hips", VanillaPlayerAnimUpdate.BODY_TILT, null, 250f);
+        NodeModel tilted = turn(model, aimed, "hips", VanillaPlayerAnimUpdate.BODY_TILT, null, 850f);
         NodeModel nodding = turn(
-                model, tilted, "head", VanillaPlayerAnimUpdate.HEAD_PITCH, VanillaPlayerAnimUpdate.HEAD_WEIGHT, 550f);
+                model, tilted, "head", VanillaPlayerAnimUpdate.HEAD_PITCH, VanillaPlayerAnimUpdate.HEAD_WEIGHT, 1150f);
         NodeModel looking = turn(
-                model, nodding, "head", VanillaPlayerAnimUpdate.HEAD_YAW, VanillaPlayerAnimUpdate.HEAD_WEIGHT, 850f);
+                model, nodding, "head", VanillaPlayerAnimUpdate.HEAD_YAW, VanillaPlayerAnimUpdate.HEAD_WEIGHT, 1450f);
         // last, the whole body faced where the Java update draws it, about the feet: every turn above is in the body's
         // own space and goes round with it
-        NodeModel facing = turn(model, looking, "root", VanillaPlayerAnimUpdate.BODY_TURN, null, 1150f);
+        NodeModel facing = turn(model, looking, "root", VanillaPlayerAnimUpdate.BODY_TURN, null, 1750f);
         NodeModel output = require(model, OutputPoseEditorNode.class);
-        output.setPosition(new Vector2f(1450f, 0f));
+        output.setPosition(new Vector2f(2050f, 0f));
         wire(model, facing, "pose", output, "result");
 
         note(model, new Vector2f(READ_X, -220f), "es.player.blueprint.note.body");
@@ -275,16 +293,7 @@ public final class PlayerBlueprintAsset {
                     };
             boolean once = action == ArmAction.CAST || action == ArmAction.REEL;
             String rate = action == ArmAction.SWING ? VanillaPlayerAnimUpdate.ACTION_RATE : null;
-            // a raised shield follows the view up and down, as vanilla's does
-            poses.add(
-                    action == ArmAction.BLOCK
-                            ? aim(
-                                    model,
-                                    side.equals("right")
-                                            ? PlayerBlendSpaces.SHIELD_RIGHT
-                                            : PlayerBlendSpaces.SHIELD_LEFT,
-                                    y)
-                            : clip(model, clip + "_" + side, !once, rate, 1f, y));
+            poses.add(clip(model, clip + "_" + side, !once, rate, 1f, y));
             blends.add(action == ArmAction.SWING ? SWING_BLEND : ACTION_BLEND);
         }
         return list(model, poses, blends, variable, top);
@@ -360,9 +369,26 @@ public final class PlayerBlueprintAsset {
     /** An additive turn of one bone in the body's space, by the degrees in a vector variable. */
     private static NodeModel turn(
             CustomGraphModelImpl model, NodeModel input, String bone, String angles, @Nullable String alpha, float x) {
+        return modify(model, input, bone, "Additive", angles, alpha, x);
+    }
+
+    /** One bone set to face as a vector variable says, in the body's space, whatever its parents do. */
+    private static NodeModel faced(
+            CustomGraphModelImpl model, NodeModel input, String bone, String angles, String alpha, float x) {
+        return modify(model, input, bone, "Replace", angles, alpha, x);
+    }
+
+    private static NodeModel modify(
+            CustomGraphModelImpl model,
+            NodeModel input,
+            String bone,
+            String mode,
+            String angles,
+            @Nullable String alpha,
+            float x) {
         NodeModel modify = addNode(model, ModifyBoneEditorNode.class, new Vector2f(x, 0f));
         setOption(modify, "bone", BoneName.of(bone));
-        setOption(modify, "rotationMode", "Additive");
+        setOption(modify, "rotationMode", mode);
         setOption(modify, "rotationSpace", "ComponentSpace");
         wire(model, input, "pose", modify, "source");
         wire(model, readVector(model, angles, x - 60f, 220f), "out", modify, "rotation");

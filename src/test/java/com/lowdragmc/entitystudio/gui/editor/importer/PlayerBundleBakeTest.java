@@ -104,7 +104,7 @@ class PlayerBundleBakeTest {
         for (PlayerModelAssets.MeshEntry entry : assets.meshEntries()) {
             assertEquals(1, entry.materialSlots().size(), entry.name());
         }
-        assertEquals(119, assets.clips().size());
+        assertEquals(115, assets.clips().size());
         // a turn on the spot carries how far it turns, for the update that turns the body under it
         for (String turn : List.of("turn_left", "turn_right", "sneak_turn_left", "sneak_turn_right")) {
             Clip clip = assets.clips().get(turn);
