@@ -33,6 +33,11 @@ class WalkingRigTest {
 
     /** root, body, then per leg: hip (under body), shin (under hip), and a foot marker (under root). */
     private static Skeleton skeleton() {
+        return skeleton(0.4f, 0.3f);
+    }
+
+    /** {@link #skeleton()} with each knee (the shin's start) at {@code out, up} from its hip. */
+    private static Skeleton skeleton(float kneeOut, float kneeUp) {
         List<Joint> joints = new ArrayList<>();
         joints.add(new Joint("root", -1));
         joints.add(new Joint("body", 0));
@@ -46,7 +51,7 @@ class WalkingRigTest {
         for (int i = 0; i < FEET.length; i++) {
             float side = Math.signum(FEET[i][0]);
             bind.setTranslation(2 + i * 3, side * 0.3f, 0f, FEET[i][1]);
-            bind.setTranslation(3 + i * 3, side * 0.4f, 0.3f, 0f);
+            bind.setTranslation(3 + i * 3, side * kneeOut, kneeUp, 0f);
             bind.setTranslation(4 + i * 3, FEET[i][0], 0f, FEET[i][1]);
         }
         return new Skeleton(joints.toArray(new Joint[0]), bind);
@@ -69,12 +74,12 @@ class WalkingRigTest {
     }
 
     private static final class Walk {
-        final Skeleton skeleton = skeleton();
+        final Skeleton skeleton;
         final ControlRig rig;
         final RigPoseMapping mapping = new RigPoseMapping();
-        final LocalPose bind = new LocalPose(skeleton.jointCount());
-        final LocalPose pose = new LocalPose(skeleton.jointCount());
-        final ModelPose model = new ModelPose(skeleton.jointCount());
+        final LocalPose bind;
+        final LocalPose pose;
+        final ModelPose model;
         final Trs stand = new Trs();
         final RigWorld world = RigWorld.flat(64f);
 
@@ -84,6 +89,14 @@ class WalkingRigTest {
 
         /** One instance of a definition that others may be instances of too. */
         Walk(com.lowdragmc.entitystudio.core.controlrig.ControlRigDefinition definition) {
+            this(definition, skeleton());
+        }
+
+        Walk(com.lowdragmc.entitystudio.core.controlrig.ControlRigDefinition definition, Skeleton skeleton) {
+            this.skeleton = skeleton;
+            bind = new LocalPose(skeleton.jointCount());
+            pose = new LocalPose(skeleton.jointCount());
+            model = new ModelPose(skeleton.jointCount());
             rig = new ControlRig(definition);
             skeleton.copyBindPoseTo(bind);
             stand.translation.set(0f, 64f, 0f);
@@ -169,6 +182,39 @@ class WalkingRigTest {
         // nothing walked: the pose that comes out is the one that went in
         w.model.computeFrom(w.skeleton, w.pose);
         assertEquals(1f, w.model.matrix(1).m31(), 1e-3f, "the body is where the pose had it");
+    }
+
+    /**
+     * The knee goes to the side the pole says, whichever way the pose handed in has it bent, and the foot is still
+     * where it was put: FABRIK alone kept whatever bend the pose came in with, and folded through when that was the
+     * wrong one.
+     */
+    @Test
+    void aKneeBendsTheWayThePoleSaysWhicheverWayThePoseHasIt() {
+        // a knee well below the line from hip to foot, the pole up; and the usual knee above it, the pole down
+        float[][] cases = {{0.1f, -0.8f, 1f}, {0.4f, 0.3f, -1f}};
+        for (float[] each : cases) {
+            WalkingRig.Config config = config();
+            config.kneePole.set(0f, each[2], 0f);
+            Walk w = new Walk(WalkingRig.definition(config), skeleton(each[0], each[1]));
+            for (int frame = 0; frame < 30; frame++) {
+                w.frame();
+            }
+            RigHierarchy h = w.rig.hierarchy();
+            for (int i = 0; i < FEET.length; i++) {
+                Vector3f hip = h.getGlobalTransform(h.findBone("hip_" + i), new Trs()).translation;
+                Vector3f knee = h.getGlobalTransform(h.findBone("shin_" + i), new Trs()).translation;
+                Vector3f foot = h.getGlobalTransform(h.findNull("shin_" + i + "_foot"), new Trs()).translation;
+                Vector3f along = new Vector3f(foot).sub(hip).normalize();
+                Vector3f off = new Vector3f(knee).sub(hip);
+                off.fma(-off.dot(along), along);
+                assertTrue(
+                        off.y * each[2] > 0.05f,
+                        "leg " + i + " with the pole " + (each[2] > 0 ? "up" : "down") + ": knee " + off.y
+                                + " off the line from hip to foot");
+                assertEquals(FEET[i][0], w.footInWorld(i).x, 0.02f, "and its foot where it was put");
+            }
+        }
     }
 
     @Test

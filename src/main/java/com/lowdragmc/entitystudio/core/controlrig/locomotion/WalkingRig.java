@@ -18,12 +18,14 @@ import com.lowdragmc.entitystudio.core.controlrig.units.RigDynamicHierarchyUnits
 import com.lowdragmc.entitystudio.core.controlrig.units.RigHierarchyUnits;
 import com.lowdragmc.entitystudio.core.controlrig.units.RigItemUnits;
 import com.lowdragmc.entitystudio.core.controlrig.units.RigSolveUnits;
+import com.lowdragmc.entitystudio.core.controlrig.units.RigSpringIkUnits;
 import com.lowdragmc.entitystudio.core.ik.Trs;
 import com.lowdragmc.entitystudio.core.rigvm.FloatRef;
 import com.lowdragmc.entitystudio.core.rigvm.RigArray;
 import com.lowdragmc.entitystudio.core.rigvm.RigColor;
 import com.lowdragmc.entitystudio.core.rigvm.RigSpace;
 import com.lowdragmc.entitystudio.core.rigvm.RigType;
+import com.lowdragmc.entitystudio.core.rigvm.RigVectorKind;
 import com.lowdragmc.entitystudio.core.rigvm.graph.RigGraph;
 import com.lowdragmc.entitystudio.core.rigvm.graph.RigGraphBuilder;
 import com.lowdragmc.entitystudio.core.rigvm.units.RigArrayUnits;
@@ -43,7 +45,10 @@ import org.joml.Vector3f;
  * <p>It is told which bones are legs ({@link Config}) and works on any skeleton that has them, with any number of
  * legs. What it does each frame: takes where the rig stands in the world as the place the body is meant to be, lets
  * a walk step the feet after it ({@link RigWalkUnits#locomotor}), tilts and bobs the body by what the feet are doing,
- * and reaches each leg for its foot with FABRIK.
+ * and reaches each leg for its foot in two steps: Spring IK bends it, in the upright plane through its two ends, its
+ * knees to the side {@link Config#kneePole} says, and FABRIK, starting from that bend, takes the foot the rest of the
+ * way. FABRIK alone folded a leg whichever way got it there, backwards included; Spring IK alone left planted feet
+ * short by up to a fifth of a block, which slid.
  *
  * <p>Written twice, and that is the point of it as an example. {@link #definition} is the rig written in Java: its
  * logic is this class, and what it does each frame is a list of calls to the methods that are a graph's nodes.
@@ -105,6 +110,14 @@ public final class WalkingRig implements RigLogic {
         public float stepAhead = 0.5f;
         /** A move of the body further than this in one frame is a teleport: the feet are put down, not walked. */
         public float teleportDistance = 8f;
+        /** Which way the knees bend, in the rig's space; up for a spider's. */
+        public final Vector3f kneePole = new Vector3f(0f, 1f, 0f);
+        /** The axis of a leg bone's own that runs along it. */
+        public final Vector3f boneAxis = new Vector3f(0f, 1f, 0f);
+        /** The axis of a leg bone's own that faces the way its knee bends: what keeps a leg from twisting. */
+        public final Vector3f kneeAxis = new Vector3f(0f, 0f, 1f);
+        /** How many steps a leg's bend is settled in each frame, up to 32. */
+        public int bendSteps = 32;
         /** How near the foot a leg has to get, in rig units. */
         public float reachPrecision = 0.001f;
 
@@ -357,17 +370,45 @@ public final class WalkingRig implements RigLogic {
                 .in("scale", parts.out("scale"));
         var moveBody = g.unit("hierarchy.set_transform").set("item", pelvis).in("transform", carried.out("result"));
 
-        // ---- each leg: its bones, the foot's null at the end, reached for where the walk has the foot
+        // ---- each leg: the null at its foot put where the walk has the foot, and the leg bent from its first bone
+        // to it
         var legs = g.forLoop().set("count", count);
-        var chain = g.unit("hierarchy.get_chain")
-                .in("first", at(g, RigElementKey.TYPE, firstBones, legs))
-                .in("last", at(g, RigElementKey.TYPE, lastBones, legs));
-        var withFoot = g.unit(RigArrayUnits.ADD, RigElementKey.TYPE)
-                .in("array", chain.out("items"))
-                .in("element", at(g, RigElementKey.TYPE, feetNulls, legs));
+        var footNull = at(g, RigElementKey.TYPE, feetNulls, legs);
         var footAt = g.unit(RigArrayUnits.GET, RigType.TRANSFORM)
                 .in("array", walk.out("feet"))
                 .in("index", legs.out("index"));
+        var footNow = g.unit("math.transform.break")
+                .in(
+                        "transform",
+                        g.unit("hierarchy.get_transform").in("item", footNull).out("transform"));
+        var placed = g.unit("math.transform.make")
+                .in(
+                        "translation",
+                        g.unit("math.transform.break")
+                                .in("transform", footAt.out("element"))
+                                .out("translation"))
+                .in("rotation", footNow.out("rotation"))
+                .in("scale", footNow.out("scale"));
+        var putFoot = g.unit("hierarchy.set_transform")
+                .in("item", footNull)
+                .in("transform", placed.out("result"))
+                .set("propagateToChildren", false);
+        var firstBone = at(g, RigElementKey.TYPE, firstBones, legs);
+        var bend = g.unit("ik.spring_ik")
+                .in("startBone", firstBone)
+                .in("endBone", footNull)
+                .set("effectorStrength", 0f)
+                .set("rootStrength", 0f)
+                .set("poleVector", new Vector3f(config.kneePole))
+                .set("primaryAxis", new Vector3f(config.boneAxis))
+                .set("secondaryAxis", new Vector3f(config.kneeAxis))
+                .set("iterations", config.bendSteps);
+        var chain = g.unit("hierarchy.get_chain")
+                .in("first", firstBone)
+                .in("last", at(g, RigElementKey.TYPE, lastBones, legs));
+        var withFoot = g.unit(RigArrayUnits.ADD, RigElementKey.TYPE)
+                .in("array", chain.out("items"))
+                .in("element", footNull);
         var reach = g.unit("ik.fabrik")
                 .in("items", withFoot.out("array"))
                 .in("effector", footAt.out("element"))
@@ -413,7 +454,7 @@ public final class WalkingRig implements RigLogic {
                                                 .out("element"))
                                 .out("exists"));
         legs.on("body", legIsThere);
-        legIsThere.on("true", withFoot).then(reach).then(mark);
+        legIsThere.on("true", putFoot).then(bend).then(withFoot).then(reach).then(mark);
         return g.build();
     }
 
@@ -437,7 +478,12 @@ public final class WalkingRig implements RigLogic {
     /** One leg as the Java logic holds it: what its nodes are handed, and what each of them remembers. */
     private static final class LegState {
         final RigArray items = new RigArray(RigElementKey.TYPE);
+        final RigSpringIkUnits.Springs bend = new RigSpringIkUnits.Springs();
         final RigSolveUnits.FabrikState reach = new RigSolveUnits.FabrikState();
+        final RigHierarchyUnits.Item readFoot = new RigHierarchyUnits.Item();
+        final RigHierarchyUnits.Item writeFoot = new RigHierarchyUnits.Item();
+        RigElementKey first;
+        RigElementKey foot;
         RigTransformElement end;
         float reachError;
     }
@@ -466,6 +512,13 @@ public final class WalkingRig implements RigLogic {
     private final Quaternionf tilted = new Quaternionf();
     private final Quaternionf turned = new Quaternionf();
     private final Trs carried = new Trs();
+    private final Trs footNow = new Trs();
+    private final Vector3f footAt = new Vector3f();
+    private final Quaternionf footTurn = new Quaternionf();
+    private final Vector3f footScale = new Vector3f();
+    private final Quaternionf footWanted = new Quaternionf();
+    private final Vector3f footWantedScale = new Vector3f();
+    private final Trs footPlaced = new Trs();
     private final Trs scratch = new Trs();
 
     // what the nodes remember
@@ -553,7 +606,9 @@ public final class WalkingRig implements RigLogic {
             RigHierarchyUnits.getTransform(marker, RigSpace.GLOBAL, true, scratch, readMarker, context);
             RigElementKey foot =
                     RigDynamicHierarchyUnits.spawnNull(last, footName(leg), scratch, RigSpace.GLOBAL, context);
+            state.first = state.items.get(0);
             state.items.add(foot);
+            state.foot = foot;
             state.end = (RigTransformElement) h.find(foot);
             markers.add(marker);
             footSets.addInt(leg.footSet());
@@ -609,6 +664,33 @@ public final class WalkingRig implements RigLogic {
         for (int i = 0, n = legs.size(); i < n; i++) {
             LegState leg = legs.get(i);
             Trs target = feet.get(i);
+            RigHierarchyUnits.getTransform(leg.foot, RigSpace.GLOBAL, false, footNow, leg.readFoot, context);
+            RigTransformUnits.breakTransform(footNow, footAt, footTurn, footScale);
+            RigTransformUnits.breakTransform(target, footAt, footWanted, footWantedScale);
+            RigTransformUnits.makeTransform(footAt, footTurn, footScale, footPlaced);
+            RigHierarchyUnits.setTransform(
+                    leg.foot, RigSpace.GLOBAL, false, footPlaced, 1f, false, leg.writeFoot, context);
+            RigSpringIkUnits.springIk(
+                    leg.first,
+                    leg.foot,
+                    256f,
+                    0f,
+                    0.5f,
+                    0f,
+                    0.5f,
+                    0.4f,
+                    config.kneePole,
+                    false,
+                    RigVectorKind.DIRECTION,
+                    RigElementKey.NONE,
+                    config.boneAxis,
+                    config.kneeAxis,
+                    false,
+                    config.bendSteps,
+                    true,
+                    true,
+                    leg.bend,
+                    context);
             RigSolveUnits.fabrik(
                     leg.items,
                     target,

@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.core.ik.Trs;
 import com.lowdragmc.entitystudio.core.rigvm.RigUnit;
 import com.lowdragmc.entitystudio.core.rigvm.RigVectorKind;
 import java.util.ArrayList;
+import java.util.Arrays;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -407,25 +408,40 @@ public final class RigSpringIkUnits {
             context.report(RigContext.Severity.WARNING, "Spring IK: a chain is three bones or more");
             return;
         }
-        s.position = new Vector3f[count];
-        s.previous = new Vector3f[count];
-        s.velocity = new Vector3f[count];
-        s.previousVelocity = new Vector3f[count];
-        s.force = new Vector3f[count];
-        s.transform = new Trs[count];
+        // grown, never made again: one node in a loop over several chains switches chain every time it runs
+        if (s.position.length < count) {
+            s.position = grown(s.position, count);
+            s.previous = grown(s.previous, count);
+            s.velocity = grown(s.velocity, count);
+            s.previousVelocity = grown(s.previousVelocity, count);
+            s.force = grown(s.force, count);
+            Trs[] transform = Arrays.copyOf(s.transform, count);
+            for (int i = s.transform.length; i < count; i++) {
+                transform[i] = new Trs();
+            }
+            s.transform = transform;
+        }
         for (int i = 0; i < count; i++) {
-            s.position[i] = new Vector3f(h.getGlobalTransform(s.bones.get(i), s.scratch).translation);
-            s.previous[i] = new Vector3f(s.position[i]);
-            s.velocity[i] = new Vector3f();
-            s.previousVelocity[i] = new Vector3f();
-            s.force[i] = new Vector3f();
-            s.transform[i] = new Trs();
+            s.position[i].set(h.getGlobalTransform(s.bones.get(i), s.scratch).translation);
+            s.previous[i].set(s.position[i]);
+            s.velocity[i].zero();
+            s.previousVelocity[i].zero();
         }
         int most = 3 * count;
-        s.springA = new int[most];
-        s.springB = new int[most];
-        s.rest = new float[most];
-        s.coefficient = new float[most];
+        if (s.springA.length < most) {
+            s.springA = new int[most];
+            s.springB = new int[most];
+            s.rest = new float[most];
+            s.coefficient = new float[most];
+        }
+    }
+
+    private static Vector3f[] grown(Vector3f[] points, int count) {
+        Vector3f[] more = Arrays.copyOf(points, count);
+        for (int i = points.length; i < count; i++) {
+            more[i] = new Vector3f();
+        }
+        return more;
     }
 
     /** The springs: each bone to the next, and each bone between the ends to the first and to the last. */

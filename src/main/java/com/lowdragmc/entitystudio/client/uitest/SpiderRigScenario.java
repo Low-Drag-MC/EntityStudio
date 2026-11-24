@@ -183,6 +183,7 @@ public class SpiderRigScenario implements UIScenario {
             });
             g.check("the legs reached the feet they were given", ctx -> {
                 Stats stats = ctx.get(STATS);
+                ctx.log("a planted foot missed by at most " + (stats == null ? null : stats.reachMissPlantedMax));
                 return stats != null && stats.reachMissPlantedMax < 0.15f;
             });
             g.check("the feet over the ledge came down a block above the ones beside it", ctx -> {
@@ -258,6 +259,7 @@ public class SpiderRigScenario implements UIScenario {
             });
             g.check("and its legs reached them", ctx -> {
                 Stats stats = ctx.get(NPC_STATS);
+                ctx.log("a planted foot missed by at most " + (stats == null ? null : stats.reachMissPlantedMax));
                 return stats != null && stats.reachMissPlantedMax < 0.15f;
             });
         });
