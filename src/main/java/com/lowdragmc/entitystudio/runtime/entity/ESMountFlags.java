@@ -68,7 +68,8 @@ public final class ESMountFlags {
      * is not known when the prefab is authored. (Every mounted tree used to be scaled this way, invisibly.)
      *
      * <p>Divides by {@link com.lowdragmc.entitystudio.runtime.prefab.ESObject#unitHeight()}, the size recorded when the
-     * model was imported; a prefab that never recorded one is left alone.
+     * model was imported; a prefab that never recorded one is left alone. Fitted or not, a mount on a living entity
+     * grows and shrinks with the entity's scale ({@code generic.scale}), as vanilla's model does.
      */
     public static final int FIT_HOST = 1 << 3;
 

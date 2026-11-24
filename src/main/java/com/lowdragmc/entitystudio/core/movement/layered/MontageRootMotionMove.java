@@ -107,10 +107,10 @@ public final class MontageRootMotionMove extends LayeredMove {
     /** The montage's play rate; negative plays it backwards. */
     public float playRate = 1f;
     /**
-     * Prefab units to blocks — {@code PrefabInstance.modelToBlocks()} on this host: the fit to the host times the
-     * root's own scale. A clip's root motion is already in blocks (converted at import), so this is 1 unless the mount
-     * is fitted to its host or the root is scaled. The renderer scales the whole prefab by the same; this move writes a
-     * world velocity, so it applies it itself.
+     * Prefab units to blocks — {@code PrefabInstance.modelToBlocks()} on this host: the host's scale (or the fit to the
+     * host) times the root's own scale. A clip's root motion is already in blocks (converted at import), so this is 1
+     * unless the host is scaled, the mount is fitted to its host or the root is scaled. The renderer scales the whole
+     * prefab by the same; this move writes a world velocity, so it applies it itself.
      *
      * <p>Captured when the move is made, not read per tick: a move whose distance followed a scale that changed under
      * it would not survive a replay.

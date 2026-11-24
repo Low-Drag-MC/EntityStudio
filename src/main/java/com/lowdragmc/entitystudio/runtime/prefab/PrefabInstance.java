@@ -378,26 +378,32 @@ public final class PrefabInstance {
     }
 
     /**
-     * How much this prefab is scaled to fit its host — 1 unless the mount asked for it ({@link ESMountFlags#FIT_HOST}):
-     * one rig standing in for whatever body it is put on.
+     * How much this prefab is scaled on its host: the living host's own scale ({@code generic.scale}), as vanilla draws
+     * the whole entity at it ({@code LivingEntityRenderer.render}); or, when the mount asked to be fitted to its host
+     * ({@link ESMountFlags#FIT_HOST}), the host's height over the prefab's, one rig standing in for whatever body it is
+     * put on. 1 for a tree with no host.
      *
-     * <p>Opt-in because applying it to every mount threw the authored size away (the factor is
+     * <p>Fitting is opt-in because applying it to every mount threw the authored size away (the factor is
      * {@code hostHeight / unitHeight}, so a fox and a dragon on one entity came out the same height) and made a
      * document, which has no host, a different size from the same prefab in the game. The import bakes the size into
      * the asset instead, so a prefab is the size it is in both.
      *
      * <p>The host's standing height, not {@code getBbHeight()}, which follows the current pose: a mount shrank when its
-     * host crouched or slept.
+     * host crouched or slept. That height already carries the host's scale ({@code LivingEntity.getDimensions}).
      */
     public float hostScale() {
-        float unit = unitHeight();
-        if (unit <= 1e-3f || host == null || !fitsHost.getAsBoolean()) {
+        Entity host = this.host;
+        if (host == null) {
             return 1f;
         }
-        float hostHeight = host instanceof LivingEntity living
-                ? living.getDimensions(Pose.STANDING).height()
-                : host.getBbHeight();
-        return hostHeight / unit;
+        float unit = unitHeight();
+        if (unit > 1e-3f && fitsHost.getAsBoolean()) {
+            float hostHeight = host instanceof LivingEntity living
+                    ? living.getDimensions(Pose.STANDING).height()
+                    : host.getBbHeight();
+            return hostHeight / unit;
+        }
+        return host instanceof LivingEntity living ? living.getScale() : 1f;
     }
 
     /**
@@ -406,7 +412,8 @@ public final class PrefabInstance {
      *
      * <p>Normally 1: a clip's root-motion track, a bone length and a physics chain's reach are already in blocks,
      * because the mesh, the bind pose and the clips were converted at import ({@code ImportSettings.fitHeight}). What
-     * can still stand between them and the world is a mount resized to its host, and the root's own scale.
+     * can still stand between them and the world is {@link #hostScale} (the host's scale, or the fit to its height), and
+     * the root's own scale.
      */
     public float modelToBlocks() {
         return hostScale() * root.transform().localScale().x();

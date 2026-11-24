@@ -38,6 +38,8 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Pig;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
 /**
  * A vanilla entity carrying EntityStudio content — the point of {@link IESEntity}.
@@ -127,6 +129,48 @@ public final class ESMountGameTest {
                 "and its own reference",
                 id("aura"),
                 studio.esMount("aura").prefab());
+        helper.succeed();
+    }
+
+    /**
+     * A mount grows and shrinks with its host's scale ({@code generic.scale}), as vanilla draws the whole entity at it:
+     * the drawing, everything placed off the tree and every distance read out of the rig. One fitted to its host has
+     * the scale in the host's height already, and does not take it twice.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aMountGrowsWithItsHostsScale(GameTestHelper helper) {
+        Pig pig = spawnPig(helper);
+        float unit = 0.45f;
+        PrefabInstance worn = MoverPrefabs.giveBody(pig, ESMountFlags.SKIN, () -> {
+            ESObject root = new ESObject("Body");
+            root.setUnitHeight(unit);
+            return root;
+        });
+        assertTrue(helper, "the pig wears it", worn != null);
+        assertEq(helper, "its own size on a pig of the usual size", 1f, worn.hostScale(), 1e-5f);
+
+        pig.getAttribute(Attributes.SCALE).setBaseValue(2.0);
+        assertEq(helper, "twice its size on a pig twice the size", 2f, worn.hostScale(), 1e-5f);
+        assertEq(
+                helper,
+                "and so in the level",
+                2f,
+                worn.hostToWorld(new Matrix4f(), 1f).getScale(new Vector3f()).x(),
+                1e-4f);
+        assertEq(helper, "and so is a distance in the rig", 2f, worn.modelToBlocks(), 1e-5f);
+
+        // the flags are read live: the same tree, fitted
+        IESEntity.of(pig)
+                .addESMount(
+                        new ESMount(MoverPrefabs.MOUNT, MoverPrefabs.REF, ESMountFlags.SKIN | ESMountFlags.FIT_HOST));
+        ESLevelRuntime.tick(pig);
+        assertEq(
+                helper,
+                "fitted, as tall as the doubled pig, the scale taken once",
+                2f * EntityType.PIG.getDimensions().height() / unit,
+                ESEntityRuntime.instance(pig, MoverPrefabs.MOUNT).hostScale(),
+                1e-4f);
         helper.succeed();
     }
 

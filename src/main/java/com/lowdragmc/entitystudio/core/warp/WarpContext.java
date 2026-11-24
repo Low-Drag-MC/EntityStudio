@@ -41,7 +41,7 @@ public final class WarpContext {
     public final Vector3d body = new Vector3d();
     /** Which way the body faces, body yaw degrees. */
     public float bodyYaw;
-    /** Model units to blocks — {@code PrefabInstance.hostScale()}. */
+    /** Model units to blocks — {@code PrefabInstance.modelToBlocks()}. */
     public float modelScale = 1f;
     /** The body's warp targets, resolved to world transforms. */
     public WarpTargetSet targets = new WarpTargetSet();
