@@ -179,7 +179,7 @@ public class PlayerBuiltinsScenario implements UIScenario {
                 .screenshot("04_builtin_blend_space");
         s.step(
                         "open a built-in clip",
-                        ctx -> openBuiltIn(ctx, ClipResource.INSTANCE, PlayerModelAssets.clipRef("run_forward")))
+                        ctx -> openBuiltIn(ctx, ClipResource.INSTANCE, PlayerModelAssets.clipRef("sprint_forward")))
                 .timeoutMs(10_000)
                 .waitUntil("it opens", ctx -> view(ctx, ClipEditorView.class) != null)
                 .check("on the player", ctx -> {
