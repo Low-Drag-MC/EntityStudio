@@ -42,6 +42,8 @@ public final class AddComponentLibrary extends ItemLibraryPanel<AddComponentLibr
         // wider than the graph's default: these rows are words rather than node names, and "Skinned Mesh Renderer"
         // clipped at 150 reads as a different component
         setPopupSize(190, 200);
+        // the description beside the list has paragraphs and a property list to fit, not a node's one line
+        descriptionWidth = 210;
 
         var tree = addContentTree();
         // the root is "everything"; showing a row for it would cost a click before any real choice
@@ -100,6 +102,13 @@ public final class AddComponentLibrary extends ItemLibraryPanel<AddComponentLibr
         return builder.build();
     }
 
+    /** What the highlighted kind is, beside the list, as a node's description is in the node library. */
+    @Override
+    @Nullable
+    protected UIElement createDescriptionUI(Entry item) {
+        return item.type == null ? null : ComponentDescriptions.build(item.type, item.preset);
+    }
+
     @Override
     protected void onRowBuilt(TreeList<TreeNode<Entry, Void>> tree, TreeNode<Entry, Void> node, UIElement ui) {
         // addressable, so a UI test presses the actual row instead of calling what it is wired to.
@@ -111,6 +120,9 @@ public final class AddComponentLibrary extends ItemLibraryPanel<AddComponentLibr
     static final class Entry implements ILibraryItem {
         @Nullable
         private final ESComponentType type;
+        /** The way of adding it this row stands for, if it is one of its type's presets. */
+        @Nullable
+        private final ESComponentType.Preset preset;
         /** How a pick of this row makes its component; null for a folder, which is not a pick. */
         @Nullable
         private final Supplier<? extends ESComponent> factory;
@@ -122,12 +134,14 @@ public final class AddComponentLibrary extends ItemLibraryPanel<AddComponentLibr
 
         private Entry(
                 @Nullable ESComponentType type,
+                @Nullable ESComponentType.Preset preset,
                 @Nullable Supplier<? extends ESComponent> factory,
                 IGuiTexture icon,
                 Component displayName,
                 String searchableName,
                 String uiId) {
             this.type = type;
+            this.preset = preset;
             this.factory = factory;
             this.icon = icon;
             this.displayName = displayName;
@@ -139,6 +153,7 @@ public final class AddComponentLibrary extends ItemLibraryPanel<AddComponentLibr
             // the id, so typing "mesh" finds mesh_renderer whether or not the language file is loaded
             return new Entry(
                     type,
+                    null,
                     () -> ESComponents.create(type.id()),
                     ComponentIcons.of(type),
                     Component.translatable(type.displayName()),
@@ -153,6 +168,7 @@ public final class AddComponentLibrary extends ItemLibraryPanel<AddComponentLibr
         static Entry of(ESComponentType type, ESComponentType.Preset preset) {
             return new Entry(
                     type,
+                    preset,
                     preset.factory(),
                     ComponentIcons.of(type),
                     Component.translatable(preset.displayName()),
@@ -162,7 +178,9 @@ public final class AddComponentLibrary extends ItemLibraryPanel<AddComponentLibr
 
         /** A kind with presets: its own folder, drawn with its icon, which is not itself a pick. */
         static Entry folderOf(ESComponentType type) {
+            // the type, so the folder describes its kind; still not a pick, having no factory
             return new Entry(
+                    type,
                     null,
                     null,
                     ComponentIcons.of(type),
@@ -172,12 +190,12 @@ public final class AddComponentLibrary extends ItemLibraryPanel<AddComponentLibr
         }
 
         static Entry category(String key) {
-            return new Entry(null, null, Icons.FOLDER, Component.translatable(key), key, key.replace('.', '_'));
+            return new Entry(null, null, null, Icons.FOLDER, Component.translatable(key), key, key.replace('.', '_'));
         }
 
         /** The throwaway root the search results hang from; flattened, so never drawn. */
         static Entry root() {
-            return new Entry(null, null, IGuiTexture.EMPTY, Component.empty(), "", "root");
+            return new Entry(null, null, null, IGuiTexture.EMPTY, Component.empty(), "", "root");
         }
 
         @Override

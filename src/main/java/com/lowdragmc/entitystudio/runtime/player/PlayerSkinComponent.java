@@ -3,12 +3,18 @@ package com.lowdragmc.entitystudio.runtime.player;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
+import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigList;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.player.PlayerModelPart;
@@ -99,6 +105,9 @@ public class PlayerSkinComponent extends ESComponent {
     @Nullable
     private Map<ESObject, Integer> needs;
 
+    /** Moves when the lists were filled by {@link #autoDetect}, so the Inspector shows what they hold now. */
+    private int detailsEpoch;
+
     private int lastShown = -1;
 
     @Override
@@ -139,6 +148,71 @@ public class PlayerSkinComponent extends ESComponent {
     public void onEnable() {
         needs = null;
         lastShown = -1;
+    }
+
+    /**
+     * Fills every list from the meshes of this component's prefab, by the built-in player's bone names
+     * ({@link PlayerSkinDetection}), replacing what they held. Returns how many objects it found; finding none, it
+     * leaves the lists as they were.
+     */
+    public int autoDetect() {
+        ESObject owner = owner();
+        if (owner == null) {
+            return 0;
+        }
+        ESObject root = owner.root();
+        PlayerSkinDetection.Lists found = PlayerSkinDetection.lists(PlayerSkinDetection.scan(root));
+        if (found.skin().isEmpty()) {
+            return 0;
+        }
+        fill(skin, found.skin());
+        fill(wideArms, found.wideArms());
+        fill(slimArms, found.slimArms());
+        for (PlayerModelPart part : PlayerModelPart.values()) {
+            if (part != PlayerModelPart.CAPE) {
+                fill(part(part), found.parts().get(part));
+            }
+        }
+        needs = null;
+        lastShown = -1;
+        detailsEpoch++;
+        return found.skin().size();
+    }
+
+    private static void fill(List<ESObjectRef> list, List<ESObject> objects) {
+        list.clear();
+        for (ESObject object : objects) {
+            list.add(new ESObjectRef(object));
+        }
+    }
+
+    @Override
+    public int detailsEpoch() {
+        return detailsEpoch;
+    }
+
+    @Override
+    public void buildConfigurator(ConfiguratorGroup father) {
+        ConfiguratorParser.createConfigurators(father, this);
+        Configurator detect = new Configurator("es.player_skin.detect");
+        detect.setTips(Component.translatable("es.player_skin.detect.tips"));
+        Button button = new Button();
+        button.setText("es.player_skin.detect.button").setOnClick(event -> {
+            int[] found = {-1};
+            // through the row's writer: in a simulation's Inspector this is the server's copy, changed on its thread
+            detect.write(() -> found[0] = autoDetect());
+            if (found[0] == 0) {
+                Dialog.showNotification("es.player_skin.detect", "es.player_skin.detect.none", null)
+                        .show(button.getModularUI());
+            } else if (found[0] > 0) {
+                // an edit like any row's: the Inspector records the lists before and after for undo
+                detect.notifyChanges();
+            }
+        });
+        // addressable, so a UI test presses the actual button
+        button.setId("es_player_skin_detect");
+        detect.addInlineChild(button);
+        father.addConfigurator(detect);
     }
 
     @Override

@@ -26,6 +26,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.BlueprintJavaUpdates;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
@@ -179,6 +180,55 @@ public final class PlayerPrefabGameTest {
             assertTrue(helper, "a file name can hold " + ref, !ref.contains(":") && !ref.contains("/"));
         }
         helper.succeed();
+    }
+
+    /**
+     * Auto Detect on the built-in player finds what the prefab was given by hand, list for list: the meshes drawn with
+     * the wearer's skin, the second layer by part, and which arms are the slim ones — from the bones and the materials,
+     * not the names.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void autoDetectFindsTheBuiltInPlayersSkinParts(GameTestHelper helper) {
+        ESObject root = PlayerPrefab.build();
+        PlayerSkinComponent skin = root.getComponent(PlayerSkinComponent.class);
+        Map<String, java.util.Set<String>> byHand = skinLists(root, skin);
+        int found = skin.autoDetect();
+        Map<String, java.util.Set<String>> detected = skinLists(root, skin);
+        assertTrue(helper, "it found the skin's meshes (" + found + ")", found > 0);
+        for (String list : byHand.keySet()) {
+            assertEq(helper, "the " + list + " list", byHand.get(list), detected.get(list));
+        }
+        // a prefab with nothing drawn with the skin keeps what its lists held
+        ESObject bare = new ESObject("Bare");
+        PlayerSkinComponent bareSkin = new PlayerSkinComponent();
+        bare.addComponent(bareSkin);
+        bareSkin.skin().add(new ESObjectRef(bare));
+        assertEq(helper, "nothing found on a prefab with no skin", 0, bareSkin.autoDetect());
+        assertEq(helper, "and its list left as it was", 1, bareSkin.skin().size());
+        helper.succeed();
+    }
+
+    /** Each of a Player Skin's lists, by name, as the names of the objects in it. */
+    private static Map<String, java.util.Set<String>> skinLists(ESObject root, PlayerSkinComponent skin) {
+        Map<String, java.util.Set<String>> out = new LinkedHashMap<>();
+        out.put("skin", names(root, skin.skin()));
+        out.put("wide arms", names(root, skin.wideArms()));
+        out.put("slim arms", names(root, skin.slimArms()));
+        for (net.minecraft.world.entity.player.PlayerModelPart part :
+                net.minecraft.world.entity.player.PlayerModelPart.values()) {
+            out.put(part.name(), names(root, skin.part(part)));
+        }
+        return out;
+    }
+
+    private static java.util.Set<String> names(ESObject root, java.util.List<ESObjectRef> refs) {
+        java.util.Set<String> out = new java.util.TreeSet<>();
+        for (ESObjectRef ref : refs) {
+            ESObject object = ref.resolve(root);
+            out.add(object == null ? "?" : object.name());
+        }
+        return out;
     }
 
     /**

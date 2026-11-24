@@ -255,6 +255,138 @@ public class PlayerBuiltinsScenario implements UIScenario {
                 })
                 .settleMs(800)
                 .screenshot("02_player_template");
+
+        // Player Skin's Auto Detect, on the template's lists emptied as an author's own model would come
+        s.step("select the template's root, its lists emptied", ctx -> {
+                    ESEditor editor = ESEditor.current();
+                    PlayerSkinComponent skin = editor.prefabRoot().getComponent(PlayerSkinComponent.class);
+                    ctx.put(SKIN_BY_HAND, skinLists(skin));
+                    for (List<?> list : skinListsOf(skin)) {
+                        list.clear();
+                    }
+                    // the History begun again from here, as opening such a model would: its "Open" entry is a
+                    // snapshot of the document, which otherwise still holds the lists filled by hand
+                    editor.historyView.clearHistory();
+                    editor.historyView.recordSerializableObject(
+                            Component.translatable("editor.open"), editor.getCurrentProject());
+                    editor.prefabSession().select(editor.prefabRoot());
+                })
+                .settleMs(300)
+                .step("open the Player Skin component", ctx -> unfold(skinGroup(ctx)))
+                .settleMs(300)
+                .waitUntil("its Auto Detect shows", ctx -> ctx.query()
+                        .withId("es_player_skin_detect")
+                        .one()
+                        .element()
+                        .isDisplayed())
+                .screenshot("03_player_skin_inspector")
+                .step(
+                        "press Auto Detect",
+                        ctx -> clickCenter(
+                                ctx,
+                                ctx.query()
+                                        .withId("es_player_skin_detect")
+                                        .one()
+                                        .element()))
+                .waitUntil("the lists are what the template had by hand", ctx -> {
+                    var now = skinLists(skin(ctx));
+                    ctx.log("detected " + now);
+                    return now.equals(ctx.get(SKIN_BY_HAND));
+                })
+                .step("undo it", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                .waitUntil("the lists are empty again", ctx -> skinLists(skin(ctx)).values().stream()
+                        .allMatch(List::isEmpty))
+                .step("redo it", ctx -> EsUiTest.editor(ctx).historyView.redo())
+                .waitUntil("and back", ctx -> skinLists(skin(ctx)).equals(ctx.get(SKIN_BY_HAND)));
+
+        // a component's description, beside the Add Component list
+        s.step(
+                        "Add Component",
+                        ctx -> clickCenter(
+                                ctx,
+                                ctx.query().withId("es_add_component").one().element()))
+                .waitUntil("the picker open", ctx -> !ctx.query()
+                        .withId("es_add_component_search")
+                        .list()
+                        .isEmpty())
+                .typeInto("#es_add_component_search", "spring")
+                .waitUntil(
+                        "Spring Arm found",
+                        ctx -> !ctx.query().withId("es_found_spring_arm").list().isEmpty())
+                .step(
+                        "pick it out, once",
+                        ctx -> clickCenter(
+                                ctx,
+                                ctx.query().withId("es_found_spring_arm").one().element()))
+                .waitUntil("its description shows, its summary first", ctx -> {
+                    String summary = Component.translatable("es.component.spring_arm.tooltip")
+                            .getString();
+                    var shown = ctx.query()
+                            .type(TextElement.class)
+                            .withText(summary)
+                            .list();
+                    return !shown.isEmpty() && shown.get(0).element().isDisplayed();
+                })
+                .settleMs(300)
+                .screenshot("04_add_component_description")
+                .key(org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE, 0)
+                .settleMs(200);
+    }
+
+    private static final String SKIN_BY_HAND = "es.player_builtins.skin_by_hand";
+
+    private static PlayerSkinComponent skin(TestContext ctx) {
+        return ESEditor.current().prefabRoot().getComponent(PlayerSkinComponent.class);
+    }
+
+    private static List<List<?>> skinListsOf(PlayerSkinComponent skin) {
+        List<List<?>> out = new ArrayList<>(List.of(skin.skin(), skin.wideArms(), skin.slimArms()));
+        for (var part : net.minecraft.world.entity.player.PlayerModelPart.values()) {
+            if (part != net.minecraft.world.entity.player.PlayerModelPart.CAPE) {
+                out.add(skin.part(part));
+            }
+        }
+        return out;
+    }
+
+    /** Each list as the names of what it holds, in order of the lists. */
+    private static java.util.Map<Integer, List<String>> skinLists(PlayerSkinComponent skin) {
+        java.util.Map<Integer, List<String>> out = new java.util.LinkedHashMap<>();
+        ESObject root = ESEditor.current().prefabRoot();
+        List<List<?>> lists = skinListsOf(skin);
+        for (int i = 0; i < lists.size(); i++) {
+            List<String> names = new ArrayList<>();
+            for (Object ref : lists.get(i)) {
+                ESObject object = ((com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef) ref).resolve(root);
+                names.add(object == null ? "?" : object.name());
+            }
+            names.sort(null);
+            out.put(i, names);
+        }
+        return out;
+    }
+
+    /** The Inspector's group for the Player Skin component: the one its icon is in. */
+    private static com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup skinGroup(TestContext ctx) {
+        UIElement at = ctx.query().withId("es_component_icon_player_skin").one().element();
+        while (at != null && !(at instanceof com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup)) {
+            at = at.getParent();
+        }
+        return (com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup) at;
+    }
+
+    private static void unfold(com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup group) {
+        if (group != null && group.isCollapse()) {
+            group.setCollapse(false);
+        }
+    }
+
+    private static void clickCenter(TestContext ctx, UIElement element) {
+        float x = element.getPositionX() + element.getSizeWidth() / 2f;
+        float y = element.getPositionY() + element.getSizeHeight() / 2f;
+        ctx.input().moveTo(x, y);
+        ctx.input().mouseDown(x, y, Keys.MOUSE_LEFT);
+        ctx.input().mouseUp(x, y, Keys.MOUSE_LEFT);
     }
 
     /** Opens a built-in as a double-click on its tile does: its own provider's container, its edit action. */

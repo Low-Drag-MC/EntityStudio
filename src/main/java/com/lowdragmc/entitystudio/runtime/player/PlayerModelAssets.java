@@ -146,7 +146,7 @@ public final class PlayerModelAssets implements AssetSource {
      * A reference as a bare name: a picker stores a built-in as {@code built-in(built-in:<name>)}, the resource path's
      * own spelling, and this runs where the editor's path classes do not (a dedicated server).
      */
-    private static String name(String ref) {
+    static String name(String ref) {
         if (!ref.startsWith(BUILTIN_PATH) || !ref.endsWith(")")) {
             return ref;
         }

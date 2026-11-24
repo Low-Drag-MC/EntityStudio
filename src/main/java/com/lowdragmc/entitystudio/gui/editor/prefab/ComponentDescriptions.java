@@ -1,0 +1,244 @@
+package com.lowdragmc.entitystudio.gui.editor.prefab;
+
+import com.lowdragmc.entitystudio.client.prefab.ComponentIcons;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
+import com.lowdragmc.kilagraph.graph.util.NodeDescriptionUI;
+import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
+import com.lowdragmc.lowdraglib2.utils.LocalizationUtils;
+import dev.vfyjxf.taffy.style.FlexDirection;
+import dev.vfyjxf.taffy.style.FlexWrap;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.Style;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * What a component is, for the Add Component menu's side panel and the tooltip on a component's header in the
+ * Inspector — in the shape a node's description has in the node library ({@link NodeDescriptionUI}), so the two read
+ * alike.
+ *
+ * <p>Written in the lang files, under {@code es.component.<type id>}, every part optional:
+ *
+ * <ul>
+ *   <li>{@code .tooltip} — one sentence: what it is for. The header's tooltip, and the first line here.
+ *   <li>{@code .desc.1} … {@code .N} — paragraphs: what it does, how it works with the rest of a prefab.
+ *   <li>{@code .tags} — extra labels for the row of chips, comma separated (what it needs, what it takes over).
+ *   <li>{@code .example.1} … {@code .N} — a worked use.
+ *   <li>{@code .note.1} … {@code .N} — what catches people out.
+ * </ul>
+ *
+ * <p>What the code already knows is not written twice: the category, the chips for one-per-object, client-only, the
+ * components brought along and the ways of adding it come from the type, and the Properties section lists the
+ * component's own fields with their tooltips.
+ */
+public final class ComponentDescriptions {
+
+    private static final String SECTION_PROPERTIES = "es.component_description.properties";
+    private static final String SECTION_EXAMPLE = "es.component_description.example";
+    private static final String SECTION_NOTES = "es.component_description.notes";
+
+    /** The name and the one-sentence summary, brighter than the paragraphs under them. */
+    private static final int COLOR_LEAD = 0xFFEDEDED;
+
+    private static final int COLOR_DIVIDER = 0x33FFFFFF;
+    private static final int CHIP_TEXT = 0xFFE8E8E8;
+    /** One colour per kind of chip, so a row of them reads at a glance: the category, a rule, a requirement. */
+    private static final int CHIP_CATEGORY = 0x804A6FA5;
+
+    private static final int CHIP_RULE = 0x80A5794A;
+    private static final int CHIP_NEEDS = 0x804A8C5C;
+    private static final int CHIP_AUTHORED = 0x80705A9A;
+
+    private ComponentDescriptions() {}
+
+    /** The lang key prefix of a type's description. */
+    public static String key(ESComponentType type) {
+        return "es.component." + type.id();
+    }
+
+    /** The one-sentence summary, or null when the type has none written. */
+    @Nullable
+    public static Component summary(ESComponentType type) {
+        String key = key(type) + ".tooltip";
+        return LocalizationUtils.exist(key) ? Component.translatable(key) : null;
+    }
+
+    /** The whole description panel for a type, as the Add Component menu shows it beside the list. */
+    public static UIElement build(ESComponentType type, @Nullable ESComponentType.Preset preset) {
+        String base = key(type);
+        NodeDescriptionUI ui = NodeDescriptionUI.create();
+        ui.addChild(header(type, preset));
+        ui.addChild(chips(type, base));
+        ui.addChild(divider());
+        Component summary = summary(type);
+        if (summary != null) {
+            ui.paragraph(summary.copy().withStyle(Style.EMPTY.withColor(COLOR_LEAD & 0xFFFFFF)));
+        }
+        ui.paragraphSeries(base + ".desc");
+        if (preset != null) {
+            ui.paragraphKey(base + ".preset." + preset.id());
+        }
+        List<Field> fields = configurableFields(type);
+        if (!fields.isEmpty()) {
+            ui.section(SECTION_PROPERTIES);
+            for (Field field : fields) {
+                Configurable configurable = field.getAnnotation(Configurable.class);
+                String[] tips = configurable.tips();
+                Component explanation = tips.length > 0 && LocalizationUtils.exist(tips[0])
+                        ? Component.translatable(tips[0])
+                        : Component.empty();
+                ui.entry(Component.translatable(configurable.name()), null, explanation);
+            }
+        }
+        series(ui, base + ".example", SECTION_EXAMPLE);
+        if (LocalizationUtils.exist(base + ".note.1")) {
+            ui.section(SECTION_NOTES);
+            for (int i = 1; LocalizationUtils.exist(base + ".note." + i); i++) {
+                ui.note(Component.translatable(base + ".note." + i));
+            }
+        }
+        return ui.build();
+    }
+
+    private static void series(NodeDescriptionUI ui, String prefix, String section) {
+        if (!LocalizationUtils.exist(prefix + ".1")) {
+            return;
+        }
+        ui.section(section);
+        ui.paragraphSeries(prefix);
+    }
+
+    /** Icon and name; the category is the first chip under it. */
+    private static UIElement header(ESComponentType type, @Nullable ESComponentType.Preset preset) {
+        UIElement title = new UIElement().layout(layout -> {
+            layout.flexDirection(FlexDirection.ROW);
+            layout.widthPercent(100);
+            layout.gapAll(3);
+        });
+        UIElement icon = new UIElement()
+                .layout(layout -> {
+                    layout.width(10);
+                    layout.height(10);
+                })
+                .style(style -> style.backgroundTexture(ComponentIcons.of(type)));
+        MutableComponent name = Component.translatable(type.displayName()).copy();
+        if (preset != null) {
+            name.append(Component.literal(" · ")).append(Component.translatable(preset.displayName()));
+        }
+        title.addChildren(icon, text(name.withStyle(Style.EMPTY.withBold(true)), COLOR_LEAD));
+        return title;
+    }
+
+    private static UIElement divider() {
+        UIElement line = new UIElement().layout(layout -> {
+            layout.widthPercent(100);
+            layout.height(1);
+        });
+        line.style(style -> style.backgroundTexture(new ColorRectTexture(COLOR_DIVIDER)));
+        line.moveInlineAsDefault();
+        return line;
+    }
+
+    /**
+     * The chips: the category, the rules the type states (one per object, client only), what it brings along, and any
+     * the description adds ({@code .tags}).
+     */
+    private static UIElement chips(ESComponentType type, String base) {
+        UIElement row = new UIElement().layout(layout -> {
+            layout.flexDirection(FlexDirection.ROW);
+            layout.flexWrap(FlexWrap.WRAP);
+            layout.widthPercent(100);
+            layout.gapAll(2);
+        });
+        row.addChild(chip(Component.translatable(type.category()), CHIP_CATEGORY));
+        if (!type.allowsMultiple()) {
+            row.addChild(chip(Component.translatable("es.component_description.one_per_object"), CHIP_RULE));
+        }
+        if (type.isClientOnly()) {
+            row.addChild(chip(Component.translatable("es.component_description.client_only"), CHIP_RULE));
+        }
+        for (String companion : type.companions()) {
+            ESComponentType other = ESComponents.of(companion);
+            Component otherName = Component.translatable(other != null ? other.displayName() : companion);
+            row.addChild(chip(Component.translatable("es.component_description.brings", otherName), CHIP_NEEDS));
+        }
+        if (!type.presets().isEmpty()) {
+            row.addChild(chip(
+                    Component.translatable(
+                            "es.component_description.presets", type.presets().size()),
+                    CHIP_RULE));
+        }
+        String tags = base + ".tags";
+        if (LocalizationUtils.exist(tags)) {
+            for (String tag : Component.translatable(tags).getString().split("[,，]")) {
+                if (!tag.isBlank()) {
+                    row.addChild(chip(Component.literal(tag.strip()), CHIP_AUTHORED));
+                }
+            }
+        }
+        return row;
+    }
+
+    private static UIElement chip(Component content, int background) {
+        Label label = new Label();
+        label.setText(content);
+        // sized to its words: a chip left to the row's layout is as wide as nothing, and the next one is drawn over it
+        label.textStyle(style -> style.adaptiveWidth(true)
+                .adaptiveHeight(true)
+                .fontSize(NodeDescriptionUI.BODY_FONT_SIZE)
+                .textColor(CHIP_TEXT));
+        label.layout(layout -> layout.paddingHorizontal(3).paddingVertical(1));
+        label.style(style -> style.backgroundTexture(new ColorRectTexture(background)));
+        label.moveInlineAsDefault();
+        return label;
+    }
+
+    private static Label text(Component content, int color) {
+        Label label = new Label();
+        label.textStyle(style -> style.textWrap(TextWrap.WRAP)
+                .adaptiveHeight(true)
+                .fontSize(NodeDescriptionUI.BODY_FONT_SIZE)
+                .textColor(color));
+        label.setText(content);
+        label.layout(layout -> layout.flex(1));
+        return label;
+    }
+
+    /**
+     * The fields the Inspector shows for a type, in declaration order from the base class down — the ones with a name,
+     * which is what makes a row.
+     */
+    private static List<Field> configurableFields(ESComponentType type) {
+        ESComponent probe = ESComponents.create(type.id());
+        List<Field> out = new ArrayList<>();
+        if (probe == null) {
+            return out;
+        }
+        List<Class<?>> chain = new ArrayList<>();
+        for (Class<?> at = probe.getClass(); at != null && at != Object.class; at = at.getSuperclass()) {
+            chain.add(0, at);
+        }
+        for (Class<?> at : chain) {
+            for (Field field : at.getDeclaredFields()) {
+                Configurable configurable = field.getAnnotation(Configurable.class);
+                if (configurable != null
+                        && !configurable.name().isEmpty()
+                        && !Modifier.isStatic(field.getModifiers())
+                        && LocalizationUtils.exist(configurable.name())) {
+                    out.add(field);
+                }
+            }
+        }
+        return out;
+    }
+}
