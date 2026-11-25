@@ -10,6 +10,7 @@ import com.lowdragmc.lowdraglib2.editor.resource.BuiltinResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
+import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -60,22 +61,30 @@ public final class PlayerBuiltins {
     private static <T> void install(
             ResourceInstance<T> instance, Supplier<List<String>> names, Function<String, T> make) {
         Lazy<T> lazy = new Lazy<>(instance, names, make);
-        List<IResourceProvider<T>> builtins = instance.getBuiltinProviders().get(BuiltinResourceProvider.TYPE);
-        if (builtins != null) {
-            for (int i = 0; i < builtins.size(); i++) {
-                if (builtins.get(i) instanceof BuiltinResourceProvider<T> plain
-                        && !(plain instanceof Lazy)
-                        && PROVIDER.equals(plain.getName())) {
-                    // what LDLib2 and the Resource put in (the engine's own materials, say) stays, listed first
-                    for (Map.Entry<IResourcePath, T> entry : plain) {
-                        lazy.keep(entry.getKey(), entry.getValue());
-                    }
-                    // in place: built-ins must be listed and resolve bare names first, and a remove and an add would
-                    // put them after the global folder and the import cache
-                    builtins.set(i, lazy);
-                    instance.clearCache();
-                    return;
+        List<IResourceProvider<T>> order = new ArrayList<>();
+        for (List<IResourceProvider<T>> providers :
+                instance.getBuiltinProviders().values()) {
+            order.addAll(providers);
+        }
+        for (int i = 0; i < order.size(); i++) {
+            if (order.get(i) instanceof BuiltinResourceProvider<T> plain
+                    && !(plain instanceof Lazy)
+                    && PROVIDER.equals(plain.getName())) {
+                // what LDLib2 and the Resource put in (the engine's own materials, say) stays, listed first
+                for (Map.Entry<IResourcePath, T> entry : plain) {
+                    lazy.keep(entry.getKey(), entry.getValue());
                 }
+                // Built-ins must be listed and resolve bare names first, and a remove and an add would put them after
+                // the global folder and the import cache. The providers are read-only snapshots, replaced as a whole,
+                // so every one is taken off and put back in its order, this one swapped.
+                for (IResourceProvider<T> provider : order) {
+                    instance.removeBuiltinProvider(provider);
+                }
+                order.set(i, lazy);
+                for (IResourceProvider<T> provider : order) {
+                    instance.addBuiltinProvider(provider);
+                }
+                return;
             }
         }
         instance.addBuiltinProvider(lazy);
