@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph.abp;
 
 import com.google.common.util.concurrent.Runnables;
+import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.ParameterTable;
 import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
@@ -211,6 +212,7 @@ public class ABPEditorView extends View implements AnimDebugSource {
                 inspectVariable(pending);
             }
             chainFocus = selectedChainBone();
+            reapplyPreviewValues();
         });
         // The viewport is told which chain is being looked at rather than asking: a gizmo reading the
         // editor's selection itself would answer the same into a second open document (the rule
@@ -750,6 +752,7 @@ public class ABPEditorView extends View implements AnimDebugSource {
     }
 
     private void setLiveReference(VariableDeclarationModelBase variable, String ref) {
+        previewReferences.put(variable.getName(), ref == null ? "" : ref);
         var driver = preview.driver();
         var instance = driver == null ? null : driver.instance();
         if (instance == null) {
@@ -767,16 +770,56 @@ public class ABPEditorView extends View implements AnimDebugSource {
     }
 
     private void setLiveComponent(VariableDeclarationModelBase variable, int component, float value) {
+        previewValues
+                .computeIfAbsent(variable.getName(), name -> new HashMap<>())
+                .put(component, value);
         var driver = preview.driver();
         var instance = driver == null ? null : driver.instance();
-        if (instance == null) {
+        if (instance != null) {
+            writeLiveComponent(instance, variable.getName(), component, value);
+        }
+    }
+
+    private static void writeLiveComponent(AnimGraphInstance instance, String name, int component, float value) {
+        ParameterTable params = instance.binding().graph().params();
+        for (int v = 0; v < params.variableCount(); v++) {
+            if (params.name(v).equals(name)) {
+                if (component < params.width(v)) {
+                    instance.setParamRaw(params.slotOf(v) + component, value);
+                }
+                return;
+            }
+        }
+    }
+
+    /**
+     * What was typed into Preview Values, by variable name and component (and asset references by name), so it
+     * survives the preview's instance: every edit to the graph builds a new one, which starts from the declared
+     * defaults, and a Speed of 2 typed to watch the walk fell back to 0 at each wire. Written into each new instance
+     * once; a variable renamed or deleted is simply not found.
+     */
+    private final Map<String, Map<Integer, Float>> previewValues = new HashMap<>();
+
+    private final Map<String, String> previewReferences = new HashMap<>();
+
+    @Nullable
+    private AnimGraphInstance previewValuesWrittenTo;
+
+    private void reapplyPreviewValues() {
+        var driver = preview.driver();
+        var instance = driver == null ? null : driver.instance();
+        if (instance == null || instance == previewValuesWrittenTo) {
             return;
         }
-        ParameterTable params = instance.binding().graph().params();
-        int index = liveIndex(params, variable);
-        if (index >= 0 && component < params.width(index)) {
-            instance.setParamRaw(params.slotOf(index) + component, value);
-        }
+        previewValuesWrittenTo = instance;
+        previewValues.forEach((name, components) ->
+                components.forEach((component, value) -> writeLiveComponent(instance, name, component, value)));
+        previewReferences.forEach((name, ref) -> {
+            int lane = instance.refIndex(name);
+            if (lane >= 0) {
+                instance.setRef(lane, ref.isEmpty() ? null : ref);
+            }
+        });
     }
 
     private static int liveIndex(ParameterTable params, VariableDeclarationModelBase variable) {

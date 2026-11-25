@@ -4511,7 +4511,7 @@
   "es.clip.summary": "内容",
   "es.clip.preview_skeleton": "预览骨架",
   "es.clip.preview_skeleton.tips": "留空则使用预览对象自身的骨架。当此片段是为与模型所带骨架不同的骨架制作时再设置；此时姿势按关节「名称」绑定到模型的骨骼上。",
-  "es.clip.preview_auto": "预览主体",
+  "es.clip.preview_auto": "预览设置",
   "es.clip.preview_auto.button": "重置为自动",
   "es.clip.preview_auto.tips": "按打开片段时的方式填写这几行：优先用它导入自的源模型，否则用认识其关节名最多的已导入模型。这些只是视图设置，运行时从不读取——片段按名称绑定关节，不属于任何模型。⚠ 不会检查手动选的模型和骨架是否匹配：网格体按关节「名称」蒙皮，不匹配时，骨架中没有对应骨骼的顶点会塌缩。",
   "es.preview.prefab.none": "（无）",

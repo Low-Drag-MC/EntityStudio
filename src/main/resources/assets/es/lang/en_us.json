@@ -4523,7 +4523,7 @@
   "es.clip.summary": "Contents",
   "es.clip.preview_skeleton": "Preview Skeleton",
   "es.clip.preview_skeleton.tips": "Leave empty to use the subject's own rig. Set it when this clip is authored for a different skeleton than the model carries; the pose is then bound to the model's bones by joint NAME.",
-  "es.clip.preview_auto": "Preview Subject",
+  "es.clip.preview_auto": "Preview Setup",
   "es.clip.preview_auto.button": "Reset to Auto",
   "es.clip.preview_auto.tips": "Fills the rows the way opening the clip did: the source it was imported from, or failing that whichever imported model knows the most of its joint names. These are view settings and are never read at runtime - a clip binds to joints by name and belongs to no model. ⚠ Nothing checks that a hand-picked model and skeleton belong together: a mesh is skinned by joint NAME, so a mismatch collapses the vertices whose bone the skeleton does not have.",
   "es.preview.prefab.none": "(none)",
