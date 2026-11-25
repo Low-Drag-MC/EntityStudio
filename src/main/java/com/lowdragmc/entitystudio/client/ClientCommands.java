@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenBoss;
 import com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenExample;
 import com.lowdragmc.entitystudio.gui.editor.example.CharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.example.ClipSet;
+import com.lowdragmc.entitystudio.gui.editor.example.ClothExample;
 import com.lowdragmc.entitystudio.gui.editor.example.FirstPersonExample;
 import com.lowdragmc.entitystudio.gui.editor.example.FullBodyIkArmExample;
 import com.lowdragmc.entitystudio.gui.editor.example.GasExample;
@@ -300,6 +301,7 @@ public class ClientCommands {
                 .then(createLiteral("hud").executes(context -> install(context.getSource(), Which.HUD)))
                 .then(createLiteral("replication").executes(context -> install(context.getSource(), Which.REPLICATION)))
                 .then(createLiteral("physics").executes(context -> install(context.getSource(), Which.PHYSICS)))
+                .then(createLiteral("cloth").executes(context -> install(context.getSource(), Which.CLOTH)))
                 .then(createLiteral("sequence").executes(context -> install(context.getSource(), Which.SEQUENCE)))
                 .then(createLiteral("sequence_rig_arm")
                         .executes(context -> install(context.getSource(), Which.SEQUENCE_RIG_ARM)))
@@ -428,7 +430,12 @@ public class ClientCommands {
          * The mc_man character in its idle, waving and nodding by a sequence laying rigs made from its skeleton over it
          * — see {@link SequenceRigExamples#installWave}.
          */
-        SEQUENCE_WAVE
+        SEQUENCE_WAVE,
+        /**
+         * A flag on a pole and a walking body wearing a cape, both cloth — see {@link ClothExample}. Needs no imported
+         * source.
+         */
+        CLOTH
     }
 
     private static final Component TAG = Component.literal("[es] ").withStyle(ChatFormatting.GRAY);
@@ -481,6 +488,11 @@ public class ClientCommands {
             }
             if (which == Which.PHYSICS) {
                 physics(source);
+                return 1;
+            }
+            // early: two prefabs, each with its own way to be looked at
+            if (which == Which.CLOTH) {
+                cloth(source);
                 return 1;
             }
             // early too: worn on a mount of its own beside the body, which the "wear it" below would replace
@@ -922,6 +934,28 @@ public class ClientCommands {
                 "the crosshair and the frame are UI templates: open {n:" + built.crosshair() + "} or {n:"
                         + built.frame() + "} from the {n:Resources} panel, change them, save, and the screen follows");
         point(source, "take it off: {c:/es unmount @s " + HUDExample.MOUNT + "}");
+    }
+
+    /** Builds {@link ClothExample} and says how to see each of its two cloths. */
+    private static void cloth(CommandSourceStack source) {
+        var built = ClothExample.install("Cloth");
+        say(source, "built {n:" + built.flag() + "} and {n:" + built.cape() + "}");
+        point(
+                source,
+                "the flag: {c:/es spawn " + built.flag() + "} — held along its pole, the rest of it falls free and "
+                        + "hangs there");
+        point(
+                source,
+                "the cape: {c:/es spawn " + built.cape() + "}, then {c:/es walk 3} — it streams back as the body "
+                        + "walks, lies over the capsule on its back, and swings forward when the body stops");
+        point(
+                source,
+                "or wear the cape: {c:/es mount @s body " + built.cape() + " additive}, press {k:F5} and walk about, "
+                        + "turn, jump");
+        point(
+                source,
+                "the cloths are {n:" + built.flagCloth() + "} and {n:" + built.capeCloth() + "} in the {n:Resources} "
+                        + "panel: a skinned mesh renderer's {n:Cloth} row puts one on the mesh it was made for");
     }
 
     /** Builds {@link ReplicationExample} and says how to wear it and where the number comes from. */

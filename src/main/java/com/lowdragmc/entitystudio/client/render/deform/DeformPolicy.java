@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client.render.deform;
 import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
 import com.lowdragmc.entitystudio.runtime.prefab.DeformCacheUsage;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
+import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -55,6 +56,13 @@ public final class DeformPolicy {
         // final vertices or not at all: caching loses in a single-pass vanilla frame and is a
         // precondition here.
         if (IrisCompat.isUsingShaderPack()) {
+            return true;
+        }
+        // A cloth reaches the draw only as final vertices too: blended into the pool after the skinning (doc 72
+        // §4.7). Turned away, its section is drawn on the CPU.
+        if (renderer instanceof SkinnedMeshRendererComponent skinned
+                && skinned.clothInstance() != null
+                && skinned.clothInstance().hasResult()) {
             return true;
         }
         return decide(renderer.deformCacheUsage());

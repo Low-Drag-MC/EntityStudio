@@ -1,0 +1,545 @@
+package com.lowdragmc.entitystudio.test.gametest;
+
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.buildFloor;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
+import com.lowdragmc.entitystudio.core.clip.Track;
+import com.lowdragmc.entitystudio.core.clip.TrackPath;
+import com.lowdragmc.entitystudio.core.cloth.ClothAsset;
+import com.lowdragmc.entitystudio.core.cloth.ClothSimulation;
+import com.lowdragmc.entitystudio.core.cloth.ClothTarget;
+import com.lowdragmc.entitystudio.core.mesh.GridSheet;
+import com.lowdragmc.entitystudio.core.mesh.Mesh;
+import com.lowdragmc.entitystudio.core.mesh.SubMesh;
+import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
+import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
+import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
+import com.lowdragmc.entitystudio.core.skeleton.Joint;
+import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
+import com.lowdragmc.entitystudio.runtime.prefab.ClothInstance;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.entity.animal.Pig;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.core.LogEvent;
+import org.apache.logging.log4j.core.LoggerContext;
+import org.apache.logging.log4j.core.appender.AbstractAppender;
+import org.apache.logging.log4j.core.config.Configuration;
+import org.apache.logging.log4j.core.config.Property;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
+
+/**
+ * A renderer's cloth run by the pose source that drives it (doc 72 §4.3), on a code-built body on a pig, frame by frame
+ * as the client's frame pass would: it falls and swings, its pinned row stays on its bone, a capsule on the body's
+ * physics asset pushes it out, a long teleport carries it over without flinging it, a body nobody looked at for a while
+ * starts again from rest, and a cloth made for another mesh is left off and said once. Each test watches the log too:
+ * an error written while the cloth ran fails it, as a recovered failure would otherwise pass.
+ *
+ * <p>The body: {@code Root} at the feet, {@code Body} a block up; a 7 × 9 sheet of 0.6 × 0.8 blocks off it at
+ * {@code (0, 1.4, 0.2)} — sticking straight out backwards, or hanging, as the test needs — its top row pinned.
+ */
+@GameTestHolder(EntityStudio.MODID)
+public final class ClothGameTest {
+
+    private static final float DT = 1 / 60f;
+    private static final int COLUMNS = 7;
+    private static final int ROWS = 9;
+    private static final float TOP = 1.4f;
+    private static final float BACK = 0.2f;
+    /** The Body joint at rest. */
+    private static final float BODY_HEIGHT = 1f;
+
+    /** Each fixture's references are new, so a warning said once per reference is said for it. */
+    private static int fixtures;
+
+    private ClothGameTest() {}
+
+    @GameTest(template = "empty", batch = "es_cloth")
+    @PrefixGameTestTemplate(false)
+    public static void aClothFallsAndItsPinnedRowStays(GameTestHelper helper) {
+        try (LogWatch log = new LogWatch()) {
+            Fixture fixture = new Fixture(true);
+            Body body = fixture.give(helper, null, null);
+            body.frames(60);
+            ClothInstance cloth = body.cloth();
+            assertTrue(helper, "⭐ the cloth ran and left something to draw", cloth != null && cloth.hasResult());
+            float[] at = cloth.positions();
+            float[] rest = fixture.restInTree(body);
+            float farDrop = rest[3 * vertex(ROWS - 1, 3) + 1] - at[3 * vertex(ROWS - 1, 3) + 1];
+            assertTrue(helper, "⭐ the free edge fell under gravity: " + farDrop, farDrop > 0.4f);
+            assertTrue(helper, "and every particle is a number", finite(at));
+            assertEq(helper, "the pinned row stayed where its bone holds it", 0f, worstRow(at, rest, 0), 1e-4f);
+            log.assertNoErrors(helper);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = "es_cloth")
+    @PrefixGameTestTemplate(false)
+    public static void thePinnedRowFollowsItsBoneAndTheRestTrailsIt(GameTestHelper helper) {
+        try (LogWatch log = new LogWatch()) {
+            Fixture fixture = new Fixture(false);
+            Body body = fixture.give(helper, fixture.walkClip, null);
+            body.frame();
+            int pinned = 3 * vertex(0, 3);
+            int tail = 3 * vertex(ROWS - 1, 3);
+            float pinnedStart = body.cloth().positions()[pinned];
+            float tailStart = body.cloth().positions()[tail];
+            // the clip carries Body half a block along +X and a fifth up in a quarter of a second: the pose moves, the
+            // pig does not
+            float worst = 0;
+            float lag = 0;
+            for (int frame = 0; frame < 40; frame++) {
+                body.frame();
+                float[] at = body.cloth().positions();
+                worst = Math.max(worst, worstRow(at, fixture.restInTree(body), 0));
+                lag = Math.max(lag, (at[pinned] - pinnedStart) - (at[tail] - tailStart));
+            }
+            assertEq(helper, "⭐ every frame the pinned row is where the bone's skin puts it", 0f, worst, 1e-4f);
+            assertTrue(helper, "⭐ the free edge is left behind while the body goes: " + lag, lag > 0.03f);
+            body.frames(300);
+            float caughtUp = body.cloth().positions()[tail] - tailStart;
+            assertEq(helper, "and comes along once the body has stopped", 0.5f, caughtUp, 0.08f);
+            log.assertNoErrors(helper);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = "es_cloth")
+    @PrefixGameTestTemplate(false)
+    public static void aCapsuleOnTheBodyPushesTheCapeOut(GameTestHelper helper) {
+        try (LogWatch log = new LogWatch()) {
+            Fixture fixture = new Fixture(false);
+            Body bare = fixture.give(helper, null, null);
+            // on the pose source, not the cloth: a cloth naming no physics asset of its own takes its body's
+            Body worn = fixture.give(helper, null, fixture.capsule);
+            bare.frames(45);
+            worn.frames(45);
+            float bareMiddle = middleZ(bare.cloth().positions(), 3);
+            float wornMiddle = middleZ(worn.cloth().positions(), 3);
+            assertTrue(
+                    helper,
+                    "the control hangs where it was made, inside the capsule: " + bareMiddle,
+                    bareMiddle < 0.25f);
+            assertTrue(
+                    helper,
+                    "⭐ the capsule (radius 0.3) pushed the middle of the cape out of it below the top: " + wornMiddle,
+                    wornMiddle > 0.29f);
+            assertTrue(
+                    helper,
+                    "and every particle is a number",
+                    finite(worn.cloth().positions()));
+            log.assertNoErrors(helper);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = "es_cloth")
+    @PrefixGameTestTemplate(false)
+    public static void aLongTeleportCarriesTheClothOverAsItHangs(GameTestHelper helper) {
+        try (LogWatch log = new LogWatch()) {
+            Fixture fixture = new Fixture(true);
+            Body body = fixture.give(helper, null, null);
+            // the same cloth on a body that stays: the jumped one must go on exactly as it does
+            Body control = fixture.give(helper, null, null);
+            body.frames(30);
+            control.frames(30);
+            Pig pig = body.pig();
+            pig.setPos(pig.getX() + 10, pig.getY(), pig.getZ());
+            pig.xo = pig.getX();
+            pig.yo = pig.getY();
+            pig.zo = pig.getZ();
+            pig.tickCount++;
+            control.pig().tickCount++;
+            body.frame();
+            control.frame();
+            assertEq(
+                    helper,
+                    "⭐ a tick's move of ten blocks is a teleport",
+                    ClothSimulation.TeleportMode.TELEPORT,
+                    body.cloth().simulation().lastTeleportMode());
+            float apart = worst(body.cloth().positions(), control.cloth().positions());
+            for (int frame = 0; frame < 30; frame++) {
+                body.frame();
+                control.frame();
+                apart = Math.max(
+                        apart, worst(body.cloth().positions(), control.cloth().positions()));
+            }
+            assertEq(
+                    helper,
+                    "⭐ carried over mid-swing and swinging on as if nothing had happened, not flung",
+                    0f,
+                    apart,
+                    0.01f);
+            log.assertNoErrors(helper);
+            pig.discard();
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = "es_cloth")
+    @PrefixGameTestTemplate(false)
+    public static void aBodyNobodyLookedAtStartsAgainFromRest(GameTestHelper helper) {
+        try (LogWatch log = new LogWatch()) {
+            Fixture fixture = new Fixture(true);
+            Body body = fixture.give(helper, null, null);
+            body.frames(60);
+            float[] rest = fixture.restInTree(body);
+            int far = vertex(ROWS - 1, 3);
+            assertTrue(helper, "fallen first", rest[3 * far + 1] - body.cloth().positions()[3 * far + 1] > 0.4f);
+            body.frame();
+            assertEq(
+                    helper,
+                    "an ordinary frame is not a reset",
+                    ClothSimulation.TeleportMode.NONE,
+                    body.cloth().simulation().lastTeleportMode());
+            // drawn by nobody: the frame pass skips the source and only ends its frames
+            for (int frame = 0; frame < 10; frame++) {
+                body.source().afterFrame(DT);
+            }
+            body.frame();
+            assertEq(
+                    helper,
+                    "⭐ back in sight, it was reset",
+                    ClothSimulation.TeleportMode.TELEPORT_AND_RESET,
+                    body.cloth().simulation().lastTeleportMode());
+            float drop = rest[3 * far + 1] - body.cloth().positions()[3 * far + 1];
+            assertTrue(helper, "⭐ from where it hangs at rest, one frame's fall from it: " + drop, drop < 0.05f);
+            log.assertNoErrors(helper);
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty", batch = "es_cloth")
+    @PrefixGameTestTemplate(false)
+    public static void aClothMadeForAnotherMeshIsLeftOffAndSaidOnce(GameTestHelper helper) {
+        try (LogWatch log = new LogWatch()) {
+            Fixture fixture = new Fixture(true);
+            Body other = fixture.give(helper, null, null, fixture.otherCloth);
+            Body stale = fixture.give(helper, null, null, fixture.staleCloth);
+            other.frames(10);
+            stale.frames(10);
+            assertTrue(
+                    helper,
+                    "⭐ a cloth made for another mesh is left off",
+                    other.cloth() == null || !other.cloth().hasResult());
+            assertTrue(
+                    helper,
+                    "⭐ so is one made for this mesh before it changed",
+                    stale.cloth() == null || !stale.cloth().hasResult());
+            assertEq(helper, "each said once, not every frame", 2, log.warnings("is left off the mesh"));
+            log.assertNoErrors(helper);
+        }
+        helper.succeed();
+    }
+
+    // ---- the body ----
+
+    private record Body(Pig pig, AnimationComponent source, SkinnedMeshRendererComponent renderer) {
+
+        @Nullable
+        ClothInstance cloth() {
+            return renderer.clothInstance();
+        }
+
+        /** One drawn frame: the render thread's half, the worker's, the frame's end. */
+        void frame() {
+            source.updateFrame(DT);
+            source.evaluateFrame();
+            source.afterFrame(DT);
+        }
+
+        void frames(int count) {
+            for (int i = 0; i < count; i++) {
+                frame();
+            }
+        }
+    }
+
+    private static final class Fixture {
+
+        final String prefix = "cloth_test_" + fixtures++ + "_";
+        final String skeleton = prefix + "skeleton";
+        final String mesh = prefix + "mesh";
+        final String cloth = prefix + "cloth";
+        final String otherMesh = prefix + "other_mesh";
+        final String otherCloth = prefix + "other_cloth";
+        final String staleCloth = prefix + "stale_cloth";
+        final String capsule = prefix + "capsule";
+        final String walkClip = prefix + "walk";
+        final Mesh sheet;
+        final ESAssets library;
+
+        Fixture(boolean horizontal) {
+            sheet = sheet(mesh, horizontal, 0.6f);
+            Mesh other = sheet(otherMesh, horizontal, 0.6f);
+            Mesh narrower = sheet(mesh, horizontal, 0.5f);
+            library = ESAssets.builder()
+                    .put(ESAssetKinds.SKELETON, skeleton, skeleton())
+                    .put(ESAssetKinds.MESH, mesh, sheet)
+                    .put(ESAssetKinds.MESH, otherMesh, other)
+                    .put(ESAssetKinds.CLOTH, cloth, pinnedTopRow(mesh, sheet))
+                    .put(ESAssetKinds.CLOTH, otherCloth, pinnedTopRow(otherMesh, other))
+                    // named for this mesh, painted on one a little narrower: what an import that changed it leaves
+                    .put(ESAssetKinds.CLOTH, staleCloth, pinnedTopRow(mesh, narrower))
+                    .put(ESAssetKinds.PHYSICS_ASSET, capsule, capsule())
+                    .put(ESAssetKinds.CLIP, walkClip, walk())
+                    .build();
+        }
+
+        Body give(GameTestHelper helper, @Nullable String clip, @Nullable String physics) {
+            return give(helper, clip, physics, cloth);
+        }
+
+        Body give(GameTestHelper helper, @Nullable String clip, @Nullable String physics, String clothRef) {
+            buildFloor(helper);
+            Pig pig = pig(helper, new BlockPos(1 + fixtures % 3, 2, 1));
+            // facing one way, so two bodies of one fixture are the same body
+            pig.setYRot(0f);
+            pig.setYBodyRot(0f);
+            pig.yBodyRotO = 0f;
+            pig.yRotO = 0f;
+            PrefabInstance tree =
+                    MoverPrefabs.giveBody(pig, ESMountFlags.CONTROL_ONLY, library, () -> tree(clip, physics, clothRef));
+            if (tree == null) {
+                throw new IllegalStateException("the pig got no body");
+            }
+            AnimationComponent source = tree.root().getComponent(AnimationComponent.class);
+            SkinnedMeshRendererComponent renderer =
+                    tree.root().getComponentInChildren(SkinnedMeshRendererComponent.class);
+            return new Body(pig, source, renderer);
+        }
+
+        private ESObject tree(@Nullable String clip, @Nullable String physics, String clothRef) {
+            Skeleton rig = skeleton();
+            ESObject root = new ESObject("cloth_body");
+            ESObject[] bones = new ESObject[rig.jointCount()];
+            LocalPose bind = new LocalPose(rig.jointCount());
+            rig.copyBindPoseTo(bind);
+            for (int i = 0; i < bones.length; i++) {
+                bones[i] = new ESObject(rig.joint(i).name());
+                bones[i].transform().localPosition(bind.getTranslation(i, new Vector3f()));
+                int parent = rig.joint(i).parent();
+                (parent < 0 ? root : bones[parent]).addChild(bones[i]);
+            }
+            ESObject drawn = new ESObject("cape");
+            root.addChild(drawn);
+            SkinnedMeshRendererComponent renderer = drawn.addComponent(new SkinnedMeshRendererComponent());
+            renderer.setMeshName(mesh);
+            renderer.setRootBone(bones[0]);
+            renderer.setBones(bones);
+            renderer.setCloth(clothRef);
+            AnimationComponent source = new AnimationComponent();
+            source.setSkeletonRef(skeleton);
+            if (clip != null) {
+                source.setClipName(clip);
+            }
+            if (physics != null) {
+                source.setPhysicsAssetRef(AssetRef.of(physics));
+            }
+            source.setRootBone(bones[0]);
+            source.setBones(bones);
+            root.addComponent(source);
+            return root;
+        }
+
+        /** Where the animation puts every particle: its rest place skinned by the Body bone as the renderer has it. */
+        float[] restInTree(Body body) {
+            Matrix4f[] bones = body.renderer().boneMatrices();
+            Matrix4f skin = new Matrix4f(bones[1]).mul(sheet.inverseBind(1));
+            float[] positions = sheet.submesh(0).positions();
+            float[] out = new float[positions.length];
+            Vector3f at = new Vector3f();
+            for (int i = 0; i < positions.length; i += 3) {
+                skin.transformPosition(positions[i], positions[i + 1], positions[i + 2], at);
+                out[i] = at.x;
+                out[i + 1] = at.y;
+                out[i + 2] = at.z;
+            }
+            return out;
+        }
+    }
+
+    // ---- the assets ----
+
+    private static Skeleton skeleton() {
+        LocalPose bind = new LocalPose(2);
+        for (int i = 0; i < 2; i++) {
+            bind.setRotation(i, 0f, 0f, 0f, 1f);
+            bind.setScale(i, 1f, 1f, 1f);
+        }
+        bind.setTranslation(1, 0f, BODY_HEIGHT, 0f);
+        return new Skeleton(new Joint[] {new Joint("Root", -1), new Joint("Body", 0)}, bind);
+    }
+
+    /** Sticking straight out backwards from the body, front up; or hanging down its back, front out. */
+    private static Mesh sheet(String name, boolean horizontal, float width) {
+        Matrix4f place = new Matrix4f().translation(0, TOP, BACK);
+        if (horizontal) {
+            place.rotateX((float) Math.toRadians(-90));
+        }
+        SubMesh sheet = GridSheet.build(0, COLUMNS, ROWS, width, 0.8f, place, 1);
+        return new Mesh(
+                name,
+                new String[] {"Root", "Body"},
+                new Matrix4f[] {new Matrix4f(), new Matrix4f().translation(0, -BODY_HEIGHT, 0)},
+                new SubMesh[] {sheet});
+    }
+
+    /** Through the asset API, as an author's code would: the top row held, the rest free a block and a half. */
+    private static ClothAsset pinnedTopRow(String meshRef, Mesh mesh) {
+        ClothAsset asset = ClothAsset.create(meshRef, mesh, 0, -1);
+        asset.config.maxDistance.set(0, 1.5f);
+        float[] maxDistance = asset.enabledMask(ClothTarget.MAX_DISTANCE).values;
+        for (int i = 0; i < maxDistance.length; i++) {
+            maxDistance[i] = i < COLUMNS ? 0 : 1;
+        }
+        return asset;
+    }
+
+    /** A capsule of radius 0.3 standing up the Body bone: the hanging sheet, 0.2 behind it, starts inside. */
+    private static PhysicsAsset capsule() {
+        PhysicsAsset asset = new PhysicsAsset();
+        PhysicsBody body = new PhysicsBody();
+        body.bone = "Body";
+        body.shapes.add(PhysicsShape.capsule(0.3f, 0.5f));
+        asset.bodies.add(body);
+        return asset;
+    }
+
+    /** Body half a block along +X and a fifth of one up, over a second, once. */
+    private static Clip walk() {
+        Track move =
+                new Track("Body", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 0.25f}, new float[] {
+                    0f, BODY_HEIGHT, 0f, 0.5f, BODY_HEIGHT + 0.2f, 0f
+                });
+        return new Clip("walk", 0.25f, false, new Track[] {move}, Clip.NO_NOTIFIES, null);
+    }
+
+    // ---- reading it ----
+
+    private static int vertex(int row, int column) {
+        return GridSheet.vertex(COLUMNS, row, column);
+    }
+
+    /** The furthest a row's particles are from where they should be. */
+    private static float worstRow(float[] at, float[] expected, int row) {
+        float worst = 0;
+        for (int column = 0; column < COLUMNS; column++) {
+            int i = 3 * vertex(row, column);
+            worst = Math.max(worst, distance(at, expected, i));
+        }
+        return worst;
+    }
+
+    private static float worst(float[] at, float[] expected) {
+        float worst = 0;
+        for (int i = 0; i < at.length; i += 3) {
+            worst = Math.max(worst, distance(at, expected, i));
+        }
+        return worst;
+    }
+
+    private static float distance(float[] a, float[] b, int i) {
+        float x = a[i] - b[i], y = a[i + 1] - b[i + 1], z = a[i + 2] - b[i + 2];
+        return (float) Math.sqrt(x * x + y * y + z * z);
+    }
+
+    /**
+     * The nearest the middle column comes to the body along +Z, from {@code fromRow} down: the edges stand off the
+     * capsule's round side and are never inside it.
+     */
+    private static float middleZ(float[] at, int fromRow) {
+        float min = Float.MAX_VALUE;
+        for (int row = fromRow; row < ROWS; row++) {
+            min = Math.min(min, at[3 * vertex(row, COLUMNS / 2) + 2]);
+        }
+        return min;
+    }
+
+    private static boolean finite(float[] values) {
+        for (float value : values) {
+            if (!Float.isFinite(value)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * What was logged while a test ran: its errors fail it, its warnings it may count. The tests here run their frames
+     * inside one call, so what was written in between is theirs.
+     */
+    private static final class LogWatch implements AutoCloseable {
+
+        private final List<String> errors = new CopyOnWriteArrayList<>();
+        private final List<String> warnings = new CopyOnWriteArrayList<>();
+        private final AbstractAppender appender;
+
+        LogWatch() {
+            appender = new AbstractAppender("EsClothLogWatch", null, null, true, Property.EMPTY_ARRAY) {
+                @Override
+                public void append(LogEvent event) {
+                    String message = event.getMessage().getFormattedMessage();
+                    if (event.getLevel().isMoreSpecificThan(Level.ERROR)) {
+                        errors.add(event.getLoggerName() + ": " + message);
+                    } else if (event.getLevel().isMoreSpecificThan(Level.WARN)) {
+                        warnings.add(message);
+                    }
+                }
+            };
+            appender.start();
+            LoggerContext context = (LoggerContext) LogManager.getContext(false);
+            Configuration configuration = context.getConfiguration();
+            configuration.addAppender(appender);
+            configuration.getRootLogger().addAppender(appender, Level.WARN, null);
+            context.updateLoggers();
+        }
+
+        int warnings(String containing) {
+            int count = 0;
+            for (String warning : warnings) {
+                if (warning.contains(containing)) {
+                    count++;
+                }
+            }
+            return count;
+        }
+
+        void assertNoErrors(GameTestHelper helper) {
+            assertTrue(helper, "no error was logged while the cloth ran: " + errors, errors.isEmpty());
+        }
+
+        @Override
+        public void close() {
+            LoggerContext context = (LoggerContext) LogManager.getContext(false);
+            Configuration configuration = context.getConfiguration();
+            configuration.getRootLogger().removeAppender(appender.getName());
+            configuration.getAppenders().remove(appender.getName());
+            context.updateLoggers();
+            appender.stop();
+        }
+    }
+}

@@ -209,6 +209,8 @@ Minecraft 官方中文。宁可一致，不要每处各想一个词。
 | override mass / Set Mass Override In Kg | 覆盖质量 / 设置覆盖质量（千克） |
 | linear damping / angular damping | 线性阻尼 / 角阻尼 |
 | Component Linear Acc / Vel Scale / Component Applied Linear Acc Clamp | 组件线性加速度缩放 / 组件线性速度缩放 / 组件施加线性加速度钳制 |
+| cloth（布料资产、渲染器上的那一项） | 布料 |
+| size bracket（更新频率优化按屏幕大小分的档，LOD 阈值比的那个） | 尺寸档位 |
 
 ## 输入
 

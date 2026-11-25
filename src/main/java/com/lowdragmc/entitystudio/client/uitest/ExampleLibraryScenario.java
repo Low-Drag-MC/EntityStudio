@@ -51,7 +51,8 @@ public class ExampleLibraryScenario implements UIScenario {
             "java_gas",
             "watcher",
             "physics",
-            "sequence");
+            "sequence",
+            "cloth");
 
     @Override
     public void configure(ScenarioOptions options) {

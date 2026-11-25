@@ -47,6 +47,26 @@ public final class RenderPaths {
         THIS_FRAME[path.ordinal()]++;
     }
 
+    /**
+     * A cloth's section drawn, besides its path: blended into the pool by the GPU, or on the CPU (doc 72 §4.7). Apart
+     * from {@link RenderPath} because a cloth is a stage on top of one, and its fallback is the CPU path counted there.
+     */
+    public static void countCloth(boolean onGpu) {
+        if (onGpu) {
+            clothOnGpu++;
+        } else {
+            clothOnCpu++;
+        }
+    }
+
+    /** Cloth sections drawn on the GPU, or on the CPU, since the last reset. */
+    public static int clothTotal(boolean onGpu) {
+        return onGpu ? clothOnGpu : clothOnCpu;
+    }
+
+    private static int clothOnGpu;
+    private static int clothOnCpu;
+
     /** Records one draw call reaching the driver, whatever it carried. */
     public static void countDrawCall() {
         drawCallTotal++;
@@ -88,6 +108,8 @@ public final class RenderPaths {
     public static void resetTotals() {
         Arrays.fill(TOTALS, 0);
         drawCallTotal = 0;
+        clothOnGpu = 0;
+        clothOnCpu = 0;
     }
 
     /** One line naming every non-zero path — for a log, a failure message, or Display Info. */
@@ -101,6 +123,13 @@ public final class RenderPaths {
                 out.append(", ");
             }
             out.append(path.name().toLowerCase(Locale.ROOT)).append('=').append(TOTALS[path.ordinal()]);
+        }
+        if (clothOnGpu + clothOnCpu > 0) {
+            out.append(out.isEmpty() ? "" : ", ")
+                    .append("cloth on gpu=")
+                    .append(clothOnGpu)
+                    .append(", cloth on cpu=")
+                    .append(clothOnCpu);
         }
         return out.isEmpty() ? "nothing drawn" : out.toString();
     }

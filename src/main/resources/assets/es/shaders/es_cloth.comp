@@ -1,0 +1,109 @@
+#version 430
+
+// Cloth, the stage after skinning (design doc 72 §4.7): every drawn vertex of a cloth's section is rebuilt from the
+// simulated particles and blended into the skinned vertex the skin dispatch just wrote, in the same place of the pool.
+// What comes out is still a geometry stream like any other, so every draw that reads the pool draws the cloth.
+//
+// The arithmetic is ClothRenderMapping.reconstruct, then a mix toward it by BlendWeight x the vertex's cloth share,
+// exactly as ClothInstance.blend does it on the CPU and ClothDeformReference checks it.
+//
+// x = the section's vertex. One dispatch per cloth: each has its own mapping.
+
+layout(local_size_x = 64) in;
+
+// ---- input: this frame's particles of every cloth, the tree's root space -------------------------
+// two vec4 a particle: the position (w unused), then the unit normal (w unused)
+layout(std430, binding = 0) readonly buffer ParticlesIn {
+    vec4 particles[];
+};
+
+// ---- input: how each drawn vertex follows the particles, Influences slots a vertex -----------------
+//   triangle      three particles (w unused)
+//   positionBary  barycentric coordinates, then the distance along the interpolated normal (mesh units)
+//   normalBary    the same for the tip of the vertex's normal
+//   weights       x the slot's weight among the vertex's slots, y how skinned it stays (1 = not cloth)
+struct Slot {
+    ivec4 triangle;
+    vec4 positionBary;
+    vec4 normalBary;
+    vec4 weights;
+};
+layout(std430, binding = 1) readonly buffer MappingIn {
+    Slot slots[];
+};
+
+// ---- in and out: the deformed pool, 16 bytes a vertex, as es_skin.comp writes it ------------------
+layout(std430, binding = 2) buffer Pool {
+    uvec4 pool[];
+};
+
+uniform int VertexCount;
+uniform int Influences;
+/** Where this cloth's particles start in ParticlesIn, in particles. */
+uniform int ParticleBase;
+/** Where its section starts in the pool, in vertices: its slot's offset plus the section's first vertex. */
+uniform int OutputBase;
+/** A mesh unit in the tree's space: the baked distances are in mesh units. */
+uniform float Scale;
+uniform float BlendWeight;
+
+vec3 along(int particle, float distance) {
+    int at = 2 * (ParticleBase + particle);
+    return particles[at].xyz + particles[at + 1].xyz * distance;
+}
+
+void main() {
+    uint vertex = gl_GlobalInvocationID.x;
+    if (vertex >= uint(VertexCount)) {
+        return;
+    }
+    vec3 position = vec3(0.0);
+    vec3 tip = vec3(0.0);
+    float sum = 0.0;
+    float cloth = 0.0;
+    for (int k = 0; k < Influences; k++) {
+        Slot slot = slots[int(vertex) * Influences + k];
+        if (slot.weights.y >= 1.0) {
+            continue;
+        }
+        float w = Influences > 1 ? slot.weights.x : 1.0;
+        float d = slot.positionBary.w * Scale;
+        position += w * (slot.positionBary.x * along(slot.triangle.x, d)
+                + slot.positionBary.y * along(slot.triangle.y, d)
+                + slot.positionBary.z * along(slot.triangle.z, d));
+        d = slot.normalBary.w * Scale;
+        tip += w * (slot.normalBary.x * along(slot.triangle.x, d)
+                + slot.normalBary.y * along(slot.triangle.y, d)
+                + slot.normalBary.z * along(slot.triangle.z, d));
+        sum += w;
+        cloth += w * (1.0 - slot.weights.y);
+    }
+    if (!(sum > 1.0e-4)) {
+        return; // nothing of the cloth reaches it: it stays skinned
+    }
+    float inverse = 1.0 / sum;
+    position *= inverse;
+    vec3 normal = tip * inverse - position;
+    float tipLength = sqrt(dot(normal, normal));
+    normal = tipLength > 1.0e-8 ? normal / tipLength : vec3(0.0, 0.0, 1.0);
+    float alpha = BlendWeight * (cloth * inverse);
+    if (!(alpha > 0.0)) {
+        return;
+    }
+    uint at = uint(OutputBase) + vertex;
+    uvec4 skinned = pool[at];
+    vec3 skinnedPosition = vec3(uintBitsToFloat(skinned.x), uintBitsToFloat(skinned.y), uintBitsToFloat(skinned.z));
+    vec3 skinnedNormal = unpackSnorm4x8(skinned.w).xyz;
+    float keep = 1.0 - alpha;
+    vec3 blended = skinnedPosition * keep + position * alpha;
+    vec3 blendedNormal = skinnedNormal * keep + normal * alpha;
+    float normalLength = sqrt(dot(blendedNormal, blendedNormal));
+    if (normalLength > 1.0e-8) {
+        blendedNormal /= normalLength;
+    }
+    pool[at] = uvec4(
+            floatBitsToUint(blended.x),
+            floatBitsToUint(blended.y),
+            floatBitsToUint(blended.z),
+            packSnorm4x8(vec4(blendedNormal, 0.0)));
+}

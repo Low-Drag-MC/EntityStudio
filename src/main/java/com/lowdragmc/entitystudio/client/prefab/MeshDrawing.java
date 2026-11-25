@@ -25,8 +25,10 @@ import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.lowdragmc.entitystudio.runtime.animation.CpuSkinner;
 import com.lowdragmc.entitystudio.runtime.animation.SkinPalette;
+import com.lowdragmc.entitystudio.runtime.prefab.ClothInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshSortMode;
+import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.util.ArrayList;
@@ -168,11 +170,13 @@ public final class MeshDrawing {
         // renderer rather than the mesh.
         boolean morphed = MorphedMeshes.isMorphed(renderer, mesh);
         MeshRenderData gpuMesh = morphed ? MorphedMeshes.get(renderer, mesh) : MeshRenderCache.get(mesh);
+        // the cloth blended into one section after its skinning (doc 72 §4.7)
+        ClothInstance cloth = palette == null ? null : clothFor(renderer, mesh, context);
         // once for the whole mesh, not per section: a subject's stretch of the pool covers all of its vertices, and
         // asking per section would hand the same subject several
         DeformPool.Slot deformSlot =
                 gpuMesh != null && palette != null && mesh.isSkinned() && DeformPolicy.wants(renderer)
-                        ? DeformScheduler.request(renderer, gpuMesh, palette)
+                        ? DeformScheduler.request(renderer, gpuMesh, palette, cloth)
                         : null;
         // Once for the whole mesh too: a sort orders every section in one pass, and asking per section would invert
         // the model matrix per section for the same answer. Only geometry drawn as authored: the centroids are the
@@ -233,11 +237,18 @@ public final class MeshDrawing {
             RenderPath path = sectionSlot != null
                     ? RenderPath.COMPUTE_DEFORMED
                     : skinned ? RenderPath.VERTEX_SKINNED : RenderPath.RIGID;
+            // A cloth's section with no room in the pool, or no compute stage, has only the CPU to blend it on: the
+            // vertex shader skins and knows nothing of the cloth.
+            boolean clothSection = cloth != null && skinned && s == cloth.renderSubmesh();
+            boolean cpuOnly = clothSection && sectionSlot == null;
+            if (clothSection) {
+                RenderPaths.countCloth(!cpuOnly);
+            }
             // Before the instanced branch, and that order is the decision: a pack's entity program has no
             // gl_InstanceID and no instance texture, so under a pack batching is unavailable and offering it first
             // would silently win. Morphed subjects keep the old path: their vertices are CPU-deformed into a private
             // buffer, the one case where the mesh's own stream is not shared (doc 35 Q3 is about removing it).
-            if (gpuMesh != null && !morphed && IrisCompat.isUsingShaderPack()) {
+            if (gpuMesh != null && !morphed && !cpuOnly && IrisCompat.isUsingShaderPack()) {
                 StudioProfiler.beginSubmit();
                 if (sectionSlot != null) {
                     // the pack draws from the pool, so the dispatch has to have happened (a latency fix, as below)
@@ -283,6 +294,7 @@ public final class MeshDrawing {
             }
             if (gpuMesh != null
                     && !morphed
+                    && !cpuOnly
                     && renderer.allowsInstancing()
                     && context.allowInstancing()
                     && InstanceBatcher.isAvailable()) {
@@ -305,7 +317,7 @@ public final class MeshDrawing {
                 RenderPaths.count(path);
                 continue;
             }
-            if (gpuMesh != null) {
+            if (gpuMesh != null && !cpuOnly) {
                 StudioProfiler.beginSubmit();
                 if (sectionSlot != null) {
                     // This subject's deformation runs now, with its barrier, because a GUI draw is not inside the
@@ -360,6 +372,9 @@ public final class MeshDrawing {
                 // the count stays zero.
                 StudioProfiler.beginSkin();
                 SKINNER.skin(submesh, palette);
+                if (cpuOnly) {
+                    cloth.blend(SKINNER.positions(), SKINNER.normals());
+                }
                 StudioProfiler.endSkin();
             }
             StudioProfiler.beginSubmit();
@@ -386,6 +401,26 @@ public final class MeshDrawing {
             RenderPaths.count(RenderPath.CPU);
         }
         poseStack.popPose();
+    }
+
+    /**
+     * The cloth this draw blends into its section, or null: none on the renderer, none simulated yet, or drawn from
+     * inside the body where a bone it hangs from is collapsed — then its part is collapsed with the rest, skinned.
+     */
+    @Nullable
+    private static ClothInstance clothFor(MeshRendererBase renderer, Mesh mesh, PrefabRenderContext context) {
+        if (!(renderer instanceof SkinnedMeshRendererComponent skinned)) {
+            return null;
+        }
+        ClothInstance cloth = skinned.clothInstance();
+        if (cloth == null || !cloth.hasResult()) {
+            return null;
+        }
+        int section = cloth.renderSubmesh();
+        if (section < 0 || section >= mesh.submeshCount()) {
+            return null;
+        }
+        return context.firstPerson() && cloth.collapsedInFirstPerson() ? null : cloth;
     }
 
     /**

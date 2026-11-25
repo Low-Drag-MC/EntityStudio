@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.collision.CanBeCharacterBase;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
 import com.lowdragmc.entitystudio.runtime.movement.RadialForceComponent;
@@ -33,6 +34,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -375,6 +378,153 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
 
     /** Whether {@link #layeredPose} is of the layers on now: not until a frame has laid them on. */
     private transient boolean layeredValid;
+
+    // ---- after the pose: the cloth on the renderers this source drives (doc 72 §4.3) ----
+
+    /**
+     * Something run over this source's pose once it is final — rig layers, physics and travel in — in the same frame,
+     * before it is drawn: a renderer's cloth. Two halves, as a blueprint's Anim Dynamics: one on the render thread with
+     * what only it may read, one on the worker that evaluated the pose. Not a component of its own with its own worker
+     * half: the frame pass hands components to the workers one by one, so it would run beside the pose it reads.
+     */
+    public interface PostPoseStage {
+
+        /** Render thread, before the frame's work leaves it. False sits this frame out. */
+        boolean prepare(PoseSourceComponent source, PostPoseFrame frame);
+
+        /** On the worker that evaluated the pose, the pose final. Writes nothing but its own. */
+        void apply(PoseSourceComponent source);
+    }
+
+    private static final PostPoseStage[] NO_STAGES = new PostPoseStage[0];
+
+    /** Stages already said to have broken: said once each. */
+    private static final Set<PostPoseStage> BROKEN_STAGES =
+            Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
+
+    /** The stages on this source's tree, found again when its shape or a renderer's cloth changes. Render thread. */
+    private transient PostPoseStage[] postPoseStages = NO_STAGES;
+    /** The first {@link #postPoseCount} are the ones prepared this frame: what the worker runs. */
+    private transient PostPoseStage[] postPoseRun = NO_STAGES;
+
+    private transient int postPoseCount;
+
+    @Nullable
+    private transient ESObject postPoseRoot;
+
+    private transient int postPoseEpoch;
+    private transient int postPoseClothEpoch;
+    /** Frames ended since the stages were last prepared: more than one, and this source was not updated for some. */
+    private transient int framesSincePostPose;
+
+    private final transient PostPoseFrame postPoseFrame = new PostPoseFrame();
+
+    /**
+     * The render thread's half of the post-pose stages, from a source's {@code updateFrame}: finds them, works the frame
+     * out once ({@link PostPoseFrame}) and prepares each.
+     *
+     * @param deltaSeconds the frame's time while the tree plays, else 0
+     */
+    protected final void preparePostPose(float deltaSeconds) {
+        int away = framesSincePostPose;
+        framesSincePostPose = 0;
+        postPoseCount = 0;
+        ESObject self = owner;
+        if (self == null) {
+            return;
+        }
+        findPostPoseStages(self.root());
+        PostPoseStage[] stages = postPoseStages;
+        if (stages.length == 0) {
+            return;
+        }
+        PrefabInstance tree = tree();
+        Entity host = tree == null ? null : tree.host();
+        postPoseFrame.capture(
+                tree,
+                deltaSeconds,
+                frameGravity(tree),
+                away > 1,
+                host == null ? null : ESEntityRuntime.drivingMover(host));
+        if (postPoseRun.length < stages.length) {
+            postPoseRun = new PostPoseStage[stages.length];
+        }
+        for (PostPoseStage stage : stages) {
+            try {
+                if (stage.prepare(this, postPoseFrame)) {
+                    postPoseRun[postPoseCount++] = stage;
+                }
+            } catch (RuntimeException e) {
+                broken(stage, e);
+            }
+        }
+    }
+
+    /** The worker's half, at the very end of a source's {@code evaluateFrame}: what {@link #preparePostPose} prepared. */
+    protected final void runPostPose() {
+        int count = postPoseCount;
+        postPoseCount = 0;
+        for (int i = 0; i < count; i++) {
+            try {
+                postPoseRun[i].apply(this);
+            } catch (RuntimeException e) {
+                // one that breaks is left out, not the body's frame with it
+                broken(postPoseRun[i], e);
+            }
+        }
+    }
+
+    /**
+     * A source's {@code afterFrame}, which runs every frame whether or not the source was updated in it: two of them
+     * between preparations is a body nobody looked at, whose stages pick up from where they were left.
+     */
+    protected final void endPostPoseFrame() {
+        framesSincePostPose++;
+    }
+
+    private static void broken(PostPoseStage stage, RuntimeException e) {
+        if (BROKEN_STAGES.add(stage)) {
+            EntityStudio.LOGGER.error("[es] something run over a pose after it was final failed and is left out", e);
+        }
+    }
+
+    /** Looks again only when the tree's shape, or a renderer's cloth, has changed: one walk, on the render thread. */
+    private void findPostPoseStages(ESObject root) {
+        int epoch = root.structureEpoch();
+        int cloth = SkinnedMeshRendererComponent.clothEpoch();
+        if (root == postPoseRoot && epoch == postPoseEpoch && cloth == postPoseClothEpoch) {
+            return;
+        }
+        postPoseRoot = root;
+        postPoseEpoch = epoch;
+        postPoseClothEpoch = cloth;
+        List<SkinnedMeshRendererComponent> renderers = new ArrayList<>();
+        root.getComponentsInChildren(SkinnedMeshRendererComponent.class, renderers);
+        List<PostPoseStage> found = new ArrayList<>();
+        for (SkinnedMeshRendererComponent renderer : renderers) {
+            ClothInstance stage = renderer.clothStage();
+            if (stage != null) {
+                found.add(stage);
+            }
+        }
+        postPoseStages = found.toArray(NO_STAGES);
+    }
+
+    /**
+     * What this body falls at, downward positive, in blocks per second squared: its entity's gravity, else Minecraft's
+     * 32 ({@code getGravity()} is per tick per tick, hence the four hundred). A source with a preview of its own may say
+     * otherwise.
+     */
+    protected float frameGravity(@Nullable PrefabInstance tree) {
+        Entity host = tree == null ? null : tree.host();
+        if (host instanceof LivingEntity living) {
+            float g = (float) (living.getGravity() * 20.0 * 20.0);
+            if (Float.isFinite(g) && g > 0f) {
+                return g;
+            }
+        }
+        return 32f;
+    }
 
     /** What {@link #animationPose()} answers for a source whose own pose is {@code animated}: the layered one, if any. */
     @Nullable

@@ -1451,6 +1451,8 @@ public class ControlRigComponent extends PoseSourceComponent {
         // go on changing, or the last of them taken off
         relayering = !solving && everSolved && (hasRigLayers() || layersChanged);
         layersChanged = false;
+        PrefabInstance tree = tree();
+        preparePostPose(tree != null && tree.isPlaying() ? deltaSeconds : 0f);
     }
 
     private transient boolean layersChanged;
@@ -1460,6 +1462,12 @@ public class ControlRigComponent extends PoseSourceComponent {
 
     @Override
     public void evaluateFrame() {
+        evaluatePose();
+        // the pose final: what runs over it, on this worker (doc 72 §4.3)
+        runPostPose();
+    }
+
+    private void evaluatePose() {
         if (solving) {
             solving = false;
             solve();
@@ -1479,6 +1487,7 @@ public class ControlRigComponent extends PoseSourceComponent {
 
     @Override
     public void afterFrame(float deltaSeconds) {
+        endPostPoseFrame();
         if (solved) {
             solved = false;
             finish();

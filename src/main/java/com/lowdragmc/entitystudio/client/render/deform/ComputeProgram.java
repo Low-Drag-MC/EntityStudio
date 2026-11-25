@@ -104,6 +104,13 @@ public final class ComputeProgram implements AutoCloseable {
         }
     }
 
+    public void setFloat(String name, float value) {
+        int location = uniforms.computeIfAbsent(name, key -> GL20.glGetUniformLocation(program.programId, key));
+        if (location >= 0) {
+            GL20.glUniform1f(location, value);
+        }
+    }
+
     /**
      * Runs the kernel over {@code items}, rounded up to whole groups.
      *
@@ -146,6 +153,15 @@ public final class ComputeProgram implements AutoCloseable {
         GL43.glMemoryBarrier(GL43.GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT
                 | GL43.GL_SHADER_STORAGE_BARRIER_BIT
                 | GL43.GL_ELEMENT_ARRAY_BARRIER_BIT);
+    }
+
+    /**
+     * Between two stages writing the same buffer in turn: the later dispatch reads what the earlier wrote. Not covered by
+     * {@link #barrierBeforeDrawing()}, which orders the draws after both; and like it, invisible when missing on a fast
+     * GPU with a small mesh.
+     */
+    public static void barrierBetweenStages() {
+        GL43.glMemoryBarrier(GL43.GL_SHADER_STORAGE_BARRIER_BIT);
     }
 
     /** What it was loaded from — for a log line and for a failure message. */

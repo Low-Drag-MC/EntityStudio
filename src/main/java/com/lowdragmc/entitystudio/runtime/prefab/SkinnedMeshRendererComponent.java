@@ -1,9 +1,11 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.cloth.ClothAsset;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigList;
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
@@ -106,6 +108,48 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
     @Configurable(name = "es.renderer.hidden_in_first_person", tips = "es.renderer.hidden_in_first_person.tips")
     @ConfigList(canReorder = false)
     private List<ESObjectRef> hiddenInFirstPerson = new ArrayList<>();
+
+    /**
+     * The cloth this mesh wears (doc 72 §4.2): which part of it is cloth and how it moves. Only a cloth made for this
+     * renderer's mesh is put on; any other is left off and said once. A cape worn over a body is an object of its own:
+     * its mesh, this renderer and this cloth, its bones bound to the body's.
+     *
+     * @implNote Unreal keeps its clothing on the skeletal mesh asset, which its component simulates; here the cloth is
+     *           an asset of its own (an imported mesh is rewritten on reimport), put on by the renderer.
+     */
+    @Configurable(name = "es.renderer.cloth", tips = "es.renderer.cloth.tips")
+    @ESAssetRef(ESAssetKinds.CLOTH_ID)
+    private AssetRef cloth = AssetRef.EMPTY;
+
+    /**
+     * The last update-rate size bracket the cloth still simulates at; beyond it the cloth's part is drawn as skinned,
+     * and it starts again from rest when the body comes closer. -1 (the default) simulates it in every bracket.
+     *
+     * @implNote Unreal stops simulating a cloth past a mesh LOD and has no other budget for it; with no mesh LODs here
+     *           the bracket is the one skeletal controls' LOD thresholds are compared against (doc 72 §4.10).
+     */
+    @Configurable(name = "es.renderer.cloth_size_threshold", tips = "es.renderer.cloth_size_threshold.tips")
+    @ConfigNumber(
+            range = {-1, 8},
+            wheel = 1)
+    private int clothSizeThreshold = -1;
+
+    /** Bumped whenever a renderer's cloth is set: what a pose source looks for its post-pose stages again on. */
+    private static volatile int clothEpoch;
+
+    @Nullable
+    private transient ClothInstance clothInstance;
+
+    private final transient ClothInteractor clothInteractor = new ClothInteractor();
+
+    @Nullable
+    private transient ClothAsset resolvedCloth;
+
+    @Nullable
+    private transient String resolvedClothFor;
+
+    private transient int resolvedClothGeneration;
+    private final transient AssetRetry clothRetry = new AssetRetry();
 
     /** How small a collapsed joint is: far under a pixel, and still a direction for its normals. */
     private static final float COLLAPSED = 1e-4f;
@@ -264,16 +308,7 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
         if (mesh == null || owner == null || !mesh.isSkinned()) {
             return null;
         }
-        ESObject root = owner.root();
-        if (resolvedAgainst != root || resolved.length != bones.length) {
-            resolvedAgainst = root;
-            resolved = new ESObject[bones.length];
-            boneWorld = new Matrix4f[bones.length];
-            for (int i = 0; i < bones.length; i++) {
-                resolved[i] = bones[i] == null ? null : bones[i].resolve(root);
-                boneWorld[i] = new Matrix4f();
-            }
-        }
+        resolveBones();
         if (bones.length != mesh.skinJointCount()) {
             return warnUnbound();
         }
@@ -291,6 +326,31 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
         return any ? boneWorld : warnUnbound();
     }
 
+    private void resolveBones() {
+        ESObject root = owner.root();
+        if (resolvedAgainst != root || resolved.length != bones.length) {
+            resolvedAgainst = root;
+            resolved = new ESObject[bones.length];
+            boneWorld = new Matrix4f[bones.length];
+            for (int i = 0; i < bones.length; i++) {
+                resolved[i] = bones[i] == null ? null : bones[i].resolve(root);
+                boneWorld[i] = new Matrix4f();
+            }
+        }
+    }
+
+    /**
+     * The object driving each mesh joint, in the mesh's order — a null for one that drives nothing. A new array when the
+     * binding changes. Render thread.
+     */
+    ESObject[] boneObjects() {
+        if (owner == null) {
+            return resolved;
+        }
+        resolveBones();
+        return resolved;
+    }
+
     @Nullable
     private Matrix4f[] warnUnbound() {
         if (!warnedUnbound) {
@@ -303,6 +363,140 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
         return null;
     }
 
+    // ---- cloth (doc 72) ----
+
+    /** The cloth this renderer wears, as a reference; empty for none. */
+    public String clothRef() {
+        return cloth.ref();
+    }
+
+    public void setCloth(String ref) {
+        setClothRef(AssetRef.of(ref));
+    }
+
+    /** Takes the old cloth off at once; the new one starts from rest on the next frame its pose source runs. */
+    @ConfigSetter(field = "cloth")
+    public void setClothRef(@Nullable AssetRef ref) {
+        AssetRef next = ref == null ? AssetRef.EMPTY : ref;
+        if (next.equals(cloth)) {
+            return;
+        }
+        cloth = next;
+        dropCloth();
+    }
+
+    public int clothSizeThreshold() {
+        return clothSizeThreshold;
+    }
+
+    /** See the field: the last size bracket the cloth simulates at, -1 for all of them. */
+    public void setClothSizeThreshold(int threshold) {
+        clothSizeThreshold = Math.max(-1, threshold);
+    }
+
+    /**
+     * What changes the cloth while it runs — its interactor, and the blend weight, max distance scale, velocity scale,
+     * suspend, resume and teleport this renderer has as its own properties. Always there; it waits for a cloth to act on.
+     *
+     * @implNote Unreal's {@code GetClothingSimulationInteractor} and the cloth half of {@code USkeletalMeshComponent}.
+     */
+    public ClothInteractor clothInteractor() {
+        return clothInteractor;
+    }
+
+    public void setClothBlendWeight(float weight) {
+        clothInteractor.setBlendWeight(weight);
+    }
+
+    public float clothBlendWeight() {
+        return clothInteractor.blendWeight();
+    }
+
+    public void setClothMaxDistanceScale(float scale) {
+        clothInteractor.setMaxDistanceScale(scale);
+    }
+
+    public float clothMaxDistanceScale() {
+        return clothInteractor.maxDistanceScale();
+    }
+
+    public void setClothVelocityScale(float scale) {
+        clothInteractor.setVelocityScale(scale);
+    }
+
+    public void suspendClothingSimulation() {
+        clothInteractor.suspend();
+    }
+
+    public void resumeClothingSimulation() {
+        clothInteractor.resume();
+    }
+
+    public boolean isClothingSimulationSuspended() {
+        return clothInteractor.isSuspended();
+    }
+
+    public void forceClothNextUpdateTeleport() {
+        clothInteractor.teleport();
+    }
+
+    public void forceClothNextUpdateTeleportAndReset() {
+        clothInteractor.teleportAndReset();
+    }
+
+    /**
+     * The cloth as it runs: what it last left to draw and its simulation, for reading. Null while this renderer wears
+     * none, or before the pose source driving it has run a frame.
+     */
+    @Nullable
+    public ClothInstance clothInstance() {
+        return clothInstance;
+    }
+
+    /** The cloth's stage, made on first ask, or null with no cloth set: what a pose source runs after its pose. */
+    @Nullable
+    ClothInstance clothStage() {
+        if (cloth.isEmpty()) {
+            return null;
+        }
+        if (clothInstance == null) {
+            clothInstance = new ClothInstance(this);
+        }
+        return clothInstance;
+    }
+
+    /** The cloth asset, looked up again after a reload; null while it does not resolve. Render thread. */
+    @Nullable
+    ClothAsset resolvedCloth() {
+        String ref = cloth.ref();
+        int generation = ESAssets.reloadGeneration();
+        boolean same = ref.equals(resolvedClothFor) && generation == resolvedClothGeneration;
+        if (same && (resolvedCloth != null || cloth.isEmpty() || clothRetry.waiting())) {
+            return resolvedCloth;
+        }
+        resolvedClothFor = ref;
+        resolvedClothGeneration = generation;
+        resolvedCloth = assets().get(ESAssetKinds.CLOTH, ref);
+        if (resolvedCloth == null) {
+            clothRetry.failed();
+        } else {
+            clothRetry.resolved();
+        }
+        return resolvedCloth;
+    }
+
+    /** Bumped on every renderer's cloth change: what a pose source finds its stages again on. */
+    static int clothEpoch() {
+        return clothEpoch;
+    }
+
+    private void dropCloth() {
+        clothInstance = null;
+        resolvedClothFor = null;
+        clothRetry.reset();
+        clothEpoch++;
+    }
+
     // ---- inspector / serialization ----
 
     /** Re-deriving the rig is deferred to {@link #rebindByName()}; this only drops the cache. */
@@ -310,5 +504,6 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
     public void afterDeserialize() {
         super.afterDeserialize();
         resolvedAgainst = null;
+        dropCloth();
     }
 }

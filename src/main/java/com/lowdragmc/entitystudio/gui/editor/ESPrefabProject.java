@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.CalculationResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ChainPresetResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.ClothResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.CollisionSettingsResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ComboGraphResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ControlRigResource;
@@ -128,6 +129,7 @@ public class ESPrefabProject implements IProject {
                 .group(
                         ESResourceGroups.PHYSICS,
                         PhysicsAssetResource.INSTANCE,
+                        ClothResource.INSTANCE,
                         ChainPresetResource.INSTANCE,
                         PhysicalMaterialResource.INSTANCE,
                         CollisionSettingsResource.INSTANCE)

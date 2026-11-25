@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.client.render.ESShaders;
 import com.lowdragmc.entitystudio.client.render.GlCaps;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
 import com.lowdragmc.entitystudio.runtime.animation.SkinPalette;
+import com.lowdragmc.entitystudio.runtime.prefab.ClothInstance;
 import java.util.ArrayList;
 import java.util.List;
 import org.jetbrains.annotations.Nullable;
@@ -26,10 +27,13 @@ import org.jetbrains.annotations.Nullable;
 public final class DeformScheduler {
 
     /** One subject waiting to be deformed. */
-    private record Queued(MeshRenderData mesh, DeformPool.Slot slot, int paletteBase, int version) {}
+    private record Queued(MeshRenderData mesh, DeformPool.Slot slot, int paletteBase, long version) {}
 
     private static final DeformPool POOL = new DeformPool();
     private static final SkinDeform SKINNING = new SkinDeform();
+    /** The stage after skinning, for the subjects wearing a cloth (doc 72 §4.7). */
+    private static final ClothDeform CLOTH = new ClothDeform();
+
     private static final List<Queued> QUEUE = new ArrayList<>();
 
     /**
@@ -69,7 +73,19 @@ public final class DeformScheduler {
      */
     @Nullable
     public static DeformPool.Slot request(Object owner, MeshRenderData mesh, SkinPalette palette) {
-        if (!isAvailable()) {
+        return request(owner, mesh, palette, null);
+    }
+
+    /**
+     * The same, with a cloth blended into its section after the skinning.
+     *
+     * @param cloth null for none, or for a frame its part is drawn skinned (from inside the body)
+     * @return null also when the cloth cannot be blended on this client: its section is then drawn on the CPU
+     */
+    @Nullable
+    public static DeformPool.Slot request(
+            Object owner, MeshRenderData mesh, SkinPalette palette, @Nullable ClothInstance cloth) {
+        if (!isAvailable() || (cloth != null && !CLOTH.isAvailable())) {
             return null;
         }
         int vertices = mesh.streams().vertexCount();
@@ -77,15 +93,31 @@ public final class DeformScheduler {
         if (slot == null) {
             return null;
         }
-        if (slot.isCurrent(palette.version())) {
+        long version = cloth == null ? palette.version() : clothVersion(palette.version(), cloth.version());
+        if (slot.isCurrent(version)) {
             // Nothing has moved, so the pool already holds the right vertices and the dispatch is
             // skipped: the compute path's largest saving (a room of idle characters costs nothing),
             // possible only because slots persist across frames.
             skippedThisFrame++;
             return slot;
         }
-        QUEUE.add(new Queued(mesh, slot, SKINNING.addPalette(palette), palette.version()));
+        QUEUE.add(new Queued(mesh, slot, SKINNING.addPalette(palette), version));
+        if (cloth != null) {
+            // skinned again whenever the cloth moved, too: the blend reads the skinned vertex it writes over
+            CLOTH.add(
+                    cloth,
+                    slot.offset()
+                            + mesh.streams().section(cloth.renderSubmesh()).baseVertex());
+        }
         return slot;
+    }
+
+    /**
+     * A subject's version with its cloth's in it: changes when either does, and never equals a version without one
+     * (the high half is never zero or all ones), so a frame drawn without the cloth is never taken for one with it.
+     */
+    static long clothVersion(int paletteVersion, int clothVersion) {
+        return (((clothVersion & 0x7FFFFFFFL) + 1) << 32) | (paletteVersion & 0xFFFFFFFFL);
     }
 
     /**
@@ -127,6 +159,12 @@ public final class DeformScheduler {
             dispatchCallsThisFrame++;
         }
         QUEUE.clear();
+        if (CLOTH.hasWork()) {
+            // the cloth reads what the skinning just wrote
+            ComputeProgram.barrierBetweenStages();
+            CLOTH.run(POOL);
+            CLOTH.beginFrame();
+        }
         // one barrier for the whole batch, not one per group
         ComputeProgram.barrierBeforeDrawing();
         SKINNING.beginFrame();
@@ -183,6 +221,8 @@ public final class DeformScheduler {
         // frame was abandoned); dropping it is right, as next frame asks again
         QUEUE.clear();
         SKINNING.beginFrame();
+        CLOTH.beginFrame();
+        CLOTH.endFrame();
         skippedLastFrame = skippedThisFrame;
         dispatchedLastFrame = dispatchedThisFrame;
         dispatchCallsLastFrame = dispatchCallsThisFrame;
@@ -214,6 +254,7 @@ public final class DeformScheduler {
         GROUP_SUBJECTS.clear();
         POOL.close();
         SKINNING.close();
+        CLOTH.close();
         skippedThisFrame = 0;
         dispatchedThisFrame = 0;
         dispatchCallsThisFrame = 0;

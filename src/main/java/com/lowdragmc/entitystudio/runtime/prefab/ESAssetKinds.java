@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.cloth.ClothAsset;
 import com.lowdragmc.entitystudio.core.combo.ComboGraph;
 import com.lowdragmc.entitystudio.core.controlrig.ControlRigDefinition;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
@@ -63,7 +64,8 @@ import org.jetbrains.annotations.Nullable;
  *   <li>values of the kind: {@code Meshes}, {@code Skeletons}, {@code Clips}, {@code BlendSpaces}, {@code Montages},
  *       {@code Materials}, {@code InputActions}, {@code InputContexts}, {@code ComboGraphs}, {@code PhysicsAssets},
  *       {@code PhysicalMaterials}, {@code TargetingPresets}, {@code AbilitySets}, {@code Sequences},
- *       {@code ControlRigs}, {@code StateTrees}; the effect system's {@code GameplayEffects}, {@code AttributeSets}
+ *       {@code ControlRigs}, {@code StateTrees}, {@code ClothAssets}; the effect system's {@code GameplayEffects},
+ *       {@code AttributeSets}
  *   <li>Java standing where a graph would: {@code AnimBlueprints} (an Animation Blueprint), {@code MoveGraphs} (a layered
  *       move), {@code UIProviders} (an interface), {@code Executions} (a calculation), {@code GameplayAbilities}
  * </ul>
@@ -103,6 +105,7 @@ public final class ESAssetKinds {
     public static final String PHYSICAL_MATERIAL_ID = "physical_material";
     public static final String SEQUENCE_ID = "sequence";
     public static final String CONTROL_RIG_ID = "control_rig";
+    public static final String CLOTH_ID = "cloth";
     /** A prefab, by its id — {@link #PREFAB}, which no library lists. */
     public static final String PREFAB_ID = "prefab";
     /** A scene, by its id — {@link #SCENE}, which no library lists either. */
@@ -274,6 +277,14 @@ public final class ESAssetKinds {
             register(ESAssetKind.builder(CONTROL_RIG_ID, ControlRigDefinition.class)
                     .file(ControlRigCodec.TYPE, ControlRigCodec::read)
                     .build());
+    /**
+     * Which part of a mesh is cloth, and how it moves (doc 72 §4.1). Only drawn where there is a screen, and it names a
+     * mesh, which a server does not load.
+     */
+    public static final ESAssetKind<ClothAsset> CLOTH = register(ESAssetKind.builder(CLOTH_ID, ClothAsset.class)
+            .clientOnly()
+            .file(ClothAssetCodec.TYPE, ClothAssetCodec::read)
+            .build());
     /** A body's surface and density — wherever its physics asset is. */
     public static final ESAssetKind<PhysicalMaterial> PHYSICAL_MATERIAL =
             register(ESAssetKind.builder(PHYSICAL_MATERIAL_ID, PhysicalMaterial.class)

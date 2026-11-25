@@ -1847,6 +1847,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      */
     @Override
     public void afterFrame(float deltaSeconds) {
+        endPostPoseFrame();
         if (!frameDispatchPending) {
             return;
         }
@@ -2023,6 +2024,12 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      */
     @Override
     public void evaluateFrame() {
+        evaluatePose();
+        // the pose final, its physics and travel in: what runs over it, on this worker (doc 72 §4.3)
+        runPostPose();
+    }
+
+    private void evaluatePose() {
         if (!framePrepared) {
             return;
         }
@@ -3413,6 +3420,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         setParallelFrameEnabled(parallelPoseGraph);
         prepareFrame(running ? deltaSeconds : 0f, tree == null || !updateRateOptimization ? null : tree.updateRate());
         preUpdateAnimDynamics(running ? deltaSeconds : 0f);
+        // a cloth goes on hanging from a paused graph: it stops with the tree, not with the graph
+        preparePostPose(tree != null && tree.isPlaying() ? deltaSeconds : 0f);
         StudioProfiler.endPrepare(started);
     }
 
@@ -3630,7 +3639,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /** Blocks a host moves in one tick past which it is taken to have been teleported. */
-    private static final double TELEPORT_DISTANCE = 8.0;
+    private static final double TELEPORT_DISTANCE = PostPoseFrame.TELEPORT_DISTANCE;
 
     /**
      * Resets the physics of this body's Rigid Body nodes at their next evaluation: after moving the body somewhere by
@@ -3898,6 +3907,12 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             }
         }
         return host == null && previewGravity != null ? (float) previewGravity.getAsDouble() : 32f;
+    }
+
+    /** The same gravity for what hangs off the pose, so a preview's No Gravity takes it away from a cloth too. */
+    @Override
+    protected float frameGravity(@Nullable PrefabInstance tree) {
+        return gravityOf(tree);
     }
 
     /** What a preview with no entity under it falls at, downward positive; null for Minecraft's */

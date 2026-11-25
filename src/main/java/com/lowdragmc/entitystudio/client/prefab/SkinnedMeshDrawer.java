@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client.prefab;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
 import com.lowdragmc.entitystudio.runtime.animation.SkinPalette;
+import com.lowdragmc.entitystudio.runtime.prefab.ClothInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import org.joml.Matrix4f;
@@ -67,6 +68,7 @@ public final class SkinnedMeshDrawer implements IComponentDrawer<SkinnedMeshRend
             out.add(owner.transform().localToWorld(), box[0], box[1], box[2], box[3], box[4], box[5]);
             return true;
         }
+        addCloth(component, out);
         if (!component.useFixedSkelBounds()) {
             PoseSourceComponent source = owner.root().getComponentInChildren(PoseSourceComponent.class);
             PhysicsAsset asset = source == null ? null : source.physics().physicsAsset();
@@ -77,5 +79,18 @@ public final class SkinnedMeshDrawer implements IComponentDrawer<SkinnedMeshRend
         }
         SkinBounds.addMoved(component, mesh, bones, out);
         return true;
+    }
+
+    /**
+     * Where its cloth's particles are, the tree's root space, as a cloth's bounds come from its simulated positions:
+     * a cape flying out past the body's bodies would otherwise be culled at the screen's edge (doc 72 §4.7).
+     */
+    private static void addCloth(SkinnedMeshRendererComponent component, RenderBox out) {
+        ClothInstance cloth = component.clothInstance();
+        if (cloth == null || !cloth.hasResult()) {
+            return;
+        }
+        float[] box = cloth.bounds();
+        out.add(AT_ROOT, box[0], box[1], box[2], box[3], box[4], box[5]);
     }
 }

@@ -408,6 +408,8 @@ public class AnimationComponent extends PoseSourceComponent {
             return;
         }
         var tree = owner.tree();
+        // a cloth goes on hanging from a clip that is stopped, or from no clip at all: it stops with the tree
+        preparePostPose(tree != null && tree.isPlaying() ? deltaSeconds : 0f);
         if (tree == null || !tree.isPlaying() || !isPlaying()) {
             // not stepped, the pose is posed again only for the rig layers over it, whose keys go on changing
             reposePending |= hasRigLayers();
@@ -468,6 +470,12 @@ public class AnimationComponent extends PoseSourceComponent {
      */
     @Override
     public void evaluateFrame() {
+        evaluatePose();
+        // the pose final: what runs over it, on this worker (doc 72 §4.3)
+        runPostPose();
+    }
+
+    private void evaluatePose() {
         if (frameStep <= 0f) {
             if (reposePending) {
                 reposePending = false;
@@ -488,6 +496,7 @@ public class AnimationComponent extends PoseSourceComponent {
      */
     @Override
     public void afterFrame(float deltaSeconds) {
+        endPostPoseFrame();
         if (frameDispatchPending) {
             frameDispatchPending = false;
             if (frameStep > 0f) {

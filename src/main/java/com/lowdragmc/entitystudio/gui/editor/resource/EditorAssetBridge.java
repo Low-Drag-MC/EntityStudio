@@ -247,6 +247,7 @@ public final class EditorAssetBridge {
                 ESAssetKinds.PHYSICAL_MATERIAL,
                 PhysicalMaterialResource.INSTANCE,
                 ref -> PhysicalMaterialResource.INSTANCE.getIcon());
+        AssetPickers.register(ESAssetKinds.CLOTH, ClothResource.INSTANCE, ref -> ClothResource.INSTANCE.getIcon());
         AssetPickers.register(
                 ESAssetKinds.BLUEPRINT,
                 AnimationBlueprintResource.INSTANCE,

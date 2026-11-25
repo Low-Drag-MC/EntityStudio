@@ -167,6 +167,12 @@ public final class DeformPool implements AutoCloseable {
                 (long) capacity * MeshStreams.GEOMETRY_STRIDE / 1024);
     }
 
+    /** The stretch held for this owner, without asking for one or keeping it alive; null when it holds none. */
+    @Nullable
+    public Slot slotOf(Object owner) {
+        return slots.get(owner);
+    }
+
     /** The buffer holding every deformed vertex, or null before anything asked for room. */
     @Nullable
     public ShaderSSBO buffer() {
