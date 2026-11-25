@@ -1,13 +1,21 @@
 package com.lowdragmc.entitystudio.runtime.sequence.track;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lowdragmc.entitystudio.core.controlrig.ControlRig;
+import com.lowdragmc.entitystudio.core.controlrig.ControlRigDefinition;
+import com.lowdragmc.entitystudio.core.controlrig.RigControlChannels;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlElement;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlSettings;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlType;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigControlValue;
 import com.lowdragmc.entitystudio.runtime.controlrig.ControlRigLayer;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrack;
+import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -58,6 +66,48 @@ class ControlRigTrackTest {
         assertEquals(1, first.weight().numKeys());
         assertNotEquals(first, again);
         assertEquals(again, builder.build(), "built twice, the same track: not eased twice");
+    }
+
+    /**
+     * Review B3: a control keyed with the channels it was keyed with last frame is no change, though the value read
+     * back from the rig never equals them (a transform's angles out of its quaternion, a number held to its limits):
+     * a lazy rig keyed by a paused sequence rests. Each keying writes the control all the same.
+     */
+    @Test
+    void keyingAControlWithTheSameChannelsAgainIsNoChange() {
+        ControlRig rig = new ControlRig(ControlRigDefinition.builder()
+                .hierarchy(h -> {
+                    h.addControl("Hand", null, new RigControlSettings(RigControlType.TRANSFORM), null, null, null);
+                    RigControlSettings grip = new RigControlSettings(RigControlType.FLOAT);
+                    grip.limitEnabled[0].set(true, true);
+                    grip.minimumValue.setFloat(0f);
+                    grip.maximumValue.setFloat(1f);
+                    h.addControl("Grip", null, grip, null, null, null);
+                })
+                .build());
+        rig.constructIfRequired();
+        RigControlElement hand = rig.hierarchy().findControl("Hand");
+        RigControlElement grip = rig.hierarchy().findControl("Grip");
+        RigControlValue value = new RigControlValue();
+        float nan = Float.NaN;
+        float[] handKeys = {1f, 2f, 3f, 30f, 45f, 10f, nan, nan, nan};
+        float[] gripKeys = {1.2f, nan, nan, nan, nan, nan, nan, nan, nan};
+        float[] handLast = new float[RigControlChannels.MAX];
+        float[] gripLast = new float[RigControlChannels.MAX];
+        Arrays.fill(handLast, nan);
+        Arrays.fill(gripLast, nan);
+
+        assertTrue(ControlRigTrack.key(rig, hand, handKeys, handLast, value), "keyed the first time");
+        assertTrue(ControlRigTrack.key(rig, grip, gripKeys, gripLast, value), "keyed the first time");
+        assertFalse(ControlRigTrack.key(rig, hand, handKeys, handLast, value), "⭐ the same angles again");
+        assertFalse(ControlRigTrack.key(rig, grip, gripKeys, gripLast, value), "⭐ the same number past its limit");
+        assertEquals(1f, rig.getControlValue(grip, value).getFloat(), 1e-6f, "held to its limit");
+
+        handKeys[4] = 50f;
+        assertTrue(ControlRigTrack.key(rig, hand, handKeys, handLast, value), "a key that moved");
+        rig.setControlValue(grip, new RigControlValue().setFloat(0.25f), null);
+        assertFalse(ControlRigTrack.key(rig, grip, gripKeys, gripLast, value));
+        assertEquals(1f, rig.getControlValue(grip, value).getFloat(), 1e-6f, "written again over what moved it");
     }
 
     @Test

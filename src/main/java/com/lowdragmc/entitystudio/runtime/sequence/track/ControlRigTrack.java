@@ -42,12 +42,12 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.WeakHashMap;
+import java.util.function.Predicate;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
-import org.joml.Quaternionf;
 
 /**
  * A rig's controls keyed on a binding's body: each animatable control its channels
@@ -508,6 +508,18 @@ public record ControlRigTrack(
         void hold(String control, @Nullable float[] values);
     }
 
+    /**
+     * What a track laid over a pose lays its rig on, on {@code target}: its first pose source that poses a skeleton
+     * (one that only places objects has no bones to lay over), across an entity's mounts the driving one first, as
+     * everything that asks a body for one component ranks them.
+     */
+    @Nullable
+    public static PoseSourceComponent poseSourceOf(SequenceTarget target) {
+        return target.find(PoseSourceComponent.class, POSES);
+    }
+
+    private static final Predicate<PoseSourceComponent> POSES = source -> source.poseSkeleton() != null;
+
     /** The Control Rig tracks of {@code player} playing on {@code binding}'s body, in the binding's order. */
     public static List<Playing> playing(SequencePlayer player, UUID binding) {
         List<Runtime> found = new ArrayList<>();
@@ -542,6 +554,31 @@ public record ControlRigTrack(
         return (ordered << 30) | (serial & 0x3FFFFFFFL);
     }
 
+    /**
+     * Keys one control of a component's rig with {@code channels}: written every time, over whatever else set it since,
+     * and a change only when they differ from {@code last}, the channels it was keyed with the time before, which they
+     * then become. Not measured against the value read back from the rig, which a transform's angles (out of its
+     * quaternion) and a number beyond the control's limits never equal: a lazy rig would be asked to solve every
+     * frame, a paused sequence's too.
+     *
+     * @param channels as {@link RigControlChannels#set} takes them, NaN for one not keyed
+     * @param last     {@link RigControlChannels#MAX} numbers, NaN-filled before the first time
+     * @return whether the channels changed
+     */
+    static boolean key(
+            ControlRig running, RigControlElement element, float[] channels, float[] last, RigControlValue value) {
+        running.getControlValue(element, value);
+        RigControlChannels.set(
+                value, element.settings().controlType, element.settings().rotationOrder(), channels);
+        running.setControlValue(element, value, null);
+        // NaN equals NaN here: a channel with no keys is no change
+        if (Arrays.equals(channels, last)) {
+            return false;
+        }
+        System.arraycopy(channels, 0, last, 0, last.length);
+        return true;
+    }
+
     private static final class Runtime implements TrackRuntime, Playing {
 
         private final ControlRigTrack track;
@@ -556,8 +593,16 @@ public record ControlRigTrack(
         private final Matrix4f matrix = new Matrix4f();
         private final Trs rigToWorld = new Trs();
         private final RigControlValue value = new RigControlValue();
-        private final float[] was = new float[RigControlChannels.MAX];
-        private final Quaternionf wasRotation = new Quaternionf();
+        /** The channels each control was keyed with last frame, the control held alone last; NaN for none. */
+        private final float[][] lastKeyed;
+
+        /** The rig keyed last frame: one met for the first time holds none of the keys yet. */
+        @Nullable
+        private ControlRig keyedRig;
+
+        /** The control held alone last frame, if one was. */
+        @Nullable
+        private String lastHeld;
 
         @Nullable
         private String heldControl;
@@ -579,6 +624,10 @@ public record ControlRigTrack(
         private Runtime(ControlRigTrack track, TrackContext context) {
             this.track = track;
             this.context = context;
+            lastKeyed = new float[track.controls.size() + 1][RigControlChannels.MAX];
+            for (float[] last : lastKeyed) {
+                Arrays.fill(last, Float.NaN);
+            }
         }
 
         /**
@@ -640,15 +689,22 @@ public record ControlRigTrack(
             if (running == null) {
                 return;
             }
-            boolean changed = false;
-            for (Control control : track.controls) {
+            boolean changed = running != keyedRig;
+            keyedRig = running;
+            List<Control> controls = track.controls;
+            for (int i = 0; i < controls.size(); i++) {
+                Control control = controls.get(i);
                 values(control, time);
-                changed |= setOn(component, running, control.name(), control.type());
+                changed |= setOn(component, running, control.name(), control.type(), lastKeyed[i]);
             }
             if (heldAlone()) {
                 Arrays.fill(channels, Float.NaN);
                 System.arraycopy(held, 0, channels, 0, Math.min(held.length, channels.length));
-                changed |= setOn(component, running, heldControl, null);
+                changed |= !heldControl.equals(lastHeld);
+                lastHeld = heldControl;
+                changed |= setOn(component, running, heldControl, null, lastKeyed[controls.size()]);
+            } else {
+                lastHeld = null;
             }
             // keys standing still (a paused sequence, a stretch with none) let a lazy rig rest
             if (changed) {
@@ -660,10 +716,15 @@ public record ControlRigTrack(
          * {@link #channels} into the component's control of that name, captured first to be put back.
          *
          * @param type what the keys were made for: a control of another kind keys nothing. Null for any
-         * @return whether the control holds something else now
+         * @param last the channels the control was keyed with last frame
+         * @return whether it was keyed with other channels than last frame
          */
         private boolean setOn(
-                ControlRigComponent component, ControlRig running, String name, @Nullable RigControlType type) {
+                ControlRigComponent component,
+                ControlRig running,
+                String name,
+                @Nullable RigControlType type,
+                float[] last) {
             RigControlElement element = running.hierarchy().findControl(name);
             if (element == null || (type != null && element.settings().controlType != type)) {
                 return false;
@@ -677,16 +738,7 @@ public record ControlRigTrack(
                     return before;
                 });
             }
-            running.getControlValue(element, value);
-            System.arraycopy(value.values, 0, was, 0, was.length);
-            wasRotation.set(value.rotation);
-            RigControlChannels.set(
-                    value, element.settings().controlType, element.settings().rotationOrder(), channels);
-            if (Arrays.equals(value.values, was) && value.rotation.equals(wasRotation)) {
-                return false;
-            }
-            running.setControlValue(element, value, null);
-            return true;
+            return key(running, element, channels, last, value);
         }
 
         /** The rig laid over the body's pose, handed this frame's keys. */
@@ -713,23 +765,10 @@ public record ControlRigTrack(
             track.keyAt(layer, time, rigToWorld, deltaSeconds, channels, heldControl, held);
         }
 
-        private final List<PoseSourceComponent> sources = new ArrayList<>();
-
-        /** The body's first pose source that poses a skeleton: one that only places objects has no bones to lay over. */
         @Nullable
         private PoseSourceComponent poseSource() {
             SequenceTarget target = context.target();
-            if (target == null) {
-                return null;
-            }
-            sources.clear();
-            target.findAll(PoseSourceComponent.class, sources);
-            for (PoseSourceComponent each : sources) {
-                if (each.poseSkeleton() != null) {
-                    return each;
-                }
-            }
-            return null;
+            return target == null ? null : poseSourceOf(target);
         }
 
         /** Whether the control held is one the track has no keys for: held all the same. */

@@ -38,7 +38,9 @@ import java.util.UUID;
  *
  * <p>Written: a frame of the given rate a key, linear, each joint's local transform. A joint's track is written where the
  * clip had one, or where the joint leaves its rest pose; one that never moves gets one key; a turn's keys are kept on one
- * side of the sphere. Kept as they were: the tracks of joints the skeleton has not got, notifies and their tracks, curves,
+ * side of the sphere. A track of the clip's that the bake gives back unchanged at every frame is kept as it was, its
+ * interpolation and keys with it: saving a linked sequence with nothing edited leaves the clip as it was between frames
+ * too. Kept as they were: the tracks of joints the skeleton has not got, notifies and their tracks, curves,
  * sync markers, the loop, the root motion settings, additive settings. The clip is as long as the sequence, or as long as
  * what it keeps if that is longer, its bones holding their last frame after the sequence's end. Its root motion is its
  * own over that length: cut where the clip is made shorter, held still over what is added ({@link #fitted}).
@@ -49,8 +51,8 @@ import java.util.UUID;
  * @implNote Unreal's write-back of a linked sequence, {@code MovieSceneToolHelpers::ExportToAnimSequence}
  *     (MovieSceneToolHelpers.cpp:4421-4535) through {@code FAnimationRecorder}: the mesh recorded as it plays, a key a
  *     frame for every bone, linear, after every bone track is taken off (AnimationRecorder.cpp:270). Ours keeps the
- *     tracks of joints the skeleton has not got, writes none for a joint at rest that had none, and bakes only the rigs
- *     laid over the pose.
+ *     tracks of joints the skeleton has not got and the tracks the sequence did not change, writes none for a joint at
+ *     rest that had none, and bakes only the rigs laid over the pose.
  */
 public final class SequenceClipBake {
 
@@ -214,7 +216,10 @@ public final class SequenceClipBake {
                 out.add(track);
             } else if (!written[joint][track.path().ordinal()]) {
                 written[joint][track.path().ordinal()] = true;
-                out.add(baked(skeleton.joint(joint).name(), joint, track.path(), poses, times, tolerance));
+                out.add(
+                        unchanged(track, joint, poses, times)
+                                ? track
+                                : baked(skeleton.joint(joint).name(), joint, track.path(), poses, times, tolerance));
             }
         }
         LocalPose rest = new LocalPose(joints);
@@ -274,6 +279,33 @@ public final class SequenceClipBake {
             }
         }
         return new Track(name, path, Interpolation.LINEAR, keptTimes, keptValues);
+    }
+
+    /**
+     * Whether the bake gives {@code track} back as it was: the same at every frame, and no key past the last frame,
+     * where a baked track holds. Kept, it keeps what frames do not show: a step between two frames, a curve's bends,
+     * keys that are few.
+     */
+    private static boolean unchanged(Track track, int joint, List<LocalPose> poses, float[] times) {
+        if (track.endTime() > times[times.length - 1] + 1e-6f) {
+            return false;
+        }
+        TrackPath path = track.path();
+        float[] baked = new float[4];
+        float[] kept = new float[4];
+        int cursor = -1;
+        for (int frame = 0; frame < poses.size(); frame++) {
+            read(poses.get(frame), joint, path, baked);
+            cursor = track.sample(times[frame], cursor, kept);
+            boolean flipped = path == TrackPath.ROTATION
+                    && baked[0] * kept[0] + baked[1] * kept[1] + baked[2] * kept[2] + baked[3] * kept[3] < 0f;
+            for (int c = 0; c < path.components(); c++) {
+                if (!same(kept[c], flipped ? -baked[c] : baked[c])) {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     private static boolean leavesRest(int joint, TrackPath path, List<LocalPose> poses, LocalPose rest) {

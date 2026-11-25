@@ -19,6 +19,7 @@ import com.lowdragmc.entitystudio.core.rigvm.RigUnit;
 import java.util.Arrays;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaterniond;
+import org.joml.Quaternionf;
 import org.joml.Vector3d;
 import org.joml.Vector3fc;
 
@@ -32,7 +33,8 @@ import org.joml.Vector3fc;
  *       <li>Joint limits are measured from the rig's initial pose: the frame a joint's angles are measured in is the
  *           parent bone's rotation now times the child's initial rotation relative to it. Unreal measures from the
  *           pose coming in, with the initial pose's axes (PBIKConstraint.cpp:244-285), which is the same only when
- *           the pose coming in is the initial pose. A locked axis keeps the initial pose's angle.
+ *           the pose coming in is the initial pose. A locked axis keeps the initial pose's angle. An excluded bone
+ *           between the two is taken where the pose coming in has it, as it is carried and not solved.
  *       <li>A single locked axis, and a limited range narrower than 2 degrees, are enforced; Unreal ignores the
  *           first and locks the second at 0 (PBIKConstraint.cpp:129-176).
  *       <li>Three locked axes keep the initial local rotation exactly; Unreal's comparison of {@code A * B^-1}
@@ -87,6 +89,18 @@ public final class RigFullBodyIkUnits {
         /** The solver's bones, the rig's bone for each. */
         private RigTransformElement[] elements = new RigTransformElement[0];
 
+        /** For each of the solver's bones, its parent among them, or -1. */
+        private int[] parents = new int[0];
+        /** For each of the solver's bones, the excluded bone it hangs from directly, or null for none. */
+        private RigTransformElement[] carriedBy = new RigTransformElement[0];
+        /**
+         * For each of the solver's bones, the turn its reference rotation is its initial rotation turned by: the turn
+         * of the excluded bones above it from their initial pose to the pose coming in. Identity for every bone with
+         * no excluded bone above it.
+         */
+        private Quaternionf[] referenceTurns = new Quaternionf[0];
+
+        private boolean anyCarried;
         private int boneCount;
         /** For each of the rig's elements by index, its bone in the solver, or -1. */
         private int[] solverBoneOf = new int[0];
@@ -149,6 +163,7 @@ public final class RigFullBodyIkUnits {
             settingCount = -1;
             solver.reset();
             boneCount = 0;
+            anyCarried = false;
             if (solverBoneOf.length < h.size()) {
                 solverBoneOf = new int[h.size()];
             }
@@ -166,6 +181,7 @@ public final class RigFullBodyIkUnits {
                     continue;
                 }
                 int parent = -1;
+                RigTransformElement carrier = null;
                 if (bone != rootBone) {
                     RigTransformElement above = bone.firstParent();
                     while (above != null && isExcluded(above.key())) {
@@ -175,12 +191,26 @@ public final class RigFullBodyIkUnits {
                     if (parent < 0) {
                         continue;
                     }
+                    if (above != bone.firstParent()) {
+                        carrier = bone.firstParent();
+                    }
                 }
                 h.getInitialGlobalTransform(bone, scratch);
                 if (boneCount == elements.length) {
-                    elements = Arrays.copyOf(elements, Math.max(16, boneCount * 2));
+                    int grown = Math.max(16, boneCount * 2);
+                    elements = Arrays.copyOf(elements, grown);
+                    parents = Arrays.copyOf(parents, grown);
+                    carriedBy = Arrays.copyOf(carriedBy, grown);
+                    referenceTurns = Arrays.copyOf(referenceTurns, grown);
                 }
                 elements[boneCount] = bone;
+                parents[boneCount] = parent;
+                carriedBy[boneCount] = carrier;
+                if (referenceTurns[boneCount] == null) {
+                    referenceTurns[boneCount] = new Quaternionf();
+                }
+                referenceTurns[boneCount].identity();
+                anyCarried |= carrier != null;
                 solverBoneOf[bone.index()] = boneCount;
                 solver.addBone(parent, scratch.translation, scratch.rotation, bone == rootBone);
                 boneCount++;
@@ -219,18 +249,49 @@ public final class RigFullBodyIkUnits {
          * Hands the solver the rig's initial rotations of the bones either side of each joint that has a limit, which
          * the limit is measured from: read each frame, since the initial pose may change with nothing else changing
          * (the rig's construction run again, its initial pose taken from another skeleton).
+         *
+         * <p>An excluded bone between the two is not solved, only carried, so the child's limit is measured from it
+         * where the pose coming in has it: each bone under one has its initial rotation turned by how far the excluded
+         * bone has turned from its initial pose, relative to the bone carrying it. Read off the bones as they come in,
+         * before the solve moves any.
          */
         private void readReferencePose(RigHierarchy h) {
+            if (anyCarried) {
+                for (int i = 0; i < boneCount; i++) {
+                    Quaternionf turn = referenceTurns[i];
+                    int parent = parents[i];
+                    if (parent < 0) {
+                        turn.identity();
+                        continue;
+                    }
+                    turn.set(referenceTurns[parent]);
+                    RigTransformElement carrier = carriedBy[i];
+                    if (carrier != null) {
+                        // initial(parent) * inputLocal(parent -> carrier) * initial(carrier)^-1
+                        turn.mul(h.getInitialGlobalTransform(elements[parent], scratch).rotation)
+                                .mul(h.getGlobalTransform(elements[parent], scratch)
+                                        .rotation
+                                        .conjugate())
+                                .mul(h.getGlobalTransform(carrier, scratch).rotation)
+                                .mul(h.getInitialGlobalTransform(carrier, scratch)
+                                        .rotation
+                                        .conjugate());
+                    }
+                }
+            }
             for (int j = 0, n = solver.jointCount(); j < n; j++) {
                 if (!solver.jointSettings(j).isFree()) {
                     int parent = solver.jointParentBone(j);
                     int child = solver.jointBone(j);
-                    solver.setBoneReferenceRotation(
-                            parent, h.getInitialGlobalTransform(elements[parent], scratch).rotation);
-                    solver.setBoneReferenceRotation(
-                            child, h.getInitialGlobalTransform(elements[child], scratch).rotation);
+                    solver.setBoneReferenceRotation(parent, referenceRotation(h, parent));
+                    solver.setBoneReferenceRotation(child, referenceRotation(h, child));
                 }
             }
+        }
+
+        private Quaternionf referenceRotation(RigHierarchy h, int bone) {
+            Quaternionf initial = h.getInitialGlobalTransform(elements[bone], scratch).rotation;
+            return anyCarried ? initial.premul(referenceTurns[bone]) : initial;
         }
 
         /** Looks the bone settings up again when their bones have changed, and copies their numbers in. */

@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ComponentPath;
 import java.util.List;
+import java.util.function.Predicate;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
@@ -172,7 +173,24 @@ public final class SequenceTarget {
         return body == null ? null : ESEntityRuntime.find(body, type);
     }
 
-    /** Each of its components of a class, into {@code into}, in {@link #find}'s order. */
+    /**
+     * Its first component of a class that {@code wanted} accepts, ranked as {@link #find} ranks: across an entity's
+     * mounts, the driving one first. Filtered in the search, so that the ranking holds over the ones accepted.
+     */
+    @Nullable
+    public <T> T find(Class<T> type, Predicate<? super T> wanted) {
+        if (local != null) {
+            return local.isDestroyed() ? null : local.root().getComponentInChildren(type, wanted);
+        }
+        Entity body = entity();
+        ESEntityRuntime runtime = body == null ? null : ESEntityRuntime.of(body);
+        return runtime == null ? null : runtime.find(type, wanted);
+    }
+
+    /**
+     * Each of its components of a class, into {@code into}: across an entity's mounts in mount order, not ranked as
+     * {@link #find} ranks them. For what every one of them means; to pick one, {@link #find(Class, Predicate)}.
+     */
     public <T> List<T> findAll(Class<T> type, List<T> into) {
         if (local != null) {
             return local.isDestroyed() ? into : local.root().getComponentsInChildren(type, into);

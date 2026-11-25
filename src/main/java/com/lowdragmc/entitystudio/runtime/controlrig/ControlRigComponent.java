@@ -367,6 +367,9 @@ public class ControlRigComponent extends PoseSourceComponent {
     private transient ControlRig elementsFor;
 
     private transient int elementsTopology = -1;
+    /** Counts the rows' elements being found again: what a frame's inputs were written to, or not. */
+    private transient int elementsVersion;
+
     private transient int boundMappings;
     private transient int boundStructure = Integer.MIN_VALUE;
     private final transient Set<String> said = new HashSet<>();
@@ -828,6 +831,7 @@ public class ControlRigComponent extends PoseSourceComponent {
         RigHierarchy hierarchy = running.hierarchy();
         elementsFor = running;
         elementsTopology = hierarchy.topologyVersion();
+        elementsVersion++;
         for (int i = 0; i < inputs.length; i++) {
             inputElements[i] = element(running, inputs[i]);
         }
@@ -1056,8 +1060,10 @@ public class ControlRigComponent extends PoseSourceComponent {
             sayOnce("Initialize was called from inside an initialize event, and refused");
             return;
         }
+        ControlRig before = rig;
         ControlRig running = controlRig();
-        if (running == null) {
+        if (running == null || running != before) {
+            // none, or made just now: being made sent the two events already
             return;
         }
         initializing++;
@@ -1185,9 +1191,12 @@ public class ControlRigComponent extends PoseSourceComponent {
     }
 
     /**
-     * The render thread's half: whether the rig solves this frame, and everything it needs read for it — the inputs
-     * where they are, the outputs' objects where they would be. The Pre Forwards Solve event goes out here, when it
-     * does.
+     * The render thread's half: whether the rig solves this frame, and everything it needs for it — the bones reset
+     * and the inputs written into the rig, the outputs' objects where they would be. The Pre Forwards Solve event goes
+     * out here, when it does, after the reset and the inputs: what a handler sets is what the rig solves from.
+     *
+     * @implNote Unreal's {@code Update} resets the bones and transfers the inputs before it evaluates, inside which
+     *     the event goes out (ControlRigComponent.cpp:513-532).
      */
     private boolean prepare(float deltaSeconds, float partialTicks) {
         ControlRig running = ready(partialTicks);
@@ -1200,20 +1209,34 @@ public class ControlRigComponent extends PoseSourceComponent {
             return false;
         }
         keepInputs();
+        RigHierarchy hierarchy = running.hierarchy();
+        if (resetTransformBeforeTick) {
+            hierarchy.resetPoseToInitial(RigElementType.BONE.mask);
+        }
+        int elements = elementsVersion;
+        writeInputs(hierarchy);
         updating++;
         try {
             preForwardsSolve.broadcast(this);
         } finally {
             updating--;
         }
+        if (rig != running) {
+            // a handler named another rig: that one is made new and solves from the next frame
+            return false;
+        }
         // What a handler did is for this solve: what it set needs no solve of its own after this one, a member it
         // called put the rig back where the last tick had it, and rows it changed are found again.
         evaluationRequested = false;
         place(running, partialTicks);
-        if (elementsFor != running || elementsTopology != running.hierarchy().topologyVersion()) {
+        if (elementsFor != running || elementsTopology != hierarchy.topologyVersion()) {
             resolveElements(running);
+        }
+        if (elementsVersion != elements) {
+            // the rows or the rig's elements changed under the handler: the inputs go to the elements found now
             readInputs();
             keepInputs();
+            writeInputs(hierarchy);
         }
         readOutputsOwn();
         solveSeconds = deltaSeconds;
@@ -1255,6 +1278,15 @@ public class ControlRigComponent extends PoseSourceComponent {
     private void keepInputs() {
         for (int i = 0; i < inputs.length; i++) {
             lastInputValues[i].set(inputValues[i]);
+        }
+    }
+
+    private void writeInputs(RigHierarchy hierarchy) {
+        for (int i = 0; i < inputs.length; i++) {
+            RigTransformElement element = inputElements[i];
+            if (element != null) {
+                hierarchy.setGlobalTransform(element, inputValues[i], true);
+            }
         }
     }
 
@@ -1315,15 +1347,6 @@ public class ControlRigComponent extends PoseSourceComponent {
             return;
         }
         RigHierarchy hierarchy = running.hierarchy();
-        if (resetTransformBeforeTick) {
-            hierarchy.resetPoseToInitial(RigElementType.BONE.mask);
-        }
-        for (int i = 0; i < inputs.length; i++) {
-            RigTransformElement element = inputElements[i];
-            if (element != null) {
-                hierarchy.setGlobalTransform(element, inputValues[i], true);
-            }
-        }
         running.setDeltaTime(solveSeconds);
         running.evaluate();
         solved = true;

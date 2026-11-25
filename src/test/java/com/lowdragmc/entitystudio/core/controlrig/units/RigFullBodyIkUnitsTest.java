@@ -73,6 +73,8 @@ class RigFullBodyIkUnitsTest {
         final FullBodyIkSettings settings = new FullBodyIkSettings().rootBehavior(FullBodyIkRootBehavior.PIN_TO_INPUT);
         RigElementKey root = ROOT;
         boolean draw;
+        /** How far the pose coming in turns the twist about its own length from its initial pose, in degrees. */
+        float twistTurn;
 
         Reach() {
             effectors.add(new FullBodyIkEffector().bone(END));
@@ -84,7 +86,14 @@ class RigFullBodyIkUnitsTest {
 
         @Override
         public void forwardsSolve(RigContext context) {
-            context.hierarchy().resetPoseToInitial(RigElementType.BONE.mask);
+            RigHierarchy h = context.hierarchy();
+            h.resetPoseToInitial(RigElementType.BONE.mask);
+            if (twistTurn != 0f) {
+                var twist = h.findBone("twist");
+                Trs turned = h.getInitialLocalTransform(twist, new Trs());
+                turned.rotation.rotateY((float) Math.toRadians(twistTurn));
+                h.setLocalTransform(twist, turned, true);
+            }
             goal().transform.translation.set(context.variables().<Vector3f>get(0));
             RigFullBodyIkUnits.fullBodyIk(root, effectors, boneSettings, excluded, settings, work, context);
             if (draw) {
@@ -232,6 +241,29 @@ class RigFullBodyIkUnitsTest {
         assertTrue(knee >= -5.0 - 1e-3 && knee <= 5.0 + 1e-3, "from the new initial pose, the knee at " + knee);
         double fromBefore = kneeFromInitialPose(rig, before);
         assertTrue(fromBefore > 30.0, "from the old initial pose, the knee at " + fromBefore);
+    }
+
+    /**
+     * An excluded bone between a limited joint and the bone above it is measured where the pose coming in has it: with
+     * the twist turned 40 degrees about its own length, the knee's hinge still turns the shin about its own x as it
+     * hangs from the twist, not as it would hang from the twist where it starts out.
+     */
+    @Test
+    void aJointUnderAnExcludedBoneIsMeasuredFromWhereThatBoneIsNow() {
+        Reach reach = new Reach();
+        reach.excluded.add(RigElementKey.bone("twist"));
+        reach.twistTurn = 40f;
+        ControlRig rig = rig(reach);
+        target(rig, 0.3f, 0.9f, 0.4f);
+        rig.evaluate();
+        assertFalse(rig.hasFailed());
+        Quaternionf local =
+                new Quaternionf(global(rig, "twist").rotation).conjugate().mul(global(rig, "shin").rotation);
+        Quaternionf bend =
+                new Quaternionf(initialLocal(rig, "shin").rotation).conjugate().mul(local);
+        assertTrue(Math.abs(bend.x) > 0.05f, "the knee bent: " + bend);
+        assertEquals(0f, bend.y, 1e-3f, "and turned about its x alone: " + bend);
+        assertEquals(0f, bend.z, 1e-3f, "and turned about its x alone: " + bend);
     }
 
     // --------------------------------------------------------------------------------------- set up again

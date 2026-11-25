@@ -204,6 +204,23 @@ class SequenceClipBakeTest {
     }
 
     static Apart apart(Clip a, Clip b, Skeleton skeleton, float duration, float rate) {
+        float[] times = new float[ClipFrames.count(duration, rate)];
+        for (int frame = 0; frame < times.length; frame++) {
+            times[frame] = ClipFrames.time(frame, duration, rate);
+        }
+        return apartAt(a, b, skeleton, times);
+    }
+
+    /** The same halfway between each two frames: where a track baked a key a frame and the clip's differ. */
+    static Apart apartBetweenFrames(Clip a, Clip b, Skeleton skeleton, float duration, float rate) {
+        float[] times = new float[ClipFrames.count(duration, rate) - 1];
+        for (int frame = 0; frame < times.length; frame++) {
+            times[frame] = (ClipFrames.time(frame, duration, rate) + ClipFrames.time(frame + 1, duration, rate)) / 2f;
+        }
+        return apartAt(a, b, skeleton, times);
+    }
+
+    private static Apart apartAt(Clip a, Clip b, Skeleton skeleton, float[] times) {
         ClipBinding boundA = ClipBinding.bind(a, skeleton);
         ClipBinding boundB = ClipBinding.bind(b, skeleton);
         SampleCursors cursorsA = new SampleCursors(a);
@@ -213,8 +230,7 @@ class SequenceClipBakeTest {
         float place = 0f;
         float degrees = 0f;
         float scale = 0f;
-        for (int frame = 0; frame < ClipFrames.count(duration, rate); frame++) {
-            float time = ClipFrames.time(frame, duration, rate);
+        for (float time : times) {
             skeleton.copyBindPoseTo(poseA);
             skeleton.copyBindPoseTo(poseB);
             a.sampleWithin(time, boundA, poseA, cursorsA);
@@ -282,6 +298,38 @@ class SequenceClipBakeTest {
         assertEquals(0, stillBack.trackCount(), "a clip that keys nothing keys nothing again");
     }
 
+    /**
+     * Review B2: linked and baked back with nothing edited, a bone's track is the clip's own, its interpolation and its
+     * keys, so the clip is as it was between frames too: a step stays a step, a curve keeps its bends. A bone edited is
+     * baked, and the others are still the clip's.
+     */
+    @Test
+    void aTrackNothingEditedIsKeptAsItWasBetweenFramesToo() {
+        Skeleton skeleton = skeleton();
+        Clip walk = walk(false, true, true);
+        Clip back = roundTrip(walk, skeleton);
+        Track step = trackOf(back, "hand", TrackPath.SCALE);
+        assertEquals(Interpolation.STEP, step.interp(), "a step");
+        assertEquals(trackOf(walk, "hand", TrackPath.SCALE).keyCount(), step.keyCount());
+        Track curve = trackOf(back, "spine", TrackPath.ROTATION);
+        assertEquals(Interpolation.CUBIC, curve.interp(), "a curve");
+        assertEquals(trackOf(walk, "spine", TrackPath.ROTATION).keyCount(), curve.keyCount());
+        Apart between = apartBetweenFrames(walk, back, skeleton, walk.duration(), RATE);
+        assertTrue(between.place() <= SAME_PLACE, "between frames, places " + between.place() + " apart");
+        assertTrue(between.degrees() <= SAME_TURN, "between frames, turns " + between.degrees() + "° apart");
+        assertTrue(between.scale() <= SAME_SCALE, "between frames, scales " + between.scale() + " apart");
+
+        Sequence linked = LinkedClipSequence.fk(walk, skeleton, "", RATE);
+        Clip edited = SequenceClipBake.bake(withArmTurned(linked, 25f), BODY, skeleton, walk, ESAssets.NONE, RATE);
+        Track arm = trackOf(edited, "arm", TrackPath.ROTATION);
+        assertEquals(Interpolation.LINEAR, arm.interp(), "the bone edited is baked");
+        float[] at = new float[4];
+        arm.sample(0.5f, -1, at);
+        assertEquals(1f, Math.abs(new Quaternionf(at[0], at[1], at[2], at[3]).dot(aboutZ(90f + 80f + 25f))), 1e-5f);
+        assertSame(trackOf(walk, "hand", TrackPath.SCALE), trackOf(edited, "hand", TrackPath.SCALE), "the rest kept");
+        assertSame(trackOf(walk, "spine", TrackPath.ROTATION), trackOf(edited, "spine", TrackPath.ROTATION));
+    }
+
     /** A rate whose frames do not fall on the clip's keys, nor its end on a frame. */
     @Test
     void anyRateComesBackAsTheClipAtItsFrames() {
@@ -320,7 +368,7 @@ class SequenceClipBakeTest {
         for (int i = 0; i < walk.trackCount(); i++) {
             assertEquals(walk.track(i).jointName(), back.track(i).jointName(), "in the clip's order");
             assertEquals(walk.track(i).path(), back.track(i).path());
-            assertEquals(Interpolation.LINEAR, back.track(i).interp());
+            assertEquals(walk.track(i).interp(), back.track(i).interp(), "nothing edited: as the clip had it");
         }
         assertNull(trackOf(back, "root", TrackPath.ROTATION), "a joint at rest that had no track has none");
     }
@@ -492,13 +540,19 @@ class SequenceClipBakeTest {
         assertNull(trackOf(back, "root", TrackPath.TRANSLATION), "and none for the root, still at rest");
     }
 
+    /** A track baked that never moves is one key: the spine's lean held at one angle over a clip that changed it. */
     @Test
     void aStillTrackIsOneKey() {
         Skeleton skeleton = skeleton();
-        float[] leaned = quaternions(aboutY(15f), aboutY(15f), aboutY(15f));
-        Track still = new Track("spine", TrackPath.ROTATION, Interpolation.LINEAR, new float[] {0f, 0.5f, 1f}, leaned);
-        Clip clip = new Clip("lean", 1f, false, new Track[] {still}, Clip.NO_NOTIFIES, null);
-        Track back = roundTrip(clip, skeleton).track(0);
+        float[] leaning = quaternions(aboutY(0f), aboutY(15f), aboutY(30f));
+        Track lean = new Track("spine", TrackPath.ROTATION, Interpolation.LINEAR, new float[] {0f, 0.5f, 1f}, leaning);
+        Clip clip = new Clip("lean", 1f, false, new Track[] {lean}, Clip.NO_NOTIFIES, null);
+        Sequence held = withTracks(LinkedClipSequence.fk(clip, skeleton, "", RATE), tracks -> {
+            tracks.add(fkKey(ControlRigLayer.Blend.OVERRIDE, 0, "spine", 4, 15f));
+            return tracks;
+        });
+        Track back = SequenceClipBake.bake(held, BODY, skeleton, clip, ESAssets.NONE, RATE)
+                .track(0);
         assertEquals(1, back.keyCount());
         assertEquals(0f, back.startTime());
     }
@@ -626,7 +680,10 @@ class SequenceClipBakeTest {
                 .add(motion.samplePosition(0.1f, new Vector3f()))
                 .sub(motion.samplePosition(0f, new Vector3f()));
         assertTrue(across.distance(expected) < 1e-5f, "wrapped at 1.5s: " + across + " against " + expected);
-        assertEquals(1.5f, trackOf(trimmed, "arm", TrackPath.ROTATION).endTime(), 1e-6f, "and no bone frozen past it");
+        assertSame(
+                attack.track(0),
+                trackOf(trimmed, "arm", TrackPath.ROTATION),
+                "the arm's keys all before the cut, unedited: kept as they were");
 
         Clip longer = SequenceClipBake.bake(
                 new Sequence(2.5f, RATE, linked.bindings(), linked.tracks()),
@@ -653,9 +710,10 @@ class SequenceClipBakeTest {
     }
 
     /**
-     * A clip made at 24 or 60 frames a second, with a bone thrown out for one frame and back: linked at the rate its own
-     * keys are on, and baked back unedited, it is the clip again at each of its keys, the one-frame throw included. At
-     * the editor's 30 frames a second the throw falls between two frames and comes back as a fraction of itself.
+     * A clip made at 24 or 60 frames a second, with a bone thrown out for one frame and back, and that bone turned a
+     * degree further in the sequence so that it is baked: linked at the rate its own keys are on, it is the clip turned
+     * a degree at each of its keys, the one-frame throw included. At the editor's 30 frames a second the throw falls
+     * between two frames and comes back as a fraction of itself. Not edited, it comes back as it was at any rate.
      */
     @Test
     void aClipLinkedAtTheRateItsKeysAreOnComesBackAtEveryKey() {
@@ -665,15 +723,18 @@ class SequenceClipBakeTest {
             int rate = ClipFrames.keyRate(thrown, SHOWN_RATE);
             assertEquals(made, rate, "the rate its keys are on");
             Sequence linked = LinkedClipSequence.fk(thrown, skeleton, "", rate);
-            Clip back = SequenceClipBake.bake(linked, BODY, skeleton, thrown, ESAssets.NONE, rate);
+            Clip back = SequenceClipBake.bake(withArmTurned(linked, 1f), BODY, skeleton, thrown, ESAssets.NONE, rate);
             float off = worstAtKeys(thrown, back, skeleton);
-            assertTrue(off <= SAME_TURN, "at " + made + " frames a second, " + off + "° off at a key");
+            assertEquals(1f, off, SAME_TURN, "at " + made + " frames a second, " + off + "° off at a key");
 
             Sequence at30 = LinkedClipSequence.fk(thrown, skeleton, "", SHOWN_RATE);
-            Clip lost = SequenceClipBake.bake(at30, BODY, skeleton, thrown, ESAssets.NONE, SHOWN_RATE);
+            Clip lost =
+                    SequenceClipBake.bake(withArmTurned(at30, 1f), BODY, skeleton, thrown, ESAssets.NONE, SHOWN_RATE);
             assertTrue(
                     worstAtKeys(thrown, lost, skeleton) > 5f,
                     "read at 30 the throw of a clip made at " + made + " is lost: what the rate is for");
+            Clip kept = SequenceClipBake.bake(at30, BODY, skeleton, thrown, ESAssets.NONE, SHOWN_RATE);
+            assertSame(thrown.track(0), kept.track(0), "not edited, kept as it was");
         }
         Clip offFrames = new Clip(
                 "odd",
@@ -745,9 +806,11 @@ class SequenceClipBakeTest {
                 });
         Clip clip = new Clip("slide", 1f, false, new Track[] {straight, armTurning(0f, 90f)}, Clip.NO_NOTIFIES, null);
         Sequence linked = LinkedClipSequence.fk(clip, skeleton, "", RATE);
-        Clip every = SequenceClipBake.bake(linked, BODY, skeleton, clip, ESAssets.NONE, RATE);
+        // baked into a clip with no tracks, so that each is baked rather than kept as the clip had it
+        Clip none = new Clip("slide", 1f, false, new Track[0], Clip.NO_NOTIFIES, null);
+        Clip every = SequenceClipBake.bake(linked, BODY, skeleton, none, ESAssets.NONE, RATE);
         assertEquals(31, trackOf(every, "spine", TrackPath.TRANSLATION).keyCount(), "a key a frame by default");
-        Clip reduced = SequenceClipBake.bake(linked, BODY, skeleton, clip, ESAssets.NONE, RATE, 1e-3f);
+        Clip reduced = SequenceClipBake.bake(linked, BODY, skeleton, none, ESAssets.NONE, RATE, 1e-3f);
         assertEquals(2, trackOf(reduced, "spine", TrackPath.TRANSLATION).keyCount(), "a line is its two ends");
         Track arm = trackOf(reduced, "arm", TrackPath.ROTATION);
         assertTrue(arm.keyCount() < 31, "a turn a little fewer: " + arm.keyCount());

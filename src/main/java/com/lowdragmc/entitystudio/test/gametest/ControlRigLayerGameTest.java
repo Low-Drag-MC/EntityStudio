@@ -22,9 +22,16 @@ import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.animation.ESUpdateRate;
 import com.lowdragmc.entitystudio.runtime.controlrig.ControlRigLayer;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PoseSourceComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -32,14 +39,18 @@ import com.lowdragmc.entitystudio.runtime.sequence.LinkedClipSequence;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceBinding;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceClipBake;
+import com.lowdragmc.entitystudio.runtime.sequence.SequenceTarget;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.ControlRigTrack;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.animal.Pig;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -477,6 +488,50 @@ public final class ControlRigLayerGameTest {
                 1f,
                 blueprint.animationPose().tx(SPINE),
                 EPS);
+        helper.succeed();
+    }
+
+    private static final ResourceLocation ADDED = ResourceLocation.fromNamespaceAndPath("estest", "layer_added");
+    private static final ResourceLocation DRIVING = ResourceLocation.fromNamespaceAndPath("estest", "layer_driving");
+
+    /**
+     * Review B1: a track laid over a body's pose goes on the pose of the mount that drives the body, as anything that
+     * asks the body for one component does, though an added mount with a skeleton of its own was mounted first.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aTrackLaysItsRigOnTheDrivingMountsPose(GameTestHelper helper) {
+        buildFloor(helper);
+        Pig pig = pig(helper, new BlockPos(1, 2, 1));
+        Map<String, ESObject> templates = new HashMap<>();
+        ESAssets.installServer(ESAssets.builder()
+                .source(AssetSource.of(
+                        ESAssetKinds.PREFAB,
+                        ref -> ADDED.toString().equals(ref)
+                                        || DRIVING.toString().equals(ref)
+                                ? templates.computeIfAbsent(ref, named -> {
+                                    ESObject root = new ESObject(named);
+                                    AnimationComponent body = new AnimationComponent();
+                                    body.setSkeletonRef("s");
+                                    root.addComponent(body);
+                                    return root;
+                                })
+                                : null))
+                .source(ESGameTestHelpers.asSource(clipLibrary()))
+                .build());
+        IESEntity.of(pig).addESMount(new ESMount("added", ADDED, ESMountFlags.ADDITIVE));
+        IESEntity.of(pig).addESMount(new ESMount("driving", DRIVING, ESMountFlags.CONTROL_ONLY));
+        ESLevelRuntime.tick(pig);
+        frameThenTick(pig);
+        PoseSourceComponent added =
+                ESEntityRuntime.instance(pig, "added").root().getComponent(AnimationComponent.class);
+        PoseSourceComponent driving =
+                ESEntityRuntime.instance(pig, "driving").root().getComponent(AnimationComponent.class);
+        assertTrue(helper, "both pose a skeleton", added.poseSkeleton() != null && driving.poseSkeleton() != null);
+        assertTrue(
+                helper,
+                "⭐ the driving mount's pose, not the one mounted first",
+                ControlRigTrack.poseSourceOf(SequenceTarget.of(pig)) == driving);
         helper.succeed();
     }
 }

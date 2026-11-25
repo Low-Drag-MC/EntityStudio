@@ -500,6 +500,288 @@ class PbikSolverTest {
         assertTrue(Math.toDegrees(knee) > 10.0, "the knee turned " + Math.toDegrees(knee));
     }
 
+    /**
+     * Position stiffness holds where a body is, the middle of its bone and the solved bone under it (here the root's
+     * and the thigh's); the body may still turn about that middle, which moves the bone itself.
+     */
+    @Test
+    void aBoneThatResistsBeingMovedMovesLessOrNotAtAll() {
+        float[] stiffness = {0f, 0.5f, 1f};
+        float[] moved = new float[stiffness.length];
+        for (int i = 0; i < stiffness.length; i++) {
+            Skeleton s = leg();
+            PbikSolver solver = s.solver(0, 3);
+            solver.boneSettings(0).positionStiffness = stiffness[i];
+            PbikSolverSettings free = new PbikSolverSettings();
+            free.rootBehavior = PbikRootBehavior.FREE;
+            s.input(solver, s.reference);
+            goal(solver, 0, new Vector3f(4f, -1f, 0f), s.reference[3].rotation);
+            solver.solve(free);
+            Vector3f middle = solver.boneGlobalTransform(0, new Trs())
+                    .translation
+                    .add(solver.boneGlobalTransform(1, new Trs()).translation)
+                    .mul(0.5f);
+            Vector3f was = new Vector3f(s.reference[0].translation)
+                    .add(s.reference[1].translation)
+                    .mul(0.5f);
+            moved[i] = middle.distance(was);
+        }
+        assertTrue(moved[0] > 0.3f, "free to move, the root went after the goal: " + moved[0]);
+        assertTrue(moved[1] > 1e-3f && moved[1] < moved[0], "half as stiff, it went less far: " + moved[1]);
+        assertEquals(0f, moved[2], 1e-6f, "as stiff as can be, it stayed");
+    }
+
+    // ------------------------------------------------------------------------------------------- the goals
+
+    /** The rotation between two, in degrees. */
+    private static double degreesBetween(Quaternionf a, Quaternionf b) {
+        return Math.toDegrees(new Quaternionf(a).conjugate().mul(b).normalize().angle()) % 360.0;
+    }
+
+    private static double shortDegrees(Quaternionf a, Quaternionf b) {
+        double degrees = degreesBetween(a, b);
+        return degrees > 180.0 ? 360.0 - degrees : degrees;
+    }
+
+    /**
+     * Pinned part way, a goal's bone is turned that far from where its parent carries it to the goal's rotation: from
+     * the parent as solved, not from the bone as it came in.
+     */
+    @Test
+    void aRotationPinnedPartWayIsThatFarFromWhereTheParentCarriesItToTheGoal() {
+        Skeleton s = leg();
+        Quaternionf referenceLocal =
+                new Quaternionf(s.reference[2].rotation).conjugate().mul(s.reference[3].rotation);
+        Quaternionf turn = new Quaternionf(s.reference[3].rotation)
+                .mul(new Quaternionf()
+                        .rotationAxis((float) Math.toRadians(60.0), new Vector3f(1f, 1f, 0f).normalize()));
+        // brought most of the way up to the hip: the knee bends, and the shin with it
+        Vector3f at = new Vector3f(s.reference[3].translation).lerp(s.reference[1].translation, 0.6f);
+        for (float pinned : new float[] {0f, 0.25f, 1f}) {
+            PbikSolver solver = s.solver(0, 3);
+            PbikEffectorSettings settings = new PbikEffectorSettings();
+            settings.pinRotation = pinned;
+            s.input(solver, s.reference);
+            solver.setEffectorGoal(0, at, turn, settings);
+            solver.solve(pinned());
+            Trs[] now = pose(solver, 4);
+            assertTrue(shortDegrees(now[2].rotation, s.reference[2].rotation) > 10.0, "the shin turned");
+            Quaternionf carried = new Quaternionf(now[2].rotation).mul(referenceLocal);
+            double whole = shortDegrees(carried, turn);
+            double part = shortDegrees(carried, now[3].rotation);
+            double rest = shortDegrees(now[3].rotation, turn);
+            assertTrue(whole > 30.0, "far enough to tell: " + whole);
+            if (pinned == 0f) {
+                assertEquals(0.0, part, 1e-3, "not pinned: where its parent carries it");
+            } else if (pinned == 1f) {
+                assertEquals(0.0, rest, 1e-3, "pinned: the goal's");
+            } else {
+                assertTrue(part / whole > 0.2 && part / whole < 0.3, "a quarter of the way: " + part + " of " + whole);
+                assertEquals(whole, part + rest, 1e-2, "on the way from one to the other");
+            }
+        }
+    }
+
+    /**
+     * A goal of no strength pulls nothing; of half, it turns its chain half as far towards it before the solve as one
+     * of full strength (no iterations, so the chain's pull is all that moves).
+     */
+    @Test
+    void aGoalOfNoStrengthPullsNothingAndOfHalfTurnsItsChainHalfAsFar() {
+        Skeleton s = leg();
+        PbikSolver solver = s.solver(0, 3);
+        PbikEffectorSettings none = new PbikEffectorSettings();
+        none.strengthAlpha = 0f;
+        s.input(solver, s.reference);
+        solver.setEffectorGoal(0, new Vector3f(0.8f, -1.2f, 0.6f), s.reference[3].rotation, none);
+        solver.solve(pinned());
+        Trs[] still = pose(solver, 4);
+        for (int i = 0; i < 4; i++) {
+            assertTrue(still[i].translation.distance(s.reference[i].translation) < 1e-5f, "bone " + i);
+            assertTrue(still[i].rotation.equals(s.reference[i].rotation, 1e-5f), "bone " + i);
+        }
+
+        // the goal as far from the hip as the end is, turned about the hip: the chain only turns
+        Vector3f hip = s.reference[1].translation;
+        Vector3f from = new Vector3f(s.reference[3].translation).sub(hip);
+        Vector3f to = new Quaternionf()
+                .rotationAxis((float) Math.toRadians(50.0), new Vector3f(0.3f, 0.2f, 1f).normalize())
+                .transform(new Vector3f(from));
+        Vector3f at = new Vector3f(hip).add(to);
+        double whole = Math.toDegrees(from.angle(to));
+        PbikSolverSettings preOnly = pinned();
+        preOnly.iterations = 0;
+        double[] turned = new double[2];
+        float[] strengths = {1f, 0.5f};
+        for (int i = 0; i < strengths.length; i++) {
+            PbikEffectorSettings settings = new PbikEffectorSettings();
+            settings.strengthAlpha = strengths[i];
+            s.input(solver, s.reference);
+            solver.setEffectorGoal(0, at, s.reference[3].rotation, settings);
+            solver.solve(preOnly);
+            Vector3f end = solver.boneGlobalTransform(3, new Trs()).translation.sub(hip);
+            turned[i] = Math.toDegrees(end.angle(from));
+        }
+        assertTrue(whole > 30.0, "far enough to tell: " + whole);
+        assertEquals(whole, turned[0], 0.05, "full strength: onto the goal");
+        assertEquals(whole / 2.0, turned[1], 0.05, "half: half way round");
+    }
+
+    @Test
+    void stretchingReachesPastTheLegsLengthAndOtherwiseEachBoneKeepsItsOwn() {
+        Skeleton s = leg();
+        Vector3f far = new Vector3f(1f, -1f, 0.3f).normalize().mul(3.5f);
+        float[] reached = new float[2];
+        for (int stretch = 0; stretch < 2; stretch++) {
+            PbikSolver solver = s.solver(0, 3);
+            PbikSolverSettings settings = pinned();
+            settings.allowStretch = stretch == 1;
+            settings.iterations = 30;
+            s.input(solver, s.reference);
+            goal(solver, 0, far, s.reference[3].rotation);
+            solver.solve(settings);
+            Trs[] now = pose(solver, 4);
+            reached[stretch] = now[3].translation.length();
+            float thigh = now[2].translation.distance(now[1].translation);
+            float shin = now[3].translation.distance(now[2].translation);
+            if (stretch == 0) {
+                assertEquals(1f, thigh, 1e-3f, "the thigh as long as it is");
+                assertEquals(1f, shin, 1e-3f, "the shin as long as it is");
+            } else {
+                assertTrue(thigh > 1.02f || shin > 1.02f, "stretched: " + thigh + ", " + shin);
+            }
+        }
+        assertTrue(reached[0] <= 2.2f + 1e-3f, "not stretching, no further than the bones reach: " + reached[0]);
+        assertTrue(reached[1] > 2.2f + 0.05f, "stretching, further: " + reached[1]);
+    }
+
+    /**
+     * A goal on the root bone, free to move, puts the root there turned as the goal is: its body is the root's own,
+     * and the bones under it, none of them solved, are carried along as they hang.
+     */
+    @Test
+    void aGoalOnTheRootPutsTheRootThereAndCarriesTheRest() {
+        Skeleton s = leg();
+        PbikSolver solver = s.solver(0, 0);
+        Quaternionf turned = new Quaternionf().rotationY((float) Math.toRadians(20.0));
+        Vector3f rootAt = new Vector3f(s.reference[0].translation).add(0.3f, 0.1f, -0.2f);
+        PbikSolverSettings free = new PbikSolverSettings();
+        free.rootBehavior = PbikRootBehavior.FREE;
+        s.input(solver, s.reference);
+        goal(solver, 0, rootAt, turned);
+        solver.solve(free);
+        Trs root = solver.boneGlobalTransform(0, new Trs());
+        assertTrue(root.translation.distance(rootAt) < 1e-5f, "the root at " + root.translation);
+        assertTrue(root.rotation.equals(turned, 1e-5f), "turned as its goal: " + root.rotation);
+        Vector3f endAt = turned.transform(new Vector3f(s.reference[3].translation).sub(s.reference[0].translation))
+                .add(rootAt);
+        Vector3f end = solver.boneGlobalTransform(3, new Trs()).translation;
+        assertTrue(end.distance(endAt) < 1e-5f, "the end carried along to " + end);
+    }
+
+    /**
+     * Sub-iterations solve the goal's chain alone, as deep as its chain depth says: every body outside it held still,
+     * a joint limit of a body held still left alone too (here a knee coming in bent past its limit).
+     */
+    @Test
+    void subIterationsMoveOnlyTheGoalsChainAndNoLimitOutsideIt() {
+        Skeleton s = longLeg();
+        Trs[] bent = s.copy();
+        place(s, bent, 2, 150f);
+        place(s, bent, 3, Float.NaN);
+        place(s, bent, 4, Float.NaN);
+        Vector3f at = new Vector3f(bent[4].translation).add(0.2f, 0.1f, 0f);
+        PbikSolverSettings chainsOnly = pinned();
+        chainsOnly.iterations = 0;
+        chainsOnly.subIterations = 10;
+        for (int depth = 1; depth <= 2; depth++) {
+            PbikSolver solver = s.solver(0, 4);
+            hinge(solver.boneSettings(2), -15f, 135f);
+            PbikEffectorSettings settings = new PbikEffectorSettings();
+            settings.chainDepth = depth;
+            settings.pullChainAlpha = 0f;
+            s.input(solver, bent);
+            solver.setEffectorGoal(0, at, bent[4].rotation, settings);
+            solver.solve(chainsOnly);
+            Trs[] now = pose(solver, 5);
+            assertTrue(now[1].translation.distance(bent[1].translation) < 1e-6f, "depth " + depth + ": the thigh held");
+            assertTrue(now[1].rotation.equals(bent[1].rotation, 1e-6f), "depth " + depth + ": the thigh held");
+            assertTrue(shortDegrees(now[3].rotation, bent[3].rotation) > 1.0, "depth " + depth + ": the foot turned");
+            double knee = angleAboutX(s, now, 1, 2);
+            if (depth == 1) {
+                assertTrue(now[4].translation.distance(at) < bent[4].translation.distance(at), "towards the goal");
+                assertTrue(now[2].rotation.equals(bent[2].rotation, 1e-6f), "depth 1: the shin held");
+                assertEquals(150.0, knee, 1e-3, "and its limit not put on it");
+            } else {
+                assertTrue(knee <= 135.0 + 1e-3, "depth 2: the shin solved, within its limit: " + knee);
+            }
+        }
+    }
+
+    /**
+     * A goal whose chain ends at the body that carries another goal (the first bone under the root has one, its child
+     * the other) measures how squashed it is to that goal: brought to half as far from it, the bones above bend by
+     * their preferred angles that much (the circular ease of a half squash, 0.866). No iterations, so the head start
+     * is all that moves.
+     */
+    @Test
+    void aChainEndingAtAnotherGoalsBodyIsSquashedTowardsThatGoal() {
+        Skeleton s = new Skeleton(
+                new int[] {-1, 0, 1},
+                new Vector3f[] {new Vector3f(), new Vector3f(0f, -1f, 0f), new Vector3f(0f, -1f, 0f)},
+                new Quaternionf[] {new Quaternionf(), new Quaternionf(), new Quaternionf()});
+        PbikSolver solver = s.solver(0, 1, 2);
+        PbikBoneSettings root = solver.boneSettings(0);
+        root.usePreferredAngles = true;
+        root.preferredX = 40f;
+        PbikSolverSettings preOnly = pinned();
+        preOnly.iterations = 0;
+        for (float to : new float[] {1f, 0.5f}) {
+            s.input(solver, s.reference);
+            goal(solver, 0, s.reference[1].translation, s.reference[1].rotation);
+            goal(solver, 1, new Vector3f(s.reference[1].translation).add(0f, -to, 0f), s.reference[2].rotation);
+            solver.solve(preOnly);
+            Quaternionf rootTurn = solver.boneGlobalTransform(0, new Trs()).rotation;
+            double expected = to == 1f ? 0.0 : 40.0 * Math.sqrt(0.75);
+            assertEquals(expected, shortDegrees(new Quaternionf(), rootTurn), 1e-2, "brought to " + to);
+            Vector3f axis = new Vector3f(rootTurn.x, rootTurn.y, rootTurn.z);
+            if (to != 1f) {
+                assertTrue(Math.abs(axis.normalize().x) > 0.9999f, "about x: " + axis);
+            }
+        }
+    }
+
+    /**
+     * Before the solve, a goal's chain is turned and stretched towards it from where its chain starts, which moves with
+     * the goal its root body carries: here the goal's own (on the bone under that body), so the start is the chain's
+     * root bone moved by the goal's own offset, as Unreal has it (PBIKSolver.cpp:455-461). Worked by hand: on a
+     * straight chain root, a, b, c a block apart, with goals on a and on c, c's goal half a block out and half up from
+     * c: the start at (0.5, -1.5), the chain turned 18.43 degrees about z and shortened 0.58 blocks, which leaves c on
+     * its goal and b at (0.1838, -1.5513). No iterations, so that head start is all that moves.
+     */
+    @Test
+    void aChainsPullStartsWhereItsRootBodysGoalMovedIt() {
+        Skeleton s = new Skeleton(
+                new int[] {-1, 0, 1, 2},
+                new Vector3f[] {
+                    new Vector3f(), new Vector3f(0f, -1f, 0f), new Vector3f(0f, -1f, 0f), new Vector3f(0f, -1f, 0f)
+                },
+                new Quaternionf[] {new Quaternionf(), new Quaternionf(), new Quaternionf(), new Quaternionf()});
+        PbikSolver solver = s.solver(0, 1, 3);
+        PbikSolverSettings preOnly = pinned();
+        preOnly.iterations = 0;
+        s.input(solver, s.reference);
+        goal(solver, 0, s.reference[1].translation, s.reference[1].rotation);
+        Vector3f at = new Vector3f(0.5f, -2.5f, 0f);
+        goal(solver, 1, at, s.reference[3].rotation);
+        solver.solve(preOnly);
+        Vector3f b = solver.boneGlobalTransform(2, new Trs()).translation;
+        Vector3f c = solver.boneGlobalTransform(3, new Trs()).translation;
+        assertTrue(c.distance(at) < 1e-4f, "c on its goal: " + c);
+        assertTrue(b.distance(0.1838f, -1.5513f, 0f) < 1e-3f, "b at " + b);
+        assertTrue(solver.boneGlobalTransform(1, new Trs()).translation.distance(s.reference[1].translation) < 1e-6f);
+    }
+
     // ---------------------------------------------------------------------------------------- setting up
 
     @Test

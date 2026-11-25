@@ -831,6 +831,79 @@ public final class ControlRigComponentGameTest {
         helper.succeed();
     }
 
+    /**
+     * Review R1: with the bones reset every frame (the default), what a Pre Forwards Solve handler sets is what the
+     * rig solves from: a bone the rig does not drive stays where the handler put it, and a control an input also
+     * writes holds the handler's value, as the reset and the inputs come before the event.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void whatAPreSolveHandlerSetsIsNotResetOrOverwritten(GameTestHelper helper) {
+        Body body = body(
+                helper,
+                template ->
+                        template.map("target", RigElementKey.control("Raise"), RigMapping.Direction.INPUT, row -> {}));
+        ControlRigComponent rig = body.rig();
+        assertTrue(helper, "the bones are reset every frame", rig.resetsTransformBeforeTick());
+        frameThenTick(body.pig());
+        assertEq(helper, "the input alone raises the spine by the target's x", 3f, spineY(body), EPS);
+
+        ControlRigComponent.ON_PRE_FORWARDS_SOLVE.listen(rig, c -> {
+            c.setBoneTransform(
+                    "arm",
+                    new Vector3f(0f, 0f, 4f),
+                    new Vector3f(),
+                    new Vector3f(1f, 1f, 1f),
+                    ControlRigComponent.Space.LOCAL,
+                    1f,
+                    true);
+            c.setControlFloat("Raise", 1f);
+        });
+        frameThenTick(body.pig());
+        assertEq(
+                helper,
+                "⭐ the bone the handler set is where it put it",
+                4f,
+                rig.getBoneTransform("arm", ControlRigComponent.Space.LOCAL).location().z,
+                EPS);
+        assertEq(helper, "and posed there", 4f, rig.modelPose().matrix(2).m32(), EPS);
+        assertEq(helper, "⭐ the rig solved with the handler's value, not the input's", 1f, spineY(body), EPS);
+        helper.succeed();
+    }
+
+    private static float spineY(Body body) {
+        return body.rig().modelPose().matrix(SPINE).m31();
+    }
+
+    private static final ResourceLocation OTHER_RIG =
+            ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "test/component_tracker_other");
+
+    /**
+     * Review R2: Initialize on a rig not made yet makes it, which sends the two initialize events, and sends them no
+     * second time.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void initializeOnARigNotMadeYetSaysSoOnce(GameTestHelper helper) {
+        if (ControlRigs.get(OTHER_RIG.toString()) == null) {
+            ControlRigs.register(OTHER_RIG, tracker());
+        }
+        Body body = body(helper, rows -> {});
+        frameThenTick(body.pig());
+        ControlRig first = body.rig().controlRig();
+        int[] heard = new int[2];
+        ControlRigComponent.ON_PRE_INITIALIZE.listen(body.rig(), c -> heard[0]++);
+        ControlRigComponent.ON_POST_INITIALIZE.listen(body.rig(), c -> heard[1]++);
+        body.rig().setControlRigAsset(OTHER_RIG.toString());
+        body.rig().initialize();
+        ControlRig made = body.rig().currentRig();
+        assertTrue(helper, "the rig named was made by it", made != null && made != first);
+        assertEq(helper, "⭐ each initialize event once", List.of(1, 1), List.of(heard[0], heard[1]));
+        body.rig().initialize();
+        assertEq(helper, "and once more for a rig already made", List.of(2, 2), List.of(heard[0], heard[1]));
+        helper.succeed();
+    }
+
     /** With no rig any more, the bones go back to the reference pose and the output objects to their own places. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
