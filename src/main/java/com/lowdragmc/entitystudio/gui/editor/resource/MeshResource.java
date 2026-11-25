@@ -73,6 +73,7 @@ public class MeshResource extends Resource<Mesh> {
         };
         // drag a mesh tile onto a renderer's mesh field (AssetRefConfigurator) to assign it
         container.setOnDragProvider(provider::getResource);
+        container.setOnMenu((c, menu) -> ModelImportDialog.importMenu(c, menu, ImportedKind.MESH));
         // Nothing decoded here: building the panel builds every tile at once, and this used to read every mesh in the
         // library before the panel showed anything
         container.setUiSupplier(path -> {

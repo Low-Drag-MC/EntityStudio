@@ -58,7 +58,9 @@ public class MaterialResource extends Resource<Material> {
      */
     @Override
     public ResourceProviderContainer<Material> createResourceProviderContainer(IResourceProvider<Material> provider) {
-        return RegisteredFolders.decorate(new MaterialAssetContainer(provider));
+        var container = new MaterialAssetContainer(provider);
+        container.setOnMenu((c, menu) -> ModelImportDialog.importMenu(c, menu, ImportedKind.MATERIAL));
+        return RegisteredFolders.decorate(container);
     }
 
     /**

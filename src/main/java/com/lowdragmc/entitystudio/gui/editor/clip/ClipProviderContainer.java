@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.cliplink.ClipLinkMenu;
 import com.lowdragmc.entitystudio.gui.editor.cliplink.ClipLinks;
 import com.lowdragmc.entitystudio.gui.editor.cliplink.LinkFiles;
+import com.lowdragmc.entitystudio.gui.editor.importer.ImportedKind;
 import com.lowdragmc.entitystudio.gui.editor.importer.ModelImportDialog;
 import com.lowdragmc.entitystudio.gui.editor.preview.EditorMeta;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubjects;
@@ -89,6 +90,7 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
     // ------------------------------------------------------------------ menu
 
     private void appendMenu(ResourceProviderContainer<Clip> container, TreeBuilder.Menu menu) {
+        ModelImportDialog.importMenu(container, menu, ImportedKind.ANIMATION);
         IResourcePath path = getSelected();
         if (path == null) {
             return;

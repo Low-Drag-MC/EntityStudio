@@ -41,7 +41,9 @@ public class PhysicsAssetResource extends Resource<PhysicsAsset> {
     @Override
     public ResourceProviderContainer<PhysicsAsset> createResourceProviderContainer(
             IResourceProvider<PhysicsAsset> provider) {
-        return RegisteredFolders.decorate(new PhysicsAssetContainer(provider));
+        var container = new PhysicsAssetContainer(provider);
+        container.setOnMenu((c, menu) -> ModelImportDialog.importMenu(c, menu, ImportedKind.PHYSICS));
+        return RegisteredFolders.decorate(container);
     }
 
     /** Physics asset files, and model files: the physics asset their import makes. */

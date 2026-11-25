@@ -25,6 +25,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import dev.vfyjxf.taffy.style.FlexWrap;
@@ -49,7 +50,8 @@ import org.jetbrains.annotations.Nullable;
  * separate assets; the face on {@link ModelImport}.
  *
  * <p>Opened wherever a model file can arrive: the Source Model panel's menu and a file dropped on it, a file dropped on
- * the skeleton, mesh, material or animation panel, and the asset browser's "import as" entries. From the Source Model
+ * the skeleton, mesh, material, animation or physics asset panel or picked from its menu, and the asset browser's
+ * "import as" entries. From the Source Model
  * panel it offers the whole choice; from one type's panel it is that type and nothing else ({@link Request#only}):
  * separate assets of that kind, written where the panel is looking, with only the settings that reach it.
  *
@@ -167,6 +169,51 @@ public final class ModelImportDialog {
                         null,
                         context::cancel,
                         kind));
+    }
+
+    /**
+     * The panel menu's Import Model...: the import a model file dropped on {@code container} starts, with the file
+     * picked first. Only on a tab that takes new files, the one what it writes goes into; a read-only tab (built-in,
+     * registered, the import cache) has none.
+     */
+    public static void importMenu(ResourceProviderContainer<?> container, TreeBuilder.Menu menu, ImportedKind kind) {
+        if (!canImportInto(container)) {
+            return;
+        }
+        menu.leaf(
+                "es.import_gltf",
+                () -> pickModelFile(
+                        container,
+                        file -> open(
+                                container,
+                                file,
+                                new Request(
+                                        Mode.ASSETS,
+                                        folderOf(container.resourceProvider),
+                                        ImportSelection.only(List.of(kind)),
+                                        null,
+                                        null,
+                                        kind))));
+    }
+
+    /** Whether the menu offers an import on this panel: a panel on screen, showing a tab that takes new files. */
+    public static boolean canImportInto(ResourceProviderContainer<?> container) {
+        return !container.isHeadless() && container.resourceProvider.supportAdd();
+    }
+
+    /** The file picker every Import Model... opens: model files only, from the assets folder. */
+    public static void pickModelFile(UIElement owner, Consumer<File> picked) {
+        Dialog.showFileDialog(
+                        "es.import_gltf",
+                        LDLib2.getAssetsDir(),
+                        true,
+                        Dialog.suffixFilter(ModelImporter.extensions()),
+                        file -> {
+                            if (file != null && file.isFile()) {
+                                picked.accept(file);
+                            }
+                        })
+                .show(owner.getModularUI());
     }
 
     /**

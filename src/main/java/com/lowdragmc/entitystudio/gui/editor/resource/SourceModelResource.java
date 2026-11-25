@@ -11,10 +11,8 @@ import com.lowdragmc.entitystudio.gui.editor.importer.ImportSettingsEditor;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportedKind;
 import com.lowdragmc.entitystudio.gui.editor.importer.ModelImport;
 import com.lowdragmc.entitystudio.gui.editor.importer.ModelImportDialog;
-import com.lowdragmc.entitystudio.gui.editor.importer.ModelImporter;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
-import com.lowdragmc.lowdraglib2.LDLib2;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
@@ -245,9 +243,9 @@ public class SourceModelResource extends Resource<SourceModel> {
 
             /**
              * A sub-resource opened the way double-clicking it on its own type's cache tab opens it (a clip in the
-             * clip editor, read-only, and so on), by that type's own container over the cache, kept hidden in this
-             * panel the way the asset browser keeps one per folder. A type whose tab opens nothing (meshes) opens
-             * nothing here either.
+             * clip editor, read-only, a mesh in the mesh viewer, and so on), by that type's own container over the
+             * cache, kept hidden in this panel the way the asset browser keeps one per folder. A type whose tab opens
+             * nothing opens nothing here either.
              */
             private void openSubResource(SubResourceEntry entry) {
                 var opener = openers.computeIfAbsent(entry.kind(), kind -> openerFor(kind.resource()));
@@ -415,7 +413,12 @@ public class SourceModelResource extends Resource<SourceModel> {
             tile.addChildren(icon);
             return tile;
         });
-        container.setOnMenu((c, menu) -> menu.leaf("es.import_gltf", () -> showImportDialog(c)));
+        container.setOnMenu((c, menu) -> {
+            // a read-only tab (built-in, registered) takes no new source; the import would land somewhere else
+            if (ModelImportDialog.canImportInto(c)) {
+                menu.leaf("es.import_gltf", () -> showImportDialog(c));
+            }
+        });
         // drag a source tile into the Hierarchy = instantiate its object tree
         container.setOnDragProvider(provider::getResource);
         // double-click a source = validate & re-parse when stale (e.g. the glb was re-exported)
@@ -589,30 +592,22 @@ public class SourceModelResource extends Resource<SourceModel> {
 
     /** The panel's menu: pick a file, then the import dialog, adding a new source to this panel. */
     private void showImportDialog(ResourceProviderContainer<SourceModel> container) {
-        Dialog.showFileDialog(
-                        "es.import_gltf",
-                        LDLib2.getAssetsDir(),
-                        true,
-                        Dialog.suffixFilter(ModelImporter.extensions()),
-                        file -> {
-                            if (file != null && file.isFile()) {
-                                ModelImportDialog.open(
-                                        container,
-                                        file,
-                                        new ModelImportDialog.Request(
-                                                ModelImportDialog.Mode.SOURCE,
-                                                ModelImportDialog.defaultFolder(),
-                                                null,
-                                                (name, source) -> {
-                                                    // the panel the Import was picked from, as a drop on it would be
-                                                    addTo(container.resourceProvider, source, name);
-                                                    container.reloadResourceContainer();
-                                                },
-                                                null,
-                                                null));
-                            }
-                        })
-                .show(container.getModularUI());
+        ModelImportDialog.pickModelFile(
+                container,
+                file -> ModelImportDialog.open(
+                        container,
+                        file,
+                        new ModelImportDialog.Request(
+                                ModelImportDialog.Mode.SOURCE,
+                                ModelImportDialog.defaultFolder(),
+                                null,
+                                (name, source) -> {
+                                    // the panel the Import was picked from, as a drop on it would be
+                                    addTo(container.resourceProvider, source, name);
+                                    container.reloadResourceContainer();
+                                },
+                                null,
+                                null)));
     }
 
     // ---- external file drop (LDLib2 resource import API): drag a .glb onto the panel ----

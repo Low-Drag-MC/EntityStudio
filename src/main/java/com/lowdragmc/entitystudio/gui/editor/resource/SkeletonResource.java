@@ -54,7 +54,9 @@ public class SkeletonResource extends Resource<Skeleton> {
 
     @Override
     public ResourceProviderContainer<Skeleton> createResourceProviderContainer(IResourceProvider<Skeleton> provider) {
-        return RegisteredFolders.decorate(new SkeletonProviderContainer(provider));
+        var container = new SkeletonProviderContainer(provider);
+        container.setOnMenu((c, menu) -> ModelImportDialog.importMenu(c, menu, ImportedKind.SKELETON));
+        return RegisteredFolders.decorate(container);
     }
 
     /** Skeleton files, and model files, whose rig the import dialog writes out as a skeleton. */
