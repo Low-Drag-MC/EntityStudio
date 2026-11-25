@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportedKind;
 import com.lowdragmc.entitystudio.gui.editor.importer.ModelImport;
 import com.lowdragmc.entitystudio.gui.editor.importer.ModelImportDialog;
+import com.lowdragmc.entitystudio.gui.editor.mesh.MeshViewerView;
 import com.lowdragmc.entitystudio.runtime.asset.MeshCodec;
 import com.lowdragmc.lowdraglib2.client.scene.FBOWorldSceneRenderer;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
@@ -27,7 +28,10 @@ import net.minecraft.nbt.Tag;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
-/** Project container for {@link Mesh} assets (.esmesh payloads). Import-only; no add menu. */
+/**
+ * Project container for {@link Mesh} assets (.esmesh payloads). Import-only; no add menu. A double-click opens the
+ * read-only viewer ({@link MeshViewerView}), wherever the mesh lives.
+ */
 public class MeshResource extends Resource<Mesh> {
     public static final MeshResource INSTANCE = new MeshResource();
 
@@ -74,6 +78,15 @@ public class MeshResource extends Resource<Mesh> {
         // drag a mesh tile onto a renderer's mesh field (AssetRefConfigurator) to assign it
         container.setOnDragProvider(provider::getResource);
         container.setOnMenu((c, menu) -> ModelImportDialog.importMenu(c, menu, ImportedKind.MESH));
+        // a mesh opens to be looked at, never edited: in any folder, the read-only ones included
+        container.setCanOpen(path -> true);
+        container.setOnEdit((c, path) -> {
+            Mesh mesh = c.resourceProvider.getResource(path);
+            var editor = c.getEditor();
+            if (mesh != null && editor != null) {
+                MeshViewerView.open(editor, path, mesh);
+            }
+        });
         // Nothing decoded here: building the panel builds every tile at once, and this used to read every mesh in the
         // library before the panel showed anything
         container.setUiSupplier(path -> {

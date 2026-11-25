@@ -167,7 +167,7 @@ public class ClipPreviewPanel extends UIElement implements TimelineHost.Preview 
         // In the scene editor's own header (projection selector in it, gizmo toggles below), not a bar of this
         // panel's own: a second strip was a second place to look for controls of the same viewport.
         buildViewportActions(sceneEditor.topBar);
-        ViewAxes.attachTo(sceneEditor.scene);
+        ViewportNavigation.install(sceneEditor, ViewportNavigation.gizmoOr(sceneEditor, () -> previewRoot));
         PreviewStatsOverlay.attachTo(
                 sceneEditor,
                 PreviewStatsOverlay.of(adapter, this::previewRoot, this::skeleton, this::previewPhotonFx),
@@ -233,6 +233,7 @@ public class ClipPreviewPanel extends UIElement implements TimelineHost.Preview 
                                 new PreviewOptionsMenu.Option(
                                         "es.preview.fx_clear_on_loop", state::clearFxOnLoop, state::setClearFxOnLoop),
                                 PreviewStatsOverlay.option())),
+                ViewportSnap.button("es_clip_snap"),
                 spacer,
                 posed,
                 key,

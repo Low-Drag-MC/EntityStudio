@@ -34,6 +34,7 @@ import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineHost;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.gui.editor.view.GizmoDragBracket;
 import com.lowdragmc.entitystudio.gui.editor.view.PreviewSkeletonLines;
+import com.lowdragmc.entitystudio.gui.editor.view.ViewportSnap;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
@@ -222,6 +223,7 @@ public class RigPreviewPanel extends UIElement {
         SceneEditor sceneEditor = preview.sceneEditor();
         if (sceneEditor != null) {
             sceneEditor.topBar.addChild(modeSelector());
+            sceneEditor.topBar.addChild(ViewportSnap.button("es_rig_snap"));
             // elements are moved in place: the handle the preview turns off for a body to look at is this
             // editor's tool
             sceneEditor.enableTransformGizmo();

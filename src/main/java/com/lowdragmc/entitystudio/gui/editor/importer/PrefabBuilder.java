@@ -248,8 +248,11 @@ public final class PrefabBuilder {
         return measureHeight(mesh);
     }
 
-    /** The material slots the import manifest recorded for a mesh, or none when it has no manifest. */
-    private static String[] manifestMaterials(String meshRef, String meshName) {
+    /**
+     * The materials the import gave a mesh's slots, as references, from the manifest beside it; none for a mesh with no
+     * manifest (one written as a separate asset).
+     */
+    public static String[] manifestMaterials(String meshRef, String meshName) {
         var path = IResourcePath.parse(meshRef);
         if (!(path instanceof FilePath filePath)) {
             return new String[0];

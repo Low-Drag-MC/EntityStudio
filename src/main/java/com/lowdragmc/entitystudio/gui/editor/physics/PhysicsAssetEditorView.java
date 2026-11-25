@@ -439,7 +439,8 @@ public class PhysicsAssetEditorView extends View {
                 && preview.simulation().isRunning()) {
             // held: every body pulled back to the animation, until the key is up
             preview.simulation().setPullingBack(true);
-        } else if (event.keyCode == GLFW.GLFW_KEY_H) {
+        } else if (event.keyCode == GLFW.GLFW_KEY_H && !event.isAltDown()) {
+            // with Alt the viewport's Front / Back view (the editor's keymap), not hiding
             if (ctrl) {
                 commands.hideSelected();
             } else if (shift) {
@@ -447,7 +448,8 @@ public class PhysicsAssetEditorView extends View {
             } else {
                 commands.toggleSelectedShown();
             }
-        } else if (event.keyCode == GLFW.GLFW_KEY_G) {
+        } else if (event.keyCode == GLFW.GLFW_KEY_G && !event.isAltDown()) {
+            // with Alt the viewport's perspective view (the editor's keymap), not isolating
             if (ctrl) {
                 commands.toggleAllShown();
             } else if (shift) {

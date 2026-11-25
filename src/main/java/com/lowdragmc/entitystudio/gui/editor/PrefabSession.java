@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.gui.editor.prefab.NestedPrefabEditing;
 import com.lowdragmc.entitystudio.gui.editor.simulation.PlayButton;
 import com.lowdragmc.entitystudio.gui.editor.view.HierarchyView;
 import com.lowdragmc.entitystudio.gui.editor.view.PreviewSceneView;
+import com.lowdragmc.entitystudio.gui.editor.view.ViewportNavigation;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
@@ -103,6 +104,7 @@ public final class PrefabSession {
         // A click in the viewport selects in THIS editor — through the adapter that owns the proxies,
         // because a proxy belongs to one document and the preview panels build adapters of their own.
         sceneView.adapter.setOnSelect(this::select);
+        sceneView.setFocus(ViewportNavigation.subtree(() -> selected != null ? selected : tree.root()));
         sceneView.adapter.setInspectorFocus(component ->
                 editor.inspectorView.inspector.getInspectedConfigurable() instanceof ESObjectInspector shown
                         ? shown.focusOf(component)

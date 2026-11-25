@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.gui.editor.ESEditorActions;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.scene.ScenePaste;
 import com.lowdragmc.entitystudio.gui.editor.scene.SceneSession;
+import com.lowdragmc.entitystudio.gui.editor.view.ViewportSnap;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.NbtPatch;
@@ -93,6 +94,9 @@ public final class GameView extends View {
     private final Toggle editMode;
     private final UIElement frame;
     private final GizmoBar toolBar;
+    /** The snap steps, beside the tools they step: shown while editing. */
+    private final UIElement snap = ViewportSnap.button("es_game_snap");
+
     private final Button pause;
     private final Button resume;
     private final Button step;
@@ -220,7 +224,8 @@ public final class GameView extends View {
         UIElement left = side(controls, quickTools);
         left.setId(ID + "_left");
         play = PlayButton.create(editor, "es_game_play");
-        UIElement bar = bar(left, play, side(pause, resume, step, space, editMode, fullscreen));
+        snap.setDisplay(false);
+        UIElement bar = bar(left, play, side(pause, resume, step, space, snap, editMode, fullscreen));
 
         frame = new UIElement() {
             @Override
@@ -866,6 +871,9 @@ public final class GameView extends View {
                 .primary();
         toolBar.setDisplay(editing);
         toolBar.mirror();
+        snap.setDisplay(editing);
+        // the in-world gizmo copies its steps from these tools each frame (GameGizmo.frame)
+        ViewportSnap.applyTo(tools());
         boolean running = SimulationState.active();
         // a scene's preview too: flown and clicked in, as toggleEditMode has it
         editMode.setActive(ClientSimulation.inSandbox());

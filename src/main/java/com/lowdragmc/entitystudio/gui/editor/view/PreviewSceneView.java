@@ -13,6 +13,7 @@ import com.lowdragmc.lowdraglib2.utils.virtuallevel.TrackedDummyWorld;
 import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import org.jetbrains.annotations.Nullable;
@@ -21,7 +22,7 @@ import org.jetbrains.annotations.Nullable;
  * The 3D viewport rendering the open prefab's object tree. Wraps LDLib2's {@link SceneEditor}; the
  * scene MUST have a level attached or the world render pass (and our draw hook) never runs. It is
  * dressed as every other preview viewport here is: the {@link PreviewGrid} floor, {@link ViewAxes}
- * bottom-left and {@link PreviewStatsOverlay} top-left.
+ * bottom-left ({@link ViewportNavigation}) and {@link PreviewStatsOverlay} top-left.
  *
  * <p>The tree itself is plain data (design doc 17 §3'.4), so a {@link PrefabSceneAdapter} mirrors it
  * into the scene graph for the gizmo and for uuid lookup, and drives its per-frame updates.
@@ -29,6 +30,8 @@ import org.jetbrains.annotations.Nullable;
 public class PreviewSceneView extends View {
     /** The View menu's button, for a test. */
     public static final String VIEW_OPTIONS_ID = "es_prefab_view_options";
+    /** The snap steps' button, for a test. */
+    public static final String SNAP_ID = "es_prefab_snap";
     /**
      * Left as air: the world renderer skips its whole pass when nothing is registered, and that pass
      * is what draws and advances every scene object — see ClipPreviewPanel.
@@ -47,8 +50,18 @@ public class PreviewSceneView extends View {
 
     @Nullable
     private PrefabInstance tree;
+    /** What F frames; the whole tree until the document says what is selected. */
+    private Supplier<PreviewCamera.@Nullable Framing> focus = ViewportNavigation.subtree(this::root);
 
     public PreviewSceneView() {
+        this(true);
+    }
+
+    /**
+     * @param editing whether what it shows is edited here: the gizmo menu and the snap steps; a viewport that only
+     *                shows something (a mesh) has neither
+     */
+    public PreviewSceneView(boolean editing) {
         super("es.view.preview", Icons.MESH);
         sceneEditor.layout(layout -> {
             layout.widthPercent(100);
@@ -65,7 +78,7 @@ public class PreviewSceneView extends View {
         sceneEditor.scene.setZoom(FRAMING_ZOOM);
         // built here, not in a field initialiser: the menu's entries are the registry, so one built before
         // ESEditorGizmos.register() ran would be permanently empty
-        var gizmos = GizmoOptions.button();
+        var gizmos = editing ? GizmoOptions.button() : null;
         if (gizmos != null) {
             sceneEditor.topBar.addChild(gizmos);
         }
@@ -73,8 +86,13 @@ public class PreviewSceneView extends View {
         viewOptions.add(PreviewStatsOverlay.option());
         viewOptions.addAll(OverlayOptions.options());
         sceneEditor.topBar.addChild(PreviewOptionsMenu.button(VIEW_OPTIONS_ID, "es.preview.options", viewOptions));
+        if (editing) {
+            sceneEditor.topBar.addChild(ViewportSnap.button(SNAP_ID));
+        } else {
+            sceneEditor.disableTransformGizmo();
+        }
         // before the overlays, so a component's frame — a camera's picture — is drawn over them
-        ViewAxes.attachTo(sceneEditor.scene);
+        ViewportNavigation.install(sceneEditor, () -> focus.get());
         PreviewStatsOverlay.attachTo(
                 sceneEditor,
                 PreviewStatsOverlay.of(adapter, this::root, () -> PreviewStats.bones(root()), () -> effects),
@@ -110,6 +128,11 @@ public class PreviewSceneView extends View {
         }
         this.tree = tree;
         adapter.show(tree);
+    }
+
+    /** What F frames: the selection, say, or the whole tree when nothing is selected. */
+    public void setFocus(Supplier<PreviewCamera.@Nullable Framing> focus) {
+        this.focus = focus;
     }
 
     /** The particle scene, for a test that counts what is in the air. */

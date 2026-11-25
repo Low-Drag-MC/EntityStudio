@@ -37,6 +37,15 @@ public final class ESEditorActions {
     public static final ResourceLocation GIZMO_ROTATE = id("scene.gizmo_rotate");
     public static final ResourceLocation GIZMO_SCALE = id("scene.gizmo_scale");
     public static final ResourceLocation GIZMO_SPACE = id("scene.gizmo_space");
+    // the preview viewports' camera, on Unreal's keys: F, and Alt+G/H/J/K with Shift for the opposite side
+    public static final ResourceLocation VIEW_FOCUS = id("scene.view_focus");
+    public static final ResourceLocation VIEW_PERSPECTIVE = id("scene.view_perspective");
+    public static final ResourceLocation VIEW_FRONT = id("scene.view_front");
+    public static final ResourceLocation VIEW_BACK = id("scene.view_back");
+    public static final ResourceLocation VIEW_TOP = id("scene.view_top");
+    public static final ResourceLocation VIEW_BOTTOM = id("scene.view_bottom");
+    public static final ResourceLocation VIEW_LEFT = id("scene.view_left");
+    public static final ResourceLocation VIEW_RIGHT = id("scene.view_right");
 
     // Simulation — Unreal's Play In Editor keys where Minecraft leaves them free; heard while playing in the Game view
     public static final ResourceLocation SIMULATION_PLAY = id("simulation.play");

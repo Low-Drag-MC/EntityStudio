@@ -256,11 +256,15 @@ public final class GameGizmo {
     }
 
     /**
-     * With {@code tools} for the tool and the space — the Scene's gizmo — and the pointer as {@code u, v} of the picture.
+     * With {@code tools} for the tool, the space and the snap steps — the Scene's gizmo — and the pointer as
+     * {@code u, v} of the picture.
      * A body's rings in its own space whatever {@code tools} say: about the world's east, its right ring is no pitch.
      */
     public void frame(TransformGizmo tools, double u, double v, float partialTicks) {
         gizmo.setMode(tools.getMode());
+        gizmo.setSnapTranslate(tools.getSnapTranslate());
+        gizmo.setSnapRotate(tools.getSnapRotate());
+        gizmo.setSnapScale(tools.getSnapScale());
         gizmo.setSpace(
                 turnsInOwnSpace() && tools.getMode() == TransformGizmo.Mode.ROTATE
                         ? TransformGizmo.Space.LOCAL

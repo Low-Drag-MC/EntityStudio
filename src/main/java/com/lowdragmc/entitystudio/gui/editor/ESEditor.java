@@ -26,6 +26,7 @@ import com.lowdragmc.entitystudio.gui.editor.simulation.RuntimeSettingsView;
 import com.lowdragmc.entitystudio.gui.editor.simulation.ServerObjectMissing;
 import com.lowdragmc.entitystudio.gui.editor.simulation.ServerSide;
 import com.lowdragmc.entitystudio.gui.editor.view.TransportBar;
+import com.lowdragmc.entitystudio.gui.editor.view.ViewportNavigation;
 import com.lowdragmc.entitystudio.runtime.debug.ObjectAddress;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
@@ -1138,6 +1139,9 @@ public class ESEditor extends Editor {
                 context ->
                         !viewportCameraMoving() && !gameView.isCameraMoving() && !SequenceScenePanel.isCameraMoving(),
                 KeyContext.SPECIFICITY_STATE));
+        // a preview viewport's, never the Game view's: its F is the simulation's frame-the-body
+        var viewportKeys = gizmoUsable.and(
+                KeyContext.of(context -> navigationInFocus(context) != null, KeyContext.SPECIFICITY_FOCUS));
 
         keymap.registerAll(
                 transportAction(
@@ -1218,6 +1222,45 @@ public class ESEditor extends Editor {
                                             : TransformGizmo.Space.LOCAL);
                         }))
                         .build(),
+                EditorAction.builder(ESEditorActions.VIEW_FOCUS)
+                        .category(ESEditorActions.CATEGORY_SCENE)
+                        .defaultChord(KeyChord.key(GLFW.GLFW_KEY_F))
+                        .when(viewportKeys)
+                        .onAction(context -> {
+                            ViewportNavigation navigation = navigationInFocus(context);
+                            return navigation != null && navigation.frameFocus();
+                        })
+                        .build(),
+                EditorAction.builder(ESEditorActions.VIEW_PERSPECTIVE)
+                        .category(ESEditorActions.CATEGORY_SCENE)
+                        .defaultChord(KeyChord.alt(GLFW.GLFW_KEY_G))
+                        .when(viewportKeys)
+                        .onAction(context -> {
+                            ViewportNavigation navigation = navigationInFocus(context);
+                            if (navigation == null) return false;
+                            navigation.perspective();
+                            return true;
+                        })
+                        .build(),
+                viewAction(
+                        ESEditorActions.VIEW_FRONT,
+                        ViewportNavigation.View.FRONT,
+                        GLFW.GLFW_KEY_H,
+                        false,
+                        viewportKeys),
+                viewAction(
+                        ESEditorActions.VIEW_BACK, ViewportNavigation.View.BACK, GLFW.GLFW_KEY_H, true, viewportKeys),
+                viewAction(ESEditorActions.VIEW_TOP, ViewportNavigation.View.TOP, GLFW.GLFW_KEY_J, false, viewportKeys),
+                viewAction(
+                        ESEditorActions.VIEW_BOTTOM,
+                        ViewportNavigation.View.BOTTOM,
+                        GLFW.GLFW_KEY_J,
+                        true,
+                        viewportKeys),
+                viewAction(
+                        ESEditorActions.VIEW_LEFT, ViewportNavigation.View.LEFT, GLFW.GLFW_KEY_K, false, viewportKeys),
+                viewAction(
+                        ESEditorActions.VIEW_RIGHT, ViewportNavigation.View.RIGHT, GLFW.GLFW_KEY_K, true, viewportKeys),
 
                 // Unreal's Alt+P; its F11 is Minecraft's own fullscreen before any screen hears it. Edit Mode is its F8
                 EditorAction.builder(ESEditorActions.SIMULATION_PLAY)
@@ -1480,6 +1523,39 @@ public class ESEditor extends Editor {
                 .when(when)
                 .onAction(context -> withTools(gizmo -> gizmo.setMode(mode)))
                 .build();
+    }
+
+    /** Unreal's Alt+H / J / K, Shift for the view from the other side. */
+    private EditorAction viewAction(
+            ResourceLocation id, ViewportNavigation.View view, int key, boolean shift, KeyContext when) {
+        return EditorAction.builder(id)
+                .category(ESEditorActions.CATEGORY_SCENE)
+                .defaultChord(KeyChord.of(key, false, shift, true))
+                .when(when)
+                .onAction(context -> {
+                    ViewportNavigation navigation = navigationInFocus(context);
+                    if (navigation == null) return false;
+                    navigation.look(view);
+                    return true;
+                })
+                .build();
+    }
+
+    /**
+     * The camera the viewport keys drive: the focused viewport's, else the open prefab's Scene while it shows, as the
+     * gizmo keys fall back; none while the focus is in the Game view or the Runtime pane.
+     */
+    @Nullable
+    private ViewportNavigation navigationInFocus(KeymapContext context) {
+        if (inRunningWorld(context)) {
+            return null;
+        }
+        SceneEditor scene = focusedScene();
+        if (scene == null) {
+            PrefabSession session = prefabSession();
+            scene = session != null && session.sceneView.isDisplayed() ? session.sceneView.sceneEditor : null;
+        }
+        return ViewportNavigation.of(scene);
     }
 
     /** Persona's speed selector, one step at a time. */

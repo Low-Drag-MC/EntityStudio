@@ -173,7 +173,7 @@ public class AnimPreviewPanel extends UIElement {
         // montage editors carry the same menu.
         sceneEditor.topBar.addChild(PreviewOptionsMenu.button(
                 viewOptionsId, "es.preview.options", List.of(PreviewFloor.option(), PreviewStatsOverlay.option())));
-        ViewAxes.attachTo(sceneEditor.scene);
+        ViewportNavigation.install(sceneEditor, ViewportNavigation.gizmoOr(sceneEditor, this::previewRoot));
         // the prefab viewport's gizmo menu too: this is where a physics chain is tuned, and a gizmo that
         // cannot be switched on where the author is looking seems not to exist
         var gizmos = GizmoOptions.button();

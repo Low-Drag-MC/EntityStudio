@@ -24,6 +24,7 @@ import com.lowdragmc.entitystudio.gui.editor.view.GizmoDragBracket;
 import com.lowdragmc.entitystudio.gui.editor.view.PreviewCamera;
 import com.lowdragmc.entitystudio.gui.editor.view.PreviewOptionsMenu;
 import com.lowdragmc.entitystudio.gui.editor.view.TransportBar;
+import com.lowdragmc.entitystudio.gui.editor.view.ViewportSnap;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsAssetInstance;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsHandle;
 import com.lowdragmc.entitystudio.runtime.physics.RigidBodySimulation;
@@ -207,6 +208,7 @@ public class PhysicsPreviewPanel extends UIElement {
             help.setText("?").setOnClick(e -> toggleHelp()).setId("es_physics_help");
             help.style(style -> style.tooltips(Component.translatable("es.physics.help.tips")));
             sceneEditor.topBar.addChild(help);
+            sceneEditor.topBar.addChild(ViewportSnap.button("es_physics_snap"));
             // shapes are edited in place: the gizmo the preview turns off for a body to look at is this editor's tool
             sceneEditor.enableTransformGizmo();
             sceneEditor.scene.addChild(new PhysicsViewportOverlay(this::readout, this::stats, this::hints));

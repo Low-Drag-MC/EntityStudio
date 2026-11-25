@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.core.physics.*;
+import com.lowdragmc.entitystudio.gui.editor.ESEditorActions;
 import com.lowdragmc.entitystudio.gui.editor.EditorPrefs;
 import com.lowdragmc.entitystudio.gui.editor.physics.ChainPreset;
 import com.lowdragmc.entitystudio.gui.editor.physics.LimitHandles;
@@ -19,6 +20,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.PhysicsAssetResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
+import com.lowdragmc.entitystudio.gui.editor.view.ViewportNavigation;
 import com.lowdragmc.entitystudio.test.DevAssets;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
@@ -52,6 +54,7 @@ import java.util.Set;
 import java.util.function.Predicate;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.Mth;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -76,6 +79,7 @@ public class PhysicsAssetEditorScenario implements UIScenario {
     private static final String NAME = "ScenarioPhysicsAsset";
     private static final String PATH = "physics_scenario_path";
     private static final String HEAD = "physics_scenario_head";
+    private static final String VIEW_ANGLES = "physics_scenario_view_angles";
     private static final String FIRST = "physics_scenario_first";
     private static final String FIRST_AT = "physics_scenario_first_at";
     private static final String SECOND = "physics_scenario_second";
@@ -451,6 +455,37 @@ public class PhysicsAssetEditorScenario implements UIScenario {
                             .key(GLFW.GLFW_KEY_G, GLFW.GLFW_MOD_CONTROL)
                             .waitUntil("all shown again, by the same key", ctx -> hidden(ctx)
                                     .isEmpty());
+                    // with Alt, H and G are the viewport's views, not hiding or isolating; the camera is put back
+                    // after,
+                    // the drags further on aim from where it was
+                    g.step("remember where the camera looks from", ctx -> {
+                        var scene = view(ctx).preview().sceneEditor().scene;
+                        ctx.put(VIEW_ANGLES, new float[] {scene.getRotationYaw(), scene.getRotationPitch()});
+                    });
+                    EsUiTest.pressBound(g, ESEditorActions.VIEW_FRONT);
+                    g.timeoutMs(3_000).waitUntil("Alt+H turns the viewport to the front, and hides nothing", ctx -> {
+                        var navigation =
+                                ViewportNavigation.of(view(ctx).preview().sceneEditor());
+                        var scene = view(ctx).preview().sceneEditor().scene;
+                        return hidden(ctx).isEmpty()
+                                && navigation != null
+                                && !navigation.isTurning()
+                                && Math.abs(scene.getRotationPitch()) < 0.01f
+                                && Math.abs(Mth.wrapDegrees(scene.getRotationYaw() + 90f)) < 0.01f;
+                    });
+                    EsUiTest.pressBound(g, ESEditorActions.VIEW_PERSPECTIVE);
+                    g.check(
+                                    "Alt+G goes back to perspective, and isolates nothing",
+                                    ctx -> hidden(ctx).isEmpty()
+                                            && !view(ctx)
+                                                    .preview()
+                                                    .sceneEditor()
+                                                    .scene
+                                                    .isUseOrtho())
+                            .step("put the camera back", ctx -> {
+                                float[] was = ctx.get(VIEW_ANGLES);
+                                view(ctx).preview().sceneEditor().scene.setCameraYawAndPitch(was[0], was[1]);
+                            });
                 });
 
         s.group(

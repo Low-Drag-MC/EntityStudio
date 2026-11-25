@@ -179,7 +179,9 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
                         new PreviewOptionsMenu.Option(
                                 "es.preview.fx_clear_on_loop", state::clearFxOnLoop, state::setClearFxOnLoop),
                         PreviewStatsOverlay.option())));
-        ViewAxes.attachTo(sceneEditor.scene);
+        // a notify's volume borrows the gizmo (focusTransform), and its drag steps as every other's
+        sceneEditor.topBar.addChild(ViewportSnap.button("es_montage_snap"));
+        ViewportNavigation.install(sceneEditor, ViewportNavigation.gizmoOr(sceneEditor, () -> previewRoot));
         PreviewStatsOverlay.attachTo(
                 sceneEditor,
                 PreviewStatsOverlay.of(adapter, this::previewRoot, this::previewedSkeleton, this::previewPhotonFx),
