@@ -82,6 +82,41 @@ class ClothBlockCollisionTest {
     }
 
     /**
+     * The reference bone turns a degree a frame and the cloth is carried with all of it (no share felt as inertia, no
+     * spin force): resting on the floor, it turns exactly with the bone and stays at its rest height. The floor is a
+     * block, fixed in the level: carried with the bone it would spin under the cloth each frame and drag it back by its
+     * friction.
+     */
+    @Test
+    void aFloorStaysPutWhileTheReferenceBoneTurns() {
+        ClothSimulation simulation = sheet();
+        simulation.config().angularVelocityScale = 0;
+        simulation.config().linearVelocityScale.set(0);
+        simulation.config().fictitiousAngularScale = 0;
+        ClothFixtures.Rig rig = new ClothFixtures.Rig();
+        float[] rest = ClothFixtures.sheet(7, 7, 1, 1, true, 0.5f).positions();
+        float degrees = 0;
+        for (int frame = 0; frame < 120; frame++) {
+            degrees = frame;
+            rig.root.rotationY((float) Math.toRadians(degrees));
+            simulation.prepare(FRAME, rig.modelToSim, 0, 0, 0, rig.gravity, rig.wind);
+            floor(simulation, 0, 0, 0);
+            simulation.simulate(rig.bones);
+        }
+        float[] x = simulation.positions();
+        org.joml.Vector3f inBone = new org.joml.Vector3f();
+        float worst = 0;
+        for (int i = 0; i < x.length / 3; i++) {
+            // back into the bone's frame: where it lay in the mesh, on X and Z
+            rig.root.invert(new org.joml.Matrix4f()).transformPosition(x[3 * i], x[3 * i + 1], x[3 * i + 2], inBone);
+            worst = Math.max(worst, Math.max(Math.abs(inBone.x - rest[3 * i]), Math.abs(inBone.z - rest[3 * i + 2])));
+        }
+        assertTrue(worst < 5e-3f, "turned with the bone, " + degrees + " degrees: off by " + worst);
+        float restHeight = ClothBlockBoxes.THICKNESS + simulation.collisionThickness();
+        assertEquals(restHeight, lowest(x), 2e-3f, "and resting on the floor");
+    }
+
+    /**
      * Where to look: last step's particles in the level, both where they were and moved as the origin since, padded by
      * UE's 2 cm and by how far a cloth stands off a block (the box's 2 cm and its own 1 cm), so a cloth lying on a block
      * still finds it.

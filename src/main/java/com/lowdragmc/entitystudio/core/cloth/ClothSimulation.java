@@ -971,7 +971,7 @@ public final class ClothSimulation {
         if (selfContacts) {
             self.findContacts(x, invM, interp, selfThickness);
         } else if (selfSpheres) {
-            self.findPairs(x, invM, sphereRadius, sphereStiffness);
+            self.findPairs(x, invM, interp, sphereRadius, sphereStiffness);
         }
         if (build.tethers.count() > 0 && !tetherStiffness.zero(build.tetherStiffness)) {
             applyTethers();
@@ -1663,7 +1663,8 @@ public final class ClothSimulation {
 
     /**
      * UE's {@code FPerParticlePBDCCDCollisionConstraint} ({@code PerParticlePBDCCDCollisionConstraint.h:63-127}): the
-     * particle's sweep from its substep start against the collider's sweep, stopped at the first contact.
+     * particle's sweep from its substep start against the collider's sweep, stopped at the first contact. A block box the
+     * move keeps clear of is not swept: the same answer, as {@link #collide} has it.
      */
     private void collideContinuous(float dt, float thickness) {
         float mu = config.friction;
@@ -1675,7 +1676,10 @@ public final class ClothSimulation {
             }
             int k = 3 * i;
             for (int c = 0; c < count; c++) {
-                if (!colliders.active(c)) {
+                if (!colliders.active(c)
+                        || colliders.still(c)
+                                && colliders.sweepClearOfStill(
+                                        c, x[k], x[k + 1], x[k + 2], p[k], p[k + 1], p[k + 2], thickness)) {
                     continue;
                 }
                 if (!colliders.intersect(

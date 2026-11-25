@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.cloth.ClothBuild;
 import com.lowdragmc.entitystudio.core.cloth.ClothColliders;
 import com.lowdragmc.entitystudio.core.cloth.ClothPaintOps;
 import com.lowdragmc.entitystudio.core.cloth.ClothSimulation;
+import com.lowdragmc.entitystudio.gui.editor.physics.ShapeTessellation;
 import com.lowdragmc.entitystudio.runtime.prefab.ClothInstance;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.lang.ref.WeakReference;
@@ -232,6 +233,7 @@ final class ClothDebugDraw {
                             colliders.size(c, 1),
                             colliders.size(c, 2),
                             0,
+                            colliders.size(c, 3) != 0,
                             colour);
                 case EXTRUDED_TAPERED_CAPSULE ->
                     tapered(
@@ -243,6 +245,7 @@ final class ClothDebugDraw {
                             colliders.size(c, 1),
                             colliders.size(c, 2),
                             colliders.size(c, 3),
+                            false,
                             colour);
             }
         }
@@ -250,7 +253,7 @@ final class ClothDebugDraw {
 
     /**
      * A tapered capsule along its local Y: each end's three rings, its own radius, at both edges of its width; four sides
-     * from end to end.
+     * from end to end. One-sided, its -X half is faint, as the physics asset editor draws it.
      */
     private static void tapered(
             VertexConsumer lines,
@@ -261,8 +264,10 @@ final class ClothDebugDraw {
             float bottom,
             float half,
             float width,
+            boolean oneSided,
             int colour) {
         int segments = 24;
+        int faint = oneSided ? ShapeTessellation.faint(colour) : colour;
         Vector3f p0 = new Vector3f(), p1 = new Vector3f(), w0 = new Vector3f(), w1 = new Vector3f();
         float[] shifts = width > 0 ? new float[] {-width, width} : new float[] {0};
         for (float shift : shifts) {
@@ -275,9 +280,10 @@ final class ClothDebugDraw {
                         ring(plane, r, t1, p1);
                         p0.add(shift, oy, 0);
                         p1.add(shift, oy, 0);
+                        int drawn = p0.x + p1.x < -1e-6f ? faint : colour;
                         toWorld(back, centre, q, p0, w0);
                         toWorld(back, centre, q, p1, w1);
-                        ClothDraw.line(lines, w0, w1, colour);
+                        ClothDraw.line(lines, w0, w1, drawn);
                     }
                 }
             }
@@ -285,7 +291,7 @@ final class ClothDebugDraw {
             for (float[] side : sides) {
                 toWorld(back, centre, q, p0.set(side[0] * bottom + shift, -half, side[1] * bottom), w0);
                 toWorld(back, centre, q, p1.set(side[0] * top + shift, half, side[1] * top), w1);
-                ClothDraw.line(lines, w0, w1, colour);
+                ClothDraw.line(lines, w0, w1, side[0] < 0 ? faint : colour);
             }
         }
     }

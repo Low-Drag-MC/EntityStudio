@@ -49,19 +49,30 @@ public final class ShapeRay {
         if (taperedDistance(o.x, o.y, o.z, top, bottom, halfHeight, halfWidth) <= 0) {
             return Float.NaN;
         }
-        float length = d.length();
-        if (length < 1e-12f) {
+        double length = Math.sqrt((double) d.x * d.x + (double) d.y * d.y + (double) d.z * d.z);
+        if (length < 1e-12) {
             return Float.NaN;
         }
-        float reach = 4 * (halfHeight + halfWidth + Math.max(top, bottom)) + o.length();
-        float t = 0;
-        for (int step = 0; step < 256 && t * length < reach; step++) {
-            float distance =
-                    taperedDistance(o.x + t * d.x, o.y + t * d.y, o.z + t * d.z, top, bottom, halfHeight, halfWidth);
-            if (distance < 1e-5f) {
-                return t;
+        double ux = d.x / length, uy = d.y / length, uz = d.z / length;
+        // marched from where the ray enters the sphere round the whole shape, in double: an orthographic view's ray
+        // starts hundreds of blocks back, where a step near the surface is below a float's resolution of the distance
+        // gone, so a march from the origin stalls short of it
+        double reach = Math.abs(halfHeight) + Math.max(halfWidth, 0) + Math.max(top, bottom);
+        double nearest = -(o.x * ux + o.y * uy + o.z * uz);
+        double cx = o.x + nearest * ux, cy = o.y + nearest * uy, cz = o.z + nearest * uz;
+        double off = reach * reach - (cx * cx + cy * cy + cz * cz);
+        if (off < 0) {
+            return Float.NaN;
+        }
+        double end = nearest + Math.sqrt(off);
+        double s = Math.max(0, nearest - Math.sqrt(off));
+        for (int step = 0; step < 256 && s <= end; step++) {
+            double distance =
+                    taperedDistance(o.x + s * ux, o.y + s * uy, o.z + s * uz, top, bottom, halfHeight, halfWidth);
+            if (distance < 1e-6) {
+                return (float) (s / length);
             }
-            t += distance / length;
+            s += distance;
         }
         return Float.NaN;
     }
@@ -69,22 +80,28 @@ public final class ShapeRay {
     /** The hull of a sphere of {@code top} at +halfHeight and one of {@code bottom} at -halfHeight, then widened on X. */
     static float taperedDistance(
             float x, float y, float z, float top, float bottom, float halfHeight, float halfWidth) {
-        float px = x - Math.clamp(x, -halfWidth, halfWidth);
-        float span = 2 * halfHeight;
+        return (float) taperedDistance((double) x, y, z, top, bottom, halfHeight, halfWidth);
+    }
+
+    private static double taperedDistance(
+            double x, double y, double z, double top, double bottom, double halfHeight, double halfWidth) {
+        double w = Math.max(halfWidth, 0);
+        double px = x - Math.clamp(x, -w, w);
+        double span = 2 * halfHeight;
         // from the bottom sphere's centre up: a round cone, its slope's normal (a, b) in the (radial, up) plane
-        float q = (float) Math.sqrt(px * px + z * z), up = y + halfHeight;
+        double q = Math.sqrt(px * px + z * z), up = y + halfHeight;
         if (span <= Math.abs(bottom - top)) {
-            float lower = (float) Math.sqrt(q * q + up * up) - bottom;
-            float upper = (float) Math.sqrt(q * q + (up - span) * (up - span)) - top;
+            double lower = Math.sqrt(q * q + up * up) - bottom;
+            double upper = Math.sqrt(q * q + (up - span) * (up - span)) - top;
             return Math.min(lower, upper);
         }
-        float b = (bottom - top) / span, a = (float) Math.sqrt(1 - b * b);
-        float k = -b * q + a * up;
+        double b = (bottom - top) / span, a = Math.sqrt(1 - b * b);
+        double k = -b * q + a * up;
         if (k < 0) {
-            return (float) Math.sqrt(q * q + up * up) - bottom;
+            return Math.sqrt(q * q + up * up) - bottom;
         }
         if (k > a * span) {
-            return (float) Math.sqrt(q * q + (up - span) * (up - span)) - top;
+            return Math.sqrt(q * q + (up - span) * (up - span)) - top;
         }
         return a * q + b * up - bottom;
     }

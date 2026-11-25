@@ -130,7 +130,18 @@ public final class ClothColliders {
 
     public void addCapsule(
             float px, float py, float pz, float qx, float qy, float qz, float qw, float radius, float halfHeight) {
-        add(Kind.CAPSULE, px, py, pz, qx, qy, qz, qw, radius, halfHeight, 0, 0, null);
+        add(Kind.CAPSULE, px, py, pz, qx, qy, qz, qw, radius, span(halfHeight), 0, 0, null);
+    }
+
+    /**
+     * A half height as the size it spans: UE builds a capsule's two ends at ±Length/2 ({@code
+     * ChaosClothingSimulationCollider.cpp:590-596, 648-656}), so a negative one is the same span with its ends the other
+     * way round — a tapered capsule's radii swapped — and -0 is 0. Whatever a Java caller or a hand-edited asset gives:
+     * the distances clamp along it, and a clamp to a span below zero throws.
+     */
+    private static float span(float halfHeight) {
+        float h = Math.abs(halfHeight);
+        return h == h ? h : 0;
     }
 
     public void addBox(
@@ -159,6 +170,7 @@ public final class ClothColliders {
             float bottomRadius,
             float halfHeight,
             boolean oneSided) {
+        boolean swapped = halfHeight < 0;
         add(
                 Kind.TAPERED_CAPSULE,
                 px,
@@ -168,9 +180,9 @@ public final class ClothColliders {
                 qy,
                 qz,
                 qw,
-                topRadius,
-                bottomRadius,
-                halfHeight,
+                swapped ? bottomRadius : topRadius,
+                swapped ? topRadius : bottomRadius,
+                span(halfHeight),
                 oneSided ? 1 : 0,
                 null);
     }
@@ -188,6 +200,7 @@ public final class ClothColliders {
             float bottomRadius,
             float halfHeight,
             float halfWidth) {
+        boolean swapped = halfHeight < 0;
         add(
                 Kind.EXTRUDED_TAPERED_CAPSULE,
                 px,
@@ -197,10 +210,10 @@ public final class ClothColliders {
                 qy,
                 qz,
                 qw,
-                topRadius,
-                bottomRadius,
-                halfHeight,
-                halfWidth,
+                swapped ? bottomRadius : topRadius,
+                swapped ? topRadius : bottomRadius,
+                span(halfHeight),
+                span(halfWidth),
                 null);
     }
 
@@ -227,6 +240,23 @@ public final class ClothColliders {
         return Math.abs(px - x[3 * c]) - size[4 * c] > thickness
                 || Math.abs(py - x[3 * c + 1]) - size[4 * c + 1] > thickness
                 || Math.abs(pz - x[3 * c + 2]) - size[4 * c + 2] > thickness;
+    }
+
+    /**
+     * {@link #clearOfStill} for a move, what the continuous collision asks: the move from {@code s} to {@code e} keeps more
+     * than {@code thickness} (and the march's own slack past a surface) off block box {@code c} along some axis, so no
+     * point of it meets the grown box and sweeping it would find nothing.
+     */
+    boolean sweepClearOfStill(int c, float sx, float sy, float sz, float ex, float ey, float ez, float thickness) {
+        float reach = thickness + 4 * EPSILON;
+        return gap(sx, ex, x[3 * c], size[4 * c]) > reach
+                || gap(sy, ey, x[3 * c + 1], size[4 * c + 1]) > reach
+                || gap(sz, ez, x[3 * c + 2], size[4 * c + 2]) > reach;
+    }
+
+    /** How far the span between {@code a} and {@code b} keeps off the span {@code centre ± half}; below 0 overlapping. */
+    private static float gap(float a, float b, float centre, float half) {
+        return Math.max(Math.min(a, b) - centre, centre - Math.max(a, b)) - half;
     }
 
     private void add(

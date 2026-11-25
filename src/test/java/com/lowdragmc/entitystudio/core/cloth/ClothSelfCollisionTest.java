@@ -169,6 +169,129 @@ class ClothSelfCollisionTest {
         assertArrayEquals(new int[] {0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15}, of8);
     }
 
+    // ---- what a search costs -----------------------------------------------------------------------------
+
+    private static final int WIDE = 41, LONG = 61;
+
+    /** A flat 41 × 61 sheet two blocks by three, 5 cm between points; self collision of the kind asked for. */
+    private static ClothSelfCollision bigSheet(boolean triangles, ClothBuild[] built) {
+        Mesh mesh = ClothFixtures.mesh(ClothFixtures.sheet(WIDE, LONG, 2, 3, true, 0));
+        ClothAsset asset = ClothFixtures.allFree(mesh, 5);
+        asset.config.useSelfCollisions = triangles;
+        asset.config.useSelfCollisionSpheres = !triangles;
+        built[0] = ClothBuild.of(asset, mesh, null);
+        return new ClothSelfCollision(built[0]);
+    }
+
+    /** The sheet's points where it was modelled: the weld keeps a sheet's vertex order, so particle i is vertex i. */
+    private static float[] restOf(ClothBuild build) {
+        assertEquals(WIDE * LONG, build.particleCount);
+        return ClothFixtures.sheet(WIDE, LONG, 2, 3, true, 0).positions().clone();
+    }
+
+    private static float[] ones(int n) {
+        float[] invM = new float[n];
+        java.util.Arrays.fill(invM, 1);
+        return invM;
+    }
+
+    /** Nanoseconds a triangle search takes on {@code x}, the least of a few rounds. */
+    private static long searchTime(ClothSelfCollision self, float[] x, float[] invM, float[] animation) {
+        long best = Long.MAX_VALUE;
+        for (int round = 0; round < 6; round++) {
+            long start = System.nanoTime();
+            for (int i = 0; i < 4; i++) {
+                self.findContacts(x, invM, animation, 0.02f);
+            }
+            best = Math.min(best, (System.nanoTime() - start) / 4);
+        }
+        return best;
+    }
+
+    /**
+     * One point pulled two blocks off the sheet stretches its six triangles two blocks long. The search must not slow
+     * to what a grid sized by those few costs: every other triangle stays in cells its own size (UE's hierarchical hash).
+     */
+    @Test
+    void oneStretchedTriangleCostsAboutWhatTheSheetDoes() {
+        ClothBuild[] built = new ClothBuild[1];
+        ClothSelfCollision self = bigSheet(true, built);
+        float[] rest = restOf(built[0]);
+        float[] invM = ones(rest.length / 3);
+        float[] pulled = rest.clone();
+        pulled[3 * (30 * WIDE + 20) + 1] += 2;
+        long sheet = searchTime(self, rest, invM, rest);
+        long stretched = searchTime(self, pulled, invM, rest);
+        System.out.printf(
+                "[cloth] self collision search, 41x61 sheet: %d us flat, %d us with one point pulled 2 blocks off%n",
+                sheet / 1000, stretched / 1000);
+        assertTrue(stretched < 3 * sheet + 200_000, "stretched " + stretched + " ns against " + sheet + " ns flat");
+        self.findContacts(rest, invM, rest, 0.02f);
+        long flatVisits = self.visited();
+        self.findContacts(pulled, invM, rest, 0.02f);
+        assertTrue(
+                self.visited() < flatVisits * 3 / 2,
+                "entries looked at: " + self.visited() + " stretched, " + flatVisits + " flat");
+    }
+
+    /**
+     * A cloth collapsed to a point — a part hidden by scaling its bones to 0, the animation and so the cloth reset onto
+     * that point: every point is within reach of every triangle and every sphere of every other. Neither kind may cost
+     * more than a small multiple of the spread-out sheet, nor keep a pair list of every pair.
+     */
+    @Test
+    void aCollapsedClothCostsBoundedTimeAndMemory() {
+        ClothBuild[] built = new ClothBuild[1];
+        ClothSelfCollision triangles = bigSheet(true, built);
+        float[] rest = restOf(built[0]);
+        int n = rest.length / 3;
+        float[] invM = ones(n);
+        float[] point = new float[3 * n];
+        long sheet = searchTime(triangles, rest, invM, rest);
+        long collapsed = searchTime(triangles, point, invM, point);
+        System.out.printf(
+                "[cloth] self collision search, 41x61 sheet: %d us flat, %d us collapsed to a point%n",
+                sheet / 1000, collapsed / 1000);
+        assertTrue(collapsed < 3 * sheet + 200_000, "collapsed " + collapsed + " ns against " + sheet + " ns flat");
+        // crushed to a point while the animation is spread out again (the frame a hidden part shows): each point looks
+        // at a bounded number of triangles
+        long crushedTime = searchTime(triangles, point, invM, rest);
+        long crushed = triangles.visited();
+        triangles.findContacts(rest, invM, rest, 0.02f);
+        System.out.printf(
+                "[cloth] self collision search, 41x61 sheet: %d entries looked at flat (%d a point), %d crushed"
+                        + " (%d us)%n",
+                triangles.visited(), triangles.visited() / n, crushed, crushedTime / 1000);
+        assertTrue(triangles.visited() < 200L * n, "flat: " + triangles.visited() + " entries");
+        assertTrue(crushed <= (long) ClothSelfCollision.VISITS_PER_POINT * n, "crushed: " + crushed + " entries");
+
+        ClothSelfCollision spheres = bigSheet(false, built);
+        assertTrue(spheres.hasSpheres());
+        spheres.findPairs(rest, invM, rest, 0.005f, 1);
+        int spreadPairs = spheres.pairCount();
+        com.sun.management.ThreadMXBean threads =
+                java.lang.management.ManagementFactory.getThreadMXBean() instanceof com.sun.management.ThreadMXBean t
+                        ? t
+                        : null;
+        long id = Thread.currentThread().threadId();
+        for (float[] animation : new float[][] {point, rest}) {
+            long before = threads == null ? 0 : threads.getThreadAllocatedBytes(id);
+            long start = System.nanoTime();
+            spheres.findPairs(point, invM, animation, 0.005f, 1);
+            long took = System.nanoTime() - start;
+            long allocated = threads == null ? 0 : threads.getThreadAllocatedBytes(id) - before;
+            String what = animation == point ? "collapsed" : "crushed, the animation spread";
+            System.out.printf(
+                    "[cloth] sphere pairs, 41x61 sheet: %d spread out, %d %s (%d us, %d bytes)%n",
+                    spreadPairs, spheres.pairCount(), what, took / 1000, allocated);
+            int most = ClothSelfCollision.PAIRS_PER_SPHERE * spheres.sphereCount();
+            assertTrue(spheres.pairCount() <= most, what + ": " + spheres.pairCount() + " pairs");
+            // the pair list grows by doubling to its cap at most: two int arrays, each copy at most the cap
+            assertTrue(allocated < 16L * most + 64 * 1024, what + ": the search allocated " + allocated + " bytes");
+            assertTrue(took < 50_000_000L, what + ": the search took " + took / 1000 + " us");
+        }
+    }
+
     /** Points on a line 0.1 apart and a culling radius of 0.06: every other one, the earlier first, as UE picks. */
     @Test
     void theSpheresAreThinnedGreedilyByTwoRadii() {

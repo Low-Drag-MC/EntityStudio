@@ -24,8 +24,9 @@ public final class PhysicsShape {
         /**
          * UE's {@code FKTaperedCapsuleElem}: a capsule whose two ends have their own radius — {@link #radius} at the +Y
          * end (UE's Radius0, at its +Z), {@link #bottomRadius} at the -Y end — optionally stretched sideways along X by
-         * {@link #halfWidth}, or pushing only towards +X ({@link #oneSided}). Only cloth collides with it: rigid bodies,
-         * ragdolls and physical animation leave it out ({@link #clothOnly}).
+         * {@link #halfWidth}, or pushing only towards +X ({@link #oneSided}). Cloth collides with it as it is; rigid
+         * bodies, ragdolls and physical animation take it as UE 5.8's do, a straight capsule of the two radii's mean
+         * without the width or the one side ({@link #rigidRadius}).
          */
         TAPERED_CAPSULE
     }
@@ -137,12 +138,22 @@ public final class PhysicsShape {
     }
 
     /**
-     * Whether only cloth collides with this shape — UE's tapered capsule, which the cloth reads off the physics asset
-     * ({@code ChaosClothingSimulationCollider.cpp:623-669}); a rigid body, a ragdoll and physical animation make nothing
-     * of it, and it weighs nothing.
+     * The radius a rigid body has this shape at: for a tapered capsule, the mean of its two — UE 5.8 builds rigid
+     * physics a straight capsule of that along the same axis and length, its width and one side left out
+     * ({@code CREATE_STRAIGHT_CAPSULE_GEOMETRY_FOR_TAPERED_CAPSULES}, {@code ChaosInterfaceUtils.cpp:22, 196-218});
+     * otherwise its radius.
      */
-    public boolean clothOnly() {
-        return kind == Kind.TAPERED_CAPSULE;
+    public float rigidRadius() {
+        return kind == Kind.TAPERED_CAPSULE ? 0.5f * (radius + bottomRadius) : radius;
+    }
+
+    /**
+     * Half the straight part a rigid body has this shape with: a tapered capsule's below zero is none (UE clamps it to
+     * {@code UE_KINDA_SMALL_NUMBER}, which leaves the sphere-of-the-larger-radius branch after it unreachable — so a
+     * tapered capsule with no length is a sphere of the mean radius in UE too).
+     */
+    public float rigidHalfHeight() {
+        return kind == Kind.TAPERED_CAPSULE ? Math.max(halfHeight, 0) : halfHeight;
     }
 
     /** UE's {@code IsExtruded}: a width over {@code UE_SMALL_NUMBER} cm. */
@@ -173,14 +184,21 @@ public final class PhysicsShape {
         return this;
     }
 
-    /** Cubic blocks, what a body's mass is made of; nothing for a shape only cloth collides with. */
+    /**
+     * Cubic blocks, what a body's mass is made of. A tapered capsule's is its straight capsule's ({@link #rigidRadius}):
+     * the simulated mass is UE's {@code BodyUtils::ComputeMassProperties} over the shapes the body was built with, which
+     * hold that capsule ({@code UBodySetup::CalculateMass} leaves tapered capsules out, but a simulating body does not
+     * weigh by it).
+     */
     public float volume() {
         return switch (kind) {
             case SPHERE -> (float) (4.0 / 3.0 * Math.PI * radius * radius * radius);
             case BOX -> 8 * halfExtents.x * halfExtents.y * halfExtents.z;
-            case CAPSULE -> (float) (Math.PI * radius * radius * (2 * halfHeight + 4.0 / 3.0 * radius));
+            case CAPSULE, TAPERED_CAPSULE -> {
+                float r = rigidRadius();
+                yield (float) (Math.PI * r * r * (2 * rigidHalfHeight() + 4.0 / 3.0 * r));
+            }
             case CONVEX -> convexVolume();
-            case TAPERED_CAPSULE -> 0;
         };
     }
 

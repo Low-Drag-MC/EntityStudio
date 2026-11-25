@@ -27,11 +27,42 @@ public final class ShapeTessellation {
     public final float[] normals;
     /** Two points a segment */
     public final float[] edges;
+    /**
+     * Where in {@link #edges} the faint ones start: a one-sided tapered capsule's -X half, the side it pushes nothing
+     * towards — UE's {@code HalfTaperedColor} ({@code PhysDrawing.cpp:431, 477-538}). The array's length when none are.
+     */
+    public final int faintFrom;
 
-    private ShapeTessellation(float[] positions, float[] normals, float[] edges) {
+    /**
+     * What a faint edge's colour is multiplied by, ARGB. UE takes a fifth of the colour in linear space, alpha too —
+     * under half the brightness on screen; a fifth of our outlines' alpha (under half already when not selected) would
+     * not be seen at all, so a little over a third.
+     */
+    public static final int FAINT = 0x60707070;
+
+    private ShapeTessellation(float[] positions, float[] normals, float[] edges, int faintFrom) {
         this.positions = positions;
         this.normals = normals;
         this.edges = edges;
+        this.faintFrom = faintFrom;
+    }
+
+    /** The colour edge {@code at} (an index into {@link #edges}) is drawn in, of {@code argb} the shape's. */
+    public int edgeColor(int at, int argb) {
+        return at >= faintFrom ? faint(argb) : argb;
+    }
+
+    /** {@code argb} as a faint edge is drawn. */
+    public static int faint(int argb) {
+        return times(argb, FAINT);
+    }
+
+    private static int times(int a, int b) {
+        int out = 0;
+        for (int shift = 0; shift < 32; shift += 8) {
+            out |= ((a >>> shift & 0xFF) * (b >>> shift & 0xFF) / 255) << shift;
+        }
+        return out;
     }
 
     public int vertexCount() {
@@ -58,10 +89,15 @@ public final class ShapeTessellation {
                 b.outline(EsShape.box(shape.halfExtents.x, shape.halfExtents.y, shape.halfExtents.z));
             }
             case CONVEX -> b.hull(shape.convexPoints, shape.convexTriangles);
-            case TAPERED_CAPSULE ->
+            case TAPERED_CAPSULE -> {
+                b.splitFaint = shape.pushesOneSide();
                 b.taperedCapsule(shape.radius, shape.bottomRadius, shape.halfHeight, shape.halfWidth);
+            }
         }
-        return new ShapeTessellation(b.positions.toFloatArray(), b.normals.toFloatArray(), b.edges.toFloatArray());
+        int faintFrom = b.edges.size();
+        b.edges.addAll(b.faint);
+        return new ShapeTessellation(
+                b.positions.toFloatArray(), b.normals.toFloatArray(), b.edges.toFloatArray(), faintFrom);
     }
 
     private static final class Builder {
@@ -70,6 +106,10 @@ public final class ShapeTessellation {
         final FloatArrayList positions = new FloatArrayList();
         final FloatArrayList normals = new FloatArrayList();
         final FloatArrayList edges = new FloatArrayList();
+        final FloatArrayList faint = new FloatArrayList();
+        /** A segment on the shape's -X side goes to {@link #faint} */
+        boolean splitFaint;
+
         private final Vector3f p = new Vector3f(), n = new Vector3f();
 
         Builder(Vector3f center, Quaternionf rotation) {
@@ -89,14 +129,16 @@ public final class ShapeTessellation {
         }
 
         void edge(float ax, float ay, float az, float bx, float by, float bz) {
+            // UE splits at the plane through the axis: the YZ meridians on it are drawn in full
+            FloatArrayList into = splitFaint && ax + bx < -1e-6f ? faint : edges;
             rotation.transform(p.set(ax, ay, az)).add(center);
-            edges.add(p.x);
-            edges.add(p.y);
-            edges.add(p.z);
+            into.add(p.x);
+            into.add(p.y);
+            into.add(p.z);
             rotation.transform(p.set(bx, by, bz)).add(center);
-            edges.add(p.x);
-            edges.add(p.y);
-            edges.add(p.z);
+            into.add(p.x);
+            into.add(p.y);
+            into.add(p.z);
         }
 
         /**

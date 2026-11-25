@@ -17,7 +17,9 @@ public final class GeneratorSettings {
         /** Up to {@link #hullCount} hulls, split where that takes off the most empty space */
         MULTI_CONVEX,
         /** Ours: one fitted box per connected piece of the mesh — a blocky model's cuboids, each turned as it is */
-        BLOCK_PARTS
+        BLOCK_PARTS,
+        /** UE's {@code EFG_TaperedCapsule}: fitted as the capsule is, both ends its radius, to be tapered by hand */
+        TAPERED_CAPSULE
     }
 
     public enum VertexWeighting {

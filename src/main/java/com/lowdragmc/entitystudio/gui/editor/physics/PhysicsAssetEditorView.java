@@ -382,10 +382,15 @@ public class PhysicsAssetEditorView extends View {
             state.clearSelection();
         } else if (!ctrl && !shift && gizmoMode(event.keyCode) != null) {
             preview.setGizmoMode(gizmoMode(event.keyCode));
-        } else if (ctrl && event.keyCode >= GLFW.GLFW_KEY_1 && event.keyCode <= GLFW.GLFW_KEY_3 && state.writable) {
-            commands.addShape(
-                    new PhysicsShape.Kind[] {PhysicsShape.Kind.SPHERE, PhysicsShape.Kind.CAPSULE, PhysicsShape.Kind.BOX}
-                            [event.keyCode - GLFW.GLFW_KEY_1]);
+        } else if (ctrl && event.keyCode >= GLFW.GLFW_KEY_1 && event.keyCode <= GLFW.GLFW_KEY_4 && state.writable) {
+            // UE's AddSphere / AddSphyl / AddBox / AddTaperedCapsule chords (PhysicsAssetEditorActions.cpp:79-82)
+            commands.addShape(new PhysicsShape.Kind[] {
+                        PhysicsShape.Kind.SPHERE,
+                        PhysicsShape.Kind.CAPSULE,
+                        PhysicsShape.Kind.BOX,
+                        PhysicsShape.Kind.TAPERED_CAPSULE
+                    }
+                    [event.keyCode - GLFW.GLFW_KEY_1]);
         } else if (event.keyCode == GLFW.GLFW_KEY_DELETE && state.writable) {
             commands.deleteSelection();
         } else if (ctrl && event.keyCode == GLFW.GLFW_KEY_J) {

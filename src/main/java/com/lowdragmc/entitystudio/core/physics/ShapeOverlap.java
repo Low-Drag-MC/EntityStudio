@@ -43,23 +43,15 @@ public final class ShapeOverlap {
                         p.set(local).normalize(shape.radius);
                     }
                 }
-                case CAPSULE -> {
-                    p.set(0, local.y >= 0 ? shape.halfHeight : -shape.halfHeight, 0);
+                // a tapered capsule as the rigid body has it, the straight capsule of its mean radius: UE's editor
+                // leaves tapered capsules out of these checks (a TODO, PhysicsAssetEditorSharedData.cpp:178, 199), but
+                // its simulation collides with that capsule, so two bodies it overlaps would push each other apart
+                case CAPSULE, TAPERED_CAPSULE -> {
+                    float half = shape.rigidHalfHeight();
+                    p.set(0, local.y >= 0 ? half : -half, 0);
                     if (local.lengthSquared() > 0) {
-                        p.add(new Vector3f(local).normalize(shape.radius));
+                        p.add(new Vector3f(local).normalize(shape.rigidRadius()));
                     }
-                }
-                case TAPERED_CAPSULE -> {
-                    // the hull of its two end spheres: whichever reaches further along d, then the width's side
-                    float length = local.length();
-                    float top = shape.halfHeight * local.y + shape.radius * length;
-                    float bottom = -shape.halfHeight * local.y + shape.bottomRadius * length;
-                    boolean upper = top >= bottom;
-                    p.set(0, upper ? shape.halfHeight : -shape.halfHeight, 0);
-                    if (length > 0) {
-                        p.add(new Vector3f(local).normalize(upper ? shape.radius : shape.bottomRadius));
-                    }
-                    p.x += Math.signum(local.x) * shape.halfWidth;
                 }
                 case BOX ->
                     p.set(

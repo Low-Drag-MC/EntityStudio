@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.core.physics.*;
+import com.lowdragmc.entitystudio.core.physics.gen.GeneratorSettings;
 import com.lowdragmc.entitystudio.gui.editor.ESEditorActions;
 import com.lowdragmc.entitystudio.gui.editor.EditorPrefs;
 import com.lowdragmc.entitystudio.gui.editor.physics.ChainPreset;
@@ -13,6 +14,7 @@ import com.lowdragmc.entitystudio.gui.editor.physics.PhysicsSimulation;
 import com.lowdragmc.entitystudio.gui.editor.physics.PhysicsToolsPanel;
 import com.lowdragmc.entitystudio.gui.editor.physics.PhysicsTreeNode;
 import com.lowdragmc.entitystudio.gui.editor.physics.PhysicsViewOptions;
+import com.lowdragmc.entitystudio.gui.editor.physics.ShapeTessellation;
 import com.lowdragmc.entitystudio.gui.editor.physics.SizeHandles;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.gui.editor.resource.ChainPresetResource;
@@ -399,8 +401,9 @@ public class PhysicsAssetEditorScenario implements UIScenario {
                 });
 
         s.group(
-                "Add Shape on a bare bone gives it a tapered capsule, said to be only for cloth; its two radii typed,"
-                        + " each end's handle on its own end; undo takes each back",
+                "Add Shape on a bare bone gives it a tapered capsule, a rigid shape with mass and collision; its two"
+                        + " radii typed, each end's handle on its own end; One Sided hidden while it has a width, and"
+                        + " its faint half shown once on; undo takes each back; Ctrl+4 adds one too",
                 g -> {
                     EsUiTest.rightClickPoint(
                             g,
@@ -408,7 +411,7 @@ public class PhysicsAssetEditorScenario implements UIScenario {
                             ctx -> center(ctx.el("#es_physics_bone_Knee_L").element()));
                     EsUiTest.hoverMenuBranch(g, "open Add Shape", "Add Shape");
                     g.frames(2);
-                    EsUiTest.clickMenuLeaf(g, "Tapered Capsule (Cloth Only)", "Tapered Capsule");
+                    EsUiTest.clickMenuLeaf(g, "Tapered Capsule (Ctrl+4)", "Tapered Capsule");
                     g.waitUntil("a body with one tapered capsule, named as UE names it, selected", ctx -> {
                                 PhysicsBody knee = asset(ctx).body("Knee_L");
                                 return knee != null
@@ -421,16 +424,15 @@ public class PhysicsAssetEditorScenario implements UIScenario {
                             })
                             .awaitElement("#es_physics_physicsshape_radius_top")
                             .awaitElement("#es_physics_physicsshape_bottomRadius")
+                            .awaitElement("#es_physics_physicsshape_halfHeight")
                             .awaitElement("#es_physics_physicsshape_halfWidth")
                             .awaitElement("#es_physics_physicsshape_oneSided")
+                            .awaitElement("#es_physics_physicsshape_contributeToMass")
+                            .awaitElement("#es_physics_physicsshape_collisionEnabled")
                             .check(
-                                    "no mass or collision switch for it: nothing but cloth reads it",
-                                    ctx -> !ctx.exists("#es_physics_physicsshape_contributeToMass")
-                                            && !ctx.exists("#es_physics_physicsshape_collisionEnabled")
-                                            && !ctx.exists("#es_physics_physicsshape_radius"))
-                            .check(
-                                    "and the asset's numbers count no simulated body for it",
-                                    ctx -> !asset(ctx).body("Knee_L").hasRigidShapes())
+                                    "a rigid body takes it as a straight capsule: it weighs something",
+                                    ctx -> !ctx.exists("#es_physics_physicsshape_radius")
+                                            && asset(ctx).body("Knee_L").massVolume() > 0)
                             .step("type 0.2 for the top radius", ctx -> {
                                 NumberConfigurator row =
                                         (NumberConfigurator) ctx.el("#es_physics_physicsshape_radius_top")
@@ -469,6 +471,35 @@ public class PhysicsAssetEditorScenario implements UIScenario {
                             })
                             .settleMs(300)
                             .screenshot("physics_07b_tapered")
+                            .step("type 0.1 for the half width", ctx -> {
+                                NumberConfigurator row =
+                                        (NumberConfigurator) ctx.el("#es_physics_physicsshape_halfWidth")
+                                                .element();
+                                row.textField.setText("0.1", true);
+                            })
+                            .waitUntil(
+                                    "widened: One Sided does nothing, so its row is gone",
+                                    ctx -> knee(ctx).halfWidth == 0.1f
+                                            && !ctx.exists("#es_physics_physicsshape_oneSided"))
+                            .step(
+                                    "undo the width",
+                                    ctx -> EsUiTest.editor(ctx).historyView.undo())
+                            .waitUntil(
+                                    "no width, the row back",
+                                    ctx -> knee(ctx).halfWidth == 0 && ctx.exists("#es_physics_physicsshape_oneSided"))
+                            .click("#es_physics_physicsshape_oneSided")
+                            .waitUntil("one-sided", ctx -> knee(ctx).oneSided)
+                            .check("its -X half's outline is the faint part", ctx -> {
+                                ShapeTessellation mesh = ShapeTessellation.of(knee(ctx));
+                                ctx.log(mesh.edges.length / 6 + " edges, faint from " + mesh.faintFrom / 6);
+                                return mesh.faintFrom > 0 && mesh.faintFrom < mesh.edges.length;
+                            })
+                            .settleMs(300)
+                            .screenshot("physics_07c_one_sided")
+                            .step(
+                                    "undo the one side",
+                                    ctx -> EsUiTest.editor(ctx).historyView.undo())
+                            .waitUntil("both sides again", ctx -> !knee(ctx).oneSided)
                             .step(
                                     "undo once",
                                     ctx -> EsUiTest.editor(ctx).historyView.undo())
@@ -480,6 +511,23 @@ public class PhysicsAssetEditorScenario implements UIScenario {
                                 EsUiTest.editor(ctx).historyView.undo();
                                 EsUiTest.editor(ctx).historyView.undo();
                             })
+                            .waitUntil(
+                                    "no body on the knee again",
+                                    ctx -> asset(ctx).body("Knee_L") == null);
+                    EsUiTest.clickPoint(g, "the Knee_L bone", EsUiTest.at("#es_physics_bone_Knee_L"));
+                    g.waitUntil(
+                                    "the bone is selected",
+                                    ctx -> state(ctx).selection().equals(List.of(new PhysicsSelection.Bone("Knee_L"))))
+                            .key(GLFW.GLFW_KEY_4, GLFW.GLFW_MOD_CONTROL)
+                            .waitUntil("Ctrl+4: a body with one tapered capsule", ctx -> {
+                                PhysicsBody knee = asset(ctx).body("Knee_L");
+                                return knee != null
+                                        && knee.shapes.size() == 1
+                                        && knee.shapes.getFirst().kind == PhysicsShape.Kind.TAPERED_CAPSULE;
+                            })
+                            .step(
+                                    "undo it",
+                                    ctx -> EsUiTest.editor(ctx).historyView.undo())
                             .waitUntil(
                                     "no body on the knee again",
                                     ctx -> asset(ctx).body("Knee_L") == null);
@@ -648,8 +696,10 @@ public class PhysicsAssetEditorScenario implements UIScenario {
                                 ctx -> asset(ctx).body(second(ctx).bone()).equals(ctx.get(BEFORE_BODY))));
 
         s.group(
-                "the Tools button follows the selection: Add Bodies fits one on a bare bone, joined to the body above",
+                "the Tools button follows the selection: Add Bodies fits one on a bare bone, joined to the body above;"
+                        + " with Shape Type set to Tapered Capsule, a tapered capsule",
                 g -> {
+                    GeneratorSettings.ShapeType[] was = {GeneratorSettings.ShapeType.CAPSULE};
                     // a bone that has a body is asked for by name too: its body fitted again, not the whole asset
                     // generated (UE)
                     EsUiTest.clickPoint(g, "the Thigh_L bone", EsUiTest.at("#es_physics_bone_Thigh_L"));
@@ -664,14 +714,29 @@ public class PhysicsAssetEditorScenario implements UIScenario {
                                             && EsUiTest.textOf(ctx.el("#es_physics_generate")
                                                             .element())
                                                     .contains("Add Bodies"))
+                            .step("Shape Type: Tapered Capsule, scrolled into view", ctx -> {
+                                was[0] = shapeType(ctx).getValue();
+                                shapeType(ctx).selector.setSelected(GeneratorSettings.ShapeType.TAPERED_CAPSULE);
+                                scrollTo(shapeType(ctx));
+                            })
+                            .settleMs(300)
+                            .screenshot("physics_09a_tapered_option")
+                            .step(
+                                    "the Tools pane scrolled back",
+                                    ctx -> scrollTo(ctx.el("#es_physics_simulationoptions_physicsBlend")
+                                            .element()))
                             .click("#es_physics_generate")
-                            .waitUntil("a fitted body on the knee, joined to the thigh, selected", ctx -> {
+                            .waitUntil("a fitted tapered capsule on the knee, joined to the thigh, selected", ctx -> {
                                 PhysicsBody knee = asset(ctx).body("Knee_L");
                                 return knee != null
-                                        && !knee.shapes.isEmpty()
+                                        && knee.shapes.size() == 1
+                                        && knee.shapes.getFirst().kind == PhysicsShape.Kind.TAPERED_CAPSULE
                                         && asset(ctx).constraintBetween("Knee_L", "Thigh_L") != null
                                         && state(ctx).selection().equals(List.of(new PhysicsSelection.Body("Knee_L")));
                             })
+                            .step(
+                                    "Shape Type back to what it was, for the rest of the run",
+                                    ctx -> shapeType(ctx).selector.setSelected(was[0]))
                             .settleMs(300)
                             .screenshot("physics_09_added_body")
                             .step(
@@ -2893,6 +2958,23 @@ public class PhysicsAssetEditorScenario implements UIScenario {
     private static SelectorConfigurator<String> profileSelector(TestContext ctx) {
         return (SelectorConfigurator<String>)
                 ctx.el("#es_physics_profile_constraint_current").element();
+    }
+
+    /** Scrolls the nearest scroller holding {@code element} so it shows. */
+    private static void scrollTo(UIElement element) {
+        for (UIElement at = element.getParent(); at != null; at = at.getParent()) {
+            if (at instanceof com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView scroller
+                    && scroller.scrollToChild(element)) {
+                return;
+            }
+        }
+    }
+
+    /** The Tools pane's Shape Type: what Add Bodies and Generate fit. */
+    @SuppressWarnings("unchecked")
+    private static SelectorConfigurator<GeneratorSettings.ShapeType> shapeType(TestContext ctx) {
+        return (SelectorConfigurator<GeneratorSettings.ShapeType>)
+                ctx.el("#es_physics_generatorsettings_shapeType").element();
     }
 
     @SuppressWarnings("unchecked")

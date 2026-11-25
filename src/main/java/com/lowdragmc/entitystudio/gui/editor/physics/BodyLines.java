@@ -30,6 +30,11 @@ public final class BodyLines {
     /** A segment out, in the caller's space. */
     public interface Sink {
         void segment(float ax, float ay, float az, float bx, float by, float bz);
+
+        /** One of a shape's faint edges ({@link ShapeTessellation#faintFrom}); as any other where faint is not drawn. */
+        default void faintSegment(float ax, float ay, float az, float bx, float by, float bz) {
+            segment(ax, ay, az, bx, by, bz);
+        }
     }
 
     /** Half the cross a joint's anchor is marked with, blocks */
@@ -55,11 +60,16 @@ public final class BodyLines {
         }
         place.set(frame).scale(bodies.bodyScale(index));
         for (PhysicsShape shape : bodies.bodySource(index).shapes) {
-            float[] edges = meshes.computeIfAbsent(shape, ShapeTessellation::of).edges;
+            ShapeTessellation mesh = meshes.computeIfAbsent(shape, ShapeTessellation::of);
+            float[] edges = mesh.edges;
             for (int e = 0; e + 5 < edges.length; e += 6) {
                 place.transformPosition(edges[e], edges[e + 1], edges[e + 2], a);
                 place.transformPosition(edges[e + 3], edges[e + 4], edges[e + 5], b);
-                sink.segment(a.x, a.y, a.z, b.x, b.y, b.z);
+                if (e >= mesh.faintFrom) {
+                    sink.faintSegment(a.x, a.y, a.z, b.x, b.y, b.z);
+                } else {
+                    sink.segment(a.x, a.y, a.z, b.x, b.y, b.z);
+                }
             }
         }
     }
@@ -88,7 +98,8 @@ public final class BodyLines {
                 KEPT.clear();
                 RenderSystem.recordRenderCall(() -> dropped.forEach(BodyLines::close));
             }
-            float[] edges = ShapeTessellation.of(shape).edges;
+            ShapeTessellation mesh = ShapeTessellation.of(shape);
+            float[] edges = mesh.edges;
             kept = new Kept(shape.copy(), ModelPass.upload(ESRenderTypes.gizmoLines(), out -> {
                 for (int e = 0; e + 5 < edges.length; e += 6) {
                     float dx = edges[e + 3] - edges[e],
@@ -96,11 +107,12 @@ public final class BodyLines {
                             dz = edges[e + 5] - edges[e + 2];
                     float length = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
                     if (length > 1e-6f) {
+                        int color = mesh.edgeColor(e, -1);
                         out.addVertex(edges[e], edges[e + 1], edges[e + 2])
-                                .setColor(-1)
+                                .setColor(color)
                                 .setNormal(dx / length, dy / length, dz / length);
                         out.addVertex(edges[e + 3], edges[e + 4], edges[e + 5])
-                                .setColor(-1)
+                                .setColor(color)
                                 .setNormal(dx / length, dy / length, dz / length);
                     }
                 }

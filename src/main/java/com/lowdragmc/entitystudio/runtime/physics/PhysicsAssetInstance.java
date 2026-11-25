@@ -213,8 +213,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
         float worldScale = scaleOf(modelToWorld);
         for (PhysicsBody source : asset.bodies) {
             int joint = skeleton.indexOf(source.bone);
-            // a body of shapes only cloth collides with is not simulated at all, as a body without shapes is not
-            if (joint < 0 || !source.hasRigidShapes()) {
+            if (joint < 0 || source.shapes.isEmpty()) {
                 continue;
             }
             boneToWorld(pose, joint, modelToWorld, bone);
@@ -370,9 +369,6 @@ public final class PhysicsAssetInstance implements AutoCloseable {
     private void createShapes(Body body, PhysicsBody source, PhysicalMaterial material, float scale) {
         levelFlags(body, source);
         for (PhysicsShape shape : source.shapes) {
-            if (shape.clothOnly()) {
-                continue;
-            }
             ShapeDef shapeDef = new ShapeDef().density(shape.contributeToMass ? 1 : 0);
             shapeDef.baseMaterial.friction = material.friction;
             shapeDef.baseMaterial.restitution = material.restitution;
@@ -523,7 +519,16 @@ public final class PhysicsAssetInstance implements AutoCloseable {
                 }
                 yield Geometry.Hull.of(points);
             }
-            case TAPERED_CAPSULE -> throw new IllegalArgumentException("only cloth collides with a tapered capsule");
+            case TAPERED_CAPSULE -> {
+                // UE 5.8's rigid body: a straight capsule of the mean radius (ChaosInterfaceUtils.cpp:196-218)
+                float radius = shape.rigidRadius() * scale;
+                if (!(shape.rigidHalfHeight() > 0)) {
+                    yield new Geometry.Sphere(c.x, c.y, c.z, radius);
+                }
+                Vector3f half = q.transform(new Vector3f(0, shape.rigidHalfHeight() * scale, 0));
+                yield new Geometry.Capsule(
+                        c.x - half.x, c.y - half.y, c.z - half.z, c.x + half.x, c.y + half.y, c.z + half.z, radius);
+            }
         };
     }
 
@@ -679,7 +684,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
         }
         List<PhysicsBody> nowBodies = new ArrayList<>();
         for (PhysicsBody source : asset.bodies) {
-            if (skeleton.indexOf(source.bone) >= 0 && source.hasRigidShapes()) {
+            if (skeleton.indexOf(source.bone) >= 0 && !source.shapes.isEmpty()) {
                 nowBodies.add(source);
             }
         }
@@ -870,9 +875,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
         }
         Vector3f min = new Vector3f(Float.MAX_VALUE), max = new Vector3f(-Float.MAX_VALUE);
         for (PhysicsShape shape : source.shapes) {
-            if (!shape.clothOnly()) {
-                bound(shape, scaleOf[index], min, max);
-            }
+            bound(shape, scaleOf[index], min, max);
         }
         List<Vector3f> anchors = new ArrayList<>();
         for (int j = 0; j < joints.size(); j++) {
@@ -898,10 +901,10 @@ public final class PhysicsAssetInstance implements AutoCloseable {
         Vector3f p = new Vector3f();
         switch (shape.kind) {
             case SPHERE -> grow(c, shape.radius * scale, min, max);
-            case CAPSULE -> {
-                Vector3f half = q.transform(new Vector3f(0, shape.halfHeight * scale, 0));
-                grow(p.set(c).sub(half), shape.radius * scale, min, max);
-                grow(p.set(c).add(half), shape.radius * scale, min, max);
+            case CAPSULE, TAPERED_CAPSULE -> {
+                Vector3f half = q.transform(new Vector3f(0, shape.rigidHalfHeight() * scale, 0));
+                grow(p.set(c).sub(half), shape.rigidRadius() * scale, min, max);
+                grow(p.set(c).add(half), shape.rigidRadius() * scale, min, max);
             }
             case BOX -> {
                 for (int corner = 0; corner < 8; corner++) {

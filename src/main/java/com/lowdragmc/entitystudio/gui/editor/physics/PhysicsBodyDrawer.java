@@ -121,8 +121,7 @@ final class PhysicsBodyDrawer {
         VertexBuffer outline() {
             if (!outlineBuilt) {
                 outlineBuilt = true;
-                outline = ModelPass.upload(
-                        ESRenderTypes.gizmoLines(), out -> edges(out, mesh.edges, IDENTITY, 0xFFFFFFFF));
+                outline = ModelPass.upload(ESRenderTypes.gizmoLines(), out -> edges(out, mesh, IDENTITY, 0xFFFFFFFF));
             }
             return outline;
         }
@@ -271,7 +270,7 @@ final class PhysicsBodyDrawer {
         for (Piece piece : pieces) {
             int argb = color.applyAsInt(piece);
             if (argb != 0) {
-                edges(out, piece.shape.mesh.edges, piece.world, argb);
+                edges(out, piece.shape.mesh, piece.world, argb);
             }
         }
     }
@@ -449,7 +448,9 @@ final class PhysicsBodyDrawer {
         }
     }
 
-    private static void edges(VertexConsumer out, float[] edges, Matrix4f world, int argb) {
+    /** The mesh's outline, its faint edges fainter ({@link ShapeTessellation#faintFrom}). */
+    private static void edges(VertexConsumer out, ShapeTessellation mesh, Matrix4f world, int argb) {
+        float[] edges = mesh.edges;
         Vector3f a = new Vector3f(), b = new Vector3f(), dir = new Vector3f();
         for (int i = 0; i + 5 < edges.length; i += 6) {
             world.transformPosition(edges[i], edges[i + 1], edges[i + 2], a);
@@ -459,8 +460,9 @@ final class PhysicsBodyDrawer {
                 continue;
             }
             dir.normalize();
-            out.addVertex(a.x, a.y, a.z).setColor(argb).setNormal(dir.x, dir.y, dir.z);
-            out.addVertex(b.x, b.y, b.z).setColor(argb).setNormal(dir.x, dir.y, dir.z);
+            int color = mesh.edgeColor(i, argb);
+            out.addVertex(a.x, a.y, a.z).setColor(color).setNormal(dir.x, dir.y, dir.z);
+            out.addVertex(b.x, b.y, b.z).setColor(color).setNormal(dir.x, dir.y, dir.z);
         }
     }
 

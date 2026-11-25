@@ -579,7 +579,7 @@ public final class PhysicsAssetGenerator {
         ShapeFitter.Box box = ShapeFitter.box(points.points(), count, points.triangles(), settings.orientToVertices);
         List<PhysicsShape> shapes =
                 switch (type) {
-                    case BOX, CAPSULE, SPHERE -> List.of(ShapeFitter.primitive(type, box));
+                    case BOX, CAPSULE, SPHERE, TAPERED_CAPSULE -> List.of(ShapeFitter.primitive(type, box));
                     case CONVEX ->
                         count == 0
                                 ? null
@@ -778,8 +778,7 @@ public final class PhysicsAssetGenerator {
     private static boolean overlap(PhysicsBody a, Matrix4f aToModel, PhysicsBody b, Matrix4f bToModel) {
         for (PhysicsShape sa : a.shapes) {
             for (PhysicsShape sb : b.shapes) {
-                // a shape only cloth collides with is not between two rigid bodies
-                if (!sa.clothOnly() && !sb.clothOnly() && ShapeOverlap.overlaps(sa, aToModel, sb, bToModel)) {
+                if (ShapeOverlap.overlaps(sa, aToModel, sb, bToModel)) {
                     return true;
                 }
             }

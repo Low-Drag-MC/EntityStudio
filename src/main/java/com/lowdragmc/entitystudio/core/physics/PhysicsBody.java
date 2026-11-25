@@ -142,19 +142,6 @@ public final class PhysicsBody {
         this.bone = bone;
     }
 
-    /**
-     * Whether a rigid body, a ragdoll or physical animation has anything to simulate here: a body made only of shapes
-     * cloth collides with ({@link PhysicsShape#clothOnly}) is left out of them, as a body with no shapes is.
-     */
-    public boolean hasRigidShapes() {
-        for (PhysicsShape shape : shapes) {
-            if (!shape.clothOnly()) {
-                return true;
-            }
-        }
-        return false;
-    }
-
     /** Cubic blocks of the shapes that count toward its mass. */
     public float massVolume() {
         float volume = 0;

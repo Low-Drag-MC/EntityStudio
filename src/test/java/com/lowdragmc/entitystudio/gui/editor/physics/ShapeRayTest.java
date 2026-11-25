@@ -48,6 +48,68 @@ class ShapeRayTest {
         assertTrue(Float.isNaN(shoot(PhysicsShape.box(0.5f, 0.5f, 0.5f), NO_BONE, 0, 0, 0, 0, 1, 0)));
     }
 
+    /**
+     * The orthographic view's rays start hundreds of blocks back (LDLib2 puts them at least 256 behind the view): a
+     * tapered capsule is entered where it is from there too. Each parallel ray across it, from 256 and from 1500 back,
+     * against where a fine walk along the same line first meets the shape; rays that only graze it are left out.
+     */
+    @Test
+    void aTaperedCapsuleIsHitFromFarBackAsFromNearby() {
+        PhysicsShape[] shapes = {
+            PhysicsShape.taperedCapsule(0.3f, 0.1f, 0.5f),
+            PhysicsShape.taperedCapsule(0.15f, 0.25f, 0.4f).widened(0.2f)
+        };
+        int compared = 0;
+        for (PhysicsShape shape : shapes) {
+            for (float x = -0.62f; x <= 0.62f; x += 0.04f) {
+                for (float y = -0.92f; y <= 0.92f; y += 0.04f) {
+                    float entry = walk(shape, x, y);
+                    if (Float.isNaN(entry) && closest(shape, x, y) < 2e-3f) {
+                        continue; // grazing: either answer is the surface
+                    }
+                    for (float back : new float[] {256, 1500}) {
+                        for (float length : new float[] {1, 0.37f}) {
+                            float t = shoot(shape, NO_BONE, x, y, back, 0, 0, -length);
+                            String where = shape + " at (" + x + ", " + y + ") from " + back + " back";
+                            if (Float.isNaN(entry)) {
+                                assertTrue(Float.isNaN(t), where + ": a miss, but hit at " + t);
+                            } else {
+                                assertEquals(back - entry, t * length, 2e-3f, where);
+                            }
+                            compared++;
+                        }
+                    }
+                }
+            }
+        }
+        assertTrue(compared > 2000, "rays compared: " + compared);
+    }
+
+    /** Where the line {@code (x, y, z)} down Z first meets the shape, in z; NaN if it does not. */
+    private static float walk(PhysicsShape shape, float x, float y) {
+        // neither shape reaches more than 0.3 either side of z = 0
+        for (int i = 0; i <= 5000; i++) {
+            float z = 0.5f - i * 2e-4f;
+            if (distance(shape, x, y, z) <= 0) {
+                return z;
+            }
+        }
+        return Float.NaN;
+    }
+
+    /** The least distance from the line down Z to the shape, from the same walk. */
+    private static float closest(PhysicsShape shape, float x, float y) {
+        float least = Float.MAX_VALUE;
+        for (int i = 0; i <= 1000; i++) {
+            least = Math.min(least, distance(shape, x, y, 0.5f - i * 1e-3f));
+        }
+        return least;
+    }
+
+    private static float distance(PhysicsShape shape, float x, float y, float z) {
+        return ShapeRay.taperedDistance(x, y, z, shape.radius, shape.bottomRadius, shape.halfHeight, shape.halfWidth);
+    }
+
     @Test
     void theShapeIsWhereItsBoneAndItsOwnPlacementPutIt() {
         // a capsule lying along X (its Y turned onto X), 1 up from a bone that is 2 along Z

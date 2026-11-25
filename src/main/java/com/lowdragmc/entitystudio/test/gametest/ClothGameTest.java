@@ -385,6 +385,115 @@ public final class ClothGameTest {
         helper.succeed();
     }
 
+    /**
+     * Blocks whose shape is made afresh each time it is asked for (bamboo, offset at random per place — vanilla's
+     * {@code dynamicShape}) are read straight into the boxes, not kept: gathering among them allocates only what vanilla
+     * does to hand their shapes over, and the stone's kept shape is not thrown out to make room for them.
+     */
+    // a batch of its own: the template is one block, and a test beside it in a batch is a few blocks off, its own
+    // blocks
+    // in this one's region
+    @GameTest(template = "empty", batch = "es_cloth_fresh_shapes")
+    @PrefixGameTestTemplate(false)
+    public static void blocksOfAFreshShapeEachTimeAreNotKept(GameTestHelper helper) {
+        helper.setBlock(new BlockPos(1, 1, 1), Blocks.STONE);
+        int stalks = 0;
+        for (int x = 3; x <= 5; x++) {
+            for (int z = 1; z <= 3; z++) {
+                helper.setBlock(new BlockPos(x, 1, z), Blocks.DIRT);
+                helper.setBlock(new BlockPos(x, 2, z), Blocks.BAMBOO);
+                stalks++;
+            }
+        }
+        assertTrue(
+                helper,
+                "bamboo stood",
+                helper.getBlockState(new BlockPos(4, 2, 2)).is(Blocks.BAMBOO));
+        BlockPos stone = helper.absolutePos(new BlockPos(1, 1, 1));
+        BlockPos bamboo = helper.absolutePos(new BlockPos(3, 2, 1));
+        double[] stoneRegion = {
+            stone.getX() + 0.2,
+            stone.getY() + 0.9,
+            stone.getZ() + 0.2,
+            stone.getX() + 0.8,
+            stone.getY() + 1.1,
+            stone.getZ() + 0.8
+        };
+        // the three by three stalks and nothing round them
+        double[] bambooRegion = {
+            bamboo.getX() + 0.05,
+            bamboo.getY() + 0.4,
+            bamboo.getZ() + 0.05,
+            bamboo.getX() + 2.95,
+            bamboo.getY() + 0.6,
+            bamboo.getZ() + 2.95
+        };
+        ClothBlockBoxes boxes = new ClothBlockBoxes();
+        ClothBlockGatherer gatherer = ClothBlockGatherer.INSTANCE;
+        for (int i = 0; i < 100; i++) {
+            boxes.clear();
+            gatherer.gather(helper.getLevel(), stoneRegion, 0, 0, 0, boxes);
+            boxes.clear();
+            gatherer.gather(helper.getLevel(), bambooRegion, 0, 0, 0, boxes);
+        }
+        assertTrue(helper, "every stalk was found: " + boxes.count(), boxes.count() == stalks);
+        if (ManagementFactory.getThreadMXBean() instanceof com.sun.management.ThreadMXBean threads
+                && threads.isThreadAllocatedMemoryEnabled()) {
+            long id = Thread.currentThread().threadId();
+            long bambooBytes = 0, stoneBytes = 0;
+            for (int round = 0; round < 100; round++) {
+                // more fresh shapes each round than a table of kept ones holds
+                long before = threads.getThreadAllocatedBytes(id);
+                for (int i = 0; i < 60; i++) {
+                    boxes.clear();
+                    gatherer.gather(helper.getLevel(), bambooRegion, 0, 0, 0, boxes);
+                }
+                long between = threads.getThreadAllocatedBytes(id);
+                boxes.clear();
+                gatherer.gather(helper.getLevel(), stoneRegion, 0, 0, 0, boxes);
+                stoneBytes += threads.getThreadAllocatedBytes(id) - between;
+                bambooBytes += between - before;
+            }
+            long perStalk = bambooBytes / (100L * 60 * stalks);
+            EntityStudio.LOGGER.info(
+                    "[cloth] gathering bamboo: {} bytes a stalk a frame (vanilla's fresh shape); stone after it: {} bytes"
+                            + " in 100 gatherings",
+                    perStalk,
+                    stoneBytes);
+            assertTrue(helper, "⭐ a bamboo stalk costs " + perStalk + " bytes a gathering", perStalk < 1024);
+            assertTrue(helper, "⭐ the stone's kept shape stayed kept: " + stoneBytes + " bytes", stoneBytes < 1000);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A cloth blown apart hands over a region no cloth could fill: hundreds of millions of blocks wide, or out at the
+     * edge of what a float holds. The gatherer looks at no more than it would for a sane one and returns at once, rather
+     * than counting cells past the end of an int.
+     */
+    @GameTest(template = "empty", batch = "es_cloth")
+    @PrefixGameTestTemplate(false)
+    public static void anAbsurdRegionIsLookedAtNoFurther(GameTestHelper helper) {
+        double huge = 1.0e30, far = 3.0e9;
+        double[][] regions = {
+            {-huge, -huge, -huge, huge, huge, huge},
+            {huge, huge, huge, huge, huge, huge},
+            {far, 64, far, far + 2, 66, far + 2},
+            {-far, 0, -far, far, 100, far},
+            {0, 1.0e6, 0, 2, 1.0e6 + 2, 2},
+            {Integer.MAX_VALUE - 1.5, 64, 0, Integer.MAX_VALUE + 0.5, 66, 2}
+        };
+        ClothBlockBoxes boxes = new ClothBlockBoxes();
+        long start = System.nanoTime();
+        for (double[] region : regions) {
+            boxes.clear();
+            ClothBlockGatherer.INSTANCE.gather(helper.getLevel(), region, 0, 0, 0, boxes);
+        }
+        long took = (System.nanoTime() - start) / 1_000_000;
+        assertTrue(helper, "⭐ returned in " + took + " ms", took < 2000);
+        helper.succeed();
+    }
+
     /** Bytes a thousand frames of a body allocate on this thread, after three hundred to warm up. */
     private static long allocated(com.sun.management.ThreadMXBean threads, Body body) {
         body.frames(300);

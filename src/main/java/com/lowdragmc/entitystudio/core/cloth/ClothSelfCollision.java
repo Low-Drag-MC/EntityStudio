@@ -16,7 +16,14 @@ import java.util.Arrays;
  *
  * <p>Everything is sized when the cloth is built: the hash's table, its chains and the contacts (three a point, UE's
  * limit) are arrays made here, so a frame allocates nothing. The sphere pairs are the one list that can grow, the first
- * time a cloth crumples further than it ever has.
+ * time a cloth crumples further than it ever has, and only to {@link #PAIRS_PER_SPHERE} a sphere.
+ *
+ * <p>A cloth collapsed to a point — a part hidden by scaling its bones to 0, the cloth reset onto that pose — has every
+ * point within reach of every triangle and sphere: all against all, a hundred milliseconds a substep on a big sheet.
+ * Three bounds, none of them UE's: a substep whose animation has the whole cloth that close searches nothing (for the
+ * triangles that is exact: UE would drop every contact as one the animation already has that close; for the spheres it
+ * leaves a hidden cloth's points where they are rather than pushing them apart), a point looks at no more than
+ * {@link #VISITS_PER_POINT} triangles, and the pairs stop at their cap.
  *
  * <p>Not done: UE's {@code bUseSelfIntersections} — the global intersection analysis that recolours tangled regions so
  * the springs pull them back through, and the contour minimisation it feeds (design doc 72 §10).
@@ -29,6 +36,17 @@ final class ClothSelfCollision {
     static final int CONTACTS_PER_POINT = 3;
     /** UE's {@code ExtraThicknessMult}: a point looks this much past the thickness on its side and on the triangle's */
     static final float EXTRA_THICKNESS = 1.5f;
+    /**
+     * Ours: the most triangles one point's search looks at. A flat sheet's point meets about a hundred; this is room for
+     * ten layers folded onto each other, and the bound on a cloth crushed to a point while its animation is not.
+     */
+    static final int VISITS_PER_POINT = 1024;
+    /** Ours: the most sphere pairs, per sphere. Spheres a diameter apart at rest meet a few each, crumpled a dozen or so. */
+    static final int PAIRS_PER_SPHERE = 32;
+    /** The hash's cell sizes are the powers of two from 2⁻¹²⁶ to 2¹²⁶ blocks: a cell's level is its exponent */
+    private static final int LEVEL_LIMIT = 126;
+
+    private static final int NOT_HASHED = Integer.MIN_VALUE;
 
     private final int n;
     // ---- triangles ----
@@ -37,9 +55,18 @@ final class ClothSelfCollision {
     private final int[] points;
     private final int triangleCount;
     private final float[] box;
-    private final int[] cellX, cellY, cellZ, next;
+    /** Each triangle's level (its cell 2^level blocks wide) and its cell there, keyed by its box's low corner */
+    private final int[] level, cellX, cellY, cellZ, next;
+
     private final int[] head;
     private final int tableMask;
+    /** The levels some triangle is at this substep, and which those are */
+    private final boolean[] levelUsed = new boolean[2 * LEVEL_LIMIT + 1];
+
+    private final int[] usedLevels = new int[2 * LEVEL_LIMIT + 1];
+    private int usedLevelCount;
+    /** Hash entries the last search looked at, for the cost tests */
+    private long visited;
     // the contacts: point, triangle's three, the three barycentric weights, which side
     private final int[] contactPoint, contactA, contactB, contactC;
     private final float[] contactBary;
@@ -61,6 +88,7 @@ final class ClothSelfCollision {
     private final int sphereMask;
     private int[] pairA, pairB;
     private int pairs;
+    private final int maxPairs;
 
     ClothSelfCollision(ClothBuild build) {
         n = build.particleCount;
@@ -70,6 +98,7 @@ final class ClothSelfCollision {
         points = build.selfPoints;
         triangleCount = triangles == null ? 0 : triangles.length / 3;
         box = new float[6 * triangleCount];
+        level = new int[triangleCount];
         cellX = new int[triangleCount];
         cellY = new int[triangleCount];
         cellZ = new int[triangleCount];
@@ -97,6 +126,7 @@ final class ClothSelfCollision {
         sphereHead = new int[sphereTable];
         sphereMask = sphereTable - 1;
         // UE reserves MaxNumExpectedConnectionsPerParticle (3) a sphere; thinned points packed in a plane meet more
+        maxPairs = Math.max(16, PAIRS_PER_SPHERE * sphereCount);
         pairA = new int[Math.max(16, 8 * sphereCount)];
         pairB = new int[pairA.length];
     }
@@ -125,6 +155,33 @@ final class ClothSelfCollision {
         return pairs;
     }
 
+    int sphereCount() {
+        return spheres == null ? 0 : spheres.length;
+    }
+
+    long visited() {
+        return visited;
+    }
+
+    /**
+     * Whether the animation has every particle within {@code reach} of each other this substep — the cloth collapsed to
+     * a point: its box's diagonal is under it.
+     */
+    private boolean animationWithin(float[] animation, float reach) {
+        float minX = Float.POSITIVE_INFINITY, minY = Float.POSITIVE_INFINITY, minZ = Float.POSITIVE_INFINITY;
+        float maxX = Float.NEGATIVE_INFINITY, maxY = Float.NEGATIVE_INFINITY, maxZ = Float.NEGATIVE_INFINITY;
+        for (int i = 0; i < 3 * n; i += 3) {
+            minX = Math.min(minX, animation[i]);
+            maxX = Math.max(maxX, animation[i]);
+            minY = Math.min(minY, animation[i + 1]);
+            maxY = Math.max(maxY, animation[i + 1]);
+            minZ = Math.min(minZ, animation[i + 2]);
+            maxZ = Math.max(maxZ, animation[i + 2]);
+        }
+        float dx = maxX - minX, dy = maxY - minY, dz = maxZ - minZ;
+        return dx * dx + dy * dy + dz * dz < reach * reach;
+    }
+
     // =====================================================================================================
     // Triangles
     // =====================================================================================================
@@ -140,90 +197,28 @@ final class ClothSelfCollision {
      */
     void findContacts(float[] x, float[] invM, float[] animation, float thickness) {
         contacts = 0;
+        visited = 0;
         if (!hasTriangles() || !(thickness > 0)) {
+            return;
+        }
+        float doubleThickness = 2 * thickness;
+        // every contact would be dropped below as one the animation already has that close
+        if (animationWithin(animation, doubleThickness)) {
             return;
         }
         // one and a half on the point's side and on the triangle's: UE's PointProximityQuery's TotalThickness
         float reach = EXTRA_THICKNESS * thickness + EXTRA_THICKNESS * thickness;
-        float largest = 0;
-        for (int t = 0; t < triangleCount; t++) {
-            int a = 3 * triangles[3 * t], b = 3 * triangles[3 * t + 1], c = 3 * triangles[3 * t + 2];
-            for (int axis = 0; axis < 3; axis++) {
-                float lo = Math.min(x[a + axis], Math.min(x[b + axis], x[c + axis]));
-                float hi = Math.max(x[a + axis], Math.max(x[b + axis], x[c + axis]));
-                box[6 * t + axis] = lo;
-                box[6 * t + 3 + axis] = hi;
-                largest = Math.max(largest, hi - lo);
-            }
-        }
-        // a cell no smaller than any triangle, nor than the query's reach: each triangle in the one cell its low
-        // corner is in, a query reading from a triangle's size below its box to its top (any hash finds the same
-        // triangles; this one is a fixed size)
-        float cell = Math.max(largest, reach);
-        if (!(cell > 0) || !Float.isFinite(cell)) {
-            return;
-        }
-        float inverse = 1 / cell;
-        Arrays.fill(head, -1);
-        for (int t = 0; t < triangleCount; t++) {
-            int cx = floor(box[6 * t] * inverse),
-                    cy = floor(box[6 * t + 1] * inverse),
-                    cz = floor(box[6 * t + 2] * inverse);
-            cellX[t] = cx;
-            cellY[t] = cy;
-            cellZ[t] = cz;
-            int slot = hash(cx, cy, cz) & tableMask;
-            next[t] = head[slot];
-            head[slot] = t;
-        }
-        float doubleThickness = 2 * thickness;
+        hashTriangles(x, thickness);
         for (int pointIndex : points) {
             if (invM[pointIndex] == 0) {
                 continue;
             }
             int k = 3 * pointIndex;
             float px = x[k], py = x[k + 1], pz = x[k + 2];
-            int near = 0;
             for (int r = ringStart[pointIndex]; r < ringStart[pointIndex + 1]; r++) {
                 neighbourOf[ringNeighbours[r]] = pointIndex;
             }
-            float loX = px - reach, loY = py - reach, loZ = pz - reach;
-            float hiX = px + reach, hiY = py + reach, hiZ = pz + reach;
-            int x0 = floor((loX - largest) * inverse), x1 = floor(hiX * inverse);
-            int y0 = floor((loY - largest) * inverse), y1 = floor(hiY * inverse);
-            int z0 = floor((loZ - largest) * inverse), z1 = floor(hiZ * inverse);
-            for (int cx = x0; cx <= x1; cx++) {
-                for (int cy = y0; cy <= y1; cy++) {
-                    for (int cz = z0; cz <= z1; cz++) {
-                        for (int t = head[hash(cx, cy, cz) & tableMask]; t >= 0; t = next[t]) {
-                            if (cellX[t] != cx || cellY[t] != cy || cellZ[t] != cz) {
-                                continue; // another cell sharing the slot
-                            }
-                            if (box[6 * t] > hiX
-                                    || box[6 * t + 3] < loX
-                                    || box[6 * t + 1] > hiY
-                                    || box[6 * t + 4] < loY
-                                    || box[6 * t + 2] > hiZ
-                                    || box[6 * t + 5] < loZ) {
-                                continue;
-                            }
-                            int a = triangles[3 * t], b = triangles[3 * t + 1], c = triangles[3 * t + 2];
-                            if (neighbourOf[a] == pointIndex
-                                    || neighbourOf[b] == pointIndex
-                                    || neighbourOf[c] == pointIndex) {
-                                continue; // UE's DisabledCollisionElements: within five rings
-                            }
-                            closestOnTriangle(x, a, b, c, px, py, pz, bary, closest);
-                            float dx = px - closest[0], dy = py - closest[1], dz = pz - closest[2];
-                            float distanceSquared = dx * dx + dy * dy + dz * dz;
-                            if (distanceSquared > reach * reach) {
-                                continue;
-                            }
-                            near = keepNearest(near, t, (float) Math.sqrt(distanceSquared));
-                        }
-                    }
-                }
-            }
+            int near = nearest(x, pointIndex, px, py, pz, reach);
             for (int j = 0; j < near; j++) {
                 int t = nearTriangle[j];
                 int a = triangles[3 * t], b = triangles[3 * t + 1], c = triangles[3 * t + 2];
@@ -257,6 +252,122 @@ final class ClothSelfCollision {
                 contactFlip[i] = side < 0;
             }
         }
+    }
+
+    /**
+     * UE's {@code THierarchicalSpatialHash} ({@code HierarchicalSpatialHash.h:213-241}, built at {@code
+     * PBDTriangleMeshCollisions.cpp:1402-1405}): each triangle at the level whose cells are as wide as its box's longest
+     * side, never below {@code 2 · 2 · thickness} (UE's MinLodSize), so one stretched triangle does not make every cell
+     * as wide as it. UE adds a triangle to every cell its box covers; this keys it by its box's low corner alone and a
+     * search reaches one cell further back — the same triangles, one entry each, so the arrays are the triangle count.
+     */
+    private void hashTriangles(float[] x, float thickness) {
+        int lowest = Math.clamp(ceilLog2(4 * thickness), -LEVEL_LIMIT, LEVEL_LIMIT);
+        for (int i = 0; i < usedLevelCount; i++) {
+            levelUsed[usedLevels[i] + LEVEL_LIMIT] = false;
+        }
+        usedLevelCount = 0;
+        Arrays.fill(head, -1);
+        for (int t = 0; t < triangleCount; t++) {
+            int a = 3 * triangles[3 * t], b = 3 * triangles[3 * t + 1], c = 3 * triangles[3 * t + 2];
+            float extent = 0;
+            for (int axis = 0; axis < 3; axis++) {
+                float lo = Math.min(x[a + axis], Math.min(x[b + axis], x[c + axis]));
+                float hi = Math.max(x[a + axis], Math.max(x[b + axis], x[c + axis]));
+                box[6 * t + axis] = lo;
+                box[6 * t + 3 + axis] = hi;
+                extent = Math.max(extent, hi - lo);
+            }
+            int l = Math.max(lowest, ceilLog2(extent));
+            // a point gone to infinity or NaN, or a triangle wider than any cell: no cell holds it
+            if (!(extent < Float.POSITIVE_INFINITY) || l > LEVEL_LIMIT) {
+                level[t] = NOT_HASHED;
+                continue;
+            }
+            float inverse = Math.scalb(1f, -l);
+            int cx = floor(box[6 * t] * inverse),
+                    cy = floor(box[6 * t + 1] * inverse),
+                    cz = floor(box[6 * t + 2] * inverse);
+            level[t] = l;
+            cellX[t] = cx;
+            cellY[t] = cy;
+            cellZ[t] = cz;
+            int slot = hash(cx, cy, cz, l) & tableMask;
+            next[t] = head[slot];
+            head[slot] = t;
+            if (!levelUsed[l + LEVEL_LIMIT]) {
+                levelUsed[l + LEVEL_LIMIT] = true;
+                usedLevels[usedLevelCount++] = l;
+            }
+        }
+    }
+
+    /**
+     * The point's nearest few triangles within {@code reach}, its neighbours (marked in {@link #neighbourOf}) left out:
+     * at each level in use, the cells from one back of the point's reach to its top. At most
+     * {@link #VISITS_PER_POINT} entries looked at.
+     */
+    private int nearest(float[] x, int pointIndex, float px, float py, float pz, float reach) {
+        float loX = px - reach, loY = py - reach, loZ = pz - reach;
+        float hiX = px + reach, hiY = py + reach, hiZ = pz + reach;
+        int near = 0;
+        int budget = VISITS_PER_POINT;
+        for (int i = 0; i < usedLevelCount; i++) {
+            int l = usedLevels[i];
+            float cell = Math.scalb(1f, l), inverse = Math.scalb(1f, -l);
+            // a triangle's box is no wider than its cell: one starting a cell before the reach can still reach in
+            int x0 = floor((loX - cell) * inverse), x1 = floor(hiX * inverse);
+            int y0 = floor((loY - cell) * inverse), y1 = floor(hiY * inverse);
+            int z0 = floor((loZ - cell) * inverse), z1 = floor(hiZ * inverse);
+            // counted in long: a cell index that saturated at the end of an int must not wrap round
+            for (long cx = x0; cx <= x1; cx++) {
+                for (long cy = y0; cy <= y1; cy++) {
+                    for (long cz = z0; cz <= z1; cz++) {
+                        int slot = hash((int) cx, (int) cy, (int) cz, l) & tableMask;
+                        for (int t = head[slot]; t >= 0; t = next[t]) {
+                            if (--budget < 0) {
+                                return near;
+                            }
+                            visited++;
+                            if (level[t] != l || cellX[t] != cx || cellY[t] != cy || cellZ[t] != cz) {
+                                continue; // another cell sharing the slot
+                            }
+                            if (box[6 * t] > hiX
+                                    || box[6 * t + 3] < loX
+                                    || box[6 * t + 1] > hiY
+                                    || box[6 * t + 4] < loY
+                                    || box[6 * t + 2] > hiZ
+                                    || box[6 * t + 5] < loZ) {
+                                continue;
+                            }
+                            int a = triangles[3 * t], b = triangles[3 * t + 1], c = triangles[3 * t + 2];
+                            if (neighbourOf[a] == pointIndex
+                                    || neighbourOf[b] == pointIndex
+                                    || neighbourOf[c] == pointIndex) {
+                                continue; // UE's DisabledCollisionElements: within five rings
+                            }
+                            closestOnTriangle(x, a, b, c, px, py, pz, bary, closest);
+                            float dx = px - closest[0], dy = py - closest[1], dz = pz - closest[2];
+                            float distanceSquared = dx * dx + dy * dy + dz * dz;
+                            if (distanceSquared > reach * reach) {
+                                continue;
+                            }
+                            near = keepNearest(near, t, (float) Math.sqrt(distanceSquared));
+                        }
+                    }
+                }
+            }
+        }
+        return near;
+    }
+
+    /** UE's {@code LodForCellSize}: the least power of two at least {@code size} wide, as its exponent. */
+    private static int ceilLog2(float size) {
+        if (!(size >= Float.MIN_NORMAL)) {
+            return -LEVEL_LIMIT - 1;
+        }
+        int exponent = Math.getExponent(size);
+        return size > Math.scalb(1f, exponent) ? exponent + 1 : exponent;
     }
 
     /**
@@ -476,12 +587,16 @@ final class ClothSelfCollision {
     /**
      * UE's {@code FPBDSelfCollisionSphereConstraintsBase::Init} ({@code PBDSelfCollisionSphereConstraints.cpp:50-107}):
      * the sphere points hashed on {@code x} in cells one diameter wide, and every pair within a cell of each other that
-     * has something free — whether they are close is asked each iteration, as UE asks it.
+     * has something free — whether they are close is asked each iteration, as UE asks it. None while the animation has
+     * the whole cloth within a diameter (collapsed: a hidden part), and no more than {@link #maxPairs}.
+     *
+     * @param animation where the animation has every particle this substep
      */
-    void findPairs(float[] x, float[] invM, float radius, float stiffness) {
+    void findPairs(float[] x, float[] invM, float[] animation, float radius, float stiffness) {
         pairs = 0;
+        visited = 0;
         float diameter = 2 * radius;
-        if (!hasSpheres() || !(diameter > 0) || stiffness <= 0) {
+        if (!hasSpheres() || !(diameter > 0) || stiffness <= 0 || animationWithin(animation, diameter)) {
             return;
         }
         float inverse = 1 / diameter;
@@ -503,6 +618,7 @@ final class ClothSelfCollision {
                     for (int dz = -1; dz <= 1; dz++) {
                         int cx = sphereCellX[s] + dx, cy = sphereCellY[s] + dy, cz = sphereCellZ[s] + dz;
                         for (int o = sphereHead[hash(cx, cy, cz) & sphereMask]; o >= 0; o = sphereNext[o]) {
+                            visited++;
                             // each pair once; and only the slot's own cell
                             if (o <= s || sphereCellX[o] != cx || sphereCellY[o] != cy || sphereCellZ[o] != cz) {
                                 continue;
@@ -512,8 +628,11 @@ final class ClothSelfCollision {
                                 continue;
                             }
                             if (pairs == pairA.length) {
-                                pairA = Arrays.copyOf(pairA, 2 * pairs);
-                                pairB = Arrays.copyOf(pairB, 2 * pairs);
+                                if (pairs == maxPairs) {
+                                    return; // crushed together: the first this many pairs are pushed apart
+                                }
+                                pairA = Arrays.copyOf(pairA, Math.min(2 * pairs, maxPairs));
+                                pairB = Arrays.copyOf(pairB, pairA.length);
                             }
                             pairA[pairs] = i1;
                             pairB[pairs] = i2;
@@ -560,6 +679,12 @@ final class ClothSelfCollision {
 
     private static int hash(int x, int y, int z) {
         int h = x * 73856093 ^ y * 19349663 ^ z * 83492791;
+        return h ^ (h >>> 16);
+    }
+
+    /** UE's {@code FHashIndex::GetTypeHash}, the level its fourth term. */
+    private static int hash(int x, int y, int z, int level) {
+        int h = x * 73856093 ^ y * 19349663 ^ z * 83492791 ^ level * 67867979;
         return h ^ (h >>> 16);
     }
 }

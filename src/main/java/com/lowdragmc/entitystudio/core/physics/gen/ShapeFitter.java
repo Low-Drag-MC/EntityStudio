@@ -87,6 +87,7 @@ public final class ShapeFitter {
                 PhysicsShape.sphere(Math.max(e.x, Math.max(e.y, e.z)) * GROW)
                         .at(box.center.x, box.center.y, box.center.z);
             case CAPSULE -> capsule(box);
+            case TAPERED_CAPSULE -> tapered(capsule(box));
             default ->
                 PhysicsShape.box(e.x * GROW, e.y * GROW, e.z * GROW)
                         .at(box.center.x, box.center.y, box.center.z)
@@ -113,6 +114,17 @@ public final class ShapeFitter {
         return PhysicsShape.capsule(radius, Math.max(length - radius, 0))
                 .at(box.center.x, box.center.y, box.center.z)
                 .turned(rotation);
+    }
+
+    /**
+     * UE's tapered capsule fit ({@code PhysicsAssetUtils.cpp:972-1003}) is its capsule fit with both radii the capsule's;
+     * ours is ours of the capsule likewise. Its half height is between the two ends' centres, as the capsule's is.
+     */
+    private static PhysicsShape tapered(PhysicsShape capsule) {
+        PhysicsShape shape = PhysicsShape.taperedCapsule(capsule.radius, capsule.radius, capsule.halfHeight);
+        shape.center.set(capsule.center);
+        shape.rotation.set(capsule.rotation);
+        return shape;
     }
 
     /** One hull of at most {@code maxVertices} corners; points in one plane get the box instead. */

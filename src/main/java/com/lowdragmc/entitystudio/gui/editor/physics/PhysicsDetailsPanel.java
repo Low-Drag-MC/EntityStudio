@@ -175,7 +175,11 @@ public class PhysicsDetailsPanel extends UIElement {
                     .append(constraint.provenance.overrides())
                     .append(';');
         }
-        out.append('|').append(shapeKinds()).append('|').append(missingBones().isEmpty());
+        out.append('|')
+                .append(shapeKinds())
+                .append(anyExtruded())
+                .append('|')
+                .append(missingBones().isEmpty());
         out.append('|').append(state.constraintProfile()).append('|').append(state.animationProfile());
         for (PhysicsBody body : bodies()) {
             PhysicalAnimationSettings pull =
@@ -1031,23 +1035,38 @@ public class PhysicsDetailsPanel extends UIElement {
                                 "es.physics.shape.top_radius",
                                 "es.physics.shape.top_radius.tips"));
                         g.addConfigurator(shapeRow("bottomRadius"));
-                        g.addConfigurator(shapeRow("halfHeight"));
+                        // not the capsule's "half the straight part": the ends' centres, whatever their radii
+                        g.addConfigurator(FieldRows.row(
+                                PhysicsShape.class,
+                                "halfHeight",
+                                this::shapes,
+                                shapeEdits(),
+                                "",
+                                "es.physics.shape.half_height",
+                                "es.physics.shape.half_height.tapered.tips"));
                         g.addConfigurator(shapeRow("halfWidth"));
-                        g.addConfigurator(shapeRow("oneSided"));
+                        // UE: EditCondition "Width <= 0.00000001" (TaperedCapsuleElem.h:44); a row that does nothing
+                        // is not shown
+                        if (!anyExtruded()) {
+                            g.addConfigurator(shapeRow("oneSided"));
+                        }
                     }
                     if (kinds.contains(PhysicsShape.Kind.CONVEX)) {
                         g.addConfigurator(note(() -> Component.translatable("es.physics.shape.convex_note"), TEXT_DIM));
                     }
-                    if (kinds.contains(PhysicsShape.Kind.TAPERED_CAPSULE)) {
-                        // nothing but cloth reads it: what it weighs and whether it collides would be rows changing
-                        // nothing (UE's cloth reads neither switch either)
-                        g.addConfigurator(
-                                note(() -> Component.translatable("es.physics.shape.cloth_only_note"), TEXT_DIM));
-                    } else {
-                        g.addConfigurator(shapeRow("contributeToMass"));
-                        g.addConfigurator(shapeRow("collisionEnabled"));
-                    }
+                    g.addConfigurator(shapeRow("contributeToMass"));
+                    g.addConfigurator(shapeRow("collisionEnabled"));
                 });
+    }
+
+    /** Whether a selected shape is widened, which makes One Sided do nothing. */
+    private boolean anyExtruded() {
+        for (PhysicsShape shape : shapes()) {
+            if (shape.extruded()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private Configurator shapeRow(String field) {

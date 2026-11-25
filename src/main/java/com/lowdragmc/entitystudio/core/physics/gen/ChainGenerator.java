@@ -363,6 +363,7 @@ public final class ChainGenerator {
                 case CAPSULE -> GeneratorSettings.ShapeType.CAPSULE;
                 case SPHERE -> GeneratorSettings.ShapeType.SPHERE;
                 case BOX -> GeneratorSettings.ShapeType.BOX;
+                case TAPERED_CAPSULE -> GeneratorSettings.ShapeType.TAPERED_CAPSULE;
                 default -> null;
             };
             List<PhysicsShape> fitted =
@@ -540,6 +541,10 @@ public final class ChainGenerator {
         float scale = Math.max(0.01f, by);
         switch (shape.kind) {
             case SPHERE, CAPSULE -> shape.radius = Math.max((float) PhysicsShape.MIN_SIZE, shape.radius * scale);
+            case TAPERED_CAPSULE -> {
+                shape.radius = Math.max((float) PhysicsShape.MIN_SIZE, shape.radius * scale);
+                shape.bottomRadius = Math.max((float) PhysicsShape.MIN_SIZE, shape.bottomRadius * scale);
+            }
             case BOX -> {
                 int longest = shape.halfExtents.maxComponent();
                 for (int axis = 0; axis < 3; axis++) {
@@ -665,8 +670,7 @@ public final class ChainGenerator {
         }
         for (PhysicsShape sa : a.shapes) {
             for (PhysicsShape sb : b.shapes) {
-                // a shape only cloth collides with is not between two rigid bodies
-                if (!sa.clothOnly() && !sb.clothOnly() && ShapeOverlap.overlaps(sa, aToModel, sb, bToModel)) {
+                if (ShapeOverlap.overlaps(sa, aToModel, sb, bToModel)) {
                     return true;
                 }
             }

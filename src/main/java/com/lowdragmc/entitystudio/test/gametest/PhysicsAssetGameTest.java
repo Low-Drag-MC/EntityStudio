@@ -105,13 +105,14 @@ public final class PhysicsAssetGameTest {
     }
 
     /**
-     * A physics asset's tapered capsules (doc 72 batch 3; only cloth collides with them, as in UE): written and read back
-     * as they were, and a ragdoll made of the asset makes nothing of them — a body made only of one is no body at all, a
-     * body with one beside its own shapes has just its own, and it weighs what it did.
+     * A physics asset's tapered capsules (doc 72 batch 3): written and read back as they were, and a ragdoll takes each
+     * as UE 5.8's rigid bodies do, a straight capsule of the two radii's mean (ChaosInterfaceUtils.cpp:196-218) — a body
+     * of only one is a body, a body with one beside its own shapes has one shape more and weighs more; and one of only a
+     * tapered capsule falls onto stone and comes to rest just as one of that straight capsule does.
      */
-    @GameTest(template = "empty", batch = "es_tapered_capsule")
+    @GameTest(template = "empty", batch = "es_tapered_capsule", timeoutTicks = 600)
     @PrefixGameTestTemplate(false)
-    public static void taperedCapsulesComeBackAsWrittenAndRagdollsLeaveThemOut(GameTestHelper helper) {
+    public static void taperedCapsulesComeBackAsWrittenAndRagdollsTakeThemAsStraightCapsules(GameTestHelper helper) {
         PhysicsTestModels.Model model = PhysicsTestModels.blockHumanoid();
         PhysicsAsset plain = PhysicsAssetGenerator.generate(model.skeleton(), model.meshes(), new GeneratorSettings());
         PhysicsAsset asset = plain.copy();
@@ -127,9 +128,9 @@ public final class PhysicsAssetGameTest {
             }
         }
         assertTrue(helper, "the humanoid has a bone with no body", bare != null);
-        PhysicsBody clothOnly = new PhysicsBody(bare);
-        clothOnly.shapes.add(PhysicsShape.taperedCapsule(0.1f, 0.05f, 0.2f).widened(0.15f));
-        asset.bodies.add(clothOnly);
+        PhysicsBody taperedOnly = new PhysicsBody(bare);
+        taperedOnly.shapes.add(PhysicsShape.taperedCapsule(0.1f, 0.05f, 0.2f).widened(0.15f));
+        asset.bodies.add(taperedOnly);
 
         PhysicsAsset read = ESAssetKinds.PHYSICS_ASSET.decode("test", PhysicsAssetCodec.write(asset));
         assertTrue(helper, "⭐ the asset reads back as it was written", asset.equals(read));
@@ -143,11 +144,7 @@ public final class PhysicsAssetGameTest {
                         && readBack.halfHeight == 0.3f
                         && readBack.oneSided
                         && readBack.halfWidth == 0);
-        assertTrue(
-                helper,
-                "and the other's width",
-                read.body(bare).shapes.getFirst().halfWidth == 0.15f
-                        && !read.body(bare).hasRigidShapes());
+        assertTrue(helper, "and the other's width", read.body(bare).shapes.getFirst().halfWidth == 0.15f);
 
         LevelPhysics physics = physics(helper);
         Vec3 feet = helper.absoluteVec(new Vec3(3, 4, 3));
@@ -159,24 +156,27 @@ public final class PhysicsAssetGameTest {
         try {
             assertTrue(
                     helper,
-                    "⭐ the body of only a tapered capsule is not made: " + with.bodyCount() + " bodies, "
+                    "⭐ the body of only a tapered capsule is made too: " + with.bodyCount() + " bodies, "
                             + without.bodyCount() + " without it",
-                    with.bodyCount() == without.bodyCount());
-            for (int i = 0; i < with.bodyCount(); i++) {
+                    with.bodyCount() == without.bodyCount() + 1
+                            && with.bodySource(with.bodyCount() - 1).bone.equals(bare)
+                            && with.body(with.bodyCount() - 1).shapes().size() == 1);
+            for (int i = 0; i < without.bodyCount(); i++) {
                 String bone = with.bodySource(i).bone;
                 int shapes = with.body(i).shapes().size(),
                         plainShapes = without.body(i).shapes().size();
                 float mass = with.body(i).massData(new MassData()).mass;
                 float plainMass = without.body(i).massData(new MassData()).mass;
                 assertTrue(helper, "the same bodies, in order", bone.equals(without.bodySource(i).bone));
+                boolean added = bone.equals(first.bone);
                 assertTrue(
                         helper,
-                        "⭐ " + bone + " has only its own shapes: " + shapes + ", " + plainShapes + " without",
-                        shapes == plainShapes);
+                        "⭐ " + bone + " has " + shapes + " shapes, " + plainShapes + " without",
+                        shapes == plainShapes + (added ? 1 : 0));
                 assertTrue(
                         helper,
-                        bone + " weighs what it did: " + mass + ", " + plainMass + " without",
-                        Math.abs(mass - plainMass) < 1e-5f * Math.max(1, plainMass));
+                        bone + " weighs " + mass + ", " + plainMass + " without",
+                        added ? mass > plainMass * 1.01f : Math.abs(mass - plainMass) < 1e-5f * Math.max(1, plainMass));
             }
         } finally {
             with.close();
@@ -184,6 +184,91 @@ public final class PhysicsAssetGameTest {
             physics.close();
         }
         helper.succeed();
+    }
+
+    /**
+     * A body of only a tapered capsule (0.3 and 0.1) and one of the straight capsule a rigid body takes it as (0.2, the
+     * same length), both lying along X, dropped side by side onto stone: they weigh the same, fall the same and come to
+     * rest the same, the axis 0.2 over the stone — the mean radius, not either end's.
+     */
+    @GameTest(template = "empty", batch = "es_tapered_capsule_fall", timeoutTicks = 600)
+    @PrefixGameTestTemplate(false)
+    public static void aBodyOfATaperedCapsuleFallsAndRestsAsItsStraightCapsuleDoes(GameTestHelper helper) {
+        floor(helper, 6, 6);
+        LevelPhysics physics = physics(helper);
+        PhysicsTestModels.Model model = PhysicsTestModels.blockHumanoid();
+        Quaternionf lying = new Quaternionf().rotationZ((float) (Math.PI / 2));
+        Vec3 left = helper.absoluteVec(new Vec3(1.5, 2.5, 2.5));
+        Vec3 right = helper.absoluteVec(new Vec3(4.5, 2.5, 2.5));
+        PhysicsAssetInstance tapered = PhysicsAssetInstance.create(
+                physics.world(),
+                oneBody("head", PhysicsShape.taperedCapsule(0.3f, 0.1f, 0.3f).turned(lying)),
+                model.skeleton(),
+                bindPose(model),
+                new Matrix4d().translation(left.x, left.y, left.z),
+                new PhysicsAssetInstance.Settings());
+        PhysicsAssetInstance straight = PhysicsAssetInstance.create(
+                physics.world(),
+                oneBody("head", PhysicsShape.capsule(0.2f, 0.3f).turned(lying)),
+                model.skeleton(),
+                bindPose(model),
+                new Matrix4d().translation(right.x, right.y, right.z),
+                new PhysicsAssetInstance.Settings());
+        double floorTop = helper.absoluteVec(new Vec3(0, 2, 0)).y;
+        double[] worstApart = new double[1];
+        int[] ticks = new int[1];
+        helper.onEachTick(() -> {
+            if (ticks[0]++ >= 100 || tapered.bodyCount() != 1 || straight.bodyCount() != 1) {
+                return;
+            }
+            physics.tick();
+            tapered.afterStep();
+            straight.afterStep();
+            Vector3d a = tapered.body(0).position(new Vector3d()).sub(left.x, left.y, left.z);
+            Vector3d b = straight.body(0).position(new Vector3d()).sub(right.x, right.y, right.z);
+            worstApart[0] = Math.max(worstApart[0], a.distance(b));
+        });
+        helper.runAfterDelay(101, () -> {
+            try {
+                assertTrue(
+                        helper,
+                        "⭐ the tapered capsule is a body: " + tapered.bodyCount() + ", " + straight.bodyCount(),
+                        tapered.bodyCount() == 1 && straight.bodyCount() == 1);
+                Body a = tapered.body(0), b = straight.body(0);
+                float massA = a.massData(new MassData()).mass, massB = b.massData(new MassData()).mass;
+                assertTrue(
+                        helper,
+                        "⭐ it weighs what the straight capsule does: " + massA + ", " + massB,
+                        Math.abs(massA - massB) < 1e-4f * massB);
+                double restA = a.position(new Vector3d()).y - floorTop, restB = b.position(new Vector3d()).y - floorTop;
+                assertTrue(
+                        helper,
+                        "⭐ it rests with its axis the mean radius over the stone: " + restA + ", the straight one "
+                                + restB,
+                        Math.abs(restA - 0.2) < 0.02 && Math.abs(restA - restB) < 0.005);
+                assertTrue(helper, "and it went the way the straight one went: " + worstApart[0], worstApart[0] < 0.01);
+                Vector3f v = new Vector3f();
+                assertTrue(
+                        helper,
+                        "at rest: " + a.linearVelocity(v),
+                        a.linearVelocity(v).length() < 0.1f);
+            } finally {
+                tapered.close();
+                straight.close();
+                physics.close();
+                unforce(helper, 6, 6);
+            }
+            helper.succeed();
+        });
+    }
+
+    private static PhysicsAsset oneBody(String bone, PhysicsShape shape) {
+        PhysicsAsset asset = new PhysicsAsset();
+        PhysicsBody body = new PhysicsBody(bone);
+        body.physicsType = PhysicsType.SIMULATED;
+        body.shapes.add(shape);
+        asset.bodies.add(body);
+        return asset;
     }
 
     /**

@@ -85,15 +85,17 @@ class ClothCostTest {
 
     /**
      * Self collision of each kind on the same cape, and the cape among blocks (a floor and a wall of boxes handed over
-     * each frame, as the render thread does): still nothing allocated, and what each costs printed.
+     * each frame, as the render thread does), with and without continuous collision: still nothing allocated, and what
+     * each costs printed against the same cape without it.
      */
     @ParameterizedTest
-    @ValueSource(strings = {"self", "spheres", "blocks"})
+    @ValueSource(strings = {"self", "spheres", "blocks", "blocksCcd"})
     void selfCollisionAndBlocksAllocateNothing(String what) {
         ThreadMXBean threads = threadBean();
         Assumptions.assumeTrue(
                 threads != null && threads.isThreadAllocatedMemoryEnabled(),
                 "this JVM cannot measure per-thread allocation");
+        boolean ccd = what.equals("blocksCcd");
         Cape cape = new Cape(
                 false,
                 config -> {
@@ -101,9 +103,10 @@ class ClothCostTest {
                     config.useSelfCollisionSpheres = what.equals("spheres");
                     // a sphere on every few points of the cape, not one a point: UE's 0.5 cm would find no pair
                     config.selfCollisionSphereRadius = 0.04f;
+                    config.useCcd = ccd;
                 },
-                what.equals("blocks") ? BLOCKS : 0);
-        Cape plain = new Cape(false);
+                what.startsWith("blocks") ? BLOCKS : 0);
+        Cape plain = new Cape(false, config -> config.useCcd = ccd, 0);
         for (int i = 0; i < 500; i++) {
             cape.frame(i);
             plain.frame(i);

@@ -164,6 +164,35 @@ class PhysicsAssetGeneratorTest {
         assertEquals(0.375f * 1.01f, sphere.radius, 1e-5f, "UE: the largest half extent");
     }
 
+    /** UE's tapered capsule fit (PhysicsAssetUtils.cpp:972-1003) is its capsule fit, both radii the capsule's. */
+    @Test
+    void aTaperedCapsuleIsFittedAsTheCapsuleIsWithBothEndsItsRadius() {
+        Quaternionf turn = new Quaternionf().rotationXYZ(0.3f, -0.7f, 0.2f);
+        float[][] box = turnedBox(0.4f, 0.125f, 0.2f, turn, new Vector3f(0.1f, 0.5f, -0.2f));
+        ShapeFitter.Box fitted = ShapeFitter.box(box[0], 8, null, true);
+        PhysicsShape capsule = ShapeFitter.primitive(GeneratorSettings.ShapeType.CAPSULE, fitted);
+        PhysicsShape tapered = ShapeFitter.primitive(GeneratorSettings.ShapeType.TAPERED_CAPSULE, fitted);
+        assertEquals(PhysicsShape.Kind.TAPERED_CAPSULE, tapered.kind);
+        assertEquals(capsule.radius, tapered.radius, 0);
+        assertEquals(capsule.radius, tapered.bottomRadius, 0);
+        assertEquals(capsule.halfHeight, tapered.halfHeight, 0);
+        assertEquals(capsule.center, tapered.center);
+        assertEquals(capsule.rotation, tapered.rotation);
+        assertEquals(0, tapered.halfWidth, 0);
+        assertFalse(tapered.oneSided);
+
+        // the whole generator, and Add Bodies through it: every body one tapered capsule
+        PhysicsTestModels.Model model = PhysicsTestModels.blockHumanoid();
+        GeneratorSettings settings = new GeneratorSettings();
+        settings.shapeType = GeneratorSettings.ShapeType.TAPERED_CAPSULE;
+        PhysicsAsset asset = PhysicsAssetGenerator.generate(model.skeleton(), model.meshes(), settings);
+        assertFalse(asset.bodies.isEmpty());
+        for (PhysicsBody body : asset.bodies) {
+            assertEquals(1, body.shapes.size(), body.bone);
+            assertEquals(PhysicsShape.Kind.TAPERED_CAPSULE, body.shapes.getFirst().kind, body.bone);
+        }
+    }
+
     @Test
     void multipleHullsCutAnLShapeWhereOneHullWouldFillTheCorner() {
         // an L of two boxes: one hull fills the inside corner, two hulls do not

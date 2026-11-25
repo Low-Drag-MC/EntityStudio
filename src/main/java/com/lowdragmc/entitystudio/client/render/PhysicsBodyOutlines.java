@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.RigidBodyNode;
 import com.lowdragmc.entitystudio.core.util.AffineInverse;
 import com.lowdragmc.entitystudio.gui.editor.physics.BodyLines;
+import com.lowdragmc.entitystudio.gui.editor.physics.ShapeTessellation;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.physics.PhysicsAssetInstance;
@@ -389,8 +390,17 @@ public final class PhysicsBodyOutlines {
 
         @Override
         public void segment(float ax, float ay, float az, float bx, float by, float bz) {
+            segment(ax, ay, az, bx, by, bz, colour);
+        }
+
+        @Override
+        public void faintSegment(float ax, float ay, float az, float bx, float by, float bz) {
+            segment(ax, ay, az, bx, by, bz, ShapeTessellation.faint(colour));
+        }
+
+        private void segment(float ax, float ay, float az, float bx, float by, float bz, int argb) {
             if (kept == null) {
-                ColliderOutlines.segment(buffer, pose, a.set(ax, ay, az), b.set(bx, by, bz), colour);
+                ColliderOutlines.segment(buffer, pose, a.set(ax, ay, az), b.set(bx, by, bz), argb);
                 return;
             }
             HELD_BACK.add(ax);
@@ -399,7 +409,7 @@ public final class PhysicsBodyOutlines {
             HELD_BACK.add(bx);
             HELD_BACK.add(by);
             HELD_BACK.add(bz);
-            HELD_BACK_COLOURS.add(colour);
+            HELD_BACK_COLOURS.add(argb);
         }
     }
 }

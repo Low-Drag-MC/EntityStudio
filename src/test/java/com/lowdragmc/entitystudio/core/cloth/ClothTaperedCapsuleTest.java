@@ -88,6 +88,37 @@ class ClothTaperedCapsuleTest {
         assertEquals(0.35f, c.distance(0, 0, 0.25f, 0.6f), EPS);
     }
 
+    /**
+     * A half height below zero — from the Java API, or a hand-edited asset (the codec takes any number) — is a size, not
+     * an error that stops the cloth: UE puts the two end spheres at ±Length/2, so a negative length swaps which end has
+     * which radius, and -0 is 0 (ChaosClothingSimulationCollider.cpp:648-656).
+     */
+    @Test
+    void aHalfHeightBelowZeroIsASizeNotAnError() {
+        Quaternionf none = new Quaternionf();
+        float[] normal = new float[3];
+        ClothColliders capsule = placed(PhysicsShape.capsule(0.2f, -0.4f), 0, 0, 0, none);
+        assertEquals(ClothColliders.Kind.CAPSULE, capsule.kind(0));
+        assertEquals(0.4f, capsule.size(0, 1), EPS);
+        assertEquals(0.1f, capsule.phi(0, 0, 0.7f, 0, normal), EPS);
+        assertEquals(
+                0.3f, placed(PhysicsShape.capsule(0.2f, -0f), 0, 0, 0, none).phi(0, 0, 0.5f, 0, normal), EPS);
+        // the 0.3 end is built at -Y and the 0.1 end at +Y
+        ClothColliders swapped = placed(PhysicsShape.taperedCapsule(0.3f, 0.1f, -0.5f), 0, 0, 0, none);
+        assertEquals(ClothColliders.Kind.TAPERED_CAPSULE, swapped.kind(0));
+        assertEquals(0.4f, swapped.phi(0, 0, 1.0f, 0, normal), EPS);
+        assertEquals(0.2f, swapped.phi(0, 0, -1.0f, 0, normal), EPS);
+        PhysicsShape oneSided = PhysicsShape.taperedCapsule(0.3f, 0.1f, -0f);
+        oneSided.oneSided = true;
+        ClothColliders point = placed(oneSided, 0, 0, 0, none);
+        assertEquals(ClothColliders.Kind.TAPERED_CAPSULE, point.kind(0));
+        assertEquals(0.7f, point.phi(0, 0, 1.0f, 0, normal), EPS);
+        ClothColliders wide =
+                placed(PhysicsShape.taperedCapsule(0.3f, 0.1f, -0.5f).widened(0.4f), 0, 0, 0, none);
+        assertEquals(ClothColliders.Kind.EXTRUDED_TAPERED_CAPSULE, wide.kind(0));
+        assertEquals(0.4f, wide.phi(0, 0, 1.0f, 0, normal), EPS);
+    }
+
     @Test
     void theShapeTurnsAndMovesWithItsFrame() {
         // a quarter turn about Z lays its +Y end along -X
