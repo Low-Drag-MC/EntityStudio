@@ -77,13 +77,6 @@ public class SequenceEditorView extends View implements TimelineHost {
 
     private int savedVersion;
 
-    /**
-     * A write back into the linked clip that was refused (the clip had unsaved edits in its own tab) and is still owed:
-     * Write Back Now makes it, and so does the next Save when the link writes on save, whether or not anything changed
-     * here.
-     */
-    private boolean writeBackPending;
-
     public SequenceEditorView(SequenceEditorState state, Predicate<SequenceDocument> onSave) {
         super(VIEW_NAME, Icons.FILE);
         this.state = state;
@@ -402,22 +395,25 @@ public class SequenceEditorView extends View implements TimelineHost {
         return linkBar;
     }
 
-    /** See {@link #writeBackPending}. */
+    /**
+     * Whether a write back into the linked clip was refused (the clip had unsaved edits in its own tab) and is still
+     * owed ({@link ClipLink.OnSequence#writeBackOwed}): Write Back Now makes it, and so does the next Save when the link
+     * writes on save, whether or not anything changed here.
+     */
     public boolean writeBackPending() {
-        return writeBackPending;
+        ClipLink.OnSequence link = state.document.clipLink();
+        return link != null && link.writeBackOwed();
     }
 
     /** Whether Save with nothing changed still has something to do: the owed write back, when the link writes on save. */
     private boolean saveOwesWriteBack() {
         ClipLink.OnSequence link = state.document.clipLink();
-        return writeBackPending && link != null && link.settings().writeOnSave();
+        return link != null && link.writeBackOwed() && link.settings().writeOnSave();
     }
 
+    /** See {@link ClipLinks#setWriteBackOwed}. */
     public void setWriteBackPending(boolean pending) {
-        if (pending != writeBackPending) {
-            writeBackPending = pending;
-            linkBar.refresh();
-        }
+        ClipLinks.setWriteBackOwed(this, pending);
     }
 
     @Nullable
@@ -526,23 +522,29 @@ public class SequenceEditorView extends View implements TimelineHost {
 
     @Override
     protected void onClose() {
-        if (!isDirty()) {
-            preview.detach();
-            removeSelf();
-            return;
+        if (isDirty()) {
+            Dialog.showCancelableCheck(
+                            "Dialog.notify",
+                            "view.save_before_close.info",
+                            save -> {
+                                if (save && !saveDocument()) {
+                                    return;
+                                }
+                                close();
+                            },
+                            () -> {})
+                    .show(this);
+        } else if (state.writable && saveOwesWriteBack()) {
+            // as unsaved work is: Save would make it, and closing does not
+            ClipLinks.askBeforeClosing(this, this::close);
+        } else {
+            close();
         }
-        Dialog.showCancelableCheck(
-                        "Dialog.notify",
-                        "view.save_before_close.info",
-                        save -> {
-                            if (save && !saveDocument()) {
-                                return;
-                            }
-                            preview.detach();
-                            removeSelf();
-                        },
-                        () -> {})
-                .show(this);
+    }
+
+    private void close() {
+        preview.detach();
+        removeSelf();
     }
 
     @Override

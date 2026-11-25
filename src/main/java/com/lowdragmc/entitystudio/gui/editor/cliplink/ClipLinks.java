@@ -49,7 +49,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
-import java.util.function.Function;
+import java.util.function.BiFunction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -137,9 +137,6 @@ public final class ClipLinks {
         SequenceEditorView open = SequenceProviderContainer.openView(sequence);
         if (open != null) {
             open.state().document.setClipLink(link);
-            if (link == null) {
-                open.setWriteBackPending(false);
-            }
         }
         boolean written = sequence instanceof FilePath file
                 && LinkFiles.changeEditorSegment(file.file, editor -> ClipLink.OnSequence.write(editor, link));
@@ -439,8 +436,10 @@ public final class ClipLinks {
                     editor,
                     Component.translatable("es.clip_link.already", nameOf(sequence)),
                     "es.clip_link.already.open",
+                    null,
                     () -> openSequence(editor, sequence),
                     "es.clip_link.already.new",
+                    null,
                     () -> {
                         unlinkClip(clip);
                         create(editor, clip, rig, from);
@@ -798,8 +797,53 @@ public final class ClipLinks {
     // ------------------------------------------------------------------------------------------- writing back
 
     /**
+     * Says whether a sequence's tab owes its clip a write back, in its link: in the tab and in the file both, so a tab
+     * opened on the sequence later owes it too. Nothing for a sequence that is not linked.
+     */
+    public static void setWriteBackOwed(SequenceEditorView view, boolean owed) {
+        ClipLink.OnSequence link = view.state().document.clipLink();
+        if (link == null || link.writeBackOwed() == owed) {
+            return;
+        }
+        ClipLink.OnSequence changed = link.withWriteBackOwed(owed);
+        view.state().document.setClipLink(changed);
+        if (view.assetPath() instanceof FilePath file) {
+            LinkFiles.changeEditorSegment(file.file, editor -> ClipLink.OnSequence.write(editor, changed));
+        }
+        view.linkBar().refresh();
+    }
+
+    /**
+     * A sequence's tab closed with nothing unsaved but a write back owed that Save would make: asked about first, as
+     * unsaved work is. Written back, the tab closes once the clip is written (if the clip's own tab still has edits, the
+     * bar says so and the tab stays); closed anyway, the sequence's file still owes it.
+     */
+    public static void askBeforeClosing(SequenceEditorView view, Runnable close) {
+        Editor editor = view.getEditor();
+        IResourcePath sequence = view.assetPath();
+        if (editor == null || sequence == null) {
+            close.run();
+            return;
+        }
+        choose(
+                editor,
+                Component.translatable(
+                        "es.clip_link.close.owed", nameOf(ofSequence(sequence).partner())),
+                "es.clip_link.close.write",
+                "es.clip_link.close.write.tips",
+                () -> {
+                    if (writeBack(view, sequence)) {
+                        close.run();
+                    }
+                },
+                "es.clip_link.close.anyway",
+                "es.clip_link.close.anyway.tips",
+                close);
+    }
+
+    /**
      * After a sequence's save: written back when it is linked and writes on save. Also asked by a Save with nothing
-     * changed while a write back is owed ({@link SequenceEditorView#writeBackPending}).
+     * changed while a write back is owed ({@link ClipLink.OnSequence#writeBackOwed}).
      */
     public static void sequenceSaved(@Nullable SequenceEditorView view, IResourcePath sequence) {
         if (view == null) {
@@ -815,8 +859,8 @@ public final class ClipLinks {
     /**
      * The sequence as its tab has it now, baked into the clip it is linked to, said in the tab's bar. Not when the link
      * is broken, the clip cannot be written, or its own tab has edits not yet saved (they would be lost or the bake
-     * thrown away): that one is owed ({@link SequenceEditorView#writeBackPending}) and made by Write Back Now, or by the
-     * next Save when the link writes on save. The clip's tab, with no edits of its own, is reloaded.
+     * thrown away): that one is owed ({@link #setWriteBackOwed}) and made by Write Back Now, or by the next Save when the
+     * link writes on save. The clip's tab, with no edits of its own, is reloaded.
      *
      * @return whether the clip was written
      */
@@ -838,7 +882,7 @@ public final class ClipLinks {
         }
         ClipEditorView clipTab = ClipProviderContainer.openView(clip);
         if (clipTab != null && clipTab.isDirty()) {
-            view.setWriteBackPending(true);
+            setWriteBackOwed(view, true);
             view.linkBar()
                     .say(
                             Component.translatable(
@@ -897,7 +941,7 @@ public final class ClipLinks {
             view.linkBar().say(Component.translatable("es.clip_link.fail.write", file.file.getName()), true);
             return false;
         }
-        view.setWriteBackPending(false);
+        setWriteBackOwed(view, false);
         if (clipTab != null) {
             clipTab.reloadFrom(written);
         }
@@ -1172,32 +1216,47 @@ public final class ClipLinks {
         dialog.show(editor);
     }
 
-    /** A question with two answers besides Cancel. */
+    /**
+     * A question with two answers besides Cancel.
+     *
+     * @param firstTips  the lang key of what the first answer does, for its tooltip; null for none
+     * @param secondTips the same for the second
+     */
     private static void choose(
-            Editor editor, Component question, String firstKey, Runnable first, String secondKey, Runnable second) {
+            Editor editor,
+            Component question,
+            String firstKey,
+            @Nullable String firstTips,
+            Runnable first,
+            String secondKey,
+            @Nullable String secondTips,
+            Runnable second) {
         Dialog dialog = new Dialog();
         dialog.setId("es_clip_link_choose");
         dialog.setTitle("es.clip_link.title");
         dialog.overlay.getLayout().width(DIALOG_WIDTH);
         dialog.addContent(text(question));
-        Function<String, Button> button = key -> {
+        BiFunction<String, String, Button> button = (key, tips) -> {
             Button made = new Button();
             made.setText(key);
+            if (tips != null) {
+                made.style(style -> style.tooltips(Component.translatable(tips)));
+            }
             return made;
         };
-        Button one = button.apply(firstKey);
+        Button one = button.apply(firstKey, firstTips);
         one.setOnClick(e -> {
                     dialog.close();
                     first.run();
                 })
                 .setId("es_clip_link_choose_first");
-        Button two = button.apply(secondKey);
+        Button two = button.apply(secondKey, secondTips);
         two.setOnClick(e -> {
                     dialog.close();
                     second.run();
                 })
                 .setId("es_clip_link_choose_second");
-        Button cancel = button.apply("ldlib.gui.tips.cancel");
+        Button cancel = button.apply("ldlib.gui.tips.cancel", null);
         cancel.setOnClick(e -> dialog.close());
         dialog.addButton(one);
         dialog.addButton(two);

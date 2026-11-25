@@ -63,7 +63,8 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>Saving is the stock graph editor's, made to save the whole rig ({@link RigGraphEditorView}): any tab's Save
  * writes everything, and a change anywhere makes every tab unsaved. Undo is the main graph's, which keeps the rig's
- * own edits (an element added, a variable renamed) beside its own ({@link ControlRigDocument#edit}).
+ * own edits (an element added, a variable renamed) beside its own ({@link ControlRigDocument#edit}); a function's tab
+ * keeps its own, a value typed in Details on one of its nodes among them ({@link ControlRigDocument#editGraph}).
  */
 public class ControlRigEditorView extends View implements RigRunViewer {
 
@@ -114,6 +115,10 @@ public class ControlRigEditorView extends View implements RigRunViewer {
     /** The graph node the Details pane shows now ({@link #describe}); null while it shows anything else. */
     @Nullable
     private RigGraphNode describing;
+
+    /** The canvas {@link #describing} is selected on. */
+    @Nullable
+    private RigGraphView describingOn;
 
     private boolean selfInspecting;
 
@@ -308,6 +313,7 @@ public class ControlRigEditorView extends View implements RigRunViewer {
 
     private void inspectElement(RigElementKey key) {
         describing = null;
+        describingOn = null;
         selfInspecting = true;
         try {
             inspector.inspect(RigElementDetails.of(this, key), null, () -> {
@@ -346,6 +352,9 @@ public class ControlRigEditorView extends View implements RigRunViewer {
 
     /** An undo or a redo put the whole rig back: every graph is drawn again from what it now is. */
     private void onRestored() {
+        // A node's rows go with the rest below; the canvas it is selected on says it again once it has drawn it again.
+        // Only that one: any other node still selected is not what the pane was showing.
+        RigGraphView shownOn = describing != null ? describingOn : null;
         mainEditor.getCurrentView().rebuildGraphUI();
         for (var entry : List.copyOf(functionEditors.entrySet())) {
             if (document.functionDocuments().contains(entry.getKey())) {
@@ -360,6 +369,9 @@ public class ControlRigEditorView extends View implements RigRunViewer {
         // function by an object that may be gone. Now, not on the next tick, which would ask those rows first.
         RigElementKey still = selectedElement != null && !isGone(selectedElement) ? selectedElement : null;
         selectElement(still, null);
+        if (shownOn != null) {
+            shownOn.describeAgain();
+        }
     }
 
     private static View pane(String name, IGuiTexture icon, UIElement content) {
@@ -433,6 +445,7 @@ public class ControlRigEditorView extends View implements RigRunViewer {
                 }
                 panes.remove(closing);
                 DocumentPanes.release(closing);
+                forgetNodeOf(closing);
                 closing.clear();
             });
             functionEditors.put(function, view);
@@ -456,9 +469,20 @@ public class ControlRigEditorView extends View implements RigRunViewer {
             return;
         }
         panes.remove(view);
+        forgetNodeOf(view);
         view.clear();
         view.removeSelf();
         showMainGraph();
+    }
+
+    /**
+     * Clears the Details pane of a node of a tab being closed: a value typed there would have no tab's history to be
+     * kept in.
+     */
+    private void forgetNodeOf(RigGraphEditorView tab) {
+        if (describing != null && describingOn == tab.getCurrentView()) {
+            inspectNothing();
+        }
     }
 
     @Nullable
@@ -532,6 +556,7 @@ public class ControlRigEditorView extends View implements RigRunViewer {
     /** Shows something's properties in the Details pane. */
     public void inspect(IConfigurable configurable) {
         describing = null;
+        describingOn = null;
         if (selectedElement != null) {
             // the pane is another thing's now
             selectedElement = null;
@@ -560,12 +585,14 @@ public class ControlRigEditorView extends View implements RigRunViewer {
      * node; then what it is, what it does, and what each of its pins is for. A node with neither clears the pane of
      * another node.
      *
-     * <p>A value typed there is one of the rig's edits, kept for undoing; one pin typed in again and again is one step.
+     * <p>A value typed there is kept for undoing; one pin typed in again and again is one step.
+     *
+     * @param canvas the canvas the node is selected on
      */
-    public void describe(RigGraphNode node) {
+    public void describe(RigGraphNode node, RigGraphView canvas) {
         UUID uid = node.getNodeModel() == null ? null : node.getNodeModel().getUid();
         List<Configurator> rows =
-                node.valueRows((pin, change) -> edit(NODE_VALUE_EDIT, uid == null ? null : List.of(uid, pin), change));
+                node.valueRows((pin, change) -> writeValue(canvas, uid == null ? null : List.of(uid, pin), change));
         UIElement described = node.createDescriptionUI();
         if (rows.isEmpty() && described == null) {
             if (describing != null) {
@@ -588,11 +615,39 @@ public class ControlRigEditorView extends View implements RigRunViewer {
             }
         }));
         describing = node;
+        describingOn = canvas;
+    }
+
+    /**
+     * A value typed in the Details pane on a node, kept where the edits of the node's graph are kept: the main graph's
+     * history, beside the rig's own edits ({@link #edit}); a function's tab's own history, beside its canvas's
+     * ({@link ControlRigDocument#editGraph}).
+     */
+    private void writeValue(RigGraphView canvas, @Nullable Object source, Runnable change) {
+        if (canvas.getGraph() instanceof RigEditorGraph graph && graph != document.mainGraph()) {
+            document.editGraph(graph, canvas.getHistoryStack(), NODE_VALUE_EDIT, source, change, () -> {
+                canvas.rebuildGraphUI();
+                revalidate();
+            });
+            revalidate();
+        } else {
+            edit(NODE_VALUE_EDIT, source, change);
+        }
+    }
+
+    /**
+     * The node selected on a canvas drawn again as another node object (an undo, a redo): its rows are made again for
+     * the new one if the pane shows the old one. A pane showing something picked since (an element) is left as it is.
+     */
+    public void redrawn(RigGraphNode was, RigGraphNode now, RigGraphView canvas) {
+        if (describing == was) {
+            describe(now, canvas);
+        }
     }
 
     /**
      * Clears the Details pane if it is showing {@code node}: the node is not the one selected any more, or not in its
-     * graph (deleted, or drawn again as another node object by an undo). Its rows would write to nothing.
+     * graph (deleted). Its rows would write to nothing.
      */
     public void undescribe(RigGraphNode node) {
         if (describing == node) {
@@ -642,6 +697,7 @@ public class ControlRigEditorView extends View implements RigRunViewer {
 
     public void inspectNothing() {
         describing = null;
+        describingOn = null;
         selfInspecting = true;
         try {
             inspector.clear();

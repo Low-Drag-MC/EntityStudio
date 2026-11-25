@@ -378,6 +378,22 @@ public final class EsUiTest {
         }
     }
 
+    /** Every descendant of {@code root} (and {@code root} itself) that is a {@code type}, in tree order. */
+    public static <T> List<T> descendantsOfType(UIElement root, Class<T> type) {
+        List<T> found = new ArrayList<>();
+        collectOfType(root, type, found);
+        return found;
+    }
+
+    private static <T> void collectOfType(UIElement element, Class<T> type, List<T> out) {
+        if (type.isInstance(element)) {
+            out.add(type.cast(element));
+        }
+        for (var child : element.getChildren()) {
+            collectOfType(child, type, out);
+        }
+    }
+
     /**
      * The provider on the library's own folder — where a fixture writes. By name, not "the first file
      * provider": an example that keeps its assets in a folder of its own registers a provider there,

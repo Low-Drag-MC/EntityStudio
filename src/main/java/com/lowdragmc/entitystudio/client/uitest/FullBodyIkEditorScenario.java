@@ -1,7 +1,11 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.core.controlrig.RigDrawInterface;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementKey;
+import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigTransformElement;
 import com.lowdragmc.entitystudio.core.controlrig.units.FullBodyIkBoneSetting;
+import com.lowdragmc.entitystudio.core.controlrig.units.FullBodyIkLimitType;
+import com.lowdragmc.entitystudio.core.ik.Trs;
 import com.lowdragmc.entitystudio.core.rigvm.RigArray;
 import com.lowdragmc.entitystudio.core.rigvm.RigType;
 import com.lowdragmc.entitystudio.core.rigvm.graph.RigGraph;
@@ -10,18 +14,26 @@ import com.lowdragmc.entitystudio.gui.editor.controlrig.ControlRigDocument;
 import com.lowdragmc.entitystudio.gui.editor.controlrig.ControlRigEditorView;
 import com.lowdragmc.entitystudio.gui.editor.controlrig.FullBodyIkRows;
 import com.lowdragmc.entitystudio.gui.editor.controlrig.RigValueRows;
+import com.lowdragmc.entitystudio.gui.editor.controlrig.graph.RigDropNodes;
 import com.lowdragmc.entitystudio.gui.editor.controlrig.graph.RigGraphNode;
+import com.lowdragmc.entitystudio.gui.editor.controlrig.graph.RigNodeLibrary;
 import com.lowdragmc.entitystudio.gui.editor.example.FullBodyIkArmExample;
 import com.lowdragmc.entitystudio.gui.editor.resource.ControlRigResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ScriptResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.ui.SplittableWindow;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.utils.HistoryStack;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.command.NodeCommands;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -35,15 +47,19 @@ import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import java.util.Arrays;
 import java.util.List;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Vector2f;
 import org.lwjgl.glfw.GLFW;
 
 /**
  * Full Body IK's limits in the rig editor, as an author edits them: the arm example's rig open, its Full Body IK node
  * selected, the elbow's range drawn in the viewport, a bone setting added with the list's {@code +} in the Details
  * pane, and the elbow's most angle typed there, the fan following. Then what was typed undone and done again, the rows
- * made again for the node drawn again, and gone with the node when it is deleted.
+ * made again for the node drawn again, and gone with the node when it is deleted. Then the Details pane through two
+ * more things: a Switch made to switch on an enum has its Index row made again for it, and a bone picked while a node
+ * is selected stays what the pane shows through an undo, also one that draws the graph again.
  *
  * <p>What is asserted is what a picture cannot say: that the node's state is drawn only once it is selected, that the
  * added setting is on the node's pin a moment later and still there after (an element added to a list and not
@@ -312,6 +328,154 @@ public class FullBodyIkEditorScenario implements UIScenario {
             canvas.batchSelection(canvas::clearAllSelected);
         });
         s.timeoutMs(5_000).waitUntil("nothing of the node is drawn", ctx -> drawn(ctx).length == 0);
+
+        // ---- a pin that keeps its name and changes type: its row in Details is made again, for the new type
+        s.step("put a Switch down with the canvas's own command, as its menu does", ctx -> view(ctx)
+                .mainEditor()
+                .getCurrentView()
+                .dispatchCommand(new NodeCommands.CreateNodeCommand()
+                        .onGraph(
+                                RigNodeLibrary.itemFor(new RigDropNodes.Offer(
+                                        Component.literal("Switch"), RigNodeKinds.SWITCH, "", null, null)),
+                                new Vector2f(-420f, 640f),
+                                null)));
+        s.timeoutMs(5_000).waitUntil("it is in the graph", ctx -> switchNode(ctx) != null);
+        s.step("select it", ctx -> view(ctx)
+                .reveal(view(ctx).document().mainGraph(), switchNode(ctx).getUid()));
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "its Index is a number row in Details",
+                        ctx -> valueRows(ctx, NumberConfigurator.class) == 1
+                                && valueRows(ctx, SelectorConfigurator.class) == 0);
+        s.step(
+                "make it switch on an enum, as its type row does",
+                ctx -> GraphAuthoring.setOption(
+                        switchNode(ctx),
+                        RigGraphNode.TYPES,
+                        RigType.enumOf(FullBodyIkLimitType.class).id()));
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "⭐ the same node, its Index row made again for the enum: a list to pick from, not a number",
+                        ctx -> valueRows(ctx, SelectorConfigurator.class) == 1
+                                && valueRows(ctx, NumberConfigurator.class) == 0);
+
+        // ---- an element picked while a node is selected keeps the Details pane through an undo
+        s.step("select the Full Body IK node", ctx -> view(ctx)
+                .reveal(view(ctx).document().mainGraph(), solveNode(ctx).getUid()));
+        s.timeoutMs(5_000).waitUntil("its values are in Details", ctx -> valueRows(ctx, NumberConfigurator.class) > 0);
+        pickLower(s);
+        s.step("move it along X in Details", ctx -> {
+            ctx.put(X_BEFORE, lowerX(ctx));
+            initialX(ctx).textField.setText(String.valueOf(ctx.<Float>get(X_BEFORE) + 0.1f), true);
+        });
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "its initial X moved", ctx -> Math.abs(lowerX(ctx) - ctx.<Float>get(X_BEFORE) - 0.1f) < 1e-4f);
+        s.step("undo", ctx -> history(ctx).undo());
+        s.timeoutMs(5_000)
+                .waitUntil("its initial X is back", ctx -> Math.abs(lowerX(ctx) - ctx.<Float>get(X_BEFORE)) < 1e-4f);
+        stillTheBone(s, "the bone undone");
+
+        // the same with an undo that draws the graph again: the node selected there is another object afterwards
+        s.step("nothing selected in the graph", ctx -> {
+            var canvas = view(ctx).mainEditor().getCurrentView();
+            canvas.batchSelection(canvas::clearAllSelected);
+        });
+        s.settleMs(300).step("then the Full Body IK node", ctx -> view(ctx)
+                .reveal(view(ctx).document().mainGraph(), solveNode(ctx).getUid()));
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "its values are in Details, the elbow's Max X among them",
+                        ctx -> !EsUiTest.descendantsWithIdPrefix(
+                                        view(ctx).inspectorForTests(), FullBodyIkRows.fieldId("max_x"))
+                                .isEmpty());
+        s.step(
+                "type 50 for the elbow's Max X there",
+                ctx -> ((TextField) inDetails(ctx, FullBodyIkRows.fieldId("max_x"))).setText("50", true));
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "the elbow's Max X on the pin is 50",
+                        ctx -> boneSettings(view(ctx).document()).<FullBodyIkBoneSetting>get(0).maxX == 50f);
+        pickLower(s);
+        s.step("undo the 50, which draws the graph again", ctx -> history(ctx).undo());
+        s.timeoutMs(5_000)
+                .waitUntil(
+                        "the elbow's Max X is not 50",
+                        ctx -> boneSettings(view(ctx).document()).<FullBodyIkBoneSetting>get(0).maxX != 50f);
+        stillTheBone(s, "the node's value undone");
+        s.check(
+                "and the node is still selected in the graph",
+                ctx -> solveNode(ctx).getUid().equals(view(ctx).selectedNode()));
+    }
+
+    private static final RigElementKey LOWER = RigElementKey.bone(FullBodyIkArmExample.LOWER);
+    private static final String X_BEFORE = "es.fbik.x_before";
+
+    /** Picks the lower arm's bone as a click on it in the tree or the viewport does: Details shows it, not the node. */
+    private static void pickLower(ScenarioBuilder s) {
+        s.step("pick the lower arm's bone", ctx -> view(ctx).selectElement(LOWER, null));
+        s.check(
+                "the bone is what Details shows",
+                ctx -> LOWER.equals(view(ctx).selectedElement())
+                        && valueRows(ctx, NumberConfigurator.class) < 0
+                        && view(ctx).inspectorHasContent());
+    }
+
+    /** A few frames after an undo: the bone picked is still selected, and Details shows it and not the node. */
+    private static void stillTheBone(ScenarioBuilder s, String after) {
+        s.settleMs(500).step("a few frames on, " + after, ctx -> {});
+        s.check("⭐ the bone is still selected and in Details, not the node, " + after, ctx -> {
+            ctx.log("selected " + view(ctx).selectedElement() + ", node values in Details: "
+                    + (valueRows(ctx, NumberConfigurator.class) >= 0));
+            return LOWER.equals(view(ctx).selectedElement())
+                    && valueRows(ctx, NumberConfigurator.class) < 0
+                    && view(ctx).inspectorHasContent();
+        });
+    }
+
+    /** The lower arm's initial local X, as the rig has it. */
+    private static float lowerX(TestContext ctx) {
+        var h = view(ctx).document().asset().hierarchy();
+        return h.find(LOWER) instanceof RigTransformElement bone
+                ? h.getInitialLocalTransform(bone, new Trs()).translation.x
+                : Float.NaN;
+    }
+
+    /** The X of the Details pane's row of the selected bone's initial transform. */
+    private static NumberConfigurator initialX(TestContext ctx) {
+        for (ConfiguratorGroup group :
+                EsUiTest.descendantsOfType(view(ctx).inspectorForTests(), ConfiguratorGroup.class)) {
+            if (group.getLabel().getContents() instanceof TranslatableContents label
+                    && label.getKey().equals("es.control_rig.element.initial")) {
+                List<NumberConfigurator> numbers = EsUiTest.descendantsOfType(group, NumberConfigurator.class);
+                ctx.require("the initial transform has numbers to type", !numbers.isEmpty());
+                return numbers.getFirst();
+            }
+        }
+        ctx.require("the Details pane has the bone's initial transform", false);
+        throw new IllegalStateException();
+    }
+
+    /** How many rows of a kind the Details pane's node values have; -1 while it has no node values at all. */
+    private static int valueRows(TestContext ctx, Class<?> kind) {
+        List<UIElement> values =
+                EsUiTest.descendantsWithIdPrefix(view(ctx).inspectorForTests(), ControlRigEditorView.NODE_VALUES_ID);
+        return values.isEmpty()
+                ? -1
+                : EsUiTest.descendantsOfType(values.getFirst(), kind).size();
+    }
+
+    @Nullable
+    private static NodeModel switchNode(TestContext ctx) {
+        for (var each : view(ctx).document().mainGraph().graphModel.getNodeModels()) {
+            if (each instanceof NodeModel node
+                    && each instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof RigGraphNode rig
+                    && rig.kind().equals(RigNodeKinds.SWITCH)) {
+                return node;
+            }
+        }
+        return null;
     }
 
     /** A picture once things have had time to draw, with the pointer off whatever it last pressed. */

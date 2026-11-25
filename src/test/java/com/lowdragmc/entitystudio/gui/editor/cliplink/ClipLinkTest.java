@@ -50,6 +50,29 @@ class ClipLinkTest {
         assertEquals(link, ClipLink.OnSequence.read(segment));
     }
 
+    /**
+     * A write back refused and still owed is kept with the link in the file, so a tab opened on the sequence again
+     * still owes it; and a link that owes nothing writes nothing for it.
+     */
+    @Test
+    void aWriteBackStillOwedIsKeptWithTheLinkAndSettledByTakingItOff() {
+        ClipLink.OnSequence link = new ClipLink.OnSequence(CLIP, "", BODY, "", "", ClipLink.Settings.DEFAULT);
+        assertFalse(link.writeBackOwed(), "a link made owes nothing");
+        CompoundTag segment = new CompoundTag();
+        ClipLink.OnSequence.write(segment, link.withWriteBackOwed(true));
+        ClipLink.OnSequence owing = ClipLink.OnSequence.read(segment);
+        assertNotNull(owing);
+        assertTrue(owing.writeBackOwed());
+        assertEquals(link.withWriteBackOwed(true), owing);
+        assertTrue(owing.withSettings(ClipLink.Settings.DEFAULT.withWriteOnSave(false))
+                .writeBackOwed());
+        assertTrue(owing.withClip(COPY, "").writeBackOwed(), "the same clip moved still has it owed");
+        ClipLink.OnSequence.write(segment, owing.withWriteBackOwed(false));
+        assertFalse(ClipLink.OnSequence.read(segment).writeBackOwed());
+        assertEquals(link, ClipLink.OnSequence.read(segment), "settled, it reads back as the link it was");
+        assertFalse(segment.getCompound(ClipLink.ON_SEQUENCE).contains("writeBackOwed"));
+    }
+
     @Test
     void aSequencesSideWithNothingSetReadsAsTheDefaults() {
         CompoundTag segment = new CompoundTag();

@@ -117,16 +117,24 @@ public final class ClipLink {
 
     /**
      * What a sequence keeps: the clip a save writes, which of its objects is the clip's body, the skeleton that body is
-     * posed on, and how the clip is written.
+     * posed on, how the clip is written, and whether a write back is still owed.
      *
-     * @param clip     the clip's path, as {@link IResourcePath#getPathWithType()} writes it
-     * @param relative the same file from the sequence's folder, as {@link OnClip#relative}
-     * @param binding  the object whose rigs are baked into the clip
-     * @param skeleton the skeleton the clip is baked on, a reference to it
-     * @param rig      the rig asset the clip was keyed into when it was linked; empty for one control a bone
+     * @param clip          the clip's path, as {@link IResourcePath#getPathWithType()} writes it
+     * @param relative      the same file from the sequence's folder, as {@link OnClip#relative}
+     * @param binding       the object whose rigs are baked into the clip
+     * @param skeleton      the skeleton the clip is baked on, a reference to it
+     * @param rig           the rig asset the clip was keyed into when it was linked; empty for one control a bone
+     * @param writeBackOwed a write back was refused (the clip had edits of its own not yet saved) and not made since:
+     *                      kept in the file, so a tab opened on the sequence later still owes it
      */
     public record OnSequence(
-            String clip, String relative, UUID binding, String skeleton, String rig, Settings settings) {
+            String clip,
+            String relative,
+            UUID binding,
+            String skeleton,
+            String rig,
+            Settings settings,
+            boolean writeBackOwed) {
 
         public OnSequence {
             clip = clip == null ? "" : clip;
@@ -136,12 +144,21 @@ public final class ClipLink {
             settings = settings == null ? Settings.DEFAULT : settings;
         }
 
+        /** A link that owes nothing yet. */
+        public OnSequence(String clip, String relative, UUID binding, String skeleton, String rig, Settings settings) {
+            this(clip, relative, binding, skeleton, rig, settings, false);
+        }
+
         public OnSequence withSettings(Settings value) {
-            return new OnSequence(clip, relative, binding, skeleton, rig, value);
+            return new OnSequence(clip, relative, binding, skeleton, rig, value, writeBackOwed);
         }
 
         public OnSequence withClip(String value, String valueRelative) {
-            return new OnSequence(value, valueRelative, binding, skeleton, rig, settings);
+            return new OnSequence(value, valueRelative, binding, skeleton, rig, settings, writeBackOwed);
+        }
+
+        public OnSequence withWriteBackOwed(boolean owed) {
+            return new OnSequence(clip, relative, binding, skeleton, rig, settings, owed);
         }
 
         @Nullable
@@ -165,7 +182,8 @@ public final class ClipLink {
                     tag.getUUID("binding"),
                     tag.getString("skeleton"),
                     tag.getString("rig"),
-                    settings);
+                    settings,
+                    tag.getBoolean("writeBackOwed"));
         }
 
         /** Into an editor segment; none takes it out. */
@@ -190,6 +208,9 @@ public final class ClipLink {
             tag.putBoolean("reduceKeys", link.settings.reduceKeys());
             tag.putFloat("tolerance", link.settings.tolerance());
             tag.putBoolean("writeOnSave", link.settings.writeOnSave());
+            if (link.writeBackOwed) {
+                tag.putBoolean("writeBackOwed", true);
+            }
             editor.put(ON_SEQUENCE, tag);
         }
     }

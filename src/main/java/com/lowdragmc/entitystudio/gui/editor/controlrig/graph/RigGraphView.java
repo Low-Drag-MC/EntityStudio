@@ -218,15 +218,34 @@ public class RigGraphView extends GraphView {
             return;
         }
         Object now = List.of(node.getUid(), rig.detailsKey());
-        if (rig == describedNode && now.equals(described)) {
+        RigGraphNode was = describedNode;
+        if (rig == was && now.equals(described)) {
             return;
         }
         described = now;
         describedNode = rig;
         ControlRigEditorView editor = getFirstAncestorOfType(ControlRigEditorView.class);
-        if (editor != null) {
-            editor.describe(rig);
+        if (editor == null) {
+            return;
         }
+        if (was != null
+                && was != rig
+                && was.getNodeModel() != null
+                && node.getUid().equals(was.getNodeModel().getUid())) {
+            // the same node drawn again (an undo, a redo): not a choice of the author's, so not one that takes the pane
+            editor.redrawn(was, rig, this);
+        } else {
+            editor.describe(rig, this);
+        }
+    }
+
+    /**
+     * Says the selected node again on the next tick: the Details pane let go of it to be made anew ({@code
+     * ControlRigEditorView.onRestored}).
+     */
+    public void describeAgain() {
+        described = null;
+        describedNode = null;
     }
 
     /**

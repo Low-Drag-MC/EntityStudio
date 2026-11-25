@@ -357,6 +357,97 @@ public final class ControlRigDocument implements RigGraphHost {
     }
 
     /**
+     * An edit of a function's graph made outside its canvas: a value typed in the Details pane on one of its nodes. Kept
+     * in that function's tab's own history and, as the canvas's edits there are, undone and done again by putting the
+     * graph back whole. Kept in the main graph's it would be lost by the tab's next undo or redo, which puts the graph
+     * back from what the tab kept, and undoing it there would take back whatever the tab did since.
+     */
+    private static final class GraphEdit implements EditAction {
+        private final RigEditorGraph graph;
+        private final String name;
+
+        @Nullable
+        private final Object source;
+
+        private final CompoundTag before;
+        private CompoundTag after;
+        private final Runnable redraw;
+
+        GraphEdit(
+                RigEditorGraph graph,
+                String name,
+                @Nullable Object source,
+                CompoundTag before,
+                CompoundTag after,
+                Runnable redraw) {
+            this.graph = graph;
+            this.name = name;
+            this.source = source;
+            this.before = before;
+            this.after = after;
+            this.redraw = redraw;
+        }
+
+        @Override
+        public void execute() {
+            put(after);
+        }
+
+        @Override
+        public void undo() {
+            put(before);
+        }
+
+        private void put(CompoundTag drawn) {
+            graph.graphModel.deserializeNBT(Platform.getFrozenRegistry(), drawn);
+            redraw.run();
+        }
+    }
+
+    /**
+     * Makes an edit of one function's graph that is not made on its canvas, compiles the rig as it then stands, and
+     * keeps the edit in {@code history}, the function's tab's own ({@link GraphEdit}). Edits that come one after
+     * another on the same thing are one step, as in {@link #edit}.
+     *
+     * @param redraw draws the graph again once an undo or a redo has put it back
+     */
+    public void editGraph(
+            RigEditorGraph graph,
+            HistoryStack history,
+            String name,
+            @Nullable Object source,
+            Runnable change,
+            Runnable redraw) {
+        if (!writable) {
+            return;
+        }
+        var current = history.getCurrentHistory();
+        // only at the top of the history: one under a redo would leave that redo putting back a graph without it
+        GraphEdit open = source != null
+                        && current != null
+                        && history.getRedoStack().isEmpty()
+                        && current.action() instanceof GraphEdit edit
+                        && edit.graph == graph
+                        && source.equals(edit.source)
+                        && name.equals(edit.name)
+                ? edit
+                : null;
+        CompoundTag before = open == null ? graph.graphModel.serializeNBT(Platform.getFrozenRegistry()) : null;
+        change.run();
+        compile();
+        CompoundTag after = graph.graphModel.serializeNBT(Platform.getFrozenRegistry());
+        if (open != null) {
+            open.after = after;
+        } else if (!after.equals(before)) {
+            history.pushHistory(
+                    Component.translatable(name),
+                    new GraphEdit(graph, name, source, before, after, redraw),
+                    null,
+                    false);
+        }
+    }
+
+    /**
      * Opens an edit made of many small changes that are one to the author: a handle being dragged. The changes are
      * then made to the rig directly, each followed by {@link #touch}, and {@link #commitEdit} closes it.
      */
