@@ -402,9 +402,9 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
      * names, then point those objects at this component's pose. Both halves are needed: deriving without binding
      * leaves a rig nothing drives, and nothing reports it.
      *
-     * <p>On the deserialization path both are no-ops ({@link #poseSkeleton()} has nothing yet), so the array just read
-     * stands. Deliberately: LDLib2 writes superclass fields first, so re-deriving here would run against a skeleton
-     * reference the subclass has not read yet and quietly bind the rig to the previous one.
+     * <p>On the deserialization path of a new component both are no-ops: LDLib2 writes superclass fields first, so the
+     * subclass's skeleton reference is still empty and {@link #poseSkeleton()} has nothing yet, and the array read
+     * after the root bone stands. Re-deriving there would bind the rig against a skeleton reference not read yet.
      */
     @ConfigSetter(field = "rootBone")
     public void setRootBoneRef(ESObjectRef ref) {
@@ -1779,9 +1779,20 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     /**
      * Fills {@link #bones} by matching the skeleton's joint names against the objects under {@link #rootBone} — an
      * authoring action for hand-built trees, never a per-frame lookup.
+     *
+     * <p>The skeleton is the one this component names ({@link #skeletonRef()}), looked up now, else the one being
+     * posed. Named first because a prefab being edited poses nothing: a pose source added there by hand (an Animation
+     * Blueprint in place of an import's Animation) found no skeleton, kept no bones and stood in its rest pose in the
+     * game.
      */
     public void rebindByName() {
-        rebindByName(poseSkeleton());
+        String stated = skeletonRef();
+        rebindByName(stated.isEmpty() ? poseSkeleton() : assets().get(ESAssetKinds.SKELETON, stated));
+    }
+
+    /** Whether no joint has an object yet: a pose source added by hand, before its rig is complete. */
+    protected boolean hasNoBones() {
+        return bones.length == 0;
     }
 
     /**

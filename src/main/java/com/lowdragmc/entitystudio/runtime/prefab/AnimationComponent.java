@@ -360,6 +360,11 @@ public class AnimationComponent extends PoseSourceComponent {
         }
         this.skeleton = next;
         invalidate();
+        // as the blueprint component's: a rig put together by hand finds its bones once it names its skeleton
+        if (hasNoBones()) {
+            rebindByName();
+            bindBones();
+        }
     }
 
     public void invalidate() {

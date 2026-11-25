@@ -1570,6 +1570,12 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         }
         skeleton = next;
         invalidate();
+        // added by hand, its Root Bone may have been set before its skeleton: the bones are found now. Only then: a
+        // rig with bones keeps them, whatever its objects are called
+        if (hasNoBones()) {
+            rebindByName();
+            bindBones();
+        }
     }
 
     public void invalidate() {
