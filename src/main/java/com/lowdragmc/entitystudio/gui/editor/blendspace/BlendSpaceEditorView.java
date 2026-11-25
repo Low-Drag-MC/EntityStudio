@@ -255,6 +255,10 @@ public class BlendSpaceEditorView extends View {
      * Base Animation names, played), so the space looks as it will on a character in that pose; with no base clip, the
      * rig's rest pose. Unreal's aim offset editor shows one over a base too, a Preview Base Pose chosen by hand. Which of
      * the two runs, and the base, are variables the view sets, so changing the samples does not need a new graph.
+     *
+     * <p>The Aim Offset's blend space is a variable too, naming the space only while it is additive. Named outright, it
+     * was bound for every space, and binding checks what feeds an additive input: each plain space edited logged its
+     * every sample as "not marked additive".
      */
     private AnimationBlueprint buildPreviewBlueprint() {
         AnimGraph graph = new AnimGraph(true);
@@ -262,7 +266,7 @@ public class BlendSpaceEditorView extends View {
         NodeModel node = create(model, BlendSpacePlayerEditorNode.class, new Vector2f(0, 0));
         GraphAuthoring.setOption(node, "blendSpace", LIVE_REF);
         NodeModel offset = create(model, AimOffsetEditorNode.class, new Vector2f(0, 120));
-        GraphAuthoring.setOption(offset, "blendSpace", LIVE_REF);
+        GraphAuthoring.setOption(offset, "blendSpace", new PinnableValue<>(true, ""));
         // its clip a pin, fed by the variable the view writes the samples' base clip into
         NodeModel base = create(model, SequencePlayerEditorNode.class, new Vector2f(-160, 160));
         GraphAuthoring.setOption(base, "clip", new PinnableValue<>(true, ""));
@@ -285,6 +289,12 @@ public class BlendSpaceEditorView extends View {
             wire(model, getBase, "out", base, "clip");
         }
         wire(model, base, "pose", offset, "base");
+        var space = blueprint.addVariable(EsVarTypes.of(EsAssetTypeHandles.of(ESAssetKinds.BLEND_SPACE)));
+        blueprint.renameVariable(space, SPACE_VAR);
+        NodeModel getSpace = AbpVariableNodes.create(model, space, new Vector2f(-160, 220), false);
+        if (getSpace != null) {
+            wire(model, getSpace, "out", offset, "blendSpace");
+        }
 
         wire(model, node, "pose", pick, "false");
         wire(model, offset, "pose", pick, "true");
@@ -314,6 +324,9 @@ public class BlendSpaceEditorView extends View {
 
     /** The clip the aim offset's base plays: the additive samples' Base Animation, or none for the rest pose. */
     private static final String BASE_VAR = "PreviewBase";
+
+    /** The aim offset's blend space: this one while the samples are additive, none otherwise. */
+    private static final String SPACE_VAR = "PreviewSpace";
 
     private static NodeModel create(CustomGraphModelImpl model, Class<? extends Node> type, Vector2f at) {
         var data = new GraphNodeCreationData(model, at, SpawnFlags.DEFAULT, null);
@@ -430,6 +443,11 @@ public class BlendSpaceEditorView extends View {
         int slotBase = instance.refIndex(BASE_VAR);
         if (slotBase >= 0 && !previewBase.equals(instance.getRef(slotBase))) {
             instance.setRef(slotBase, previewBase);
+        }
+        int slotSpace = instance.refIndex(SPACE_VAR);
+        String space = additivePreview ? LIVE_REF : "";
+        if (slotSpace >= 0 && !space.equals(instance.getRef(slotSpace))) {
+            instance.setRef(slotSpace, space);
         }
     }
 
