@@ -264,7 +264,8 @@ public final class AnimGraphCompiler {
         AnimNode input = poseInput(index, output, "result", visited, new HashSet<>(), false);
         for (IRNode node : graph.nodes()) {
             if (!visited.contains(node.id())) {
-                report.warning(node.id(), "unreachable node: " + node.typeId());
+                // the diagnostic is pinned to the node, which the editor names; the IR has only its type id
+                report.warning(node.id(), "unreachable: nothing connects this node to Output Pose, so it never runs");
             }
         }
         currentBodyCaches = previousBodyCaches;
@@ -365,7 +366,9 @@ public final class AnimGraphCompiler {
                         String asset = node.stringOption("blendSpace", "");
                         if (assetRef < 0 && asset.isEmpty()) {
                             report.error(node.id(), "Aim Offset has no blend space assigned");
-                            yield new BindPoseNode();
+                            // its Base compiled all the same: left out, that branch was reported unreachable on top of
+                            // the one real error
+                            yield poseInput(index, node, "base", visited, building, true);
                         }
                         AnimNode base = poseInput(index, node, "base", visited, building, true);
                         ValuePin xPin = valuePin(index, node, "x", 0f, visited);
@@ -913,8 +916,8 @@ public final class AnimGraphCompiler {
             report.error(
                     node.id(),
                     what + " can only be driven by a variable of that asset type —"
-                            + " unwire it and set the asset in the Details panel, or drag the variable in"
-                            + " from the blackboard");
+                            + " unwire it and set the asset in the Inspector, or drag the variable in"
+                            + " from the Blueprint tab");
             return -1;
         }
         // Marked reached here: other pins mark their source inside the expression compiler, which this

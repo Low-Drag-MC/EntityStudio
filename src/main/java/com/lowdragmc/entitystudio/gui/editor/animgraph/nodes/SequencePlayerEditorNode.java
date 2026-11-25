@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
@@ -79,12 +80,7 @@ public class SequencePlayerEditorNode extends AnimEditorNode {
                 "",
                 Component.translatable("es.node.option.clip"));
         PinnableOptions.definePort(
-                context,
-                this,
-                "loop",
-                TypeHandles.BOOL,
-                Component.translatable("es.node.option.loop"),
-                LOOP_FORCED.equals(readStringOption("loop", LOOP_USE_CLIP)));
+                context, this, "loop", TypeHandles.BOOL, Component.translatable("es.node.option.loop"), loopSeed());
         PinnableOptions.defineFloatPort(
                 context, this, "startPosition", 0f, Component.translatable("es.node.option.start_position"));
         context.addInputPort("playRate", TypeHandles.FLOAT)
@@ -95,6 +91,20 @@ public class SequencePlayerEditorNode extends AnimEditorNode {
                 .withDisplayName(Component.translatable("es.node.port.pose"))
                 .build();
         refreshTitle();
+    }
+
+    /**
+     * What a pinned Loop starts as: the setting it replaces. Under Use Clip's Setting that is the clip's own flag;
+     * seeded false, a looping walk became a one-shot the moment its Loop was pinned.
+     */
+    private boolean loopSeed() {
+        String mode = readStringOption("loop", LOOP_USE_CLIP);
+        if (!LOOP_USE_CLIP.equals(mode)) {
+            return LOOP_FORCED.equals(mode);
+        }
+        ESAssets assets = ESAssets.client();
+        Clip clip = assets == null ? null : assets.get(ESAssetKinds.CLIP, readStringOption("clip", ""));
+        return clip != null && clip.loop();
     }
 
     /**

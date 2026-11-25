@@ -68,7 +68,19 @@ public final class AnimationBlueprintDebugger implements ComponentDebugger<Anima
      */
     public static void lines(
             AnimationBlueprintComponent component, @Nullable AnimGraphInstance instance, List<DebugLine> into) {
-        into.add(new DebugLine("Blueprint  " + shortId(component.blueprintRef()), HEADING));
+        lines(component, instance, component.blueprintRef(), into);
+    }
+
+    /**
+     * The same, headed by {@code blueprintRef}: the overlay's when one of the linked layers is being shown, whose
+     * variables and machines are the lines below — headed by the base's, they read as the base's.
+     */
+    public static void lines(
+            AnimationBlueprintComponent component,
+            @Nullable AnimGraphInstance instance,
+            String blueprintRef,
+            List<DebugLine> into) {
+        into.add(new DebugLine("Blueprint  " + shortId(blueprintRef), HEADING));
         if (instance == null) {
             // said rather than left blank: an instance appears once its blueprint, skeleton and
             // clips have all resolved on this machine, and "not yet" is the usual answer to "why

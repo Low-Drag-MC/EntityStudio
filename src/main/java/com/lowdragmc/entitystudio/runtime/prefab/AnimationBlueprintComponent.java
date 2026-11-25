@@ -228,6 +228,10 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         return parallelEventGraph;
     }
 
+    public void setParallelEventGraph(boolean enabled) {
+        this.parallelEventGraph = enabled;
+    }
+
     // ---- playback state (never serialized) ----
     private boolean playing = true;
 
@@ -2839,6 +2843,12 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         CompoundTag layerBlueprint = assets().get(ESAssetKinds.BLUEPRINT, ref);
         CompoundTag irTag = assets().get(ESAssetKinds.BLUEPRINT_IR, ref);
         if (irTag == null) {
+            // retried on a cooldown, so said once: an overlay that is not there used to leave no trace at all
+            WarnOnce.warn(
+                    "abp-overlay-missing-" + ref,
+                    "layer overlay '{}' was not found, or has no compiled graph; the layers it would fill keep their "
+                            + "own bodies",
+                    ref);
             return null;
         }
         layerIr.put(ref, irTag);

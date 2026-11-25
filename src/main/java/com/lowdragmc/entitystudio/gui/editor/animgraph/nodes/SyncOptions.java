@@ -6,6 +6,7 @@ import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import java.util.List;
+import net.minecraft.network.chat.Component;
 
 /**
  * The two options every player that can join a sync group carries (design doc 06 §7): which group,
@@ -23,10 +24,12 @@ public final class SyncOptions {
     public static void define(IOptionDefinitionContext context) {
         // blank = not in a group; players naming the same group share one normalized phase
         context.addOption("syncGroup", TypeHandles.STRING)
+                .withDisplayName(Component.translatable("es.node.option.sync_group"))
                 .withDefaultValue("")
                 .showInInspectorOnly()
                 .build();
         context.addOption("syncRole", TypeHandles.STRING)
+                .withDisplayName(Component.translatable("es.node.option.sync_role"))
                 .withDefaultValue(SyncRole.CAN_BE_LEADER.name())
                 .withConfigurable((value, type) -> ChoiceOptions.build(value, () -> ROLES, SyncOptions::roleLabel))
                 .showInInspectorOnly()

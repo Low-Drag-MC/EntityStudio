@@ -220,7 +220,7 @@ public final class AbpDebugSection extends UIElement implements DebugSection, An
         }
         List<DebugLine> text = new ArrayList<>();
         if (component != null) {
-            AnimationBlueprintDebugger.lines(component, instance, text);
+            AnimationBlueprintDebugger.lines(component, instance, ref, text);
         }
         lines.show(text);
     }
