@@ -34,6 +34,7 @@ import com.lowdragmc.entitystudio.core.animgraph.expr.NativeMath;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AttributeConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.example.RigArmExample;
 import com.lowdragmc.entitystudio.gui.editor.example.SpiderRigExample;
+import com.lowdragmc.entitystudio.gui.editor.player.PlayerBuiltins;
 import com.lowdragmc.entitystudio.gui.editor.prefab.ESEditorGizmos;
 import com.lowdragmc.entitystudio.gui.editor.resource.EditorAssetBridge;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityCheatsNetwork;
@@ -163,6 +164,9 @@ public final class ESClientRuntime {
                 // what a graph may call: the pure maths core can supply, plus the host queries
                 // only this layer can (velocity, facing) — a mod adds its own the same way
                 NativeMath.registerAll();
+                // the built-in player's blueprint, which only this side can build: registered before the
+                // libraries below list what is registered
+                PlayerBuiltins.register();
                 // and how those components find assets and draw their reference rows: the runtime
                 // declares what it needs, the editor layer supplies it (design doc 17 §3)
                 EditorAssetBridge.install();

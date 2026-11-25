@@ -7,11 +7,11 @@ import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Iterator;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import org.jetbrains.annotations.NotNull;
@@ -22,25 +22,35 @@ import org.jetbrains.annotations.Nullable;
  * {@code checkAndUpdateResourceProvider}: {@code buildBuiltin} runs once, and a registry keeps growing after the
  * editor's library is built ({@code /es example java_gas} registers from a command).
  *
- * <p>Only the entries for new ids are made: a registered value is shared, and a new object on every refresh would tell
- * an open editor its asset changed under it.
+ * <p>An entry's value is made the first time it is read, not when its id is listed: the folder is built at client
+ * setup, and making every value there decoded the built-in player's hundred clips on every client, editor or not. An
+ * id whose value turns out to be nothing is listed until then, and dropped by the next update.
  *
- * <p>Read from searches and preloads off the render thread, so readers see a snapshot replaced whole after each change.
+ * <p>Made once per id: a registered value is shared, and a new object on every refresh would tell an open editor its
+ * asset changed under it.
+ *
+ * <p>Read from searches and preloads off the render thread, so the listing is a snapshot replaced whole after each
+ * change, and values are made under the provider's lock.
  */
 public class RegistryBuiltinProvider<T> extends BuiltinResourceProvider<T> {
+
+    /** What {@link #made} holds for an id that has nothing to list. */
+    private static final Object NOTHING = new Object();
 
     private final Supplier<? extends Collection<String>> ids;
     private final Function<String, T> valueOf;
     private final Supplier<?> version;
-    /** The ids the last sync looked at, listed or not: an id with nothing to list is asked again once this changes. */
+    /** The ids the last sync looked at: the listing is made again only once this changes. */
     private Set<String> seen = Set.of();
-
-    private Set<String> published = Set.of();
 
     @Nullable
     private Object publishedVersion;
 
-    private volatile Map<IResourcePath, T> snapshot = Map.of();
+    private volatile Set<IResourcePath> listed = Set.of();
+    /** Each read id's value, or {@link #NOTHING}. */
+    private final Map<IResourcePath, Object> made = new ConcurrentHashMap<>();
+    /** A read found an id with nothing to list: the next sync drops it. */
+    private volatile boolean foundNothing;
 
     /** @param valueOf what is listed for an id, or null to list nothing for it */
     public RegistryBuiltinProvider(
@@ -52,8 +62,8 @@ public class RegistryBuiltinProvider<T> extends BuiltinResourceProvider<T> {
     }
 
     /**
-     * As above, and listed again, whole, whenever {@code version} answers something unequal to its last answer: for
-     * entries whose ids stay put while their contents move.
+     * As above, and every value made again, when next read, whenever {@code version} answers something unequal to its
+     * last answer: for entries whose ids stay put while their contents move.
      */
     public RegistryBuiltinProvider(
             String name,
@@ -77,88 +87,136 @@ public class RegistryBuiltinProvider<T> extends BuiltinResourceProvider<T> {
     /** @return whether anything moved */
     private synchronized boolean sync() {
         boolean moved = false;
+        boolean relist = false;
         Object nowVersion = version.get();
         if (!Objects.equals(nowVersion, publishedVersion)) {
             publishedVersion = nowVersion;
-            for (String stale : published) {
-                removeResource(createSubPath(stale));
-                forget(stale);
+            for (IResourcePath path : made.keySet()) {
+                forget(getResourceName(path));
             }
-            moved = !published.isEmpty();
-            published = Set.of();
-            seen = Set.of();
+            made.clear();
+            moved = !listed.isEmpty();
+            relist = true;
         }
         Collection<String> now = ids.get();
-        if (now.size() == seen.size() && seen.containsAll(now)) {
-            return publish(moved);
-        }
-        Set<String> nowSet = Set.copyOf(now);
-        for (String gone : published) {
-            if (!nowSet.contains(gone)) {
-                removeResource(createSubPath(gone));
-                forget(gone);
-                moved = true;
+        if (relist || now.size() != seen.size() || !seen.containsAll(now)) {
+            // an id that had nothing to list is asked again once the ids change
+            made.values().removeIf(value -> value == NOTHING);
+            Set<IResourcePath> nowListed = new LinkedHashSet<>();
+            for (String id : now) {
+                nowListed.add(createSubPath(id));
             }
-        }
-        Set<String> listed = new LinkedHashSet<>();
-        for (String id : now) {
-            if (published.contains(id)) {
-                listed.add(id);
-                continue;
+            for (IResourcePath gone : listed) {
+                if (!nowListed.contains(gone) && made.remove(gone) != null) {
+                    forget(getResourceName(gone));
+                }
             }
-            T value = valueOf(id);
-            if (value != null) {
-                addResource(id, value);
-                listed.add(id);
-                moved = true;
-            }
+            moved |= !nowListed.equals(listed);
+            listed = Collections.unmodifiableSet(nowListed);
+            seen = Set.copyOf(now);
+            foundNothing = false;
+        } else if (foundNothing) {
+            foundNothing = false;
+            Set<IResourcePath> kept = new LinkedHashSet<>(listed);
+            moved |= kept.removeIf(path -> made.get(path) == NOTHING);
+            listed = Collections.unmodifiableSet(kept);
         }
-        published = listed;
-        seen = nowSet;
-        return publish(moved);
-    }
-
-    @Nullable
-    private T valueOf(String id) {
-        try {
-            return valueOf.apply(id);
-        } catch (RuntimeException e) {
-            // one entry that cannot be listed must not take the panel, or the game's loading, down with it
-            EntityStudio.LOGGER.warn("[es] '{}' could not be listed in the {} folder", id, name, e);
-            return null;
-        }
-    }
-
-    private boolean publish(boolean moved) {
         if (moved) {
-            snapshot = Collections.unmodifiableMap(new LinkedHashMap<>(contents));
+            // as addResource and removeResource would: the library caches what a path read, and a value made again or
+            // gone must not be handed out from there (a stand-in page made for the last language, say)
+            resourceInstance.clearCache();
         }
         return moved;
     }
 
+    @Nullable
+    @SuppressWarnings("unchecked")
+    private T value(IResourcePath path) {
+        if (!listed.contains(path)) {
+            return null;
+        }
+        Object value = made.get(path);
+        if (value == null) {
+            value = make(path);
+        }
+        return value == NOTHING ? null : (T) value;
+    }
+
+    private synchronized Object make(IResourcePath path) {
+        Object value = made.get(path);
+        if (value != null) {
+            return value;
+        }
+        String id = getResourceName(path);
+        T madeValue;
+        try {
+            madeValue = valueOf.apply(id);
+        } catch (RuntimeException e) {
+            // one entry that cannot be listed must not take the panel, or whoever read it, down with it
+            EntityStudio.LOGGER.warn("[es] '{}' could not be listed in the {} folder", id, name, e);
+            madeValue = null;
+        }
+        value = madeValue == null ? NOTHING : madeValue;
+        if (value == NOTHING) {
+            foundNothing = true;
+        }
+        made.put(path, value);
+        return value;
+    }
+
     @Override
     public boolean hasResource(IResourcePath path) {
-        return snapshot.containsKey(path);
+        return listed.contains(path) && made.get(path) != NOTHING;
     }
 
     @Override
     public T getResource(IResourcePath path) {
-        return snapshot.get(path);
+        return value(path);
     }
 
     @Override
+    @SuppressWarnings("unchecked")
     public T getLoadedResource(IResourcePath path) {
-        return snapshot.get(path);
+        Object value = listed.contains(path) ? made.get(path) : null;
+        return value == null || value == NOTHING ? null : (T) value;
     }
 
+    /** The listed ids; each value made only when the entry's value is read. */
     @Override
     public @NotNull Iterator<Map.Entry<IResourcePath, T>> iterator() {
-        return snapshot.entrySet().iterator();
+        return listed.stream()
+                .filter(path -> made.get(path) != NOTHING)
+                .map(path -> (Map.Entry<IResourcePath, T>) new Entry(path))
+                .iterator();
     }
 
     /**
-     * An id is no longer listed: what a subclass kept about it can go. Called from the constructor too, so a subclass
-     * keeps what it keeps where {@code valueOf} can reach it before its own fields are set.
+     * An id is no longer listed, or its value is to be made again: what a subclass kept about it can go. Reached from
+     * the constructor too, so a subclass keeps what it keeps where {@code valueOf} can reach it before its own fields
+     * are set.
      */
     protected void forget(String id) {}
+
+    private final class Entry implements Map.Entry<IResourcePath, T> {
+        private final IResourcePath path;
+
+        private Entry(IResourcePath path) {
+            this.path = path;
+        }
+
+        @Override
+        public IResourcePath getKey() {
+            return path;
+        }
+
+        @Override
+        public T getValue() {
+            return value(path);
+        }
+
+        @Override
+        public T setValue(T value) {
+            throw new UnsupportedOperationException("a registered entry is not written to");
+        }
+    }
 }

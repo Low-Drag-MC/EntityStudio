@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.material.Material;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.util.RegistryRefs;
 import com.lowdragmc.entitystudio.runtime.asset.ClipCodec;
 import com.lowdragmc.entitystudio.runtime.asset.MeshCodec;
 import com.lowdragmc.entitystudio.runtime.asset.SkeletonCodec;
@@ -35,11 +36,12 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>Served to every library first, on both sides, by name: {@value #SKELETON} for the skeleton,
  * {@code es_player_<name>} for a mesh, a clip or a blend space, {@value #LAYER_MATERIAL} for the skin's second layer.
- * The editor lists the same objects as built-ins, and a picker's spelling ({@code built-in(<provider>:es_player_idle)})
- * resolves here too. No colon in a name: a built-in copied into a project becomes a file of that name.
+ * The editor lists the same objects in each kind's registered folder, and a picker's spelling
+ * ({@code built-in(registered:es_player_idle)}) resolves here too. No colon in a name: a registered asset copied into a
+ * project becomes a file of that name.
  *
- * <p>The blueprint, {@value #BLUEPRINT}, is not here: the editor's code assembles it, which the runtime cannot, so a
- * client finds it in its library. A server runs no pose graph.
+ * <p>The blueprint, {@value #BLUEPRINT}, is not here: the editor's code assembles it, which the runtime cannot, so only
+ * a client's library has it ({@code PlayerBuiltins}). A server runs no pose graph.
  *
  * <p>The bundle is read once and kept (an asset source must give one instance per asset while it does not change). A
  * clip or a mesh is decoded the first time it is asked for, so listing them (the editor does, in every world) decodes
@@ -58,8 +60,6 @@ public final class PlayerModelAssets implements AssetSource {
     public static final String LAYER_MATERIAL = MaterialData.PLAYER + "_layer";
 
     public static final String PREFIX = SKELETON + "_";
-
-    private static final String BUILTIN_PATH = "built-in(";
 
     public static final PlayerModelAssets INSTANCE = new PlayerModelAssets();
 
@@ -139,17 +139,9 @@ public final class PlayerModelAssets implements AssetSource {
         return null;
     }
 
-    /**
-     * A reference as a bare name: a picker stores a built-in as {@code built-in(built-in:<name>)}, the resource path's
-     * own spelling, and this runs where the editor's path classes do not (a dedicated server).
-     */
+    /** A reference as the bare name: a picker stores a registered asset as {@code built-in(registered:<name>)}. */
     static String name(String ref) {
-        if (!ref.startsWith(BUILTIN_PATH) || !ref.endsWith(")")) {
-            return ref;
-        }
-        // built-in(<provider>:<name>), or a bare built-in(<name>); a name has no colon
-        String path = ref.substring(BUILTIN_PATH.length(), ref.length() - 1);
-        return path.substring(path.lastIndexOf(':') + 1);
+        return RegistryRefs.isPickerRef(ref) ? RegistryRefs.bareId(ref) : ref;
     }
 
     @Override

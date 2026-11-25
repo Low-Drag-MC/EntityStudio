@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.core.animgraph.nodes.SequencePlayerNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.ValuePin;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.util.RegistryRefs;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.material.RuntimeMaterials;
 import com.lowdragmc.entitystudio.runtime.player.PlayerBlendSpaces;
@@ -181,12 +182,12 @@ public final class PlayerPrefabGameTest {
                 PlayerModelAssets.INSTANCE.find(ESAssetKinds.SKELETON, PlayerModelAssets.SKELETON) != null
                         && PlayerModelAssets.INSTANCE.find(ESAssetKinds.CLIP, PlayerModelAssets.clipRef("idle"))
                                 != null);
-        // as a picker stores a built-in: the resource path's own spelling, provider and name
+        // as a picker stores a registered asset: the registered folder's spelling of the resource path
         assertTrue(
                 helper,
-                "a built-in's path spelling resolves too",
+                "a picker's spelling resolves too",
                 PlayerModelAssets.INSTANCE.find(
-                                ESAssetKinds.CLIP, "built-in(built-in:" + PlayerModelAssets.clipRef("idle") + ")")
+                                ESAssetKinds.CLIP, RegistryRefs.pickerRef(PlayerModelAssets.clipRef("idle")))
                         != null);
         assertEq(
                 helper,

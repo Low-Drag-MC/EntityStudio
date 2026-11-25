@@ -43,6 +43,14 @@ public interface AssetSource {
     /** Holds what {@link #release} let go of again, if it is still around. */
     default void keep(ESAssetKind<?> kind, String ref) {}
 
+    /**
+     * Whether only a client's library asks this source: for what client code builds, which a server, an integrated one
+     * included, must not see (the built-in player's blueprint, which editor code assembles).
+     */
+    default boolean isClientOnly() {
+        return false;
+    }
+
     /** A source of one kind. */
     static <T> AssetSource of(ESAssetKind<T> kind, Function<String, ? extends T> lookup) {
         return new AssetSource() {

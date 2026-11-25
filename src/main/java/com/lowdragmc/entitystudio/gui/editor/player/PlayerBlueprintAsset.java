@@ -44,7 +44,8 @@ import org.joml.Vector2f;
 
 /**
  * The built-in player's Animation Blueprint, {@value PlayerModelAssets#BLUEPRINT}: an ordinary blueprint asset built in
- * code and listed among the editor's built-ins; a copy of it is the start of an author's own.
+ * code and listed in the editor's registered folder ({@link PlayerBuiltins}); a copy of it is the start of an author's
+ * own.
  *
  * <p>Its variables are written by the Java update {@value VanillaPlayerAnimUpdate#ID_STRING} from what vanilla says the
  * player is doing; its Event Graph is left empty. The Anim Graph, back to front:

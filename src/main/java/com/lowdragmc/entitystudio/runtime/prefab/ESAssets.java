@@ -177,7 +177,8 @@ public final class ESAssets {
 
     /**
      * Adds a source every library asks before its own, on both sides — assets an add-on builds in
-     * code. Call it from common setup. Asked first, so it answers only references of its own shape.
+     * code. Call it from common setup; a {@linkplain AssetSource#isClientOnly client-only} one from client setup.
+     * Asked first, so it answers only references of its own shape.
      */
     public static synchronized void registerSource(AssetSource source) {
         AssetSource[] grown = Arrays.copyOf(registered, registered.length + 1);
@@ -269,7 +270,7 @@ public final class ESAssets {
             return null;
         }
         ref = canonical(ref);
-        T found = find(registered, kind, ref);
+        T found = findRegistered(kind, ref);
         if (found == null) {
             found = find(sources, kind, ref);
         }
@@ -296,7 +297,7 @@ public final class ESAssets {
             return get(kind, ref);
         }
         ref = canonical(ref);
-        T found = find(registered, kind, ref);
+        T found = findRegistered(kind, ref);
         for (int i = 0; found == null && i < sources.length; i++) {
             found = sources[i].findKnown(kind, ref);
         }
@@ -371,12 +372,29 @@ public final class ESAssets {
         }
         LinkedHashSet<String> all = new LinkedHashSet<>();
         for (AssetSource source : registered) {
-            all.addAll(source.refs(kind));
+            if (!(stripsClientOnly && source.isClientOnly())) {
+                all.addAll(source.refs(kind));
+            }
         }
         for (AssetSource source : sources) {
             all.addAll(source.refs(kind));
         }
         return List.copyOf(all);
+    }
+
+    /** The registered sources this side asks: a server's, not those only a client's library may. */
+    @Nullable
+    private <T> T findRegistered(ESAssetKind<T> kind, String ref) {
+        for (AssetSource source : registered) {
+            if (stripsClientOnly && source.isClientOnly()) {
+                continue;
+            }
+            T found = source.find(kind, ref);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
     }
 
     /** The panel's spelling is asked for as the bare id, so a value derived from it is made once, not per spelling. */

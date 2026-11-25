@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.runtime.input.BuiltinInputs;
 import com.lowdragmc.entitystudio.runtime.input.InputActions;
 import com.lowdragmc.entitystudio.runtime.input.InputMappingDef;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimBlueprints;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
@@ -22,9 +23,11 @@ import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Everything registered in Java, as the editor's registered folders list it and as a pick from one names it: listed
@@ -172,4 +175,54 @@ public final class RegisteredAssetsGameTest {
                         && MoveGraphs.get("file(./ldlib2/assets/es/move.es_move)") == null);
         helper.succeed();
     }
+
+    /**
+     * What client code builds (the built-in player's blueprint, which only the editor can assemble) is registered as a
+     * client-only source: listed in the registered folder, found by a client's library, never by a server's, an
+     * integrated one included.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aClientOnlySourceIsNotAServers(GameTestHelper helper) {
+        CompoundTag built = new CompoundTag();
+        ESAssets.registerSource(new AssetSource() {
+            @Nullable
+            @Override
+            public <T> T find(ESAssetKind<T> kind, String ref) {
+                // both spellings, as every registered source answers (everythingListedIsFoundInBothSpellings)
+                String id = RegistryRefs.isPickerRef(ref) ? RegistryRefs.bareId(ref) : ref;
+                return kind == ESAssetKinds.BLUEPRINT && CLIENT_BUILT.equals(id) ? kind.cast(built) : null;
+            }
+
+            @Override
+            public List<String> refs(ESAssetKind<?> kind) {
+                return kind == ESAssetKinds.BLUEPRINT ? List.of(CLIENT_BUILT) : List.of();
+            }
+
+            @Override
+            public boolean isClientOnly() {
+                return true;
+            }
+        });
+        ESAssets client = ESAssets.of();
+        ESAssets server = ESAssets.forServer();
+        assertTrue(
+                helper,
+                "a client's library finds it and lists it",
+                client.get(ESAssetKinds.BLUEPRINT, CLIENT_BUILT) == built
+                        && client.refs(ESAssetKinds.BLUEPRINT).contains(CLIENT_BUILT));
+        assertTrue(
+                helper,
+                "a server's neither finds it nor lists it",
+                server.get(ESAssetKinds.BLUEPRINT, CLIENT_BUILT) == null
+                        && !server.refs(ESAssetKinds.BLUEPRINT).contains(CLIENT_BUILT));
+        assertTrue(
+                helper,
+                "the registered folder lists it, a value",
+                ESAssets.registeredRefs(ESAssetKinds.BLUEPRINT).contains(CLIENT_BUILT)
+                        && ESAssets.registeredAsset(ESAssetKinds.BLUEPRINT, CLIENT_BUILT) == built);
+        helper.succeed();
+    }
+
+    private static final String CLIENT_BUILT = "estest_client_built_blueprint";
 }

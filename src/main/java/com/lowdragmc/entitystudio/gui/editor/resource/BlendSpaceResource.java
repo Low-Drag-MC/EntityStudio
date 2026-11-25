@@ -3,12 +3,9 @@ package com.lowdragmc.entitystudio.gui.editor.resource;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.blendspace.BlendSpaceProviderContainer;
-import com.lowdragmc.entitystudio.gui.editor.player.PlayerBuiltins;
 import com.lowdragmc.entitystudio.runtime.asset.BlendSpaceCodec;
-import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
-import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import net.minecraft.core.HolderLookup;
@@ -36,12 +33,6 @@ public class BlendSpaceResource extends Resource<BlendSpace> {
     @Override
     public String getName() {
         return "es_blendspace";
-    }
-
-    @Override
-    public void buildBuiltin(ResourceInstance<BlendSpace> instance) {
-        super.buildBuiltin(instance);
-        PlayerBuiltins.install(instance, ESAssetKinds.BLEND_SPACE);
     }
 
     @Override

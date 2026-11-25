@@ -118,6 +118,8 @@ public final class RegisteredFolders {
         }
 
         public boolean isStandIn(IResourcePath path) {
+            // what an entry is shows once its value is made, which listing it no longer does
+            getResource(path);
             return standIns.containsKey(idOf(path));
         }
 

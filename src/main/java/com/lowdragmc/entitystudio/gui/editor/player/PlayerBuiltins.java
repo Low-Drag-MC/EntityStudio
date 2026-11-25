@@ -1,191 +1,56 @@
 package com.lowdragmc.entitystudio.gui.editor.player;
 
-import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.util.RegistryRefs;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubjects;
 import com.lowdragmc.entitystudio.runtime.player.PlayerModelAssets;
 import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
-import com.lowdragmc.lowdraglib2.editor.resource.BuiltinResourceProvider;
-import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
-import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
-import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
-import java.util.ArrayList;
-import java.util.Iterator;
-import java.util.LinkedHashSet;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.function.Function;
-import java.util.function.Supplier;
-import net.minecraft.nbt.CompoundTag;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The built-in player's assets as the editor's built-ins (doc 71 §12), listed under {@code built-in} on each kind's
- * Resources tab.
- *
- * <p>The same objects {@link PlayerModelAssets} serves the runtime, not copies: an editor tells "changed under me" by
- * identity.
- *
- * <p>Lazy, unlike LDLib2's built-in provider, which is handed every value up front: every client builds its libraries
- * on its first asset lookup, and decoding a hundred clips there is a hitch for a player who never uses the model. So
- * the kind's built-in provider is swapped, after LDLib2 has filled it, for one that keeps what it held and adds the
- * player's names from the bundle's index on first listing, making each asset the first time it is asked for.
+ * The built-in player's assets as the editor lists them (doc 71 §12): in each kind's {@code registered} folder, as
+ * everything Java registers is. {@link PlayerModelAssets} serves the model, skeleton, clips and blend spaces on both
+ * sides; the blueprint, which only editor code can assemble, is served here, to the client's library alone.
  */
 public final class PlayerBuiltins {
 
-    /** LDLib2's built-in provider's name: a path reads {@code built-in(built-in:es_player_idle)}. */
-    public static final String PROVIDER = "built-in";
+    private PlayerBuiltins() {}
 
-    static {
+    /** At client setup, before the editor's libraries are built. */
+    public static void register() {
         // no file or import records a built-in's preview subject, so it is set here, before anything can open one
         PreviewSubjects.registerBuiltInSkeleton(
                 PlayerModelAssets.SKELETON, PreviewSubject.prefab(PlayerPrefab.ID_STRING));
+        ESAssets.registerSource(new BlueprintSource());
     }
 
-    private PlayerBuiltins() {}
-
-    /** Every asset of {@code kind} the player has, under the name its references use. Call after LDLib2's. */
-    public static <T> void install(ResourceInstance<T> instance, ESAssetKind<T> kind) {
-        install(
-                instance,
-                () -> PlayerModelAssets.INSTANCE.refs(kind),
-                ref -> PlayerModelAssets.INSTANCE.find(kind, ref));
-    }
-
-    public static void installBlueprint(ResourceInstance<CompoundTag> instance) {
-        install(instance, () -> List.of(PlayerModelAssets.BLUEPRINT), name -> PlayerBlueprintAsset.tag());
-    }
-
-    private static <T> void install(
-            ResourceInstance<T> instance, Supplier<List<String>> names, Function<String, T> make) {
-        Lazy<T> lazy = new Lazy<>(instance, names, make);
-        List<IResourceProvider<T>> order = new ArrayList<>();
-        for (List<IResourceProvider<T>> providers :
-                instance.getBuiltinProviders().values()) {
-            order.addAll(providers);
-        }
-        for (int i = 0; i < order.size(); i++) {
-            if (order.get(i) instanceof BuiltinResourceProvider<T> plain
-                    && !(plain instanceof Lazy)
-                    && PROVIDER.equals(plain.getName())) {
-                // what LDLib2 and the Resource put in (the engine's own materials, say) stays, listed first
-                for (Map.Entry<IResourcePath, T> entry : plain) {
-                    lazy.keep(entry.getKey(), entry.getValue());
-                }
-                // Built-ins must be listed and resolve bare names first, and a remove and an add would put them after
-                // the global folder and the import cache. The providers are read-only snapshots, replaced as a whole,
-                // so every one is taken off and put back in its order, this one swapped.
-                for (IResourceProvider<T> provider : order) {
-                    instance.removeBuiltinProvider(provider);
-                }
-                order.set(i, lazy);
-                for (IResourceProvider<T> provider : order) {
-                    instance.addBuiltinProvider(provider);
-                }
-                return;
-            }
-        }
-        instance.addBuiltinProvider(lazy);
-    }
-
-    private static final class Lazy<T> extends BuiltinResourceProvider<T> {
-
-        private final Supplier<List<String>> names;
-        private final Function<String, T> make;
-        /** What the replaced provider held, in its order. */
-        private final Set<IResourcePath> kept = new LinkedHashSet<>();
-
-        @Nullable
-        private Set<IResourcePath> paths;
-
-        private Lazy(ResourceInstance<T> instance, Supplier<List<String>> names, Function<String, T> make) {
-            super(PROVIDER, instance);
-            this.names = names;
-            this.make = make;
-        }
-
-        private synchronized void keep(IResourcePath path, T value) {
-            kept.add(path);
-            contents.put(path, value);
-        }
-
-        /** Read once; a failure lists nothing rather than taking down the kind's whole library. */
-        private synchronized Set<IResourcePath> paths() {
-            if (paths == null) {
-                Set<IResourcePath> listed = new LinkedHashSet<>(kept);
-                try {
-                    for (String name : names.get()) {
-                        listed.add(createSubPath(name));
-                    }
-                } catch (RuntimeException e) {
-                    EntityStudio.LOGGER.error("the built-in player's assets could not be listed", e);
-                }
-                paths = listed;
-            }
-            return paths;
-        }
-
-        @Override
-        public boolean hasResource(IResourcePath path) {
-            return paths().contains(path);
-        }
+    /** {@value PlayerModelAssets#BLUEPRINT}, built the first time it is asked for. */
+    private static final class BlueprintSource implements AssetSource {
 
         @Nullable
         @Override
-        public synchronized T getResource(IResourcePath path) {
-            T made = contents.get(path);
-            if (made != null || !hasResource(path)) {
-                return made;
-            }
-            try {
-                made = make.apply(getResourceName(path));
-            } catch (RuntimeException e) {
-                EntityStudio.LOGGER.error("the built-in player's {} could not be made", getResourceName(path), e);
-                return null;
-            }
-            if (made != null) {
-                contents.put(path, made);
-            }
-            return made;
+        public <T> T find(ESAssetKind<T> kind, String ref) {
+            // the panel's spelling too: a registered source is asked with it directly (ESAssets.registeredAsset)
+            String id = RegistryRefs.isPickerRef(ref) ? RegistryRefs.bareId(ref) : ref;
+            return kind == ESAssetKinds.BLUEPRINT && PlayerModelAssets.BLUEPRINT.equals(id)
+                    ? kind.cast(PlayerBlueprintAsset.tag())
+                    : null;
         }
 
-        @Nullable
         @Override
-        public synchronized T getLoadedResource(IResourcePath path) {
-            return contents.get(path);
+        public List<String> refs(ESAssetKind<?> kind) {
+            return kind == ESAssetKinds.BLUEPRINT ? List.of(PlayerModelAssets.BLUEPRINT) : List.of();
         }
 
-        /** The names, each value made only when it is read. */
+        /** A server, an integrated one included, runs no pose graph, and the editor's graph models are not its to build. */
         @Override
-        public Iterator<Map.Entry<IResourcePath, T>> iterator() {
-            return paths().stream()
-                    .map(path -> (Map.Entry<IResourcePath, T>) new Entry(path))
-                    .iterator();
-        }
-
-        private final class Entry implements Map.Entry<IResourcePath, T> {
-            private final IResourcePath path;
-
-            private Entry(IResourcePath path) {
-                this.path = path;
-            }
-
-            @Override
-            public IResourcePath getKey() {
-                return path;
-            }
-
-            @Override
-            public T getValue() {
-                return getResource(path);
-            }
-
-            @Override
-            public T setValue(T value) {
-                throw new UnsupportedOperationException("a built-in is not written to");
-            }
+        public boolean isClientOnly() {
+            return true;
         }
     }
 }

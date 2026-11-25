@@ -8,7 +8,6 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.ABPEditorView;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
 import com.lowdragmc.entitystudio.gui.editor.blendspace.BlendSpaceEditorView;
 import com.lowdragmc.entitystudio.gui.editor.clip.ClipEditorView;
-import com.lowdragmc.entitystudio.gui.editor.player.PlayerBuiltins;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
@@ -16,6 +15,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MaterialResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MeshResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.RegisteredFolders;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
@@ -27,9 +27,10 @@ import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
 import com.lowdragmc.entitystudio.runtime.player.PlayerSkinComponent;
 import com.lowdragmc.entitystudio.runtime.player.VanillaPlayerAnimUpdate;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationMode;
-import com.lowdragmc.lowdraglib2.editor.resource.BuiltinResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
@@ -51,7 +52,7 @@ import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The built-in player's assets as an author meets them (doc 71 §12): listed as built-ins of their kinds, its blueprint
+ * The built-in player's assets as an author meets them (doc 71 §12): listed once, in each kind's registered folder, its blueprint
  * a graph the editor opens, and New › Prefab › Player starting a prefab as a copy of it.
  */
 @LDLRegisterClient(
@@ -73,7 +74,7 @@ public class PlayerBuiltinsScenario implements UIScenario {
     public void define(ScenarioBuilder s) {
         EsUiTest.openEditor(s);
 
-        s.group("the player's assets are built-ins of their kinds", g -> g.check(
+        s.group("the player's assets are registered assets of their kinds", g -> g.check(
                         "its skeleton",
                         ctx -> AssetLookup.findByRef(SkeletonResource.INSTANCE, PlayerModelAssets.SKELETON) != null)
                 .check(
@@ -81,8 +82,10 @@ public class PlayerBuiltinsScenario implements UIScenario {
                         ctx -> AssetLookup.findByRef(MeshResource.INSTANCE, PlayerModelAssets.meshRef("body")) != null)
                 .check(
                         "its clips, under the name a reference uses",
+                        // find, not clips(): that decodes every clip, and a check below counts those never read
                         ctx -> AssetLookup.findByRef(ClipResource.INSTANCE, PlayerModelAssets.clipRef("idle"))
-                                == PlayerModelAssets.INSTANCE.clips().get("idle"))
+                                == PlayerModelAssets.INSTANCE.find(
+                                        ESAssetKinds.CLIP, PlayerModelAssets.clipRef("idle")))
                 .check(
                         "its blend spaces",
                         ctx -> AssetLookup.findByRef(
@@ -133,22 +136,39 @@ public class PlayerBuiltinsScenario implements UIScenario {
                             && document.requiredBy(headYaw) != null
                             && document.wrongTypes().isEmpty();
                 })
-                .check("the built-in folder replaced in place, the engine's own materials still listed", ctx -> {
-                    var builtins = MaterialResource.INSTANCE
-                            .getResourceInstance()
-                            .getBuiltinProviders()
-                            .get(BuiltinResourceProvider.TYPE);
-                    long folders = builtins.stream()
-                            .filter(provider -> PlayerBuiltins.PROVIDER.equals(provider.getName()))
-                            .count();
+                .check("each listed once, in its kind's registered folder, the engine's materials beside it", ctx -> {
+                    List<String> elsewhere = new ArrayList<>();
+                    elsewhere.addAll(outsideRegistered(SkeletonResource.INSTANCE, ESAssetKinds.SKELETON));
+                    elsewhere.addAll(outsideRegistered(MeshResource.INSTANCE, ESAssetKinds.MESH));
+                    elsewhere.addAll(outsideRegistered(ClipResource.INSTANCE, ESAssetKinds.CLIP));
+                    elsewhere.addAll(outsideRegistered(BlendSpaceResource.INSTANCE, ESAssetKinds.BLEND_SPACE));
+                    elsewhere.addAll(outsideRegistered(MaterialResource.INSTANCE, ESAssetKinds.MATERIAL));
+                    elsewhere.addAll(outsideRegistered(AnimationBlueprintResource.INSTANCE, ESAssetKinds.BLUEPRINT));
+                    boolean clips = registeredNames(ClipResource.INSTANCE)
+                            .containsAll(PlayerModelAssets.INSTANCE.refs(ESAssetKinds.CLIP));
                     boolean kept = AssetLookup.findByRef(MaterialResource.INSTANCE, MaterialData.PLAYER) != null
                             && AssetLookup.findByRef(
                                             MaterialResource.INSTANCE, RuntimeMaterials.ARMOR.get(ArmorSlot.HEAD))
                                     != null;
-                    boolean own =
-                            AssetLookup.findByRef(MaterialResource.INSTANCE, PlayerModelAssets.LAYER_MATERIAL) != null;
-                    ctx.log("built-in folders " + folders + ", kept " + kept + ", own " + own);
-                    return folders == 1 && kept && own;
+                    ctx.log("listed elsewhere " + elsewhere + ", clips registered " + clips + ", kept " + kept);
+                    return elsewhere.isEmpty()
+                            && clips
+                            && registeredNames(AnimationBlueprintResource.INSTANCE)
+                                    .contains(PlayerModelAssets.BLUEPRINT)
+                            && kept;
+                })
+                .check("listing a clip does not decode it: most were never read", ctx -> {
+                    int unread = 0;
+                    for (var entry : AssetLookup.listResourceEntries(ClipResource.INSTANCE)) {
+                        if (entry.provider() instanceof RegisteredFolders.Folder<?>
+                                && entry.getResourceName().startsWith(PlayerModelAssets.PREFIX)
+                                && entry.provider().getLoadedResource(entry.path()) == null) {
+                            unread++;
+                        }
+                    }
+                    ctx.log("unread player clips " + unread);
+                    return unread
+                            > PlayerModelAssets.INSTANCE.refs(ESAssetKinds.CLIP).size() / 2;
                 })
                 .check("picking it again declares what is missing, at the defaults it gives", ctx -> {
                     AnimationBlueprint document = new AnimationBlueprint();
@@ -412,6 +432,31 @@ public class PlayerBuiltinsScenario implements UIScenario {
         ctx.input().moveTo(x, y);
         ctx.input().mouseDown(x, y, Keys.MOUSE_LEFT);
         ctx.input().mouseUp(x, y, Keys.MOUSE_LEFT);
+    }
+
+    /** Where {@code kind}'s player assets are listed in {@code resource} other than its registered folder. */
+    private static List<String> outsideRegistered(Resource<?> resource, ESAssetKind<?> kind) {
+        List<String> names = kind == ESAssetKinds.BLUEPRINT
+                ? List.of(PlayerModelAssets.BLUEPRINT)
+                : PlayerModelAssets.INSTANCE.refs(kind);
+        List<String> found = new ArrayList<>();
+        for (var entry : AssetLookup.listResourceEntries(resource)) {
+            if (!(entry.provider() instanceof RegisteredFolders.Folder<?>) && names.contains(entry.getResourceName())) {
+                found.add(entry.provider().getName() + "/" + entry.getResourceName());
+            }
+        }
+        return found;
+    }
+
+    /** The names in {@code resource}'s registered folder. */
+    private static List<String> registeredNames(Resource<?> resource) {
+        List<String> names = new ArrayList<>();
+        for (var entry : AssetLookup.listResourceEntries(resource)) {
+            if (entry.provider() instanceof RegisteredFolders.Folder<?>) {
+                names.add(entry.getResourceName());
+            }
+        }
+        return names;
     }
 
     /** Opens a built-in as a double-click on its tile does: its own provider's container, its edit action. */

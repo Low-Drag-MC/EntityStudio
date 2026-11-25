@@ -10,7 +10,6 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimLayerGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpLayer;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpResourceProviderContainer;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
-import com.lowdragmc.entitystudio.gui.editor.player.PlayerBuiltins;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.runtime.animation.ExposedVariables;
 import com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec;
@@ -18,7 +17,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
-import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import java.util.ArrayList;
@@ -75,12 +73,6 @@ public class AnimationBlueprintResource extends Resource<CompoundTag> {
     @Override
     public String getName() {
         return "es_abp";
-    }
-
-    @Override
-    public void buildBuiltin(ResourceInstance<CompoundTag> instance) {
-        super.buildBuiltin(instance);
-        PlayerBuiltins.installBlueprint(instance);
     }
 
     // ---- stored form is the tag itself (the editor decodes on open, re-encodes on save)

@@ -352,6 +352,10 @@ public class ControlRigNodeScenario implements UIScenario {
             var card = registeredEntry(UIResource.INSTANCE, BuiltInUIs.HEALTH_BAR.toString());
             ctx.require("the interface is in the registered folder", card != null);
             ctx.put(CARD, card.getResource());
+            // read by path through the library too, which keeps what a path read
+            ctx.require(
+                    "the library hands out the same entry",
+                    UIResource.INSTANCE.getResourceInstance().getResource(card.path()) == card.getResource());
             Language was = Language.getInstance();
             ctx.put(LANGUAGE, was);
             Language.inject(new SameLanguage(was));
@@ -364,37 +368,53 @@ public class ControlRigNodeScenario implements UIScenario {
                     && RegisteredFolders.isStandIn(card.getResource())
                     && !RegisteredFolders.isStandIn(was);
         });
+        s.check("and the library hands out the new one by path, not the one it kept", ctx -> {
+            var card = registeredEntry(UIResource.INSTANCE, BuiltInUIs.HEALTH_BAR.toString());
+            return UIResource.INSTANCE.getResourceInstance().getResource(card.path()) == card.getResource();
+        });
         s.step("put the language back", ctx -> Language.inject(ctx.<Language>get(LANGUAGE)));
 
-        s.check("a folder outlives an entry it cannot list, and asks again only once the ids change", ctx -> {
-            List<String> ids = new ArrayList<>(List.of("estest:broken", "estest:fine"));
-            AtomicInteger asked = new AtomicInteger();
-            AtomicInteger version = new AtomicInteger();
-            InputActionDef fine = new InputActionDef();
-            var folder = new RegistryBuiltinProvider<>(
-                    "estest",
-                    InputActionResource.INSTANCE.getResourceInstance(),
-                    () -> List.copyOf(ids),
-                    id -> {
-                        if (id.equals("estest:broken")) {
-                            asked.incrementAndGet();
-                            throw new IllegalStateException("estest: an entry that cannot be listed");
-                        }
-                        return fine;
-                    },
-                    version::get);
-            boolean listed = folder.getResource(folder.createSubPath("estest:fine")) == fine
-                    && !folder.hasResource(folder.createSubPath("estest:broken"));
-            boolean quiet = !folder.checkAndUpdateResourceProvider() && asked.get() == 1;
-            ids.add("estest:more");
-            boolean grown = folder.checkAndUpdateResourceProvider() && asked.get() == 2;
-            ids.clear();
-            version.incrementAndGet();
-            boolean emptied = folder.checkAndUpdateResourceProvider()
-                    && !folder.iterator().hasNext();
-            ctx.log("listed " + listed + ", quiet " + quiet + ", grown " + grown + ", emptied " + emptied);
-            return listed && quiet && grown && emptied;
-        });
+        s.check(
+                "a folder makes an entry when read, outlives one it cannot make, asks again once the ids change",
+                ctx -> {
+                    List<String> ids = new ArrayList<>(List.of("estest:broken", "estest:fine"));
+                    AtomicInteger asked = new AtomicInteger();
+                    AtomicInteger version = new AtomicInteger();
+                    InputActionDef fine = new InputActionDef();
+                    var folder = new RegistryBuiltinProvider<>(
+                            "estest",
+                            InputActionResource.INSTANCE.getResourceInstance(),
+                            () -> List.copyOf(ids),
+                            id -> {
+                                if (id.equals("estest:broken")) {
+                                    asked.incrementAndGet();
+                                    throw new IllegalStateException("estest: an entry that cannot be listed");
+                                }
+                                return fine;
+                            },
+                            version::get);
+                    var broken = folder.createSubPath("estest:broken");
+                    boolean unread = asked.get() == 0 && folder.hasResource(broken);
+                    boolean listed = folder.getResource(folder.createSubPath("estest:fine")) == fine
+                            && folder.getResource(broken) == null
+                            && !folder.hasResource(broken)
+                            && asked.get() == 1;
+                    boolean dropped = folder.checkAndUpdateResourceProvider()
+                            && folder.iterator().next().getValue() == fine
+                            && !folder.checkAndUpdateResourceProvider()
+                            && asked.get() == 1;
+                    ids.add("estest:more");
+                    boolean grown = folder.checkAndUpdateResourceProvider()
+                            && folder.getResource(broken) == null
+                            && asked.get() == 2;
+                    ids.clear();
+                    version.incrementAndGet();
+                    boolean emptied = folder.checkAndUpdateResourceProvider()
+                            && !folder.iterator().hasNext();
+                    ctx.log("unread " + unread + ", listed " + listed + ", dropped " + dropped + ", grown " + grown
+                            + ", emptied " + emptied);
+                    return unread && listed && dropped && grown && emptied;
+                });
         s.step("register the Java ability example", ctx -> JavaGasExample.register());
         s.timeoutMs(5_000).waitUntil("its ability is listed, and cannot be copied: its logic is a class", ctx -> {
             var entry = registeredEntry(AbilityResource.INSTANCE, JavaGasExample.ABILITY);
