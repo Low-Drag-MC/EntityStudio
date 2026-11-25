@@ -473,7 +473,7 @@ public class RigGraphNode extends Node {
                 true,
                 resolved,
                 name -> name);
-        // the words, and the arrow beside them
+        // 26 for the arrow beside the words
         int width = Math.max(MIN_LIST_WIDTH, Math.min(MAX_LIST_WIDTH, Words.widest(resolved) + 26));
         row.selector.layout(l -> l.minWidth(width));
         return row;
@@ -604,7 +604,7 @@ public class RigGraphNode extends Node {
                 port.withTooltips(Tooltips.of(tips));
             }
             if (!RigTypeHandles.typed(pin.type())) {
-                // nothing to type: an array, a pose
+                // nothing to type: a type with no text form (a pose, an array whose elements have none)
                 port.withoutConfigurator().withoutSerialization();
             } else {
                 Codec<Object> codec = RigTypeHandles.codec(pin.type());

@@ -68,7 +68,7 @@ public final class RigArmExample {
     public static final ResourceLocation RIG =
             ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "example/rig_arm");
 
-    /** The null the rig reaches for: where the target object is, by the input mapping. */
+    /** The position control the rig reaches for: where the target object is, by the input mapping. */
     public static final String TARGET = "Target";
 
     /** How far towards the target the hand goes, 0 (arm up) to 1 (at it): what the script sets. */
@@ -89,8 +89,8 @@ public final class RigArmExample {
     }
 
     /**
-     * Four bones in a column (the base, the shoulder, the elbow and the hand), the null it reaches for, and the Reach
-     * control.
+     * Four bones in a column (the base, the shoulder, the elbow and the hand), the position control it reaches for,
+     * and the Reach control.
      */
     public static ControlRigDefinition definition() {
         return ControlRigDefinition.builder()

@@ -408,7 +408,8 @@ public final class RigSpringIkUnits {
             context.report(RigContext.Severity.WARNING, "Spring IK: a chain is three bones or more");
             return;
         }
-        // grown, never made again: one node in a loop over several chains switches chain every time it runs
+        // grown, never made again: a Java caller sharing one Springs over several chains switches chain every call
+        // (a node in a graph loop gets a state of its own per turn)
         if (s.position.length < count) {
             s.position = grown(s.position, count);
             s.previous = grown(s.previous, count);

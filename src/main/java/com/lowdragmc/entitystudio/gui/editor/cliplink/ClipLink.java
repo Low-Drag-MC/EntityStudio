@@ -217,9 +217,7 @@ public final class ClipLink {
 
     /** How a link looks from one side. */
     public enum State {
-        /** This side names nothing. */
         NONE,
-        /** Both sides name each other. */
         LINKED,
         /** This side names a file that is not there. */
         MISSING,

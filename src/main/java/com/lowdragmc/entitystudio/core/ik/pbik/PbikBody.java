@@ -113,7 +113,6 @@ final class PbikBody {
         position.add(delta.x() * scale, delta.y() * scale, delta.z() * scale);
     }
 
-    /** Turns the body by the small rotation {@code (x, y, z, w)}, no more than the most a step may. */
     void applyRotationDelta(double x, double y, double z, double w) {
         if (isRotationLocked()) {
             return;

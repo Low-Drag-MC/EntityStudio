@@ -37,7 +37,6 @@ final class PbikPinConstraint {
         PbikBody b = solver.bodies[body];
         positionCorrection(correction);
         b.applyPushToRotateBody(correction, toPinPoint);
-        // after the turn, the rest by moving
         positionCorrection(correction);
         b.position.fma(settings.overRelaxation, correction);
     }

@@ -102,7 +102,6 @@ public final class RigBake {
      */
     public record Baked(float frameRate, float duration, float[] times, List<Control> controls, Check check) {}
 
-    /** Whether a rig can be keyed from a clip: whether it can read a pose back into its controls. */
     public static boolean canBake(ControlRigDefinition definition) {
         return new ControlRig(definition).supportsEvent(RigEvents.BACKWARDS_SOLVE);
     }

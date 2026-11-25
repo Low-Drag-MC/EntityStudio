@@ -61,7 +61,6 @@ public final class SequenceClipBake {
 
     private SequenceClipBake() {}
 
-    /** Whether a bake takes this track in: a Control Rig track laid over its body's pose. */
     public static boolean bakes(SequenceTrack track) {
         return track instanceof ControlRigTrack rig && rig.component() == null;
     }

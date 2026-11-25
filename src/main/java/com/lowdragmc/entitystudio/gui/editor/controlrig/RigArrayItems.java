@@ -23,7 +23,6 @@ public final class RigArrayItems {
     private final RigType<?> element;
     private List<Object> items = new ArrayList<>();
 
-    /** The array {@link #items} was last read from or written as, kept apart from anything else's. */
     @Nullable
     private RigArray seen;
 

@@ -181,7 +181,6 @@ final class PbikEffector {
                     currentLocal.set(body.rotation);
                     initialLocal.set(body.initialRotation);
                 }
-                // the offset from the pose coming in, as angles
                 PbikMath.mulConjugate(currentLocal, initialLocal, currentLocal);
                 PbikMath.toEulerXyz(currentLocal, angles);
                 double dx = deltaAngle(j.preferredX * squash, angles.x);

@@ -148,7 +148,6 @@ public final class FkRig {
                 .build();
     }
 
-    /** The rate a clip is read at: 1 to 240 frames a second, 30 for one that is no rate. */
     public static float framesPerSecond(float frameRate) {
         return ClipFrames.rate(frameRate);
     }
@@ -238,7 +237,6 @@ public final class FkRig {
             this.controlNames = controlNames;
         }
 
-        /** The bones and their controls, paired again whenever the elements change. */
         private void pair(RigHierarchy hierarchy) {
             if (hierarchy == pairedIn && hierarchy.topologyVersion() == topology) {
                 return;

@@ -87,7 +87,6 @@ final class ClipLinkSettingsDialog {
         onSave.setId("es_clip_link_settings_on_save");
 
         body.addChildren(about, rate, reduce, tolerance, onSave);
-        // the tolerance only means something while keys are reduced
         tolerance.setDisplay(settings[0].reduceKeys());
         body.addEventListener(UIEvents.TICK, e -> tolerance.setDisplay(settings[0].reduceKeys()));
         dialog.addContent(body);

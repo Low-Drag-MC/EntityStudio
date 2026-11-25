@@ -249,7 +249,6 @@ public final class PbikSolver {
             while (true) {
                 int bodyBone = bones[next].isSolverRoot ? next : bones[next].parent;
                 if (bodyBone < 0) {
-                    // the goal is not on or under the root
                     return false;
                 }
                 boolean known = false;
@@ -459,7 +458,6 @@ public final class PbikSolver {
                 continue;
             }
             if (!bone.isSolved && bone.parent >= 0) {
-                // carried by its parent
                 PbikBone parent = bones[bone.parent];
                 PbikMath.rotate(parent.rotation, bone.localPositionFromInput, bone.position)
                         .add(parent.position);
@@ -667,7 +665,6 @@ public final class PbikSolver {
 
     private void solveConstraints(PbikSolverSettings s) {
         if (hasSubChains && s.subIterations > 0) {
-            // the chains first, everything outside them held still
             for (PbikBody body : bodies) {
                 body.isLockedBySubSolve = !body.isPartOfSubChain;
             }

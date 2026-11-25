@@ -75,7 +75,6 @@ public class ClipEditorView extends View implements TimelineHost {
     @Nullable
     private final ClipRecorder recorder;
 
-    /** The line under the toolbar while the clip is edited in a sequence. */
     private final ClipLinkBar linkBar;
 
     /** The panes this editor owns, for the drag guard below. */

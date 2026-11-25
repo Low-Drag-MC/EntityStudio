@@ -963,7 +963,6 @@ public final class ClipLinks {
         return true;
     }
 
-    /** How many of a binding's tracks a bake leaves out. */
     static int notWritten(Sequence sequence, UUID binding) {
         SequenceBinding found = sequence.binding(binding);
         if (found == null) {

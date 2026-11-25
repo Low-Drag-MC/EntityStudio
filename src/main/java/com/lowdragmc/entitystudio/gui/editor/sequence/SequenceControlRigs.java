@@ -106,7 +106,7 @@ final class SequenceControlRigs {
                     ESAssetKinds.CONTROL_RIG, component.controlRigRef().ref());
             return definition == null ? null : new Found(definition, skeleton(component.skeletonRef(), assets));
         }
-        // what the track finds on the body when it is played: the first pose source, root first
+        // what the track finds on the body when it is played
         PoseSourceComponent pose = poseSourceOf(body);
         Skeleton skeleton = pose == null ? null : skeleton(pose.skeletonRef(), assets);
         if (RIG_FK.equals(source)) {
@@ -129,7 +129,7 @@ final class SequenceControlRigs {
                 PoseSourceComponent.class, source -> !source.skeletonRef().isEmpty());
     }
 
-    /** The skeleton an FK row's rig is made from: its object's first pose source's. Null when it has none. */
+    /** The skeleton an FK row's rig is made from: that of {@link #poseSourceOf}. Null when there is none. */
     @Nullable
     static Skeleton skeletonOf(@Nullable Slot slot) {
         ESObject body = slot == null ? null : SequenceProperties.bodyOf(slot);
@@ -191,7 +191,6 @@ final class SequenceControlRigs {
         return track.type == SequenceRowTypes.CONTROL_RIG && order(track, controlsOf(track, slot));
     }
 
-    /** {@link #sync} with the rig's controls given, in the rig's order. */
     static boolean order(Row track, List<Listed> controls) {
         List<Row> ordered = new ArrayList<>();
         Row weight = null;
@@ -337,7 +336,6 @@ final class SequenceControlRigs {
         return rig == null ? null : rig.hierarchy().findControl(control.label);
     }
 
-    /** Its channels as the rig holds the control now. */
     static float[] channelsOf(ControlRig rig, RigControlElement element) {
         // read with the frame's poses joined: an element works its transforms out as it is asked
         ESAnimParallel.await();
@@ -443,7 +441,6 @@ final class SequenceControlRigs {
         });
     }
 
-    /** The button on a control's row, or a Control Rig row, that keys it as it is now. */
     static Button keyButton(ClipTimelineContext ctx, Row row, String id) {
         Button key = new Button();
         key.setText("K").setOnClick(e -> keyNow(ctx, row)).setId(id).layout(l -> l.width(14)
@@ -475,7 +472,6 @@ final class SequenceControlRigs {
         }
     }
 
-    /** A control row's switches, which of its channels are keyed. */
     static boolean[] keyedNow(Row control) {
         if (!(control.type instanceof RigControlRow kind)) {
             return new boolean[0];
@@ -543,7 +539,6 @@ final class SequenceControlRigs {
         return loadClip(document, track, skeleton, clip, start);
     }
 
-    /** {@link #loadClip} with the object's skeleton and the clip found. */
     static boolean loadClip(SequenceDocument document, Row track, Skeleton skeleton, Clip clip, float start) {
         // a clip is a whole pose, not a change to one
         if (!RIG_FK.equals(track.text(RIG_SOURCE)) || adds(track)) {
@@ -739,7 +734,6 @@ final class SequenceControlRigs {
         }
     }
 
-    /** The Control Rig components on the slot's body, each where it is. */
     static List<ComponentPath> rigComponentsOf(@Nullable Slot slot) {
         List<ComponentPath> found = new ArrayList<>();
         ESObject body = slot == null ? null : SequenceProperties.bodyOf(slot);

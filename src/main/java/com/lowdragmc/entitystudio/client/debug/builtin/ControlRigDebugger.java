@@ -101,7 +101,6 @@ public final class ControlRigDebugger<C> implements ComponentDebugger<C> {
         return new ControlRigDebugSection<>(context, this);
     }
 
-    /** The rigs {@code component} runs now, in order; none for none. */
     List<Running> running(@Nullable C component) {
         return component == null ? List.of() : rigs.apply(component);
     }
@@ -123,7 +122,6 @@ public final class ControlRigDebugger<C> implements ComponentDebugger<C> {
         return ref.isEmpty() ? List.of() : List.of(new Running(ref, component.currentRig(), 1f));
     }
 
-    /** The rigs {@code component} runs now, each with the reference that names it. */
     Map<ControlRig, String> rigsOf(@Nullable C component) {
         Map<ControlRig, String> made = new IdentityHashMap<>();
         for (Running each : running(component)) {
@@ -179,7 +177,7 @@ public final class ControlRigDebugger<C> implements ComponentDebugger<C> {
     /**
      * One rig as lines, from the rig alone: so that what is said can be said of any rig, whoever runs it.
      *
-     * @param alpha    how much of the rig's pose the blueprint takes, 0 to 1
+     * @param alpha    how much of the rig's pose is taken, 0 to 1: a blueprint node's alpha, 1 for a component
      * @param watching the debugger watching it, for what a frame costs; null for none
      */
     public static void describe(

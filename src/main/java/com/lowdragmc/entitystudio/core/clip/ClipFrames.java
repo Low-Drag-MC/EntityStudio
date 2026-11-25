@@ -54,7 +54,6 @@ public final class ClipFrames {
         return -1;
     }
 
-    /** Whether every key of the clip's bone tracks is on a frame of {@code rate}. */
     public static boolean keysOnFrames(Clip clip, int rate) {
         for (int i = 0; i < clip.trackCount(); i++) {
             for (float time : clip.track(i).copyTimes()) {

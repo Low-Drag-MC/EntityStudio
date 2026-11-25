@@ -46,7 +46,6 @@ import org.joml.Vector3fc;
  */
 public final class RigMapping {
 
-    /** Which way the place goes. */
     public enum Direction {
         /** The object's place goes to the element before the rig solves. */
         INPUT,

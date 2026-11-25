@@ -587,7 +587,6 @@ public record ControlRigTrack(
         private final int serial = started++;
 
         private final float[] channels = new float[RigControlChannels.MAX];
-        /** The keyed component's controls captured, to be put back. */
         private final Set<String> captured = new HashSet<>();
 
         private final Matrix4f matrix = new Matrix4f();
@@ -610,14 +609,12 @@ public record ControlRigTrack(
         @Nullable
         private float[] held;
 
-        // laid over a pose
         @Nullable
         private PoseSourceComponent layeredOn;
 
         @Nullable
         private ControlRigLayer layer;
 
-        // a component's rig
         @Nullable
         private ControlRigComponent keyedOn;
 
@@ -741,7 +738,6 @@ public record ControlRigTrack(
             return key(running, element, channels, last, value);
         }
 
-        /** The rig laid over the body's pose, handed this frame's keys. */
         private void layOver(float time, float deltaSeconds) {
             PoseSourceComponent source = poseSource();
             if (source != layeredOn || (layer != null && layer.skeleton() != source.poseSkeleton())) {
@@ -784,7 +780,6 @@ public record ControlRigTrack(
             return true;
         }
 
-        /** The control's channels at {@code time}, the held value over them for the control being dragged. */
         private void values(Control control, float time) {
             Arrays.fill(channels, Float.NaN);
             if (held != null && control.name().equals(heldControl)) {

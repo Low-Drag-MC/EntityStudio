@@ -30,7 +30,7 @@ public final class RigControlChannels {
         };
     }
 
-    /** What a channel is, for naming it: which part (location, rotation, scale, value) and which axis (0-2). */
+    /** Which part of a control a channel is: a location, rotation or scale axis, or a plain value. */
     public enum Part {
         VALUE,
         LOCATION,
@@ -132,7 +132,6 @@ public final class RigControlChannels {
         }
     }
 
-    /** The quaternion of the two kinds that hold one, from the three angles just written. */
     private static void syncRotation(RigControlValue value, RigControlType type, EulerRotationOrder order) {
         if (type == RigControlType.TRANSFORM || type == RigControlType.TRANSFORM_NO_SCALE) {
             order.toQuaternion(ANGLES.get().set(value.values[3], value.values[4], value.values[5]), value.rotation);

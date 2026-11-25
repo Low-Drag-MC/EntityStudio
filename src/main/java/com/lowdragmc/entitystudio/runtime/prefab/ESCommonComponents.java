@@ -121,10 +121,8 @@ public final class ESCommonComponents {
                 .frameOrder(ESComponentType.TickOrder.ANIMATION));
         // A Control Rig run without a blueprint (doc 70 §13.12): the pose source of its object's bones when it names a
         // skeleton, and the mover of the objects its outputs name. Both sides, as every pose source: the server's copy
-        // binds the bones and the outputs and runs nothing. Several to an object, as Unreal allows: only one of them
-        // can
-        // drive the bones, and the others move objects. On the frame pass with the animation, after what moves objects
-        // it reads.
+        // binds the bones and the outputs and runs nothing. One to an object, unlike Unreal: it is a pose source, and
+        // ESObject refuses a second one. On the frame pass with the animation, after what moves objects it reads.
         shipped(ESComponentType.of(ControlRigComponent.TYPE, ControlRigComponent::new)
                 .category(ESComponentType.ANIMATION)
                 .frameOrder(ESComponentType.TickOrder.ANIMATION));

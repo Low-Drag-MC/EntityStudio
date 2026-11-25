@@ -259,7 +259,6 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
      */
     public interface RigLayer {
 
-        /** The order layers run in: by {@link #priority}. */
         Comparator<RigLayer> ORDER = Comparator.comparingLong(RigLayer::priority);
 
         /**

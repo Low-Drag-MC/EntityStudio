@@ -574,10 +574,8 @@ public class ControlRigEditorView extends View implements RigRunViewer {
         }
     }
 
-    /** The id of the Details pane's group of a node's typed values: for a test to find. */
     public static final String NODE_VALUES_ID = "es_rig_node_values";
 
-    /** What a value typed in the Details pane is called in the history. */
     private static final String NODE_VALUE_EDIT = "es.control_rig.edit.node_value";
 
     /**

@@ -87,7 +87,6 @@ public final class FullBodyIkArmExample {
     public static final String LOWER = "lower";
     public static final String HAND = "hand";
 
-    /** The control the hand reaches for. */
     public static final String TARGET = "Target";
 
     /** The gold block's object, which an output puts where the target control is. */
@@ -284,7 +283,6 @@ public final class FullBodyIkArmExample {
 
     // ---------------------------------------------------------------------------------------------- the prefab
 
-    /** Writes the skeleton, the rig, the script and the prefab, and hands back the prefab's id. */
     public static ResourceLocation install(String name) {
         String skeletonRef = CharacterExample.writeAsset(SkeletonResource.INSTANCE, name, skeleton());
         String path = PrefabLoader.nameFrom(name);

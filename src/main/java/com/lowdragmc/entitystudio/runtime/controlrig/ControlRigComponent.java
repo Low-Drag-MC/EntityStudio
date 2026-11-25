@@ -182,7 +182,6 @@ public class ControlRigComponent extends PoseSourceComponent {
                 .build();
     }
 
-    /** Every one of them, for whoever registers them. */
     public static List<ESEvent<ControlRigComponent, ControlRigComponent>> events() {
         return List.of(
                 ON_PRE_INITIALIZE,
@@ -702,7 +701,6 @@ public class ControlRigComponent extends PoseSourceComponent {
 
     // --------------------------------------------------------------------------------------------- binding
 
-    /** The bones, then the objects the outputs move. */
     @Override
     protected void bindBones() {
         super.bindBones();
@@ -897,7 +895,10 @@ public class ControlRigComponent extends PoseSourceComponent {
         layersChanged = true;
     }
 
-    /** Whether the rig solved on the last frame it was asked to: for a debugger. */
+    /**
+     * Whether the rig has solved at least once since it was made; stays true when a later solve fails. For a
+     * debugger or a test waiting for the first pose.
+     */
     public boolean hasSolved() {
         return everSolved;
     }
@@ -1543,7 +1544,11 @@ public class ControlRigComponent extends PoseSourceComponent {
 
     // ------------------------------------------------------------------------------- the debug drawing
 
-    /** The components asking for their rig to be drawn, and when they last solved: render thread. */
+    /**
+     * The components asking for their rig to be drawn, and when they last solved. Filled when a solve is prepared and
+     * read by {@link #drawnWithin} on the render thread; {@link #onDisable} and {@link #onDestroy} remove from it on
+     * whichever side they run, a server copy's included.
+     */
     private static final Map<ControlRigComponent, Long> DRAWN = new WeakHashMap<>();
 
     /**

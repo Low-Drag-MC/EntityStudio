@@ -274,7 +274,6 @@ public class RigGraphView extends GraphView {
         });
     }
 
-    /** The one node of the rig's selected, or null for none or several. */
     @Nullable
     public AbstractNodeModel soleSelected() {
         AbstractNodeModel sole = null;

@@ -69,7 +69,7 @@ public final class SpiderRigExample {
     static final float MAX_SPEED = 3f;
 
     /**
-     * Degrees a second it turns to face the way it is driven: a third of what a person's character turns at. Its legs
+     * Degrees a second it turns to face the way it is driven: about a third of a character's default 500. Its legs
      * step after a turning body only so fast, and turning faster leaves its feet so far round that a step swings a
      * foot from one side of its hip to the other, under it, in a frame or two. Measured turning on the spot and
      * starting off the other way: 180 keeps every leg arched, 250 does not.

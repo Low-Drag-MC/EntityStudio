@@ -50,7 +50,6 @@ public final class RigValueRows {
             Function<String, @Nullable List<String>> names,
             boolean folded) {
 
-        /** No rig, no names, nothing folded. */
         public static final Context NONE = new Context(() -> null, set -> null, false);
 
         public static Context of(Supplier<@Nullable RigHierarchy> hierarchy, boolean folded) {
@@ -101,7 +100,6 @@ public final class RigValueRows {
             ((RigColor) type.defaultValue()).argb(),
             true);
 
-    /** An element picked from the rig's tree, never typed. */
     public static final Factory ELEMENT = (name, type, get, set, context) -> new RigElementRefConfigurator(
             name,
             () -> get.get() instanceof RigElementKey key ? key : RigElementKey.NONE,
@@ -175,7 +173,6 @@ public final class RigValueRows {
         return factory == null ? null : factory.create(name, type, get, set, context);
     }
 
-    /** {@link #row} where there is no rig to pick from and nothing folded. */
     @Nullable
     public static Configurator row(String name, RigType<?> type, Supplier<Object> get, Consumer<Object> set) {
         return row(name, type, get, set, Context.NONE);
@@ -201,7 +198,6 @@ public final class RigValueRows {
                 true);
     }
 
-    /** The id of an array's button that adds an element: for a test to press. */
     public static final String ADD_ID = "es_rig_value_add";
 
     /**

@@ -47,7 +47,6 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class ControlRigLayer implements PoseSourceComponent.RigLayer {
 
-    /** How the keys meet the pose. */
     public enum Blend {
         ABSOLUTE,
         OVERRIDE,
