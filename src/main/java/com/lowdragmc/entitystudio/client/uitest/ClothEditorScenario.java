@@ -654,7 +654,46 @@ public class ClothEditorScenario implements UIScenario {
                             return drift[1] <= 0.1f + 0.01f && drift[1] > 0.05f;
                         })
                 .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
-                .check("Max Distance High back to 1", ctx -> asset(ctx).config.maxDistance.high == 1f)
+                .check("Max Distance High back to 1", ctx -> asset(ctx).config.maxDistance.high == 1f);
+
+        // self collision: its own rows only while it is on, the spheres' switch only while it is off
+        reveal(s, "#es_cloth_param_self_collision");
+        s.check(
+                        "off as it comes: its thickness and friction hidden, the spheres' switch there",
+                        ctx -> !asset(ctx).config.useSelfCollisions
+                                && !shown(byId(view(ctx), "es_cloth_param_self_collision_thickness"))
+                                && !shown(byId(view(ctx), "es_cloth_param_self_collision_friction"))
+                                && shown(byId(view(ctx), "es_cloth_param_self_collision_spheres")))
+                .click("#es_cloth_param_self_collision")
+                .waitUntil("on", ctx -> asset(ctx).config.useSelfCollisions)
+                .step("click off the switch", ClothEditorScenario::parkMouseAndBlur)
+                .frames(3)
+                .check(
+                        "its thickness and friction shown, the spheres' switch gone",
+                        ctx -> shown(byId(view(ctx), "es_cloth_param_self_collision_thickness"))
+                                && shown(byId(view(ctx), "es_cloth_param_self_collision_friction"))
+                                && !shown(byId(view(ctx), "es_cloth_param_self_collision_spheres")))
+                .timeoutMs(20_000)
+                .waitUntil("the cloth built again, colliding with itself", ctx -> {
+                    ClothInstance instance = view(ctx).preview().instance();
+                    return instance != null
+                            && instance.hasResult()
+                            && instance.simulation() != null
+                            && instance.simulation().build().selfCollisionPoints() != null;
+                })
+                .waitMs(500)
+                .check("and running, every vertex a number", ctx -> {
+                    float[] at = view(ctx).preview().instance().positions();
+                    for (float value : at) {
+                        if (!Float.isFinite(value)) {
+                            return false;
+                        }
+                    }
+                    return at.length > 0;
+                })
+                .screenshot("cloth_editor_self_collision")
+                .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                .waitUntil("off again", ctx -> !asset(ctx).config.useSelfCollisions)
                 .step("the wind still", ctx -> state(ctx).setWindSpeed(0))
                 .step("debug views off", ctx -> {
                     for (ClothViewOptions.Debug view : ClothViewOptions.Debug.values()) {

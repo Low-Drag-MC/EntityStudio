@@ -114,7 +114,34 @@ public final class ClothColliderSource {
                             shape.halfExtents.y * scale,
                             shape.halfExtents.z * scale);
                 case CONVEX -> out.addConvex(px, py, pz, turn.x, turn.y, turn.z, turn.w, hulls[i], scale);
+                case TAPERED_CAPSULE -> addTapered(shape, scale, px, py, pz, out);
             }
+        }
+    }
+
+    /**
+     * UE's two steps for a tapered capsule: {@code ExtractPhysicsAssetCollision} ({@code
+     * ChaosClothingSimulationCollider.cpp:623-669}) — extruded, else a sphere of the larger radius when it has no length
+     * and pushes both ways, else two spheres and a connection — then the connection made geometry ({@code :146-207}): no
+     * length and both ways a sphere, the same radius at both ends and both ways a capsule, anything else a tapered capsule.
+     * The thresholds are UE's in centimetres, in blocks.
+     */
+    private void addTapered(PhysicsShape shape, float scale, float px, float py, float pz, ClothColliders out) {
+        float top = shape.radius * scale, bottom = shape.bottomRadius * scale, h = shape.halfHeight * scale;
+        if (shape.extruded()) {
+            out.addExtrudedTaperedCapsule(
+                    px, py, pz, turn.x, turn.y, turn.z, turn.w, top, bottom, h, shape.halfWidth * scale);
+            return;
+        }
+        boolean oneSided = shape.pushesOneSide();
+        float largest = Math.max(top, bottom);
+        // Length == 0, then the connection's half axis squared under SMALL_NUMBER cm²
+        if (!oneSided && (shape.halfHeight == 0 || h * h < 1.0e-12f)) {
+            out.addSphere(px, py, pz, turn.x, turn.y, turn.z, turn.w, largest);
+        } else if (!oneSided && largest - Math.min(top, bottom) < 1.0e-6f) {
+            out.addCapsule(px, py, pz, turn.x, turn.y, turn.z, turn.w, largest, h);
+        } else {
+            out.addTaperedCapsule(px, py, pz, turn.x, turn.y, turn.z, turn.w, top, bottom, h, oneSided);
         }
     }
 }

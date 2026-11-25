@@ -78,6 +78,26 @@ public final class ClothBuild {
     final byte[] animDriveStiffness;
     final byte[] animDriveDamping;
 
+    // ---- self collision, made only for the kind the config asks for ----
+    /**
+     * Each particle's neighbours within {@link #SELF_COLLISION_RINGS} edges, sorted — UE's {@code
+     * DisabledCollisionElements}: {@code ringNeighbours[ringStart[i] .. ringStart[i + 1])}
+     */
+    @Nullable
+    final int[] ringStart, ringNeighbours;
+    /** The triangles with a free particle (UE's dynamic submesh), three particles each */
+    @Nullable
+    final int[] selfTriangles;
+    /** The free particles on them (UE's {@code DynamicVertices}) */
+    @Nullable
+    final int[] selfPoints;
+    /** UE's {@code BuildSelfCollisionData}: the free particles given a sphere, thinned to two culling radii apart */
+    @Nullable
+    final int[] sphereParticles;
+
+    /** UE's {@code DefaultSelfCollisionDisableNeighborDistance}: points this few edges apart never collide */
+    static final int SELF_COLLISION_RINGS = 5;
+
     private final String referenceBone;
     private final int referenceJoint;
     private final ClothRenderMapping mapping;
@@ -230,6 +250,47 @@ public final class ClothBuild {
         animDriveStiffness = particleIndices(masks.get(ClothTarget.ANIM_DRIVE_STIFFNESS));
         animDriveDamping = particleIndices(masks.get(ClothTarget.ANIM_DRIVE_DAMPING));
 
+        if (config.useSelfCollisions) {
+            int[][] rings = rings(triangles, n, SELF_COLLISION_RINGS);
+            ringStart = rings[0];
+            ringNeighbours = rings[1];
+            IntArrayList dynamic = new IntArrayList();
+            boolean[] onDynamic = new boolean[n];
+            for (int t = 0; t + 2 < triangles.length; t += 3) {
+                int a = triangles[t], b = triangles[t + 1], c = triangles[t + 2];
+                // UE's FTriangleSubMesh::Init: a triangle is kinematic only when all three of its points are
+                if (!(kinematic[a] && kinematic[b] && kinematic[c])) {
+                    dynamic.add(a);
+                    dynamic.add(b);
+                    dynamic.add(c);
+                    onDynamic[a] = onDynamic[b] = onDynamic[c] = true;
+                }
+            }
+            selfTriangles = dynamic.toIntArray();
+            IntArrayList points = new IntArrayList();
+            for (int i = 0; i < n; i++) {
+                if (onDynamic[i] && !kinematic[i]) {
+                    points.add(i);
+                }
+            }
+            selfPoints = points.toIntArray();
+            sphereParticles = null;
+        } else {
+            ringStart = ringNeighbours = selfTriangles = selfPoints = null;
+            if (config.useSelfCollisionSpheres) {
+                // UE's IsBelowThreshold: a max distance at or under 0.1 cm gets no sphere
+                boolean[] free = new boolean[n];
+                for (int i = 0; i < n; i++) {
+                    free[i] = config.maxDistance.value(maxDistanceMask, i) > KINEMATIC_DISTANCE;
+                }
+                float cullRadius =
+                        config.selfCollisionSphereRadius * Math.max(1, config.selfCollisionSphereRadiusCullMultiplier);
+                sphereParticles = cullRadius > 0 ? sphereParticles(positions, free, cullRadius) : new int[0];
+            } else {
+                sphereParticles = null;
+            }
+        }
+
         referenceBone = referenceBone(mesh, skeleton);
         int joint = -1;
         for (int j = 0; j < mesh.skinJointCount(); j++) {
@@ -358,7 +419,103 @@ public final class ClothBuild {
         return edges.length / 2;
     }
 
+    /** The particles self collision keeps off the cloth's triangles; null when it is off. Do not write. */
+    @Nullable
+    public int[] selfCollisionPoints() {
+        return selfPoints;
+    }
+
+    /** The particles given a self collision sphere; null when they are off. Do not write. */
+    @Nullable
+    public int[] selfCollisionSpheres() {
+        return sphereParticles;
+    }
+
     // ---- construction helpers ----
+
+    /**
+     * UE's {@code FTriangleMesh::GetNRing} for every particle ({@code TriangleMesh.h:119-153}): those within {@code depth}
+     * edges of it, itself not among them — as {@code {start, neighbours}}, each particle's run sorted.
+     */
+    static int[][] rings(int[] triangles, int n, int depth) {
+        IntArrayList[] adjacent = new IntArrayList[n];
+        for (int i = 0; i < n; i++) {
+            adjacent[i] = new IntArrayList(6);
+        }
+        for (int t = 0; t + 2 < triangles.length; t += 3) {
+            for (int k = 0; k < 3; k++) {
+                int a = triangles[t + k], b = triangles[t + (k + 1) % 3];
+                if (!adjacent[a].contains(b)) {
+                    adjacent[a].add(b);
+                    adjacent[b].add(a);
+                }
+            }
+        }
+        int[] start = new int[n + 1];
+        IntArrayList all = new IntArrayList();
+        int[] seen = new int[n];
+        java.util.Arrays.fill(seen, -1);
+        IntArrayList frontier = new IntArrayList(), next = new IntArrayList(), ring = new IntArrayList();
+        for (int i = 0; i < n; i++) {
+            start[i] = all.size();
+            seen[i] = i;
+            frontier.clear();
+            frontier.add(i);
+            ring.clear();
+            for (int level = 0; level < depth && !frontier.isEmpty(); level++) {
+                next.clear();
+                for (int f = 0; f < frontier.size(); f++) {
+                    IntArrayList around = adjacent[frontier.getInt(f)];
+                    for (int k = 0; k < around.size(); k++) {
+                        int j = around.getInt(k);
+                        if (seen[j] != i) {
+                            seen[j] = i;
+                            next.add(j);
+                            ring.add(j);
+                        }
+                    }
+                }
+                IntArrayList swap = frontier;
+                frontier = next;
+                next = swap;
+            }
+            int[] sorted = ring.toIntArray();
+            Arrays.sort(sorted);
+            all.addElements(all.size(), sorted);
+        }
+        start[n] = all.size();
+        return new int[][] {start, all.toIntArray()};
+    }
+
+    /**
+     * UE's {@code FClothPhysicalMeshData::BuildSelfCollisionData} ({@code ClothPhysicalMeshData.cpp:96-145}): the free
+     * particles in order, each kept unless one kept before it is within twice {@code radius} at rest — UE's own comment
+     * says this favours the earlier ones, and so does this.
+     */
+    static int[] sphereParticles(float[] positions, boolean[] free, float radius) {
+        int n = free.length;
+        boolean[] valid = free.clone();
+        float diameterSquared = 4 * radius * radius;
+        IntArrayList kept = new IntArrayList();
+        for (int a = 0; a < n; a++) {
+            if (!valid[a]) {
+                continue;
+            }
+            kept.add(a);
+            for (int b = a + 1; b < n; b++) {
+                if (!valid[b]) {
+                    continue;
+                }
+                float x = positions[3 * b] - positions[3 * a],
+                        y = positions[3 * b + 1] - positions[3 * a + 1],
+                        z = positions[3 * b + 2] - positions[3 * a + 2];
+                if (x * x + y * y + z * z < diameterSquared) {
+                    valid[b] = false;
+                }
+            }
+        }
+        return kept.toIntArray();
+    }
 
     private static void addPair(LongLinkedOpenHashSet set, int a, int b) {
         set.add(a < b ? ((long) a << 32) | b : ((long) b << 32) | a);

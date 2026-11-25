@@ -213,7 +213,8 @@ public final class PhysicsAssetInstance implements AutoCloseable {
         float worldScale = scaleOf(modelToWorld);
         for (PhysicsBody source : asset.bodies) {
             int joint = skeleton.indexOf(source.bone);
-            if (joint < 0 || source.shapes.isEmpty()) {
+            // a body of shapes only cloth collides with is not simulated at all, as a body without shapes is not
+            if (joint < 0 || !source.hasRigidShapes()) {
                 continue;
             }
             boneToWorld(pose, joint, modelToWorld, bone);
@@ -369,6 +370,9 @@ public final class PhysicsAssetInstance implements AutoCloseable {
     private void createShapes(Body body, PhysicsBody source, PhysicalMaterial material, float scale) {
         levelFlags(body, source);
         for (PhysicsShape shape : source.shapes) {
+            if (shape.clothOnly()) {
+                continue;
+            }
             ShapeDef shapeDef = new ShapeDef().density(shape.contributeToMass ? 1 : 0);
             shapeDef.baseMaterial.friction = material.friction;
             shapeDef.baseMaterial.restitution = material.restitution;
@@ -519,6 +523,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
                 }
                 yield Geometry.Hull.of(points);
             }
+            case TAPERED_CAPSULE -> throw new IllegalArgumentException("only cloth collides with a tapered capsule");
         };
     }
 
@@ -674,7 +679,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
         }
         List<PhysicsBody> nowBodies = new ArrayList<>();
         for (PhysicsBody source : asset.bodies) {
-            if (skeleton.indexOf(source.bone) >= 0 && !source.shapes.isEmpty()) {
+            if (skeleton.indexOf(source.bone) >= 0 && source.hasRigidShapes()) {
                 nowBodies.add(source);
             }
         }
@@ -865,7 +870,9 @@ public final class PhysicsAssetInstance implements AutoCloseable {
         }
         Vector3f min = new Vector3f(Float.MAX_VALUE), max = new Vector3f(-Float.MAX_VALUE);
         for (PhysicsShape shape : source.shapes) {
-            bound(shape, scaleOf[index], min, max);
+            if (!shape.clothOnly()) {
+                bound(shape, scaleOf[index], min, max);
+            }
         }
         List<Vector3f> anchors = new ArrayList<>();
         for (int j = 0; j < joints.size(); j++) {

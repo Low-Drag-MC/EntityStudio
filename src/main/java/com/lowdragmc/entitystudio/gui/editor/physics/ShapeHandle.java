@@ -123,6 +123,10 @@ final class ShapeHandle implements ITransform {
             case SPHERE -> new Vector3f(shape.radius);
             case CAPSULE -> new Vector3f(shape.radius, shape.halfHeight + shape.radius, shape.radius);
             case CONVEX -> new Vector3f(1);
+            // UE's ScaleElem: one radius on each axis across it, the length along it
+            case TAPERED_CAPSULE ->
+                new Vector3f(
+                        shape.radius, shape.halfHeight + (shape.radius + shape.bottomRadius) / 2, shape.bottomRadius);
         };
     }
 
@@ -227,6 +231,14 @@ final class ShapeHandle implements ITransform {
                     points[i + 2] *= fz;
                 }
                 shape.convexPoints = points;
+            }
+            // UE's FKTaperedCapsuleElem::ScaleElem: X its first radius, its other axis across the second, the length
+            // along it keeping its ends where the radii change
+            case TAPERED_CAPSULE -> {
+                shape.radius = Math.max(min, before.radius * factor.x);
+                shape.bottomRadius = Math.max(min, before.bottomRadius * factor.z);
+                float halfLength = (before.halfHeight + (before.radius + before.bottomRadius) / 2) * factor.y;
+                shape.halfHeight = Math.max(0, halfLength - (shape.radius + shape.bottomRadius) / 2);
             }
         }
     }

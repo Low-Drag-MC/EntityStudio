@@ -49,6 +49,18 @@ public final class ShapeOverlap {
                         p.add(new Vector3f(local).normalize(shape.radius));
                     }
                 }
+                case TAPERED_CAPSULE -> {
+                    // the hull of its two end spheres: whichever reaches further along d, then the width's side
+                    float length = local.length();
+                    float top = shape.halfHeight * local.y + shape.radius * length;
+                    float bottom = -shape.halfHeight * local.y + shape.bottomRadius * length;
+                    boolean upper = top >= bottom;
+                    p.set(0, upper ? shape.halfHeight : -shape.halfHeight, 0);
+                    if (length > 0) {
+                        p.add(new Vector3f(local).normalize(upper ? shape.radius : shape.bottomRadius));
+                    }
+                    p.x += Math.signum(local.x) * shape.halfWidth;
+                }
                 case BOX ->
                     p.set(
                             local.x >= 0 ? shape.halfExtents.x : -shape.halfExtents.x,

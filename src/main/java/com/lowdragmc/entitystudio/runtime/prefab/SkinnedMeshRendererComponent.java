@@ -140,6 +140,18 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
     /** The last bracket there is with the update rate's thresholds: past it, a body is not drawn at all. */
     static final int MAX_CLOTH_SIZE_THRESHOLD = 2;
 
+    /**
+     * Whether the cloth also collides with the blocks around it (doc 72 §4.8): their collision boxes, found each frame
+     * near where the cloth hangs. Off by default; costs more the more blocks are near. In an editor's preview there is no
+     * level, so nothing to meet.
+     *
+     * @implNote Unreal's {@code bCollideWithEnvironment} ({@code SkeletalMeshComponent.h:802-804}), off by default
+     *           there too; the boxes and their padding are its {@code EnvironmentalCollisions.cpp}'s, gathered on the
+     *           render thread ({@code ClothBlocks}).
+     */
+    @Configurable(name = "es.renderer.cloth_collide_with_blocks", tips = "es.renderer.cloth_collide_with_blocks.tips")
+    private boolean clothCollidesWithBlocks;
+
     @Nullable
     private transient ClothInstance clothInstance;
 
@@ -396,6 +408,16 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
     /** See the field: the last size bracket the cloth simulates at, -1 for all of them. */
     public void setClothSizeThreshold(int threshold) {
         clothSizeThreshold = Math.clamp(threshold, -1, MAX_CLOTH_SIZE_THRESHOLD);
+    }
+
+    /** Whether the cloth collides with the blocks around it; see the field. */
+    public boolean clothCollidesWithBlocks() {
+        return clothCollidesWithBlocks;
+    }
+
+    /** Turns the cloth's collision with the blocks around it on or off, from the next frame. */
+    public void setClothCollidesWithBlocks(boolean collide) {
+        clothCollidesWithBlocks = collide;
     }
 
     /**

@@ -22,7 +22,13 @@ public final class SizeHandles {
         RADIUS,
         /** A capsule's length */
         LENGTH,
-        EXTENT
+        EXTENT,
+        /** A tapered capsule's +Y end's radius, its handles on that end */
+        TOP_RADIUS,
+        /** Its -Y end's */
+        BOTTOM_RADIUS,
+        /** How far it is stretched along X */
+        WIDTH
     }
 
     /** One handle: on which shape, along which of its axes ({@code 0..2}) and which way, and what it changes */
@@ -83,12 +89,22 @@ public final class SizeHandles {
         List<Handle> out = new ArrayList<>();
         for (int axis = 0; axis < 3; axis++) {
             for (int sign = -1; sign <= 1; sign += 2) {
+                if (shape.kind == PhysicsShape.Kind.TAPERED_CAPSULE) {
+                    // each end's radius on its own end, across Z; the length at the two tips; the width across X
+                    if (axis == 2) {
+                        out.add(new Handle(key, axis, sign, Measure.TOP_RADIUS));
+                        out.add(new Handle(key, axis, sign, Measure.BOTTOM_RADIUS));
+                    } else {
+                        out.add(new Handle(key, axis, sign, axis == 1 ? Measure.LENGTH : Measure.WIDTH));
+                    }
+                    continue;
+                }
                 Measure measure =
                         switch (shape.kind) {
                             case SPHERE -> Measure.RADIUS;
                             case CAPSULE -> axis == 1 ? Measure.LENGTH : Measure.RADIUS;
                             case BOX -> Measure.EXTENT;
-                            case CONVEX -> null;
+                            case CONVEX, TAPERED_CAPSULE -> null;
                         };
                 if (measure != null) {
                     out.add(new Handle(key, axis, sign, measure));
@@ -106,13 +122,23 @@ public final class SizeHandles {
 
     /** Where a handle is in its shape's frame: on the surface, along its axis. */
     static Vector3f localPoint(Handle handle, PhysicsShape shape) {
+        boolean tapered = shape.kind == PhysicsShape.Kind.TAPERED_CAPSULE;
         float reach =
                 switch (handle.measure) {
                     case RADIUS -> shape.radius;
-                    case LENGTH -> shape.halfHeight + shape.radius;
+                    case LENGTH -> shape.halfHeight + (tapered && handle.sign < 0 ? shape.bottomRadius : shape.radius);
                     case EXTENT -> shape.halfExtents.get(handle.axis);
+                    case TOP_RADIUS -> shape.radius;
+                    case BOTTOM_RADIUS -> shape.bottomRadius;
+                    case WIDTH -> shape.halfWidth + (shape.radius + shape.bottomRadius) / 2;
                 };
-        return handle.direction().mul(reach);
+        Vector3f point = handle.direction().mul(reach);
+        if (handle.measure == Measure.TOP_RADIUS) {
+            point.y += shape.halfHeight;
+        } else if (handle.measure == Measure.BOTTOM_RADIUS) {
+            point.y -= shape.halfHeight;
+        }
+        return point;
     }
 
     /** The shape's frame in the scene: its bone's matrix, then its own place and turn. */
@@ -249,6 +275,18 @@ public final class SizeHandles {
                 float extent = Math.max(min, before.halfExtents.get(handle.axis) + grow);
                 shape.halfExtents.set(before.halfExtents).setComponent(handle.axis, extent);
                 grown = extent - before.halfExtents.get(handle.axis);
+            }
+            case TOP_RADIUS -> {
+                shape.radius = Math.max(min, before.radius + grow);
+                grown = shape.radius - before.radius;
+            }
+            case BOTTOM_RADIUS -> {
+                shape.bottomRadius = Math.max(min, before.bottomRadius + grow);
+                grown = shape.bottomRadius - before.bottomRadius;
+            }
+            case WIDTH -> {
+                shape.halfWidth = Math.max(0, before.halfWidth + grow);
+                grown = shape.halfWidth - before.halfWidth;
             }
             default -> grown = 0;
         }

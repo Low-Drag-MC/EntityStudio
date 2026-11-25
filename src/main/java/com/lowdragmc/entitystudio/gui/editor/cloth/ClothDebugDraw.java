@@ -222,6 +222,70 @@ final class ClothDebugDraw {
                             colliders.size(c, 2),
                             colour);
                 case CONVEX -> box(lines, back, centre, q, 0.02f, 0.02f, 0.02f, colour);
+                case TAPERED_CAPSULE ->
+                    tapered(
+                            lines,
+                            back,
+                            centre,
+                            q,
+                            colliders.size(c, 0),
+                            colliders.size(c, 1),
+                            colliders.size(c, 2),
+                            0,
+                            colour);
+                case EXTRUDED_TAPERED_CAPSULE ->
+                    tapered(
+                            lines,
+                            back,
+                            centre,
+                            q,
+                            colliders.size(c, 0),
+                            colliders.size(c, 1),
+                            colliders.size(c, 2),
+                            colliders.size(c, 3),
+                            colour);
+            }
+        }
+    }
+
+    /**
+     * A tapered capsule along its local Y: each end's three rings, its own radius, at both edges of its width; four sides
+     * from end to end.
+     */
+    private static void tapered(
+            VertexConsumer lines,
+            Matrix4fc back,
+            Vector3f centre,
+            Quaternionf q,
+            float top,
+            float bottom,
+            float half,
+            float width,
+            int colour) {
+        int segments = 24;
+        Vector3f p0 = new Vector3f(), p1 = new Vector3f(), w0 = new Vector3f(), w1 = new Vector3f();
+        float[] shifts = width > 0 ? new float[] {-width, width} : new float[] {0};
+        for (float shift : shifts) {
+            for (int end = -1; end <= 1; end += 2) {
+                float r = end > 0 ? top : bottom, oy = half * end;
+                for (int plane = 0; plane < 3; plane++) {
+                    for (int i = 0; i < segments; i++) {
+                        double t0 = 2 * Math.PI * i / segments, t1 = 2 * Math.PI * (i + 1) / segments;
+                        ring(plane, r, t0, p0);
+                        ring(plane, r, t1, p1);
+                        p0.add(shift, oy, 0);
+                        p1.add(shift, oy, 0);
+                        toWorld(back, centre, q, p0, w0);
+                        toWorld(back, centre, q, p1, w1);
+                        ClothDraw.line(lines, w0, w1, colour);
+                    }
+                }
+            }
+            float[][] sides = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+            for (float[] side : sides) {
+                toWorld(back, centre, q, p0.set(side[0] * bottom + shift, -half, side[1] * bottom), w0);
+                toWorld(back, centre, q, p1.set(side[0] * top + shift, half, side[1] * top), w1);
+                ClothDraw.line(lines, w0, w1, colour);
             }
         }
     }

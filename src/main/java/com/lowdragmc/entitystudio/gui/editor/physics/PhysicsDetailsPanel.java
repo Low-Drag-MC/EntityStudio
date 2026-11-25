@@ -1021,11 +1021,32 @@ public class PhysicsDetailsPanel extends UIElement {
                     if (kinds.equals(EnumSet.of(PhysicsShape.Kind.CAPSULE))) {
                         g.addConfigurator(shapeRow("halfHeight"));
                     }
+                    if (kinds.equals(EnumSet.of(PhysicsShape.Kind.TAPERED_CAPSULE))) {
+                        g.addConfigurator(FieldRows.row(
+                                PhysicsShape.class,
+                                "radius",
+                                this::shapes,
+                                shapeEdits(),
+                                "top",
+                                "es.physics.shape.top_radius",
+                                "es.physics.shape.top_radius.tips"));
+                        g.addConfigurator(shapeRow("bottomRadius"));
+                        g.addConfigurator(shapeRow("halfHeight"));
+                        g.addConfigurator(shapeRow("halfWidth"));
+                        g.addConfigurator(shapeRow("oneSided"));
+                    }
                     if (kinds.contains(PhysicsShape.Kind.CONVEX)) {
                         g.addConfigurator(note(() -> Component.translatable("es.physics.shape.convex_note"), TEXT_DIM));
                     }
-                    g.addConfigurator(shapeRow("contributeToMass"));
-                    g.addConfigurator(shapeRow("collisionEnabled"));
+                    if (kinds.contains(PhysicsShape.Kind.TAPERED_CAPSULE)) {
+                        // nothing but cloth reads it: what it weighs and whether it collides would be rows changing
+                        // nothing (UE's cloth reads neither switch either)
+                        g.addConfigurator(
+                                note(() -> Component.translatable("es.physics.shape.cloth_only_note"), TEXT_DIM));
+                    } else {
+                        g.addConfigurator(shapeRow("contributeToMass"));
+                        g.addConfigurator(shapeRow("collisionEnabled"));
+                    }
                 });
     }
 

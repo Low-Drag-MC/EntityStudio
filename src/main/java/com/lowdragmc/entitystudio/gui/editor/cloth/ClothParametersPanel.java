@@ -106,6 +106,64 @@ final class ClothParametersPanel extends UIElement {
                 0.005f));
         collision.addConfigurator(number("friction", () -> config().friction, v -> config().friction = v, 0, 1, 0.05f));
         collision.addConfigurator(bool("ccd", () -> config().useCcd, v -> config().useCcd = v, false));
+        // the two kinds of self collision are one or the other, as in UE: the spheres only while the other is off
+        collision.addConfigurator(
+                bool("self_collision", () -> config().useSelfCollisions, v -> config().useSelfCollisions = v, true));
+        collision.addConfigurator(when(
+                number(
+                        "self_collision_thickness",
+                        () -> config().selfCollisionThickness,
+                        v -> config().selfCollisionThickness = v,
+                        0,
+                        1,
+                        0.005f),
+                () -> config().useSelfCollisions));
+        collision.addConfigurator(when(
+                number(
+                        "self_collision_friction",
+                        () -> config().selfCollisionFriction,
+                        v -> config().selfCollisionFriction = v,
+                        0,
+                        1,
+                        0.05f),
+                () -> config().useSelfCollisions));
+        collision.addConfigurator(when(
+                bool(
+                        "self_collision_spheres",
+                        () -> config().useSelfCollisionSpheres,
+                        v -> config().useSelfCollisionSpheres = v,
+                        true),
+                () -> !config().useSelfCollisions));
+        BooleanSupplier spheres = () -> !config().useSelfCollisions && config().useSelfCollisionSpheres;
+        collision.addConfigurator(when(
+                number(
+                        "self_collision_sphere_radius",
+                        () -> config().selfCollisionSphereRadius,
+                        v -> config().selfCollisionSphereRadius = v,
+                        0,
+                        1,
+                        0.005f,
+                        true),
+                spheres));
+        collision.addConfigurator(when(
+                number(
+                        "self_collision_sphere_stiffness",
+                        () -> config().selfCollisionSphereStiffness,
+                        v -> config().selfCollisionSphereStiffness = v,
+                        0,
+                        1,
+                        0.05f),
+                spheres));
+        collision.addConfigurator(when(
+                number(
+                        "self_collision_sphere_spacing",
+                        () -> config().selfCollisionSphereRadiusCullMultiplier,
+                        v -> config().selfCollisionSphereRadiusCullMultiplier = v,
+                        1,
+                        10,
+                        0.1f,
+                        true),
+                spheres));
 
         ConfiguratorGroup distances = group(father, "distances");
         distances.addConfigurator(weighted("max_distance", config().maxDistance, 0, 100, true));
@@ -270,8 +328,14 @@ final class ClothParametersPanel extends UIElement {
 
     private Configurator number(
             String name, Supplier<Float> get, Consumer<Float> set, float min, float max, float wheel) {
+        return number(name, get, set, min, max, wheel, false);
+    }
+
+    /** @param built whether the build bakes the value in, so changing it builds the cloth again */
+    private Configurator number(
+            String name, Supplier<Float> get, Consumer<Float> set, float min, float max, float wheel, boolean built) {
         NumberConfigurator row = new NumberConfigurator(
-                key(name), get::get, v -> edit(name, false, () -> set.accept(v.floatValue())), get.get(), true);
+                key(name), get::get, v -> edit(name, built, () -> set.accept(v.floatValue())), get.get(), true);
         row.setRange(min, max).setWheel(wheel).setType(ConfigNumber.Type.FLOAT);
         row.setTips(key(name) + ".tips");
         row.textField.setId("es_cloth_param_" + name);
@@ -290,6 +354,8 @@ final class ClothParametersPanel extends UIElement {
         BooleanConfigurator row =
                 new BooleanConfigurator(key(name), get::get, v -> edit(name, built, () -> set.accept(v)), false, true);
         row.setTips(key(name) + ".tips");
+        // on the box itself: the toggle stretches across the row, and its middle is empty space
+        row.toggle.toggleButton.setId("es_cloth_param_" + name);
         return readOnly(ConfiguratorLayouts.shrinkLabel(row));
     }
 

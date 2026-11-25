@@ -313,6 +313,13 @@ public final class PhysicsAssetCodec {
                 tag.putIntArray("points", FloatPacking.pack(shape.convexPoints));
                 tag.putIntArray("triangles", shape.convexTriangles);
             }
+            case TAPERED_CAPSULE -> {
+                tag.putFloat("radius", shape.radius);
+                tag.putFloat("bottomRadius", shape.bottomRadius);
+                tag.putFloat("halfHeight", shape.halfHeight);
+                tag.putFloat("halfWidth", shape.halfWidth);
+                tag.putBoolean("oneSided", shape.oneSided);
+            }
         }
         tag.putBoolean("mass", shape.contributeToMass);
         tag.putBoolean("collision", shape.collisionEnabled);
@@ -327,6 +334,9 @@ public final class PhysicsAssetCodec {
         readRotation(tag, "rotation", shape.rotation);
         shape.radius = number(tag, "radius", shape.radius);
         shape.halfHeight = number(tag, "halfHeight", shape.halfHeight);
+        shape.bottomRadius = number(tag, "bottomRadius", shape.bottomRadius);
+        shape.halfWidth = number(tag, "halfWidth", shape.halfWidth);
+        shape.oneSided = bool(tag, "oneSided", shape.oneSided);
         readVector(tag, "halfExtents", shape.halfExtents);
         if (shape.kind == PhysicsShape.Kind.CONVEX) {
             float[] points = FloatPacking.unpack(tag.getIntArray("points"));

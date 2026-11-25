@@ -39,17 +39,33 @@ final class FieldRows {
      * @param idSuffix tells apart rows of the same field that sit in one pane for different objects — a constraint's swing
      *                 limit's spring and its twist limit's; appended to the row's id as {@code _<suffix>}
      */
-    @SuppressWarnings({"rawtypes", "unchecked"})
     static <T> Configurator row(
             Class<T> type, String fieldName, Supplier<List<T>> targets, Edits edits, String idSuffix) {
+        Configurable configurable = field(type, fieldName).getAnnotation(Configurable.class);
+        return row(type, fieldName, targets, edits, idSuffix, configurable.name(), configurable.tips());
+    }
+
+    /**
+     * @param nameKey what the row is called where the field means something narrower on this object than its own name
+     *                says — a tapered capsule's {@code radius} is its top end's
+     */
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    static <T> Configurator row(
+            Class<T> type,
+            String fieldName,
+            Supplier<List<T>> targets,
+            Edits edits,
+            String idSuffix,
+            String nameKey,
+            String... tipsKey) {
         Field field = field(type, fieldName);
         Configurable configurable = field.getAnnotation(Configurable.class);
         IConfiguratorAccessor accessor = ConfiguratorAccessors.findByType(field.getGenericType());
         Object source = new Object();
-        Component name = Component.translatable("es.physics.edit.set", Component.translatable(configurable.name()));
+        Component name = Component.translatable("es.physics.edit.set", Component.translatable(nameKey));
         List<T> now = targets.get();
         Configurator row = accessor.create(
-                configurable.name(),
+                nameKey,
                 () -> read(field, targets.get()),
                 value -> edits.edit(name, source, () -> {
                     // what the row showed, read before anything is written: a vector row hands back all three
@@ -62,7 +78,7 @@ final class FieldRows {
                 configurable.forceUpdate(),
                 field,
                 now.isEmpty() ? null : now.getLast());
-        row.setTips(configurable.tips());
+        row.setTips(tipsKey);
         row.setId("es_physics_" + type.getSimpleName().toLowerCase(Locale.ROOT) + "_" + fieldName
                 + (idSuffix.isEmpty() ? "" : "_" + idSuffix));
         return ConfiguratorLayouts.shrinkLabel(row);

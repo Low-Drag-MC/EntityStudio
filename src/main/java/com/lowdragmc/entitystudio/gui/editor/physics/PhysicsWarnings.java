@@ -152,8 +152,10 @@ final class PhysicsWarnings {
 
     /** Whether it moves by itself under the asset's solver: Simulated, or Default as a ragdoll (World) */
     private static boolean simulates(PhysicsBody body, PhysicsAsset asset) {
-        return body.physicsType == PhysicsType.SIMULATED
-                || body.physicsType == PhysicsType.DEFAULT && asset.solverType == PhysicsAssetSolverType.WORLD;
+        // a body only cloth collides with never simulates, whatever its type says
+        return body.hasRigidShapes()
+                && (body.physicsType == PhysicsType.SIMULATED
+                        || body.physicsType == PhysicsType.DEFAULT && asset.solverType == PhysicsAssetSolverType.WORLD);
     }
 
     private static boolean small(ConstraintProfile p) {
@@ -240,6 +242,7 @@ final class PhysicsWarnings {
         return switch (shape.kind) {
             case SPHERE -> shape.radius;
             case CAPSULE -> shape.radius + shape.halfHeight;
+            case TAPERED_CAPSULE -> Math.max(shape.radius, shape.bottomRadius) + shape.halfHeight + shape.halfWidth;
             case BOX -> shape.halfExtents.length();
             case CONVEX -> {
                 float far = 0;
@@ -256,11 +259,11 @@ final class PhysicsWarnings {
 
     private static boolean touch(PhysicsBody a, Matrix4f aToModel, PhysicsBody b, Matrix4f bToModel) {
         for (PhysicsShape sa : a.shapes) {
-            if (!sa.collisionEnabled) {
+            if (!sa.collisionEnabled || sa.clothOnly()) {
                 continue;
             }
             for (PhysicsShape sb : b.shapes) {
-                if (sb.collisionEnabled && ShapeOverlap.overlaps(sa, aToModel, sb, bToModel)) {
+                if (sb.collisionEnabled && !sb.clothOnly() && ShapeOverlap.overlaps(sa, aToModel, sb, bToModel)) {
                     return true;
                 }
             }

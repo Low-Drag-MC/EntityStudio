@@ -778,7 +778,8 @@ public final class PhysicsAssetGenerator {
     private static boolean overlap(PhysicsBody a, Matrix4f aToModel, PhysicsBody b, Matrix4f bToModel) {
         for (PhysicsShape sa : a.shapes) {
             for (PhysicsShape sb : b.shapes) {
-                if (ShapeOverlap.overlaps(sa, aToModel, sb, bToModel)) {
+                // a shape only cloth collides with is not between two rigid bodies
+                if (!sa.clothOnly() && !sb.clothOnly() && ShapeOverlap.overlaps(sa, aToModel, sb, bToModel)) {
                     return true;
                 }
             }

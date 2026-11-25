@@ -94,6 +94,12 @@ public final class ClothSimulation {
     private final ClothColliders colliders = new ClothColliders();
     private ClothColliderSource colliderSource;
     private ColliderProvider extraColliders;
+    /** The level's blocks near the cloth, as the render thread found them this frame; empty while not asked for */
+    private final ClothBlockBoxes blocks = new ClothBlockBoxes();
+
+    /** Null when the cloth was built without self collision */
+    @Nullable
+    private final ClothSelfCollision self;
 
     // ---- what prepare left ----
     private float deltaSeconds;
@@ -138,6 +144,9 @@ public final class ClothSimulation {
 
     // ---- readbacks ----
     private final float[] bounds = new float[6];
+    /** The fastest particle after the last step, blocks per second */
+    private float maxSpeed;
+
     private int lastIterations;
     private int lastSubsteps;
     private int framesSimulated;
@@ -185,6 +194,7 @@ public final class ClothSimulation {
         for (int j = 0; j < skin.length; j++) {
             skin[j] = new Matrix4f();
         }
+        self = build.selfTriangles != null || build.sphereParticles != null ? new ClothSelfCollision(build) : null;
     }
 
     // =====================================================================================================
@@ -238,6 +248,55 @@ public final class ClothSimulation {
     public void setExtraColliders(@Nullable ColliderProvider provider) {
         extraColliders = provider;
         colliders.reset();
+    }
+
+    /**
+     * The level's blocks this frame's step collides with, simulation space: cleared and filled by whoever reads the
+     * level, after {@link #prepare}, before {@link #simulate}; left empty, the cloth meets no blocks.
+     */
+    public ClothBlockBoxes blocks() {
+        return blocks;
+    }
+
+    /**
+     * Where to look for blocks this frame, in the level: the particles' box after the last step where they were, and
+     * again moved as far as the origin has since — UE's component bounds — each side grown by UE's padding, by how far
+     * a cloth stands off a block (the box's thickness and its own), and by how far the fastest particle went in
+     * {@code seconds}. UE's padding alone is enough round a component's bounds, which take in the feet on the floor;
+     * ours are the cloth's own, and a cloth lying on a block is further from the block than that padding. After
+     * {@link #prepare}; false before the first step, when there is nothing to go by.
+     *
+     * @param out {@code [minX, minY, minZ, maxX, maxY, maxZ]}, level coordinates
+     */
+    public boolean blockReach(float seconds, double[] out) {
+        if (!simulated) {
+            return false;
+        }
+        float grow = ClothBlockBoxes.PADDING
+                + ClothBlockBoxes.THICKNESS
+                + collisionThickness()
+                + maxSpeed * Math.max(seconds, 0);
+        double moveX = originX - oldOriginX, moveY = originY - oldOriginY, moveZ = originZ - oldOriginZ;
+        out[0] = oldOriginX + bounds[0] + Math.min(0, moveX) - grow;
+        out[1] = oldOriginY + bounds[1] + Math.min(0, moveY) - grow;
+        out[2] = oldOriginZ + bounds[2] + Math.min(0, moveZ) - grow;
+        out[3] = oldOriginX + bounds[3] + Math.max(0, moveX) + grow;
+        out[4] = oldOriginY + bounds[4] + Math.max(0, moveY) + grow;
+        out[5] = oldOriginZ + bounds[5] + Math.max(0, moveZ) + grow;
+        return Double.isFinite(out[0] + out[1] + out[2] + out[3] + out[4] + out[5]);
+    }
+
+    /** Where this frame's simulation space has its origin in the level, as {@link #prepare} was told. */
+    public double originX() {
+        return originX;
+    }
+
+    public double originY() {
+        return originY;
+    }
+
+    public double originZ() {
+        return originZ;
     }
 
     // =====================================================================================================
@@ -314,6 +373,7 @@ public final class ClothSimulation {
         if (extraColliders != null) {
             extraColliders.collect(bones, modelToSim, colliders);
         }
+        blocks.addTo(colliders);
         skinParticles(bones);
         updateMasses();
 
@@ -365,6 +425,12 @@ public final class ClothSimulation {
         // ---- after ----
         ClothGeometry.averagedNormals(x, build.triangles, n, normals);
         updateBounds(x);
+        float fastest = 0;
+        for (int i = 0; i < n; i++) {
+            fastest =
+                    Math.max(fastest, v[3 * i] * v[3 * i] + v[3 * i + 1] * v[3 * i + 1] + v[3 * i + 2] * v[3 * i + 2]);
+        }
+        maxSpeed = (float) Math.sqrt(fastest);
         simulated = true;
         framesSimulated++;
         return true;
@@ -475,6 +541,7 @@ public final class ClothSimulation {
         if (extraColliders != null) {
             extraColliders.collect(bones, modelToSim, colliders);
         }
+        blocks.addTo(colliders);
         colliders.resetOld();
         skinParticles(bones);
         System.arraycopy(anim, 0, oldAnim, 0, 3 * n);
@@ -883,7 +950,9 @@ public final class ClothSimulation {
         integrate(dt, aerodynamics, localDamping);
         colliders.substep(alpha, dt);
 
-        // the inits: buckling decided once on the substep's start, then the attachments, once
+        // the inits: buckling decided once on the substep's start, then self collision found, then the attachments,
+        // once
+        // (UE's order of ConstraintInits, ChaosClothConstraints.cpp:1742-1940)
         if (config.useBendingElements && build.elements.length > 0) {
             for (int c = 0; c < buckled.length; c++) {
                 float angle = dihedral(x, build.elements, 4 * c);
@@ -892,11 +961,24 @@ public final class ClothSimulation {
                         (float) Math.PI - Math.abs(angle) < config.bucklingRatio * ((float) Math.PI - Math.abs(rest));
             }
         }
+        // UE scales neither the self collision thickness nor the spheres by the mesh's scale
+        float selfThickness = Math.max(config.selfCollisionThickness, 0);
+        float sphereRadius = Math.max(config.selfCollisionSphereRadius, 0);
+        float sphereStiffness = Math.clamp(config.selfCollisionSphereStiffness, 0f, 1f);
+        boolean selfContacts = self != null && config.useSelfCollisions && self.hasTriangles();
+        boolean selfSpheres =
+                self != null && !config.useSelfCollisions && config.useSelfCollisionSpheres && self.hasSpheres();
+        if (selfContacts) {
+            self.findContacts(x, invM, interp, selfThickness);
+        } else if (selfSpheres) {
+            self.findPairs(x, invM, sphereRadius, sphereStiffness);
+        }
         if (build.tethers.count() > 0 && !tetherStiffness.zero(build.tetherStiffness)) {
             applyTethers();
         }
 
         float thickness = config.collisionThickness * meshScale;
+        float selfFriction = Math.clamp(config.selfCollisionFriction, 0f, 1f);
         for (int it = 0; it < iterations; it++) {
             if (!edgeStiffness.zero(build.edgeStiffness)) {
                 applySprings(build.edges, build.edgeRest, edgeStiffness, build.edgeStiffness);
@@ -921,6 +1003,12 @@ public final class ClothSimulation {
                 } else {
                     collide(dt, thickness);
                 }
+            }
+            // UE's post-collision rules
+            if (selfContacts) {
+                self.applyContacts(p, x, invM, selfThickness, selfFriction);
+            } else if (selfSpheres) {
+                self.applyPairs(p, invM, sphereRadius, sphereStiffness);
             }
         }
 
@@ -1526,13 +1614,18 @@ public final class ClothSimulation {
             }
             int k = 3 * i;
             for (int c = 0; c < count; c++) {
-                if (!colliders.active(c)) {
+                if (!colliders.active(c)
+                        || colliders.still(c) && colliders.clearOfStill(c, p[k], p[k + 1], p[k + 2], thickness)) {
                     continue;
                 }
                 float phi = colliders.phi(c, p[k], p[k + 1], p[k + 2], normal);
                 float penetration = thickness - phi;
                 if (!(penetration > 0)) {
                     continue;
+                }
+                if (colliders.oneSided(c)) {
+                    // a one-sided tapered capsule always pushes out on its +X side (UE :195-201)
+                    penetration = colliders.reflectOneSided(c, p[k], p[k + 1], p[k + 2], penetration, normal);
                 }
                 p[k] += penetration * normal[0];
                 p[k + 1] += penetration * normal[1];
@@ -1830,11 +1923,17 @@ public final class ClothSimulation {
         solverGravityOverride = false;
     }
 
-    /** UE's {@code SetCollision}, without self collision: thickness in blocks. */
+    /** UE's {@code SetCollision}, the self collision thickness left as it is: thickness in blocks. */
     public void setCollision(float thickness, float friction, boolean useCcd) {
         config.collisionThickness = thickness;
         config.friction = friction;
         config.useCcd = useCcd;
+    }
+
+    /** UE's {@code SetCollision}: thicknesses in blocks (UE's defaults 1 cm and 2 cm). */
+    public void setCollision(float thickness, float friction, boolean useCcd, float selfThickness) {
+        setCollision(thickness, friction, useCcd);
+        config.selfCollisionThickness = selfThickness;
     }
 
     /** UE's {@code SetVelocityScale}. */

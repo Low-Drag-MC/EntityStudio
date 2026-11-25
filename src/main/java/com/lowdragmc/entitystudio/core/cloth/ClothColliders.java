@@ -24,7 +24,17 @@ public final class ClothColliders {
         /** {@code size} half extents */
         BOX,
         /** {@code size[0]} the scale applied to the hull */
-        CONVEX
+        CONVEX,
+        /**
+         * Chaos's {@code FTaperedCapsule} along local Y: {@code size[0]} the radius of its +Y end, {@code size[1]} of its
+         * -Y end, {@code size[2]} half the distance between them, {@code size[3]} 1 when it pushes only towards +X
+         */
+        TAPERED_CAPSULE,
+        /**
+         * Chaos's {@code FExtrudedTaperedCapsule}: the same along local Y, stretched along local X by {@code size[3]}
+         * either way
+         */
+        EXTRUDED_TAPERED_CAPSULE
     }
 
     /** UE's {@code UE_THRESH_POINT_ON_PLANE}, 0.1 cm: the extra push a continuous contact gets */
@@ -36,6 +46,9 @@ public final class ClothColliders {
     private boolean[] active = new boolean[0];
 
     private boolean[] wasActive = new boolean[0];
+    /** Fixed in the level this frame: no past, no motion through the substeps (the blocks) */
+    private boolean[] still = new boolean[0];
+
     private Kind[] kinds = new Kind[0];
     private float[] size = new float[0];
     private ClothConvex[] convex = new ClothConvex[0];
@@ -58,6 +71,12 @@ public final class ClothColliders {
 
     private final float[] scratch = new float[3];
     private final float[] corner = new float[9];
+    /** {@link #distance}'s own: it is asked between steps, never with the solver's scratch in use, but kept apart all the same */
+    private final float[] distanceLocal = new float[3];
+
+    private final float[] distanceNormal = new float[3];
+    private final float[] reflectLocal = new float[3];
+    private final float[] reflectNormal = new float[3];
 
     public int count() {
         return count;
@@ -101,26 +120,113 @@ public final class ClothColliders {
     /** Keeps the next place for a collider that is not there this frame (its bone scaled away). */
     public void skip() {
         grow(count + 1);
+        still[count] = false;
         active[count++] = false;
     }
 
     public void addSphere(float px, float py, float pz, float qx, float qy, float qz, float qw, float radius) {
-        add(Kind.SPHERE, px, py, pz, qx, qy, qz, qw, radius, 0, 0, null);
+        add(Kind.SPHERE, px, py, pz, qx, qy, qz, qw, radius, 0, 0, 0, null);
     }
 
     public void addCapsule(
             float px, float py, float pz, float qx, float qy, float qz, float qw, float radius, float halfHeight) {
-        add(Kind.CAPSULE, px, py, pz, qx, qy, qz, qw, radius, halfHeight, 0, null);
+        add(Kind.CAPSULE, px, py, pz, qx, qy, qz, qw, radius, halfHeight, 0, 0, null);
     }
 
     public void addBox(
             float px, float py, float pz, float qx, float qy, float qz, float qw, float hx, float hy, float hz) {
-        add(Kind.BOX, px, py, pz, qx, qy, qz, qw, hx, hy, hz, null);
+        add(Kind.BOX, px, py, pz, qx, qy, qz, qw, hx, hy, hz, 0, null);
     }
 
     public void addConvex(
             float px, float py, float pz, float qx, float qy, float qz, float qw, ClothConvex hull, float scale) {
-        add(Kind.CONVEX, px, py, pz, qx, qy, qz, qw, scale, 0, 0, hull);
+        add(Kind.CONVEX, px, py, pz, qx, qy, qz, qw, scale, 0, 0, 0, hull);
+    }
+
+    /**
+     * Chaos's {@code FTaperedCapsule}: {@code topRadius} at its +Y end, {@code bottomRadius} at its -Y end,
+     * {@code halfHeight} either side of its frame; {@code oneSided} pushes everything out towards its +X.
+     */
+    public void addTaperedCapsule(
+            float px,
+            float py,
+            float pz,
+            float qx,
+            float qy,
+            float qz,
+            float qw,
+            float topRadius,
+            float bottomRadius,
+            float halfHeight,
+            boolean oneSided) {
+        add(
+                Kind.TAPERED_CAPSULE,
+                px,
+                py,
+                pz,
+                qx,
+                qy,
+                qz,
+                qw,
+                topRadius,
+                bottomRadius,
+                halfHeight,
+                oneSided ? 1 : 0,
+                null);
+    }
+
+    /** Chaos's {@code FExtrudedTaperedCapsule}: a tapered capsule stretched {@code halfWidth} either way along its X. */
+    public void addExtrudedTaperedCapsule(
+            float px,
+            float py,
+            float pz,
+            float qx,
+            float qy,
+            float qz,
+            float qw,
+            float topRadius,
+            float bottomRadius,
+            float halfHeight,
+            float halfWidth) {
+        add(
+                Kind.EXTRUDED_TAPERED_CAPSULE,
+                px,
+                py,
+                pz,
+                qx,
+                qy,
+                qz,
+                qw,
+                topRadius,
+                bottomRadius,
+                halfHeight,
+                halfWidth,
+                null);
+    }
+
+    /**
+     * A box along the simulation's axes that stays where it is in the level all frame — a block: no past is kept for it
+     * and it does not move through the substeps, whatever the cloth's reference bone carried.
+     */
+    public void addStillBox(float cx, float cy, float cz, float hx, float hy, float hz) {
+        add(Kind.BOX, cx, cy, cz, 0, 0, 0, 1, hx, hy, hz, 0, null);
+        still[count - 1] = true;
+    }
+
+    /** Whether the collider was added as one fixed in the level ({@link #addStillBox}). */
+    public boolean still(int collider) {
+        return still[collider];
+    }
+
+    /**
+     * Whether a point is further than {@code thickness} from block box {@code c} along some axis, so its distance is
+     * more than that and nothing would be pushed: the same answer the distance gives, without working it out — the
+     * blocks are many and most are far from most of the cloth.
+     */
+    boolean clearOfStill(int c, float px, float py, float pz, float thickness) {
+        return Math.abs(px - x[3 * c]) - size[4 * c] > thickness
+                || Math.abs(py - x[3 * c + 1]) - size[4 * c + 1] > thickness
+                || Math.abs(pz - x[3 * c + 2]) - size[4 * c + 2] > thickness;
     }
 
     private void add(
@@ -135,14 +241,17 @@ public final class ClothColliders {
             float s0,
             float s1,
             float s2,
+            float s3,
             ClothConvex hull) {
         grow(count + 1);
         int i = count++;
         active[i] = true;
+        still[i] = false;
         kinds[i] = kind;
         size[4 * i] = s0;
         size[4 * i + 1] = s1;
         size[4 * i + 2] = s2;
+        size[4 * i + 3] = s3;
         convex[i] = hull;
         position[3 * i] = px;
         position[3 * i + 1] = py;
@@ -170,6 +279,7 @@ public final class ClothColliders {
         int capacity = Math.max(needed, Math.max(8, kinds.length * 2));
         active = Arrays.copyOf(active, capacity);
         wasActive = Arrays.copyOf(wasActive, capacity);
+        still = Arrays.copyOf(still, capacity);
         kinds = Arrays.copyOf(kinds, capacity);
         size = Arrays.copyOf(size, 4 * capacity);
         convex = Arrays.copyOf(convex, capacity);
@@ -201,6 +311,16 @@ public final class ClothColliders {
      */
     void carryOld(float qx, float qy, float qz, float qw, float tx, float ty, float tz, float dx, float dy, float dz) {
         for (int i = 0; i < count; i++) {
+            if (still[i]) {
+                // where it is in the level, all frame: it was there before the carry and is there after it
+                System.arraycopy(position, 3 * i, oldPosition, 3 * i, 3);
+                System.arraycopy(rotation, 4 * i, oldRotation, 4 * i, 4);
+                System.arraycopy(position, 3 * i, x, 3 * i, 3);
+                System.arraycopy(rotation, 4 * i, r, 4 * i, 4);
+                v[3 * i] = v[3 * i + 1] = v[3 * i + 2] = 0;
+                w[3 * i] = w[3 * i + 1] = w[3 * i + 2] = 0;
+                continue;
+            }
             rotate(qx, qy, qz, qw, oldPosition[3 * i], oldPosition[3 * i + 1], oldPosition[3 * i + 2], scratch);
             oldPosition[3 * i] = scratch[0] + tx - dx;
             oldPosition[3 * i + 1] = scratch[1] + ty - dy;
@@ -268,6 +388,10 @@ public final class ClothColliders {
      */
     float phi(int c, float px, float py, float pz, float[] normal) {
         float ox = px - x[3 * c], oy = py - x[3 * c + 1], oz = pz - x[3 * c + 2];
+        if (still[c]) {
+            // a block's box: along the simulation's axes, so its frame turns nothing
+            return boxPhi(ox, oy, oz, size[4 * c], size[4 * c + 1], size[4 * c + 2], normal);
+        }
         float qx = r[4 * c], qy = r[4 * c + 1], qz = r[4 * c + 2], qw = r[4 * c + 3];
         rotate(-qx, -qy, -qz, qw, ox, oy, oz, scratch);
         float distance = localPhi(c, scratch[0], scratch[1], scratch[2], normal);
@@ -277,14 +401,14 @@ public final class ClothColliders {
 
     /**
      * The signed distance from a simulation-space point to collider {@code c} where it is this frame (not mid-substep):
-     * what an editor asks to show which colliders the cloth is touching. Allocates; not for the solver.
+     * what a debug view asks to show which colliders the cloth is touching, per particle per collider per frame. Allocates
+     * nothing; between steps, on the thread that reads the results.
      */
     public float distance(int c, float px, float py, float pz) {
         float ox = px - position[3 * c], oy = py - position[3 * c + 1], oz = pz - position[3 * c + 2];
         float qx = rotation[4 * c], qy = rotation[4 * c + 1], qz = rotation[4 * c + 2], qw = rotation[4 * c + 3];
-        float[] local = new float[3];
-        rotate(-qx, -qy, -qz, qw, ox, oy, oz, local);
-        return localPhi(c, local[0], local[1], local[2], new float[3]);
+        rotate(-qx, -qy, -qz, qw, ox, oy, oz, distanceLocal);
+        return localPhi(c, distanceLocal[0], distanceLocal[1], distanceLocal[2], distanceNormal);
     }
 
     /** UE's {@code PhiWithNormal} of each shape, in its own frame. */
@@ -302,7 +426,77 @@ public final class ClothColliders {
                 float scale = size[4 * c];
                 yield convexPhi(convex[c], px / scale, py / scale, pz / scale, normal) * scale;
             }
+            case TAPERED_CAPSULE -> taperedPhi(c, px, py, pz, normal);
+            case EXTRUDED_TAPERED_CAPSULE -> extrudedTaperedPhi(c, px, py, pz, normal);
         };
+    }
+
+    /**
+     * Chaos's {@code FTaperedCapsule::PhiWithNormal} ({@code TaperedCapsule.h:113-121}), its origin the +Y end and its
+     * axis down to the -Y end: the nearest point of the axis segment, and the radius there lerped from one end's to the
+     * other's. Not the hull's true distance on the cone's slope, which it reads a little off — Chaos's, so ours.
+     */
+    private float taperedPhi(int c, float px, float py, float pz, float[] normal) {
+        float top = size[4 * c], bottom = size[4 * c + 1], h = size[4 * c + 2];
+        float height = 2 * h;
+        // along the axis from the origin (0, h, 0) towards (0, -h, 0)
+        float along = Math.clamp(h - py, 0f, height);
+        // UE_SMALL_NUMBER on a length in cm: 1e-10 blocks
+        float radius = height > 1.0e-10f ? top + (bottom - top) * (along / height) : Math.max(top, bottom);
+        return towards(px, py - (h - along), pz, normal) - radius;
+    }
+
+    /**
+     * Chaos's {@code FExtrudedTaperedCapsule::PhiWithNormal} ({@code ExtrudedTaperedCapsule.h:72-81}): the nearest point
+     * of the rectangle its axis sweeps along X, and the radius lerped along the axis between the two ends'.
+     */
+    private float extrudedTaperedPhi(int c, float px, float py, float pz, float[] normal) {
+        float top = size[4 * c], bottom = size[4 * c + 1], h = size[4 * c + 2], halfWidth = size[4 * c + 3];
+        float along = Math.clamp(py, -h, h);
+        float across = Math.clamp(px, -halfWidth, halfWidth);
+        float radius = h > 1.0e-10f ? bottom + (top - bottom) * (0.5f * (along / h) + 0.5f) : Math.max(top, bottom);
+        return towards(px - across, py - along, pz, normal) - radius;
+    }
+
+    /** Whether collider {@code c} pushes only towards its +X side (a one-sided tapered capsule). */
+    boolean oneSided(int c) {
+        return kinds[c] == Kind.TAPERED_CAPSULE && size[4 * c + 3] != 0;
+    }
+
+    /**
+     * UE's {@code ReflectOneSidedCollision} ({@code PerParticlePBDCollisionConstraint.cpp:27-42}) for collider {@code c}
+     * where it is this substep: a push that would leave the particle behind the plane through the axis facing +X is
+     * mirrored across that plane, so everything leaves on the +X side.
+     *
+     * @param normal the push's direction, simulation space; replaced with the mirrored one
+     * @return the push's new length
+     */
+    float reflectOneSided(int c, float px, float py, float pz, float penetration, float[] normal) {
+        float ox = px - x[3 * c], oy = py - x[3 * c + 1], oz = pz - x[3 * c + 2];
+        float qx = r[4 * c], qy = r[4 * c + 1], qz = r[4 * c + 2], qw = r[4 * c + 3];
+        rotate(-qx, -qy, -qz, qw, ox, oy, oz, reflectLocal);
+        rotate(-qx, -qy, -qz, qw, normal[0], normal[1], normal[2], reflectNormal);
+        // the plane through the axis, its normal the shape's +X: its origin end is (0, h, 0), on the plane
+        float nx = reflectLocal[0] + penetration * reflectNormal[0];
+        float ny = reflectLocal[1] + penetration * reflectNormal[1];
+        float nz = reflectLocal[2] + penetration * reflectNormal[2];
+        float split = nx;
+        if (split >= 0) {
+            return penetration;
+        }
+        nx -= 2 * split;
+        float dx = nx - reflectLocal[0], dy = ny - reflectLocal[1], dz = nz - reflectLocal[2];
+        float length = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+        // UE_SMALL_NUMBER in cm: 1e-10 blocks
+        if (length > 1.0e-10f) {
+            dx /= length;
+            dy /= length;
+            dz /= length;
+        } else {
+            dx = dy = dz = 0;
+        }
+        rotate(qx, qy, qz, qw, dx, dy, dz, normal);
+        return length;
     }
 
     /** The vector's length and, into {@code normal}, its direction — Chaos's {@code SafeNormalize}: X when too short. */

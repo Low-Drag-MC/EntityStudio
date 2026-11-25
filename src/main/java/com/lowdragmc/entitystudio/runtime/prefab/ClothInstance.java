@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Matrix4fc;
@@ -164,9 +165,31 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
                 frame.originZ,
                 frame.gravity,
                 frame.wind);
+        gatherBlocks(running, frame);
         prepared = true;
         return true;
     }
+
+    /**
+     * The blocks round where the cloth hung last frame, into its boxes for this frame's step — here, on the render
+     * thread, so the worker never reads the level. None when the renderer does not ask for them, or the tree is in no
+     * level (an editor's preview).
+     */
+    private void gatherBlocks(ClothSimulation running, PostPoseFrame frame) {
+        running.blocks().clear();
+        ClothBlocks.Gatherer gatherer = ClothBlocks.current();
+        ESObject owner = renderer.owner();
+        PrefabInstance tree = owner == null ? null : owner.tree();
+        Level level = tree == null ? null : tree.level();
+        if (!renderer.clothCollidesWithBlocks() || gatherer == null || level == null) {
+            return;
+        }
+        if (running.blockReach(frame.deltaSeconds, region)) {
+            gatherer.gather(level, region, frame.originX, frame.originY, frame.originZ, running.blocks());
+        }
+    }
+
+    private final double[] region = new double[6];
 
     private void sleep() {
         asleep = true;

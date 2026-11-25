@@ -15,6 +15,7 @@ import com.lowdragmc.entitystudio.client.material.MaterialPassProviders;
 import com.lowdragmc.entitystudio.client.material.TextureSourceResolvers;
 import com.lowdragmc.entitystudio.client.notify.ClientNotifyTypes;
 import com.lowdragmc.entitystudio.client.notify.ClientSoundPlayback;
+import com.lowdragmc.entitystudio.client.prefab.ClothBlockGatherer;
 import com.lowdragmc.entitystudio.client.prefab.ESClientComponents;
 import com.lowdragmc.entitystudio.client.prefab.HUDs;
 import com.lowdragmc.entitystudio.client.prefab.RenderBounds;
@@ -55,6 +56,7 @@ import com.lowdragmc.entitystudio.runtime.movement.BasedRiders;
 import com.lowdragmc.entitystudio.runtime.notify.ScriptNotifyRunner;
 import com.lowdragmc.entitystudio.runtime.physics.RigidBodySimulation;
 import com.lowdragmc.entitystudio.runtime.player.PlayerSkinComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ClothBlocks;
 import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
 import com.lowdragmc.entitystudio.runtime.prefab.HUDWidgets;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIWidgets;
@@ -205,6 +207,8 @@ public final class ESClientRuntime {
                 RigArmExample.register();
                 // and the sounds common code plays — a cue's (doc 33 §29)
                 SoundPlaybacks.install(ClientSoundPlayback.INSTANCE);
+                // and the blocks a cloth collides with: read off the level on the render thread (doc 72 §4.8)
+                ClothBlocks.install(ClothBlockGatherer.INSTANCE);
                 // and a sequence's client half: the clock its playbacks run on, and its camera cuts (doc 69)
                 ClientSequences.install();
                 // and what draws a light component: Photon's dynamic lights

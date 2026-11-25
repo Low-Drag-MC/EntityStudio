@@ -13,6 +13,8 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * What a cloth costs per frame, asserted as allocation and printed as time (as {@code AnimDynamicsCostTest}): a cape of
@@ -81,6 +83,56 @@ class ClothCostTest {
         assertTrue(allocated < ALLOWED, "a thousand frames allocated " + allocated + " bytes");
     }
 
+    /**
+     * Self collision of each kind on the same cape, and the cape among blocks (a floor and a wall of boxes handed over
+     * each frame, as the render thread does): still nothing allocated, and what each costs printed.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"self", "spheres", "blocks"})
+    void selfCollisionAndBlocksAllocateNothing(String what) {
+        ThreadMXBean threads = threadBean();
+        Assumptions.assumeTrue(
+                threads != null && threads.isThreadAllocatedMemoryEnabled(),
+                "this JVM cannot measure per-thread allocation");
+        Cape cape = new Cape(
+                false,
+                config -> {
+                    config.useSelfCollisions = what.equals("self");
+                    config.useSelfCollisionSpheres = what.equals("spheres");
+                    // a sphere on every few points of the cape, not one a point: UE's 0.5 cm would find no pair
+                    config.selfCollisionSphereRadius = 0.04f;
+                },
+                what.equals("blocks") ? BLOCKS : 0);
+        Cape plain = new Cape(false);
+        for (int i = 0; i < 500; i++) {
+            cape.frame(i);
+            plain.frame(i);
+        }
+        long id = Thread.currentThread().threadId();
+        long before = threads.getThreadAllocatedBytes(id);
+        for (int i = 0; i < 1000; i++) {
+            cape.frame(500 + i);
+        }
+        long allocated = threads.getThreadAllocatedBytes(id) - before;
+        long start = System.nanoTime();
+        for (int i = 0; i < 1000; i++) {
+            cape.frame(1500 + i);
+        }
+        long each = (System.nanoTime() - start) / 1000;
+        start = System.nanoTime();
+        for (int i = 0; i < 1000; i++) {
+            plain.frame(1500 + i);
+        }
+        long without = (System.nanoTime() - start) / 1000;
+        System.out.printf(
+                "[cloth] 11x17 cape, %s: %d ns/frame (the same cape without it %d ns), %d bytes/1000 frames%n",
+                what, each, without, allocated);
+        assertTrue(allocated < ALLOWED, what + ": a thousand frames allocated " + allocated + " bytes");
+    }
+
+    /** A cape's worth of blocks: a floor under it and a wall behind it, one box a block */
+    private static final int BLOCKS = 40;
+
     /** A cape on a walking, turning body with four capsules: torso, two legs, one arm. */
     private static final class Cape {
         final ClothSimulation simulation;
@@ -90,10 +142,17 @@ class ClothCostTest {
         final Vector3f gravity = new Vector3f(0, -9.80665f, 0);
         final Vector3f wind = new Vector3f(2, 0, 1);
         final Quaternionf turn = new Quaternionf();
+        final int blocks;
 
         Cape(boolean everything) {
+            this(everything, config -> {}, 0);
+        }
+
+        Cape(boolean everything, java.util.function.Consumer<ClothConfig> tweak, int blocks) {
+            this.blocks = blocks;
             Mesh mesh = ClothFixtures.mesh(ClothFixtures.sheet(11, 17, 0.6f, 1.0f, false, -0.2f));
             ClothAsset asset = ClothFixtures.pinnedFirstRow(mesh, 11);
+            tweak.accept(asset.config);
             if (everything) {
                 asset.config.useBendingElements = true;
                 asset.config.localDamping = 0.2f;
@@ -129,6 +188,18 @@ class ClothCostTest {
                 matrices[b].set(matrices[0]).rotate(turn.rotationAxis(0.4f * (float) Math.sin(t * 4 + b), 1, 0, 0));
             }
             simulation.prepare(1 / 60f, modelToSim, 0, 0, 0, gravity, wind);
+            if (blocks > 0) {
+                // the floor a body's height down, and a wall behind the cape: the boxes, one a block, as gathered
+                ClothBlockBoxes boxes = simulation.blocks();
+                boxes.clear();
+                float x0 = matrices[0].m30() - 2, z0 = matrices[0].m32();
+                for (int b = 0; b < blocks; b++) {
+                    float bx = x0 + b % 5,
+                            by = b < 20 ? -2.5f : -1.5f + (b - 20) / 5,
+                            bz = b < 20 ? z0 - 2 + b / 5 : z0 - 0.6f;
+                    boxes.add(bx, by, bz, bx + 1, by + 1, bz + 1);
+                }
+            }
             simulation.simulate(bones);
         }
     }

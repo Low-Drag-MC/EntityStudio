@@ -398,6 +398,93 @@ public class PhysicsAssetEditorScenario implements UIScenario {
                                     ctx -> asset(ctx).body("Knee_L") == null);
                 });
 
+        s.group(
+                "Add Shape on a bare bone gives it a tapered capsule, said to be only for cloth; its two radii typed,"
+                        + " each end's handle on its own end; undo takes each back",
+                g -> {
+                    EsUiTest.rightClickPoint(
+                            g,
+                            "the Knee_L bone row",
+                            ctx -> center(ctx.el("#es_physics_bone_Knee_L").element()));
+                    EsUiTest.hoverMenuBranch(g, "open Add Shape", "Add Shape");
+                    g.frames(2);
+                    EsUiTest.clickMenuLeaf(g, "Tapered Capsule (Cloth Only)", "Tapered Capsule");
+                    g.waitUntil("a body with one tapered capsule, named as UE names it, selected", ctx -> {
+                                PhysicsBody knee = asset(ctx).body("Knee_L");
+                                return knee != null
+                                        && knee.shapes.size() == 1
+                                        && knee.shapes.getFirst().kind == PhysicsShape.Kind.TAPERED_CAPSULE
+                                        && knee.shapes.getFirst().name.equals("Knee_L_tapered_capsule")
+                                        && state(ctx)
+                                                .selection()
+                                                .equals(List.of(new PhysicsSelection.Shape("Knee_L", 0)));
+                            })
+                            .awaitElement("#es_physics_physicsshape_radius_top")
+                            .awaitElement("#es_physics_physicsshape_bottomRadius")
+                            .awaitElement("#es_physics_physicsshape_halfWidth")
+                            .awaitElement("#es_physics_physicsshape_oneSided")
+                            .check(
+                                    "no mass or collision switch for it: nothing but cloth reads it",
+                                    ctx -> !ctx.exists("#es_physics_physicsshape_contributeToMass")
+                                            && !ctx.exists("#es_physics_physicsshape_collisionEnabled")
+                                            && !ctx.exists("#es_physics_physicsshape_radius"))
+                            .check(
+                                    "and the asset's numbers count no simulated body for it",
+                                    ctx -> !asset(ctx).body("Knee_L").hasRigidShapes())
+                            .step("type 0.2 for the top radius", ctx -> {
+                                NumberConfigurator row =
+                                        (NumberConfigurator) ctx.el("#es_physics_physicsshape_radius_top")
+                                                .element();
+                                row.textField.setText("0.2", true);
+                            })
+                            .waitUntil("the top end's radius", ctx -> knee(ctx).radius == 0.2f)
+                            .step("type 0.08 for the bottom radius", ctx -> {
+                                NumberConfigurator row =
+                                        (NumberConfigurator) ctx.el("#es_physics_physicsshape_bottomRadius")
+                                                .element();
+                                row.textField.setText("0.08", true);
+                            })
+                            .waitUntil(
+                                    "the bottom end's, the top's as typed",
+                                    ctx -> knee(ctx).bottomRadius == 0.08f && knee(ctx).radius == 0.2f)
+                            .check("each radius's handle stands on its own end, at its own radius", ctx -> {
+                                SizeHandles handles = view(ctx).preview().sizeHandles();
+                                PhysicsShape shape = knee(ctx);
+                                Matrix4f frame = world(ctx, "Knee_L")
+                                        .translate(shape.center)
+                                        .rotate(shape.rotation);
+                                boolean top = false, bottom = false;
+                                for (SizeHandles.Handle handle : handles.handles()) {
+                                    Vector3f local =
+                                            frame.invert(new Matrix4f()).transformPosition(handles.worldPoint(handle));
+                                    if (handle.measure() == SizeHandles.Measure.TOP_RADIUS && handle.sign() > 0) {
+                                        top = local.distance(0, shape.halfHeight, 0.2f) < 1e-4f;
+                                    } else if (handle.measure() == SizeHandles.Measure.BOTTOM_RADIUS
+                                            && handle.sign() > 0) {
+                                        bottom = local.distance(0, -shape.halfHeight, 0.08f) < 1e-4f;
+                                    }
+                                }
+                                ctx.log("top handle on its end: " + top + ", bottom: " + bottom);
+                                return top && bottom;
+                            })
+                            .settleMs(300)
+                            .screenshot("physics_07b_tapered")
+                            .step(
+                                    "undo once",
+                                    ctx -> EsUiTest.editor(ctx).historyView.undo())
+                            .waitUntil(
+                                    "the bottom radius back, the top's still typed",
+                                    ctx -> knee(ctx).bottomRadius == PhysicsAssetEdits.NEW_SHAPE_SIZE
+                                            && knee(ctx).radius == 0.2f)
+                            .step("undo the top radius and the adding", ctx -> {
+                                EsUiTest.editor(ctx).historyView.undo();
+                                EsUiTest.editor(ctx).historyView.undo();
+                            })
+                            .waitUntil(
+                                    "no body on the knee again",
+                                    ctx -> asset(ctx).body("Knee_L") == null);
+                });
+
         // mc_man's Leg_L hangs from Thigh_L beside the bare Knee_L: the one body below the thigh's
         s.group(
                 "a body's menu: Physics Type, All Below: Kinematic — the thigh and the leg under it, nothing else",
@@ -2822,6 +2909,11 @@ public class PhysicsAssetEditorScenario implements UIScenario {
     private static float[] xArrow(TestContext ctx, float length) {
         float scale = ctx.get(SCALE);
         return project(ctx, new Vector3f(ctx.<Vector3f>get(WORLD)).add(length * scale, 0, 0));
+    }
+
+    /** The tapered capsule the knee was given. */
+    private static PhysicsShape knee(TestContext ctx) {
+        return asset(ctx).body("Knee_L").shapes.getFirst();
     }
 
     private static SizeHandles.Handle topHandle(TestContext ctx) {

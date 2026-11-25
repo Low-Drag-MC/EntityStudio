@@ -72,6 +72,9 @@ public final class PhysicsAssetEdits {
                     case SPHERE -> PhysicsShape.sphere(NEW_SHAPE_SIZE);
                     case CAPSULE -> PhysicsShape.capsule(NEW_SHAPE_SIZE, NEW_SHAPE_SIZE / 2);
                     case BOX -> PhysicsShape.box(NEW_SHAPE_SIZE / 4, NEW_SHAPE_SIZE / 4, NEW_SHAPE_SIZE / 4);
+                    // UE's AddNewPrimitive: both radii and the length the default size
+                    case TAPERED_CAPSULE ->
+                        PhysicsShape.taperedCapsule(NEW_SHAPE_SIZE, NEW_SHAPE_SIZE, NEW_SHAPE_SIZE / 2);
                     case CONVEX ->
                         throw new IllegalArgumentException("a convex hull is generated or duplicated, not added");
                 };

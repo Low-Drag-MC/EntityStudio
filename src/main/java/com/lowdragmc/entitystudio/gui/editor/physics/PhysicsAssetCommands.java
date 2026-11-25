@@ -1186,6 +1186,10 @@ public final class PhysicsAssetCommands {
                 sub.leaf(Icons.ADD, "es.physics.menu.add_sphere", () -> addShape(PhysicsShape.Kind.SPHERE));
                 sub.leaf(Icons.ADD, "es.physics.menu.add_capsule", () -> addShape(PhysicsShape.Kind.CAPSULE));
                 sub.leaf(Icons.ADD, "es.physics.menu.add_box", () -> addShape(PhysicsShape.Kind.BOX));
+                sub.leaf(
+                        Icons.ADD,
+                        "es.physics.menu.add_tapered_capsule",
+                        () -> addShape(PhysicsShape.Kind.TAPERED_CAPSULE));
             });
         }
         if (writable && shapes) {

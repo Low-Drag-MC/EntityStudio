@@ -968,10 +968,27 @@ public class PhysicsPreviewPanel extends UIElement {
                                     + String.format(Locale.ROOT, " %.3f", shape.radius);
                         case LENGTH ->
                             Component.translatable("es.physics.readout.length").getString()
-                                    + String.format(Locale.ROOT, " %.3f", 2 * (shape.halfHeight + shape.radius));
+                                    + String.format(
+                                            Locale.ROOT,
+                                            " %.3f",
+                                            shape.kind == PhysicsShape.Kind.TAPERED_CAPSULE
+                                                    ? 2 * shape.halfHeight + shape.radius + shape.bottomRadius
+                                                    : 2 * (shape.halfHeight + shape.radius));
                         case EXTENT ->
                             Component.translatable("es.physics.readout.size").getString()
                                     + String.format(Locale.ROOT, " %.3f", 2 * shape.halfExtents.get(dragging.axis()));
+                        case TOP_RADIUS ->
+                            Component.translatable("es.physics.shape.top_radius")
+                                            .getString()
+                                    + String.format(Locale.ROOT, " %.3f", shape.radius);
+                        case BOTTOM_RADIUS ->
+                            Component.translatable("es.physics.shape.bottom_radius")
+                                            .getString()
+                                    + String.format(Locale.ROOT, " %.3f", shape.bottomRadius);
+                        case WIDTH ->
+                            Component.translatable("es.physics.shape.half_width")
+                                            .getString()
+                                    + String.format(Locale.ROOT, " %.3f", shape.halfWidth);
                     });
         }
         lines.add(Component.translatable("es.physics.readout.mass", PhysicsMasses.format(PhysicsMasses.of(body)))

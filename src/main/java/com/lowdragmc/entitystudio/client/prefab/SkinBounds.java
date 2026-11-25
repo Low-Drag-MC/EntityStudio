@@ -62,6 +62,19 @@ final class SkinBounds {
                                 shape.halfHeight + shape.radius,
                                 shape.radius);
                     case CONVEX -> addPoints(shape.convexPoints, out);
+                    // UE's FKTaperedCapsuleElem::CalcAABB counts it too; this box is the shape's own, each end's
+                    // radius on its end and the width across X, where UE's adds both radii to opposite corners
+                    case TAPERED_CAPSULE -> {
+                        float across = Math.max(shape.radius, shape.bottomRadius);
+                        out.add(
+                                SHAPE,
+                                -across - shape.halfWidth,
+                                -shape.halfHeight - shape.bottomRadius,
+                                -across,
+                                across + shape.halfWidth,
+                                shape.halfHeight + shape.radius,
+                                across);
+                    }
                 }
                 any = true;
             }

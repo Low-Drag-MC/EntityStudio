@@ -68,8 +68,10 @@ final class PhysicsAssetStats {
     static int simulated(PhysicsAsset asset) {
         int count = 0;
         for (PhysicsBody body : asset.bodies) {
-            if (body.physicsType == PhysicsType.SIMULATED
-                    || body.physicsType == PhysicsType.DEFAULT && asset.solverType == PhysicsAssetSolverType.WORLD) {
+            if (body.hasRigidShapes()
+                    && (body.physicsType == PhysicsType.SIMULATED
+                            || body.physicsType == PhysicsType.DEFAULT
+                                    && asset.solverType == PhysicsAssetSolverType.WORLD)) {
                 count++;
             }
         }

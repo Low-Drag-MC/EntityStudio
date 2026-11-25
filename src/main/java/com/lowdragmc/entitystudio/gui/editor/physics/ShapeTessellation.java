@@ -58,6 +58,8 @@ public final class ShapeTessellation {
                 b.outline(EsShape.box(shape.halfExtents.x, shape.halfExtents.y, shape.halfExtents.z));
             }
             case CONVEX -> b.hull(shape.convexPoints, shape.convexTriangles);
+            case TAPERED_CAPSULE ->
+                b.taperedCapsule(shape.radius, shape.bottomRadius, shape.halfHeight, shape.halfWidth);
         }
         return new ShapeTessellation(b.positions.toFloatArray(), b.normals.toFloatArray(), b.edges.toFloatArray());
     }
@@ -128,6 +130,141 @@ public final class ShapeTessellation {
                             ring(RINGS, lon, radius, -halfHeight));
                 }
             }
+        }
+
+        /**
+         * The hull of a sphere of {@code top} at +{@code halfHeight} on Y and one of {@code bottom} at -{@code halfHeight}
+         * — the cone between them touches both at the latitude where their surfaces share a normal — and, with a
+         * {@code halfWidth}, that stretched along X: each side moved out by it and a flat strip across the middle. Its
+         * outline: the two rings the cone touches, and meridians from pole to pole a quarter turn apart.
+         */
+        void taperedCapsule(float top, float bottom, float halfHeight, float halfWidth) {
+            float[][] lats = taperedLatitudes(top, bottom, halfHeight);
+            float w = halfWidth;
+            int seamA = ROUND / 4, seamB = 3 * ROUND / 4;
+            for (int band = 0; band + 1 < lats.length; band++) {
+                for (int lon = 0; lon < ROUND; lon++) {
+                    float shift = w * Math.signum((float) Math.cos(2 * Math.PI * (lon + 0.5) / ROUND));
+                    float[] a = tapered(lats[band], lon, ROUND, shift), b = tapered(lats[band], lon + 1, ROUND, shift);
+                    float[] c = tapered(lats[band + 1], lon + 1, ROUND, shift);
+                    float[] d = tapered(lats[band + 1], lon, ROUND, shift);
+                    if (lats[band][0] == 0) {
+                        tri(a, c, d);
+                    } else if (lats[band + 1][0] == (float) Math.PI) {
+                        tri(a, b, c);
+                    } else {
+                        quad(a, b, c, d);
+                    }
+                }
+                if (w > 0) {
+                    // the strips the width opens where the two moved sides part, a quarter turn either way of +X
+                    for (int seam : new int[] {seamA, seamB}) {
+                        float before = seam == seamA ? w : -w;
+                        quad(
+                                tapered(lats[band], seam, ROUND, before),
+                                tapered(lats[band], seam, ROUND, -before),
+                                tapered(lats[band + 1], seam, ROUND, -before),
+                                tapered(lats[band + 1], seam, ROUND, before));
+                    }
+                }
+            }
+            // the rings the cone touches: the last latitude of the top sphere and the first of the bottom one
+            for (int i = 0; i < lats.length; i++) {
+                boolean ring =
+                        i + 1 < lats.length && lats[i][0] == lats[i + 1][0] || i > 0 && lats[i - 1][0] == lats[i][0];
+                if (!ring && lats.length > 1 && i == lats.length / 2 && noCone(lats)) {
+                    ring = true; // one sphere holds the other: its equator
+                }
+                if (ring && Math.sin(lats[i][0]) > 1e-6f) {
+                    int round = ShapeOutline.SEGMENTS;
+                    for (int j = 0; j < round; j++) {
+                        float shift = w * Math.signum((float) Math.cos(2 * Math.PI * (j + 0.5) / round));
+                        segment(tapered(lats[i], j, round, shift), tapered(lats[i], j + 1, round, shift));
+                        if (w > 0 && (j == round / 4 || j == 3 * round / 4)) {
+                            segment(tapered(lats[i], j, round, -w), tapered(lats[i], j, round, w));
+                        }
+                    }
+                }
+            }
+            // the meridians: +X and -X on their sides, the two across the width at both of its edges
+            int round = ShapeOutline.SEGMENTS;
+            float[][] meridians = w > 0
+                    ? new float[][] {
+                        {0, w},
+                        {round / 4f, w},
+                        {round / 4f, -w},
+                        {round / 2f, -w},
+                        {3 * round / 4f, w},
+                        {3 * round / 4f, -w}
+                    }
+                    : new float[][] {{0, 0}, {round / 4f, 0}, {round / 2f, 0}, {3 * round / 4f, 0}};
+            for (float[] meridian : meridians) {
+                for (int i = 0; i + 1 < lats.length; i++) {
+                    segment(
+                            tapered(lats[i], meridian[0], round, meridian[1]),
+                            tapered(lats[i + 1], meridian[0], round, meridian[1]));
+                }
+            }
+            if (w > 0) {
+                segment(tapered(lats[0], 0, round, -w), tapered(lats[0], 0, round, w));
+                float[] last = lats[lats.length - 1];
+                segment(tapered(last, 0, round, -w), tapered(last, 0, round, w));
+            }
+        }
+
+        private static boolean noCone(float[][] lats) {
+            for (int i = 0; i + 1 < lats.length; i++) {
+                if (lats[i][0] == lats[i + 1][0]) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private void segment(float[] a, float[] b) {
+            edge(a[0], a[1], a[2], b[0], b[1], b[2]);
+        }
+
+        /**
+         * A point of the tapered capsule at a latitude {@code {theta, centre y, radius}} and longitude {@code lon} of
+         * {@code round}, moved {@code shift} along X: position and normal, six floats.
+         */
+        private static float[] tapered(float[] lat, float lon, int round, float shift) {
+            double phi = 2 * Math.PI * lon / round;
+            float s = (float) Math.sin(lat[0]);
+            float nx = s * (float) Math.cos(phi), ny = (float) Math.cos(lat[0]), nz = s * (float) Math.sin(phi);
+            return new float[] {nx * lat[2] + shift, ny * lat[2] + lat[1], nz * lat[2], nx, ny, nz};
+        }
+
+        /**
+         * Latitudes from the top pole to the bottom one, each {@code {theta, centre y, radius}}: down the top sphere to
+         * where the cone touches it, then on the bottom sphere from where the cone touches that. The two spheres'
+         * outward normals agree there: {@code cos theta = (bottom - top) / (2 halfHeight)}. When one sphere holds the
+         * other there is no cone, and only the bigger one.
+         */
+        private static float[][] taperedLatitudes(float top, float bottom, float halfHeight) {
+            float tangent;
+            if (2 * halfHeight > Math.abs(bottom - top) + 1e-6f) {
+                tangent = (float) Math.acos((bottom - top) / (2 * halfHeight));
+            } else {
+                tangent = top >= bottom ? (float) Math.PI : 0;
+            }
+            int topBands = tangent > 1e-4f ? Math.max(1, Math.round(2 * RINGS * tangent / (float) Math.PI)) : 0;
+            float rest = (float) Math.PI - tangent;
+            int bottomBands = rest > 1e-4f ? Math.max(1, Math.round(2 * RINGS * rest / (float) Math.PI)) : 0;
+            float[][] lats = new float[(topBands > 0 ? topBands + 1 : 0) + (bottomBands > 0 ? bottomBands + 1 : 0)][];
+            int k = 0;
+            for (int i = 0; topBands > 0 && i <= topBands; i++) {
+                lats[k++] = new float[] {tangent * i / topBands, halfHeight, top};
+            }
+            for (int i = 0; bottomBands > 0 && i <= bottomBands; i++) {
+                float theta = i == bottomBands ? (float) Math.PI : tangent + rest * i / bottomBands;
+                lats[k++] = new float[] {theta, -halfHeight, bottom};
+            }
+            if (topBands > 0 && bottomBands == 0) {
+                lats[k - 1][0] = (float) Math.PI;
+            }
+            return lats;
         }
 
         void outline(EsShape primitive) {

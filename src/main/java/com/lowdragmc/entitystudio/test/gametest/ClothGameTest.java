@@ -6,11 +6,13 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.buildFl
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.client.prefab.ClothBlockGatherer;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
 import com.lowdragmc.entitystudio.core.cloth.ClothAsset;
+import com.lowdragmc.entitystudio.core.cloth.ClothBlockBoxes;
 import com.lowdragmc.entitystudio.core.cloth.ClothSimulation;
 import com.lowdragmc.entitystudio.core.cloth.ClothTarget;
 import com.lowdragmc.entitystudio.core.mesh.GridSheet;
@@ -25,6 +27,7 @@ import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
+import com.lowdragmc.entitystudio.runtime.prefab.ClothBlocks;
 import com.lowdragmc.entitystudio.runtime.prefab.ClothBuilds;
 import com.lowdragmc.entitystudio.runtime.prefab.ClothInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
@@ -38,7 +41,9 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.apache.logging.log4j.Level;
@@ -285,6 +290,97 @@ public final class ClothGameTest {
                     "⭐ a thousand frames with the cloth allocated " + wornBytes + " bytes, without " + bareBytes,
                     wornBytes - bareBytes < 8_000);
             log.assertNoErrors(helper);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Colliding with blocks (doc 72 §4.8): the sheet sticking out behind the body falls onto stone laid under its free
+     * end and rests on it, UE's 2 cm and its own thickness off the top; the same body with the setting as it comes (off)
+     * falls through the stone. The blocks are read off the level as the client reads them, and that reading allocates
+     * nothing a frame.
+     */
+    @GameTest(template = "empty", batch = "es_cloth")
+    @PrefixGameTestTemplate(false)
+    public static void aClothSetToCollideWithBlocksRestsOnThem(GameTestHelper helper) {
+        ClothBlocks.Gatherer installed = ClothBlocks.current();
+        ClothBlocks.install(ClothBlockGatherer.INSTANCE);
+        try (LogWatch log = new LogWatch()) {
+            Fixture fixture = new Fixture(true);
+            Body on = fixture.give(helper, null, null);
+            Body off = fixture.give(helper, null, null);
+            assertTrue(helper, "⭐ off as it comes", !off.renderer().clothCollidesWithBlocks());
+            on.renderer().setClothCollidesWithBlocks(true);
+            // the free end before it has fallen, in the level; stone under it, its top 0.4 below the sheet
+            ClothSimulation sim = on.cloth().simulation();
+            int tail = 3 * vertex(ROWS - 1, COLUMNS / 2);
+            double tailX = sim.originX() + sim.positions()[tail];
+            double tailZ = sim.originZ() + sim.positions()[tail + 2];
+            // a whole layer under the sheet, the pig's own place too: with that left open the sheet slid off the
+            // stone's edge into it and hung there, as cloth on a ledge does. Nothing ticks the pig in this call.
+            int stoneY = Mth.floor(on.pig().getY());
+            double stoneTop = stoneY + 1;
+            double pigX = on.pig().getX(), pigZ = on.pig().getZ();
+            for (int x = Mth.floor(Math.min(pigX, tailX)) - 1; x <= Mth.floor(Math.max(pigX, tailX)) + 1; x++) {
+                for (int z = Mth.floor(Math.min(pigZ, tailZ)) - 1; z <= Mth.floor(Math.max(pigZ, tailZ)) + 1; z++) {
+                    helper.getLevel().setBlockAndUpdate(new BlockPos(x, stoneY, z), Blocks.STONE.defaultBlockState());
+                }
+            }
+            int mostBoxes = 0;
+            for (int frame = 0; frame < 90; frame++) {
+                on.frame();
+                mostBoxes = Math.max(mostBoxes, sim.blocks().count());
+            }
+            off.frames(90);
+            ClothSimulation offSim = off.cloth().simulation();
+            double onTail = sim.originY() + sim.positions()[tail + 1];
+            double offTail = offSim.originY() + offSim.positions()[tail + 1];
+            double resting = stoneTop + ClothBlockBoxes.THICKNESS + sim.collisionThickness();
+            assertTrue(helper, "the blocks round it were gathered: at most " + mostBoxes + " a frame", mostBoxes > 0);
+            assertTrue(
+                    helper,
+                    "⭐ the free end rests on the stone: " + (onTail - stoneTop) + " over its top",
+                    onTail >= resting - 0.005 && onTail < stoneTop + 0.1);
+            assertTrue(
+                    helper,
+                    "⭐ and the one left off falls through it: " + (offTail - stoneTop),
+                    offTail < stoneTop - 0.2);
+            assertTrue(helper, "every particle is a number", finite(sim.positions()));
+
+            // what the render thread does for it each frame, a thousand times: no allocation, and how long
+            double[] region = new double[6];
+            ClothBlockBoxes boxes = new ClothBlockBoxes();
+            sim.prepare(
+                    DT, sim.modelToSim(), sim.originX(), sim.originY(), sim.originZ(), new Vector3f(), new Vector3f());
+            assertTrue(helper, "it has somewhere to look", sim.blockReach(DT, region));
+            for (int i = 0; i < 1000; i++) {
+                boxes.clear();
+                ClothBlockGatherer.INSTANCE.gather(
+                        helper.getLevel(), region, sim.originX(), sim.originY(), sim.originZ(), boxes);
+            }
+            assertTrue(helper, "it found the stone: " + boxes.count(), boxes.count() > 0);
+            if (ManagementFactory.getThreadMXBean() instanceof com.sun.management.ThreadMXBean threads
+                    && threads.isThreadAllocatedMemoryEnabled()) {
+                long id = Thread.currentThread().threadId();
+                long before = threads.getThreadAllocatedBytes(id);
+                long started = System.nanoTime();
+                for (int i = 0; i < 1000; i++) {
+                    boxes.clear();
+                    ClothBlockGatherer.INSTANCE.gather(
+                            helper.getLevel(), region, sim.originX(), sim.originY(), sim.originZ(), boxes);
+                }
+                long each = (System.nanoTime() - started) / 1000;
+                long bytes = threads.getThreadAllocatedBytes(id) - before;
+                EntityStudio.LOGGER.info(
+                        "[cloth] gathering {} boxes round the cape: {} ns a frame, {} bytes a thousand frames",
+                        boxes.count(),
+                        each,
+                        bytes);
+                assertTrue(helper, "⭐ a thousand gatherings allocated " + bytes + " bytes", bytes < 8_000);
+            }
+            log.assertNoErrors(helper);
+        } finally {
+            ClothBlocks.install(installed);
         }
         helper.succeed();
     }

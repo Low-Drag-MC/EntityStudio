@@ -36,7 +36,57 @@ public final class ShapeRay {
             case CAPSULE -> capsule(o, d, shape.radius, shape.halfHeight);
             case BOX -> box(o, d, shape.halfExtents);
             case CONVEX -> hull(o, d, shape.convexPoints, shape.convexTriangles);
+            case TAPERED_CAPSULE -> tapered(o, d, shape.radius, shape.bottomRadius, shape.halfHeight, shape.halfWidth);
         };
+    }
+
+    /**
+     * Marched along the shape's exact signed distance — the hull of its two end spheres, stretched along X — which never
+     * steps past the surface. Not the cloth's own distance, which UE approximates on the cone's slope: that one can
+     * overshoot.
+     */
+    private static float tapered(Vector3f o, Vector3f d, float top, float bottom, float halfHeight, float halfWidth) {
+        if (taperedDistance(o.x, o.y, o.z, top, bottom, halfHeight, halfWidth) <= 0) {
+            return Float.NaN;
+        }
+        float length = d.length();
+        if (length < 1e-12f) {
+            return Float.NaN;
+        }
+        float reach = 4 * (halfHeight + halfWidth + Math.max(top, bottom)) + o.length();
+        float t = 0;
+        for (int step = 0; step < 256 && t * length < reach; step++) {
+            float distance =
+                    taperedDistance(o.x + t * d.x, o.y + t * d.y, o.z + t * d.z, top, bottom, halfHeight, halfWidth);
+            if (distance < 1e-5f) {
+                return t;
+            }
+            t += distance / length;
+        }
+        return Float.NaN;
+    }
+
+    /** The hull of a sphere of {@code top} at +halfHeight and one of {@code bottom} at -halfHeight, then widened on X. */
+    static float taperedDistance(
+            float x, float y, float z, float top, float bottom, float halfHeight, float halfWidth) {
+        float px = x - Math.clamp(x, -halfWidth, halfWidth);
+        float span = 2 * halfHeight;
+        // from the bottom sphere's centre up: a round cone, its slope's normal (a, b) in the (radial, up) plane
+        float q = (float) Math.sqrt(px * px + z * z), up = y + halfHeight;
+        if (span <= Math.abs(bottom - top)) {
+            float lower = (float) Math.sqrt(q * q + up * up) - bottom;
+            float upper = (float) Math.sqrt(q * q + (up - span) * (up - span)) - top;
+            return Math.min(lower, upper);
+        }
+        float b = (bottom - top) / span, a = (float) Math.sqrt(1 - b * b);
+        float k = -b * q + a * up;
+        if (k < 0) {
+            return (float) Math.sqrt(q * q + up * up) - bottom;
+        }
+        if (k > a * span) {
+            return (float) Math.sqrt(q * q + (up - span) * (up - span)) - top;
+        }
+        return a * q + b * up - bottom;
     }
 
     private static float sphere(float ox, float oy, float oz, Vector3f d, float radius) {

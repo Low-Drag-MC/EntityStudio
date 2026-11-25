@@ -9,12 +9,13 @@ import org.joml.Vector3f;
  * blocks (UE's centimetres / 100), seconds and kilograms; a block is a metre, so densities and air need no conversion.
  *
  * <p>Left out on purpose: UE's dead fields ({@code bUseXPBDConstraints}, {@code ShapeTargetStiffness},
- * {@code VolumeStiffness}, {@code bUseLocalSpaceSimulation}), the deprecated point-based wind model, and self
- * collision (design doc 72 batch 3).
+ * {@code VolumeStiffness}, {@code bUseLocalSpaceSimulation}), the deprecated point-based wind model, and
+ * {@code bUseSelfIntersections} (its global intersection analysis and contour minimisation, design doc 72 §10).
  *
  * <p>Two kinds of field. Those a {@link ClothBuild} bakes — {@link #maxDistance} (which particles are pinned, which
- * anchor the tethers), {@link #useGeodesicTethers}, {@link #flatnessRatio} and {@link #useBendingElements} — take a
- * rebuild to change, as UE's {@code ClothConfigUpdated} recreates the cloth. Everything else is read each frame.
+ * anchor the tethers), {@link #useGeodesicTethers}, {@link #flatnessRatio}, {@link #useBendingElements} and the self
+ * collision's two switches and its spheres' size and spacing — take a rebuild to change, as UE's
+ * {@code ClothConfigUpdated} recreates the cloth. Everything else is read each frame.
  */
 public final class ClothConfig {
 
@@ -81,6 +82,22 @@ public final class ClothConfig {
 
     public float friction = 0.8f;
     public boolean useCcd;
+
+    // ---- self collision: one of UE's two kinds, triangles first (ChaosClothConstraints.cpp:511-556) ----
+    /** UE's {@code bUseSelfCollisions}: every free point kept off the cloth's own triangles */
+    public boolean useSelfCollisions;
+    /** Blocks (UE's 2 cm), each side's: a point and a triangle are kept twice this apart */
+    public float selfCollisionThickness = 0.02f;
+    /** 0..1 (UE clamps it so) */
+    public float selfCollisionFriction;
+    /** UE's {@code bUseSelfCollisionSpheres}: spheres on a thinned set of the free points; only without the above */
+    public boolean useSelfCollisionSpheres;
+    /** Blocks (UE's 0.5 cm) */
+    public float selfCollisionSphereRadius = 0.005f;
+    /** 0..1 (UE clamps it so) */
+    public float selfCollisionSphereStiffness = 1;
+    /** At least 1: the points given a sphere are this many diameters apart at rest, at least */
+    public float selfCollisionSphereRadiusCullMultiplier = 1;
 
     // ---- distances (blocks, design doc 72 §4.5) ----
     /** Below 0.001 blocks (UE's 0.1 cm) a particle is pinned to the animation */
@@ -182,6 +199,13 @@ public final class ClothConfig {
         collisionThickness = o.collisionThickness;
         friction = o.friction;
         useCcd = o.useCcd;
+        useSelfCollisions = o.useSelfCollisions;
+        selfCollisionThickness = o.selfCollisionThickness;
+        selfCollisionFriction = o.selfCollisionFriction;
+        useSelfCollisionSpheres = o.useSelfCollisionSpheres;
+        selfCollisionSphereRadius = o.selfCollisionSphereRadius;
+        selfCollisionSphereStiffness = o.selfCollisionSphereStiffness;
+        selfCollisionSphereRadiusCullMultiplier = o.selfCollisionSphereRadiusCullMultiplier;
         useLegacyBackstop = o.useLegacyBackstop;
         damping = o.damping;
         localDamping = o.localDamping;
@@ -240,6 +264,13 @@ public final class ClothConfig {
                 && collisionThickness == c.collisionThickness
                 && friction == c.friction
                 && useCcd == c.useCcd
+                && useSelfCollisions == c.useSelfCollisions
+                && selfCollisionThickness == c.selfCollisionThickness
+                && selfCollisionFriction == c.selfCollisionFriction
+                && useSelfCollisionSpheres == c.useSelfCollisionSpheres
+                && selfCollisionSphereRadius == c.selfCollisionSphereRadius
+                && selfCollisionSphereStiffness == c.selfCollisionSphereStiffness
+                && selfCollisionSphereRadiusCullMultiplier == c.selfCollisionSphereRadiusCullMultiplier
                 && useLegacyBackstop == c.useLegacyBackstop
                 && damping == c.damping
                 && localDamping == c.localDamping

@@ -254,6 +254,11 @@ public final class Mirror {
             made.convexPoints = points;
             made.convexTriangles = triangles;
         }
+        if (made.kind == PhysicsShape.Kind.TAPERED_CAPSULE && made.oneSided) {
+            // the side it pushes cloth to is its +X, which the reflection makes -X: half a turn about its own Y brings
+            // that round to +X again and leaves the rest of it, symmetric across X and Z, as it was
+            made.rotation.rotateY((float) Math.PI);
+        }
         String name = mirrorName(shape.name);
         if (name != null) {
             made.name = name;

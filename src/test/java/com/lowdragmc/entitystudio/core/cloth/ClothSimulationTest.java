@@ -269,6 +269,9 @@ class ClothSimulationTest {
                                 .turned(new Quaternionf().rotationAxis((float) (Math.PI / 2), 0, 0, 1));
                     case BOX -> PhysicsShape.box(0.3f, 0.2f, 0.25f);
                     case CONVEX -> ClothFixtures.cubeHull(0.25f);
+                    case TAPERED_CAPSULE ->
+                        PhysicsShape.taperedCapsule(0.3f, 0.12f, 0.2f)
+                                .turned(new Quaternionf().rotationAxis((float) (Math.PI / 2), 0, 0, 1));
                 };
         // the sheet lies at y = 0, x across ±0.6, z from 0 to 1.2; the shape straddles it
         shape.at(0.05f, 0.05f, 0.55f);
@@ -295,7 +298,9 @@ class ClothSimulationTest {
     /**
      * The shapes of {@link #collidersPushParticlesOutToTheThickness} measured here, not by the solver: a sphere of 0.3,
      * a capsule of radius 0.2 whose straight part (its local Y, half 0.2) the turn about Z lays along X, a box of half
-     * extents 0.3 × 0.2 × 0.25, a cube hull of half extent 0.25 — each centred at (0.05, 0.05, 0.55).
+     * extents 0.3 × 0.2 × 0.25, a cube hull of half extent 0.25 — each centred at (0.05, 0.05, 0.55). The tapered
+     * capsule is turned the same way, so its +Y end (radius 0.3) is at -X and its -Y end (0.12) at +X, and measured as
+     * UE measures one: from the nearest point of its axis, less the radius lerped along it.
      */
     private static float signedDistance(PhysicsShape.Kind kind, float px, float py, float pz) {
         float x = px - 0.05f, y = py - 0.05f, z = pz - 0.55f;
@@ -307,6 +312,11 @@ class ClothSimulationTest {
             }
             case BOX -> boxDistance(x, y, z, 0.3f, 0.2f, 0.25f);
             case CONVEX -> boxDistance(x, y, z, 0.25f, 0.25f, 0.25f);
+            case TAPERED_CAPSULE -> {
+                float along = Math.clamp(x, -0.2f, 0.2f);
+                float radius = 0.3f + (0.12f - 0.3f) * (along + 0.2f) / 0.4f;
+                yield (float) Math.sqrt((x - along) * (x - along) + y * y + z * z) - radius;
+            }
         };
     }
 

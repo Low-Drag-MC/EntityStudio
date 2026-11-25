@@ -32,6 +32,7 @@ import com.lowdragmc.minebox3d.physics.BodyType;
 import com.lowdragmc.minebox3d.physics.ConstraintJoint;
 import com.lowdragmc.minebox3d.physics.ConstraintJointSettings;
 import com.lowdragmc.minebox3d.physics.Geometry;
+import com.lowdragmc.minebox3d.physics.MassData;
 import com.lowdragmc.minebox3d.physics.Overlaps;
 import com.lowdragmc.minebox3d.physics.PhysicsWorld;
 import com.lowdragmc.minebox3d.physics.QueryFilter;
@@ -100,6 +101,88 @@ public final class PhysicsAssetGameTest {
                 helper,
                 "and a material",
                 ice.equals(ESAssetKinds.PHYSICAL_MATERIAL.decode("test", PhysicalMaterialCodec.write(ice))));
+        helper.succeed();
+    }
+
+    /**
+     * A physics asset's tapered capsules (doc 72 batch 3; only cloth collides with them, as in UE): written and read back
+     * as they were, and a ragdoll made of the asset makes nothing of them — a body made only of one is no body at all, a
+     * body with one beside its own shapes has just its own, and it weighs what it did.
+     */
+    @GameTest(template = "empty", batch = "es_tapered_capsule")
+    @PrefixGameTestTemplate(false)
+    public static void taperedCapsulesComeBackAsWrittenAndRagdollsLeaveThemOut(GameTestHelper helper) {
+        PhysicsTestModels.Model model = PhysicsTestModels.blockHumanoid();
+        PhysicsAsset plain = PhysicsAssetGenerator.generate(model.skeleton(), model.meshes(), new GeneratorSettings());
+        PhysicsAsset asset = plain.copy();
+        PhysicsBody first = asset.bodies.getFirst();
+        PhysicsShape back = PhysicsShape.taperedCapsule(0.2f, 0.12f, 0.3f).at(0, 0.1f, -0.1f);
+        back.oneSided = true;
+        first.shapes.add(back);
+        String bare = null;
+        for (int j = 0; j < model.skeleton().jointCount() && bare == null; j++) {
+            String name = model.skeleton().joint(j).name();
+            if (asset.body(name) == null) {
+                bare = name;
+            }
+        }
+        assertTrue(helper, "the humanoid has a bone with no body", bare != null);
+        PhysicsBody clothOnly = new PhysicsBody(bare);
+        clothOnly.shapes.add(PhysicsShape.taperedCapsule(0.1f, 0.05f, 0.2f).widened(0.15f));
+        asset.bodies.add(clothOnly);
+
+        PhysicsAsset read = ESAssetKinds.PHYSICS_ASSET.decode("test", PhysicsAssetCodec.write(asset));
+        assertTrue(helper, "⭐ the asset reads back as it was written", asset.equals(read));
+        PhysicsShape readBack = read.body(first.bone).shapes.getLast();
+        assertTrue(
+                helper,
+                "with the tapered capsule's two radii, its length and its one side: " + readBack,
+                readBack.kind == PhysicsShape.Kind.TAPERED_CAPSULE
+                        && readBack.radius == 0.2f
+                        && readBack.bottomRadius == 0.12f
+                        && readBack.halfHeight == 0.3f
+                        && readBack.oneSided
+                        && readBack.halfWidth == 0);
+        assertTrue(
+                helper,
+                "and the other's width",
+                read.body(bare).shapes.getFirst().halfWidth == 0.15f
+                        && !read.body(bare).hasRigidShapes());
+
+        LevelPhysics physics = physics(helper);
+        Vec3 feet = helper.absoluteVec(new Vec3(3, 4, 3));
+        Matrix4d place = new Matrix4d().translation(feet.x, feet.y, feet.z);
+        PhysicsAssetInstance with = PhysicsAssetInstance.create(
+                physics.world(), read, model.skeleton(), bindPose(model), place, new PhysicsAssetInstance.Settings());
+        PhysicsAssetInstance without = PhysicsAssetInstance.create(
+                physics.world(), plain, model.skeleton(), bindPose(model), place, new PhysicsAssetInstance.Settings());
+        try {
+            assertTrue(
+                    helper,
+                    "⭐ the body of only a tapered capsule is not made: " + with.bodyCount() + " bodies, "
+                            + without.bodyCount() + " without it",
+                    with.bodyCount() == without.bodyCount());
+            for (int i = 0; i < with.bodyCount(); i++) {
+                String bone = with.bodySource(i).bone;
+                int shapes = with.body(i).shapes().size(),
+                        plainShapes = without.body(i).shapes().size();
+                float mass = with.body(i).massData(new MassData()).mass;
+                float plainMass = without.body(i).massData(new MassData()).mass;
+                assertTrue(helper, "the same bodies, in order", bone.equals(without.bodySource(i).bone));
+                assertTrue(
+                        helper,
+                        "⭐ " + bone + " has only its own shapes: " + shapes + ", " + plainShapes + " without",
+                        shapes == plainShapes);
+                assertTrue(
+                        helper,
+                        bone + " weighs what it did: " + mass + ", " + plainMass + " without",
+                        Math.abs(mass - plainMass) < 1e-5f * Math.max(1, plainMass));
+            }
+        } finally {
+            with.close();
+            without.close();
+            physics.close();
+        }
         helper.succeed();
     }
 

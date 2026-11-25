@@ -101,6 +101,13 @@ public final class ClothAssetCodec {
         tag.putFloat("collisionThickness", c.collisionThickness);
         tag.putFloat("friction", c.friction);
         tag.putBoolean("useCcd", c.useCcd);
+        tag.putBoolean("useSelfCollisions", c.useSelfCollisions);
+        tag.putFloat("selfCollisionThickness", c.selfCollisionThickness);
+        tag.putFloat("selfCollisionFriction", c.selfCollisionFriction);
+        tag.putBoolean("useSelfCollisionSpheres", c.useSelfCollisionSpheres);
+        tag.putFloat("selfCollisionSphereRadius", c.selfCollisionSphereRadius);
+        tag.putFloat("selfCollisionSphereStiffness", c.selfCollisionSphereStiffness);
+        tag.putFloat("selfCollisionSphereRadiusCullMultiplier", c.selfCollisionSphereRadiusCullMultiplier);
         tag.putBoolean("useLegacyBackstop", c.useLegacyBackstop);
         tag.putFloat("damping", c.damping);
         tag.putFloat("localDamping", c.localDamping);
@@ -151,6 +158,14 @@ public final class ClothAssetCodec {
         c.collisionThickness = floatOr(tag, "collisionThickness", c.collisionThickness);
         c.friction = floatOr(tag, "friction", c.friction);
         c.useCcd = booleanOr(tag, "useCcd", c.useCcd);
+        c.useSelfCollisions = booleanOr(tag, "useSelfCollisions", c.useSelfCollisions);
+        c.selfCollisionThickness = floatOr(tag, "selfCollisionThickness", c.selfCollisionThickness);
+        c.selfCollisionFriction = floatOr(tag, "selfCollisionFriction", c.selfCollisionFriction);
+        c.useSelfCollisionSpheres = booleanOr(tag, "useSelfCollisionSpheres", c.useSelfCollisionSpheres);
+        c.selfCollisionSphereRadius = floatOr(tag, "selfCollisionSphereRadius", c.selfCollisionSphereRadius);
+        c.selfCollisionSphereStiffness = floatOr(tag, "selfCollisionSphereStiffness", c.selfCollisionSphereStiffness);
+        c.selfCollisionSphereRadiusCullMultiplier =
+                floatOr(tag, "selfCollisionSphereRadiusCullMultiplier", c.selfCollisionSphereRadiusCullMultiplier);
         c.useLegacyBackstop = booleanOr(tag, "useLegacyBackstop", c.useLegacyBackstop);
         c.damping = floatOr(tag, "damping", c.damping);
         c.localDamping = floatOr(tag, "localDamping", c.localDamping);

@@ -511,6 +511,13 @@ public class PhysicsTreePanel extends UIElement {
                     case CONVEX ->
                         Component.translatable("es.physics.shape.corners", shape.convexPoints.length / 3)
                                 .getString();
+                    case TAPERED_CAPSULE ->
+                        String.format(
+                                Locale.ROOT,
+                                "r %.2f / %.2f · %.2f",
+                                shape.radius,
+                                shape.bottomRadius,
+                                2 * shape.halfHeight + shape.radius + shape.bottomRadius);
                 });
     }
 

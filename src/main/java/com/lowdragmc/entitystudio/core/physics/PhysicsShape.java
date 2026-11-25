@@ -20,7 +20,14 @@ public final class PhysicsShape {
         BOX,
         CAPSULE,
         /** Generated from the mesh, its points not edited by hand (UE) */
-        CONVEX
+        CONVEX,
+        /**
+         * UE's {@code FKTaperedCapsuleElem}: a capsule whose two ends have their own radius — {@link #radius} at the +Y
+         * end (UE's Radius0, at its +Z), {@link #bottomRadius} at the -Y end — optionally stretched sideways along X by
+         * {@link #halfWidth}, or pushing only towards +X ({@link #oneSided}). Only cloth collides with it: rigid bodies,
+         * ragdolls and physical animation leave it out ({@link #clothOnly}).
+         */
+        TAPERED_CAPSULE
     }
 
     /** The smallest a shape's size may go — UE's MinPrimSize, half a centimetre */
@@ -56,6 +63,27 @@ public final class PhysicsShape {
             range = {0, 16},
             wheel = 0.01)
     public float halfHeight = 0.1f;
+
+    /** {@link Kind#TAPERED_CAPSULE}: the radius of its -Y end (UE's Radius1) */
+    @Configurable(name = "es.physics.shape.bottom_radius", tips = "es.physics.shape.bottom_radius.tips")
+    @ConfigNumber(
+            range = {MIN_SIZE, 16},
+            wheel = 0.01)
+    public float bottomRadius = 0.1f;
+
+    /** {@link Kind#TAPERED_CAPSULE}: how far it is stretched either way along its X (half UE's Width); 0 for none */
+    @Configurable(name = "es.physics.shape.half_width", tips = "es.physics.shape.half_width.tips")
+    @ConfigNumber(
+            range = {0, 16},
+            wheel = 0.01)
+    public float halfWidth;
+
+    /**
+     * {@link Kind#TAPERED_CAPSULE}: pushes cloth out towards its +X side only (UE's {@code bOneSidedCollision}); not with
+     * a {@link #halfWidth}, as UE
+     */
+    @Configurable(name = "es.physics.shape.one_sided", tips = "es.physics.shape.one_sided.tips")
+    public boolean oneSided;
     /** {@link Kind#CONVEX}: the hull's corners {@code [x, y, z, ...]} and its outward triangles, in the shape's own frame */
     public float[] convexPoints = NONE;
 
@@ -92,6 +120,41 @@ public final class PhysicsShape {
         return shape;
     }
 
+    /** A tapered capsule along local Y: {@code topRadius} at its +Y end, {@code bottomRadius} at its -Y end. */
+    public static PhysicsShape taperedCapsule(float topRadius, float bottomRadius, float halfHeight) {
+        PhysicsShape shape = new PhysicsShape();
+        shape.kind = Kind.TAPERED_CAPSULE;
+        shape.radius = topRadius;
+        shape.bottomRadius = bottomRadius;
+        shape.halfHeight = halfHeight;
+        return shape;
+    }
+
+    /** Stretched sideways along X by {@code halfWidth} either way (UE's extruded tapered capsule). */
+    public PhysicsShape widened(float halfWidth) {
+        this.halfWidth = halfWidth;
+        return this;
+    }
+
+    /**
+     * Whether only cloth collides with this shape — UE's tapered capsule, which the cloth reads off the physics asset
+     * ({@code ChaosClothingSimulationCollider.cpp:623-669}); a rigid body, a ragdoll and physical animation make nothing
+     * of it, and it weighs nothing.
+     */
+    public boolean clothOnly() {
+        return kind == Kind.TAPERED_CAPSULE;
+    }
+
+    /** UE's {@code IsExtruded}: a width over {@code UE_SMALL_NUMBER} cm. */
+    public boolean extruded() {
+        return halfWidth > 0.5e-10f;
+    }
+
+    /** UE's {@code IsOneSidedCollision}: one-sided only when not extruded. */
+    public boolean pushesOneSide() {
+        return oneSided && !extruded();
+    }
+
     public static PhysicsShape convex(float[] points, int[] triangles) {
         PhysicsShape shape = new PhysicsShape();
         shape.kind = Kind.CONVEX;
@@ -110,13 +173,14 @@ public final class PhysicsShape {
         return this;
     }
 
-    /** Cubic blocks, what a body's mass is made of. */
+    /** Cubic blocks, what a body's mass is made of; nothing for a shape only cloth collides with. */
     public float volume() {
         return switch (kind) {
             case SPHERE -> (float) (4.0 / 3.0 * Math.PI * radius * radius * radius);
             case BOX -> 8 * halfExtents.x * halfExtents.y * halfExtents.z;
             case CAPSULE -> (float) (Math.PI * radius * radius * (2 * halfHeight + 4.0 / 3.0 * radius));
             case CONVEX -> convexVolume();
+            case TAPERED_CAPSULE -> 0;
         };
     }
 
@@ -140,6 +204,9 @@ public final class PhysicsShape {
         halfExtents.set(other.halfExtents);
         radius = other.radius;
         halfHeight = other.halfHeight;
+        bottomRadius = other.bottomRadius;
+        halfWidth = other.halfWidth;
+        oneSided = other.oneSided;
         convexPoints = other.convexPoints.length == 0 ? NONE : other.convexPoints.clone();
         convexTriangles = other.convexTriangles.length == 0 ? NO_TRIANGLES : other.convexTriangles.clone();
         contributeToMass = other.contributeToMass;
@@ -161,6 +228,9 @@ public final class PhysicsShape {
                 && halfExtents.equals(s.halfExtents)
                 && Float.compare(radius, s.radius) == 0
                 && Float.compare(halfHeight, s.halfHeight) == 0
+                && Float.compare(bottomRadius, s.bottomRadius) == 0
+                && Float.compare(halfWidth, s.halfWidth) == 0
+                && oneSided == s.oneSided
                 && Arrays.equals(convexPoints, s.convexPoints)
                 && Arrays.equals(convexTriangles, s.convexTriangles)
                 && contributeToMass == s.contributeToMass
@@ -179,6 +249,9 @@ public final class PhysicsShape {
             case BOX -> "Box" + halfExtents + " at " + center;
             case CAPSULE -> "Capsule(" + radius + ", " + halfHeight + ") at " + center;
             case CONVEX -> "Convex(" + convexPoints.length / 3 + " points) at " + center;
+            case TAPERED_CAPSULE ->
+                "TaperedCapsule(" + radius + "/" + bottomRadius + ", " + halfHeight
+                        + (extruded() ? ", width " + halfWidth : oneSided ? ", one-sided" : "") + ") at " + center;
         };
     }
 }

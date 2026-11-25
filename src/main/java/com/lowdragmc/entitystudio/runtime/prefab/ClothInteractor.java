@@ -42,6 +42,8 @@ public final class ClothInteractor {
     private boolean collisionSet;
     private float thickness, friction;
     private boolean useCcd;
+    private boolean selfThicknessSet;
+    private float selfThickness;
     private boolean velocitySet;
     private final Vector3f linearVelocityScale = new Vector3f();
     private float angularVelocityScale, fictitiousAngularScale;
@@ -182,10 +184,22 @@ public final class ClothInteractor {
     /** How far from a body's shapes the cloth keeps (blocks), how it drags along them, and whether it is swept. */
     public void setCollision(float thickness, float friction, boolean useCcd) {
         collisionSet = true;
+        selfThicknessSet = false;
         this.thickness = thickness;
         this.friction = friction;
         this.useCcd = useCcd;
         changes++;
+    }
+
+    /**
+     * The same, and how far apart the cloth keeps its own layers when it collides with itself (blocks, each side's).
+     *
+     * @implNote Unreal's {@code SetCollision} with its {@code SelfCollisionThickness}.
+     */
+    public void setCollision(float thickness, float friction, boolean useCcd, float selfThickness) {
+        setCollision(thickness, friction, useCcd);
+        selfThicknessSet = true;
+        this.selfThickness = selfThickness;
     }
 
     /** How much of the body's movement and turning the cloth feels, per axis of the bone it hangs from. */
@@ -252,7 +266,11 @@ public final class ClothInteractor {
             }
         }
         if (collisionSet) {
-            simulation.setCollision(thickness, friction, useCcd);
+            if (selfThicknessSet) {
+                simulation.setCollision(thickness, friction, useCcd, selfThickness);
+            } else {
+                simulation.setCollision(thickness, friction, useCcd);
+            }
         }
         if (velocitySet) {
             simulation.setVelocityScale(linearVelocityScale, angularVelocityScale, fictitiousAngularScale);
