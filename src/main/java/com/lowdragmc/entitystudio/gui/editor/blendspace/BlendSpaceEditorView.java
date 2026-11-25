@@ -9,8 +9,11 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpVariableNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimPreviewPanel;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AimOffsetEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendByEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendSpacePlayerEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ButtonConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ConfiguratorLayouts;
@@ -20,8 +23,13 @@ import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRows;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
+import com.lowdragmc.entitystudio.runtime.animation.EsVarTypes;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.script.PinnableValue;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
@@ -41,6 +49,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.itemlibrary.GraphNodeCreationData;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
@@ -239,13 +248,27 @@ public class BlendSpaceEditorView extends View {
 
     // ---- the synthetic blueprint the preview runs
 
-    /** One Blend Space node fed by two variables — the smallest graph that plays this asset. */
+    /**
+     * The smallest graph that plays this asset: a Blend Space node fed by two variables, or, while the samples are
+     * additive, an Aim Offset over a base. An additive sample plays as its difference from its base, and that
+     * difference shown on its own is no pose at all. The base is the one the samples were measured from (the clip their
+     * Base Animation names, played), so the space looks as it will on a character in that pose; with no base clip, the
+     * rig's rest pose. Unreal's aim offset editor shows one over a base too, a Preview Base Pose chosen by hand. Which of
+     * the two runs, and the base, are variables the view sets, so changing the samples does not need a new graph.
+     */
     private AnimationBlueprint buildPreviewBlueprint() {
         AnimGraph graph = new AnimGraph(true);
         CustomGraphModelImpl model = (CustomGraphModelImpl) graph.graphModel;
-        var data = new GraphNodeCreationData(model, new Vector2f(0, 0), SpawnFlags.DEFAULT, null);
-        NodeModel node = (NodeModel) CustomGraphModelImpl.createNodeFromData(data, BlendSpacePlayerEditorNode.class);
+        NodeModel node = create(model, BlendSpacePlayerEditorNode.class, new Vector2f(0, 0));
         GraphAuthoring.setOption(node, "blendSpace", LIVE_REF);
+        NodeModel offset = create(model, AimOffsetEditorNode.class, new Vector2f(0, 120));
+        GraphAuthoring.setOption(offset, "blendSpace", LIVE_REF);
+        // its clip a pin, fed by the variable the view writes the samples' base clip into
+        NodeModel base = create(model, SequencePlayerEditorNode.class, new Vector2f(-160, 160));
+        GraphAuthoring.setOption(base, "clip", new PinnableValue<>(true, ""));
+        NodeModel pick = create(model, BlendByEditorNodes.ByBool.class, new Vector2f(200, 60));
+        GraphAuthoring.setOption(pick, "trueBlendTime", 0f);
+        GraphAuthoring.setOption(pick, "falseBlendTime", 0f);
 
         AnimationBlueprint blueprint = new AnimationBlueprint(graph);
         blueprint.setPreviewSubject(document.previewSubject());
@@ -253,20 +276,64 @@ public class BlendSpaceEditorView extends View {
         blueprint.renameVariable(x, "X");
         var y = blueprint.addVariable(VarType.FLOAT);
         blueprint.renameVariable(y, "Y");
+        var additive = blueprint.addVariable(VarType.BOOL);
+        blueprint.renameVariable(additive, ADDITIVE_VAR);
+        var baseClip = blueprint.addVariable(EsVarTypes.of(EsAssetTypeHandles.of(ESAssetKinds.CLIP)));
+        blueprint.renameVariable(baseClip, BASE_VAR);
+        NodeModel getBase = AbpVariableNodes.create(model, baseClip, new Vector2f(-320, 160), false);
+        if (getBase != null) {
+            wire(model, getBase, "out", base, "clip");
+        }
+        wire(model, base, "pose", offset, "base");
 
+        wire(model, node, "pose", pick, "false");
+        wire(model, offset, "pose", pick, "true");
         NodeModel output = findNode(model, OutputPoseEditorNode.class);
         if (output != null) {
-            wire(model, node, "pose", output, "result");
+            wire(model, pick, "pose", output, "result");
         }
         NodeModel getX = AbpVariableNodes.create(model, x, new Vector2f(-160, -30), false);
         NodeModel getY = AbpVariableNodes.create(model, y, new Vector2f(-160, 30), false);
-        if (getX != null) {
-            wire(model, getX, "out", node, "x");
+        NodeModel getAdditive = AbpVariableNodes.create(model, additive, new Vector2f(-160, 90), false);
+        for (NodeModel player : List.of(node, offset)) {
+            if (getX != null) {
+                wire(model, getX, "out", player, "x");
+            }
+            if (getY != null) {
+                wire(model, getY, "out", player, "y");
+            }
         }
-        if (getY != null) {
-            wire(model, getY, "out", node, "y");
+        if (getAdditive != null) {
+            wire(model, getAdditive, "out", pick, "active");
         }
         return blueprint;
+    }
+
+    /** The preview's switch between the plain blend space and the aim offset over a base. */
+    private static final String ADDITIVE_VAR = "Additive";
+
+    /** The clip the aim offset's base plays: the additive samples' Base Animation, or none for the rest pose. */
+    private static final String BASE_VAR = "PreviewBase";
+
+    private static NodeModel create(CustomGraphModelImpl model, Class<? extends Node> type, Vector2f at) {
+        var data = new GraphNodeCreationData(model, at, SpawnFlags.DEFAULT, null);
+        return (NodeModel) CustomGraphModelImpl.createNodeFromData(data, type);
+    }
+
+    /**
+     * The first additive sample's clip, or null when none is: whether the preview plays the space as an aim offset,
+     * and which base it measured its samples from.
+     */
+    @Nullable
+    private Clip firstAdditiveSample() {
+        var assets = ESAssets.installed(true);
+        for (String ref : document.clipRefs()) {
+            Clip clip = ref == null || ref.isEmpty() ? null : assets.get(ESAssetKinds.CLIP, ref);
+            if (clip != null && clip.additive().isAdditive()) {
+                return clip;
+            }
+        }
+        return null;
     }
 
     private static void wire(CustomGraphModelImpl model, NodeModel from, String fromPort, NodeModel to, String toPort) {
@@ -321,6 +388,11 @@ public class BlendSpaceEditorView extends View {
     /** The resolver reads the mutable document, so one attach keeps answering with current samples. */
     private void attachLiveResolver(AnimationBlueprintComponent driver) {
         attachedTo = driver;
+        Clip additive = firstAdditiveSample();
+        additivePreview = additive != null;
+        previewBase = additive == null || !additive.additive().basePose().needsBaseClip()
+                ? ""
+                : additive.additive().baseClipRef();
         driver.setLiveBlendSpaces(name -> LIVE_REF.equals(name) ? document.toAsset() : null);
     }
 
@@ -351,7 +423,23 @@ public class BlendSpaceEditorView extends View {
         if (slotY >= 0) {
             instance.setFloat(slotY, y);
         }
+        int slotAdditive = instance.paramIndex(ADDITIVE_VAR);
+        if (slotAdditive >= 0) {
+            instance.setBool(slotAdditive, additivePreview);
+        }
+        int slotBase = instance.refIndex(BASE_VAR);
+        if (slotBase >= 0 && !previewBase.equals(instance.getRef(slotBase))) {
+            instance.setRef(slotBase, previewBase);
+        }
     }
+
+    /**
+     * {@link #firstAdditiveSample()}'s answers as of the last rebind: asked per tick, it was an asset lookup per
+     * sample.
+     */
+    private boolean additivePreview;
+
+    private String previewBase = "";
 
     // ---- Asset Details
 
