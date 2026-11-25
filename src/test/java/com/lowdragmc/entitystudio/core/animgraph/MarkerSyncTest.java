@@ -147,6 +147,32 @@ class MarkerSyncTest {
     }
 
     /**
+     * A looping clip with one marker: the pair is that marker and the same one a lap later, and the follower travels
+     * the whole lap with the leader. It used to read the pair as zero long and stand on the marker every frame.
+     */
+    @Test
+    void aFollowerWithOneMarkerTravelsTheWholeLapRatherThanStandingOnIt() {
+        Clip leaderClip = clip("hop", 1f, true, new SyncMarker(0.2f, "LeftFoot"));
+        Clip follower = clip("skip", 0.5f, true, new SyncMarker(0.1f, "LeftFoot"));
+        // 0.7 is half way from LeftFoot (0.2) to the next lap's LeftFoot (1.2)
+        MarkerSync.Position leader = MarkerSync.positionAt(leaderClip, 0.7f);
+        assertEquals(0.5f, leader.alpha(), EPS);
+
+        // half a lap past its own LeftFoot: 0.1 + 0.5 x 0.5 = 0.35
+        assertEquals(0.35f, MarkerSync.timeFor(follower, leader, 0.3f), EPS);
+    }
+
+    /** The same for a two-marker follower when the leader has only one of its names: from that marker round to it. */
+    @Test
+    void aOneMarkerLeaderDrivesATwoMarkerFollowerRoundTheLap() {
+        Clip leaderClip = clip("hop", 1f, true, new SyncMarker(0.2f, "LeftFoot"));
+        MarkerSync.Position leader = MarkerSync.positionAt(leaderClip, 0.45f); // a quarter of the lap past LeftFoot
+
+        // run: LeftFoot at 0.15, a lap of 0.5, so a quarter past it is 0.275
+        assertEquals(0.275f, MarkerSync.timeFor(run(), leader, 0.2f), EPS);
+    }
+
+    /**
      * With several markers of the same name, the pair chosen is the one landing nearest the
      * follower's current playhead — Unreal's own tie-break.
      */

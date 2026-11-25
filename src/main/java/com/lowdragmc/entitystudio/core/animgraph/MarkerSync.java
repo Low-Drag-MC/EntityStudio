@@ -101,7 +101,10 @@ public final class MarkerSync {
             current += duration;
         }
         if (prevTime == nextTime) {
-            prevTime -= duration;
+            // one marker paired with itself: the lap from it to the next lap's. By here current is at or past it (the
+            // branch above moved it a lap on otherwise); taking the lap before instead put a time after the marker
+            // past the end of its pair, an alpha above 1
+            nextTime += duration;
         }
         return new Position(previousName, nextName, (current - prevTime) / (nextTime - prevTime));
     }
@@ -139,8 +142,11 @@ public final class MarkerSync {
                 }
                 float prevTime = clip.syncMarker(p).time();
                 float nextTime = nextMarker.time();
-                if (nextTime < prevTime) {
-                    nextTime += duration; // the pair wraps the loop point
+                // the pair wraps the loop point. A marker paired with itself (a clip with one, or a leader with one
+                // whose name this clip has once) is a whole lap, as the leader's half measures it: left at zero
+                // length, every alpha landed on the marker and the follower stood still on it
+                if (nextTime < prevTime || (n >= count && nextTime == prevTime)) {
+                    nextTime += duration;
                 }
                 float candidate = prevTime + position.alpha() * (nextTime - prevTime);
                 if (candidate >= duration) {
