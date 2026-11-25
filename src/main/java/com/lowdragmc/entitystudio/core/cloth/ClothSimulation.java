@@ -1723,6 +1723,67 @@ public final class ClothSimulation {
         return lastMode;
     }
 
+    // ---- what an editor's debug drawing reads, between steps ----
+
+    /** The animated surface's normals this frame, simulation space: the direction the distances are measured along. */
+    public float[] animatedNormals() {
+        return animNormal;
+    }
+
+    /** The wind the last frame was given, blocks per second, simulation space. */
+    public Vector3fc wind() {
+        return wind;
+    }
+
+    /** How far particle {@code i} may move from where the animation has it now, simulation space; 0 when pinned. */
+    public float maxDistanceOf(int i) {
+        if (invM[i] == 0) {
+            return 0;
+        }
+        ClothWeightedValue value = config.maxDistance;
+        float[] mask = build.masks.get(ClothTarget.MAX_DISTANCE);
+        float low = Math.max(value.low, 0), high = Math.max(value.high, 0);
+        boolean varies = mask != null && Math.abs(high - low) > 1.0e-4f;
+        return (varies ? low + (high - low) * mask[i] : low) * meshScale * maxDistanceScale;
+    }
+
+    /**
+     * Particle {@code i}'s backstop sphere, simulation space — its centre xyz and radius into {@code out} — or false when
+     * it has none.
+     */
+    public boolean backstopOf(int i, float[] out) {
+        ClothWeightedValue distanceValue = config.backstopDistance, radiusValue = config.backstopRadius;
+        float[] radiusMask = build.masks.get(ClothTarget.BACKSTOP_RADIUS);
+        float[] distanceMask = build.masks.get(ClothTarget.BACKSTOP_DISTANCE);
+        float radiusLow = Math.max(radiusValue.low, 0), radiusHigh = Math.max(radiusValue.high, 0);
+        boolean radiusVaries = radiusMask != null && Math.abs(radiusHigh - radiusLow) > 1.0e-4f;
+        float radius = (radiusVaries ? radiusLow + (radiusHigh - radiusLow) * radiusMask[i] : radiusLow) * meshScale;
+        if (invM[i] == 0 || !(radius > 0)) {
+            return false;
+        }
+        float d = (distanceMask != null && distanceValue.varies()
+                        ? distanceValue.low + (distanceValue.high - distanceValue.low) * distanceMask[i]
+                        : distanceValue.low)
+                * meshScale;
+        float offset = config.useLegacyBackstop ? d : radius + d;
+        out[0] = anim[3 * i] - offset * animNormal[3 * i];
+        out[1] = anim[3 * i + 1] - offset * animNormal[3 * i + 1];
+        out[2] = anim[3 * i + 2] - offset * animNormal[3 * i + 2];
+        out[3] = radius;
+        return true;
+    }
+
+    /** How hard particle {@code i} is pulled back to the animation, 0..1 before the frame rate is taken in. */
+    public float animDriveOf(int i) {
+        return ClothStiffness.clamp01(
+                config.animDriveStiffness.value(build.masks.get(ClothTarget.ANIM_DRIVE_STIFFNESS), i));
+    }
+
+    /** How thick the colliders are made for this cloth, simulation space. */
+    public float collisionThickness() {
+        return config.collisionThickness * meshScale;
+    }
+
     // =====================================================================================================
     // Runtime control: the component's properties and UE's interactors
     // =====================================================================================================

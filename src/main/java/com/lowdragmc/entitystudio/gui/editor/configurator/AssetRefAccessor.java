@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
+import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import com.lowdragmc.lowdraglib2.configurator.accessors.TypesAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
@@ -48,6 +49,14 @@ public class AssetRefAccessor extends TypesAccessor<AssetRef> {
                 : null;
         if (kind == null) {
             kind = ESAssetKinds.MESH;
+        }
+        // a renderer's cloth is picked among the cloths made for its own mesh (doc 72 §5)
+        if (kind == ESAssetKinds.CLOTH && owner instanceof SkinnedMeshRendererComponent renderer) {
+            return InspectorFields.clothRef(
+                    name,
+                    renderer::meshName,
+                    () -> supplier.get() == null ? "" : supplier.get().ref(),
+                    ref -> consumer.accept(AssetRef.of(ref)));
         }
         return InspectorFields.assetRef(
                 name,

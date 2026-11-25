@@ -296,6 +296,12 @@ public final class PreviewRig {
         return driver;
     }
 
+    /** A prefab's template, as a preview builds it, to be read and not changed; null when the id names none. */
+    @Nullable
+    public static ESObject prefabTemplate(String prefabId) {
+        return template(ResourceLocation.tryParse(prefabId));
+    }
+
     /** The first pose source in a Prefab subject's template, to be read and not changed; null for anything else. */
     @Nullable
     public static PoseSourceComponent poseSourceOf(PreviewSubject subject) {

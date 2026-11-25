@@ -275,6 +275,18 @@ public final class ClothColliders {
         return distance;
     }
 
+    /**
+     * The signed distance from a simulation-space point to collider {@code c} where it is this frame (not mid-substep):
+     * what an editor asks to show which colliders the cloth is touching. Allocates; not for the solver.
+     */
+    public float distance(int c, float px, float py, float pz) {
+        float ox = px - position[3 * c], oy = py - position[3 * c + 1], oz = pz - position[3 * c + 2];
+        float qx = rotation[4 * c], qy = rotation[4 * c + 1], qz = rotation[4 * c + 2], qw = rotation[4 * c + 3];
+        float[] local = new float[3];
+        rotate(-qx, -qy, -qz, qw, ox, oy, oz, local);
+        return localPhi(c, local[0], local[1], local[2], new float[3]);
+    }
+
     /** UE's {@code PhiWithNormal} of each shape, in its own frame. */
     float localPhi(int c, float px, float py, float pz, float[] normal) {
         return switch (kinds[c]) {

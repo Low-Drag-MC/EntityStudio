@@ -457,10 +457,33 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
         return clothInstance;
     }
 
+    /**
+     * Wears {@code asset} itself rather than the one {@link #clothRef()} names — a cloth that is not in the library as it
+     * is now, such as one open in an editor with unsaved changes. Changing it in place is fine as long as it says so
+     * ({@link ClothAsset#changed()}). Not saved; null goes back to the reference.
+     */
+    public void wearCloth(@Nullable ClothAsset asset) {
+        if (asset == worn) {
+            return;
+        }
+        worn = asset;
+        dropCloth();
+        notePostPoseChanged();
+    }
+
+    /** What {@link #wearCloth} put on, or null. */
+    @Nullable
+    public ClothAsset wornCloth() {
+        return worn;
+    }
+
+    @Nullable
+    private transient ClothAsset worn;
+
     /** The cloth's stage, made on first ask, or null with no cloth set: what a pose source runs after its pose. */
     @Nullable
     ClothInstance clothStage() {
-        if (cloth.isEmpty()) {
+        if (cloth.isEmpty() && worn == null) {
             return null;
         }
         if (clothInstance == null) {
@@ -472,6 +495,9 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
     /** The cloth asset, looked up again after a reload; null while it does not resolve. Render thread. */
     @Nullable
     ClothAsset resolvedCloth() {
+        if (worn != null) {
+            return worn;
+        }
         String ref = cloth.ref();
         int generation = ESAssets.reloadGeneration();
         boolean same = ref.equals(resolvedClothFor) && generation == resolvedClothGeneration;

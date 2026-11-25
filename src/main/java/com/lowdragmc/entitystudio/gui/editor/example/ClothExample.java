@@ -6,7 +6,10 @@ import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
 import com.lowdragmc.entitystudio.core.cloth.ClothAsset;
 import com.lowdragmc.entitystudio.core.cloth.ClothTarget;
+import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
+import com.lowdragmc.entitystudio.core.material.MaterialValue;
+import com.lowdragmc.entitystudio.core.material.TextureBinding;
 import com.lowdragmc.entitystudio.core.mesh.GridSheet;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
@@ -89,15 +92,18 @@ public final class ClothExample {
     public record Built(ResourceLocation flag, ResourceLocation cape, String flagCloth, String capeCloth) {}
 
     /**
-     * Writes both: skeletons, meshes, a material, a clip, a physics asset, the cloths and the two prefabs.
+     * Writes both: skeletons, meshes, two materials, a clip, a physics asset, the cloths and the two prefabs.
      *
      * @param name what the assets and the prefabs are named after
      */
     public static Built install(String name) {
-        String material = CharacterExample.writeAsset(
-                MaterialResource.INSTANCE,
-                name,
-                MaterialData.defaultMaterial(name).withTwoSided(true));
+        // plain colours, not the untextured default: that draws the missing texture, which on a cloth reads as the
+        // cloth
+        // editor's colour for a value of 0
+        String solid = CharacterExample.writeAsset(MaterialResource.INSTANCE, name, plain(name, 0.72f, 0.72f, 0.7f));
+        String cloth = CharacterExample.writeAsset(
+                MaterialResource.INSTANCE, name + "Cloth", plain(name + "Cloth", 0.7f, 0.18f, 0.16f));
+        String[] material = {solid, cloth};
 
         // ---- the flag ----
         String flagName = name + "Flag";
@@ -230,7 +236,7 @@ public final class ClothExample {
             Skeleton skeleton,
             String skeletonRef,
             String meshRef,
-            String material,
+            String[] material,
             String clothRef,
             String clipRef) {
         ESObject root = new ESObject(name);
@@ -249,7 +255,7 @@ public final class ClothExample {
         root.addChild(drawn);
         SkinnedMeshRendererComponent renderer = drawn.addComponent(new SkinnedMeshRendererComponent());
         renderer.setMeshName(meshRef);
-        renderer.setMaterials(new String[] {material, material});
+        renderer.setMaterials(material.clone());
         renderer.setRootBone(bones[0]);
         renderer.setBones(bones);
         renderer.setCloth(clothRef);
@@ -263,6 +269,14 @@ public final class ClothExample {
         animation.setBones(bones);
         root.addComponent(animation);
         return root;
+    }
+
+    /** Lit, two-sided, one flat colour. */
+    private static MaterialData plain(String name, float r, float g, float b) {
+        return MaterialData.defaultMaterial(name)
+                .withTwoSided(true)
+                .withParam(BuiltinShaders.BASE_COLOR, MaterialValue.texture(TextureBinding.WHITE))
+                .withParam(BuiltinShaders.TINT, MaterialValue.color(r, g, b, 1f));
     }
 
     /** A Blockbench-style box: six faces of four vertices of their own, wholly on one joint. */

@@ -344,6 +344,16 @@ public final class ClothBuild {
         return tethers.count();
     }
 
+    /** Tether {@code i}'s anchor: the pinned particle it hangs from. */
+    public int tetherStart(int i) {
+        return tethers.start()[i];
+    }
+
+    /** Tether {@code i}'s free particle. */
+    public int tetherEnd(int i) {
+        return tethers.end()[i];
+    }
+
     public int edgeCount() {
         return edges.length / 2;
     }

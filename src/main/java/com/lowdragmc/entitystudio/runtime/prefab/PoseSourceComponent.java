@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.function.Supplier;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
@@ -453,6 +454,13 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
                 away > 1,
                 sizeBracket(tree),
                 host == null ? null : ESEntityRuntime.drivingMover(host));
+        Supplier<? extends Vector3fc> wind = previewWind;
+        if (wind != null && host == null) {
+            Vector3fc blowing = wind.get();
+            if (blowing != null) {
+                postPoseFrame.wind.set(blowing);
+            }
+        }
         if (postPoseRun.length < stages.length) {
             postPoseRun = new PostPoseStage[stages.length];
         }
@@ -466,6 +474,18 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
             }
         }
     }
+
+    /**
+     * The wind what hangs off a pose with no entity under it is blown by, blocks per second along the level's axes, read
+     * every frame: an editor's preview wind (the cloth editor's). Null for none; the world's wind sources are another
+     * matter (doc 72 §4.8).
+     */
+    public void setPreviewWind(@Nullable Supplier<? extends Vector3fc> wind) {
+        this.previewWind = wind;
+    }
+
+    @Nullable
+    private transient Supplier<? extends Vector3fc> previewWind;
 
     /** The worker's half, at the very end of a source's {@code evaluateFrame}: what {@link #preparePostPose} prepared. */
     protected final void runPostPose() {

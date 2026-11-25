@@ -347,6 +347,25 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
     }
 
     /**
+     * Shows or hides one part of the mesh (a submesh), as drawn by this renderer only: the cloth editor's Only Cloth and
+     * Hide Cloth. Not saved; every part is shown again when the renderer is made. Parts past the 64th are always shown.
+     *
+     * @implNote Unreal's {@code USkinnedMeshComponent::ShowMaterialSection}.
+     */
+    public void showSection(int submesh, boolean show) {
+        if (submesh < 0 || submesh >= Long.SIZE) {
+            return;
+        }
+        hiddenSections = show ? hiddenSections & ~(1L << submesh) : hiddenSections | (1L << submesh);
+    }
+
+    public boolean isSectionShown(int submesh) {
+        return submesh < 0 || submesh >= Long.SIZE || (hiddenSections & (1L << submesh)) == 0;
+    }
+
+    private transient long hiddenSections;
+
+    /**
      * This submesh's weights in its own target order, or null when none is set: the form {@link MorphDeformer} takes,
      * and the null is the signal to draw the shared mesh.
      */

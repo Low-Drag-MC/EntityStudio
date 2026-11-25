@@ -208,3 +208,15 @@ button.es-st-completion-on .__button_text__ {
 button.es-st-completion-off .__button_text__ {
   color: #777;
 }
+
+// The cloth editor's Paint | Simulate switch and its brush tools: the one in use is drawn as the confirm button
+// is, green with white words. Yellow words (the code's default, for other themes) do not read on ore's light buttons.
+.es-cloth-on {
+  base-background: built-in(ui-ore:BTN_DEFAULT_GREEN);
+  hover-background: built-in(ui-ore:BTN_PRESSED_GREEN);
+  pressed-background: built-in(ui-ore:BTN_PRESSED_GREEN) color(#dddddd);
+}
+
+.es-cloth-on text {
+  color: #fff;
+}

@@ -37,6 +37,8 @@ public final class ESIcons {
     public static SpriteTexture CHAIN_PRESET_BG = Icons.icon(EntityStudio.MODID, "chain_preset_bg");
     public static SpriteTexture PHYSICAL_MATERIAL = Icons.icon(EntityStudio.MODID, "physical_material");
     public static SpriteTexture PHYSICAL_MATERIAL_BG = Icons.icon(EntityStudio.MODID, "physical_material_bg");
+    public static SpriteTexture CLOTH = Icons.icon(EntityStudio.MODID, "cloth");
+    public static SpriteTexture CLOTH_BG = Icons.icon(EntityStudio.MODID, "cloth_bg");
     public static SpriteTexture MONTAGE = Icons.icon(EntityStudio.MODID, "montage");
     public static SpriteTexture MONTAGE_BG = Icons.icon(EntityStudio.MODID, "montage_bg");
     public static SpriteTexture SEQUENCE = Icons.icon(EntityStudio.MODID, "sequence");

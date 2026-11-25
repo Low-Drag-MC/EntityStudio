@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.util.RegistryRefs;
 import com.lowdragmc.entitystudio.gui.editor.ability.AbilitySetDocument;
 import com.lowdragmc.entitystudio.gui.editor.attributes.AttributeSetDocument;
+import com.lowdragmc.entitystudio.gui.editor.cloth.ClothRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ComponentRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator;
@@ -158,6 +159,12 @@ public final class EditorAssetBridge {
         @Override
         public String assetName(ESAssetKind<?> kind, String ref) {
             return AssetPickers.nameOf(kind, ref);
+        }
+
+        @Override
+        public Configurator clothRef(
+                String name, Supplier<String> meshRef, Supplier<String> getter, Consumer<String> setter) {
+            return new ClothRefConfigurator(name, meshRef, getter, setter);
         }
 
         @Override

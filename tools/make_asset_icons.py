@@ -356,6 +356,23 @@ def physical_material():
     return img
 
 
+def cloth():
+    img = canvas()
+    # a cloth hung from a rod: pinned along its top, flaring a little, its hem in three scallops, two folds down it
+    widths = [9, 9, 9, 10, 10, 10, 10, 11, 11, 11, 11, 11, 12, 12, 12, 12]
+    top = 7
+    hem = top + len(widths) - 1
+    sheet = spans(top, widths, 32)
+    # the scallops: a notch two rows deep between each third of the hem, its corners rounded off
+    sheet -= {(x, y) for x in (11, 12, 19, 20) for y in (hem - 1, hem)} | {(4, hem), (27, hem)}
+    rod = rbox(3, 4, 28, 6, 1)
+    draw(img, Part(sheet, RED), Part(rod, STEEL))
+    fold = darken(RED[0])
+    put(img, {(x, y) for x in (11, 20) for y in range(top + 3, hem - 1)}, fold)
+    put(img, {(7, top), (16, top), (24, top)}, WHITE)
+    return img
+
+
 def montage():
     img = canvas()
     for top in (5, 22):
@@ -588,6 +605,7 @@ ICONS = {
     "physics_asset": physics_asset,
     "chain_preset": chain_preset,
     "physical_material": physical_material,
+    "cloth": cloth,
     "montage": montage,
     "sequence": sequence,
     "move_graph": move_graph,

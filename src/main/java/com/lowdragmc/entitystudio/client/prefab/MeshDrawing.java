@@ -204,7 +204,7 @@ public final class MeshDrawing {
             passesByEntity.put(host.getId(), new ArrayList<>());
         }
         for (int s = 0; s < mesh.submeshCount(); s++) {
-            if (s == simulatedOnly) {
+            if (s == simulatedOnly || !renderer.isSectionShown(s)) {
                 continue;
             }
             SubMesh submesh = mesh.submesh(s);

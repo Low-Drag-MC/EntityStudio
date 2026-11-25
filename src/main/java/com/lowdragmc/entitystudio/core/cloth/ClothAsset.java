@@ -126,13 +126,60 @@ public final class ClothAsset {
         return found;
     }
 
-    /** Turns {@code mask} on and every other mask of its target off. */
-    public void enable(ClothMask mask) {
+    /**
+     * Turns {@code mask} on and every other mask of its target off.
+     *
+     * @return the first other mask that was on and is now off, or null: what an editor tells the author it turned off
+     */
+    @Nullable
+    public ClothMask enable(ClothMask mask) {
+        ClothMask turnedOff = null;
         for (ClothMask other : masks) {
             if (other.target == mask.target) {
+                if (other != mask && other.enabled && turnedOff == null) {
+                    turnedOff = other;
+                }
                 other.enabled = other == mask;
             }
         }
+        return turnedOff;
+    }
+
+    /**
+     * Points {@code mask} at another target. An enabled mask stays enabled, and so takes the place of the one that was on
+     * for the new target — the same rule as {@link #enable}.
+     *
+     * @return the mask that was on for the new target and is now off, or null
+     */
+    @Nullable
+    public ClothMask retarget(ClothMask mask, ClothTarget target) {
+        mask.target = target;
+        return mask.enabled ? enable(mask) : null;
+    }
+
+    /** Makes this the same as {@code other}, every array copied: what an undo step puts back. */
+    public void set(ClothAsset other) {
+        mesh = other.mesh;
+        renderSubmesh = other.renderSubmesh;
+        simSubmesh = other.simSubmesh;
+        physicsAsset = other.physicsAsset;
+        hideSimMesh = other.hideSimMesh;
+        config.set(other.config);
+        masks.clear();
+        for (ClothMask mask : other.masks) {
+            masks.add(mask.copy());
+        }
+        useMultipleInfluences = other.useMultipleInfluences;
+        skinningKernelRadius = other.skinningKernelRadius;
+        smoothTransition = other.smoothTransition;
+        skinBlend = other.skinBlend.clone();
+        simVertexCount = other.simVertexCount;
+        simPositionHash = other.simPositionHash;
+        renderVertexCount = other.renderVertexCount;
+        renderPositionHash = other.renderPositionHash;
+        particlePositions = other.particlePositions.clone();
+        renderPositions = other.renderPositions.clone();
+        changed();
     }
 
     /**

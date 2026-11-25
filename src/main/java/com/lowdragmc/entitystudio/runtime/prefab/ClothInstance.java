@@ -350,6 +350,7 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
             return;
         }
         prepared = false;
+        long began = System.nanoTime();
         ClothSimulation running = simulation;
         Bones rig = bones;
         ModelPose pose = source.modelPose();
@@ -372,10 +373,19 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
         running.simulate(rig);
         if (running.framesSimulated() == 0) {
             hasResult = false;
+            lastStepNanos = System.nanoTime() - began;
             return;
         }
         intoTreeSpace(running);
         hasResult = true;
+        lastStepNanos = System.nanoTime() - began;
+    }
+
+    private volatile long lastStepNanos;
+
+    /** How long the last step took, the simulation and the copy out both: what the cloth editor's status bar shows. */
+    public long lastStepNanos() {
+        return lastStepNanos;
     }
 
     private void intoTreeSpace(ClothSimulation running) {

@@ -348,6 +348,30 @@ public final class ESRenderTypes extends RenderType {
     }
 
     /**
+     * The cloth editor's painted surface: coloured triangles, both faces, depth-tested against and writing into a depth
+     * the editor has just cleared — so the cloth hides its own far side but nothing of the body hides it (the cloth
+     * drawn in front of everything, as one surface).
+     */
+    private static final RenderType CLOTH_PAINT_FILL = create(
+            "es_cloth_paint_fill",
+            DefaultVertexFormat.POSITION_COLOR,
+            VertexFormat.Mode.TRIANGLES,
+            1 << 16,
+            false,
+            false,
+            RenderType.CompositeState.builder()
+                    .setShaderState(POSITION_COLOR_SHADER)
+                    .setTransparencyState(TRANSLUCENT_TRANSPARENCY)
+                    .setDepthTestState(LEQUAL_DEPTH_TEST)
+                    .setCullState(NO_CULL)
+                    .setWriteMaskState(COLOR_DEPTH_WRITE)
+                    .createCompositeState(false));
+
+    public static RenderType clothPaintFill() {
+        return CLOTH_PAINT_FILL;
+    }
+
+    /**
      * {@code debugQuads} kept on the GPU: drawn in no order, so writing no depth (a near square drawn first would hide
      * the one under it rather than show through).
      */

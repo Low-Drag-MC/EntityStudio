@@ -249,6 +249,28 @@ public final class PrefabBuilder {
     }
 
     /**
+     * The material names the import manifest recorded for a mesh's slots, as the model file named them, or none when
+     * the mesh is not in an import's cache: what an editor calls a part of the mesh by.
+     */
+    public static String[] slotNames(String meshRef, String meshName) {
+        var path = IResourcePath.parse(meshRef);
+        if (!(path instanceof FilePath filePath)) {
+            return new String[0];
+        }
+        File meshDir = filePath.file.getParentFile();
+        File cacheDir = meshDir == null ? null : meshDir.getParentFile();
+        if (cacheDir == null || !new File(cacheDir, "manifest.nbt").isFile()) {
+            return new String[0];
+        }
+        ListTag slotNames = readManifestBindings(cacheDir).getList(meshName, Tag.TAG_STRING);
+        String[] names = new String[slotNames.size()];
+        for (int slot = 0; slot < names.length; slot++) {
+            names[slot] = slotNames.getString(slot);
+        }
+        return names;
+    }
+
+    /**
      * The materials the import gave a mesh's slots, as references, from the manifest beside it; none for a mesh with no
      * manifest (one written as a separate asset).
      */

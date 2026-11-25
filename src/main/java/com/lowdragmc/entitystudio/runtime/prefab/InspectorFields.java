@@ -36,6 +36,15 @@ public final class InspectorFields {
         }
 
         /**
+         * A skinned renderer's cloth: a cloth reference that offers only the cloths made for the renderer's mesh
+         * ({@code meshRef}, read when the picker opens), and a new one for it. Without an editor, a plain reference.
+         */
+        default Configurator clothRef(
+                String name, Supplier<String> meshRef, Supplier<String> getter, Consumer<String> setter) {
+            return assetRef(name, ESAssetKinds.CLOTH, getter, setter);
+        }
+
+        /**
          * A reference to another object of the same prefab, set by dragging a Hierarchy row.
          *
          * @param root supplies the tree the reference resolves against — the object's own root
@@ -222,6 +231,12 @@ public final class InspectorFields {
     /** See {@link Factory#assetName}. */
     public static String assetName(ESAssetKind<?> kind, String ref) {
         return factory.assetName(kind, ref);
+    }
+
+    /** A skinned renderer's cloth: see {@link Factory#clothRef}. */
+    public static Configurator clothRef(
+            String name, Supplier<String> meshRef, Supplier<String> getter, Consumer<String> setter) {
+        return factory.clothRef(name, meshRef, getter, setter);
     }
 
     public static Configurator objectRef(
