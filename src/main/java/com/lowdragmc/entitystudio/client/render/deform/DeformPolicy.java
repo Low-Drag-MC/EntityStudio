@@ -62,7 +62,8 @@ public final class DeformPolicy {
         // §4.7). Turned away, its section is drawn on the CPU.
         if (renderer instanceof SkinnedMeshRendererComponent skinned
                 && skinned.clothInstance() != null
-                && skinned.clothInstance().hasResult()) {
+                && skinned.mesh() != null
+                && skinned.clothInstance().drawsOn(skinned.mesh())) {
             return true;
         }
         return decide(renderer.deformCacheUsage());

@@ -2,10 +2,19 @@ package com.lowdragmc.entitystudio.runtime.prefab;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
+import com.lowdragmc.entitystudio.core.clip.Track;
+import com.lowdragmc.entitystudio.core.clip.TrackPath;
 import com.lowdragmc.entitystudio.core.cloth.ClothAsset;
+import com.lowdragmc.entitystudio.core.cloth.ClothBuild;
 import com.lowdragmc.entitystudio.core.cloth.ClothSimulation;
 import com.lowdragmc.entitystudio.core.cloth.ClothTarget;
 import com.lowdragmc.entitystudio.core.mesh.GridSheet;
@@ -14,12 +23,15 @@ import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.runtime.animation.ESUpdateRate;
 import com.sun.management.ThreadMXBean;
 import java.lang.management.ManagementFactory;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * A renderer's cloth stepped by its pose source on a document tree (doc 72 §4.3): the source finds it, works the frame
@@ -39,8 +51,10 @@ class ClothStageTest {
             return renderer.clothInstance();
         }
 
+        /** One frame; a cloth build it asked for is waited out, so the next frame starts the cloth, every run alike. */
         void frame() {
             source.updateFrame(DT);
+            ClothBuilds.awaitIdle();
             source.evaluateFrame();
             source.afterFrame(DT);
         }
@@ -50,19 +64,42 @@ class ClothStageTest {
                 frame();
             }
         }
+
+        /** Frames until the cloth runs: the first asks for its build, the next starts it. */
+        void start() {
+            for (int i = 0; i < 5 && (cloth() == null || !cloth().hasResult()); i++) {
+                frame();
+            }
+            assertTrue(cloth() != null && cloth().hasResult(), "the cloth started");
+        }
     }
 
     /** Body a block up; a sheet sticking out backwards from it at its height, its first row held. */
     private static Rig rig(boolean clothForAnotherMesh) {
+        return rig("mesh", clothForAnotherMesh ? "other_cloth" : "cloth");
+    }
+
+    /**
+     * {@link #rig(boolean)} wearing any of the library's meshes and cloths: besides the sheet, a sheet drawn finer and
+     * simulated on a coarse stand-in, and the same with its stand-in weighted to no bone.
+     */
+    private static Rig rig(String meshRef, String clothRef) {
         Skeleton skeleton = new Skeleton(new Joint[] {new Joint("Root", -1), new Joint("Body", 0)}, bind());
         Mesh mesh = sheet("mesh");
         Mesh other = sheet("other");
+        Mesh standIn = standIn("stand_in", true);
+        Mesh unskinned = standIn("unskinned_stand_in", false);
         ESAssets library = ESAssets.builder()
                 .put(ESAssetKinds.SKELETON, "skeleton", skeleton)
                 .put(ESAssetKinds.MESH, "mesh", mesh)
                 .put(ESAssetKinds.MESH, "other", other)
+                .put(ESAssetKinds.MESH, "stand_in", standIn)
+                .put(ESAssetKinds.MESH, "unskinned_stand_in", unskinned)
                 .put(ESAssetKinds.CLOTH, "cloth", pinnedFirstRow("mesh", mesh))
                 .put(ESAssetKinds.CLOTH, "other_cloth", pinnedFirstRow("other", other))
+                .put(ESAssetKinds.CLOTH, "stand_in_cloth", onStandIn("stand_in", standIn))
+                .put(ESAssetKinds.CLOTH, "unskinned_stand_in_cloth", onStandIn("unskinned_stand_in", unskinned))
+                .put(ESAssetKinds.CLIP, "sway", sway())
                 .build();
         ESObject root = new ESObject("Root");
         PrefabInstance.in(library).adopt(root);
@@ -73,13 +110,34 @@ class ClothStageTest {
         ESObject drawn = new ESObject("drawn");
         root.addChild(drawn);
         SkinnedMeshRendererComponent renderer = drawn.addComponent(new SkinnedMeshRendererComponent());
-        renderer.setMeshName("mesh");
+        renderer.setMeshName(meshRef);
         renderer.setBones(bones);
-        renderer.setCloth(clothForAnotherMesh ? "other_cloth" : "cloth");
+        renderer.setCloth(clothRef);
         AnimationComponent source = new AnimationComponent();
         root.addComponent(source);
         source.setSkeletonRef("skeleton");
-        return new Rig(source, renderer, mesh);
+        return new Rig(source, renderer, library.get(ESAssetKinds.MESH, meshRef));
+    }
+
+    /** The sheet drawn finer (submesh 0) over a coarse one it is simulated on (submesh 1). */
+    private static Mesh standIn(String name, boolean skinned) {
+        Matrix4f place = new Matrix4f().translation(0, 1, 0.2f).rotateX((float) Math.toRadians(-90));
+        SubMesh fine = GridSheet.build(0, 2 * COLUMNS - 1, 2 * ROWS - 1, 0.5f, 0.6f, place, 1);
+        SubMesh coarse = GridSheet.build(0, COLUMNS, ROWS, 0.5f, 0.6f, place, skinned ? 1 : -1);
+        return new Mesh(
+                name,
+                new String[] {"Root", "Body"},
+                new Matrix4f[] {new Matrix4f(), new Matrix4f().translation(0, -1, 0)},
+                new SubMesh[] {fine, coarse});
+    }
+
+    private static ClothAsset onStandIn(String ref, Mesh mesh) {
+        ClothAsset asset = ClothAsset.create(ref, mesh, 0, 1);
+        float[] values = asset.enabledMask(ClothTarget.MAX_DISTANCE).values;
+        for (int i = 0; i < values.length; i++) {
+            values[i] = i < COLUMNS ? 0 : 1;
+        }
+        return asset;
     }
 
     private static LocalPose bind() {
@@ -168,13 +226,20 @@ class ClothStageTest {
      * tree's space — and the CPU's blend. Allocation rather than time, for the reason {@code AnimDynamicsCostTest}
      * gives.
      */
-    @Test
-    void aFrameOfItAllocatesNothing() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aFrameOfItAllocatesNothing(boolean posed) {
         ThreadMXBean threads = ManagementFactory.getThreadMXBean() instanceof ThreadMXBean bean ? bean : null;
         Assumptions.assumeTrue(
                 threads != null && threads.isThreadAllocatedMemoryEnabled(),
                 "this JVM cannot measure per-thread allocation");
-        Rig rig = rig(false);
+        // posed: the source's bones bound and a clip moving them, so the cloth's bones are read off the pose
+        Rig rig = posed ? posedRig() : rig(false);
+        rig.frames(5);
+        assertTrue(rig.cloth().hasResult());
+        if (posed) {
+            assertNotNull(rig.source().modelPose(), "the source poses its bones");
+        }
         SubMesh sheet = rig.mesh().submesh(0);
         float[] positions = sheet.positions().clone();
         float[] normals = sheet.normals().clone();
@@ -192,9 +257,191 @@ class ClothStageTest {
             stage(rig, positions, normals);
         }
         System.out.printf(
-                "[cloth stage] %d particles: %d ns/frame, %d bytes/1000 frames%n",
-                COLUMNS * ROWS, (System.nanoTime() - start) / 1000, allocated);
-        assertTrue(allocated < 64_000, "a thousand frames allocated " + allocated + " bytes");
+                "[cloth stage%s] %d particles: %d ns/frame, %d bytes/1000 frames%n",
+                posed ? ", posed" : "", COLUMNS * ROWS, (System.nanoTime() - start) / 1000, allocated);
+        // under one of the smallest objects a frame: a single vector a frame fails
+        assertTrue(allocated < 8_000, "a thousand frames allocated " + allocated + " bytes");
+    }
+
+    /** {@link #rig} with the source's bones bound and a clip swaying the body to and fro. */
+    private static Rig posedRig() {
+        Rig rig = rig(false);
+        ESObject root = rig.source().owner();
+        ESObject rootBone = root.childObjects().get(0);
+        ESObject[] bones = {rootBone, rootBone.childObjects().get(0)};
+        rig.source().setRootBone(bones[0]);
+        rig.source().setBones(bones);
+        rig.source().setClipName("sway");
+        return rig;
+    }
+
+    private static Clip sway() {
+        Track move =
+                new Track("Body", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 0.5f, 1f}, new float[] {
+                    0f, 1f, 0f, 0.3f, 1f, 0f, 0f, 1f, 0f
+                });
+        return new Clip("sway", 1f, true, new Track[] {move}, Clip.NO_NOTIFIES, null);
+    }
+
+    /**
+     * Switching the source off hands its bones back and the body stands in its reference pose: its cloth, left hanging
+     * off the pose it last had, is drawn as skinned instead; switched back on — the body may be anywhere by then — the
+     * cloth starts again from rest.
+     */
+    @Test
+    void aSourceSwitchedOffTakesItsClothOffAndOnAgainItStartsAfresh() {
+        Rig rig = rig(false);
+        rig.frames(60);
+        assertTrue(rig.cloth().hasResult());
+        rig.source().setEnabled(false);
+        assertFalse(rig.cloth().hasResult(), "nothing of the old pose is drawn");
+        rig.source().setEnabled(true);
+        rig.frame();
+        assertTrue(rig.cloth().hasResult());
+        assertEquals(
+                ClothSimulation.TeleportMode.TELEPORT_AND_RESET,
+                rig.cloth().simulation().lastTeleportMode());
+    }
+
+    /**
+     * A body on the edge of the last size bracket its cloth simulates at, measured just in and just out by turns, does
+     * not have its cloth taken off and put back from rest every other frame; well out for good, the cloth stops.
+     */
+    @Test
+    void aBodyOnTheEdgeOfItsSizeBracketKeepsItsCloth() {
+        Rig rig = rig(false);
+        rig.renderer().setClothSizeThreshold(0);
+        rig.frames(5);
+        ESUpdateRate rate = rig.source().tree().updateRate();
+        rate.advance(0, DT, true, 1f); // the first measurement is always a full frame
+        for (int frame = 1; frame < 60; frame++) {
+            // just over and just under the first bracket's edge (0.24, a squared screen radius)
+            rate.advance(frame, DT, true, frame % 2 == 0 ? 0.25f : 0.23f);
+            rig.frame();
+            assertTrue(rig.cloth().hasResult(), "frame " + frame);
+            assertNotEquals(
+                    ClothSimulation.TeleportMode.TELEPORT_AND_RESET,
+                    rig.cloth().simulation().lastTeleportMode(),
+                    "frame " + frame);
+        }
+        for (int frame = 60; frame < 120; frame++) {
+            rate.advance(frame, DT, true, 0.05f);
+            rig.frame();
+        }
+        assertFalse(rig.cloth().hasResult(), "well out of the bracket for good, it stopped");
+    }
+
+    /** A gravity of the cloth's own, set on the renderer, replaces the world's: blown sideways, the free edge goes. */
+    @Test
+    void aGravityOverrideSetOnTheRendererMovesTheCloth() {
+        Rig rig = rig(false);
+        rig.start();
+        rig.frames(60);
+        int far = 3 * GridSheet.vertex(COLUMNS, ROWS - 1, 2);
+        float before = rig.cloth().positions()[far];
+        rig.renderer().clothInteractor().enableGravityOverride(new Vector3f(40, -5, 0));
+        rig.frames(90);
+        float after = rig.cloth().positions()[far];
+        assertTrue(Math.abs(after - before) > 0.2f, "the free edge went sideways by " + (after - before));
+    }
+
+    /**
+     * The renderer's mesh changed under a running cloth: until the cloth's next step it is not drawn on the new mesh
+     * (its section is skinned as it is), nor blended into vertices skinned from it; then it is built again, or, made
+     * for the old mesh, left off.
+     */
+    @Test
+    void aClothIsNotDrawnOnAMeshItWasNotBuiltOn() {
+        Rig rig = rig(false);
+        rig.start();
+        Mesh before = rig.mesh();
+        assertTrue(rig.cloth().drawsOn(before));
+        rig.renderer().setMeshName("stand_in");
+        Mesh after = rig.renderer().mesh();
+        assertNotSame(before, after);
+        assertFalse(rig.cloth().drawsOn(after), "the old build is not drawn on the new mesh");
+        float[] tooFew = {1, 2, 3};
+        rig.cloth().blend(tooFew, new float[3]); // fewer vertices than it was built for: left alone, nothing thrown
+        assertEquals(1f, tooFew[0]);
+        rig.frames(3);
+        assertFalse(rig.cloth().hasResult(), "a cloth made for the old mesh is left off the new one");
+    }
+
+    /**
+     * A cloth simulated on a coarse stand-in: the stand-in is only simulated, not drawn; and one whose stand-in is
+     * weighted to no bone is left off, as one whose drawn part is.
+     */
+    @Test
+    void aStandInIsNotDrawnAndHasToBeSkinned() {
+        Rig rig = rig("stand_in", "stand_in_cloth");
+        rig.start();
+        assertEquals(1, rig.cloth().hiddenSubmesh(rig.mesh()), "the stand-in is left out of the drawing");
+        assertEquals(0, rig.cloth().renderSubmesh());
+        rig.renderer().resolvedCloth().hideSimMesh = false;
+        assertEquals(-1, rig.cloth().hiddenSubmesh(rig.mesh()), "unless the cloth says to draw it");
+
+        Rig unskinned = rig("unskinned_stand_in", "unskinned_stand_in_cloth");
+        unskinned.frames(4);
+        assertFalse(unskinned.cloth().hasResult(), "a stand-in weighted to no bone is refused");
+        assertNull(unskinned.cloth().build());
+        assertEquals(-1, unskinned.cloth().hiddenSubmesh(unskinned.mesh()), "and, refused, hides nothing either");
+    }
+
+    /**
+     * Two renderers wearing one cloth on one mesh share one build — and so one copy of its render mapping on the GPU —
+     * made off the thread that asked; the cloth painted is built again, and shared again. A renderer whose body starts
+     * out too small for its cloth never asks for one.
+     */
+    @Test
+    void renderersWearingOneClothShareItsBuild() {
+        Rig rig = rig(false);
+        ESObject second = new ESObject("second");
+        rig.source().owner().addChild(second);
+        SkinnedMeshRendererComponent other = second.addComponent(new SkinnedMeshRendererComponent());
+        other.setMeshName("mesh");
+        other.setBones(rig.renderer().boneObjects());
+        other.setCloth("cloth");
+        rig.start();
+        rig.frames(2);
+        ClothBuild shared = rig.cloth().build();
+        assertNotNull(shared);
+        assertSame(shared, other.clothInstance().build(), "one build for both");
+
+        rig.renderer().resolvedCloth().changed();
+        rig.frames(3);
+        assertNotSame(shared, rig.cloth().build(), "painted, it is built again");
+        assertSame(rig.cloth().build(), other.clothInstance().build(), "and shared again");
+
+        Rig far = rig(false);
+        far.renderer().setClothSizeThreshold(0);
+        far.source().tree().updateRate().advance(0, DT, true, 1f);
+        far.source().tree().updateRate().advance(1, DT, true, 0.01f);
+        far.frames(5);
+        assertNull(far.cloth().build(), "too small from the start: nothing built");
+        assertFalse(far.cloth().hasResult());
+    }
+
+    /**
+     * A renderer read in sends the pose sources of its own tree looking for their stages again only when it wears a
+     * cloth, or wore one: a body spawned with no cloth anywhere costs no source a walk of its tree.
+     */
+    @Test
+    void readingInARendererSendsSourcesLookingOnlyWhereThereIsACloth() {
+        Rig rig = rig(false);
+        Rig elsewhere = rig(false);
+        rig.frames(2);
+        ESObject root = rig.source().owner();
+        int before = root.postPoseEpoch();
+        ESObject bareObject = new ESObject("bare");
+        root.addChild(bareObject);
+        SkinnedMeshRendererComponent bare = bareObject.addComponent(new SkinnedMeshRendererComponent());
+        bare.setMeshName("mesh");
+        bare.afterDeserialize();
+        assertEquals(before, root.postPoseEpoch(), "no cloth: nothing to look for");
+        elsewhere.renderer().afterDeserialize();
+        assertEquals(before, root.postPoseEpoch(), "a cloth in another tree is that tree's business");
+        rig.renderer().afterDeserialize();
+        assertNotEquals(before, root.postPoseEpoch(), "this tree's cloth, read in again, is looked for again");
     }
 
     private static void stage(Rig rig, float[] positions, float[] normals) {
@@ -228,6 +475,7 @@ class ClothStageTest {
     @Test
     void whatIsSetOnTheRendererReachesTheSimulation() {
         Rig rig = rig(false);
+        rig.start();
         rig.renderer().setClothMaxDistanceScale(0.5f);
         rig.renderer().clothInteractor().setDamping(0.2f, 0.1f);
         rig.renderer().clothInteractor().setCollision(0.05f, 0.3f, true);

@@ -211,6 +211,12 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         this.updateRateOptimization = enabled;
     }
 
+    /** Opted out of the update rate, a blueprint's skeletal controls are all at bracket 0, and so is its cloth. */
+    @Override
+    protected int sizeBracket(@Nullable PrefabInstance tree) {
+        return updateRateOptimization ? super.sizeBracket(tree) : 0;
+    }
+
     /** Takes effect on the next server tick; turning it off hands the bones back at once. */
     public void setServerPoseEvaluation(ServerPoseEvaluation value) {
         this.serverPoseEvaluation = value;

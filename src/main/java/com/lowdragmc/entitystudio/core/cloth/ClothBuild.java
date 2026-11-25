@@ -140,7 +140,8 @@ public final class ClothBuild {
         for (ClothTarget target : ClothTarget.values()) {
             ClothMask mask = asset.enabledMask(target);
             if (mask != null && mask.values.length == n) {
-                masks.put(target, mask.values);
+                // copied: the asset's are painted in place, and a build is shared by every instance of it
+                masks.put(target, mask.values.clone());
             }
         }
 
@@ -239,6 +240,7 @@ public final class ClothBuild {
         }
         referenceJoint = joint;
 
+        renderToParticle = asset.simSubmeshIndex() == asset.renderSubmesh ? vertexToParticle : null;
         mapping = ClothRenderMapping.bake(
                 positions,
                 normals,
@@ -246,11 +248,11 @@ public final class ClothBuild {
                 kinematic,
                 render.positions(),
                 render.normals(),
+                renderToParticle,
                 asset.useMultipleInfluences,
                 asset.skinningKernelRadius,
                 asset.smoothTransition,
                 asset.skinBlend);
-        renderToParticle = asset.simSubmeshIndex() == asset.renderSubmesh ? vertexToParticle : null;
     }
 
     // ---- readbacks ----
@@ -304,7 +306,7 @@ public final class ClothBuild {
         return masks.get(target);
     }
 
-    /** Triangles the weld folded flat and dropped: a warning for the editor. */
+    /** Triangles the weld folded flat, or found twice (a surface drawn on both sides), and dropped: for the editor. */
     public int droppedTriangles() {
         return droppedTriangles;
     }

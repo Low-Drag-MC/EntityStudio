@@ -947,11 +947,8 @@ public class ClientCommands {
         point(
                 source,
                 "the cape: {c:/es spawn " + built.cape() + "}, then {c:/es walk 3} — it streams back as the body "
-                        + "walks, lies over the capsule on its back, and swings forward when the body stops");
-        point(
-                source,
-                "or wear the cape: {c:/es mount @s body " + built.cape() + " additive}, press {k:F5} and walk about, "
-                        + "turn, jump");
+                        + "walks and lies over the capsule on its back; {c:/es walk 0} stops the body, and the cape "
+                        + "swings forward");
         point(
                 source,
                 "the cloths are {n:" + built.flagCloth() + "} and {n:" + built.capeCloth() + "} in the {n:Resources} "

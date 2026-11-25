@@ -14,8 +14,13 @@ import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
 import com.lowdragmc.entitystudio.client.render.deform.SkinDeform;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderCache;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
+import com.lowdragmc.entitystudio.client.render.mesh.MeshSection;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshStreams;
 import com.lowdragmc.entitystudio.client.runtime.ESAnimParallel;
+import com.lowdragmc.entitystudio.core.cloth.ClothAsset;
+import com.lowdragmc.entitystudio.core.cloth.ClothBuild;
+import com.lowdragmc.entitystudio.core.cloth.ClothRenderMapping;
+import com.lowdragmc.entitystudio.core.cloth.ClothTarget;
 import com.lowdragmc.entitystudio.core.mesh.GridSheet;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.gui.editor.example.ClothExample;
@@ -55,9 +60,11 @@ import org.joml.Vector3f;
  *   <li>The cape follows the walking body: worn by the player, its pinned row stays exactly where the body's bone
  *       skins it while the body walks, and its free edge, still while the body stands, swings once it goes.
  *   <li>The GPU blends exactly what a second implementation says: the cape's mesh skinned and blended on the GPU into a
- *       pool of its own, read back and compared vertex by vertex with {@link ClothDeformReference}.
- *   <li>The cape goes the cloth path on the GPU, and the CPU path when the pool is refused; its render bounds hold its
- *       particles.
+ *       pool of its own — which grows between the two stages, as it can mid-frame — read back and compared vertex by
+ *       vertex with {@link ClothDeformReference}; beside it a decoy wearing the flag's particles, and a cloth of five
+ *       triangles a vertex, part skinned and painted, at a blend weight and a mesh scale off one.
+ *   <li>The cape goes the cloth path on the GPU, and the CPU path when the pool is refused; blown far out sideways,
+ *       every vertex of it as drawn is inside its render bounds.
  * </ol>
  */
 @LDLRegisterClient(
@@ -78,6 +85,11 @@ public class ClothScenario implements UIScenario {
     private static final String GPU_EXPECTED = "es.cloth.gpu_expected";
     private static final String GPU_SECTION = "es.cloth.gpu_section";
     private static final String GPU_SKINNED = "es.cloth.gpu_skinned";
+    private static final String GPU_MIXED_RESULT = "es.cloth.gpu_mixed_result";
+    private static final String GPU_MIXED_EXPECTED = "es.cloth.gpu_mixed_expected";
+    private static final String GPU_MIXED_PARTIAL = "es.cloth.gpu_mixed_partial";
+    private static final String BLOWN_FROM = "es.cloth.blown_from";
+    private static final String BLOWN_AT = "es.cloth.blown_at";
 
     private static final String MOUNT = "body";
     /** Blocks. Positions are floats all the way through, so the two implementations should agree closely. */
@@ -159,10 +171,9 @@ public class ClothScenario implements UIScenario {
                     ctx.log("flags with a cloth running: " + flags.size());
                     return flags.size() == 2;
                 }));
-        s.step(
-                "blend the right-hand flag's cloth out: the control",
-                ctx -> flags(ctx).get(1).setClothBlendWeight(0f));
-        s.settleMs(2500);
+        s.settleMs(2500).step("blend the right-hand flag's cloth out: the control", ctx -> flags(ctx)
+                .get(1)
+                .setClothBlendWeight(0f));
         s.group("the flag's free corner fell, where the control's did not", g -> {
             g.check("the control draws its corner where the mesh has it", ctx -> {
                 float[] corner = drawnCorner(ctx, flags(ctx).get(1));
@@ -399,6 +410,7 @@ public class ClothScenario implements UIScenario {
             ESAnimParallel.await();
             SkinnedMeshRendererComponent cape = cape(ctx);
             ClothInstance cloth = cape.clothInstance();
+            ClothInstance flag = flags(ctx).get(0).clothInstance();
             Mesh mesh = cape.mesh();
             MeshRenderData data = new MeshRenderData(mesh);
             MeshStreams streams = data.streams();
@@ -410,24 +422,47 @@ public class ClothScenario implements UIScenario {
             try {
                 ctx.require("both kernels compiled", skinning.isAvailable() && clothing.isAvailable());
                 int vertices = streams.vertexCount();
-                // a decoy ahead of it, so neither its slot nor its particles start at zero: a kernel that ignored
-                // either offset would write the right numbers in the wrong place
+                int base = streams.section(ClothExample.CLOTH_SUBMESH).baseVertex();
+                // a decoy ahead of it wearing another cloth — the flag's particles, not the cape's — so neither the
+                // cape's slot nor its particles start at zero: a kernel that ignored either offset would write the
+                // right numbers in the wrong place, or the flag's numbers in the right one
                 DeformPool.Slot decoy = pool.acquire(new Object(), vertices);
                 DeformPool.Slot slot = pool.acquire(cloth, vertices);
-                ctx.require("the pool had room, past the decoy", decoy != null && slot != null && slot.offset() > 0);
-                int base = streams.section(ClothExample.CLOTH_SUBMESH).baseVertex();
+                DeformPool.Slot mixed = pool.acquire(new Object(), vertices);
+                ctx.require(
+                        "the pool had room, past the decoy",
+                        decoy != null && slot != null && mixed != null && slot.offset() > 0);
+                ctx.require(
+                        "the flag's part fits in the cape's section",
+                        flag.build().renderMapping().vertexCount() <= vertices - base);
+                Mixed blend = mixedBlend(mesh);
                 skinning.beginFrame();
                 int paletteBase = skinning.addPalette(palette);
                 skinning.addSubject(decoy.offset(), paletteBase);
                 skinning.addSubject(slot.offset(), paletteBase);
+                skinning.addSubject(mixed.offset(), paletteBase);
                 skinning.uploadPalettes();
-                ctx.require("skinned", skinning.dispatchGroup(data, pool, 0, 2));
+                ctx.require("skinned", skinning.dispatchGroup(data, pool, 0, 3));
+                // the pool grows between the two stages, as it can while a frame's subjects are queued: what the
+                // skinning wrote has to be where the cloth stage reads it, in the bigger buffer
+                int before = pool.capacity();
+                ctx.require("grown", pool.acquire(new Object(), before) != null && pool.capacity() > before);
                 ComputeProgram.barrierBetweenStages();
                 clothing.beginFrame();
-                ctx.require("the decoy queued", clothing.add(cloth, decoy.offset() + base));
+                ctx.require("the decoy queued", clothing.add(flag, decoy.offset() + base));
                 ctx.require("the cape queued", clothing.add(cloth, slot.offset() + base));
+                ctx.require(
+                        "the mixed one queued",
+                        clothing.add(
+                                blend.build,
+                                blend.positions,
+                                blend.normals,
+                                Mixed.SCALE,
+                                Mixed.WEIGHT,
+                                mixed.offset() + base));
                 clothing.run(pool);
                 ctx.put(GPU_RESULT, pool.readBack(slot));
+                ctx.put(GPU_MIXED_RESULT, pool.readBack(mixed));
 
                 ByteBuffer geometry =
                         ByteBuffer.allocate(streams.geometryBytes()).order(ByteOrder.nativeOrder());
@@ -448,6 +483,17 @@ public class ClothScenario implements UIScenario {
                                 cloth.normals().clone(),
                                 cloth.scale(),
                                 cloth.blendWeight()));
+                ctx.put(
+                        GPU_MIXED_EXPECTED,
+                        ClothDeformReference.blend(
+                                skinned,
+                                base,
+                                blend.build.renderMapping(),
+                                blend.positions,
+                                blend.normals,
+                                Mixed.SCALE,
+                                Mixed.WEIGHT));
+                ctx.put(GPU_MIXED_PARTIAL, blend.partial);
             } finally {
                 pool.close();
                 skinning.close();
@@ -456,42 +502,10 @@ public class ClothScenario implements UIScenario {
             }
         });
         s.group("the GPU blended exactly what a second implementation says it should", g -> {
-            g.check("every position of the cape agrees", ctx -> {
-                float[] result = ctx.get(GPU_RESULT);
-                if (result == null) {
-                    return !GlCaps.canDeformOnGpu();
-                }
-                float[] expected = ctx.get(GPU_EXPECTED);
-                float worst = 0;
-                int worstAt = -1;
-                for (int v = 0; v < result.length / 4; v++) {
-                    float distance = DeformReference.positionDistance(expected, result, v);
-                    if (distance > worst) {
-                        worst = distance;
-                        worstAt = v;
-                    }
-                }
-                ctx.log("worst disagreement " + worst + " blocks at vertex " + worstAt);
-                return result.length == expected.length && worst <= TOLERANCE;
-            });
-            g.check("and every normal, to within a step or two of eight bits", ctx -> {
-                float[] result = ctx.get(GPU_RESULT);
-                if (result == null) {
-                    return !GlCaps.canDeformOnGpu();
-                }
-                float[] expected = ctx.get(GPU_EXPECTED);
-                int worst = 0;
-                for (int v = 0; v < result.length / 4; v++) {
-                    int a = Float.floatToRawIntBits(expected[v * 4 + 3]);
-                    int b = Float.floatToRawIntBits(result[v * 4 + 3]);
-                    for (int c = 0; c < 3; c++) {
-                        worst = Math.max(worst, Math.abs((byte) (a >> (c * 8)) - (byte) (b >> (c * 8))));
-                    }
-                }
-                ctx.log("worst normal component difference: " + worst + "/127");
-                // a normal mixed and normalised after unpacking can land two steps off the other order's
-                return worst <= 2;
-            });
+            g.check("every position of the cape agrees", ctx -> positionsAgree(ctx, GPU_RESULT, GPU_EXPECTED));
+            g.check(
+                    "and every normal, to within a step or two of eight bits",
+                    ctx -> normalsAgree(ctx, GPU_RESULT, GPU_EXPECTED));
             g.check("⭐ and the cloth moved the cape off its skin: the check is not of nothing", ctx -> {
                 float[] result = ctx.get(GPU_RESULT);
                 if (result == null) {
@@ -505,43 +519,207 @@ public class ClothScenario implements UIScenario {
                 ctx.log("the most a vertex moved off its skin: " + moved);
                 return moved > 0.02f;
             });
+            g.check(
+                    "⭐ five triangles a vertex, part skinned, painted, at a blend weight and a scale: positions agree",
+                    ctx -> positionsAgree(ctx, GPU_MIXED_RESULT, GPU_MIXED_EXPECTED));
+            g.check("and normals", ctx -> normalsAgree(ctx, GPU_MIXED_RESULT, GPU_MIXED_EXPECTED));
+            g.check("with vertices neither skinned nor cloth among them", ctx -> {
+                if (ctx.<float[]>get(GPU_MIXED_RESULT) == null) {
+                    return !GlCaps.canDeformOnGpu();
+                }
+                ctx.log("vertices partly cloth: " + ctx.get(GPU_MIXED_PARTIAL));
+                return ctx.<Integer>get(GPU_MIXED_PARTIAL) > 10;
+            });
         });
+    }
+
+    private static float offAnimation(ClothInstance cloth) {
+        float[] x = cloth.simulation().positions(), anim = cloth.simulation().animatedPositions();
+        float worst = 0;
+        for (int i = 0; i < x.length; i += 3) {
+            worst = Math.max(worst, new Vector3f(x[i], x[i + 1], x[i + 2]).distance(anim[i], anim[i + 1], anim[i + 2]));
+        }
+        return worst;
+    }
+
+    private static boolean positionsAgree(TestContext ctx, String resultKey, String expectedKey) {
+        float[] result = ctx.get(resultKey);
+        if (result == null) {
+            return !GlCaps.canDeformOnGpu();
+        }
+        float[] expected = ctx.get(expectedKey);
+        float worst = 0;
+        int worstAt = -1;
+        for (int v = 0; v < result.length / 4; v++) {
+            float distance = DeformReference.positionDistance(expected, result, v);
+            if (distance > worst) {
+                worst = distance;
+                worstAt = v;
+            }
+        }
+        ctx.log("worst disagreement " + worst + " blocks at vertex " + worstAt);
+        return result.length == expected.length && worst <= TOLERANCE;
+    }
+
+    private static boolean normalsAgree(TestContext ctx, String resultKey, String expectedKey) {
+        float[] result = ctx.get(resultKey);
+        if (result == null) {
+            return !GlCaps.canDeformOnGpu();
+        }
+        float[] expected = ctx.get(expectedKey);
+        int worst = 0;
+        for (int v = 0; v < result.length / 4; v++) {
+            int a = Float.floatToRawIntBits(expected[v * 4 + 3]);
+            int b = Float.floatToRawIntBits(result[v * 4 + 3]);
+            for (int c = 0; c < 3; c++) {
+                worst = Math.max(worst, Math.abs((byte) (a >> (c * 8)) - (byte) (b >> (c * 8))));
+            }
+        }
+        ctx.log("worst normal component difference: " + worst + "/127");
+        // a normal mixed and normalised after unpacking can land two steps off the other order's
+        return worst <= 2;
+    }
+
+    /**
+     * A cloth the example does not have, for the kernel's other branches: the cape's sheet driven by the body's box with
+     * five triangles a vertex, smooth transitions over a part-pinned body, a painted skin blend — then particles moved
+     * off the rest pose, at a blend weight under one and a mesh scale off one.
+     */
+    private record Mixed(ClothBuild build, float[] positions, float[] normals, int partial) {
+        static final float SCALE = 1.3f;
+        static final float WEIGHT = 0.6f;
+    }
+
+    private static Mixed mixedBlend(Mesh mesh) {
+        ClothAsset asset = ClothAsset.create("es:mixed", mesh, ClothExample.CLOTH_SUBMESH, 0);
+        asset.useMultipleInfluences = true;
+        asset.smoothTransition = true;
+        float[] maxDistance = asset.enabledMask(ClothTarget.MAX_DISTANCE).values;
+        float[] rest = asset.particlePositions;
+        for (int i = 0; i < maxDistance.length; i++) {
+            maxDistance[i] = rest[3 * i + 1] > 1.2f ? 0 : 1; // the box's top pinned, the rest free
+        }
+        int drawn = mesh.submesh(ClothExample.CLOTH_SUBMESH).vertexCount();
+        asset.skinBlend = new float[drawn];
+        for (int v = 0; v < drawn; v++) {
+            asset.skinBlend[v] = (v % 4) * 0.25f;
+        }
+        ClothBuild build = ClothBuild.of(asset, mesh, null);
+        float[] positions = build.positions().clone();
+        float[] normals = build.normals().clone();
+        Vector3f normal = new Vector3f();
+        for (int i = 0; i < build.particleCount(); i++) {
+            positions[3 * i] += 0.1f * (float) Math.sin(3 * i);
+            positions[3 * i + 2] += 0.2f + 0.05f * (float) Math.cos(5 * i);
+            normal.set(normals[3 * i] + 0.2f, normals[3 * i + 1], normals[3 * i + 2] - 0.1f)
+                    .normalize();
+            normals[3 * i] = normal.x;
+            normals[3 * i + 1] = normal.y;
+            normals[3 * i + 2] = normal.z;
+        }
+        ClothRenderMapping mapping = build.renderMapping();
+        float[] out = new float[6];
+        int partial = 0;
+        for (int v = 0; v < mapping.vertexCount(); v++) {
+            float alpha = Mixed.WEIGHT * mapping.reconstruct(positions, normals, Mixed.SCALE, v, out);
+            if (alpha > 0.05f && alpha < 0.95f * Mixed.WEIGHT) {
+                partial++;
+            }
+        }
+        return new Mixed(build, positions, normals, partial);
     }
 
     // ---- which path ----
 
     private static void paths(ScenarioBuilder s) {
-        s.step("count from here", ctx -> RenderPaths.resetTotals()).settleMs(600);
-        s.group("the cape goes the cloth path, and its bounds hold it", g -> {
-            g.check("⭐ blended on the GPU where there is one, on the CPU where there is not", ctx -> {
-                ctx.log("paths: " + RenderPaths.summary());
-                return GlCaps.canDeformOnGpu() ? RenderPaths.clothTotal(true) > 0 : RenderPaths.clothTotal(false) > 0;
-            });
-            g.check("the render bounds hold every particle", ctx -> {
-                ESAnimParallel.await();
-                SkinnedMeshRendererComponent cape = cape(ctx);
-                RenderBox box = new RenderBox();
-                SkinnedMeshDrawer.INSTANCE.bounds(cape, box);
-                float[] at = cape.clothInstance().positions();
-                for (int i = 0; i < at.length; i += 3) {
-                    if (at[i] < box.minX() - 1e-4f
-                            || at[i] > box.maxX() + 1e-4f
-                            || at[i + 1] < box.minY() - 1e-4f
-                            || at[i + 1] > box.maxY() + 1e-4f
-                            || at[i + 2] < box.minZ() - 1e-4f
-                            || at[i + 2] > box.maxZ() + 1e-4f) {
-                        ctx.log("particle " + i / 3 + " outside the bounds");
-                        return false;
-                    }
-                }
-                return true;
-            });
+        // settleMs is the wait after the next step added (an assertion takes none), so it goes before the step
+        s.settleMs(600).step("count from here", ctx -> RenderPaths.resetTotals());
+        s.group(
+                "the cape goes the cloth path",
+                g -> g.check("⭐ blended on the GPU where there is one, on the CPU where there is not", ctx -> {
+                    ctx.log("paths: " + RenderPaths.summary());
+                    return GlCaps.canDeformOnGpu()
+                            ? RenderPaths.clothTotal(true) > 0
+                            : RenderPaths.clothTotal(false) > 0;
+                }));
+        s.settleMs(1500).step("blow the cape out behind the body, well off it", ctx -> {
+            ESAnimParallel.await();
+            SkinnedMeshRendererComponent cape = cape(ctx);
+            ClothInstance cloth = cape.clothInstance();
+            ctx.put(BLOWN_FROM, cloth.simulation().framesSimulated());
+            ctx.put(BLOWN_AT, cloth.positions().clone());
+            // straight back from the body, the tree's +Z in the level: along its pinned edge a cape can only shear
+            Vector3f back = cape.owner()
+                    .tree()
+                    .hostToWorld(new Matrix4f(), 1f)
+                    .transformDirection(new Vector3f(0, 0, 1))
+                    .normalize();
+            cape.clothInteractor().enableGravityOverride(back.mul(40).add(0, -5, 0));
         });
-        s.step("turn the pool away from every subject", ctx -> {
-                    DeformPolicy.forceDeform(false);
-                    RenderPaths.resetTotals();
-                })
-                .settleMs(600);
+        s.group(
+                "its render bounds hold what is drawn of it",
+                g -> g.check(
+                        "⭐ every vertex of the cape as drawn, read back, is inside them — far out past the body",
+                        ctx -> {
+                            if (!GlCaps.canDeformOnGpu()) {
+                                return true; // nothing to read back: the CPU draws it straight to the buffer
+                            }
+                            ESAnimParallel.await();
+                            SkinnedMeshRendererComponent cape = cape(ctx);
+                            DeformPool.Slot slot = DeformScheduler.pool().slotOf(cape);
+                            MeshRenderData data = MeshRenderCache.get(cape.mesh());
+                            if (slot == null || data == null) {
+                                ctx.log("the cape holds no slot in the pool");
+                                return false;
+                            }
+                            float[] drawn = DeformScheduler.pool().readBack(slot);
+                            MeshSection section = data.streams().section(ClothExample.CLOTH_SUBMESH);
+                            RenderBox box = new RenderBox();
+                            SkinnedMeshDrawer.INSTANCE.bounds(cape, box);
+                            float[] body = cape.mesh().bounds();
+                            // the pool holds the frame drawn last, the bounds the cloth's latest step: a
+                            // hanging cape barely moves between the two
+                            float slack = 0.05f;
+                            float furthest = 0;
+                            for (int v = section.baseVertex(); v < section.baseVertex() + section.vertexCount(); v++) {
+                                float x = drawn[4 * v], y = drawn[4 * v + 1], z = drawn[4 * v + 2];
+                                if (x < box.minX() - slack
+                                        || x > box.maxX() + slack
+                                        || y < box.minY() - slack
+                                        || y > box.maxY() + slack
+                                        || z < box.minZ() - slack
+                                        || z > box.maxZ() + slack) {
+                                    ctx.log("vertex " + v + " drawn at " + x + ", " + y + ", " + z
+                                            + " is outside the bounds");
+                                    return false;
+                                }
+                                float ox = Math.max(Math.max(body[0] - x, x - body[3]), 0);
+                                float oy = Math.max(Math.max(body[1] - y, y - body[4]), 0);
+                                float oz = Math.max(Math.max(body[2] - z, z - body[5]), 0);
+                                furthest = Math.max(furthest, (float) Math.sqrt(ox * ox + oy * oy + oz * oz));
+                            }
+                            ClothInstance cloth = cape.clothInstance();
+                            float[] from = ctx.get(BLOWN_AT), at = cloth.positions();
+                            float moved = 0;
+                            for (int i = 0; i < Math.min(from.length, at.length); i += 3) {
+                                moved = Math.max(
+                                        moved,
+                                        new Vector3f(at[i], at[i + 1], at[i + 2])
+                                                .distance(from[i], from[i + 1], from[i + 2]));
+                            }
+                            ctx.log("the cape is drawn as far as " + furthest + " out of the body's own box; "
+                                    + (cloth.simulation().framesSimulated() - ctx.<Integer>get(BLOWN_FROM))
+                                    + " frames stepped since it was blown, its particles moved up to " + moved
+                                    + ", off its animation by up to " + offAnimation(cloth));
+                            return furthest > 0.5f;
+                        }));
+        s.settleMs(1000).step("and let it hang again", ctx -> cape(ctx)
+                .clothInteractor()
+                .disableGravityOverride());
+        s.settleMs(600).step("turn the pool away from every subject", ctx -> {
+            DeformPolicy.forceDeform(false);
+            RenderPaths.resetTotals();
+        });
         s.group("with no pool, the CPU blends it", g -> {
             g.check("⭐ the cape was drawn on the CPU, and nothing on the GPU's cloth path", ctx -> {
                 ctx.log("paths: " + RenderPaths.summary());

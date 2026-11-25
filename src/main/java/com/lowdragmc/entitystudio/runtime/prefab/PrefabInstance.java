@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Pose;
@@ -468,6 +469,15 @@ public final class PrefabInstance {
      * @param originX where the caller is measuring from; hits and positions are relative to it
      */
     public Matrix4f hostToWorld(Matrix4f dest, float partialTicks, double originX, double originY, double originZ) {
+        return hostToWorld(dest, partialTicks, originX, originY, originZ, new Quaternionf());
+    }
+
+    /**
+     * The same, allocating nothing: {@code turn} is scratch for the host's orientation. For what asks every frame (a
+     * cloth's frame).
+     */
+    public Matrix4f hostToWorld(
+            Matrix4f dest, float partialTicks, double originX, double originY, double originZ, Quaternionf turn) {
         Entity host = this.host;
         if (host == null) {
             if (placedLevel == null) {
@@ -479,9 +489,12 @@ public final class PrefabInstance {
             dest.rotate(placedRotation);
             return dest.rotateY((float) Math.toRadians(MODEL_HALF_TURN));
         }
-        Vec3 at = host.getPosition(partialTicks);
-        dest.translation((float) (at.x - originX), (float) (at.y - originY), (float) (at.z - originZ));
-        dest.rotate(IESEntity.of(host).esOrientation(partialTicks, new Quaternionf()));
+        // Entity.getPosition's interpolation, without its Vec3
+        double x = Mth.lerp(partialTicks, host.xo, host.getX());
+        double y = Mth.lerp(partialTicks, host.yo, host.getY());
+        double z = Mth.lerp(partialTicks, host.zo, host.getZ());
+        dest.translation((float) (x - originX), (float) (y - originY), (float) (z - originZ));
+        dest.rotate(IESEntity.of(host).esOrientation(partialTicks, turn));
         dest.rotateY((float) Math.toRadians(MODEL_HALF_TURN));
         float scale = hostScale();
         if (scale != 1f) {
@@ -649,6 +662,23 @@ public final class PrefabInstance {
     }
 
     private ESUpdateRate updateRate = new ESUpdateRate(0);
+
+    /** A placed tree's size bracket, measured by the client each frame: it has no entity whose rate does that */
+    private int placedSizeBracket;
+
+    /**
+     * How big this tree is on screen, as a bracket: 0 for the biggest, one more per threshold crossed downwards
+     * ({@link ESUpdateRate#tier}). An entity's tree reads its update rate's; a tree placed by itself is measured the
+     * same way ({@link #setPlacedSizeBracket}), though its rate is never throttled; a document is always 0.
+     */
+    public int sizeBracket() {
+        return host == null && placedLevel != null ? placedSizeBracket : updateRate.tier();
+    }
+
+    /** The client's measurement of a placed tree this frame ({@link ESUpdateRate#bracketOf}). */
+    public void setPlacedSizeBracket(int bracket) {
+        placedSizeBracket = Math.max(0, bracket);
+    }
 
     // ---- lifecycle ----
 

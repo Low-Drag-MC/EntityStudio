@@ -68,21 +68,32 @@ public final class ClothColliderSource {
         }
     }
 
-    /** Adds every shape, where its bone is now, to {@code out}. */
+    /**
+     * Adds every shape, where its bone is now, to {@code out}: one place each, every frame, so a collider is the same
+     * shape from frame to frame. A shape that is not there this frame — its bone scaled away to hide the part, or a bone
+     * the rig has not got — keeps its place empty.
+     */
     public void place(ClothBones bones, Matrix4fc modelToSim, ClothColliders out) {
         bind(bones);
         for (int i = 0; i < shapes.length; i++) {
             int bone = boneOf[i];
             PhysicsShape shape = shapes[i];
             if (bone < 0 || (shape.kind == PhysicsShape.Kind.CONVEX && hulls[i] == null)) {
+                out.skip();
                 continue;
             }
             modelToSim.mul(bones.matrix(bone), frame).translate(shape.center).rotate(shape.rotation);
+            // before the rotation is read: a frame that no longer spans space has none, and working one out allocates
+            if (!Rotations.whole(frame)) {
+                out.skip(); // scaled away: a hidden part has no shape
+                continue;
+            }
             Rotations.of(frame, turn);
             float scale = (float)
                     Math.sqrt(frame.m00() * frame.m00() + frame.m01() * frame.m01() + frame.m02() * frame.m02());
-            if (!(scale > 1.0e-6f) || !Float.isFinite(scale)) {
-                continue; // scaled away: a hidden part has no shape
+            if (!Float.isFinite(scale)) {
+                out.skip();
+                continue;
             }
             float px = frame.m30(), py = frame.m31(), pz = frame.m32();
             switch (shape.kind) {

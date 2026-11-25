@@ -169,15 +169,23 @@ public final class ESUpdateRate {
             setTrailMode(deltaSeconds, UNSEEN_RATE, UNSEEN_RATE, false, frameCounter, false);
             return;
         }
-        int desired = thresholds.length + 1;
+        tier = bracketOf(screenRadiusSquared);
+        int desired = tier + 1;
+        setTrailMode(deltaSeconds, desired, desired, true, frameCounter, false);
+    }
+
+    /**
+     * The size bracket a body this big on screen falls in, by these thresholds: 0 past the first, one more per
+     * threshold it is under. What {@link #tier()} is for a seen entity's ordinary frame, for a tree with no entity to
+     * measure (one placed by itself).
+     */
+    public int bracketOf(float screenRadiusSquared) {
         for (int i = 0; i < thresholds.length; i++) {
             if (screenRadiusSquared > thresholds[i]) {
-                desired = i + 1;
-                break;
+                return i;
             }
         }
-        tier = desired - 1;
-        setTrailMode(deltaSeconds, desired, desired, true, frameCounter, false);
+        return thresholds.length;
     }
 
     /**

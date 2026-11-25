@@ -122,20 +122,23 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
     private AssetRef cloth = AssetRef.EMPTY;
 
     /**
-     * The last update-rate size bracket the cloth still simulates at; beyond it the cloth's part is drawn as skinned,
-     * and it starts again from rest when the body comes closer. -1 (the default) simulates it in every bracket.
+     * The last size bracket the cloth still simulates at — 0 the biggest on screen, 1 and 2 smaller (the update rate's
+     * two thresholds) — and past it the cloth's part is drawn as skinned, starting again from rest when the body comes
+     * closer. A body has to stay past it, or back, for a moment before that happens. -1 (the default) simulates it at
+     * every size.
      *
      * @implNote Unreal stops simulating a cloth past a mesh LOD and has no other budget for it; with no mesh LODs here
-     *           the bracket is the one skeletal controls' LOD thresholds are compared against (doc 72 §4.10).
+     *           the bracket is the one skeletal controls' LOD thresholds are compared against (doc 72 §4.10):
+     *           {@code ESUpdateRate.tier}, and so 0 for a blueprint opted out of its update rate.
      */
     @Configurable(name = "es.renderer.cloth_size_threshold", tips = "es.renderer.cloth_size_threshold.tips")
     @ConfigNumber(
-            range = {-1, 8},
+            range = {-1, MAX_CLOTH_SIZE_THRESHOLD},
             wheel = 1)
     private int clothSizeThreshold = -1;
 
-    /** Bumped whenever a renderer's cloth is set: what a pose source looks for its post-pose stages again on. */
-    private static volatile int clothEpoch;
+    /** The last bracket there is with the update rate's thresholds: past it, a body is not drawn at all. */
+    static final int MAX_CLOTH_SIZE_THRESHOLD = 2;
 
     @Nullable
     private transient ClothInstance clothInstance;
@@ -383,6 +386,7 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
         }
         cloth = next;
         dropCloth();
+        notePostPoseChanged();
     }
 
     public int clothSizeThreshold() {
@@ -391,7 +395,7 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
 
     /** See the field: the last size bracket the cloth simulates at, -1 for all of them. */
     public void setClothSizeThreshold(int threshold) {
-        clothSizeThreshold = Math.max(-1, threshold);
+        clothSizeThreshold = Math.clamp(threshold, -1, MAX_CLOTH_SIZE_THRESHOLD);
     }
 
     /**
@@ -485,25 +489,33 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
         return resolvedCloth;
     }
 
-    /** Bumped on every renderer's cloth change: what a pose source finds its stages again on. */
-    static int clothEpoch() {
-        return clothEpoch;
-    }
-
     private void dropCloth() {
         clothInstance = null;
         resolvedClothFor = null;
         clothRetry.reset();
-        clothEpoch++;
+    }
+
+    /** This tree's pose sources look for their stages again ({@link ESObject#postPoseEpoch}). */
+    private void notePostPoseChanged() {
+        if (owner != null) {
+            owner.notePostPoseChanged();
+        }
     }
 
     // ---- inspector / serialization ----
 
-    /** Re-deriving the rig is deferred to {@link #rebindByName()}; this only drops the cache. */
+    /**
+     * Re-deriving the rig is deferred to {@link #rebindByName()}; this only drops the cache. The tree's sources look for
+     * cloths again only if this renderer wears one or wore one: reading in a body with none costs nobody a walk.
+     */
     @Override
     public void afterDeserialize() {
         super.afterDeserialize();
         resolvedAgainst = null;
+        boolean wore = clothInstance != null;
         dropCloth();
+        if (wore || !cloth.isEmpty()) {
+            notePostPoseChanged();
+        }
     }
 }

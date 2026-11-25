@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.client.runtime;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.runtime.animation.ESScreenProjection;
-import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -90,15 +89,21 @@ public final class ESViewMetrics {
         float height = entity instanceof LivingEntity living
                 ? living.getDimensions(Pose.STANDING).height()
                 : entity.getBbHeight();
-        Camera camera = Minecraft.getInstance().gameRenderer.getMainCamera();
-        var eye = camera.getPosition();
         // the middle of the entity, not its feet: measuring from the feet of something tall standing
         // next to the camera makes it a quarter of the size it looks
-        return ESScreenProjection.radiusSquared(
-                entity.getX() - eye.x,
-                entity.getY() + height * 0.5 - eye.y,
-                entity.getZ() - eye.z,
-                height * 0.5f,
-                multiple);
+        return screenRadiusSquaredAt(entity.getX(), entity.getY() + height * 0.5, entity.getZ(), height * 0.5f);
+    }
+
+    /**
+     * The same for a sphere of {@code radius} round a point of the level: what a prefab standing by itself is measured
+     * by, with no entity to take a height from. 0 before the frame's projection is known.
+     */
+    public static float screenRadiusSquaredAt(double x, double y, double z, float radius) {
+        float multiple = screenMultiple;
+        if (multiple <= 0f) {
+            return 0f;
+        }
+        var eye = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition();
+        return ESScreenProjection.radiusSquared(x - eye.x, y - eye.y, z - eye.z, radius, multiple);
     }
 }

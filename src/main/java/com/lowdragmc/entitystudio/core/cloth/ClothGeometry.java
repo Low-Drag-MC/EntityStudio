@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.core.cloth;
 
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import java.util.Arrays;
 
 /** The triangle arithmetic the cloth build and its render mapping share. Allocates; nothing here runs per frame. */
@@ -25,7 +26,10 @@ final class ClothGeometry {
     /**
      * Merges coincident vertices into particles, in the order their first vertex appears, and keeps only particles some
      * triangle uses: a vertex no triangle reaches has nothing to hang it and would fall for ever. Triangles that welding
-     * folds to a line are dropped (UE refuses to build the cloth instead).
+     * folds to a line are dropped (UE refuses to build the cloth instead), and so is a triangle over the same three
+     * particles as an earlier one, either way round: the two layers of a double-sided sheet or a Blockbench cube of no
+     * depth weld onto one surface, and kept twice it would have its facing cancelled out, its bending counted twice and
+     * twice its mass. The back layer's drawn vertices still follow the surface ({@link ClothRenderMapping}).
      */
     static Weld weld(float[] positions, int[] indices) {
         int vertexCount = positions.length / 3;
@@ -68,10 +72,15 @@ final class ClothGeometry {
         }
 
         IntArrayList kept = new IntArrayList();
+        LongOpenHashSet seen = new LongOpenHashSet();
         int dropped = 0;
         for (int t = 0; t + 2 < indices.length; t += 3) {
             int a = group[indices[t]], b = group[indices[t + 1]], c = group[indices[t + 2]];
             if (a == b || b == c || a == c || doubleAreaSquared(positions, groupFirstVertex, a, b, c) < DEGENERATE) {
+                dropped++;
+                continue;
+            }
+            if (!seen.add(triangleKey(a, b, c))) {
                 dropped++;
                 continue;
             }
@@ -113,8 +122,20 @@ final class ClothGeometry {
         return x * 73856093L ^ y * 19349663L ^ z * 83492791L;
     }
 
+    /** Three points in any order as one key, 21 bits each: a cloth of two million points is not a cloth. */
+    static long triangleKey(int a, int b, int c) {
+        int lo = Math.min(a, Math.min(b, c)), hi = Math.max(a, Math.max(b, c));
+        int mid = a + b + c - lo - hi;
+        return ((long) lo << 42) | ((long) mid << 21) | hi;
+    }
+
     private static double doubleAreaSquared(float[] positions, IntArrayList firstVertex, int a, int b, int c) {
-        int ia = 3 * firstVertex.getInt(a), ib = 3 * firstVertex.getInt(b), ic = 3 * firstVertex.getInt(c);
+        return doubleAreaSquared(positions, firstVertex.getInt(a), firstVertex.getInt(b), firstVertex.getInt(c));
+    }
+
+    /** The squared doubled area of the triangle over points {@code a b c} of a list. */
+    static double doubleAreaSquared(float[] positions, int a, int b, int c) {
+        int ia = 3 * a, ib = 3 * b, ic = 3 * c;
         double ux = positions[ib] - positions[ia],
                 uy = positions[ib + 1] - positions[ia + 1],
                 uz = positions[ib + 2] - positions[ia + 2];
@@ -229,6 +250,13 @@ final class ClothGeometry {
         out[0] = a[0] + abx * v + acx * w;
         out[1] = a[1] + aby * v + acy * w;
         out[2] = a[2] + abz * v + acz * w;
+    }
+
+    /** Point {@code index} of an xyz list, into {@code to}. */
+    static void load(float[] from, int index, double[] to) {
+        to[0] = from[3 * index];
+        to[1] = from[3 * index + 1];
+        to[2] = from[3 * index + 2];
     }
 
     static double distanceSquared(double[] a, double[] b) {

@@ -51,6 +51,22 @@ public final class DeformAllocator {
     }
 
     /**
+     * Makes the pool hold {@code capacity} vertices, every outstanding stretch kept where it is: the new room is free, at
+     * the end, joined to a free stretch ending there. Never shrinks.
+     */
+    public void extend(int capacity) {
+        if (capacity <= this.capacity) {
+            return;
+        }
+        int start = this.capacity;
+        if (!free.isEmpty() && free.getLast().end() == start) {
+            start = free.removeLast().start();
+        }
+        free.add(new Range(start, capacity - start));
+        this.capacity = capacity;
+    }
+
+    /**
      * Reserves {@code vertices} contiguous vertices.
      *
      * <p>First fit rather than best fit, and the difference is small: allocations are whole meshes, so sizes repeat

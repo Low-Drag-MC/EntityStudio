@@ -394,6 +394,12 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
 
         /** On the worker that evaluated the pose, the pose final. Writes nothing but its own. */
         void apply(PoseSourceComponent source);
+
+        /**
+         * The source stopped driving — switched off, or taken off its tree — and its bones went back to their own
+         * places: what was worked out from its pose is not to be drawn, and starts afresh when it runs again.
+         */
+        default void stopped(PoseSourceComponent source) {}
     }
 
     private static final PostPoseStage[] NO_STAGES = new PostPoseStage[0];
@@ -445,6 +451,7 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
                 deltaSeconds,
                 frameGravity(tree),
                 away > 1,
+                sizeBracket(tree),
                 host == null ? null : ESEntityRuntime.drivingMover(host));
         if (postPoseRun.length < stages.length) {
             postPoseRun = new PostPoseStage[stages.length];
@@ -482,16 +489,37 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
         framesSincePostPose++;
     }
 
+    /** Tells the stages found last that this source stopped driving ({@link PostPoseStage#stopped}). */
+    private void stopPostPoseStages() {
+        postPoseCount = 0;
+        for (PostPoseStage stage : postPoseStages) {
+            try {
+                stage.stopped(this);
+            } catch (RuntimeException e) {
+                broken(stage, e);
+            }
+        }
+    }
+
+    /**
+     * The size bracket the body is in this frame for what runs after its pose ({@link PrefabInstance#sizeBracket}): the
+     * one its skeletal controls' LOD thresholds are compared against, so a source that leaves its own update rate alone
+     * says 0 here too.
+     */
+    protected int sizeBracket(@Nullable PrefabInstance tree) {
+        return tree == null ? 0 : tree.sizeBracket();
+    }
+
     private static void broken(PostPoseStage stage, RuntimeException e) {
         if (BROKEN_STAGES.add(stage)) {
             EntityStudio.LOGGER.error("[es] something run over a pose after it was final failed and is left out", e);
         }
     }
 
-    /** Looks again only when the tree's shape, or a renderer's cloth, has changed: one walk, on the render thread. */
+    /** Looks again only when the tree's shape, or a cloth in it, has changed: one walk, on the render thread. */
     private void findPostPoseStages(ESObject root) {
         int epoch = root.structureEpoch();
-        int cloth = SkinnedMeshRendererComponent.clothEpoch();
+        int cloth = root.postPoseEpoch();
         if (root == postPoseRoot && epoch == postPoseEpoch && cloth == postPoseClothEpoch) {
             return;
         }
@@ -2131,6 +2159,7 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
      */
     @Override
     public void onDisable() {
+        stopPostPoseStages();
         releaseBones();
         // its bodies go with it, as UE's component's physics state is destroyed with it
         physics.term();
@@ -2144,6 +2173,7 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
      */
     @Override
     public void onDetach() {
+        stopPostPoseStages();
         releaseBones();
         physics.term();
     }

@@ -32,13 +32,20 @@ import org.joml.Vector3f;
  * skins with: for a bone the source poses, the source's root object times the pose, read on the worker once the pose
  * is final; for any other, its own matrix, read on the render thread before the frame's work leaves it.
  *
- * <p>Built anew when the cloth, the mesh or the skeleton changes. A cloth made for another mesh, or for this one before
- * it changed, is left off and said once.
+ * <p>Built anew when the cloth (or what is painted on it), the mesh or the skeleton changes — off the render thread and
+ * shared with every renderer wearing the same ({@link ClothBuilds}); until then its part is drawn as skinned. A cloth
+ * made for another mesh, or for this one before it changed, is left off and said once.
  */
 public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
 
     private static final float[] NONE = new float[0];
     private static final Matrix4f IDENTITY = new Matrix4f();
+
+    /**
+     * Frames a body has to stay on the other side of its renderer's size threshold before its cloth stops, or starts
+     * again: one measured on the bracket's edge would otherwise be put back from rest every other frame.
+     */
+    static final int SIZE_SETTLE_FRAMES = 20;
 
     private final SkinnedMeshRendererComponent renderer;
 
@@ -46,11 +53,20 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
     @Nullable
     private ClothAsset asset;
 
+    private int assetVersion;
+
     @Nullable
     private Mesh mesh;
 
     @Nullable
     private Skeleton skeleton;
+
+    /** The build asked for and not yet taken up */
+    @Nullable
+    private ClothBuilds.Pending pending;
+
+    /** The asset, mesh and rig it is for were refused: said once, left off */
+    private boolean refused;
 
     @Nullable
     private ClothBuild build;
@@ -79,10 +95,20 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
     private boolean hasResult;
     private float blendWeight = 1;
     private boolean prepared;
-    /** Not simulated last frame (beyond its size bracket, or switched off): starts again from rest */
+    /** Not simulated last frame (beyond its size bracket, switched off, still being built): starts again from rest */
     private boolean asleep;
+    /** Past its renderer's size threshold, as settled; and for how many frames the measurement has said otherwise */
+    private boolean beyondSize;
+
+    private boolean sizeSettled;
+    private int crossing;
+
+    /** The source that prepared it last: the one whose stopping takes it off */
+    @Nullable
+    private PoseSourceComponent preparedBy;
 
     private final Matrix4f rigWorld = new Matrix4f();
+    private final Matrix4f rigLocal = new Matrix4f();
     private final Matrix4f scratch = new Matrix4f();
     private final Vector3f point = new Vector3f();
     private final float[] rebuilt = new float[6];
@@ -101,12 +127,9 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
             return false; // another source's, or none's: what that one prepared stands
         }
         prepared = false;
-        if (!renderer.isActive() || !ensureBuilt(source)) {
-            sleep();
-            return false;
-        }
-        int threshold = renderer.clothSizeThreshold();
-        if (threshold >= 0 && frame.tier > threshold) {
+        preparedBy = source;
+        // the size first: a body too small on screen to simulate its cloth does not ask for one to be built
+        if (!renderer.isActive() || beyondSize(frame) || !ensureBuilt(source)) {
             sleep();
             return false;
         }
@@ -150,6 +173,39 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
         hasResult = false;
     }
 
+    /**
+     * Whether the body is past its renderer's size threshold (doc 72 §4.10), as settled: the measurement has to say so,
+     * or say it is back, for {@link #SIZE_SETTLE_FRAMES} frames running before it counts.
+     */
+    private boolean beyondSize(PostPoseFrame frame) {
+        int threshold = renderer.clothSizeThreshold();
+        boolean beyond = threshold >= 0 && frame.sizeBracket > threshold;
+        if (!sizeSettled) {
+            // the first measurement stands at once: a body that starts out too small never has its cloth built
+            sizeSettled = true;
+            beyondSize = beyond;
+        } else if (beyond == beyondSize) {
+            crossing = 0;
+        } else if (++crossing >= SIZE_SETTLE_FRAMES) {
+            beyondSize = beyond;
+            crossing = 0;
+        }
+        return beyondSize;
+    }
+
+    /**
+     * The source stopped — switched off, or taken off its tree — and handed its bones back: the body stands in its
+     * reference pose, so nothing of the pose the cloth last hung from is drawn, and it starts again from rest when the
+     * source runs again, wherever the body is by then.
+     */
+    @Override
+    public void stopped(PoseSourceComponent source) {
+        if (source == preparedBy) {
+            prepared = false;
+            sleep();
+        }
+    }
+
     /** The source whose pose moves the renderer's bones: the one its bones are bound to, else its nearest. */
     private boolean drivenBy(PoseSourceComponent source) {
         for (ESObject bone : renderer.boneObjects()) {
@@ -180,65 +236,74 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
     @Nullable
     private IPoseSource nearest;
 
+    /**
+     * Whether the cloth is built for what the renderer wears now: asks for the build when that changed, and starts a
+     * simulation on it once it is done.
+     */
     private boolean ensureBuilt(PoseSourceComponent source) {
         ClothAsset wanted = renderer.resolvedCloth();
         Mesh on = renderer.mesh();
         Skeleton rig = source.poseSkeleton();
-        if (wanted == asset && on == mesh && rig == skeleton) {
-            return simulation != null;
-        }
-        asset = wanted;
-        mesh = on;
-        skeleton = rig;
-        build = null;
-        simulation = null;
-        bones = Bones.EMPTY;
-        hasResult = false;
-        if (wanted == null || on == null) {
-            return false;
-        }
-        String refused = refusal(wanted, on);
-        if (refused == null) {
-            try {
-                build = ClothBuild.of(wanted, on, rig);
-            } catch (IllegalArgumentException e) {
-                refused = e.getMessage();
+        int wantedVersion = wanted == null ? 0 : wanted.version();
+        if (wanted != asset || wantedVersion != assetVersion || on != mesh || rig != skeleton) {
+            asset = wanted;
+            assetVersion = wantedVersion;
+            mesh = on;
+            skeleton = rig;
+            build = null;
+            simulation = null;
+            pending = null;
+            refused = false;
+            bones = Bones.EMPTY;
+            hasResult = false;
+            if (wanted == null || on == null) {
+                return false;
             }
+            Mesh named = renderer.assets().get(ESAssetKinds.MESH, wanted.mesh);
+            if (named != on && !wanted.mesh.equals(renderer.meshName())) {
+                refuse("it was made for the mesh '" + wanted.mesh + "'");
+                return false;
+            }
+            pending = ClothBuilds.request(wanted, on, rig);
         }
-        if (refused != null) {
-            WarnOnce.warn(
-                    "cloth:" + renderer.clothRef() + "@" + renderer.meshName(),
-                    "the cloth '{}' is left off the mesh '{}': {}",
-                    renderer.clothRef(),
-                    renderer.meshName(),
-                    refused);
+        if (simulation != null) {
+            return true;
+        }
+        ClothBuilds.Pending asked = pending;
+        if (asked == null || !asked.done()) {
             return false;
         }
-        simulation = new ClothSimulation(build);
-        int particles = build.particleCount();
-        positions = new float[3 * particles];
-        normals = new float[3 * particles];
-        usedJoints = usedJoints(on.submesh(wanted.simSubmeshIndex()), on.skinJointCount());
-        appliedChanges = Integer.MIN_VALUE;
-        collidersChosen = false;
-        version++;
+        pending = null;
+        if (asked.build() == null) {
+            refuse(asked.refusal());
+            return false;
+        }
+        start(asked.build());
         return true;
     }
 
-    /** Why this cloth cannot go on this mesh, or null: made for another mesh, or for this one before it changed. */
-    @Nullable
-    private String refusal(ClothAsset wanted, Mesh on) {
-        Mesh named = renderer.assets().get(ESAssetKinds.MESH, wanted.mesh);
-        if (named != on && !wanted.mesh.equals(renderer.meshName())) {
-            return "it was made for the mesh '" + wanted.mesh + "'";
-        }
-        if (wanted.isStale(on)) {
-            return "the mesh has changed since the cloth was painted";
-        }
-        if (!on.submesh(wanted.renderSubmesh).isSkinned()) {
-            return "the part of the mesh it covers is weighted to no bone";
-        }
-        return null;
+    private void refuse(@Nullable String why) {
+        refused = true;
+        WarnOnce.warn(
+                "cloth:" + renderer.clothRef() + "@" + renderer.meshName(),
+                "the cloth '{}' is left off the mesh '{}': {}",
+                renderer.clothRef(),
+                renderer.meshName(),
+                why);
+    }
+
+    private void start(ClothBuild built) {
+        build = built;
+        simulation = new ClothSimulation(built);
+        int particles = built.particleCount();
+        positions = new float[3 * particles];
+        normals = new float[3 * particles];
+        usedJoints = usedJoints(
+                built.mesh().submesh(built.asset().simSubmeshIndex()),
+                built.mesh().skinJointCount());
+        appliedChanges = Integer.MIN_VALUE;
+        collidersChosen = false;
+        version++;
     }
 
     private static boolean[] usedJoints(SubMesh sim, int jointCount) {
@@ -289,9 +354,19 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
         Bones rig = bones;
         ModelPose pose = source.modelPose();
         if (rig.usesPose && pose != null) {
-            // the source's own object, which its own worker moves (root motion) and nothing else touches now
+            // The source's own object as this worker left it (root motion moves it), under the space its parent hung
+            // it in when the render thread looked: only the object's own numbers are read here. Asking it for its
+            // matrix would climb its ancestors, maybe another source's live pose, and write their scratch.
             ESObject root = source.poseRoot();
-            rigWorld.set(root == null ? IDENTITY : root.transform().localToWorld());
+            if (root == null) {
+                rigWorld.identity();
+            } else if (rig.rootWhole) {
+                rigWorld.set(rig.rootParent);
+            } else {
+                ESTransform own = root.transform();
+                rigLocal.translationRotateScale(own.localPosition(), own.localRotation(), own.localScale());
+                rig.rootParent.mul(rigLocal, rigWorld);
+            }
         }
         rig.fill(pose, rigWorld);
         running.simulate(rig);
@@ -369,14 +444,43 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
         return hasResult && build != null;
     }
 
+    /**
+     * Whether what the last step left can be drawn on {@code drawn}: the mesh it was built on, its cloth's part as many
+     * vertices as the build follows. A frame drawn between the renderer's mesh changing and the cloth's next step is
+     * drawn without it, rather than writing the old mesh's count of vertices from the new one's section.
+     */
+    public boolean drawsOn(Mesh drawn) {
+        ClothBuild built = build;
+        if (!hasResult || built == null || built.mesh() != drawn) {
+            return false;
+        }
+        int section = built.asset().renderSubmesh;
+        return section < drawn.submeshCount()
+                && drawn.submesh(section).vertexCount() == built.renderMapping().vertexCount();
+    }
+
+    /**
+     * The submesh that is only simulated, never drawn, on {@code drawn}: a stand-in driving the drawn part, when the
+     * cloth says so ({@link ClothAsset#hideSimMesh}); -1 for none. While its build is on its way too; not once refused.
+     */
+    public int hiddenSubmesh(Mesh drawn) {
+        ClothAsset wearing = asset;
+        if (wearing == null || refused || mesh != drawn || !wearing.hideSimMesh) {
+            return -1;
+        }
+        int sim = wearing.simSubmeshIndex();
+        return sim != wearing.renderSubmesh && sim < drawn.submeshCount() ? sim : -1;
+    }
+
     /** Bumped when what is drawn changes: the particles moved, or the blend weight did. */
     public int version() {
         return version;
     }
 
-    /** The submesh the cloth is drawn on. */
+    /** The submesh the cloth is drawn on: its build's. */
     public int renderSubmesh() {
-        return asset == null ? -1 : asset.renderSubmesh;
+        ClothBuild built = build;
+        return built == null ? -1 : built.asset().renderSubmesh;
     }
 
     @Nullable
@@ -422,6 +526,9 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
      */
     public void blend(float[] skinnedPositions, float[] skinnedNormals) {
         ClothRenderMapping mapping = build.renderMapping();
+        if (skinnedPositions.length < 3 * mapping.vertexCount() || skinnedNormals.length < 3 * mapping.vertexCount()) {
+            return; // skinned from another mesh than the one it was built on: see drawsOn
+        }
         float weight = blendWeight;
         for (int v = 0; v < mapping.vertexCount(); v++) {
             float alpha = weight * mapping.reconstruct(positions, normals, scale, v, rebuilt);
@@ -501,6 +608,13 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
         final ModelPose rest;
 
         boolean usesPose;
+        /**
+         * Where the source's object hangs, read on the render thread: its parent's space, or — for an object some
+         * other pose drives — its whole matrix ({@link #rootWhole})
+         */
+        final Matrix4f rootParent = new Matrix4f();
+
+        boolean rootWhole;
 
         private Bones(String[] names, ESObject[] objects, @Nullable Skeleton skeleton, int meshJoints) {
             this.names = names;
@@ -543,8 +657,17 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
             return this != EMPTY && this.objects == objects && this.skeleton == skeleton;
         }
 
-        /** Render thread: which entries the source poses, and what the others are now. */
+        /** Render thread: which entries the source poses, what the others are now, and where the source's object hangs. */
         void capture(PoseSourceComponent source) {
+            ESObject poseRoot = source.poseRoot();
+            rootWhole = poseRoot != null && poseRoot.transform().isBoundToJoint();
+            if (poseRoot == null) {
+                rootParent.identity();
+            } else if (rootWhole) {
+                rootParent.set(poseRoot.transform().localToWorld());
+            } else {
+                poseRoot.transform().parentSpace(rootParent);
+            }
             boolean any = false;
             for (int i = 0; i < meshJoints; i++) {
                 ESObject bone = objects[i];

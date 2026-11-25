@@ -25,12 +25,14 @@ import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
+import com.lowdragmc.entitystudio.runtime.prefab.ClothBuilds;
 import com.lowdragmc.entitystudio.runtime.prefab.ClothInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
+import java.lang.management.ManagementFactory;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import net.minecraft.core.BlockPos;
@@ -255,6 +257,47 @@ public final class ClothGameTest {
         helper.succeed();
     }
 
+    /**
+     * On a body — the frame read off its entity, its bones posed by a clip — the cloth's part of a frame allocates
+     * nothing: a thousand frames of the body wearing it allocate no more than a thousand of the same body without it
+     * (what the clip and the rest of the frame cost is in both). Under one of the smallest objects a frame.
+     */
+    @GameTest(template = "empty", batch = "es_cloth")
+    @PrefixGameTestTemplate(false)
+    public static void aClothOnABodyAllocatesNothingAFrame(GameTestHelper helper) {
+        if (!(ManagementFactory.getThreadMXBean() instanceof com.sun.management.ThreadMXBean threads)
+                || !threads.isThreadAllocatedMemoryEnabled()) {
+            helper.succeed(); // this JVM cannot measure per-thread allocation
+            return;
+        }
+        try (LogWatch log = new LogWatch()) {
+            Fixture fixture = new Fixture(false);
+            Body worn = fixture.give(helper, fixture.swayClip, null);
+            Body bare = fixture.give(helper, fixture.swayClip, null, "");
+            assertTrue(
+                    helper,
+                    "the cloth runs on the body",
+                    worn.cloth() != null && worn.cloth().hasResult());
+            assertTrue(helper, "posed by its clip", worn.source().modelPose() != null);
+            long wornBytes = allocated(threads, worn), bareBytes = allocated(threads, bare);
+            assertTrue(
+                    helper,
+                    "⭐ a thousand frames with the cloth allocated " + wornBytes + " bytes, without " + bareBytes,
+                    wornBytes - bareBytes < 8_000);
+            log.assertNoErrors(helper);
+        }
+        helper.succeed();
+    }
+
+    /** Bytes a thousand frames of a body allocate on this thread, after three hundred to warm up. */
+    private static long allocated(com.sun.management.ThreadMXBean threads, Body body) {
+        body.frames(300);
+        long id = Thread.currentThread().threadId();
+        long before = threads.getThreadAllocatedBytes(id);
+        body.frames(1000);
+        return threads.getThreadAllocatedBytes(id) - before;
+    }
+
     // ---- the body ----
 
     private record Body(Pig pig, AnimationComponent source, SkinnedMeshRendererComponent renderer) {
@@ -264,11 +307,23 @@ public final class ClothGameTest {
             return renderer.clothInstance();
         }
 
-        /** One drawn frame: the render thread's half, the worker's, the frame's end. */
+        /**
+         * One drawn frame: the render thread's half, the worker's, the frame's end. A cloth build it asked for is
+         * waited out, so the next frame starts the cloth, every run alike.
+         */
         void frame() {
             source.updateFrame(DT);
+            ClothBuilds.awaitIdle();
             source.evaluateFrame();
             source.afterFrame(DT);
+        }
+
+        /** Frames until the cloth runs — the first asks for its build, the next starts it — or a few, if it never does. */
+        Body started() {
+            for (int i = 0; i < 4 && (cloth() == null || !cloth().hasResult()); i++) {
+                frame();
+            }
+            return this;
         }
 
         void frames(int count) {
@@ -289,6 +344,7 @@ public final class ClothGameTest {
         final String staleCloth = prefix + "stale_cloth";
         final String capsule = prefix + "capsule";
         final String walkClip = prefix + "walk";
+        final String swayClip = prefix + "sway";
         final Mesh sheet;
         final ESAssets library;
 
@@ -306,6 +362,7 @@ public final class ClothGameTest {
                     .put(ESAssetKinds.CLOTH, staleCloth, pinnedTopRow(mesh, narrower))
                     .put(ESAssetKinds.PHYSICS_ASSET, capsule, capsule())
                     .put(ESAssetKinds.CLIP, walkClip, walk())
+                    .put(ESAssetKinds.CLIP, swayClip, sway())
                     .build();
         }
 
@@ -329,7 +386,7 @@ public final class ClothGameTest {
             AnimationComponent source = tree.root().getComponent(AnimationComponent.class);
             SkinnedMeshRendererComponent renderer =
                     tree.root().getComponentInChildren(SkinnedMeshRendererComponent.class);
-            return new Body(pig, source, renderer);
+            return new Body(pig, source, renderer).started();
         }
 
         private ESObject tree(@Nullable String clip, @Nullable String physics, String clothRef) {
@@ -436,6 +493,15 @@ public final class ClothGameTest {
                     0f, BODY_HEIGHT, 0f, 0.5f, BODY_HEIGHT + 0.2f, 0f
                 });
         return new Clip("walk", 0.25f, false, new Track[] {move}, Clip.NO_NOTIFIES, null);
+    }
+
+    /** Body to and fro a third of a block, once a second, for good. */
+    private static Clip sway() {
+        Track move =
+                new Track("Body", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 0.5f, 1f}, new float[] {
+                    0f, BODY_HEIGHT, 0f, 0.3f, BODY_HEIGHT, 0f, 0f, BODY_HEIGHT, 0f
+                });
+        return new Clip("sway", 1f, true, new Track[] {move}, Clip.NO_NOTIFIES, null);
     }
 
     // ---- reading it ----

@@ -29,6 +29,7 @@ public final class ClothAssetCodec {
         tag.putInt("renderSubmesh", asset.renderSubmesh);
         tag.putInt("simSubmesh", asset.simSubmesh);
         tag.putString("physicsAsset", asset.physicsAsset);
+        tag.putBoolean("hideSimMesh", asset.hideSimMesh);
         tag.put("config", writeConfig(asset.config));
         ListTag masks = new ListTag();
         for (ClothMask mask : asset.masks) {
@@ -62,6 +63,7 @@ public final class ClothAssetCodec {
         asset.renderSubmesh = tag.getInt("renderSubmesh");
         asset.simSubmesh = tag.contains("simSubmesh") ? tag.getInt("simSubmesh") : -1;
         asset.physicsAsset = tag.getString("physicsAsset");
+        asset.hideSimMesh = !tag.contains("hideSimMesh") || tag.getBoolean("hideSimMesh");
         readConfig(tag.getCompound("config"), asset.config);
         ListTag masks = tag.getList("masks", Tag.TAG_COMPOUND);
         for (int i = 0; i < masks.size(); i++) {

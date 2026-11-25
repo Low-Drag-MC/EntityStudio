@@ -108,7 +108,21 @@ public final class ClothDeform implements AutoCloseable {
      */
     public boolean add(ClothInstance cloth, int outputBase) {
         ClothBuild build = cloth.build();
-        if (build == null || !cloth.hasResult() || !isAvailable()) {
+        if (build == null || !cloth.hasResult()) {
+            return false;
+        }
+        return add(build, cloth.positions(), cloth.normals(), cloth.scale(), cloth.blendWeight(), outputBase);
+    }
+
+    /**
+     * The same for a build and particles given directly: what a cloth's instance hands over, by hand.
+     *
+     * @param positions the particles, the space the pool's vertices are in; {@code normals} unit, the same space
+     * @param scale     a mesh unit in that space
+     */
+    public boolean add(
+            ClothBuild build, float[] positions, float[] normals, float scale, float blendWeight, int outputBase) {
+        if (!isAvailable()) {
             return false;
         }
         Mapping mapping = mappings.get(build);
@@ -117,8 +131,6 @@ public final class ClothDeform implements AutoCloseable {
             mappings.put(build, mapping);
         }
         mapping.usedInFrame = frame;
-        float[] positions = cloth.positions();
-        float[] normals = cloth.normals();
         int count = positions.length / 3;
         int base = particleFloats / PARTICLE_FLOATS;
         ensureStaging(particleFloats + count * PARTICLE_FLOATS);
@@ -141,8 +153,8 @@ public final class ClothDeform implements AutoCloseable {
         subject.mapping = mapping;
         subject.particleBase = base;
         subject.outputBase = outputBase;
-        subject.scale = cloth.scale();
-        subject.blendWeight = cloth.blendWeight();
+        subject.scale = scale;
+        subject.blendWeight = blendWeight;
         return true;
     }
 

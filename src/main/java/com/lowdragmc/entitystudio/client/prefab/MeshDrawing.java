@@ -170,8 +170,13 @@ public final class MeshDrawing {
         // renderer rather than the mesh.
         boolean morphed = MorphedMeshes.isMorphed(renderer, mesh);
         MeshRenderData gpuMesh = morphed ? MorphedMeshes.get(renderer, mesh) : MeshRenderCache.get(mesh);
-        // the cloth blended into one section after its skinning (doc 72 §4.7)
+        // the cloth blended into one section after its skinning (doc 72 §4.7); the stand-in it is simulated on, when
+        // that is another section, left out
         ClothInstance cloth = palette == null ? null : clothFor(renderer, mesh, context);
+        int simulatedOnly = renderer instanceof SkinnedMeshRendererComponent skinnedRenderer
+                        && skinnedRenderer.clothInstance() != null
+                ? skinnedRenderer.clothInstance().hiddenSubmesh(mesh)
+                : -1;
         // once for the whole mesh, not per section: a subject's stretch of the pool covers all of its vertices, and
         // asking per section would hand the same subject several
         DeformPool.Slot deformSlot =
@@ -199,6 +204,9 @@ public final class MeshDrawing {
             passesByEntity.put(host.getId(), new ArrayList<>());
         }
         for (int s = 0; s < mesh.submeshCount(); s++) {
+            if (s == simulatedOnly) {
+                continue;
+            }
             SubMesh submesh = mesh.submesh(s);
             MeshSection section = gpuMesh == null ? null : gpuMesh.streams().section(s);
             Material slotMaterial = renderer.materialForSlot(submesh.materialSlot());
@@ -404,8 +412,9 @@ public final class MeshDrawing {
     }
 
     /**
-     * The cloth this draw blends into its section, or null: none on the renderer, none simulated yet, or drawn from
-     * inside the body where a bone it hangs from is collapsed — then its part is collapsed with the rest, skinned.
+     * The cloth this draw blends into its section, or null: none on the renderer, none simulated yet, built on another
+     * mesh than this one (the renderer's mesh changed since its last step), or drawn from inside the body where a bone
+     * it hangs from is collapsed — then its part is collapsed with the rest, skinned.
      */
     @Nullable
     private static ClothInstance clothFor(MeshRendererBase renderer, Mesh mesh, PrefabRenderContext context) {
@@ -413,11 +422,7 @@ public final class MeshDrawing {
             return null;
         }
         ClothInstance cloth = skinned.clothInstance();
-        if (cloth == null || !cloth.hasResult()) {
-            return null;
-        }
-        int section = cloth.renderSubmesh();
-        if (section < 0 || section >= mesh.submeshCount()) {
+        if (cloth == null || !cloth.drawsOn(mesh)) {
             return null;
         }
         return context.firstPerson() && cloth.collapsedInFirstPerson() ? null : cloth;

@@ -678,6 +678,22 @@ public class ESObject implements ESTarget, Destroyable {
     }
 
     /**
+     * Root-only: how many times something a pose source runs after its pose — a renderer's cloth — was put on or taken
+     * off in this tree, which the tree's sources look for those again on. Its own number per tree, so a body spawned
+     * elsewhere, or one with no cloth at all, sends nobody looking.
+     */
+    private int postPoseEpoch;
+
+    public int postPoseEpoch() {
+        return postPoseEpoch;
+    }
+
+    /** Something run after a pose was put on or taken off at this object: its tree's sources look again. */
+    public void notePostPoseChanged() {
+        root().postPoseEpoch++;
+    }
+
+    /**
      * A component on this object changed what it exposes to the entity's runtime — the remote calls a script declares,
      * once its asset resolved — so the runtime's slot tables are stale. Bumps the structure epoch they are rebuilt on,
      * and rebuilds the rpc slots at once so a call made this very tick can be addressed.

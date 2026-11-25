@@ -38,6 +38,7 @@ class ClothAssetCodecTest {
         ClothAsset asset = ClothAsset.create("es:meshes/cape", mesh, 0, -1);
         asset.physicsAsset = "es:physics/body";
         asset.simSubmesh = 3;
+        asset.hideSimMesh = false;
         asset.useMultipleInfluences = true;
         asset.skinningKernelRadius = 0.4f;
         asset.smoothTransition = true;

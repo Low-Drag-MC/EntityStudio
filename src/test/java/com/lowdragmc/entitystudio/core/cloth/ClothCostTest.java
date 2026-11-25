@@ -48,9 +48,15 @@ class ClothCostTest {
                 "[cloth] 11x17 cape, 4 capsules, %d iterations: %d ns/frame, %d bytes/1000 frames%n",
                 cape.simulation.lastIterations(), each, allocated);
         assertTrue(
-                allocated < 64_000,
+                allocated < ALLOWED,
                 "a thousand frames allocated " + allocated + " bytes, which is a vector in the loop");
     }
+
+    /**
+     * Bytes a thousand frames may allocate: under one of the smallest objects a frame (16 bytes, a header and a field),
+     * so a single vector a frame fails, while the measurement's own noise passes.
+     */
+    static final long ALLOWED = 8_000;
 
     /** With everything optional on — bending elements, local damping, pressure, CCD — still nothing. */
     @Test
@@ -72,7 +78,7 @@ class ClothCostTest {
         long each = (System.nanoTime() - start) / 1000;
         long allocated = threads.getThreadAllocatedBytes(id) - before;
         System.out.printf("[cloth] 11x17 cape, every option on: %d ns/frame, %d bytes/1000 frames%n", each, allocated);
-        assertTrue(allocated < 64_000, "a thousand frames allocated " + allocated + " bytes");
+        assertTrue(allocated < ALLOWED, "a thousand frames allocated " + allocated + " bytes");
     }
 
     /** A cape on a walking, turning body with four capsules: torso, two legs, one arm. */

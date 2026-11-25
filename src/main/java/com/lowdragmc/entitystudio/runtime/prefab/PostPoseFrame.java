@@ -6,6 +6,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
@@ -38,23 +39,28 @@ public final class PostPoseFrame {
     public boolean teleported;
     /** Frames went by without this source being updated (nobody was looking), so what hangs off it is stale */
     public boolean resumed;
-    /** The update rate's size bracket the body is in this frame: 0 for the ones filling the screen */
-    public int tier;
+    /**
+     * The size bracket the body is in this frame, as its source's skeletal controls see it: 0 for the ones filling the
+     * screen ({@link PoseSourceComponent#sizeBracket})
+     */
+    public int sizeBracket;
 
     private final Tracker tracker = new Tracker();
+    private final Quaternionf turn = new Quaternionf();
 
     void capture(
             @Nullable PrefabInstance tree,
             float deltaSeconds,
             float gravityDown,
             boolean resumed,
+            int sizeBracket,
             @Nullable MovementComponent mover) {
         this.deltaSeconds = deltaSeconds;
         this.resumed = resumed;
+        this.sizeBracket = sizeBracket;
         partialTicks = FrameTime.partialTicks();
         gravity.set(0, -gravityDown, 0);
         wind.zero();
-        tier = tree == null ? 0 : tree.updateRate().tier();
         Entity host = tree == null ? null : tree.host();
         if (host != null) {
             originX = Mth.lerp(partialTicks, host.xo, host.getX());
@@ -71,7 +77,7 @@ public final class PostPoseFrame {
         if (tree == null) {
             treeToSim.identity();
         } else {
-            tree.hostToWorld(treeToSim, partialTicks, originX, originY, originZ);
+            tree.hostToWorld(treeToSim, partialTicks, originX, originY, originZ, turn);
         }
         teleported = tracker.sample(
                 host == null ? Integer.MIN_VALUE : host.tickCount,

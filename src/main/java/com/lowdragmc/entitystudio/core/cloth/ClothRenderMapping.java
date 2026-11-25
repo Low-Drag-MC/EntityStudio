@@ -1,16 +1,29 @@
 package com.lowdragmc.entitystudio.core.cloth;
 
 import java.util.Arrays;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * How each drawn vertex follows the simulated surface — UE's {@code FMeshToMeshVertData}, baked by
  * {@code ClothingMeshUtils::GenerateMeshToMeshVertData} and read back by {@code GpuSkinVertexFactory.ush}: a vertex is
  * pinned to a simulation triangle by barycentric coordinates and a distance along the triangle's interpolated normals,
- * once for its position and once for the tip of its normal. Used the same way when the drawn submesh is the simulated one
- * (each vertex then sits exactly on a triangle), so there is one reconstruction (design doc 72 §4.6).
+ * once for its position and once for the tip of its normal. One reconstruction for both cases (design doc 72 §4.6):
  *
- * <p>Slot layout: {@link #influences()} slots per vertex — 1, or 5 with multiple influences — each a triangle of
- * particles, the two bary-and-distance quadruples, a weight, and how skinned it is.
+ * <ul>
+ *   <li>The drawn submesh is the simulated one: every drawn vertex is a welded particle, so it is put on a corner of one
+ *       triangle round that particle, exactly, with nothing searched for; only its normal's tip is solved, on that one
+ *       triangle. One slot, whatever {@link ClothAsset#useMultipleInfluences} says: an exact corner is not improved by
+ *       averaging it with its neighbours.
+ *   <li>Another submesh drawn by a simulated one: the nearest triangle, or the five nearest with multiple influences,
+ *       found through a grid over the simulated triangles.
+ * </ul>
+ *
+ * <p>The normal's tip is baked {@link #NORMAL_TIP} along the drawn normal (UE's {@code VertPosition + VertNormal}, a
+ * centimetre), and stored as its difference from the position's coordinates, so rebuilding the normal never subtracts
+ * two nearly equal points.
+ *
+ * <p>Slot layout: {@link #influences()} slots per vertex, each a triangle of particles, the position's barycentric
+ * coordinates and distance, the tip's less those, a weight, and how skinned it is.
  */
 public final class ClothRenderMapping {
 
@@ -20,20 +33,26 @@ public final class ClothRenderMapping {
     /** UE's {@code IsBelowThreshold} default, 0.1 cm: a particle whose max distance is below it stays skinned */
     static final float STATIC_DISTANCE = 0.001f;
 
+    /**
+     * Mesh units along the drawn normal its tip is baked at: UE's 1 cm. Far enough out that the solve is well defined,
+     * near enough that the tip moves with the triangle's own frame — the corner's edges and normal — rather than with
+     * the far corners' normals: one a whole unit out, bent, swung the drawn normal tens of degrees off.
+     */
+    static final double NORMAL_TIP = 0.01;
+
     private final int vertexCount;
     private final int influences;
     /** Three particles a slot */
     final int[] triangles;
     /** b0, b1, b2, distance along the interpolated normal (mesh units) a slot — for the position */
     final float[] positionBary;
-    /** The same for the position plus the vertex's unit normal */
+    /** The tip of the drawn normal: its b0, b1, b2 and distance, each less the position's */
     final float[] normalBary;
     /** Multiple influences: the kernel weight, normalised over the vertex; 1 otherwise */
     final float[] weights;
     /**
-     * 0 follows the cloth, 1 stays skinned and does not count: UE's {@code SourceMeshVertIndices[3] / 0xFFFF}, the
-     * static share of a part-pinned triangle, folded together with the painted skin blend as
-     * {@code 1 - (1 - static)(1 - blend)}.
+     * 0 follows the cloth, 1 stays skinned: UE's {@code SourceMeshVertIndices[3] / 0xFFFF}, the static share of a
+     * part-pinned triangle, folded together with the painted skin blend as {@code 1 - (1 - static)(1 - blend)}.
      */
     final float[] skinned;
 
@@ -66,6 +85,7 @@ public final class ClothRenderMapping {
         return positionBary;
     }
 
+    /** The normal's tip per slot, each of the four less {@link #positionBary()}'s. Do not write. */
     public float[] normalBary() {
         return normalBary;
     }
@@ -82,10 +102,12 @@ public final class ClothRenderMapping {
      * Rebuilds one drawn vertex from the simulated particles: its position, its normal, and how much of it is cloth
      * (the weight the skinned position is blended towards these by, before the renderer's own blend weight).
      *
-     * <p>UE's shader ({@code ClothingPosition}) with two changes. The cloth share is the influences' weighted mean of
-     * {@code 1 - skinned}; UE sums {@code 1 - static} and divides by the fixed 5, so a vertex with fewer than five
-     * triangles in reach of its kernel was drawn partly skinned for no reason. And a vertex counts as cloth as soon as any
-     * influence does, where UE looks at the first slot only.
+     * <p>UE's shader ({@code ClothingPosition}), with the normal rebuilt as the tip less the position directly:
+     * {@code Σ Δbᵢ xᵢ + (bᵢ Δd + Δbᵢ (d + Δd)) s nᵢ}. The cloth share is the influences' weighted mean of
+     * {@code 1 - skinned}, a slot that stays skinned (all three particles pinned, or painted skinned) counting in it with
+     * nothing; UE divides by the fixed 5 instead, so a vertex with fewer than five triangles in reach of its kernel was
+     * drawn partly skinned for no reason. Its position is the mean over the slots that follow the cloth, as UE's. And a
+     * vertex counts as cloth as soon as any slot does, where UE looks at the first slot only.
      *
      * @param positions particles, any space; {@code normals} unit, the same space
      * @param scale     the mesh's scale in that space: distances are baked in mesh units (UE's {@code WorldScale})
@@ -93,16 +115,18 @@ public final class ClothRenderMapping {
      * @return the cloth share, 0 when the vertex stays skinned
      */
     public float reconstruct(float[] positions, float[] normals, float scale, int vertex, float[] out) {
-        float px = 0, py = 0, pz = 0, ex = 0, ey = 0, ez = 0, sum = 0, cloth = 0;
+        float px = 0, py = 0, pz = 0, nx = 0, ny = 0, nz = 0, sum = 0, all = 0, cloth = 0;
         for (int k = 0; k < influences; k++) {
             int slot = vertex * influences + k;
+            float w = influences > 1 ? weights[slot] : 1f;
+            all += w;
             if (skinned[slot] >= 1f) {
                 continue;
             }
-            float w = influences > 1 ? weights[slot] : 1f;
             int a = 3 * triangles[3 * slot], b = 3 * triangles[3 * slot + 1], c = 3 * triangles[3 * slot + 2];
-            float d = positionBary[4 * slot + 3] * scale;
-            float b0 = positionBary[4 * slot], b1 = positionBary[4 * slot + 1], b2 = positionBary[4 * slot + 2];
+            int at = 4 * slot;
+            float d = positionBary[at + 3] * scale;
+            float b0 = positionBary[at], b1 = positionBary[at + 1], b2 = positionBary[at + 2];
             px += w
                     * (b0 * (positions[a] + normals[a] * d)
                             + b1 * (positions[b] + normals[b] * d)
@@ -115,22 +139,31 @@ public final class ClothRenderMapping {
                     * (b0 * (positions[a + 2] + normals[a + 2] * d)
                             + b1 * (positions[b + 2] + normals[b + 2] * d)
                             + b2 * (positions[c + 2] + normals[c + 2] * d));
-            d = normalBary[4 * slot + 3] * scale;
-            b0 = normalBary[4 * slot];
-            b1 = normalBary[4 * slot + 1];
-            b2 = normalBary[4 * slot + 2];
-            ex += w
-                    * (b0 * (positions[a] + normals[a] * d)
-                            + b1 * (positions[b] + normals[b] * d)
-                            + b2 * (positions[c] + normals[c] * d));
-            ey += w
-                    * (b0 * (positions[a + 1] + normals[a + 1] * d)
-                            + b1 * (positions[b + 1] + normals[b + 1] * d)
-                            + b2 * (positions[c + 1] + normals[c + 1] * d));
-            ez += w
-                    * (b0 * (positions[a + 2] + normals[a + 2] * d)
-                            + b1 * (positions[b + 2] + normals[b + 2] * d)
-                            + b2 * (positions[c + 2] + normals[c + 2] * d));
+            float db0 = normalBary[at], db1 = normalBary[at + 1], db2 = normalBary[at + 2];
+            float dd = normalBary[at + 3] * scale;
+            float tip = d + dd;
+            float ka = b0 * dd + db0 * tip, kb = b1 * dd + db1 * tip, kc = b2 * dd + db2 * tip;
+            nx += w
+                    * (db0 * positions[a]
+                            + db1 * positions[b]
+                            + db2 * positions[c]
+                            + ka * normals[a]
+                            + kb * normals[b]
+                            + kc * normals[c]);
+            ny += w
+                    * (db0 * positions[a + 1]
+                            + db1 * positions[b + 1]
+                            + db2 * positions[c + 1]
+                            + ka * normals[a + 1]
+                            + kb * normals[b + 1]
+                            + kc * normals[c + 1]);
+            nz += w
+                    * (db0 * positions[a + 2]
+                            + db1 * positions[b + 2]
+                            + db2 * positions[c + 2]
+                            + ka * normals[a + 2]
+                            + kb * normals[b + 2]
+                            + kc * normals[c + 2]);
             sum += w;
             cloth += w * (1 - skinned[slot]);
         }
@@ -140,16 +173,11 @@ public final class ClothRenderMapping {
             return 0;
         }
         float inverse = 1 / sum;
-        px *= inverse;
-        py *= inverse;
-        pz *= inverse;
-        out[0] = px;
-        out[1] = py;
-        out[2] = pz;
-        // the normal's tip was baked at one unit along the drawn normal; scaled with the mesh, so normalise
-        float nx = ex * inverse - px, ny = ey * inverse - py, nz = ez * inverse - pz;
+        out[0] = px * inverse;
+        out[1] = py * inverse;
+        out[2] = pz * inverse;
         float length = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
-        if (length > 1.0e-8f) {
+        if (length > 1.0e-12f) {
             out[3] = nx / length;
             out[4] = ny / length;
             out[5] = nz / length;
@@ -157,15 +185,17 @@ public final class ClothRenderMapping {
             out[3] = out[4] = 0;
             out[5] = 1;
         }
-        return cloth * inverse;
+        return cloth / all;
     }
 
     // ---- the bake ----
 
     /**
-     * @param simPositions particles, mesh space; {@code simNormals} their averaged normals ({@link ClothGeometry#averagedNormals})
-     * @param pinned       particles below {@link #STATIC_DISTANCE} of max distance, for the static share
-     * @param skinBlend    per render vertex, or empty for all cloth
+     * @param simPositions     particles, mesh space; {@code simNormals} their averaged normals
+     *                         ({@link ClothGeometry#averagedNormals})
+     * @param pinned           particles below {@link #STATIC_DISTANCE} of max distance, for the static share
+     * @param renderToParticle each drawn vertex's particle when the drawn submesh is the simulated one, else null
+     * @param skinBlend        per render vertex, or empty for all cloth
      */
     static ClothRenderMapping bake(
             float[] simPositions,
@@ -174,76 +204,154 @@ public final class ClothRenderMapping {
             boolean[] pinned,
             float[] renderPositions,
             float[] renderNormals,
+            @Nullable int[] renderToParticle,
             boolean multiple,
             float kernelRadius,
             boolean smoothTransition,
             float[] skinBlend) {
         int vertexCount = renderPositions.length / 3;
-        int influences = multiple ? MULTIPLE : 1;
+        boolean corners = renderToParticle != null;
+        int influences = multiple && !corners ? MULTIPLE : 1;
         ClothRenderMapping mapping = new ClothRenderMapping(vertexCount, influences);
-        Bake bake = new Bake(simPositions, simNormals, simTriangles);
         int triangleCount = simTriangles.length / 3;
-        double[] distances = new double[triangleCount];
-        Integer[] order = new Integer[triangleCount];
-        for (int v = 0; v < vertexCount; v++) {
-            double[] point = {renderPositions[3 * v], renderPositions[3 * v + 1], renderPositions[3 * v + 2]};
-            double[] tip = {
-                point[0] + renderNormals[3 * v],
-                point[1] + renderNormals[3 * v + 1],
-                point[2] + renderNormals[3 * v + 2]
-            };
-            if (triangleCount == 0) {
-                Arrays.fill(mapping.skinned, v * influences, (v + 1) * influences, 1f);
-                continue;
-            }
-            if (!multiple) {
-                mapping.fill(v, bake, bake.closestTriangle(point), point, tip, 1f);
-                continue;
-            }
-            // UE's GetNBestTrianglesBaseIndices + Kernel + normalise (ClothingMeshUtils.cpp:334-437, 565-576)
-            for (int t = 0; t < triangleCount; t++) {
-                distances[t] = Math.sqrt(bake.distanceSquared(point, t));
-                order[t] = t;
-            }
-            Arrays.sort(order, (x, y) -> Double.compare(distances[x], distances[y]));
-            float sum = 0;
-            for (int k = 0; k < MULTIPLE; k++) {
-                int slot = v * MULTIPLE + k;
-                if (k >= triangleCount) {
-                    mapping.weights[slot] = 0;
-                    mapping.skinned[slot] = 1;
-                    continue;
-                }
-                int triangle = order[k];
-                mapping.fill(slot, bake, triangle, point, tip, kernel((float) distances[triangle], kernelRadius));
-                sum += mapping.weights[slot];
-            }
-            if (sum > 0) {
-                for (int k = 0; k < MULTIPLE; k++) {
-                    mapping.weights[v * MULTIPLE + k] /= sum;
-                }
-            } else {
-                // UE's FixZeroWeightVertices: nothing in reach, so the nearest triangle alone
-                mapping.fill(v * MULTIPLE, bake, bake.closestTriangle(point), point, tip, 1f);
-                for (int k = 1; k < MULTIPLE; k++) {
-                    mapping.weights[v * MULTIPLE + k] = 0;
-                    mapping.skinned[v * MULTIPLE + k] = 1;
-                }
-            }
+        if (triangleCount == 0) {
+            Arrays.fill(mapping.skinned, 1f);
+            Arrays.fill(mapping.weights, 1f);
+            return mapping;
         }
-        mapping.contributions(pinned, multiple, smoothTransition, skinBlend);
+        Bake bake = new Bake(simPositions, simNormals, simTriangles);
+        if (corners) {
+            mapping.bakeCorners(bake, renderNormals, renderToParticle);
+        } else {
+            mapping.bakeNearest(bake, renderPositions, renderNormals, multiple, kernelRadius);
+        }
+        mapping.contributions(pinned, influences > 1, smoothTransition, skinBlend);
         return mapping;
     }
 
+    /** Each drawn vertex on the corner of its particle's broadest triangle: exact, nothing searched. */
+    private void bakeCorners(Bake bake, float[] renderNormals, int[] renderToParticle) {
+        int[] incident = broadestIncident(bake.positions, bake.triangles, bake.normals.length / 3);
+        double[] point = new double[3], tip = new double[3];
+        double[] solved = bake.solved;
+        for (int v = 0; v < vertexCount; v++) {
+            int particle = renderToParticle[v];
+            int triangle = particle < 0 ? -1 : incident[particle];
+            weights[v] = 1;
+            if (triangle < 0) {
+                skinned[v] = 1; // used by no triangle the weld kept: drawn as skinned
+                continue;
+            }
+            int corner =
+                    bake.triangles[3 * triangle] == particle ? 0 : bake.triangles[3 * triangle + 1] == particle ? 1 : 2;
+            ClothGeometry.load(bake.positions, particle, point);
+            tipOf(point, renderNormals, v, bake.normals, particle, tip);
+            bake.baryAndDistance(triangle, tip, Bake.TIP);
+            System.arraycopy(bake.triangles, 3 * triangle, triangles, 3 * v, 3);
+            positionBary[4 * v + corner] = 1;
+            for (int i = 0; i < 3; i++) {
+                normalBary[4 * v + i] = (float) (solved[Bake.TIP + i] - (i == corner ? 1 : 0));
+            }
+            normalBary[4 * v + 3] = (float) solved[Bake.TIP + 3];
+        }
+    }
+
+    /** UE's nearest triangle, or its five nearest weighted by the kernel; through a grid, not by trying every one. */
+    private void bakeNearest(
+            Bake bake, float[] renderPositions, float[] renderNormals, boolean multiple, float kernelRadius) {
+        Grid grid = new Grid(bake);
+        double[] point = new double[3], tip = new double[3];
+        for (int v = 0; v < vertexCount; v++) {
+            ClothGeometry.load(renderPositions, v, point);
+            tipOf(point, renderNormals, v, null, -1, tip);
+            if (!multiple) {
+                grid.nearest(point, 1);
+                fill(v, bake, grid.best[0], point, tip, 1f);
+                continue;
+            }
+            // UE's GetNBestTrianglesBaseIndices + Kernel + normalise (ClothingMeshUtils.cpp:334-437, 565-576)
+            int found = grid.nearest(point, MULTIPLE);
+            float sum = 0;
+            for (int k = 0; k < MULTIPLE; k++) {
+                int slot = v * MULTIPLE + k;
+                if (k >= found) {
+                    weights[slot] = 0;
+                    skinned[slot] = 1;
+                    continue;
+                }
+                float distance = (float) Math.sqrt(grid.bestDistance[k]);
+                fill(slot, bake, grid.best[k], point, tip, kernel(distance, kernelRadius));
+                sum += weights[slot];
+            }
+            if (sum > 0) {
+                for (int k = 0; k < MULTIPLE; k++) {
+                    weights[v * MULTIPLE + k] /= sum;
+                }
+            } else {
+                // UE's FixZeroWeightVertices: nothing in reach, so the nearest triangle alone
+                fill(v * MULTIPLE, bake, grid.best[0], point, tip, 1f);
+                for (int k = 1; k < MULTIPLE; k++) {
+                    weights[v * MULTIPLE + k] = 0;
+                    skinned[v * MULTIPLE + k] = 1;
+                }
+            }
+        }
+    }
+
+    /**
+     * The tip of a drawn vertex's normal, {@link #NORMAL_TIP} out from {@code point}; along its particle's normal when it
+     * has none of its own.
+     */
+    private static void tipOf(
+            double[] point,
+            float[] renderNormals,
+            int vertex,
+            @Nullable float[] particleNormals,
+            int particle,
+            double[] tip) {
+        double nx = renderNormals[3 * vertex], ny = renderNormals[3 * vertex + 1], nz = renderNormals[3 * vertex + 2];
+        double length = Math.sqrt(nx * nx + ny * ny + nz * nz);
+        if (!(length > 1.0e-8) && particleNormals != null) {
+            nx = particleNormals[3 * particle];
+            ny = particleNormals[3 * particle + 1];
+            nz = particleNormals[3 * particle + 2];
+            length = Math.sqrt(nx * nx + ny * ny + nz * nz);
+        }
+        double scale = length > 1.0e-8 ? NORMAL_TIP / length : 0;
+        tip[0] = point[0] + nx * scale;
+        tip[1] = point[1] + ny * scale;
+        tip[2] = point[2] + nz * scale;
+    }
+
+    /** Per particle, the triangle round it with the largest area, -1 for none: the steadiest to solve a tip on. */
+    private static int[] broadestIncident(float[] positions, int[] triangles, int particleCount) {
+        int[] best = new int[particleCount];
+        double[] area = new double[particleCount];
+        Arrays.fill(best, -1);
+        for (int t = 0; t < triangles.length / 3; t++) {
+            double doubled = ClothGeometry.doubleAreaSquared(
+                    positions, triangles[3 * t], triangles[3 * t + 1], triangles[3 * t + 2]);
+            for (int k = 0; k < 3; k++) {
+                int p = triangles[3 * t + k];
+                if (best[p] < 0 || doubled > area[p]) {
+                    best[p] = t;
+                    area[p] = doubled;
+                }
+            }
+        }
+        return best;
+    }
+
     private void fill(int slot, Bake bake, int triangle, double[] point, double[] tip, float weight) {
-        int a = bake.triangles[3 * triangle],
-                b = bake.triangles[3 * triangle + 1],
-                c = bake.triangles[3 * triangle + 2];
-        triangles[3 * slot] = a;
-        triangles[3 * slot + 1] = b;
-        triangles[3 * slot + 2] = c;
-        bake.baryAndDistance(triangle, point, positionBary, 4 * slot);
-        bake.baryAndDistance(triangle, tip, normalBary, 4 * slot);
+        System.arraycopy(bake.triangles, 3 * triangle, triangles, 3 * slot, 3);
+        bake.baryAndDistance(triangle, point, Bake.POSITION);
+        bake.baryAndDistance(triangle, tip, Bake.TIP);
+        double[] solved = bake.solved;
+        for (int i = 0; i < 4; i++) {
+            positionBary[4 * slot + i] = (float) solved[Bake.POSITION + i];
+            // the difference taken in doubles, before either is rounded
+            normalBary[4 * slot + i] = (float) (solved[Bake.TIP + i] - solved[Bake.POSITION + i]);
+        }
         weights[slot] = weight;
         skinned[slot] = 0;
     }
@@ -252,7 +360,7 @@ public final class ClothRenderMapping {
      * UE's {@code ComputeVertexContributions} ({@code ClothingMeshUtils.cpp:1150-1201}): a slot whose three particles are
      * all pinned (or, with multiple influences, whose weight is zero) stays skinned; one with all three free, or any slot
      * without smooth transitions, is all cloth; otherwise its pinned particles' share of the barycentric coordinates. Then
-     * the painted blend on top.
+     * the painted blend on top. A slot that stays skinned keeps its weight: it still counts against the cloth's share.
      */
     private void contributions(boolean[] pinned, boolean multiple, boolean smooth, float[] skinBlend) {
         for (int v = 0; v < vertexCount; v++) {
@@ -293,7 +401,196 @@ public final class ClothRenderMapping {
         return oneMinus * oneMinus * oneMinus;
     }
 
-    /** The source surface being baked against, with the scratch its arithmetic needs. */
+    /**
+     * The simulated triangles bucketed by a uniform grid over their bounds, each in every cell its box touches; a query
+     * widens ring by ring round the point's cell until nothing further out can be nearer. The same answers as trying
+     * every triangle, ties to the lower one included.
+     */
+    private static final class Grid {
+        /** Cells at most: a mesh many times finer than that shares cells, which only costs a little more per query */
+        private static final int MAX_CELLS = 1 << 18;
+
+        private final Bake bake;
+        private final double minX, minY, minZ, cell;
+        private final int nx, ny, nz;
+        private final int[] start;
+        private final int[] items;
+        private final int[] seen;
+        private int query;
+
+        /** The query's nearest, nearest first, and their squared distances */
+        final int[] best = new int[MULTIPLE];
+
+        final double[] bestDistance = new double[MULTIPLE];
+        private int found;
+        private int wanted;
+
+        Grid(Bake bake) {
+            this.bake = bake;
+            float[] p = bake.positions;
+            int[] t = bake.triangles;
+            int count = t.length / 3;
+            double x0 = Double.MAX_VALUE, y0 = Double.MAX_VALUE, z0 = Double.MAX_VALUE;
+            double x1 = -Double.MAX_VALUE, y1 = -Double.MAX_VALUE, z1 = -Double.MAX_VALUE;
+            double extent = 0;
+            for (int i = 0; i < count; i++) {
+                double tx0 = Double.MAX_VALUE, ty0 = Double.MAX_VALUE, tz0 = Double.MAX_VALUE;
+                double tx1 = -Double.MAX_VALUE, ty1 = -Double.MAX_VALUE, tz1 = -Double.MAX_VALUE;
+                for (int k = 0; k < 3; k++) {
+                    int at = 3 * t[3 * i + k];
+                    tx0 = Math.min(tx0, p[at]);
+                    ty0 = Math.min(ty0, p[at + 1]);
+                    tz0 = Math.min(tz0, p[at + 2]);
+                    tx1 = Math.max(tx1, p[at]);
+                    ty1 = Math.max(ty1, p[at + 1]);
+                    tz1 = Math.max(tz1, p[at + 2]);
+                }
+                extent += Math.max(tx1 - tx0, Math.max(ty1 - ty0, tz1 - tz0));
+                x0 = Math.min(x0, tx0);
+                y0 = Math.min(y0, ty0);
+                z0 = Math.min(z0, tz0);
+                x1 = Math.max(x1, tx1);
+                y1 = Math.max(y1, ty1);
+                z1 = Math.max(z1, tz1);
+            }
+            double size = Math.max(x1 - x0, Math.max(y1 - y0, z1 - z0));
+            // about a triangle a cell; never so fine that the grid outgrows its budget
+            double c = Math.max(extent / Math.max(count, 1), Math.max(size * 1.0e-3, 1.0e-6));
+            while (cells(x1 - x0, c) * cells(y1 - y0, c) * cells(z1 - z0, c) > MAX_CELLS) {
+                c *= 1.5;
+            }
+            cell = c;
+            minX = x0;
+            minY = y0;
+            minZ = z0;
+            nx = (int) cells(x1 - x0, c);
+            ny = (int) cells(y1 - y0, c);
+            nz = (int) cells(z1 - z0, c);
+            // twice over the triangles' boxes of cells: count each cell's, then place them
+            start = new int[nx * ny * nz + 1];
+            int[] box = new int[6];
+            for (int i = 0; i < count; i++) {
+                box(i, box);
+                for (int iz = box[2]; iz <= box[5]; iz++) {
+                    for (int iy = box[1]; iy <= box[4]; iy++) {
+                        for (int ix = box[0]; ix <= box[3]; ix++) {
+                            start[(iz * ny + iy) * nx + ix + 1]++;
+                        }
+                    }
+                }
+            }
+            for (int i = 1; i < start.length; i++) {
+                start[i] += start[i - 1];
+            }
+            items = new int[start[start.length - 1]];
+            int[] cursor = Arrays.copyOf(start, start.length - 1);
+            for (int i = 0; i < count; i++) {
+                box(i, box);
+                for (int iz = box[2]; iz <= box[5]; iz++) {
+                    for (int iy = box[1]; iy <= box[4]; iy++) {
+                        for (int ix = box[0]; ix <= box[3]; ix++) {
+                            items[cursor[(iz * ny + iy) * nx + ix]++] = i;
+                        }
+                    }
+                }
+            }
+            seen = new int[count];
+        }
+
+        /** The cells a triangle's box covers: lowest x y z, then highest. */
+        private void box(int triangle, int[] out) {
+            out[0] = out[1] = out[2] = Integer.MAX_VALUE;
+            out[3] = out[4] = out[5] = Integer.MIN_VALUE;
+            for (int k = 0; k < 3; k++) {
+                int at = 3 * bake.triangles[3 * triangle + k];
+                int ix = index(bake.positions[at], minX, nx),
+                        iy = index(bake.positions[at + 1], minY, ny),
+                        iz = index(bake.positions[at + 2], minZ, nz);
+                out[0] = Math.min(out[0], ix);
+                out[1] = Math.min(out[1], iy);
+                out[2] = Math.min(out[2], iz);
+                out[3] = Math.max(out[3], ix);
+                out[4] = Math.max(out[4], iy);
+                out[5] = Math.max(out[5], iz);
+            }
+        }
+
+        private static long cells(double extent, double cell) {
+            return Math.max(1, (long) Math.ceil(extent / cell));
+        }
+
+        private int index(double value, double min, int count) {
+            return Math.clamp((int) Math.floor((value - min) / cell), 0, count - 1);
+        }
+
+        /**
+         * The {@code k} triangles nearest {@code point} into {@link #best}, nearest first, the lower one first in a
+         * tie (UE's stable sort over the triangle list); how many there were.
+         */
+        int nearest(double[] point, int k) {
+            query++;
+            found = 0;
+            wanted = k;
+            int cx = index(point[0], minX, nx), cy = index(point[1], minY, ny), cz = index(point[2], minZ, nz);
+            int reach =
+                    Math.max(Math.max(Math.max(cx, nx - 1 - cx), Math.max(cy, ny - 1 - cy)), Math.max(cz, nz - 1 - cz));
+            for (int ring = 0; ring <= reach; ring++) {
+                for (int ix = cx - ring; ix <= cx + ring; ix++) {
+                    for (int iy = cy - ring; iy <= cy + ring; iy++) {
+                        if (Math.abs(ix - cx) == ring || Math.abs(iy - cy) == ring) {
+                            for (int iz = cz - ring; iz <= cz + ring; iz++) {
+                                visit(point, ix, iy, iz);
+                            }
+                        } else {
+                            visit(point, ix, iy, cz - ring);
+                            visit(point, ix, iy, cz + ring);
+                        }
+                    }
+                }
+                // anything not met yet lies in cells at least this ring's width further out
+                double clear = ring * cell;
+                if (found == k && bestDistance[k - 1] <= clear * clear) {
+                    break;
+                }
+            }
+            return found;
+        }
+
+        private void visit(double[] point, int ix, int iy, int iz) {
+            if (ix < 0 || iy < 0 || iz < 0 || ix >= nx || iy >= ny || iz >= nz) {
+                return;
+            }
+            int at = (iz * ny + iy) * nx + ix;
+            for (int i = start[at]; i < start[at + 1]; i++) {
+                int triangle = items[i];
+                if (seen[triangle] == query) {
+                    continue;
+                }
+                seen[triangle] = query;
+                offer(triangle, bake.distanceSquared(point, triangle));
+            }
+        }
+
+        private void offer(int triangle, double distance) {
+            int at = found;
+            while (at > 0
+                    && (bestDistance[at - 1] > distance
+                            || (bestDistance[at - 1] == distance && best[at - 1] > triangle))) {
+                if (at < wanted) {
+                    best[at] = best[at - 1];
+                    bestDistance[at] = bestDistance[at - 1];
+                }
+                at--;
+            }
+            if (at < wanted) {
+                best[at] = triangle;
+                bestDistance[at] = distance;
+                found = Math.min(found + 1, wanted);
+            }
+        }
+    }
+
+    /** The source surface being baked against, with the scratch its arithmetic needs: nothing allocated per vertex. */
     private static final class Bake {
         final float[] positions;
         final float[] normals;
@@ -302,6 +599,14 @@ public final class ClothRenderMapping {
         final double[] na = new double[3], nb = new double[3], nc = new double[3];
         final double[] closest = new double[3];
         final double[] roots = new double[MAX_ROOTS];
+        final double[] aw = new double[3], bw = new double[3], cw = new double[3];
+        final double[] projected = new double[3], bary = new double[3];
+        final double[] pa = new double[3], pb = new double[3], pc = new double[3];
+        final double[] extrema = new double[2], cubicRoots = new double[3];
+        /** Where in {@link #solved} the position's solve goes, and the tip's */
+        static final int POSITION = 0, TIP = 4;
+        /** The last solves in doubles, b0 b1 b2 d each, the position's then the tip's */
+        final double[] solved = new double[8];
 
         Bake(float[] positions, float[] normals, int[] triangles) {
             this.positions = positions;
@@ -310,32 +615,20 @@ public final class ClothRenderMapping {
         }
 
         void load(int triangle) {
-            load(positions, triangles[3 * triangle], a);
-            load(positions, triangles[3 * triangle + 1], b);
-            load(positions, triangles[3 * triangle + 2], c);
-            load(normals, triangles[3 * triangle], na);
-            load(normals, triangles[3 * triangle + 1], nb);
-            load(normals, triangles[3 * triangle + 2], nc);
+            ClothGeometry.load(positions, triangles[3 * triangle], a);
+            ClothGeometry.load(positions, triangles[3 * triangle + 1], b);
+            ClothGeometry.load(positions, triangles[3 * triangle + 2], c);
+            ClothGeometry.load(normals, triangles[3 * triangle], na);
+            ClothGeometry.load(normals, triangles[3 * triangle + 1], nb);
+            ClothGeometry.load(normals, triangles[3 * triangle + 2], nc);
         }
 
         double distanceSquared(double[] point, int triangle) {
-            load(triangle);
+            ClothGeometry.load(positions, triangles[3 * triangle], a);
+            ClothGeometry.load(positions, triangles[3 * triangle + 1], b);
+            ClothGeometry.load(positions, triangles[3 * triangle + 2], c);
             ClothGeometry.closestPointOnTriangle(point, a, b, c, closest);
             return ClothGeometry.distanceSquared(point, closest);
-        }
-
-        /** UE's {@code GetBestTriangleBaseIndex}: the nearest triangle, the first of a tie. */
-        int closestTriangle(double[] point) {
-            int best = 0;
-            double bestDistance = Double.MAX_VALUE;
-            for (int t = 0; t < triangles.length / 3; t++) {
-                double d = distanceSquared(point, t);
-                if (d < bestDistance) {
-                    bestDistance = d;
-                    best = t;
-                }
-            }
-            return best;
         }
 
         /**
@@ -343,22 +636,17 @@ public final class ClothRenderMapping {
          * 2002: the {@code w} for which the point lies in the plane of {@code A + w NA, B + w NB, C + w NC}, a root of a
          * cubic; of the roots no further than three times the point's distance from the triangle, the first whose
          * coordinates are all in [0, 1], else the one nearest (½, ½, ½); the flat projection when nothing reprojects to
-         * within a hundredth of a millimetre.
+         * within a hundredth of a millimetre. Into {@link #solved} at {@code half}.
          */
-        void baryAndDistance(int triangle, double[] point, float[] out, int offset) {
+        void baryAndDistance(int triangle, double[] point, int half) {
             load(triangle);
             int count = coplanarity(point);
             if (count == 0) {
-                planar(point, out, offset);
+                planar(point, half);
                 return;
             }
             ClothGeometry.closestPointOnTriangle(point, a, b, c, closest);
             double distanceToTriangle = Math.sqrt(ClothGeometry.distanceSquared(point, closest));
-            double[] aw = new double[3],
-                    bw = new double[3],
-                    cw = new double[3],
-                    projected = new double[3],
-                    bary = new double[3];
             double bestW = 0, bestB0 = 0, bestB1 = 0, bestB2 = 0;
             double minDistance = Double.MAX_VALUE;
             boolean any = false;
@@ -421,31 +709,33 @@ public final class ClothRenderMapping {
                         + (point[2] - rz) * (point[2] - rz));
                 // UE's KINDA_SMALL_NUMBER, 1e-4 cm
                 if (error <= 1.0e-6) {
-                    out[offset] = (float) bestB0;
-                    out[offset + 1] = (float) bestB1;
-                    out[offset + 2] = (float) bestB2;
-                    out[offset + 3] = (float) bestW;
+                    put(half, bestB0, bestB1, bestB2, bestW);
                     return;
                 }
             }
-            planar(point, out, offset);
+            planar(point, half);
         }
 
         /** UE's {@code GetPointBaryAndDist}: flat onto the triangle's plane, the distance along its normal. */
-        void planar(double[] point, float[] out, int offset) {
+        private void planar(double[] point, int half) {
             double tx = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]);
             double ty = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]);
             double tz = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
             double length = Math.sqrt(tx * tx + ty * ty + tz * tz);
             double nx = tx / length, ny = ty / length, nz = tz / length;
             double height = nx * (point[0] - a[0]) + ny * (point[1] - a[1]) + nz * (point[2] - a[2]);
-            double[] projected = {point[0] - height * nx, point[1] - height * ny, point[2] - height * nz};
-            double[] bary = new double[3];
+            projected[0] = point[0] - height * nx;
+            projected[1] = point[1] - height * ny;
+            projected[2] = point[2] - height * nz;
             ClothGeometry.barycentric(projected, a, b, c, bary);
-            out[offset] = (float) bary[0];
-            out[offset + 1] = (float) bary[1];
-            out[offset + 2] = (float) bary[2];
-            out[offset + 3] = (float) height;
+            put(half, bary[0], bary[1], bary[2], height);
+        }
+
+        private void put(int half, double b0, double b1, double b2, double d) {
+            solved[half] = b0;
+            solved[half + 1] = b1;
+            solved[half + 2] = b2;
+            solved[half + 3] = d;
         }
 
         /**
@@ -453,9 +743,11 @@ public final class ClothRenderMapping {
          * {@code [(A + w NA) - P, (B + w NB) - P, (C + w NC) - P] = 0}, smallest first, into {@link #roots}.
          */
         int coplanarity(double[] point) {
-            double[] pa = {a[0] - point[0], a[1] - point[1], a[2] - point[2]};
-            double[] pb = {b[0] - point[0], b[1] - point[1], b[2] - point[2]};
-            double[] pc = {c[0] - point[0], c[1] - point[1], c[2] - point[2]};
+            for (int i = 0; i < 3; i++) {
+                pa[i] = a[i] - point[i];
+                pb[i] = b[i] - point[i];
+                pc[i] = c[i] - point[i];
+            }
             double c0 = triple(na, nb, nc);
             double c1 = triple(pa, nb, nc) + triple(na, pb, nc) + triple(na, nb, pc);
             double c2 = triple(pa, pb, nc) + triple(pa, nb, pc) + triple(na, pb, pc);
@@ -470,7 +762,6 @@ public final class ClothRenderMapping {
                 return 1;
             }
             double tolerance = 0.1 * (Math.abs(c0) + Math.abs(c1) + Math.abs(c2) + Math.abs(c3));
-            double[] extrema = new double[2];
             int extremaCount = quadratic(3 * c0, 2 * c1, c2, extrema);
             int count = 0;
             for (int i = 0; i < extremaCount; i++) {
@@ -480,19 +771,12 @@ public final class ClothRenderMapping {
                     roots[count++] = x;
                 }
             }
-            double[] cubicRoots = new double[3];
             int rootCount = cubic(c0, c1, c2, c3, cubicRoots);
             for (int i = 0; i < rootCount; i++) {
                 roots[count++] = cubicRoots[i];
             }
             sortByMagnitude(roots, count);
             return count;
-        }
-
-        private static void load(float[] from, int index, double[] to) {
-            to[0] = from[3 * index];
-            to[1] = from[3 * index + 1];
-            to[2] = from[3 * index + 2];
         }
     }
 

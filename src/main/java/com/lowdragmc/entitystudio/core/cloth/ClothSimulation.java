@@ -70,6 +70,10 @@ public final class ClothSimulation {
     final float[] m, invM;
     final float[] anim, oldAnim, interp, animNormal, oldAnimNormal, interpNormal, animVelocity;
     final float[] normals;
+    /** What is shown while suspended: the last step's particles and normals, carried with the reference bone */
+    private final float[] shownX, shownNormals;
+
+    private boolean showingCarried;
     private final boolean[] buckled;
 
     private final ClothStiffness edgeStiffness = new ClothStiffness();
@@ -173,6 +177,8 @@ public final class ClothSimulation {
         interpNormal = new float[3 * n];
         animVelocity = new float[3 * n];
         normals = new float[3 * n];
+        shownX = new float[3 * n];
+        shownNormals = new float[3 * n];
         buckled = new boolean[build.elements.length / 4];
         Mesh mesh = build.mesh();
         skin = new Matrix4f[mesh.skinJointCount()];
@@ -223,13 +229,15 @@ public final class ClothSimulation {
         requested = TeleportMode.TELEPORT_AND_RESET;
     }
 
-    /** Colliders from this physics asset, or none. Built here, not per frame. */
+    /** Colliders from this physics asset, or none. Built here, not per frame; they start without a past. */
     public void setPhysicsAsset(@Nullable PhysicsAsset asset) {
         colliderSource = asset == null ? null : new ClothColliderSource(asset);
+        colliders.reset();
     }
 
     public void setExtraColliders(@Nullable ColliderProvider provider) {
         extraColliders = provider;
+        colliders.reset();
     }
 
     // =====================================================================================================
@@ -239,14 +247,21 @@ public final class ClothSimulation {
     /**
      * Steps the frame {@link #prepare} described on the pose {@code bones} holds now.
      *
+     * <p>Two kinds of frame step nothing. Suspended, the solver is left as it was and only what {@link #positions()}
+     * shows is carried to where the reference bone is now; resuming teleports, carrying everything — particles,
+     * velocities, the animation's last pose, the colliders — by the whole time away at once (UE: the suspended component
+     * does not run the solver, {@code ChaosClothingSimulationSolver.cpp:1905-1916} carries the rest on the resuming
+     * frame). A frame with no time is left unstepped as UE leaves it, requests and all, but a pose that changed in it
+     * (a paused preview scrubbed) carries the cloth with it as a teleport would.
+     *
      * @param bones the same object every frame: bones are looked up by name when it changes, which allocates
      * @return false when nothing was stepped (no time, or suspended)
      */
     public boolean simulate(ClothBones bones) {
         float rawDt = deltaSeconds;
         deltaSeconds = 0;
-        if (!(rawDt > 0)) {
-            return false; // UE leaves a zero frame alone, requests and all
+        if (!simulated && (suspended || !(rawDt > 0))) {
+            return false; // nothing to carry yet
         }
         bind(bones);
         meshScale = uniformScale(modelToSim);
@@ -254,7 +269,12 @@ public final class ClothSimulation {
         deltaOrigin.set((float) (originX - oldOriginX), (float) (originY - oldOriginY), (float) (originZ - oldOriginZ));
 
         if (suspended) {
-            followSuspended();
+            showCarried();
+            return false;
+        }
+        showingCarried = false;
+        if (!(rawDt > 0)) {
+            carryStill(bones);
             return false;
         }
 
@@ -344,7 +364,7 @@ public final class ClothSimulation {
 
         // ---- after ----
         ClothGeometry.averagedNormals(x, build.triangles, n, normals);
-        updateBounds();
+        updateBounds(x);
         simulated = true;
         framesSimulated++;
         return true;
@@ -373,7 +393,12 @@ public final class ClothSimulation {
         referenceBone = reference.isEmpty() ? -1 : bones.indexOf(reference);
     }
 
-    /** The reference bone in simulation space this frame, its scale dropped (UE forces it to 1). */
+    /**
+     * The reference bone in simulation space this frame, its scale dropped (UE forces it to 1). A bone scaled away — a
+     * part hidden by scaling it to 0 — has no direction left to read, so its last one stands, as UE's transform keeps
+     * its rotation whatever its scale ({@code ChaosClothingSimulationCloth.cpp:1004-1006}): read as no turn, hiding
+     * would be felt as a sudden turn of the body, and showing it again as another.
+     */
     private void referenceTransform(ClothBones bones) {
         if (referenceBone >= 0) {
             modelToSim.mul(bones.matrix(referenceBone), scratchMatrix);
@@ -381,8 +406,10 @@ public final class ClothSimulation {
             scratchMatrix.set(modelToSim);
         }
         scratchMatrix.getTranslation(referencePosition);
-        Rotations.of(scratchMatrix, referenceRotation);
-        normalise(referenceRotation);
+        if (Rotations.whole(scratchMatrix)) {
+            Rotations.of(scratchMatrix, referenceRotation);
+            normalise(referenceRotation);
+        }
     }
 
     /**
@@ -405,28 +432,75 @@ public final class ClothSimulation {
     }
 
     /**
-     * UE's suspended cloth: not stepped, but drawn where its reference bone has gone — UE writes the old result back in
-     * the reference bone's space each frame. Carried rigidly here.
+     * The reference bone's whole move since the last stepped frame, as one rigid carry from that frame's simulation space
+     * into this one's: {@code R (x − old) + now}.
      */
-    private void followSuspended() {
+    private void wholeCarry() {
         carryRotation.set(referenceRotation).mul(oldReferenceRotation.conjugate(q0));
         carryRotation.transform(oldReferencePosition, s0);
         carryTranslation.set(referencePosition).sub(s0);
+    }
+
+    /**
+     * UE's suspended cloth: not stepped, but drawn where its reference bone has gone — UE writes the old result back in
+     * the reference bone's space each frame. Carried rigidly here, into what {@link #positions()} shows; the solver's
+     * own state stays as it was, for the resuming frame to carry over once.
+     */
+    private void showCarried() {
+        wholeCarry();
         for (int i = 0; i < n; i++) {
             s0.set(x[3 * i], x[3 * i + 1], x[3 * i + 2]);
             carryRotation.transform(s0).add(carryTranslation);
-            put(x, i, s0);
-            put(p, i, s0);
+            put(shownX, i, s0);
             s0.set(normals[3 * i], normals[3 * i + 1], normals[3 * i + 2]);
             carryRotation.transform(s0);
-            put(normals, i, s0);
+            put(shownNormals, i, s0);
         }
+        showingCarried = true;
+        updateBounds(shownX);
+    }
+
+    /**
+     * A frame with no time: nothing stepped, but the cloth carried with its reference bone's move as a teleport carries
+     * it — shape and velocities turned, no inertia — its pinned particles on their bones and the colliders where they
+     * are now, so a paused preview scrubbed does not walk the body out of its cape. The next stepped frame goes on from
+     * here as from any other.
+     */
+    private void carryStill(ClothBones bones) {
+        wholeCarry();
+        colliders.beginFrame();
+        if (colliderSource != null) {
+            colliderSource.place(bones, modelToSim, colliders);
+        }
+        if (extraColliders != null) {
+            extraColliders.collect(bones, modelToSim, colliders);
+        }
+        colliders.resetOld();
+        skinParticles(bones);
+        System.arraycopy(anim, 0, oldAnim, 0, 3 * n);
+        System.arraycopy(animNormal, 0, oldAnimNormal, 0, 3 * n);
+        for (int i = 0; i < n; i++) {
+            if (build.kinematic[i]) {
+                s0.set(anim[3 * i], anim[3 * i + 1], anim[3 * i + 2]);
+            } else {
+                s0.set(x[3 * i], x[3 * i + 1], x[3 * i + 2]);
+                carryRotation.transform(s0).add(carryTranslation);
+            }
+            put(x, i, s0);
+            put(p, i, s0);
+            s0.set(v[3 * i], v[3 * i + 1], v[3 * i + 2]);
+            carryRotation.transform(s0);
+            put(v, i, s0);
+        }
+        appliedVelocity.zero();
+        appliedAngularVelocity.zero();
         oldReferencePosition.set(referencePosition);
         oldReferenceRotation.set(referenceRotation);
         oldOriginX = originX;
         oldOriginY = originY;
         oldOriginZ = originZ;
-        updateBounds();
+        ClothGeometry.averagedNormals(x, build.triangles, n, normals);
+        updateBounds(x);
     }
 
     /**
@@ -571,9 +645,12 @@ public final class ClothSimulation {
             fullRotation.zero();
         }
 
-        // the move in the space the scales are measured in, and that space's turn into the old bone's
-        Rotations.of(modelToSim, componentRotation);
-        normalise(componentRotation);
+        // the move in the space the scales are measured in, and that space's turn into the old bone's; a model scaled
+        // away keeps its last turn, as the reference bone does
+        if (Rotations.whole(modelToSim)) {
+            Rotations.of(modelToSim, componentRotation);
+            normalise(componentRotation);
+        }
         Quaternionf toOldReference = q2;
         Vector3f scaleDelta = s2;
         switch (config.velocityScaleSpace) {
@@ -1449,6 +1526,9 @@ public final class ClothSimulation {
             }
             int k = 3 * i;
             for (int c = 0; c < count; c++) {
+                if (!colliders.active(c)) {
+                    continue;
+                }
                 float phi = colliders.phi(c, p[k], p[k + 1], p[k + 2], normal);
                 float penetration = thickness - phi;
                 if (!(penetration > 0)) {
@@ -1502,6 +1582,9 @@ public final class ClothSimulation {
             }
             int k = 3 * i;
             for (int c = 0; c < count; c++) {
+                if (!colliders.active(c)) {
+                    continue;
+                }
                 if (!colliders.intersect(
                         c, x[k], x[k + 1], x[k + 2], p[k], p[k + 1], p[k + 2], thickness, contact, normal)) {
                     continue;
@@ -1520,7 +1603,7 @@ public final class ClothSimulation {
         }
     }
 
-    private void updateBounds() {
+    private void updateBounds(float[] x) {
         float minX = Float.MAX_VALUE, minY = Float.MAX_VALUE, minZ = Float.MAX_VALUE;
         float maxX = -Float.MAX_VALUE, maxY = -Float.MAX_VALUE, maxZ = -Float.MAX_VALUE;
         for (int i = 0; i < n; i++) {
@@ -1572,14 +1655,17 @@ public final class ClothSimulation {
         return n;
     }
 
-    /** The particles after the last step, simulation space, xyz each. Read between steps; do not write. */
+    /**
+     * The particles after the last step, simulation space, xyz each — while suspended, carried to where the reference
+     * bone is now. Read between steps; do not write.
+     */
     public float[] positions() {
-        return x;
+        return showingCarried ? shownX : x;
     }
 
     /** Their unit normals, front side, simulation space. */
     public float[] normals() {
-        return normals;
+        return showingCarried ? shownNormals : normals;
     }
 
     /** Where the animation put each particle this frame, simulation space: the skinned simulation mesh. */

@@ -8,7 +8,10 @@ import java.util.Arrays;
  * velocity its friction needs.
  *
  * <p>Filled every frame in the same order ({@link #beginFrame}, then the {@code add} calls): a collider is known by its
- * place in that order, as UE's are by index. One that is new this frame has no past and starts at rest.
+ * place in that order, as UE's are by index, so a source fills the same places every frame — one of its shapes left out
+ * this frame (scaled away) keeps its place, {@link #skip}ped, rather than handing it to the next (UE updates its
+ * colliders in place, {@code ChaosClothingSimulationCollider.cpp:451-457}). One new this frame, or back after being
+ * left out, has no past and starts at rest; {@link #reset} forgets every past, for another set of shapes.
  *
  * <p>Arrays only grow; nothing here allocates once they are big enough.
  */
@@ -29,6 +32,10 @@ public final class ClothColliders {
 
     private int count;
     private int previousCount;
+    /** Whether each place holds a collider this frame, and whether it did last frame */
+    private boolean[] active = new boolean[0];
+
+    private boolean[] wasActive = new boolean[0];
     private Kind[] kinds = new Kind[0];
     private float[] size = new float[0];
     private ClothConvex[] convex = new ClothConvex[0];
@@ -60,6 +67,11 @@ public final class ClothColliders {
         return kinds[collider];
     }
 
+    /** Whether the place holds a collider this frame: false for one {@link #skip}ped. */
+    public boolean active(int collider) {
+        return active[collider];
+    }
+
     /** Radius / half height / half extents / scale, by kind. */
     public float size(int collider, int axis) {
         return size[4 * collider + axis];
@@ -75,8 +87,21 @@ public final class ClothColliders {
     public void beginFrame() {
         System.arraycopy(position, 0, oldPosition, 0, 3 * count);
         System.arraycopy(rotation, 0, oldRotation, 0, 4 * count);
+        System.arraycopy(active, 0, wasActive, 0, count);
         previousCount = count;
         count = 0;
+    }
+
+    /** Forgets every collider's past: the next frame's all start at rest, as new ones do. */
+    public void reset() {
+        count = 0;
+        previousCount = 0;
+    }
+
+    /** Keeps the next place for a collider that is not there this frame (its bone scaled away). */
+    public void skip() {
+        grow(count + 1);
+        active[count++] = false;
     }
 
     public void addSphere(float px, float py, float pz, float qx, float qy, float qz, float qw, float radius) {
@@ -113,6 +138,7 @@ public final class ClothColliders {
             ClothConvex hull) {
         grow(count + 1);
         int i = count++;
+        active[i] = true;
         kinds[i] = kind;
         size[4 * i] = s0;
         size[4 * i + 1] = s1;
@@ -130,8 +156,8 @@ public final class ClothColliders {
         rotation[4 * i + 1] = qy / length;
         rotation[4 * i + 2] = qz / length;
         rotation[4 * i + 3] = qw / length;
-        if (i >= previousCount) {
-            // new this frame: no history, no velocity
+        if (i >= previousCount || !wasActive[i]) {
+            // new this frame, or back: no history, no velocity
             System.arraycopy(position, 3 * i, oldPosition, 3 * i, 3);
             System.arraycopy(rotation, 4 * i, oldRotation, 4 * i, 4);
         }
@@ -142,6 +168,8 @@ public final class ClothColliders {
             return;
         }
         int capacity = Math.max(needed, Math.max(8, kinds.length * 2));
+        active = Arrays.copyOf(active, capacity);
+        wasActive = Arrays.copyOf(wasActive, capacity);
         kinds = Arrays.copyOf(kinds, capacity);
         size = Arrays.copyOf(size, 4 * capacity);
         convex = Arrays.copyOf(convex, capacity);

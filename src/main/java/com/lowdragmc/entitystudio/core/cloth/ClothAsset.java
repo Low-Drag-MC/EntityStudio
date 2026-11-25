@@ -37,8 +37,18 @@ public final class ClothAsset {
     /** Per welded simulation particle; at most one enabled per target */
     public final List<ClothMask> masks = new ArrayList<>();
 
+    /**
+     * The simulated submesh, when it is not the drawn one, is not drawn: it is a stand-in, its shape there to drive the
+     * drawn one (UE's {@code bRemoveFromMesh}, which defaults to keeping it; a coarse stand-in drawn over the surface it
+     * drives is never wanted here).
+     */
+    public boolean hideSimMesh = true;
+
     // ---- how the drawn surface follows the simulated one (UE's FClothLODDataCommon) ----
-    /** Five nearby triangles weighted by distance instead of the nearest one */
+    /**
+     * Five nearby triangles weighted by distance instead of the nearest one. Only for a drawn submesh another one
+     * drives: one drawn on its own simulated surface is on it exactly.
+     */
     public boolean useMultipleInfluences;
     /** Blocks (UE's 100 cm): how far the five can reach */
     public float skinningKernelRadius = 1;
@@ -59,6 +69,21 @@ public final class ClothAsset {
     public float[] particlePositions = NONE;
     /** The render vertices' positions, mesh space: where each {@link #skinBlend} value belongs */
     public float[] renderPositions = NONE;
+
+    /** Not stored: how many times it was changed in place since it was loaded. */
+    private int version;
+
+    /**
+     * Bumped by whatever changes this cloth in place — painting, a parameter typed in — so what was built from it is
+     * built again ({@code ClothBuilds} shares one build per cloth as it is now).
+     */
+    public void changed() {
+        version++;
+    }
+
+    public int version() {
+        return version;
+    }
 
     /**
      * A new cloth on a mesh's submesh, pinned all over: one enabled Max Distance mask of zeros, as UE's import gives
@@ -208,6 +233,7 @@ public final class ClothAsset {
         copy.renderSubmesh = renderSubmesh;
         copy.simSubmesh = simSubmesh;
         copy.physicsAsset = physicsAsset;
+        copy.hideSimMesh = hideSimMesh;
         copy.config.set(config);
         for (ClothMask mask : masks) {
             copy.masks.add(mask.copy());
@@ -232,6 +258,7 @@ public final class ClothAsset {
                 && renderSubmesh == a.renderSubmesh
                 && simSubmesh == a.simSubmesh
                 && physicsAsset.equals(a.physicsAsset)
+                && hideSimMesh == a.hideSimMesh
                 && config.equals(a.config)
                 && masks.equals(a.masks)
                 && useMultipleInfluences == a.useMultipleInfluences

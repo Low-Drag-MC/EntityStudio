@@ -7,6 +7,9 @@ import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
 import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
+import com.lowdragmc.entitystudio.core.skeleton.Joint;
+import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import java.util.Random;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -275,20 +278,42 @@ class ClothSimulationTest {
         rig.gravity.zero();
         rig.step(simulation, FRAME);
 
-        ClothColliders colliders = simulation.colliders();
-        assertEquals(1, colliders.count());
+        assertEquals(1, simulation.colliders().count());
         float[] x = simulation.positions();
-        float[] normal = new float[3];
+        float[] rest = simulation.build().positions;
         int inside = 0;
         for (int i = 0; i < simulation.particleCount(); i++) {
-            float phi = colliders.phi(0, x[3 * i], x[3 * i + 1], x[3 * i + 2], normal);
-            assertTrue(phi >= 0.05f - 1e-4f, kind + ": particle " + i + " left at " + phi);
-            float[] rest = simulation.build().positions;
-            if (colliders.phi(0, rest[3 * i], rest[3 * i + 1], rest[3 * i + 2], normal) < 0.05f) {
+            float distance = signedDistance(kind, x[3 * i], x[3 * i + 1], x[3 * i + 2]);
+            assertTrue(distance >= 0.05f - 1e-4f, kind + ": particle " + i + " left at " + distance);
+            if (signedDistance(kind, rest[3 * i], rest[3 * i + 1], rest[3 * i + 2]) < 0.05f) {
                 inside++;
             }
         }
         assertTrue(inside > 0, kind + ": some particles started inside");
+    }
+
+    /**
+     * The shapes of {@link #collidersPushParticlesOutToTheThickness} measured here, not by the solver: a sphere of 0.3,
+     * a capsule of radius 0.2 whose straight part (its local Y, half 0.2) the turn about Z lays along X, a box of half
+     * extents 0.3 × 0.2 × 0.25, a cube hull of half extent 0.25 — each centred at (0.05, 0.05, 0.55).
+     */
+    private static float signedDistance(PhysicsShape.Kind kind, float px, float py, float pz) {
+        float x = px - 0.05f, y = py - 0.05f, z = pz - 0.55f;
+        return switch (kind) {
+            case SPHERE -> (float) Math.sqrt(x * x + y * y + z * z) - 0.3f;
+            case CAPSULE -> {
+                float along = Math.clamp(x, -0.2f, 0.2f);
+                yield (float) Math.sqrt((x - along) * (x - along) + y * y + z * z) - 0.2f;
+            }
+            case BOX -> boxDistance(x, y, z, 0.3f, 0.2f, 0.25f);
+            case CONVEX -> boxDistance(x, y, z, 0.25f, 0.25f, 0.25f);
+        };
+    }
+
+    private static float boxDistance(float x, float y, float z, float hx, float hy, float hz) {
+        float qx = Math.abs(x) - hx, qy = Math.abs(y) - hy, qz = Math.abs(z) - hz;
+        float ox = Math.max(qx, 0), oy = Math.max(qy, 0), oz = Math.max(qz, 0);
+        return (float) Math.sqrt(ox * ox + oy * oy + oz * oz) + Math.min(Math.max(qx, Math.max(qy, qz)), 0);
     }
 
     /** Friction drags what rests on a collider along with it; without friction the collider slides away underneath. */
@@ -352,7 +377,12 @@ class ClothSimulationTest {
                 lowest[run] = Math.min(lowest[run], simulation.positions()[3 * i + 1]);
             }
         }
-        assertEquals(-0.48f + 0.01f + ClothColliders.POINT_ON_PLANE, lowest[0], 1e-3f, "stopped on the board's top");
+        // to within a tenth of the extra push a swept contact gets, so a contact without it shows
+        assertEquals(
+                -0.48f + 0.01f + ClothColliders.POINT_ON_PLANE,
+                lowest[0],
+                ClothColliders.POINT_ON_PLANE / 10,
+                "stopped on the board's top");
         assertTrue(lowest[1] < -1f, "straight through without: " + lowest[1]);
     }
 
@@ -767,6 +797,229 @@ class ClothSimulationTest {
         simulation.resume();
         rig.step(simulation, FRAME);
         assertEquals(ClothSimulation.TeleportMode.TELEPORT, simulation.lastTeleportMode());
+    }
+
+    /**
+     * Suspended for two seconds while the body walks eight blocks and turns a quarter, then resumed with the body still:
+     * the cloth carries on from where its bone is, as it hung, and the walk does not arrive as one frame's motion — not
+     * in the particles, not in the animation's own velocity, not in the colliders. UE leaves the solver alone while
+     * suspended, and the resuming teleport carries everything over by the whole time away at once.
+     */
+    @Test
+    void aClothResumedAfterAWalkCarriesOnWithoutAJerk() {
+        Mesh mesh = ClothFixtures.mesh(ClothFixtures.sheet(4, 5, 1, 1, false, 0));
+        ClothAsset asset = ClothFixtures.pinnedFirstRow(mesh, 4);
+        asset.config.damping = 0.1f;
+        ClothSimulation simulation = new ClothSimulation(ClothBuild.of(asset, mesh, null));
+        simulation.setPhysicsAsset(
+                ClothFixtures.bodyWith(PhysicsShape.box(0.4f, 0.4f, 0.1f).at(0, -0.5f, -0.3f)));
+        ClothFixtures.Rig rig = new ClothFixtures.Rig();
+        for (int frame = 0; frame < 120; frame++) {
+            rig.step(simulation, FRAME);
+        }
+        float[] before = simulation.positions().clone();
+        simulation.suspend();
+        for (int frame = 1; frame <= 120; frame++) {
+            float t = frame / 120f;
+            rig.root.translation(8 * t, 0, 0).rotate(new Quaternionf().rotationY((float) Math.PI / 2 * t));
+            rig.step(simulation, FRAME);
+        }
+        simulation.resume();
+        rig.step(simulation, FRAME);
+        assertEquals(ClothSimulation.TeleportMode.TELEPORT, simulation.lastTeleportMode());
+        Vector3f expected = new Vector3f();
+        float place = 0, fastest = 0, animation = 0;
+        for (int i = 0; i < simulation.particleCount(); i++) {
+            rig.root.transformPosition(before[3 * i], before[3 * i + 1], before[3 * i + 2], expected);
+            place = Math.max(
+                    place,
+                    expected.distance(
+                            simulation.positions()[3 * i],
+                            simulation.positions()[3 * i + 1],
+                            simulation.positions()[3 * i + 2]));
+            fastest = Math.max(fastest, length(simulation.v, i));
+            animation = Math.max(animation, length(simulation.animVelocity, i));
+        }
+        ClothColliders colliders = simulation.colliders();
+        float collider = 0;
+        for (int c = 0; c < colliders.count(); c++) {
+            collider = Math.max(collider, length(colliders.v, c));
+        }
+        assertTrue(place < 0.02f, "it hangs where it hung, carried with its bone: off by " + place);
+        assertTrue(fastest < 0.5f, "nothing was thrown: fastest particle " + fastest);
+        assertTrue(animation < 0.5f, "the animation did not jump either: " + animation);
+        assertTrue(collider < 0.5f, "nor did the collider sweep across: " + collider);
+    }
+
+    private static float length(float[] xyz, int i) {
+        return (float)
+                Math.sqrt(xyz[3 * i] * xyz[3 * i] + xyz[3 * i + 1] * xyz[3 * i + 1] + xyz[3 * i + 2] * xyz[3 * i + 2]);
+    }
+
+    /**
+     * Colliders are told apart by their shape: one whose bone is scaled away is out of the frame but keeps its place, so
+     * the next one does not take over its past (and a velocity from where the other was); back, it starts without a
+     * past; and a physics asset swapped in starts its colliders afresh.
+     */
+    @Test
+    void aColliderKeepsItsPlaceWhileAnotherIsScaledAway() {
+        Mesh mesh = ClothFixtures.mesh(ClothFixtures.sheet(3, 3, 0.4f, 0.4f, true, 0));
+        ClothSimulation simulation = new ClothSimulation(ClothBuild.of(ClothFixtures.allFree(mesh, 1), mesh, null));
+        PhysicsAsset physics = new PhysicsAsset();
+        physics.bodies.add(ClothFixtures.bodyWith(PhysicsShape.sphere(0.1f).at(-3, 0, 0))
+                .bodies
+                .get(0));
+        physics.bodies.add(ClothFixtures.bodyWith(PhysicsShape.sphere(0.1f).at(3, 0, 0))
+                .bodies
+                .get(0));
+        physics.bodies.get(0).bone = "a";
+        physics.bodies.get(1).bone = "b";
+        simulation.setPhysicsAsset(physics);
+        Matrix4f root = new Matrix4f(), a = new Matrix4f(), b = new Matrix4f();
+        ClothBones bones = ClothBones.of(new String[] {"root", "a", "b"}, new Matrix4f[] {root, a, b});
+        Vector3f gravity = new Vector3f(), wind = new Vector3f();
+        Matrix4f modelToSim = new Matrix4f();
+        for (int frame = 0; frame < 5; frame++) {
+            simulation.prepare(FRAME, modelToSim, 0, 0, 0, gravity, wind);
+            simulation.simulate(bones);
+        }
+        ClothColliders colliders = simulation.colliders();
+        assertEquals(2, colliders.count());
+
+        a.scaling(0);
+        simulation.prepare(FRAME, modelToSim, 0, 0, 0, gravity, wind);
+        simulation.simulate(bones);
+        assertEquals(2, colliders.count(), "the hidden one keeps its place");
+        assertTrue(!colliders.active(0) && colliders.active(1));
+        assertEquals(0f, length(colliders.v, 1), 1e-4f, "the one that stood still is still");
+
+        a.translation(0, 4, 0); // shown again somewhere else
+        simulation.prepare(FRAME, modelToSim, 0, 0, 0, gravity, wind);
+        simulation.simulate(bones);
+        assertTrue(colliders.active(0));
+        assertEquals(0f, length(colliders.v, 0), 1e-4f, "back, it has no past to have come from");
+
+        simulation.setPhysicsAsset(
+                ClothFixtures.bodyWith(PhysicsShape.sphere(0.1f).at(0, -3, 0)));
+        simulation.prepare(FRAME, modelToSim, 0, 0, 0, gravity, wind);
+        simulation.simulate(ClothBones.of(new String[] {"root"}, new Matrix4f[] {root}));
+        assertEquals(1, colliders.count());
+        assertEquals(0f, length(colliders.v, 0), 1e-4f, "a new physics asset's collider starts without a past");
+    }
+
+    /**
+     * Hiding the bone the cloth hangs from by scaling it to 0 leaves no direction to read off it; its last one stands
+     * (UE's transform keeps its rotation at zero scale). Whichever way the hidden bone faced, the cloth does the same,
+     * turned: no quarter turn felt on hiding and again on showing.
+     */
+    @Test
+    void hidingTheReferenceBoneByScaleTurnsNothing() {
+        // the sheet hangs off two bones under a chest, so the chest is the bone it hangs from (the reference) while
+        // its particles are skinned by the other two: hiding the chest alone changes nothing but what is read off it
+        Skeleton skeleton = new Skeleton(
+                new Joint[] {
+                    new Joint("root", -1), new Joint("chest", 0), new Joint("cape_l", 1), new Joint("cape_r", 1)
+                },
+                identityBind(4));
+        SubMesh sheet = ClothFixtures.sheet(4, 5, 1, 1, false, 0);
+        for (int v = 0; v < sheet.vertexCount(); v++) {
+            sheet.joints()[4 * v] = (byte) (sheet.positions()[3 * v] < 0 ? 1 : 2);
+        }
+        Mesh mesh = new Mesh(
+                "cape",
+                new String[] {"chest", "cape_l", "cape_r"},
+                new Matrix4f[] {new Matrix4f(), new Matrix4f(), new Matrix4f()},
+                new SubMesh[] {sheet});
+        float[][] result = new float[2][];
+        for (int run = 0; run < 2; run++) {
+            ClothAsset asset = ClothFixtures.pinnedFirstRow(mesh, 4);
+            // UE's lift flips with the sign of the air's speed across the surface, which a sway in the sheet's
+            // own plane leaves at a rounding error either way: no air, so turning the scene is a symmetry
+            ClothFixtures.noAir(asset.config);
+            ClothBuild build = ClothBuild.of(asset, mesh, skeleton);
+            assertEquals("chest", build.referenceBone());
+            ClothSimulation simulation = new ClothSimulation(build);
+            Matrix4f chest = new Matrix4f(), left = new Matrix4f(), right = new Matrix4f();
+            ClothBones bones =
+                    ClothBones.of(new String[] {"chest", "cape_l", "cape_r"}, new Matrix4f[] {chest, left, right});
+            Vector3f gravity = new Vector3f(0, -9.80665f, 0), wind = new Vector3f();
+            Quaternionf facing = new Quaternionf().rotationY(run == 0 ? 0 : (float) Math.PI / 2);
+            for (int frame = 0; frame < 60; frame++) {
+                float hidden = frame >= 30 && frame < 36 ? 0 : 1;
+                // a sway along the body's own X, whichever way it faces
+                Vector3f sway = facing.transform(new Vector3f(0.3f * (float) Math.sin(frame * 0.2f), 0, 0));
+                chest.translationRotateScale(
+                        sway.x, sway.y, sway.z, facing.x, facing.y, facing.z, facing.w, hidden, hidden, hidden);
+                left.translationRotate(sway.x, sway.y, sway.z, facing);
+                right.set(left);
+                simulation.prepare(FRAME, new Matrix4f(), 0, 0, 0, gravity, wind);
+                simulation.simulate(bones);
+            }
+            float[] x = simulation.positions().clone();
+            Quaternionf back = new Quaternionf(facing).conjugate();
+            Vector3f at = new Vector3f();
+            for (int i = 0; i < simulation.particleCount(); i++) {
+                back.transform(at.set(x[3 * i], x[3 * i + 1], x[3 * i + 2]));
+                x[3 * i] = at.x;
+                x[3 * i + 1] = at.y;
+                x[3 * i + 2] = at.z;
+            }
+            result[run] = x;
+        }
+        float worst = 0;
+        for (int i = 0; i < result[0].length / 3; i++) {
+            worst = Math.max(worst, ClothFixtures.distance(result[0], i, result[1], i));
+        }
+        assertTrue(worst < 1e-3f, "turned, the cloth went " + worst + " another way");
+    }
+
+    private static LocalPose identityBind(int joints) {
+        LocalPose bind = new LocalPose(joints);
+        bind.identity();
+        return bind;
+    }
+
+    /**
+     * A frame with no time but a new pose — a paused preview scrubbed — carries the cloth with its bone as it hangs, as a
+     * teleport would, its pinned particles on their bones: the body does not walk out of its cape.
+     */
+    @Test
+    void aFrameWithNoTimeCarriesTheClothWithItsBone() {
+        Mesh mesh = ClothFixtures.mesh(ClothFixtures.sheet(4, 5, 1, 1, false, 0));
+        ClothAsset asset = ClothFixtures.pinnedFirstRow(mesh, 4);
+        asset.config.damping = 0.1f;
+        ClothBuild build = ClothBuild.of(asset, mesh, null);
+        ClothSimulation simulation = new ClothSimulation(build);
+        ClothFixtures.Rig rig = new ClothFixtures.Rig();
+        rig.wind.set(0, 0, 3);
+        for (int frame = 0; frame < 120; frame++) {
+            rig.step(simulation, FRAME);
+        }
+        float[] before = simulation.positions().clone();
+        int stepped = simulation.framesSimulated();
+        Matrix4f scrubbed = new Matrix4f().translation(1, 0.2f, 0.5f).rotateY(0.6f);
+        rig.root.set(scrubbed);
+        rig.step(simulation, 0);
+        assertEquals(stepped, simulation.framesSimulated(), "no time, no step");
+        Vector3f expected = new Vector3f();
+        for (int i = 0; i < simulation.particleCount(); i++) {
+            scrubbed.transformPosition(before[3 * i], before[3 * i + 1], before[3 * i + 2], expected);
+            assertEquals(expected.x, simulation.positions()[3 * i], 1e-4f, "particle " + i);
+            assertEquals(expected.y, simulation.positions()[3 * i + 1], 1e-4f, "particle " + i);
+            assertEquals(expected.z, simulation.positions()[3 * i + 2], 1e-4f, "particle " + i);
+        }
+        for (int i = 0; i < 4; i++) {
+            scrubbed.transformPosition(
+                    build.positions[3 * i], build.positions[3 * i + 1], build.positions[3 * i + 2], expected);
+            assertEquals(
+                    0f,
+                    expected.distance(
+                            simulation.positions()[3 * i],
+                            simulation.positions()[3 * i + 1],
+                            simulation.positions()[3 * i + 2]),
+                    1e-5f,
+                    "pinned particle " + i + " on its bone");
+        }
     }
 
     /**

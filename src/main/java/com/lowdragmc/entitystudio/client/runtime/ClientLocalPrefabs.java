@@ -25,14 +25,28 @@ public final class ClientLocalPrefabs {
 
     private ClientLocalPrefabs() {}
 
-    /** A frame: each tree's frame pass — its worker halves inline, as an editor's document runs them — and its end. */
+    /**
+     * A frame: each tree's frame pass — its worker halves inline, as an editor's document runs them — and its end.
+     * First, how big each is on screen, as an entity's update rate measures one: a placed tree has no entity, and what
+     * runs after its pose (a cloth's size threshold) goes by it all the same.
+     */
     public static void frame(float deltaSeconds) {
         for (PrefabInstance instance : List.copyOf(LocalPrefabs.in(Minecraft.getInstance().level))) {
             if (!instance.isDestroyed()) {
+                instance.setPlacedSizeBracket(sizeBracket(instance));
                 instance.updateFrame(deltaSeconds, true);
                 instance.afterFrame(deltaSeconds);
             }
         }
+    }
+
+    /** A sphere half its height round the middle of where it stands (a block tall when it never said). */
+    private static int sizeBracket(PrefabInstance instance) {
+        float height = instance.unitHeight() > 1e-3f ? instance.unitHeight() : 1f;
+        Vec3 at = instance.placedPosition();
+        float measured = ESViewMetrics.screenRadiusSquaredAt(at.x, at.y + height * 0.5, at.z, height * 0.5f);
+        // not measured yet (the frame's projection comes with its first stage): taken as close, as an entity's first is
+        return measured > 0f ? instance.updateRate().bracketOf(measured) : 0;
     }
 
     /**

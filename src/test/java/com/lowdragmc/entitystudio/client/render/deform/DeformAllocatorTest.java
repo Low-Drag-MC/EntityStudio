@@ -147,4 +147,30 @@ class DeformAllocatorTest {
         assertEquals(0, pool.used(), "a refused request must not move the accounting");
         assertEquals(10, pool.largestFree());
     }
+
+    /**
+     * Growing in the middle of a frame keeps every stretch where it is: subjects already queued, or skipped because
+     * their vertices were already there, go on reading and writing their own offsets in the bigger pool, and the new
+     * room is all at the end, joined to whatever was free there.
+     */
+    @Test
+    void growingKeepsEveryStretchWhereItIs() {
+        DeformAllocator pool = new DeformAllocator(100);
+        int a = pool.allocate(40);
+        int b = pool.allocate(40);
+        pool.free(a, 40);
+        assertEquals(40, pool.largestFree());
+
+        pool.extend(300);
+        assertEquals(300, pool.capacity());
+        assertEquals(40, pool.used(), "nothing was let go");
+        assertEquals(2, pool.fragments(), "the old tail and the new room are one stretch");
+        assertEquals(220, pool.largestFree());
+        int c = pool.allocate(200);
+        assertTrue(c >= b + 40, "the new stretch is past the one still held: " + c);
+        assertEquals(0, pool.allocate(40), "and the hole before it is still there to fill");
+
+        pool.extend(250);
+        assertEquals(300, pool.capacity(), "never shrinks");
+    }
 }
