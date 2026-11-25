@@ -1,0 +1,109 @@
+package com.lowdragmc.entitystudio.core.cloth;
+
+import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
+import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
+import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
+import com.lowdragmc.entitystudio.core.util.Rotations;
+import org.joml.Matrix4f;
+import org.joml.Matrix4fc;
+import org.joml.Quaternionf;
+
+/**
+ * A physics asset's shapes as cloth colliders — UE's {@code ExtractPhysicsAssetCollision} plus the per-frame placement of
+ * {@code FClothingSimulationCollider}: each shape where its bone is now, carried into simulation space,
+ * {@code modelToSim × bone × T(center) × R(rotation)} (the same placement as {@code SkinBounds.addBodies}). Sizes take
+ * the frame's scale, read off its X axis as UE does.
+ *
+ * <p>As UE, a body's or shape's collision switch is not consulted: the physics asset is the cloth's collision proxy.
+ * Unlike UE, a body whose bone the rig has not got is left out rather than fixed at the model's origin (UE's
+ * {@code bSkipMissingBones = false} on the skeletal mesh path; its second generation skips them).
+ */
+public final class ClothColliderSource {
+
+    private final PhysicsAsset asset;
+    private final PhysicsShape[] shapes;
+    private final String[] bones;
+    private final ClothConvex[] hulls;
+    private int[] boneOf = new int[0];
+    private ClothBones bound;
+
+    private final Matrix4f frame = new Matrix4f();
+    private final Quaternionf turn = new Quaternionf();
+
+    public ClothColliderSource(PhysicsAsset asset) {
+        this.asset = asset;
+        int count = 0;
+        for (PhysicsBody body : asset.bodies) {
+            count += body.shapes.size();
+        }
+        shapes = new PhysicsShape[count];
+        bones = new String[count];
+        hulls = new ClothConvex[count];
+        int i = 0;
+        for (PhysicsBody body : asset.bodies) {
+            for (PhysicsShape shape : body.shapes) {
+                shapes[i] = shape;
+                bones[i] = body.bone;
+                if (shape.kind == PhysicsShape.Kind.CONVEX) {
+                    hulls[i] = ClothConvex.of(shape.convexPoints, shape.convexTriangles);
+                }
+                i++;
+            }
+        }
+    }
+
+    public PhysicsAsset asset() {
+        return asset;
+    }
+
+    /** Looks the bodies' bones up; again only when the bones themselves are another set. */
+    public void bind(ClothBones bones) {
+        if (bones == bound && boneOf.length == shapes.length) {
+            return;
+        }
+        bound = bones;
+        boneOf = new int[shapes.length];
+        for (int i = 0; i < shapes.length; i++) {
+            boneOf[i] = bones.indexOf(this.bones[i]);
+        }
+    }
+
+    /** Adds every shape, where its bone is now, to {@code out}. */
+    public void place(ClothBones bones, Matrix4fc modelToSim, ClothColliders out) {
+        bind(bones);
+        for (int i = 0; i < shapes.length; i++) {
+            int bone = boneOf[i];
+            PhysicsShape shape = shapes[i];
+            if (bone < 0 || (shape.kind == PhysicsShape.Kind.CONVEX && hulls[i] == null)) {
+                continue;
+            }
+            modelToSim.mul(bones.matrix(bone), frame).translate(shape.center).rotate(shape.rotation);
+            Rotations.of(frame, turn);
+            float scale = (float)
+                    Math.sqrt(frame.m00() * frame.m00() + frame.m01() * frame.m01() + frame.m02() * frame.m02());
+            if (!(scale > 1.0e-6f) || !Float.isFinite(scale)) {
+                continue; // scaled away: a hidden part has no shape
+            }
+            float px = frame.m30(), py = frame.m31(), pz = frame.m32();
+            switch (shape.kind) {
+                case SPHERE -> out.addSphere(px, py, pz, turn.x, turn.y, turn.z, turn.w, shape.radius * scale);
+                case CAPSULE ->
+                    out.addCapsule(
+                            px, py, pz, turn.x, turn.y, turn.z, turn.w, shape.radius * scale, shape.halfHeight * scale);
+                case BOX ->
+                    out.addBox(
+                            px,
+                            py,
+                            pz,
+                            turn.x,
+                            turn.y,
+                            turn.z,
+                            turn.w,
+                            shape.halfExtents.x * scale,
+                            shape.halfExtents.y * scale,
+                            shape.halfExtents.z * scale);
+                case CONVEX -> out.addConvex(px, py, pz, turn.x, turn.y, turn.z, turn.w, hulls[i], scale);
+            }
+        }
+    }
+}

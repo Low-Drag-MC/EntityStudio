@@ -1,0 +1,803 @@
+package com.lowdragmc.entitystudio.core.cloth;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.mesh.Mesh;
+import com.lowdragmc.entitystudio.core.mesh.SubMesh;
+import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
+import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
+import java.util.Random;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+
+/**
+ * The cloth solver against UE's formulas and against what cloth has to look like: numbers first (stiffness mapping,
+ * iterations, damping), then each constraint's promise, then whole behaviours (hanging, following, colliding,
+ * teleporting, resetting, frame rates, abuse).
+ */
+class ClothSimulationTest {
+
+    private static final float FRAME = 1 / 60f;
+
+    // ---- UE's numbers ----
+
+    /** UE's table ({@code ue-cloth-runtime.md} §2.8): 0.5 is about 0.06 at 60 fps and one iteration. */
+    @Test
+    void stiffnessMapsThroughUesExponentialFit() {
+        // exponent = dt × 120 / iterations = 2 at 60 fps, 1 iteration
+        assertEquals(0.0604f, ClothStiffness.map(0.5f, FRAME, 1), 1e-4f);
+        assertEquals(0.3227f, ClothStiffness.map(0.75f, FRAME, 1), 1e-4f);
+        assertEquals(0.7507f, ClothStiffness.map(0.9f, FRAME, 1), 1e-4f);
+        assertEquals(0.9145f, ClothStiffness.map(0.95f, FRAME, 1), 1e-4f);
+        assertEquals(0.9955f, ClothStiffness.map(0.99f, FRAME, 1), 1e-4f);
+        assertEquals(1f, ClothStiffness.map(1f, FRAME, 1));
+        assertEquals(0f, ClothStiffness.map(0f, FRAME, 1));
+        // exponent 1: the fit itself
+        assertEquals(0.0307f, ClothStiffness.map(0.5f, FRAME, 2), 1e-4f);
+        assertEquals(0.1770f, ClothStiffness.map(0.75f, FRAME / 2, 1), 1e-4f);
+        // values outside 0..1 are clamped first
+        assertEquals(1f, ClothStiffness.map(3f, FRAME, 1));
+        assertEquals(0f, ClothStiffness.map(-1f, FRAME, 1));
+    }
+
+    /** UE's mask lookup: sixteen entries, a weight truncated to its sixteenth. */
+    @Test
+    void aMaskPicksOneOfSixteenTruncatedSteps() {
+        ClothStiffness stiffness = new ClothStiffness();
+        stiffness.update(new ClothWeightedValue(0, 1), FRAME / 2, 1); // exponent 1: table = the fit
+        assertEquals(0, ClothStiffness.quantise(1 / 15f - 1e-4f));
+        assertEquals(1, ClothStiffness.quantise(1 / 15f + 1e-4f));
+        assertEquals(15, ClothStiffness.quantise(1f));
+        byte[] indices = {0, 7, 15};
+        assertEquals(0f, stiffness.get(indices, 0));
+        assertEquals(ClothStiffness.map(7 / 15f, FRAME / 2, 1), stiffness.get(indices, 1), 1e-6f);
+        assertEquals(1f, stiffness.get(indices, 2));
+        // without a mask, or with a pair whose ends agree, only Low counts
+        assertEquals(0f, stiffness.get(null, 2));
+        stiffness.update(new ClothWeightedValue(0.5f, 0.5f), FRAME / 2, 1);
+        assertEquals(stiffness.get(null, 0), stiffness.get(indices, 2));
+    }
+
+    /** UE: {@code round(60 × dt × IterationCount)}, clamped to [1, Max]. */
+    @Test
+    void iterationsFollowTheFrameRate() {
+        assertEquals(1, ClothSimulation.iterations(1 / 60f, 1, 10));
+        assertEquals(2, ClothSimulation.iterations(1 / 30f, 1, 10));
+        assertEquals(1, ClothSimulation.iterations(1 / 144f, 1, 10)); // round(0.42) = 0, clamped up
+        assertEquals(3, ClothSimulation.iterations(1 / 60f, 3, 10));
+        assertEquals(10, ClothSimulation.iterations(1 / 30f, 10, 10)); // 20, clamped down
+        assertEquals(4, ClothSimulation.iterations(1 / 30f, 9, 4)); // the count itself is clamped to the max first
+    }
+
+    /**
+     * UE's exponential damping, exactly: a free particle with no forces keeps {@code (e^{λdt} − 1) / (λ dt)} of its
+     * velocity over a substep, {@code λ = 60 ln(1 − d)}.
+     */
+    @Test
+    void globalDampingIsUesExactExponential() {
+        Mesh mesh = ClothFixtures.mesh(ClothFixtures.sheet(3, 3, 1, 1, false, 0));
+        ClothAsset asset = ClothFixtures.allFree(mesh, 10);
+        ClothFixtures.noMaterial(asset.config);
+        ClothFixtures.noAir(asset.config);
+        asset.config.damping = 0.1f;
+        ClothSimulation simulation = new ClothSimulation(ClothBuild.of(asset, mesh, null));
+        ClothFixtures.Rig rig = new ClothFixtures.Rig();
+        rig.gravity.zero();
+        rig.step(simulation, FRAME); // the first frame resets
+        for (int i = 0; i < simulation.particleCount(); i++) {
+            simulation.v[3 * i] = 1;
+        }
+        rig.step(simulation, FRAME);
+        float dt = simulation.lastDeltaTime();
+        double lambda = Math.log(1 - 0.1) * 60;
+        double expected = (Math.exp(lambda * dt) - 1) / lambda / dt;
+        for (int i = 0; i < simulation.particleCount(); i++) {
+            assertEquals(expected, simulation.v[3 * i], 1e-5, "particle " + i);
+            assertEquals(0, simulation.v[3 * i + 1], 1e-6);
+        }
+    }
+
+    // ---- each constraint's promise ----
+
+    /** A tether lets its particle out to its rest length times its scale and no further. */
+    @Test
+    void aTetherIsALimitOnDistanceFromItsAnchor() {
+        Mesh mesh = ClothFixtures.mesh(ClothFixtures.sheet(5, 8, 1, 1.5f, false, 0));
+        ClothAsset asset = ClothFixtures.pinnedFirstRow(mesh, 5);
+        ClothFixtures.noMaterial(asset.config);
+        asset.config.tetherStiffness.set(1, 1);
+        asset.config.tetherScale.set(1.05f, 1.05f);
+        ClothBuild build = ClothBuild.of(asset, mesh, null);
+        assertTrue(build.tetherCount() > 0, "the free rows are tied to the pinned one");
+        ClothSimulation simulation = new ClothSimulation(build);
+        ClothFixtures.Rig rig = new ClothFixtures.Rig();
+        rig.gravity.set(0, -40, 0); // pulling hard, no springs to hold it
+        for (int frame = 0; frame < 90; frame++) {
+            rig.step(simulation, FRAME);
+        }
+        ClothTethers.Tethers tethers = build.tethers;
+        float[] x = simulation.positions();
+        float worst = 0;
+        for (int t = 0; t < tethers.count(); t++) {
+            float distance = ClothFixtures.distance(x, tethers.start()[t], x, tethers.end()[t]);
+            float allowed = tethers.length()[t] * 1.05f;
+            worst = Math.max(worst, distance - allowed);
+            assertTrue(distance <= allowed + 1e-4f, "tether " + t + " at " + distance + " of " + allowed);
+        }
+        assertTrue(worst > -0.01f, "and the strongest pull reaches the limit: " + worst);
+    }
+
+    /** Max distance: a sphere round the animated position, its radius Low..High by the mask. */
+    @Test
+    void maxDistanceKeepsEachParticleInItsSphere() {
+        Mesh mesh = ClothFixtures.mesh(ClothFixtures.sheet(4, 4, 1, 1, false, 0));
+        ClothAsset asset = ClothFixtures.allFree(mesh, 0.2f);
+        ClothSimulation simulation = new ClothSimulation(ClothBuild.of(asset, mesh, null));
+        ClothFixtures.Rig rig = new ClothFixtures.Rig();
+        rig.gravity.set(3, -30, 5);
+        for (int frame = 0; frame < 120; frame++) {
+            rig.step(simulation, FRAME);
+        }
+        float[] x = simulation.positions(), anim = simulation.animatedPositions();
+        for (int i = 0; i < simulation.particleCount(); i++) {
+            float d = ClothFixtures.distance(x, i, anim, i);
+            assertTrue(d <= 0.2f + 1e-4f, "particle " + i + " at " + d);
+            assertTrue(d > 0.19f, "gravity holds it at the sphere's edge: " + d);
+        }
+
+        // and the runtime scale shrinks every sphere
+        simulation.setMaxDistanceScale(0.5f);
+        for (int frame = 0; frame < 30; frame++) {
+            rig.step(simulation, FRAME);
+        }
+        for (int i = 0; i < simulation.particleCount(); i++) {
+            assertTrue(ClothFixtures.distance(x, i, anim, i) <= 0.1f + 1e-4f);
+        }
+    }
+
+    /**
+     * Backstop: a sphere behind the animated surface along its normal, its centre {@code A − (R + d) N} (legacy:
+     * {@code A − d N}), which nothing gets into.
+     */
+    @Test
+    void theBackstopSphereSitsBehindTheSurface() {
+        for (boolean legacy : new boolean[] {false, true}) {
+            Mesh mesh = ClothFixtures.mesh(ClothFixtures.sheet(4, 4, 1, 1, false, 0)); // facing +Z
+            ClothAsset asset = ClothFixtures.allFree(mesh, 0.5f);
+            ClothFixtures.noMaterial(asset.config);
+            asset.config.backstopRadius.set(0.2f, 0.2f);
+            asset.config.backstopDistance.set(legacy ? 0.3f : 0.1f, legacy ? 0.3f : 0.1f);
+            asset.config.useLegacyBackstop = legacy;
+            ClothSimulation simulation = new ClothSimulation(ClothBuild.of(asset, mesh, null));
+            ClothFixtures.Rig rig = new ClothFixtures.Rig();
+            rig.gravity.set(0, 0, -20); // into the body
+            for (int frame = 0; frame < 120; frame++) {
+                rig.step(simulation, FRAME);
+            }
+            float[] x = simulation.positions(), anim = simulation.animatedPositions();
+            for (int i = 0; i < simulation.particleCount(); i++) {
+                // centre 0.3 behind the animated position along -Z either way
+                float cx = anim[3 * i], cy = anim[3 * i + 1], cz = anim[3 * i + 2] - 0.3f;
+                float dx = x[3 * i] - cx, dy = x[3 * i + 1] - cy, dz = x[3 * i + 2] - cz;
+                float d = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+                assertEquals(0.2f, d, 2e-3f, (legacy ? "legacy " : "") + "particle " + i + " rests on the sphere");
+            }
+        }
+    }
+
+    // ---- whole behaviours ----
+
+    /** A flat sheet pinned along one edge swings down under gravity and comes to rest hanging. */
+    @Test
+    void aSheetPinnedAlongOneEdgeSagsAndComesToRest() {
+        Mesh mesh = ClothFixtures.mesh(ClothFixtures.sheet(6, 9, 1, 1, true, 0));
+        ClothAsset asset = ClothFixtures.pinnedFirstRow(mesh, 6);
+        asset.config.maxDistance.set(0, 3); // room to hang straight down
+        // UE's default 1% per 60 Hz frame takes this metre-long pendulum the better part of a minute to stop
+        asset.config.damping = 0.1f;
+        ClothSimulation simulation = new ClothSimulation(ClothBuild.of(asset, mesh, null));
+        ClothFixtures.Rig rig = new ClothFixtures.Rig();
+        for (int frame = 0; frame < 600; frame++) {
+            rig.step(simulation, FRAME);
+        }
+        float[] x = simulation.positions(), v = simulation.velocities();
+        float lowest = Float.MAX_VALUE, fastest = 0;
+        for (int i = 0; i < simulation.particleCount(); i++) {
+            lowest = Math.min(lowest, x[3 * i + 1]);
+            fastest = Math.max(fastest, new Vector3f(v[3 * i], v[3 * i + 1], v[3 * i + 2]).length());
+        }
+        assertTrue(ClothFixtures.finite(x));
+        assertTrue(
+                lowest < -0.95f && lowest > -1.1f,
+                "the far edge hangs a sheet's length below the pinned one: " + lowest);
+        assertTrue(fastest < 0.05f, "and has stopped swinging: " + fastest);
+        for (int i = 0; i < 6; i++) {
+            assertEquals(0f, x[3 * i + 1], 1e-6f, "the pinned row stays put");
+        }
+    }
+
+    /** A pinned particle is exactly where the animation puts it, every frame, however the bone moves. */
+    @Test
+    void pinnedParticlesFollowTheAnimationExactly() {
+        Mesh mesh = ClothFixtures.mesh(ClothFixtures.sheet(4, 5, 1, 1, false, 0));
+        ClothAsset asset = ClothFixtures.pinnedFirstRow(mesh, 4);
+        ClothBuild build = ClothBuild.of(asset, mesh, null);
+        ClothSimulation simulation = new ClothSimulation(build);
+        ClothFixtures.Rig rig = new ClothFixtures.Rig();
+        Vector3f expected = new Vector3f();
+        for (int frame = 0; frame < 120; frame++) {
+            float t = frame * FRAME;
+            rig.root
+                    .translation(2 * (float) Math.sin(t * 3), 0.5f * t, 0)
+                    .rotate(new Quaternionf().rotationAxis(t * 2, 0, 1, 0));
+            rig.step(simulation, FRAME);
+            for (int i = 0; i < 4; i++) {
+                assertTrue(build.kinematic(i));
+                rig.root.transformPosition(
+                        build.positions[3 * i], build.positions[3 * i + 1], build.positions[3 * i + 2], expected);
+                float[] x = simulation.positions();
+                assertEquals(expected.x, x[3 * i], 1e-5f);
+                assertEquals(expected.y, x[3 * i + 1], 1e-5f);
+                assertEquals(expected.z, x[3 * i + 2], 1e-5f);
+            }
+        }
+    }
+
+    /** Every shape pushes a particle out to the collision thickness from its surface. */
+    @ParameterizedTest
+    @EnumSource(PhysicsShape.Kind.class)
+    void collidersPushParticlesOutToTheThickness(PhysicsShape.Kind kind) {
+        Mesh mesh = ClothFixtures.mesh(ClothFixtures.sheet(7, 7, 1.2f, 1.2f, true, 0));
+        ClothAsset asset = ClothFixtures.allFree(mesh, 5);
+        ClothFixtures.noMaterial(asset.config);
+        ClothFixtures.noAir(asset.config);
+        asset.config.friction = 0;
+        asset.config.collisionThickness = 0.05f;
+        PhysicsShape shape =
+                switch (kind) {
+                    case SPHERE -> PhysicsShape.sphere(0.3f);
+                    case CAPSULE ->
+                        PhysicsShape.capsule(0.2f, 0.2f)
+                                .turned(new Quaternionf().rotationAxis((float) (Math.PI / 2), 0, 0, 1));
+                    case BOX -> PhysicsShape.box(0.3f, 0.2f, 0.25f);
+                    case CONVEX -> ClothFixtures.cubeHull(0.25f);
+                };
+        // the sheet lies at y = 0, x across ±0.6, z from 0 to 1.2; the shape straddles it
+        shape.at(0.05f, 0.05f, 0.55f);
+        ClothSimulation simulation = new ClothSimulation(ClothBuild.of(asset, mesh, null));
+        simulation.setPhysicsAsset(ClothFixtures.bodyWith(shape));
+        ClothFixtures.Rig rig = new ClothFixtures.Rig();
+        rig.gravity.zero();
+        rig.step(simulation, FRAME);
+
+        ClothColliders colliders = simulation.colliders();
+        assertEquals(1, colliders.count());
+        float[] x = simulation.positions();
+        float[] normal = new float[3];
+        int inside = 0;
+        for (int i = 0; i < simulation.particleCount(); i++) {
+            float phi = colliders.phi(0, x[3 * i], x[3 * i + 1], x[3 * i + 2], normal);
+            assertTrue(phi >= 0.05f - 1e-4f, kind + ": particle " + i + " left at " + phi);
+            float[] rest = simulation.build().positions;
+            if (colliders.phi(0, rest[3 * i], rest[3 * i + 1], rest[3 * i + 2], normal) < 0.05f) {
+                inside++;
+            }
+        }
+        assertTrue(inside > 0, kind + ": some particles started inside");
+    }
+
+    /** Friction drags what rests on a collider along with it; without friction the collider slides away underneath. */
+    @Test
+    void frictionCarriesClothAlongAMovingCollider() {
+        float[] moved = new float[2];
+        for (int run = 0; run < 2; run++) {
+            Mesh mesh = ClothFixtures.mesh(ClothFixtures.sheet(5, 5, 0.6f, 0.6f, true, 0));
+            ClothAsset asset = ClothFixtures.allFree(mesh, 5);
+            ClothFixtures.noAir(asset.config);
+            asset.config.friction = run == 0 ? 0.8f : 0;
+            ClothSimulation simulation = new ClothSimulation(ClothBuild.of(asset, mesh, null));
+            ClothFixtures.Rig rig = new ClothFixtures.Rig();
+            // the floor rides a bone of its own, slid under a cloth that hangs off nothing
+            PhysicsAsset physics =
+                    ClothFixtures.bodyWith(PhysicsShape.box(2, 0.1f, 2).at(0, -0.12f, 0.3f));
+            physics.bodies.get(0).bone = "floor";
+            simulation.setPhysicsAsset(physics);
+            Matrix4f floor = new Matrix4f();
+            ClothBones both = ClothBones.of(new String[] {"root", "floor"}, new Matrix4f[] {rig.root, floor});
+            for (int frame = 0; frame < 60; frame++) {
+                floor.translation(frame * 0.01f, 0, 0);
+                simulation.prepare(FRAME, rig.modelToSim, 0, 0, 0, rig.gravity, rig.wind);
+                simulation.simulate(both);
+            }
+            float[] x = simulation.positions(), rest = simulation.build().positions;
+            float sum = 0;
+            for (int i = 0; i < simulation.particleCount(); i++) {
+                sum += x[3 * i] - rest[3 * i];
+            }
+            moved[run] = sum / simulation.particleCount();
+        }
+        assertTrue(moved[0] > 0.3f, "with friction the cloth rides the floor: " + moved[0]);
+        assertTrue(Math.abs(moved[1]) < 0.05f, "without, it stays: " + moved[1]);
+    }
+
+    /** Continuous collision stops a particle that would cross a thin board within one step; without it, it tunnels. */
+    @Test
+    void continuousCollisionStopsWhatWouldTunnel() {
+        float[] lowest = new float[2];
+        for (int run = 0; run < 2; run++) {
+            Mesh mesh = ClothFixtures.mesh(ClothFixtures.sheet(3, 3, 0.4f, 0.4f, true, 0));
+            ClothAsset asset = ClothFixtures.allFree(mesh, 5);
+            ClothFixtures.noMaterial(asset.config);
+            ClothFixtures.noAir(asset.config);
+            asset.config.damping = 0;
+            asset.config.friction = 0;
+            asset.config.useCcd = run == 0;
+            ClothSimulation simulation = new ClothSimulation(ClothBuild.of(asset, mesh, null));
+            simulation.setPhysicsAsset(
+                    ClothFixtures.bodyWith(PhysicsShape.box(1, 0.02f, 1).at(0, -0.5f, 0.2f)));
+            ClothFixtures.Rig rig = new ClothFixtures.Rig();
+            rig.gravity.zero();
+            rig.step(simulation, FRAME);
+            for (int i = 0; i < simulation.particleCount(); i++) {
+                simulation.v[3 * i + 1] = -60; // over a block a frame
+            }
+            rig.step(simulation, FRAME);
+            lowest[run] = Float.MAX_VALUE;
+            for (int i = 0; i < simulation.particleCount(); i++) {
+                lowest[run] = Math.min(lowest[run], simulation.positions()[3 * i + 1]);
+            }
+        }
+        assertEquals(-0.48f + 0.01f + ClothColliders.POINT_ON_PLANE, lowest[0], 1e-3f, "stopped on the board's top");
+        assertTrue(lowest[1] < -1f, "straight through without: " + lowest[1]);
+    }
+
+    /**
+     * Pressure pushes along the front for a positive value and towards the back for a negative one (UE's tooltip), and
+     * wind pushes the cloth along with it.
+     */
+    @Test
+    void pressureAndWindPushTheWayUeSays() {
+        for (float pressure : new float[] {5, -5}) {
+            Mesh mesh = ClothFixtures.mesh(ClothFixtures.sheet(4, 4, 1, 1, false, 0)); // front +Z
+            ClothAsset asset = ClothFixtures.allFree(mesh, 0.5f);
+            ClothFixtures.noAir(asset.config);
+            asset.config.pressure.set(pressure, pressure);
+            ClothSimulation simulation = new ClothSimulation(ClothBuild.of(asset, mesh, null));
+            ClothFixtures.Rig rig = new ClothFixtures.Rig();
+            rig.gravity.zero();
+            for (int frame = 0; frame < 30; frame++) {
+                rig.step(simulation, FRAME);
+            }
+            float mean = meanOffset(simulation, 2);
+            assertTrue(Math.signum(mean) == Math.signum(pressure), "pressure " + pressure + " moved the sheet " + mean);
+        }
+        for (float wind : new float[] {8, -8}) {
+            Mesh mesh = ClothFixtures.mesh(ClothFixtures.sheet(4, 4, 1, 1, false, 0));
+            ClothSimulation simulation =
+                    new ClothSimulation(ClothBuild.of(ClothFixtures.pinnedFirstRow(mesh, 4), mesh, null));
+            ClothFixtures.Rig rig = new ClothFixtures.Rig();
+            rig.wind.set(0, 0, wind);
+            for (int frame = 0; frame < 60; frame++) {
+                rig.step(simulation, FRAME);
+            }
+            float mean = meanOffset(simulation, 2);
+            assertTrue(Math.signum(mean) == Math.signum(wind) && Math.abs(mean) > 0.05f, "wind " + wind + ": " + mean);
+        }
+    }
+
+    private static float meanOffset(ClothSimulation simulation, int axis) {
+        float[] x = simulation.positions(), anim = simulation.animatedPositions();
+        float sum = 0;
+        for (int i = 0; i < simulation.particleCount(); i++) {
+            sum += x[3 * i + axis] - anim[3 * i + axis];
+        }
+        return sum / simulation.particleCount();
+    }
+
+    /** A full anim drive holds every particle on the animation; a partial one only pulls towards it. */
+    @Test
+    void theAnimDrivePullsTowardsTheAnimation() {
+        float[] worst = new float[3];
+        float[] stiffness = {1, 0.6f, 0};
+        for (int run = 0; run < 3; run++) {
+            Mesh mesh = ClothFixtures.mesh(ClothFixtures.sheet(4, 4, 1, 1, true, 0));
+            ClothAsset asset = ClothFixtures.allFree(mesh, 1);
+            asset.config.animDriveStiffness.set(stiffness[run], stiffness[run]);
+            asset.config.animDriveDamping.set(0, 0);
+            ClothSimulation simulation = new ClothSimulation(ClothBuild.of(asset, mesh, null));
+            ClothFixtures.Rig rig = new ClothFixtures.Rig();
+            for (int frame = 0; frame < 60; frame++) {
+                rig.step(simulation, FRAME);
+            }
+            for (int i = 0; i < simulation.particleCount(); i++) {
+                worst[run] = Math.max(
+                        worst[run],
+                        ClothFixtures.distance(simulation.positions(), i, simulation.animatedPositions(), i));
+            }
+        }
+        assertEquals(0, worst[0], 1e-6f);
+        assertTrue(worst[1] > 1e-4f && worst[1] < worst[2] * 0.5f, worst[1] + " against " + worst[2]);
+    }
+
+    /**
+     * Bending elements rest at the authored fold times {@code 1 − flatness} (UE's legacy rest angles): flatness 1 lays a
+     * fold out flat, 0 keeps it.
+     */
+    @Test
+    void bendingElementsRestAtTheFoldTimesOneMinusFlatness() {
+        // two triangles on the edge 0-1, folded 90 degrees
+        SubMesh hinge = new SubMesh(
+                0,
+                new float[] {0, 0, 0, 0, 1, 0, 0.6f, 0.5f, 0, 0, 0.5f, 0.6f},
+                new float[12],
+                new float[8],
+                null,
+                new byte[16],
+                new float[] {1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0},
+                new int[] {0, 1, 2, 1, 0, 3});
+        Mesh mesh = ClothFixtures.mesh(hinge);
+        float folded = 0;
+        for (float flatness : new float[] {0, 0.5f, 1}) {
+            ClothAsset asset = ClothAsset.create("test:hinge", mesh, 0, -1);
+            asset.enabledMask(ClothTarget.MAX_DISTANCE).values = new float[] {0, 0, 1, 1};
+            asset.config.useBendingElements = true;
+            asset.config.flatnessRatio.set(flatness, flatness);
+            ClothBuild build = ClothBuild.of(asset, mesh, null);
+            assertEquals(1, build.elementRestAngle.length);
+            float authored = ClothSimulation.dihedral(build.positions, build.elements, 0);
+            if (flatness == 0) {
+                folded = authored;
+                assertEquals(Math.PI / 2, Math.abs(authored), 1e-5);
+            }
+            assertEquals((1 - flatness) * authored, build.elementRestAngle[0], 1e-6f);
+
+            ClothSimulation simulation = new ClothSimulation(build);
+            ClothFixtures.Rig rig = new ClothFixtures.Rig();
+            rig.gravity.zero();
+            for (int frame = 0; frame < 240; frame++) {
+                rig.step(simulation, FRAME);
+            }
+            float angle = ClothSimulation.dihedral(simulation.positions(), build.elements, 0);
+            assertEquals(build.elementRestAngle[0], angle, 0.05f, "flatness " + flatness);
+        }
+        assertTrue(folded != 0);
+    }
+
+    /**
+     * With no inertia let through (velocity scales 0), the reference bone's motion is applied as one rigid carry: a
+     * hanging cloth turned and moved with its bone keeps hanging exactly beneath it. With the default 0.75 it lags.
+     */
+    @Test
+    void aZeroVelocityScaleCarriesTheClothRigidlyWithItsBone() {
+        float[] lag = new float[2];
+        for (int run = 0; run < 2; run++) {
+            Mesh mesh = ClothFixtures.mesh(ClothFixtures.sheet(5, 6, 1, 1, false, 0));
+            ClothAsset asset = ClothFixtures.pinnedFirstRow(mesh, 5);
+            if (run == 0) {
+                asset.config.linearVelocityScale.set(0);
+                asset.config.angularVelocityScale = 0;
+                // UE's FullScale fictitious force spins out of the whole turn whatever the scales; switched off here
+                asset.config.fictitiousForces = ClothConfig.FictitiousForces.NONE;
+            }
+            ClothSimulation simulation = new ClothSimulation(ClothBuild.of(asset, mesh, null));
+            ClothFixtures.Rig rig = new ClothFixtures.Rig();
+            for (int frame = 0; frame < 40; frame++) {
+                rig.root.translation(frame * 0.1f, 0, 0).rotate(new Quaternionf().rotationAxis(frame * 0.08f, 0, 1, 0));
+                rig.step(simulation, FRAME);
+            }
+            for (int i = 0; i < simulation.particleCount(); i++) {
+                lag[run] = Math.max(
+                        lag[run], ClothFixtures.distance(simulation.positions(), i, simulation.animatedPositions(), i));
+            }
+        }
+        assertEquals(0, lag[0], 2e-4f, "carried rigidly");
+        assertTrue(lag[1] > 0.02f, "with inertia it lags: " + lag[1]);
+    }
+
+    /**
+     * A teleport carries everything rigidly with the reference bone: the shape and the velocities come out moved and
+     * turned, nothing else. Checked against a twin that did not move, with no gravity so turning the cloth is a
+     * symmetry, and the bone holding still on the teleport frame — a teleport also drops whatever the bone itself did
+     * that frame (UE), which the twin would feel.
+     */
+    @Test
+    void aTeleportCarriesShapeAndVelocityRigidly() {
+        Mesh mesh = ClothFixtures.mesh(ClothFixtures.sheet(5, 6, 1, 1, true, 0));
+        ClothAsset asset = ClothFixtures.pinnedFirstRow(mesh, 5);
+        ClothBuild build = ClothBuild.of(asset, mesh, null);
+        ClothSimulation moved = new ClothSimulation(build), still = new ClothSimulation(build);
+        ClothFixtures.Rig rig = new ClothFixtures.Rig();
+        rig.gravity.zero();
+        Matrix4f jump = new Matrix4f().translation(20, 3, -7).rotate(new Quaternionf().rotationAxis(1.3f, 0, 1, 0));
+        for (int frame = 0; frame < 31; frame++) {
+            float t = Math.min(frame, 29) * FRAME;
+            rig.root.translation(0.4f * (float) Math.sin(t * 7), 0.2f * (float) Math.cos(t * 5), 0);
+            boolean teleport = frame == 30;
+            if (teleport) {
+                moved.teleport();
+            }
+            moved.prepare(FRAME, frame >= 30 ? jump : rig.modelToSim, 0, 0, 0, rig.gravity, rig.wind);
+            moved.simulate(rig.bones);
+            still.prepare(FRAME, rig.modelToSim, 0, 0, 0, rig.gravity, rig.wind);
+            still.simulate(rig.bones);
+            if (teleport) {
+                assertEquals(ClothSimulation.TeleportMode.TELEPORT, moved.lastTeleportMode());
+                Vector3f expected = new Vector3f(), velocity = new Vector3f();
+                float[] a = moved.positions(), b = still.positions(), va = moved.velocities(), vb = still.velocities();
+                float fastest = 0;
+                for (int i = 0; i < build.particleCount(); i++) {
+                    jump.transformPosition(b[3 * i], b[3 * i + 1], b[3 * i + 2], expected);
+                    assertEquals(expected.x, a[3 * i], 2e-4f, "particle " + i);
+                    assertEquals(expected.y, a[3 * i + 1], 2e-4f);
+                    assertEquals(expected.z, a[3 * i + 2], 2e-4f);
+                    jump.transformDirection(vb[3 * i], vb[3 * i + 1], vb[3 * i + 2], velocity);
+                    assertEquals(velocity.x, va[3 * i], 2e-3f);
+                    assertEquals(velocity.y, va[3 * i + 1], 2e-3f);
+                    assertEquals(velocity.z, va[3 * i + 2], 2e-3f);
+                    fastest = Math.max(fastest, velocity.length());
+                }
+                assertTrue(fastest > 0.1f, "the cloth was moving, so carrying velocity was tested: " + fastest);
+            }
+        }
+    }
+
+    /** A reset puts the cloth back on this frame's skinned pose, at rest, and still simulates the frame. */
+    @Test
+    void aResetReturnsToTheSkinnedPoseAtRest() {
+        Mesh mesh = ClothFixtures.mesh(ClothFixtures.sheet(5, 6, 1, 1, true, 0));
+        ClothAsset asset = ClothFixtures.pinnedFirstRow(mesh, 5);
+        ClothSimulation simulation = new ClothSimulation(ClothBuild.of(asset, mesh, null));
+        ClothFixtures.Rig rig = new ClothFixtures.Rig();
+        for (int frame = 0; frame < 30; frame++) {
+            rig.step(simulation, FRAME);
+        }
+        float[] x = simulation.positions(), anim = simulation.animatedPositions();
+        assertTrue(ClothFixtures.distance(x, 29, anim, 29) > 0.2f, "the cloth had swung away from the pose");
+        rig.root.translation(0.3f, 0, 0);
+        rig.gravity.zero();
+        simulation.teleportAndReset();
+        rig.step(simulation, FRAME);
+        assertEquals(ClothSimulation.TeleportMode.TELEPORT_AND_RESET, simulation.lastTeleportMode());
+        float[] v = simulation.velocities();
+        for (int i = 0; i < simulation.particleCount(); i++) {
+            assertEquals(0, ClothFixtures.distance(x, i, anim, i), 1e-5f, "particle " + i + " on the pose");
+            assertEquals(0, new Vector3f(v[3 * i], v[3 * i + 1], v[3 * i + 2]).length(), 1e-4f, "and at rest");
+        }
+    }
+
+    /** The reference bone jumping further than the threshold in one frame teleports and resets by itself (UE). */
+    @Test
+    void aBigJumpOfTheReferenceBoneTeleportsAndResets() {
+        Mesh mesh = ClothFixtures.mesh(ClothFixtures.sheet(4, 4, 1, 1, true, 0));
+        ClothSimulation simulation =
+                new ClothSimulation(ClothBuild.of(ClothFixtures.pinnedFirstRow(mesh, 4), mesh, null));
+        ClothFixtures.Rig rig = new ClothFixtures.Rig();
+        rig.step(simulation, FRAME);
+        rig.step(simulation, FRAME);
+        assertEquals(ClothSimulation.TeleportMode.NONE, simulation.lastTeleportMode());
+        rig.root.translation(2.5f, 0, 0);
+        rig.step(simulation, FRAME);
+        assertEquals(ClothSimulation.TeleportMode.NONE, simulation.lastTeleportMode(), "2.5 blocks is not a jump");
+        rig.root.translation(6f, 0, 0);
+        rig.step(simulation, FRAME);
+        assertEquals(ClothSimulation.TeleportMode.TELEPORT_AND_RESET, simulation.lastTeleportMode());
+        simulation.setResetAfterTeleport(false);
+        rig.root.translation(10f, 0, 0);
+        rig.step(simulation, FRAME);
+        assertEquals(ClothSimulation.TeleportMode.TELEPORT, simulation.lastTeleportMode());
+        // and a long frame teleports without resetting
+        rig.step(simulation, 0.06f);
+        assertEquals(ClothSimulation.TeleportMode.TELEPORT, simulation.lastTeleportMode());
+    }
+
+    /**
+     * The same cloth swings and rests alike at 30, 60 and 144 fps: UE's iterations follow the frame rate and its
+     * stiffness is rescaled to the substep.
+     *
+     * <p>Two things UE does that this has to step round, both kept. Its time-step smoother starts at 1/30 s
+     * ({@code ChaosClothingSimulationSolver.cpp:118}), so a fresh cloth at 144 fps lives a quarter of a second extra over
+     * its first frames; the swing is timed from after a second of settling. And a soft cloth without tethers sags by
+     * PBD's {@code g dt²} per step, more at low frame rates — UE's stiffness scaling evens out convergence, not that — so
+     * the shapes compared are the default cloth's, held by its tethers.
+     */
+    @Test
+    void theClothDoesNotDependOnTheFrameRate() {
+        int[] rates = {30, 60, 144};
+        float[][] swinging = new float[3][], resting = new float[3][];
+        for (int r = 0; r < rates.length; r++) {
+            swinging[r] = hang(rates[r], 0.4f);
+            resting[r] = hang(rates[r], 8);
+        }
+        float swing = 0, rest = 0;
+        for (int r = 1; r < rates.length; r++) {
+            for (int i = 0; i < swinging[0].length / 3; i++) {
+                swing = Math.max(swing, ClothFixtures.distance(swinging[0], i, swinging[r], i));
+                rest = Math.max(rest, ClothFixtures.distance(resting[0], i, resting[r], i));
+            }
+        }
+        System.out.printf(
+                "[cloth] 30 / 60 / 144 fps: 0.4 s into the swing they differ by %.4f, at rest by %.4f blocks%n",
+                swing, rest);
+        assertTrue(swinging[0][3 * 53 + 1] < -0.3f, "0.4 s in, the far edge has swung well down");
+        assertTrue(rest < 0.01f, "resting shapes differ by " + rest);
+        assertTrue(swing < 0.1f, "0.4 s into the swing they differ by " + swing);
+    }
+
+    /** A second without gravity for the time-step smoother to settle, then {@code seconds} of falling. */
+    private static float[] hang(int rate, float seconds) {
+        Mesh mesh = ClothFixtures.mesh(ClothFixtures.sheet(6, 9, 1, 1, true, 0));
+        ClothAsset asset = ClothFixtures.pinnedFirstRow(mesh, 6);
+        asset.config.maxDistance.set(0, 3);
+        asset.config.damping = 0.1f;
+        ClothSimulation simulation = new ClothSimulation(ClothBuild.of(asset, mesh, null));
+        ClothFixtures.Rig rig = new ClothFixtures.Rig();
+        rig.gravity.zero();
+        for (int frame = 0; frame < rate; frame++) {
+            rig.step(simulation, 1f / rate);
+        }
+        rig.gravity.set(0, -9.80665f, 0);
+        int frames = Math.round(rate * seconds);
+        for (int frame = 0; frame < frames; frame++) {
+            rig.step(simulation, 1f / rate);
+        }
+        return simulation.positions().clone();
+    }
+
+    /** Absurd frames — huge steps, teleports across the world, spinning bones, gale-force gravity — stay finite. */
+    @Test
+    void violentFramesStayFinite() {
+        Mesh mesh = ClothFixtures.mesh(ClothFixtures.sheet(6, 6, 1, 1, false, 0));
+        ClothAsset asset = ClothFixtures.pinnedFirstRow(mesh, 6);
+        asset.config.useBendingElements = true;
+        asset.config.localDamping = 0.3f;
+        asset.config.pressure.set(4, 4);
+        ClothSimulation simulation = new ClothSimulation(ClothBuild.of(asset, mesh, null));
+        simulation.setPhysicsAsset(
+                ClothFixtures.bodyWith(PhysicsShape.capsule(0.2f, 0.3f).at(0, -0.4f, -0.1f)));
+        ClothFixtures.Rig rig = new ClothFixtures.Rig();
+        Random random = new Random(7);
+        for (int frame = 0; frame < 300; frame++) {
+            rig.root
+                    .translation(
+                            random.nextFloat() * 200 - 100, random.nextFloat() * 50, random.nextFloat() * 200 - 100)
+                    .rotate(new Quaternionf()
+                            .rotationAxis(
+                                    random.nextFloat() * 20,
+                                    random.nextFloat(),
+                                    random.nextFloat() + 0.1f,
+                                    random.nextFloat()))
+                    .scale(0.2f + random.nextFloat() * 3);
+            rig.gravity.set(random.nextFloat() * 2000 - 1000, -random.nextFloat() * 2000, 0);
+            rig.wind.set(random.nextFloat() * 300, 0, random.nextFloat() * 300);
+            float dt = random.nextFloat() < 0.2f ? random.nextFloat() * 2 : random.nextFloat() / 30;
+            rig.step(simulation, dt);
+            assertTrue(ClothFixtures.finite(simulation.positions()), "frame " + frame);
+            assertTrue(ClothFixtures.finite(simulation.velocities()), "frame " + frame);
+            assertTrue(ClothFixtures.finite(simulation.normals()), "frame " + frame);
+        }
+    }
+
+    /**
+     * Local damping removes motion relative to the cloth's own rigid motion and nothing else: a rigid spin survives a
+     * frame untouched. UE's code adds {@code c (R × ω)} where Müller's local damping has {@code c (ω × R)}, which damps a
+     * rigid spin at twice the rate; we use Müller's (design doc 72 §4.4).
+     */
+    @Test
+    void localDampingLeavesARigidSpinAlone() {
+        Mesh mesh = ClothFixtures.mesh(ClothFixtures.sheet(4, 4, 1, 1, false, 0));
+        ClothAsset asset = ClothFixtures.allFree(mesh, 10);
+        ClothFixtures.noMaterial(asset.config);
+        ClothFixtures.noAir(asset.config);
+        asset.config.damping = 0;
+        asset.config.localDamping = 0.5f;
+        ClothSimulation simulation = new ClothSimulation(ClothBuild.of(asset, mesh, null));
+        ClothFixtures.Rig rig = new ClothFixtures.Rig();
+        rig.gravity.zero();
+        rig.step(simulation, FRAME);
+
+        // a rigid spin about the sheet's centre (all masses equal here only by symmetry of the grid's areas)
+        Vector3f centre = centreOfMass(simulation);
+        Vector3f omega = new Vector3f(0.3f, 2, -0.5f);
+        Vector3f r = new Vector3f(), spin = new Vector3f();
+        float[] x = simulation.positions();
+        for (int i = 0; i < simulation.particleCount(); i++) {
+            r.set(x[3 * i], x[3 * i + 1], x[3 * i + 2]).sub(centre);
+            omega.cross(r, spin);
+            simulation.v[3 * i] = spin.x + 0.2f; // and a drift, which local damping also leaves alone
+            simulation.v[3 * i + 1] = spin.y;
+            simulation.v[3 * i + 2] = spin.z;
+        }
+        float[] before = simulation.v.clone();
+        rig.step(simulation, FRAME);
+        for (int i = 0; i < before.length; i++) {
+            assertEquals(before[i], simulation.v[i], 2e-4f, "component " + i);
+        }
+
+        // while motion that is not rigid is damped
+        for (int i = 0; i < simulation.particleCount(); i++) {
+            simulation.v[3 * i] = x[3 * i] - centre.x; // spreading out
+            simulation.v[3 * i + 1] = 0;
+            simulation.v[3 * i + 2] = 0;
+        }
+        before = simulation.v.clone();
+        rig.step(simulation, FRAME);
+        for (int i = 0; i < simulation.particleCount(); i++) {
+            if (Math.abs(before[3 * i]) > 0.1f) {
+                assertTrue(Math.abs(simulation.v[3 * i]) < Math.abs(before[3 * i]) * 0.6f, "particle " + i);
+            }
+        }
+    }
+
+    private static Vector3f centreOfMass(ClothSimulation simulation) {
+        Vector3f centre = new Vector3f();
+        float total = 0;
+        float[] x = simulation.positions();
+        for (int i = 0; i < simulation.particleCount(); i++) {
+            centre.add(x[3 * i] * simulation.m[i], x[3 * i + 1] * simulation.m[i], x[3 * i + 2] * simulation.m[i]);
+            total += simulation.m[i];
+        }
+        return centre.div(total);
+    }
+
+    /** Suspended, the cloth is not stepped but goes where its reference bone goes; resuming teleports (UE). */
+    @Test
+    void aSuspendedClothFollowsItsBoneAndResumesWithATeleport() {
+        Mesh mesh = ClothFixtures.mesh(ClothFixtures.sheet(4, 4, 1, 1, true, 0));
+        ClothSimulation simulation =
+                new ClothSimulation(ClothBuild.of(ClothFixtures.pinnedFirstRow(mesh, 4), mesh, null));
+        ClothFixtures.Rig rig = new ClothFixtures.Rig();
+        for (int frame = 0; frame < 20; frame++) {
+            rig.step(simulation, FRAME);
+        }
+        float[] before = simulation.positions().clone();
+        int stepped = simulation.framesSimulated();
+        simulation.suspend();
+        rig.root.translation(1, 0, 0);
+        rig.step(simulation, FRAME);
+        assertEquals(stepped, simulation.framesSimulated());
+        for (int i = 0; i < simulation.particleCount(); i++) {
+            assertEquals(before[3 * i] + 1, simulation.positions()[3 * i], 1e-5f);
+            assertEquals(before[3 * i + 1], simulation.positions()[3 * i + 1], 1e-5f);
+        }
+        simulation.resume();
+        rig.step(simulation, FRAME);
+        assertEquals(ClothSimulation.TeleportMode.TELEPORT, simulation.lastTeleportMode());
+    }
+
+    /**
+     * The simulation's origin is only a re-centring: a million blocks out it gives the same numbers, and moving it while
+     * the model stays put in the level gives no inertia (UE's local space).
+     */
+    @Test
+    void theOriginIsOnlyARecentring() {
+        Mesh mesh = ClothFixtures.mesh(ClothFixtures.sheet(4, 4, 1, 1, true, 0));
+        ClothBuild build = ClothBuild.of(ClothFixtures.pinnedFirstRow(mesh, 4), mesh, null);
+        ClothSimulation near = new ClothSimulation(build),
+                far = new ClothSimulation(build),
+                sliding = new ClothSimulation(build);
+        ClothFixtures.Rig rig = new ClothFixtures.Rig();
+        Matrix4f slidingModel = new Matrix4f();
+        float shift = 0;
+        for (int frame = 0; frame < 60; frame++) {
+            near.prepare(FRAME, rig.modelToSim, 0, 0, 0, rig.gravity, rig.wind);
+            near.simulate(rig.bones);
+            far.prepare(FRAME, rig.modelToSim, 1.0e6, 64, -1.0e6, rig.gravity, rig.wind);
+            far.simulate(rig.bones);
+            // the origin walks away while the model stays where it was in the level
+            shift = frame * 0.37f;
+            slidingModel.translation(-shift, 0, 0);
+            sliding.prepare(FRAME, slidingModel, shift, 0, 0, rig.gravity, rig.wind);
+            sliding.simulate(rig.bones);
+        }
+        float[] a = near.positions(), b = far.positions(), c = sliding.positions();
+        for (int i = 0; i < a.length; i++) {
+            assertEquals(a[i], b[i], 1e-6f, "far, component " + i);
+            assertEquals(a[i], c[i] + (i % 3 == 0 ? shift : 0), 1e-4f, "sliding, component " + i);
+        }
+    }
+}

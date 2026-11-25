@@ -1,0 +1,253 @@
+package com.lowdragmc.entitystudio.core.cloth;
+
+import com.lowdragmc.entitystudio.core.mesh.Mesh;
+import com.lowdragmc.entitystudio.core.mesh.SubMesh;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Objects;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * A cloth ({@code es_cloth}, design doc 72 §4.1): which part of which mesh is cloth and everything painted and tuned for
+ * it — UE's {@code UClothingAssetCommon} with its LOD's physical mesh, painted maps and config, but as an asset of its own
+ * rather than inside the mesh, because an imported mesh is rewritten whole on reimport and its vertex order may change.
+ *
+ * <p>So it remembers what the mesh looked like when the masks were painted: vertex counts and position hashes to notice a
+ * change ({@link #isStale}), and the welded positions to carry the paint across one ({@link #remapTo}). What is built
+ * from it each time it is loaded — particles, constraints, the render mapping — is a {@link ClothBuild}, not stored.
+ *
+ * <p>Two submeshes take part: the one drawn as cloth ({@link #renderSubmesh}) and the one simulated
+ * ({@link #simSubmesh}, the same one unless a coarser stand-in drives a finer surface). Both are of {@link #mesh}.
+ */
+public final class ClothAsset {
+
+    private static final float[] NONE = new float[0];
+
+    /** The {@code es_mesh} reference, as asset references are written elsewhere (a serialised resource path) */
+    public String mesh = "";
+
+    public int renderSubmesh;
+    /** -1 for the render submesh itself */
+    public int simSubmesh = -1;
+    /** The {@code es_physics_asset} the colliders come from; empty for the pose source's own (UE's own field) */
+    public String physicsAsset = "";
+
+    public final ClothConfig config = new ClothConfig();
+    /** Per welded simulation particle; at most one enabled per target */
+    public final List<ClothMask> masks = new ArrayList<>();
+
+    // ---- how the drawn surface follows the simulated one (UE's FClothLODDataCommon) ----
+    /** Five nearby triangles weighted by distance instead of the nearest one */
+    public boolean useMultipleInfluences;
+    /** Blocks (UE's 100 cm): how far the five can reach */
+    public float skinningKernelRadius = 1;
+    /** Blend to skinning across triangles that are part pinned instead of following the cloth fully */
+    public boolean smoothTransition;
+    /**
+     * Per render vertex, 0 cloth to 1 skinned: a painted fade between the two where cloth meets the body (UE's second
+     * generation {@code _SkinningBlendWeight}, design doc 72 §4.6). Empty for all cloth.
+     */
+    public float[] skinBlend = NONE;
+
+    // ---- what the mesh was when this was painted ----
+    public int simVertexCount;
+    public long simPositionHash;
+    public int renderVertexCount;
+    public long renderPositionHash;
+    /** The welded particles' positions, mesh space: where each mask value belongs if the vertex order changes */
+    public float[] particlePositions = NONE;
+    /** The render vertices' positions, mesh space: where each {@link #skinBlend} value belongs */
+    public float[] renderPositions = NONE;
+
+    /**
+     * A new cloth on a mesh's submesh, pinned all over: one enabled Max Distance mask of zeros, as UE's import gives
+     * (design doc 72 §4.5) — nothing moves until a mask says where it may.
+     *
+     * @param simSubmesh -1 to simulate the drawn submesh itself
+     */
+    public static ClothAsset create(String meshRef, Mesh mesh, int renderSubmesh, int simSubmesh) {
+        ClothAsset asset = new ClothAsset();
+        asset.mesh = meshRef;
+        asset.renderSubmesh = renderSubmesh;
+        asset.simSubmesh = simSubmesh == renderSubmesh ? -1 : simSubmesh;
+        asset.fingerprint(mesh);
+        asset.masks.add(
+                new ClothMask("Max Distance", ClothTarget.MAX_DISTANCE, true, new float[asset.particleCount()]));
+        return asset;
+    }
+
+    public int simSubmeshIndex() {
+        return simSubmesh < 0 ? renderSubmesh : simSubmesh;
+    }
+
+    /** How many particles the masks are painted over. */
+    public int particleCount() {
+        return particlePositions.length / 3;
+    }
+
+    /**
+     * The enabled mask for a target, or null. With several enabled the last wins, as in UE's {@code PushWeightsToMesh};
+     * {@link #enable} keeps it to one.
+     */
+    @Nullable
+    public ClothMask enabledMask(ClothTarget target) {
+        ClothMask found = null;
+        for (ClothMask mask : masks) {
+            if (mask.enabled && mask.target == target && mask.values.length == particleCount()) {
+                found = mask;
+            }
+        }
+        return found;
+    }
+
+    /** Turns {@code mask} on and every other mask of its target off. */
+    public void enable(ClothMask mask) {
+        for (ClothMask other : masks) {
+            if (other.target == mask.target) {
+                other.enabled = other == mask;
+            }
+        }
+    }
+
+    /**
+     * Whether the mesh no longer looks as it did when this was painted: a submesh missing, or a different vertex count
+     * or position hash on either of the two. Cheap: a pass over two vertex lists.
+     */
+    public boolean isStale(Mesh mesh) {
+        if (renderSubmesh < 0 || renderSubmesh >= mesh.submeshCount() || simSubmeshIndex() >= mesh.submeshCount()) {
+            return true;
+        }
+        SubMesh sim = mesh.submesh(simSubmeshIndex());
+        SubMesh render = mesh.submesh(renderSubmesh);
+        return sim.vertexCount() != simVertexCount
+                || render.vertexCount() != renderVertexCount
+                || ClothGeometry.positionHash(sim.positions()) != simPositionHash
+                || ClothGeometry.positionHash(render.positions()) != renderPositionHash;
+    }
+
+    /**
+     * Carries the paint onto a changed mesh: every new particle takes the mask values of the old particle nearest it,
+     * every new render vertex the blend value of the old vertex nearest it, and the fingerprint becomes the new mesh's.
+     * Paint lands where it was on the surface whatever happened to the vertex order; a vertex the old mesh had nothing
+     * near gets its nearest neighbour's value, which is the best guess there is.
+     *
+     * @return the furthest any value travelled, blocks — 0 when only the order changed
+     */
+    public float remapTo(Mesh mesh) {
+        float[] oldParticles = particlePositions;
+        float[] oldRender = renderPositions;
+        fingerprint(mesh);
+        float moved = 0;
+        int[] nearest = nearest(particlePositions, oldParticles);
+        for (int i = 0; i < nearest.length && oldParticles.length > 0; i++) {
+            moved = Math.max(moved, distance(particlePositions, i, oldParticles, nearest[i]));
+        }
+        for (ClothMask mask : masks) {
+            float[] remapped = new float[particleCount()];
+            if (mask.values.length == oldParticles.length / 3 && oldParticles.length > 0) {
+                for (int i = 0; i < remapped.length; i++) {
+                    remapped[i] = mask.values[nearest[i]];
+                }
+            }
+            mask.values = remapped;
+        }
+        if (skinBlend.length > 0 && skinBlend.length == oldRender.length / 3) {
+            int[] nearestRender = nearest(renderPositions, oldRender);
+            float[] remapped = new float[renderVertexCount];
+            for (int i = 0; i < remapped.length; i++) {
+                remapped[i] = skinBlend[nearestRender[i]];
+            }
+            skinBlend = remapped;
+        } else if (skinBlend.length > 0) {
+            skinBlend = new float[renderVertexCount];
+        }
+        return moved;
+    }
+
+    private void fingerprint(Mesh mesh) {
+        SubMesh sim = mesh.submesh(simSubmeshIndex());
+        SubMesh render = mesh.submesh(renderSubmesh);
+        simVertexCount = sim.vertexCount();
+        simPositionHash = ClothGeometry.positionHash(sim.positions());
+        renderVertexCount = render.vertexCount();
+        renderPositionHash = ClothGeometry.positionHash(render.positions());
+        particlePositions = ClothGeometry.weld(sim.positions(), sim.indices()).positions();
+        renderPositions = render.positions().clone();
+    }
+
+    /** For each point of {@code to}, the index of the nearest point of {@code from}; brute force, an editor action. */
+    private static int[] nearest(float[] to, float[] from) {
+        int[] result = new int[to.length / 3];
+        int fromCount = from.length / 3;
+        for (int i = 0; i < result.length; i++) {
+            float best = Float.MAX_VALUE;
+            for (int j = 0; j < fromCount; j++) {
+                float d = distanceSquared(to, i, from, j);
+                if (d < best) {
+                    best = d;
+                    result[i] = j;
+                }
+            }
+        }
+        return result;
+    }
+
+    private static float distanceSquared(float[] a, int i, float[] b, int j) {
+        float x = a[3 * i] - b[3 * j], y = a[3 * i + 1] - b[3 * j + 1], z = a[3 * i + 2] - b[3 * j + 2];
+        return x * x + y * y + z * z;
+    }
+
+    private static float distance(float[] a, int i, float[] b, int j) {
+        return (float) Math.sqrt(distanceSquared(a, i, b, j));
+    }
+
+    public ClothAsset copy() {
+        ClothAsset copy = new ClothAsset();
+        copy.mesh = mesh;
+        copy.renderSubmesh = renderSubmesh;
+        copy.simSubmesh = simSubmesh;
+        copy.physicsAsset = physicsAsset;
+        copy.config.set(config);
+        for (ClothMask mask : masks) {
+            copy.masks.add(mask.copy());
+        }
+        copy.useMultipleInfluences = useMultipleInfluences;
+        copy.skinningKernelRadius = skinningKernelRadius;
+        copy.smoothTransition = smoothTransition;
+        copy.skinBlend = skinBlend.clone();
+        copy.simVertexCount = simVertexCount;
+        copy.simPositionHash = simPositionHash;
+        copy.renderVertexCount = renderVertexCount;
+        copy.renderPositionHash = renderPositionHash;
+        copy.particlePositions = particlePositions.clone();
+        copy.renderPositions = renderPositions.clone();
+        return copy;
+    }
+
+    @Override
+    public boolean equals(Object o) {
+        return o instanceof ClothAsset a
+                && mesh.equals(a.mesh)
+                && renderSubmesh == a.renderSubmesh
+                && simSubmesh == a.simSubmesh
+                && physicsAsset.equals(a.physicsAsset)
+                && config.equals(a.config)
+                && masks.equals(a.masks)
+                && useMultipleInfluences == a.useMultipleInfluences
+                && skinningKernelRadius == a.skinningKernelRadius
+                && smoothTransition == a.smoothTransition
+                && Arrays.equals(skinBlend, a.skinBlend)
+                && simVertexCount == a.simVertexCount
+                && simPositionHash == a.simPositionHash
+                && renderVertexCount == a.renderVertexCount
+                && renderPositionHash == a.renderPositionHash
+                && Arrays.equals(particlePositions, a.particlePositions)
+                && Arrays.equals(renderPositions, a.renderPositions);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(mesh, renderSubmesh, simSubmesh, physicsAsset, masks.size(), simPositionHash);
+    }
+}
