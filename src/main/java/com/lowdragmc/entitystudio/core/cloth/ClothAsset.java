@@ -199,14 +199,21 @@ public final class ClothAsset {
     }
 
     /**
-     * Carries the paint onto a changed mesh: every new particle takes the mask values of the old particle nearest it,
-     * every new render vertex the blend value of the old vertex nearest it, and the fingerprint becomes the new mesh's.
-     * Paint lands where it was on the surface whatever happened to the vertex order; a vertex the old mesh had nothing
-     * near gets its nearest neighbour's value, which is the best guess there is.
+     * Carries the paint onto the parts of {@code mesh} this cloth names now — another part picked, or the parts
+     * {@link #remap} found: every new particle takes the mask values of the old particle nearest it, every new render
+     * vertex the blend value of the old vertex nearest it, and the fingerprint becomes the new mesh's. Paint lands where
+     * it was on the surface whatever happened to the vertex order; a vertex the old mesh had nothing near gets its
+     * nearest neighbour's value, which is the best guess there is.
      *
      * @return the furthest any value travelled, blocks — 0 when only the order changed
+     * @throws IllegalArgumentException when the mesh has no part of the number named
      */
     public float remapTo(Mesh mesh) {
+        if (partProblem(mesh, renderSubmesh) == PartProblem.MISSING
+                || partProblem(mesh, simSubmeshIndex()) == PartProblem.MISSING) {
+            throw new IllegalArgumentException("the mesh has no part " + renderSubmesh + " / " + simSubmeshIndex()
+                    + ": remap() finds the parts the cloth was painted on");
+        }
         float[] oldParticles = particlePositions;
         float[] oldRender = renderPositions;
         fingerprint(mesh);
@@ -235,6 +242,104 @@ public final class ClothAsset {
             skinBlend = new float[renderVertexCount];
         }
         return moved;
+    }
+
+    /** What {@link #remap} settled on: the parts the cloth is on now, and the furthest its paint moved. */
+    public record Remap(int renderSubmesh, int simSubmesh, float moved) {}
+
+    /**
+     * Remap Paint: the parts of a changed mesh this cloth was painted on, found again, and the paint carried onto them
+     * ({@link #remapTo}). A reimport can insert parts or put them in another order, so the old part numbers may name
+     * another part — the body — or none: each part, drawn and simulated, is found first by its fingerprint (the same
+     * vertex count and positions: only the order of the parts changed), else as the part that can be cloth whose surface
+     * lies nearest where the old one did, both ways round — near the old part all over, and the old part near all of it,
+     * which a body the cape hung against is not.
+     *
+     * @return null, the cloth untouched, when no part of the mesh can be cloth
+     */
+    @Nullable
+    public Remap remap(Mesh mesh) {
+        int render = matchPart(mesh, renderSubmesh, renderVertexCount, renderPositionHash, renderPositions);
+        int sim = simSubmesh < 0
+                ? render
+                : matchPart(mesh, simSubmesh, simVertexCount, simPositionHash, particlePositions);
+        if (render < 0 || sim < 0) {
+            return null;
+        }
+        renderSubmesh = render;
+        simSubmesh = sim == render ? -1 : sim;
+        float moved = remapTo(mesh);
+        return new Remap(renderSubmesh, simSubmeshIndex(), moved);
+    }
+
+    /** The part of {@code mesh} a part fingerprinted as given was; -1 when no part can be cloth. */
+    private static int matchPart(Mesh mesh, int was, int count, long hash, float[] oldPositions) {
+        int parts = mesh.submeshCount();
+        // the same vertices, wherever the part went; the one at its old number first, for parts that are copies
+        for (int k = -1; k < parts; k++) {
+            int s = k < 0 ? was : k;
+            if (s >= 0 && s < parts && partProblem(mesh, s) == null) {
+                SubMesh part = mesh.submesh(s);
+                if (part.vertexCount() == count && ClothGeometry.positionHash(part.positions()) == hash) {
+                    return s;
+                }
+            }
+        }
+        int best = -1;
+        double bestFit = Double.MAX_VALUE;
+        for (int s = 0; s < parts; s++) {
+            if (partProblem(mesh, s) != null) {
+                continue;
+            }
+            double fit = oldPositions.length == 0
+                    ? (s == was ? 0 : 1)
+                    : meanNearest(oldPositions, mesh.submesh(s).positions())
+                            + meanNearest(mesh.submesh(s).positions(), oldPositions);
+            if (fit < bestFit) {
+                bestFit = fit;
+                best = s;
+            }
+        }
+        return best;
+    }
+
+    /** How far, on average, a point of {@code from} is from the nearest point of {@code to}; brute force. */
+    private static double meanNearest(float[] from, float[] to) {
+        int fromCount = from.length / 3, toCount = to.length / 3;
+        if (fromCount == 0 || toCount == 0) {
+            return Double.MAX_VALUE / 4;
+        }
+        double sum = 0;
+        for (int i = 0; i < fromCount; i++) {
+            float best = Float.MAX_VALUE;
+            for (int j = 0; j < toCount; j++) {
+                best = Math.min(best, distanceSquared(from, i, to, j));
+            }
+            sum += Math.sqrt(best);
+        }
+        return sum / fromCount;
+    }
+
+    /** Why a part of a mesh cannot be cloth: what the cloth editor refuses and the runtime would not build. */
+    public enum PartProblem {
+        /** No such part: the mesh has fewer */
+        MISSING,
+        /** Weighted to no bone: nothing to hang it from */
+        NOT_SKINNED,
+        NO_TRIANGLES
+    }
+
+    /** Why {@code part} of {@code mesh} cannot be cloth, or null when it can. */
+    @Nullable
+    public static PartProblem partProblem(Mesh mesh, int part) {
+        if (part < 0 || part >= mesh.submeshCount()) {
+            return PartProblem.MISSING;
+        }
+        SubMesh submesh = mesh.submesh(part);
+        if (!submesh.isSkinned()) {
+            return PartProblem.NOT_SKINNED;
+        }
+        return submesh.indices().length < 3 ? PartProblem.NO_TRIANGLES : null;
     }
 
     private void fingerprint(Mesh mesh) {

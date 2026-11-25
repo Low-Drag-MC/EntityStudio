@@ -11,12 +11,16 @@ import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClothResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset;
 import com.lowdragmc.entitystudio.gui.editor.resource.ResourceFolders;
+import com.lowdragmc.entitystudio.gui.editor.resource.ResourcePages;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
+import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceContainer;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
+import com.lowdragmc.lowdraglib2.editor.ui.view.ResourceView;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import java.util.Map;
 import java.util.UUID;
@@ -53,7 +57,11 @@ public class ClothContainer extends ResourceProviderContainer<ClothAsset> {
         });
     }
 
-    /** Puts {@code asset} in this panel's folder under a name not taken, as one undo step; where it went. */
+    /**
+     * Puts {@code asset} in this panel's folder under a name not taken, as one undo step; where it went, or null when
+     * the folder did not take it (a name a file cannot have): nothing is to point at a cloth that was never written.
+     */
+    @Nullable
     public IResourcePath create(ClothAsset asset, String name) {
         String base = name == null || name.isBlank() ? "cloth" : name;
         IResourcePath key = resourceProvider.createSubPath(base);
@@ -61,7 +69,7 @@ public class ClothContainer extends ResourceProviderContainer<ClothAsset> {
             key = resourceProvider.createSubPath(base + "_" + count);
         }
         addNewResource(asset, base);
-        return key;
+        return resourceProvider.hasResource(key) ? key : null;
     }
 
     private void created(IResourcePath path) {
@@ -110,7 +118,7 @@ public class ClothContainer extends ResourceProviderContainer<ClothAsset> {
         // the path can change under the tab (a rename); the open entry is the live answer, this the last one known
         AtomicReference<IResourcePath> pathCache = new AtomicReference<>(path);
         ClothEditorView view = new ClothEditorView(
-                state, saved -> save(pathOf(uuid, pathCache), saved), () -> copyResource(pathOf(uuid, pathCache)));
+                state, saved -> save(pathOf(uuid, pathCache), saved), () -> copyFrom(pathOf(uuid, pathCache)));
         view.setAssetPath(path);
         view.addEventListener(UIEvents.ADDED, e -> OPEN_VIEWS.put(uuid, new Tuple<>(pathCache.get(), view)));
         view.addEventListener(UIEvents.REMOVED, e -> {
@@ -198,8 +206,11 @@ public class ClothContainer extends ResourceProviderContainer<ClothAsset> {
     }
 
     /**
-     * The library's own folder for cloths, as a container in {@code editor}: where a cloth made from somewhere other
-     * than the cloth panel goes (a renderer's Cloth row), and what opens it. Null with no writable folder.
+     * The library's own folder for cloths, as the Resources panel shows it in {@code editor}: where a cloth made from
+     * somewhere other than the cloth panel goes (a renderer's Cloth row), and what opens it — the panel's own page, so
+     * the new cloth shows there at once and the tab it opens in is the one a double-click there gives: its Create Copy
+     * asks from that page. One made up for the occasion is in no window, and what it shows is shown nowhere. Null with
+     * no writable folder.
      */
     @Nullable
     public static ClothContainer library(Editor editor) {
@@ -207,8 +218,63 @@ public class ClothContainer extends ResourceProviderContainer<ClothAsset> {
         if (provider == null) {
             return null;
         }
+        for (var page : ResourcePages.showing(editor, ClothResource.INSTANCE, provider)) {
+            if (page instanceof ClothContainer cloths && page.getModularUI() != null) {
+                return cloths;
+            }
+        }
+        // no Resources panel open: the copy is asked for on the editor's own root instead (copyFrom)
         ClothContainer container = new ClothContainer(provider);
         container.setEditor(editor);
         return container;
+    }
+
+    /**
+     * Create Copy from a tab: LDLib2 asks where to and under what name in a dialog it puts on the page itself, so the
+     * question is asked from the Resources panel's page of this cloth's folder, brought to the front — a page behind
+     * another resource type's, or one made up for the occasion and in no window, would ask where nobody sees.
+     */
+    private void copyFrom(IResourcePath path) {
+        Editor editor = getEditor();
+        if (editor == null) {
+            return;
+        }
+        ClothContainer live = getModularUI() != null ? this : null;
+        for (var page : ResourcePages.showing(editor, ClothResource.INSTANCE, resourceProvider)) {
+            if (live == null && page instanceof ClothContainer cloths && page.getModularUI() != null) {
+                live = cloths;
+            }
+        }
+        if (live == null) {
+            Dialog.showNotification("ldlib.gui.editor.menu.copy", "es.cloth.make_copy.no_panel", null)
+                    .show(editor);
+            return;
+        }
+        reveal(editor, resourceProvider);
+        live.copyResource(path);
+    }
+
+    /** The Resources panel in front, on the cloth type, at {@code provider}'s page. */
+    @SuppressWarnings("unchecked")
+    private static void reveal(Editor editor, IResourceProvider<ClothAsset> provider) {
+        ResourceView view = editor.resourceView;
+        if (view == null) {
+            return;
+        }
+        for (var entry : view.tabView.getTabContents().entrySet()) {
+            if (entry.getValue() instanceof ResourceContainer<?> container
+                    && container.resourceInstance.resource == ClothResource.INSTANCE) {
+                var host = view.getViewContainer();
+                if (host != null) {
+                    if (host.isCollapse()) {
+                        host.expand();
+                    }
+                    host.selectView(view);
+                }
+                view.tabView.selectTab(entry.getKey());
+                ((ResourceContainer<ClothAsset>) container).selectProvider(provider);
+                return;
+            }
+        }
     }
 }

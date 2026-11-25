@@ -57,14 +57,14 @@ final class ClothPreviewSettingsPanel extends UIElement {
         Configurator skeleton = PreviewRows.skeletonRow(
                 "es.cloth.preview.skeleton", state.document::previewSkeleton, this::chooseSkeleton);
         skeleton.setTips("es.cloth.preview.skeleton.tips");
-        body.addConfigurator(ConfiguratorLayouts.shrinkLabel(skeleton));
+        body.addConfigurator(assetField(skeleton));
         Configurator animation = InspectorFields.assetRef(
                 "es.cloth.preview.animation",
                 ESAssetKinds.CLIP,
                 state.document::previewAnimation,
                 this::chooseAnimation);
         animation.setTips("es.cloth.preview.animation.tips");
-        body.addConfigurator(ConfiguratorLayouts.shrinkLabel(animation));
+        body.addConfigurator(assetField(animation));
         father.addConfigurator(body);
 
         ConfiguratorGroup simulation = new ConfiguratorGroup("es.cloth.preview.simulation", false);
@@ -113,6 +113,16 @@ final class ClothPreviewSettingsPanel extends UIElement {
         row.setTips("es.cloth.preview." + name + ".tips");
         row.textField.setId("es_cloth_preview_" + name);
         return ConfiguratorLayouts.shrinkLabel(row);
+    }
+
+    /**
+     * An asset's row: its name gives way before the field, which has the asset's name and a button or two beside it to
+     * share its width — half a narrow pane left the name two letters.
+     */
+    private static Configurator assetField(Configurator row) {
+        ConfiguratorLayouts.shrinkLabel(row);
+        row.inlineContainer.layout(l -> l.minWidth(ClothPartsPanel.ASSET_FIELD_MIN));
+        return row;
     }
 
     /** View settings the sidecar keeps, as the physics asset editor's are: no undo, no unsaved mark. */

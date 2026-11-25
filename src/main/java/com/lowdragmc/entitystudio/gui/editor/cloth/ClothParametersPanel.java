@@ -11,6 +11,7 @@ import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.FlexDirection;
@@ -35,7 +36,7 @@ final class ClothParametersPanel extends UIElement {
     private final ClothEditorState state;
     private final ClothEdits edits;
     private final Inspector inspector = new Inspector();
-    /** Rows greyed while what they depend on is off, asked each tick */
+    /** Rows hidden while what they depend on is off, asked each tick */
     private final List<Runnable> conditions = new ArrayList<>();
 
     ClothParametersPanel(ClothEditorState state, ClothEdits edits) {
@@ -232,10 +233,29 @@ final class ClothParametersPanel extends UIElement {
         return group;
     }
 
-    /** Greyed while {@code on} is false (UE's edit conditions): there, and saying it does nothing now. */
+    /**
+     * Shown only while {@code on}: a row that does nothing with the choice made is not there (the user's rule for
+     * settings, as for a blend's Custom curve: an option's own rows appear only once it is chosen) rather than there and
+     * inert.
+     */
     private Configurator when(Configurator row, BooleanSupplier on) {
-        conditions.add(() -> row.setActive(state.writable && on.getAsBoolean()));
+        conditions.add(showWhile(row, on));
         return row;
+    }
+
+    /**
+     * What, run each tick, shows {@code row} while {@code on} and hides it otherwise — from the pane, which is ticked
+     * while the row is hidden; a hidden element is not ({@code UIElement.screenTick}). Only a change is laid out again.
+     */
+    static Runnable showWhile(UIElement row, BooleanSupplier on) {
+        Boolean[] shown = {null};
+        return () -> {
+            boolean now = on.getAsBoolean();
+            if (!Boolean.valueOf(now).equals(shown[0])) {
+                shown[0] = now;
+                row.setDisplay(now);
+            }
+        };
     }
 
     private void edit(String name, boolean built, Runnable mutation) {
@@ -255,7 +275,7 @@ final class ClothParametersPanel extends UIElement {
         row.setRange(min, max).setWheel(wheel).setType(ConfigNumber.Type.FLOAT);
         row.setTips(key(name) + ".tips");
         row.textField.setId("es_cloth_param_" + name);
-        return readOnly(ConfiguratorLayouts.shrinkLabel(row));
+        return readOnly(oneValue(row));
     }
 
     private Configurator integer(String name, Supplier<Integer> get, Consumer<Integer> set, int min, int max) {
@@ -263,7 +283,7 @@ final class ClothParametersPanel extends UIElement {
                 key(name), get::get, v -> edit(name, false, () -> set.accept(v.intValue())), get.get(), true);
         row.setRange(min, max).setWheel(1).setType(ConfigNumber.Type.INTEGER);
         row.setTips(key(name) + ".tips");
-        return readOnly(ConfiguratorLayouts.shrinkLabel(row));
+        return readOnly(oneValue(row));
     }
 
     private Configurator bool(String name, Supplier<Boolean> get, Consumer<Boolean> set, boolean built) {
@@ -284,10 +304,14 @@ final class ClothParametersPanel extends UIElement {
                 List.of(type.getEnumConstants()),
                 v -> key(name) + "." + v.name().toLowerCase(Locale.ROOT));
         row.setTips(key(name) + ".tips");
-        return readOnly(ConfiguratorLayouts.shrinkLabel(row));
+        return readOnly(oneValue(row));
     }
 
-    /** Low and High on one row, the parameter's own tip and then the sentence every such row shares. */
+    /**
+     * Low and High beside the name, the parameter's own tip and then the sentence every such row shares. In a pane too
+     * narrow for the name and both, they go under the name, one a line where even that is too narrow: two halves
+     * squeezed beside the name were a few pixels each, nothing read or typed in them.
+     */
     private Configurator weighted(String name, ClothWeightedValue value, float min, float max, boolean built) {
         Configurator row = new Configurator(key(name));
         float wheel = (max - min) > 5 ? 0.1f : 0.05f;
@@ -305,26 +329,95 @@ final class ClothParametersPanel extends UIElement {
                 true);
         for (NumberConfigurator half : new NumberConfigurator[] {low, high}) {
             half.setRange(min, max).setWheel(wheel).setType(ConfigNumber.Type.FLOAT);
-            half.setTips(Component.translatable(key(name) + ".tips"), Component.translatable("es.cloth.weighted.tips"));
-            half.layout(l -> l.flex(1).minWidth(40).height(14));
+            // the tip on the field, not a help icon of its own: the row's icon says the same, and two more took the
+            // room the numbers need
+            half.textField.style(style -> style.tooltips(
+                    Component.translatable(key(name) + ".tips"), Component.translatable("es.cloth.weighted.tips")));
+            half.layout(l -> l.height(14));
         }
         low.textField.setId("es_cloth_param_" + name + "_low");
         high.textField.setId("es_cloth_param_" + name + "_high");
-        row.inlineContainer.addChildren(low, high).layout(l -> l.gapAll(2)
-                .marginLeft(2)
-                .flexDirection(FlexDirection.ROW)
-                .wrap(FlexWrap.WRAP));
         row.setTips(Component.translatable(key(name) + ".tips"), Component.translatable("es.cloth.weighted.tips"));
         if (!state.writable) {
             low.setActive(false);
             high.setActive(false);
         }
-        return ConfiguratorLayouts.shrinkLabel(row);
+        return valuesUnder(row, HALF_MIN, low, high);
+    }
+
+    /**
+     * A Low or High: its word and a field a number like {@code 0.035} shows whole in. Beside the name the two have about
+     * as much each at the default size; under it, in a narrow pane, two of them are more than a line, so one a line
+     */
+    private static final float HALF_MIN = 50;
+    /** An axis of a vector: its letter and a field a number like {@code 0.75} shows whole in */
+    private static final float AXIS_MIN = 32;
+    /**
+     * The least a row's name keeps before its values go under it: a few letters of it are no name; and more than a
+     * narrow pane has left after it and one value, so there they all go under it, not one
+     */
+    private static final float NAME_MIN = 70;
+    /**
+     * The name's share of a row its values are beside: what every other row's name comes to (half the row after the
+     * help icon)
+     */
+    private static final float NAME_SHARE = 46;
+    /** How much faster than the name the values take what a line has left: the name only on a line of its own */
+    private static final float VALUE_GROW = 100;
+    /** The help icon and the gap before it, which go with the last value */
+    private static final float TIP_ROOM = 16;
+    /** The least a single value keeps, the name giving way first: a field a number shows whole in */
+    private static final float VALUE_MIN = 60;
+
+    /**
+     * {@code values}, each at least {@code valueMin}, on {@code row}'s own line after its name — the line wraps, so
+     * where they do not all fit beside it they go under it, as many a line as fit, the help icon with the last. One
+     * level of wrapping: values wrapping inside a container that itself wraps were laid out a line short, the last one
+     * drawn over the row below. Every size is set rather than left to the {@code flex} shorthand, which gave the values
+     * more than their share beside the name.
+     */
+    private static Configurator valuesUnder(Configurator row, float valueMin, Configurator... values) {
+        row.label.textStyle(style -> {
+            style.adaptiveWidth(false);
+            style.textWrap(TextWrap.HOVER_ROLL);
+        });
+        row.label.setOverflowVisible(false);
+        row.label.layout(
+                l -> l.flexBasisPercent(NAME_SHARE).flexGrow(1).flexShrink(1).minWidth(NAME_MIN));
+        row.lineContainer.layout(l -> l.wrap(FlexWrap.WRAP));
+        row.inlineContainer.setDisplay(false);
+        row.lineContainer.removeChild(row.tip);
+        for (int i = 0; i < values.length - 1; i++) {
+            values[i].layout(
+                    l -> l.flexBasis(0).flexGrow(VALUE_GROW).flexShrink(1).minWidth(valueMin));
+            row.lineContainer.addChild(values[i]);
+        }
+        // the last value and the help icon one piece, so the icon is never a line of its own
+        UIElement end = new UIElement();
+        end.layout(l -> l.flexDirection(FlexDirection.ROW)
+                .gapAll(2)
+                .flexBasis(TIP_ROOM)
+                .flexGrow(VALUE_GROW)
+                .flexShrink(1)
+                .minWidth(valueMin + TIP_ROOM));
+        Configurator last = values[values.length - 1];
+        last.layout(l -> l.flexBasis(0).flexGrow(1).flexShrink(1).minWidth(valueMin));
+        end.addChildren(last, row.tip);
+        row.lineContainer.addChild(end);
+        return row;
+    }
+
+    /** A row of one value: its name gives way before the value is squeezed below {@link #VALUE_MIN}. */
+    private static <T extends Configurator> T oneValue(T row) {
+        ConfiguratorLayouts.shrinkLabel(row);
+        row.inlineContainer.layout(l -> l.minWidth(VALUE_MIN));
+        return row;
     }
 
     private Configurator vector(String name, Vector3f value, float min, float max, float wheel) {
         Configurator row = new Configurator(key(name));
         String[] axes = {"x", "y", "z"};
+        NumberConfigurator[] parts = new NumberConfigurator[3];
         for (int axis = 0; axis < 3; axis++) {
             int a = axis;
             NumberConfigurator part = new NumberConfigurator(
@@ -334,14 +427,12 @@ final class ClothParametersPanel extends UIElement {
                     value.get(a),
                     true);
             part.setRange(min, max).setWheel(wheel).setType(ConfigNumber.Type.FLOAT);
-            part.layout(l -> l.flex(1).minWidth(30).height(14));
+            part.layout(l -> l.height(14));
             part.setActive(state.writable);
-            row.inlineContainer.addChild(part);
+            parts[axis] = part;
         }
-        row.inlineContainer.layout(
-                l -> l.gapAll(2).marginLeft(2).flexDirection(FlexDirection.ROW).wrap(FlexWrap.WRAP));
         row.setTips(key(name) + ".tips");
-        return ConfiguratorLayouts.shrinkLabel(row);
+        return valuesUnder(row, AXIS_MIN, parts);
     }
 
     private <T extends Configurator> T readOnly(T row) {

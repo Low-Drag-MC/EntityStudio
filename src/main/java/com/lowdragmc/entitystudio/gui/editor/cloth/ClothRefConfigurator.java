@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.cloth.ClothAsset;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClothResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
@@ -47,11 +48,33 @@ public class ClothRefConfigurator extends AssetRefConfigurator<ClothAsset> {
         }
         for (var entry : ClothResource.INSTANCE.getResourceInstance().listAllResourceEntries()) {
             ClothAsset cloth = entry.getResource();
-            if (cloth != null && ClothPreviewPanel.sameMesh(cloth.mesh, meshRef)) {
+            if (cloth != null && ClothParts.sameMesh(cloth.mesh, meshRef)) {
                 found.add(entry);
             }
         }
         return found;
+    }
+
+    /**
+     * A cloth dragged in is taken by the test the picker lists by: one made for another mesh is left off when the body
+     * is drawn, so it is not dropped here either.
+     */
+    @Override
+    protected boolean canDropObject(@Nullable Object object) {
+        if (!super.canDropObject(object)) {
+            return false;
+        }
+        ClothAsset cloth = object instanceof DraggedAsset dragged && dragged.value() instanceof ClothAsset value
+                ? value
+                : object instanceof ClothAsset value ? value : null;
+        return cloth != null && ClothParts.sameMesh(cloth.mesh, meshRef.get());
+    }
+
+    @Override
+    protected void onDropObject(@Nullable Object object) {
+        if (canDropObject(object)) {
+            super.onDropObject(object);
+        }
     }
 
     @Override

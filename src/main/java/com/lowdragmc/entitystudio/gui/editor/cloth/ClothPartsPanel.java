@@ -16,6 +16,7 @@ import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Inspector;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import java.util.ArrayList;
 import java.util.List;
@@ -34,6 +35,8 @@ final class ClothPartsPanel extends UIElement {
     private final ClothEditorState state;
     private final ClothEdits edits;
     private final Inspector inspector = new Inspector();
+    /** Rows shown only while a separate part is simulated, asked each tick */
+    private final List<Runnable> conditions = new ArrayList<>();
 
     ClothPartsPanel(ClothEditorState state, ClothEdits edits) {
         this.state = state;
@@ -43,10 +46,16 @@ final class ClothPartsPanel extends UIElement {
         inspector.layout(l -> l.widthPercent(100).flex(1).minHeight(0));
         addChild(inspector);
         rebuild();
+        addEventListener(UIEvents.TICK, e -> conditions.forEach(Runnable::run));
     }
 
     void rebuild() {
+        conditions.clear();
         inspector.inspect(IConfigurable.create(this::build));
+    }
+
+    private boolean separateSim() {
+        return state.asset().simSubmesh >= 0;
     }
 
     private void build(ConfiguratorGroup father) {
@@ -62,14 +71,13 @@ final class ClothPartsPanel extends UIElement {
                 ref -> MeshResource.INSTANCE.getIcon());
         meshRow.setTips("es.cloth.parts.mesh.tips");
         meshRow.readOnly();
-        father.addConfigurator(ConfiguratorLayouts.shrinkLabel(meshRow));
+        father.addConfigurator(share(meshRow));
         if (mesh == null) {
             return;
         }
-        List<Integer> parts = new ArrayList<>();
-        for (int s = 0; s < mesh.submeshCount(); s++) {
-            parts.add(s);
-        }
+        // only what can be cloth, by the New Cloth dialog's test: a part on no bone, or of no triangles, would never
+        // build. The part the cloth names now is shown even when it is not one of them — missing since a reimport
+        List<Integer> parts = ClothParts.clothParts(mesh);
         SelectorConfigurator<Integer> render = new SelectorConfigurator<>(
                 "es.cloth.parts.render",
                 () -> asset.renderSubmesh,
@@ -79,7 +87,7 @@ final class ClothPartsPanel extends UIElement {
                 parts,
                 part -> ClothParts.label(asset.mesh, mesh, part).getString());
         render.setTips("es.cloth.parts.render.tips");
-        father.addConfigurator(writable(ConfiguratorLayouts.shrinkLabel(render)));
+        father.addConfigurator(writable(share(render)));
 
         List<Integer> sims = new ArrayList<>();
         sims.add(SAME);
@@ -95,7 +103,7 @@ final class ClothPartsPanel extends UIElement {
                         ? Component.translatable("es.cloth.parts.sim.same").getString()
                         : ClothParts.label(asset.mesh, mesh, part).getString());
         sim.setTips("es.cloth.parts.sim.tips");
-        father.addConfigurator(writable(ConfiguratorLayouts.shrinkLabel(sim)));
+        father.addConfigurator(writable(share(sim)));
 
         BooleanConfigurator hide = new BooleanConfigurator(
                 "es.cloth.parts.hide_sim",
@@ -104,7 +112,8 @@ final class ClothPartsPanel extends UIElement {
                 true,
                 true);
         hide.setTips("es.cloth.parts.hide_sim.tips");
-        father.addConfigurator(writable(ConfiguratorLayouts.shrinkLabel(hide)));
+        father.addConfigurator(writable(share(hide)));
+        conditions.add(ClothParametersPanel.showWhile(hide, this::separateSim));
 
         AssetRefConfigurator<PhysicsAsset> physics = new AssetRefConfigurator<>(
                 "es.cloth.parts.physics",
@@ -117,7 +126,7 @@ final class ClothPartsPanel extends UIElement {
         if (!state.writable) {
             physics.readOnly();
         }
-        father.addConfigurator(ConfiguratorLayouts.shrinkLabel(physics));
+        father.addConfigurator(share(physics));
 
         ConfiguratorGroup mapping = new ConfiguratorGroup("es.cloth.parts.mapping", true);
         mapping.setTips("es.cloth.parts.mapping.tips");
@@ -147,12 +156,19 @@ final class ClothPartsPanel extends UIElement {
         smooth.setTips("es.cloth.parts.smooth_transition.tips");
         mapping.addConfigurator(writable(ConfiguratorLayouts.shrinkLabel(smooth)));
         father.addConfigurator(mapping);
+        conditions.add(ClothParametersPanel.showWhile(mapping, this::separateSim));
     }
 
-    /** Another part drawn or simulated: the paint carried over to it by position, as one undo step. */
+    /**
+     * Another part drawn or simulated: the paint carried over to it by position, as one undo step. A part the mesh no
+     * longer has is not carried from: the simulated part becomes the cloth part's own, which a missing one is not.
+     */
     private void changeParts(Mesh mesh, int render, int sim) {
         ClothAsset asset = state.asset();
-        int simIndex = sim == SAME || sim == render ? -1 : sim;
+        if (ClothAsset.partProblem(mesh, render) != null) {
+            return;
+        }
+        int simIndex = sim == SAME || sim == render || ClothAsset.partProblem(mesh, sim) != null ? -1 : sim;
         if (render == asset.renderSubmesh && simIndex == asset.simSubmesh) {
             return;
         }
@@ -169,6 +185,20 @@ final class ClothPartsPanel extends UIElement {
             edits.asset(Component.translatable(name), null, mutation);
         }
     }
+
+    /**
+     * The name a share of the row, the value the larger rest: a part is told apart by its material name, with its
+     * number and vertex count after, and a half of the row cut that at the default size.
+     */
+    private static <T extends Configurator> T share(T row) {
+        return ConfiguratorLayouts.labelShare(row, 38, ASSET_FIELD_MIN);
+    }
+
+    /**
+     * The least a row's value keeps, its name giving way first: an asset's field shares it with a button or two, and
+     * still shows a name's first dozen letters
+     */
+    static final float ASSET_FIELD_MIN = 76;
 
     private <T extends Configurator> T writable(T row) {
         row.setActive(state.writable);

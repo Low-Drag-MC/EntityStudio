@@ -4,10 +4,11 @@ import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import java.util.Arrays;
 
 /**
- * The simulated part of a cloth as the cloth editor paints it (doc 72 §5): its vertices welded into the points a layer
- * holds one value each for — the weld a {@link ClothBuild} makes, so value {@code i} of a layer is point {@code i} here —
- * the triangles over them, and each point's neighbours along the surface, which smoothing, filling and the gradient's
- * distances walk.
+ * A part of a cloth as the cloth editor paints it (doc 72 §5): its vertices welded into the points a layer holds one
+ * value each for — the weld a {@link ClothBuild} makes, so on the simulated part value {@code i} of a layer is point
+ * {@code i} here — the triangles over them, and each point's neighbours along the surface, which smoothing, filling and
+ * the gradient's distances walk. The skin blend, kept a vertex of the cloth part, is painted on the cloth part's points
+ * and handed back to its vertices ({@link #gather}, {@link #scatter}).
  *
  * <p>Made once per part; posing it is {@link #pointsFrom}, from the part's vertices skinned for the frame.
  */
@@ -81,6 +82,36 @@ public final class ClothPaintMesh {
     /** The point a vertex of the part was welded into, -1 for a vertex no triangle uses. */
     public int pointOf(int vertex) {
         return vertexToPoint[vertex];
+    }
+
+    /** How many vertices the part has: what a value kept a vertex (the skin blend) is as long as. */
+    public int vertexCount() {
+        return vertexToPoint.length;
+    }
+
+    /**
+     * Values kept a vertex as values a point: each point takes its first vertex's. A {@code vertexValues} shorter than
+     * the part — the empty skin blend of a cloth nothing was painted on — reads as zeros.
+     */
+    public void gather(float[] vertexValues, float[] out) {
+        for (int p = 0; p < count; p++) {
+            int v = pointVertex[p];
+            out[p] = v < vertexValues.length ? vertexValues[v] : 0;
+        }
+    }
+
+    /**
+     * Values a point back onto the vertices: every vertex welded into a point takes the point's value, so the two sides
+     * of a seam are painted as one. A vertex no triangle uses keeps what it had.
+     */
+    public void scatter(float[] pointValues, float[] vertexValues) {
+        int n = Math.min(vertexToPoint.length, vertexValues.length);
+        for (int v = 0; v < n; v++) {
+            int p = vertexToPoint[v];
+            if (p >= 0) {
+                vertexValues[v] = pointValues[p];
+            }
+        }
     }
 
     /** The points posed: each where its first vertex is in {@code vertexPositions} (xyz a vertex of the part). */

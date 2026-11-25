@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.cloth;
 
 import it.unimi.dsi.fastutil.ints.IntArrayList;
+import it.unimi.dsi.fastutil.longs.LongLinkedOpenHashSet;
 import java.util.Arrays;
 import java.util.PriorityQueue;
 import org.jetbrains.annotations.Nullable;
@@ -77,6 +78,9 @@ public final class ClothPaintOps {
     /**
      * One dab of the smoothing brush: every point within reach moves {@code strength × falloff} of the way to the mean of
      * its neighbours as they were before the dab, so the order the points are visited in does not matter.
+     *
+     * @param scratch where the values before the dab are kept, at least as long as {@code values}: a stroke hands the
+     *                same one to every dab rather than a copy of the layer being made for each
      */
     public static int smooth(
             float[] values,
@@ -90,13 +94,15 @@ public final class ClothPaintOps {
             float nz,
             float radius,
             float hardness,
-            float strength) {
+            float strength,
+            float[] scratch) {
         float normalLength = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
         float ux = normalLength > 0 ? nx / normalLength : 0,
                 uy = normalLength > 0 ? ny / normalLength : 0,
                 uz = normalLength > 0 ? nz / normalLength : 0;
         float reach = Math.clamp(strength, 0f, 1f);
-        float[] before = values.clone();
+        float[] before = scratch;
+        System.arraycopy(values, 0, before, 0, values.length);
         int changed = 0;
         for (int i = 0; i < values.length; i++) {
             float w = reach * weight(positions, i, cx, cy, cz, ux, uy, uz, radius, hardness);
@@ -255,6 +261,21 @@ public final class ClothPaintOps {
             }
         }
         return distance;
+    }
+
+    /**
+     * Every edge of the triangles once, {@code low << 32 | high}. An edge on the cloth's border belongs to one triangle
+     * only, which may wind it either way: keeping only the edges a triangle winds low to high loses half the border.
+     */
+    public static long[] edges(int[] triangles) {
+        LongLinkedOpenHashSet set = new LongLinkedOpenHashSet();
+        for (int t = 0; t + 2 < triangles.length; t += 3) {
+            for (int k = 0; k < 3; k++) {
+                int a = triangles[t + k], b = triangles[t + (k + 1) % 3];
+                set.add(a < b ? (long) a << 32 | b : (long) b << 32 | a);
+            }
+        }
+        return set.toLongArray();
     }
 
     /** Every value {@code value}: Fill All and Clear. */

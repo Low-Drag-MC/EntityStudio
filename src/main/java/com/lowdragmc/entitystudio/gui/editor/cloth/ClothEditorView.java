@@ -94,7 +94,7 @@ public class ClothEditorView extends View implements ClothEdits, ClothPainter.Ed
         parts = new ClothPartsPanel(state, this);
         layers = new ClothLayersPanel(state, this);
         parameters = new ClothParametersPanel(state, this);
-        brush = new ClothBrushPanel(state, preview.painter(), this);
+        brush = new ClothBrushPanel(state, preview.painter());
         ClothPreviewSettingsPanel previewSettings = new ClothPreviewSettingsPanel(state, preview, this::assetPath);
 
         layout(l -> l.flexDirection(FlexDirection.COLUMN));
@@ -104,7 +104,9 @@ public class ClothEditorView extends View implements ClothEdits, ClothPainter.Ed
         rootWindow.layout(l -> l.heightAuto().flex(1));
         rootWindow.setViewFilter(panes::contains);
         var columns = rootWindow
-                .splitStyle(style -> style.percentage(20).minPercentage(12).maxPercentage(40))
+                // a quarter: at the default size a part's name and vertex count fit in its selector, and a layer's
+                // use in its dropdown
+                .splitStyle(style -> style.percentage(25).minPercentage(12).maxPercentage(40))
                 .splitNew(YogaEdge.LEFT);
         var left = columns.getFirst()
                 .setImmortal(true)
@@ -112,7 +114,8 @@ public class ClothEditorView extends View implements ClothEdits, ClothPainter.Ed
                 .splitNew(YogaEdge.TOP);
         var main = columns.getSecond()
                 .setImmortal(true)
-                .splitStyle(style -> style.percentage(70).minPercentage(35).maxPercentage(88))
+                // the right column a quarter of the tab, as wide as the parameters' names need
+                .splitStyle(style -> style.percentage(67).minPercentage(35).maxPercentage(88))
                 .splitNew(YogaEdge.LEFT);
         SplittableWindow previewWindow = main.getFirst().setImmortal(true);
         var right = main.getSecond()
@@ -129,8 +132,17 @@ public class ClothEditorView extends View implements ClothEdits, ClothPainter.Ed
         dock(tools, paint);
         View previewPane = pane("es.cloth.pane.preview_settings", Icons.MESH, previewSettings);
         dock(tools, previewPane);
-        if (tools.getViewContainer() != null) {
-            tools.getViewContainer().selectView(state.painting() ? paint : previewPane);
+        ViewContainer toolTabs = tools.getViewContainer();
+        if (toolTabs != null) {
+            // the mode's own tab in front on every switch — painting's tools, or the preview's wind, gravity and
+            // Reset — the other still a click away
+            ClothEditorState.Mode[] shownFor = {null};
+            rootWindow.addEventListener(UIEvents.TICK, e -> {
+                if (shownFor[0] != state.mode()) {
+                    shownFor[0] = state.mode();
+                    toolTabs.selectView(state.painting() ? paint : previewPane);
+                }
+            });
         }
         addChild(rootWindow);
         addChild(buildStatusBar());
@@ -332,36 +344,56 @@ public class ClothEditorView extends View implements ClothEdits, ClothPainter.Ed
         return stale() || ClothEditorState.allPinned(state.asset()) || mesh() == null;
     }
 
+    /** The part the cloth names that the mesh no longer has, the drawn one first; -1 when it has both. */
+    private int missingPart() {
+        Mesh mesh = mesh();
+        ClothAsset asset = state.asset();
+        if (mesh == null) {
+            return -1;
+        }
+        for (int part : new int[] {asset.renderSubmesh, asset.simSubmeshIndex()}) {
+            if (ClothAsset.partProblem(mesh, part) == ClothAsset.PartProblem.MISSING) {
+                return part;
+            }
+        }
+        return -1;
+    }
+
     /**
-     * What the status bar says, the most pressing first: a mesh that changed, what an action just did, the value under
-     * the cursor, a cloth that cannot move yet, then what the mode's keys do.
+     * What the status bar says, the most pressing first: what an action just did (for a few seconds — a Remap Paint
+     * that found nothing says so over the mesh it could not fit), a mesh that changed, the value under the cursor, a
+     * cloth that cannot move yet, then what the mode's keys do.
      */
     public Component statusText() {
         ClothAsset asset = state.asset();
         if (mesh() == null) {
             return Component.translatable("es.cloth.status.no_mesh");
         }
-        if (stale()) {
-            return Component.translatable("es.cloth.status.stale");
-        }
         Component told = state.message();
         if (told != null) {
             return told;
+        }
+        if (stale()) {
+            int missing = missingPart();
+            return missing >= 0
+                    ? Component.translatable("es.cloth.status.part_missing", missing + 1)
+                    : Component.translatable("es.cloth.status.stale");
         }
         ClothPainter painter = preview.painter();
         if (state.painting()) {
             ClothMask layer = state.layer();
             float value = painter.valueUnderCursor();
-            if (!Float.isNaN(value) && layer != null) {
-                return Component.translatable("es.cloth.status.value", String.format("%.3f", value), layer.name);
+            if (!Float.isNaN(value) && state.hasPaintTarget()) {
+                return Component.translatable(
+                        "es.cloth.status.value", String.format("%.3f", value), painter.targetName());
             }
             if (ClothEditorState.allPinned(asset)) {
                 return Component.translatable("es.cloth.status.all_pinned");
             }
-            if (layer == null) {
+            if (!state.hasPaintTarget()) {
                 return Component.translatable("es.cloth.status.no_layer");
             }
-            if (!layer.enabled) {
+            if (layer != null && !layer.enabled) {
                 return Component.translatable("es.cloth.status.layer_off", layer.name);
             }
             if (painter.picking()) {
@@ -567,19 +599,38 @@ public class ClothEditorView extends View implements ClothEdits, ClothPainter.Ed
         state.notifyReloaded();
     }
 
-    /** The paint carried over to the mesh as it is now, by where it was on it — one undo step. */
+    /**
+     * The paint carried over to the mesh as it is now — onto the parts it was painted on, found again, by where it was
+     * on them — one undo step; the status bar says which parts and how far the paint moved.
+     */
     public void remap() {
         Mesh mesh = ClothParts.mesh(state.asset().mesh);
         if (mesh == null) {
             return;
         }
         meshFor = -1;
-        float[] moved = {0};
+        ClothAsset.Remap[] done = {null};
         asset(
                 Component.translatable("es.cloth.edit.remap"),
                 null,
-                () -> moved[0] = state.asset().remapTo(mesh));
-        state.tell(Component.translatable("es.cloth.status.remapped", String.format("%.3f", moved[0])), false);
+                () -> done[0] = state.asset().remap(mesh));
+        ClothAsset.Remap remap = done[0];
+        if (remap == null) {
+            state.tell(Component.translatable("es.cloth.status.remap_none"), true);
+            return;
+        }
+        String meshRef = state.asset().mesh;
+        String moved = String.format("%.3f", remap.moved());
+        Component cloth = ClothParts.label(meshRef, mesh, remap.renderSubmesh());
+        state.tell(
+                remap.simSubmesh() == remap.renderSubmesh()
+                        ? Component.translatable("es.cloth.status.remapped", cloth, moved)
+                        : Component.translatable(
+                                "es.cloth.status.remapped_sim",
+                                cloth,
+                                ClothParts.label(meshRef, mesh, remap.simSubmesh()),
+                                moved),
+                false);
         state.notifyReloaded();
     }
 

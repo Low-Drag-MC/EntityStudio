@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.cloth.ClothAsset;
 import com.lowdragmc.entitystudio.core.cloth.ClothMask;
 import com.lowdragmc.entitystudio.core.cloth.ClothPaintMesh;
 import com.lowdragmc.entitystudio.core.cloth.ClothPaintOps;
+import com.lowdragmc.entitystudio.core.cloth.ClothStroke;
 import com.lowdragmc.entitystudio.core.cloth.ClothValueEdit;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
@@ -14,7 +15,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import it.unimi.dsi.fastutil.ints.IntLinkedOpenHashSet;
-import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
+import java.util.function.Consumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
@@ -25,10 +26,15 @@ import org.joml.Vector3f;
 import org.lwjgl.opengl.GL11;
 
 /**
- * The cloth editor's paint mode (doc 72 §5): the simulated part posed as the preview has it now — skinned on the CPU
- * every frame, so the author paints the pose they see — drawn over everything in the layer's colours, the brush under
- * the cursor, and what a press does with each tool. A stroke, however many dabs, is one undo step of the points it
- * changed ({@link ClothValueEdit}).
+ * The cloth editor's paint mode (doc 72 §5): the part painted posed as the preview has it now — skinned on the CPU every
+ * frame, so the author paints the pose they see — drawn over everything in the values' colours, the brush under the
+ * cursor, and what a press does with each tool. A stroke, however many dabs, is one undo step of what it changed
+ * ({@link ClothValueEdit}).
+ *
+ * <p>What is painted is a layer, one value a point of the simulated part, or the skin blend, one value a vertex of the
+ * cloth part (doc 72 §4.6): that is painted on the cloth part's own points — its vertices welded, which is the simulated
+ * part's weld when the two are one part — and each point's value handed to every vertex welded into it, so a seam is
+ * painted as one.
  */
 public final class ClothPainter {
 
@@ -45,6 +51,11 @@ public final class ClothPainter {
     private static final int SEED = 0xFF30E0FF;
     /** A new dab once the brush has moved this share of its radius since the last */
     private static final float SPACING = 0.25f;
+    /**
+     * Between two frames on the cloth further apart than this many radii, the way is not painted: a jump across a gap
+     * the cursor never dragged over
+     */
+    private static final float MAX_GAP = 2;
 
     private final ClothEditorState state;
     private final Edits edits;
@@ -66,6 +77,10 @@ public final class ClothPainter {
     private float size = 1;
 
     private boolean posed;
+    /** The skin blend gathered onto the points of the cloth part, while it is what is painted */
+    private float[] blendPoints = new float[0];
+    /** A smoothing dab's values before it, kept from dab to dab */
+    private float[] smoothScratch = new float[0];
 
     // ---- under the cursor this frame ----
     @Nullable
@@ -79,9 +94,15 @@ public final class ClothPainter {
     private int strokeLayer = -1;
     private float[] strokeBefore = new float[0];
     private boolean erasing;
-    private final float[] lastDab = new float[3];
+    private final ClothStroke stroke = new ClothStroke();
+    private final ClothStroke.Dab dab = this::dab;
     /** The eyedropper waits for the next click */
     private boolean picking;
+
+    // ---- drawing, kept from frame to frame ----
+    private final float[] faceNormal = new float[3];
+    private final Vector3f view = new Vector3f();
+    private final float[] range = new float[2];
 
     ClothPainter(ClothEditorState state, Edits edits) {
         this.state = state;
@@ -89,6 +110,20 @@ public final class ClothPainter {
     }
 
     // ------------------------------------------------------------------ posing
+
+    /** The part painted: the cloth part for the skin blend, the simulated part for a layer. */
+    private int targetPart() {
+        ClothAsset asset = state.asset();
+        return state.paintingSkinBlend() ? asset.renderSubmesh : asset.simSubmeshIndex();
+    }
+
+    /** Whether {@code mesh} is the part painted as the cloth has it: one value a point, or a vertex, each. */
+    private boolean fits(ClothPaintMesh mesh) {
+        ClothAsset asset = state.asset();
+        return state.paintingSkinBlend()
+                ? mesh.vertexCount() == asset.renderVertexCount
+                : mesh.pointCount() == asset.particleCount();
+    }
 
     /**
      * The part posed as {@code renderer} draws it this frame. False when there is nothing to paint on: no renderer, its
@@ -98,28 +133,21 @@ public final class ClothPainter {
         posed = false;
         Mesh drawn = renderer == null ? null : renderer.mesh();
         ClothAsset asset = state.asset();
-        int part = asset.simSubmeshIndex();
+        int part = targetPart();
         if (drawn == null || part < 0 || part >= drawn.submeshCount()) {
-            mesh = null;
             return false;
         }
         if (drawn != meshFor || part != partFor || mesh == null) {
-            meshFor = drawn;
-            partFor = part;
-            mesh = ClothPaintMesh.of(drawn.submesh(part));
-            points = new float[3 * mesh.pointCount()];
-            edges = edges(mesh.triangles());
-            palette = drawn.isSkinned() ? new SkinPalette(drawn) : null;
-            size = -1;
+            use(drawn, part);
         }
-        if (mesh.pointCount() != asset.particleCount() || asset.isStale(drawn)) {
+        if (!fits(mesh) || asset.isStale(drawn)) {
             return false;
         }
-        SubMesh sim = drawn.submesh(part);
+        SubMesh posedPart = drawn.submesh(part);
         Matrix4f[] bones = palette == null ? null : renderer.boneMatrices();
-        if (bones != null && sim.isSkinned()) {
+        if (bones != null && posedPart.isSkinned()) {
             palette.update(bones);
-            skinner.skin(sim, palette);
+            skinner.skin(posedPart, palette);
             mesh.pointsFrom(skinner.positions(), points);
         } else {
             Matrix4f at = renderer.owner() == null
@@ -141,6 +169,39 @@ public final class ClothPainter {
         return true;
     }
 
+    /** The part {@code part} of {@code from} made the one painted on: its weld, its edges, its points at rest. */
+    private void use(Mesh from, int part) {
+        meshFor = from;
+        partFor = part;
+        mesh = ClothPaintMesh.of(from.submesh(part));
+        points = mesh.restPositions().clone();
+        edges = ClothPaintOps.edges(mesh.triangles());
+        palette = from.isSkinned() ? new SkinPalette(from) : null;
+        size = -1;
+        // triangle and point numbers of the part it was — the cursor's hit, the gradient's ends — mean nothing on this
+        // one; nothing is drawn of it until it is posed
+        hover = null;
+        posed = false;
+        state.clearGradient();
+    }
+
+    /**
+     * The part painted, made from the library's mesh when nothing was posed yet — a whole-layer change pressed while
+     * simulating — or null when the cloth does not fit its mesh.
+     */
+    @Nullable
+    private ClothPaintMesh targetMesh() {
+        int part = targetPart();
+        if (mesh == null || partFor != part) {
+            Mesh library = ClothParts.mesh(state.asset().mesh);
+            if (library == null || part < 0 || part >= library.submeshCount()) {
+                return null;
+            }
+            use(library, part);
+        }
+        return fits(mesh) ? mesh : null;
+    }
+
     /** Whether the cloth could be posed this frame — false while it does not fit its mesh. */
     public boolean posed() {
         return posed;
@@ -151,9 +212,39 @@ public final class ClothPainter {
         return mesh;
     }
 
-    /** The simulated part's vertices as posed this frame, the tree's space, xyz each. Do not write. */
+    /** The painted part's points as posed this frame, the tree's space, xyz each. Do not write. */
     public float[] points() {
         return points;
+    }
+
+    /**
+     * The values the tools paint, one a point of {@link #mesh}: the selected layer's own, or the skin blend gathered
+     * onto the cloth part's points; null when there is nothing to paint. Write through {@link #begin} and
+     * {@link #handBack}.
+     */
+    @Nullable
+    float[] values() {
+        ClothPaintMesh paint = targetMesh();
+        if (paint == null) {
+            return null;
+        }
+        if (state.paintingSkinBlend()) {
+            if (blendPoints.length != paint.pointCount()) {
+                blendPoints = new float[paint.pointCount()];
+            }
+            paint.gather(state.asset().skinBlend, blendPoints);
+            return blendPoints;
+        }
+        ClothMask layer = state.layer();
+        return layer == null || layer.values.length != paint.pointCount() ? null : layer.values;
+    }
+
+    /** What is painted, as the status bar names it. */
+    String targetName() {
+        ClothMask layer = state.layer();
+        return state.paintingSkinBlend()
+                ? Component.translatable("es.cloth.layers.skin_blend").getString()
+                : layer == null ? "" : layer.name;
     }
 
     /** The brush's radius in blocks: its share times the cloth's size. */
@@ -179,17 +270,6 @@ public final class ClothPainter {
         float d = (float) Math.sqrt(
                 (maxX - minX) * (maxX - minX) + (maxY - minY) * (maxY - minY) + (maxZ - minZ) * (maxZ - minZ));
         return d > 1.0e-4f ? d : 1;
-    }
-
-    private static long[] edges(int[] triangles) {
-        LongOpenHashSet set = new LongOpenHashSet();
-        for (int t = 0; t + 2 < triangles.length; t += 3) {
-            for (int k = 0; k < 3; k++) {
-                int a = triangles[t + k], b = triangles[t + (k + 1) % 3];
-                set.add(a < b ? (long) a << 32 | b : (long) b << 32 | a);
-            }
-        }
-        return set.toLongArray();
     }
 
     // ------------------------------------------------------------------ the cursor
@@ -226,12 +306,13 @@ public final class ClothPainter {
         return hover;
     }
 
-    /** The painted layer's value under the cursor, or NaN off the cloth. */
+    /** The painted value under the cursor, or NaN off the cloth. */
     public float valueUnderCursor() {
-        ClothMask layer = state.layer();
-        return hover == null || layer == null || mesh == null || layer.values.length != mesh.pointCount()
-                ? Float.NaN
-                : hover.value(layer.values, mesh.triangles());
+        if (hover == null || !posed || mesh == null) {
+            return Float.NaN;
+        }
+        float[] values = values();
+        return values == null ? Float.NaN : hover.value(values, mesh.triangles());
     }
 
     boolean stroking() {
@@ -259,69 +340,131 @@ public final class ClothPainter {
         return true;
     }
 
+    // ------------------------------------------------------------------ changing the values
+
+    /**
+     * A change to the values begins: what they were, to work out afterwards what it changed. A skin blend nothing was
+     * painted on yet is all cloth, kept as none; it becomes zeros a vertex to be painted, and none again if the change
+     * comes to nothing ({@link #commit}).
+     */
+    private float[] begin() {
+        if (!state.paintingSkinBlend()) {
+            ClothMask layer = state.layer();
+            return layer == null ? new float[0] : layer.values.clone();
+        }
+        ClothAsset asset = state.asset();
+        float[] was = asset.skinBlend;
+        if (was.length != asset.renderVertexCount) {
+            asset.skinBlend = new float[asset.renderVertexCount];
+            return new float[0];
+        }
+        return was.clone();
+    }
+
+    /** Values written to {@link #values} go where they are kept: the skin blend's, to every vertex of each point. */
+    private void handBack() {
+        if (state.paintingSkinBlend() && mesh != null) {
+            mesh.scatter(blendPoints, state.asset().skinBlend);
+        }
+    }
+
+    /** The change since {@link #begin}, one undo step named {@code name}; nothing when nothing changed. */
+    private void commit(float[] before, String name) {
+        ClothValueEdit edit;
+        if (state.paintingSkinBlend()) {
+            ClothAsset asset = state.asset();
+            edit = ClothValueEdit.diffSkinBlend(before, asset.skinBlend);
+            if (edit == null && before.length == 0) {
+                asset.skinBlend = before;
+            }
+        } else {
+            ClothMask layer = state.layer();
+            edit = layer == null ? null : ClothValueEdit.diff(state.layerIndex(), before, layer.values);
+        }
+        if (edit != null) {
+            edits.values(edit, Component.translatable(name));
+        }
+    }
+
+    /** One change to all the values at once — Fill All, Clear, Invert, Multiply, Smooth All — as one undo step. */
+    boolean changeAll(String name, Consumer<float[]> change) {
+        if (!state.writable || values() == null) {
+            return false;
+        }
+        float[] before = begin();
+        float[] values = values();
+        if (values == null) {
+            return false;
+        }
+        change.accept(values);
+        handBack();
+        commit(before, name);
+        return true;
+    }
+
+    /** {@link #changeAll}'s Smooth All, over the part painted. */
+    boolean smoothAll(float strength) {
+        ClothPaintMesh paint = targetMesh();
+        return paint != null
+                && changeAll("es.cloth.edit.smooth_all", values -> ClothPaintOps.smoothAll(values, paint, strength));
+    }
+
     // ------------------------------------------------------------------ pressing
 
     /**
      * A left press in the viewport, already aimed ({@link #hover}): what the tool does. True when it was the painter's —
-     * on the cloth, in a layer that can be painted.
+     * on the cloth, with something that can be painted.
      */
     boolean press(boolean shift, boolean ctrl) {
-        ClothMask layer = state.layer();
-        if (hover == null || mesh == null || layer == null || !state.writable) {
+        if (hover == null || mesh == null || !state.writable || !state.hasPaintTarget()) {
             return false;
         }
         if (picking) {
             return pickValue();
         }
-        if (layer.values.length != mesh.pointCount()) {
+        if (values() == null) {
             return false;
         }
         switch (state.tool()) {
             case PAINT, SMOOTH -> {
                 stroking = true;
                 strokeLayer = state.layerIndex();
-                strokeBefore = layer.values.clone();
+                strokeBefore = begin();
                 erasing = shift;
-                dab(layer);
+                stroke.begin(hoverPoint[0], hoverPoint[1], hoverPoint[2], dab);
             }
             case FILL -> {
-                float[] before = layer.values.clone();
+                float[] before = begin();
+                float[] values = values();
                 ClothPaintOps.fill(
-                        layer.values,
+                        values,
                         mesh,
                         hover.nearestCorner(mesh.triangles()),
                         state.threshold(),
                         shift ? 0 : state.value());
+                handBack();
                 commit(before, "es.cloth.edit.fill");
             }
-            case GRADIENT -> pickGradient(layer, shift, ctrl);
+            case GRADIENT -> pickGradient(shift, ctrl);
         }
         return true;
     }
 
-    /** The brush moved while held: another dab once it has gone far enough. Called every frame. */
+    /** The brush moved while held: dabs along the way it went over the cloth. Called every frame. */
     void drag(boolean down) {
         if (!stroking) {
             return;
         }
-        ClothMask layer = strokeLayer == state.layerIndex() ? state.layer() : null;
-        if (!down || layer == null || layer.values.length != strokeBefore.length) {
+        if (!down || strokeLayer != state.layerIndex() || values() == null) {
             release();
             return;
         }
         if (hover == null) {
+            stroke.off();
             return;
         }
-        float dx = hoverPoint[0] - lastDab[0], dy = hoverPoint[1] - lastDab[1], dz = hoverPoint[2] - lastDab[2];
-        float spacing = radius() * SPACING;
-        float distance = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
-        // a fast drag moves the cursor further than a dab's spacing in a frame: the dabs in between too, so the stroke
-        // is a line and not a row of dots
-        float fromX = lastDab[0], fromY = lastDab[1], fromZ = lastDab[2];
-        for (int k = 1; spacing > 0 && k * spacing <= distance; k++) {
-            float t = k * spacing / distance;
-            dab(layer, fromX + dx * t, fromY + dy * t, fromZ + dz * t);
-        }
+        float radius = radius();
+        stroke.moveTo(hoverPoint[0], hoverPoint[1], hoverPoint[2], radius * SPACING, radius * MAX_GAP, dab);
     }
 
     /** The stroke is over: one undo step for everything it changed. */
@@ -330,8 +473,10 @@ public final class ClothPainter {
             return;
         }
         stroking = false;
-        ClothMask layer = state.layer();
-        if (layer != null && state.layerIndex() == strokeLayer && layer.values.length == strokeBefore.length) {
+        if (state.layerIndex() == strokeLayer) {
+            if (hover != null && values() != null) {
+                stroke.end(hoverPoint[0], hoverPoint[1], hoverPoint[2], radius() * MAX_GAP, dab);
+            }
             commit(
                     strokeBefore,
                     state.tool() == ClothEditorState.Tool.SMOOTH
@@ -342,21 +487,21 @@ public final class ClothPainter {
         strokeLayer = -1;
     }
 
-    private void dab(ClothMask layer) {
-        dab(layer, hoverPoint[0], hoverPoint[1], hoverPoint[2]);
-    }
-
     /** One dab centred at a point, across the facing under the cursor. */
-    private void dab(ClothMask layer, float x, float y, float z) {
-        lastDab[0] = x;
-        lastDab[1] = y;
-        lastDab[2] = z;
+    private void dab(float x, float y, float z) {
+        float[] values = values();
+        if (values == null || mesh == null) {
+            return;
+        }
         float radius = radius();
         float hardness = ClothViewOptions.hardness();
         float strength = ClothViewOptions.strength();
         if (state.tool() == ClothEditorState.Tool.SMOOTH) {
+            if (smoothScratch.length < values.length) {
+                smoothScratch = new float[values.length];
+            }
             ClothPaintOps.smooth(
-                    layer.values,
+                    values,
                     points,
                     mesh,
                     x,
@@ -367,10 +512,11 @@ public final class ClothPainter {
                     hoverNormal[2],
                     radius,
                     hardness,
-                    strength);
+                    strength,
+                    smoothScratch);
         } else {
             ClothPaintOps.paint(
-                    layer.values,
+                    values,
                     points,
                     x,
                     y,
@@ -383,13 +529,15 @@ public final class ClothPainter {
                     strength,
                     erasing ? 0 : state.value());
         }
+        handBack();
     }
 
     /**
      * The gradient's points: a click adds the low ends under the brush, with Ctrl the high ends, with Shift takes them
      * away; once there are both it is applied, and again on every change, each an undo step.
      */
-    private void pickGradient(ClothMask layer, boolean shift, boolean ctrl) {
+    private void pickGradient(boolean shift, boolean ctrl) {
+        state.gradientOn(state.paintTarget(), mesh);
         int[] under = ClothPaintOps.near(points, hoverPoint[0], hoverPoint[1], hoverPoint[2], radius());
         IntLinkedOpenHashSet lows = state.gradientLows(), highs = state.gradientHighs();
         for (int p : under) {
@@ -404,60 +552,50 @@ public final class ClothPainter {
                 lows.add(p);
             }
         }
-        applyGradient(layer);
+        applyGradient();
         state.notifyChanged();
     }
 
-    /** The gradient over the points picked, if there are both ends. */
-    void applyGradient(ClothMask layer) {
+    /** The gradient over the points picked, if there are both ends and they were picked on what is painted now. */
+    void applyGradient() {
+        ClothPaintMesh paint = targetMesh();
+        state.gradientOn(state.paintTarget(), paint);
         IntLinkedOpenHashSet lows = state.gradientLows(), highs = state.gradientHighs();
-        if (lows.isEmpty() || highs.isEmpty() || mesh == null || layer.values.length != mesh.pointCount()) {
+        if (paint == null || lows.isEmpty() || highs.isEmpty() || !state.writable || values() == null) {
             return;
         }
-        float[] before = layer.values.clone();
+        float[] before = begin();
         ClothPaintOps.gradient(
-                layer.values,
-                mesh,
-                mesh.restPositions(),
+                values(),
+                paint,
+                paint.restPositions(),
                 lows.toIntArray(),
                 highs.toIntArray(),
                 state.gradientLow(),
                 state.gradientHigh());
+        handBack();
         commit(before, "es.cloth.edit.gradient");
-    }
-
-    private void commit(float[] before, String name) {
-        ClothMask layer = state.layer();
-        if (layer == null) {
-            return;
-        }
-        ClothValueEdit edit = ClothValueEdit.diff(state.layerIndex(), before, layer.values);
-        if (edit != null) {
-            edits.values(edit, Component.translatable(name));
-        }
     }
 
     // ------------------------------------------------------------------ drawing
 
     /**
-     * The layer on the cloth, in front of everything, its own far side hidden; its edges; the brush; the gradient's
+     * The values on the cloth, in front of everything, its own far side hidden; its edges; the brush; the gradient's
      * points. Called from the viewport's overlay, the depth test off.
      */
     void draw(MultiBufferSource buffers, Vector3f eye) {
-        ClothMask layer = state.layer();
         if (!posed || mesh == null) {
             return;
         }
         int[] triangles = mesh.triangles();
-        float[] values = layer != null && layer.values.length == mesh.pointCount() ? layer.values : null;
+        float[] values = values();
         float[] range = range(values);
         ClothViewOptions.ColourMap map = ClothViewOptions.colourMap();
         // the cloth's own depth, from nothing: it hides its own far side and nothing hides it
         RenderSystem.clear(GL11.GL_DEPTH_BUFFER_BIT, Minecraft.ON_OSX);
         RenderType fillType = ESRenderTypes.clothPaintFill();
         VertexConsumer fill = buffers.getBuffer(fillType);
-        float[] n = new float[3];
-        Vector3f view = new Vector3f();
+        float[] n = faceNormal;
         for (int t = 0; t + 2 < triangles.length; t += 3) {
             int a = triangles[t], b = triangles[t + 1], c = triangles[t + 2];
             faceNormal(a, b, c, n);
@@ -466,13 +604,9 @@ public final class ClothPainter {
                     .normalize();
             float length = (float) Math.sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
             float light = length > 0 ? Math.abs((n[0] * view.x + n[1] * view.y + n[2] * view.z) / length) : 1;
-            for (int corner : new int[] {a, b, c}) {
-                int colour = values == null
-                        ? 0xFF808080
-                        : ClothColours.shade(ClothColours.of(values[corner], range[0], range[1], map), light);
-                fill.addVertex(points[3 * corner], points[3 * corner + 1], points[3 * corner + 2])
-                        .setColor(colour);
-            }
+            corner(fill, values, a, range, map, light);
+            corner(fill, values, b, range, map, light);
+            corner(fill, values, c, range, map, light);
         }
         if (buffers instanceof MultiBufferSource.BufferSource source) {
             source.endBatch(fillType);
@@ -484,6 +618,7 @@ public final class ClothPainter {
         }
         VertexConsumer gizmo = buffers.getBuffer(ESRenderTypes.gizmoLines());
         if (state.tool() == ClothEditorState.Tool.GRADIENT) {
+            state.gradientOn(state.paintTarget(), mesh);
             float mark = radius() * 0.08f + size * 0.005f;
             for (int p : state.gradientLows()) {
                 cross(gizmo, p, mark, LOW_POINT);
@@ -492,7 +627,7 @@ public final class ClothPainter {
                 cross(gizmo, p, mark, HIGH_POINT);
             }
         }
-        if (hover != null && state.writable && layer != null) {
+        if (hover != null && state.writable && state.hasPaintTarget()) {
             if (state.tool() == ClothEditorState.Tool.FILL && !picking) {
                 cross(gizmo, hover.nearestCorner(triangles), radius() * 0.1f + size * 0.01f, SEED);
             } else {
@@ -504,11 +639,26 @@ public final class ClothPainter {
         }
     }
 
-    /** The values' colour range: the one set, or with Automatic the layer's own, widened to take in the paint value. */
+    private void corner(
+            VertexConsumer fill,
+            @Nullable float[] values,
+            int p,
+            float[] range,
+            ClothViewOptions.ColourMap map,
+            float light) {
+        int colour = values == null
+                ? 0xFF808080
+                : ClothColours.shade(ClothColours.of(values[p], range[0], range[1], map), light);
+        fill.addVertex(points[3 * p], points[3 * p + 1], points[3 * p + 2]).setColor(colour);
+    }
+
+    /** The values' colour range: the one set, or with Automatic the values' own, widened to take in the paint value. */
     private float[] range(@Nullable float[] values) {
         if (!ClothViewOptions.autoRange() || values == null) {
             float min = state.viewMin(), max = state.viewMax();
-            return max > min ? new float[] {min, max} : new float[] {0, 1};
+            range[0] = max > min ? min : 0;
+            range[1] = max > min ? max : 1;
+            return range;
         }
         float min = state.value(), max = state.value();
         for (float v : values) {
@@ -521,7 +671,9 @@ public final class ClothPainter {
             min = Math.max(0, min - 0.05f);
             max = Math.min(1, max + 0.05f);
         }
-        return new float[] {min, max};
+        range[0] = min;
+        range[1] = max;
+        return range;
     }
 
     private void faceNormal(int a, int b, int c, float[] out) {
@@ -552,7 +704,11 @@ public final class ClothPainter {
                 .setNormal(dx / length, dy / length, dz / length);
     }
 
+    /** A mark on a point; none for a point the posed part does not have. */
     private void cross(VertexConsumer out, int p, float r, int colour) {
+        if (p < 0 || 3 * p + 2 >= points.length) {
+            return;
+        }
         float x = points[3 * p], y = points[3 * p + 1], z = points[3 * p + 2];
         ClothDraw.line(out, x - r, y, z, x + r, y, z, colour);
         ClothDraw.line(out, x, y - r, z, x, y + r, z, colour);

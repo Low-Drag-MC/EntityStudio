@@ -78,9 +78,14 @@ final class ClothLayersPanel extends UIElement {
         copyFrom.setId("es_cloth_layer_copy_from");
         StateTreeWidgets.fit(copyFrom);
         bar.addChildren(add, duplicate, delete, copyFrom);
-        for (UIElement button : List.of(add, duplicate, delete, copyFrom)) {
-            button.addEventListener(UIEvents.TICK, e -> button.setActive(state.writable));
-        }
+        // set from the bar, which keeps ticking: an inactive button is not ticked, and would never come back on
+        bar.addEventListener(UIEvents.TICK, e -> {
+            add.setActive(state.writable);
+            copyFrom.setActive(state.writable && state.hasPaintTarget());
+            // the skin blend is not a layer: there is always the one, never a copy of it
+            duplicate.setActive(state.writable && state.layer() != null);
+            delete.setActive(state.writable && state.layer() != null);
+        });
         addChild(bar);
 
         list.layout(l -> l.widthPercent(100).flex(1).minHeight(0));
@@ -112,6 +117,12 @@ final class ClothLayersPanel extends UIElement {
         for (int i = 0; i < rows.size(); i++) {
             rows.get(i).follow(i == state.layerIndex());
         }
+        boolean blend = state.paintingSkinBlend();
+        if (!Boolean.valueOf(blend).equals(skinBlendShown)) {
+            skinBlendShown = blend;
+            skinBlendRow.style(
+                    style -> style.backgroundTexture(blend ? ColorPattern.T_BLUE.rectTexture() : IGuiTexture.EMPTY));
+        }
     }
 
     void rebuild() {
@@ -135,7 +146,49 @@ final class ClothLayersPanel extends UIElement {
             none.layout(l -> l.widthPercent(100));
             list.addScrollViewChild(none);
         }
+        skinBlendRow = skinBlendRow();
+        skinBlendShown = null;
+        list.addScrollViewChild(skinBlendRow);
     }
+
+    private UIElement skinBlendRow = new UIElement();
+
+    @Nullable
+    private Boolean skinBlendShown;
+
+    /**
+     * The skin blend's entry, under the layers: painted with the same tools, but not a layer — one value a vertex of
+     * the cloth part, always there, nothing to turn on, no use and no Low/High (doc 72 §4.6).
+     */
+    private UIElement skinBlendRow() {
+        UIElement element = new UIElement();
+        element.layout(l -> l.widthPercent(100)
+                .height(16)
+                .marginTop(3)
+                .flexDirection(FlexDirection.ROW)
+                .gapAll(2)
+                .alignItems(AlignItems.CENTER)
+                .paddingHorizontal(1));
+        element.setId("es_cloth_layer_skin_blend");
+        element.addEventListener(UIEvents.MOUSE_DOWN, e -> state.selectSkinBlend());
+        element.style(style -> style.tooltips(Component.translatable("es.cloth.layers.skin_blend.tips")));
+        // in the toggle's place, so the names line up
+        UIElement spacer = new UIElement();
+        spacer.layout(l -> l.width(12).height(12).flexShrink(0));
+        UIElement swatch = new UIElement();
+        swatch.layout(l -> l.width(4).height(12).flexShrink(0));
+        swatch.style(style -> style.backgroundTexture(new ColorRectTexture(SKIN_BLEND_COLOUR)));
+        Label name = new Label();
+        name.setText("es.cloth.layers.skin_blend");
+        name.textStyle(style -> style.textAlignVertical(Vertical.CENTER).textWrap(TextWrap.HOVER_ROLL));
+        StateTreeWidgets.fit(name);
+        name.layout(l -> l.height(12));
+        element.addChildren(spacer, swatch, name);
+        return element;
+    }
+
+    /** The skin blend's swatch: a colour no use has */
+    static final int SKIN_BLEND_COLOUR = 0xFFD8A070;
 
     /** A swatch a use: the same colour for a use wherever it is shown */
     static int colourOf(ClothTarget target) {
@@ -151,6 +204,11 @@ final class ClothLayersPanel extends UIElement {
 
     static String targetKey(ClothTarget target) {
         return "es.cloth.target." + target.name().toLowerCase(Locale.ROOT);
+    }
+
+    /** What painting a layer of this use does, in its own words: Tether Anchors picks points, the rest a value. */
+    static Component useTips(ClothTarget target) {
+        return Component.translatable(targetKey(target) + ".tips");
     }
 
     // ------------------------------------------------------------------ one row
@@ -201,17 +259,25 @@ final class ClothLayersPanel extends UIElement {
             name.setId("es_cloth_layer_name_" + index);
 
             use.setCandidates(List.of(ClothTarget.values()));
-            use.setCandidateUIProvider(target -> new Label()
-                    .textStyle(style -> style.textWrap(TextWrap.HOVER_ROLL)
-                            .textAlignHorizontal(Horizontal.LEFT)
-                            .textAlignVertical(Vertical.CENTER))
-                    .setText(target == null ? "---" : I18n.get(targetKey(target)))
-                    .setOverflowVisible(false));
+            // each use says, where it is picked, what painting it does
+            use.setCandidateUIProvider(target -> {
+                Label label = new Label();
+                label.textStyle(style -> style.textWrap(TextWrap.HOVER_ROLL)
+                                .textAlignHorizontal(Horizontal.LEFT)
+                                .textAlignVertical(Vertical.CENTER))
+                        .setText(target == null ? "---" : I18n.get(targetKey(target)))
+                        .setOverflowVisible(false);
+                if (target != null) {
+                    label.style(style -> style.tooltips(useTips(target)));
+                }
+                return label;
+            });
             use.setSelected(mask.target, false);
             use.setOnValueChanged(this::retarget);
-            // the name and the use share the row, so a narrow pane cuts both rather than squeezing the name away
-            use.layout(l -> l.flex(1).minWidth(30).maxWidth(90).height(12));
-            use.style(style -> style.tooltips(Component.translatable("es.cloth.layers.use.tips")));
+            // the name and the use share the row half and half, so a narrow pane cuts both rather than squeezing the
+            // name away, and a wide one shows both whole
+            use.layout(l -> l.flex(1).minWidth(30).height(12));
+            tipUse(mask.target);
             use.setId("es_cloth_layer_use_" + index);
 
             element.addChildren(enabled, swatch, name, use);
@@ -221,6 +287,15 @@ final class ClothLayersPanel extends UIElement {
         }
 
         private Boolean shownSelected;
+
+        @Nullable
+        private ClothTarget tippedFor;
+
+        /** The dropdown's tip: what a use is, then what painting this one does. */
+        private void tipUse(ClothTarget target) {
+            tippedFor = target;
+            use.style(style -> style.tooltips(Component.translatable("es.cloth.layers.use.tips"), useTips(target)));
+        }
 
         void follow(boolean selected) {
             if (!Boolean.valueOf(selected).equals(shownSelected)) {
@@ -233,6 +308,9 @@ final class ClothLayersPanel extends UIElement {
             }
             if (use.getValue() != mask.target) {
                 use.setSelected(mask.target, false);
+            }
+            if (tippedFor != mask.target) {
+                tipUse(mask.target);
             }
             if (!name.isFocused() && !name.getValue().equals(mask.name)) {
                 name.setText(mask.name, false);
@@ -364,32 +442,43 @@ final class ClothLayersPanel extends UIElement {
         }
     }
 
-    /** Copy From: another layer's values, or a channel of the part's vertex colours, into the selected layer. */
+    /**
+     * Copy From: another layer's values, or a channel of the part's vertex colours, into the selected layer — or into
+     * the skin blend: a layer's values when the cloth part is the simulated part (the same points), the cloth part's
+     * own colours vertex by vertex.
+     */
     private void copyMenu(float x, float y) {
-        ClothMask target = state.layer();
         Editor editor = editor();
-        if (target == null || editor == null || !state.writable) {
+        if (!state.hasPaintTarget() || editor == null || !state.writable) {
             return;
         }
         ClothAsset asset = state.asset();
+        boolean blend = state.paintingSkinBlend();
+        ClothMask target = state.layer();
+        SubMesh part = part(blend ? asset.renderSubmesh : asset.simSubmeshIndex());
         TreeBuilder.Menu menu = TreeBuilder.Menu.start();
-        menu.branch(Component.translatable("es.cloth.layers.copy_from.layer"), sub -> {
-            for (ClothMask other : asset.masks) {
-                if (other != target && other.values.length == target.values.length) {
-                    sub.leaf(Component.literal(other.name), () -> copyValues(other.values.clone()));
+        if (!blend || asset.simSubmesh < 0) {
+            menu.branch(Component.translatable("es.cloth.layers.copy_from.layer"), sub -> {
+                for (ClothMask other : asset.masks) {
+                    if (other != target && other.values.length == asset.particleCount()) {
+                        sub.leaf(Component.literal(other.name), () -> copyPoints(other.values.clone()));
+                    }
                 }
-            }
-        });
-        SubMesh part = simPart();
+            });
+        }
         if (part != null && part.colors() != null) {
             menu.branch(Component.translatable("es.cloth.layers.copy_from.colour"), sub -> {
                 String[] channels = {"red", "green", "blue", "alpha"};
                 for (int c = 0; c < 4; c++) {
                     int channel = c;
                     sub.leaf(Component.translatable("es.cloth.layers.channel." + channels[c]), () -> {
-                        float[] values = ClothPaintMesh.of(part).fromVertexColours(part, channel, 1);
-                        if (values != null) {
-                            copyValues(values);
+                        if (blend) {
+                            copyBlend(channelOf(part, channel));
+                        } else {
+                            float[] values = ClothPaintMesh.of(part).fromVertexColours(part, channel, 1);
+                            if (values != null) {
+                                copyPoints(values);
+                            }
                         }
                     });
                 }
@@ -400,7 +489,17 @@ final class ClothLayersPanel extends UIElement {
         editor.openMenu(x, y, menu);
     }
 
-    private void copyValues(float[] values) {
+    /** Values a point of the simulated part into what is painted: the selected layer, or the skin blend. */
+    private void copyPoints(float[] values) {
+        if (state.paintingSkinBlend()) {
+            SubMesh part = part(state.asset().renderSubmesh);
+            if (part != null) {
+                float[] blend = new float[part.vertexCount()];
+                ClothPaintMesh.of(part).scatter(values, blend);
+                copyBlend(blend);
+            }
+            return;
+        }
         int index = state.layerIndex();
         edits.asset(Component.translatable("es.cloth.edit.layer_copy"), null, () -> {
             ClothMask layer = state.asset().masks.get(index);
@@ -410,11 +509,27 @@ final class ClothLayersPanel extends UIElement {
         });
     }
 
+    private void copyBlend(float[] values) {
+        edits.asset(Component.translatable("es.cloth.edit.layer_copy"), null, () -> {
+            if (values.length == state.asset().renderVertexCount) {
+                state.asset().skinBlend = values;
+            }
+        });
+    }
+
+    /** One channel of a part's vertex colours, 0..1 a vertex. */
+    private static float[] channelOf(SubMesh part, int channel) {
+        byte[] colours = part.colors();
+        float[] values = new float[part.vertexCount()];
+        for (int v = 0; v < values.length; v++) {
+            values[v] = (colours[4 * v + channel] & 0xFF) / 255f;
+        }
+        return values;
+    }
+
     @Nullable
-    private SubMesh simPart() {
-        ClothAsset asset = state.asset();
-        Mesh mesh = ClothParts.mesh(asset.mesh);
-        int part = asset.simSubmeshIndex();
+    private SubMesh part(int part) {
+        Mesh mesh = ClothParts.mesh(state.asset().mesh);
         return mesh == null || part < 0 || part >= mesh.submeshCount() ? null : mesh.submesh(part);
     }
 

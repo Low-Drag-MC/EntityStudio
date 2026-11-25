@@ -1,15 +1,19 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.core.cloth.ClothAsset;
+import com.lowdragmc.entitystudio.core.cloth.ClothBuild;
 import com.lowdragmc.entitystudio.core.cloth.ClothMask;
 import com.lowdragmc.entitystudio.core.cloth.ClothTarget;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
+import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import com.lowdragmc.entitystudio.gui.editor.cloth.ClothContainer;
 import com.lowdragmc.entitystudio.gui.editor.cloth.ClothEditorState;
 import com.lowdragmc.entitystudio.gui.editor.cloth.ClothEditorView;
+import com.lowdragmc.entitystudio.gui.editor.cloth.ClothParts;
 import com.lowdragmc.entitystudio.gui.editor.cloth.ClothRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.cloth.ClothViewOptions;
 import com.lowdragmc.entitystudio.gui.editor.cloth.NewClothDialog;
+import com.lowdragmc.entitystudio.gui.editor.example.CharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.example.ClothExample;
 import com.lowdragmc.entitystudio.gui.editor.preview.EditorMeta;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
@@ -23,6 +27,8 @@ import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -33,18 +39,24 @@ import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.regex.Pattern;
 import net.minecraft.client.resources.language.I18n;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.lwjgl.glfw.GLFW;
 
 /**
  * <b>The cloth editor</b> (doc 72 §5), as a first-time author uses it to make a cape, all from code-built assets — no
- * dev assets: the cloth example's cape mesh picked in New Cloth…, its cape part found on its own; the new cloth opened
- * pinned all over and saying so; a stroke painted, undone and redone; Clear, Fill, the top row erased to pin it; a second
- * layer with a gradient and a smoothing on it, renamed and the rename undone; a Max Distance layer turned on in another's
- * place and saying which it turned off; Simulate, the cape hanging from its pinned row and lower with Max Distance
- * narrowed; the renderer's cloth picker offering only this mesh's cloths; the example's own cape opened simulating.
+ * dev assets: the cloth example's cape mesh picked in New Cloth…, a name no file can have refused, its cape part found on
+ * its own; the new cloth opened pinned all over and saying so; a stroke painted, undone and redone; Clear, Fill, the top
+ * row erased to pin it; a second layer with a gradient and a smoothing on it, renamed and the rename undone; a Max
+ * Distance layer turned on in another's place and saying which it turned off; the skin blend painted along the shoulders,
+ * undone to none and redone; Simulate bringing the Preview tab forward, the cloth built with the skin blend, blown out by
+ * the preview's wind against still air and the other way, held within a narrowed Max Distance; the renderer's cloth
+ * picker offering only this mesh's cloths, and Create Copy asking where it can be seen; the example's own cape opened
+ * simulating; last, the meshes imported again changed — the cape's parts reordered, the flag's pole gone — and Remap
+ * Paint putting the paint back on the right part.
  *
  * <p>Every assertion reads the tab's cloth, its state, the running cloth or the library — never a widget back. The
  * screenshots, at the default size and at a narrow one, are taken where a step has just asserted what they show.
@@ -66,9 +78,17 @@ public class ClothEditorScenario implements UIScenario {
     private static final String TO = "cloth_editor.to";
     private static final String GUI_SCALE = "cloth_editor.gui_scale";
     private static final String PREFS = "cloth_editor.prefs";
+    private static final String WIDE = "cloth_editor.wide";
+    private static final String MASKS = "cloth_editor.masks";
+    private static final String CAPE_MESH = "cloth_editor.cape_mesh";
+    private static final String FLAG_MESH = "cloth_editor.flag_mesh";
+    private static final String STILL = "cloth_editor.still";
+    private static final String DOWNWIND = "cloth_editor.downwind";
 
     private static final int COLUMNS = ClothExample.CAPE_COLUMNS;
     private static final int ROWS = ClothExample.CAPE_ROWS;
+    private static final int FLAG_COLUMNS = ClothExample.FLAG_COLUMNS;
+    private static final int FLAG_ROWS = ClothExample.FLAG_ROWS;
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -86,6 +106,14 @@ public class ClothEditorScenario implements UIScenario {
             if (scale != null && !scale.equals(ctx.mc().options.guiScale().get())) {
                 ctx.mc().options.guiScale().set(scale);
                 ctx.mc().resizeDisplay();
+            }
+        });
+        s.teardown("the meshes as the example wrote them, if a step imported them again changed", ctx -> {
+            for (String key : new String[] {CAPE_MESH, FLAG_MESH}) {
+                Mesh original = ctx.get(key);
+                if (original != null) {
+                    writeMesh(original);
+                }
             }
         });
         s.teardown("take the cloth this made out of the library", ctx -> {
@@ -117,10 +145,12 @@ public class ClothEditorScenario implements UIScenario {
         create(s);
         paint(s);
         layers(s);
+        skinBlend(s);
         simulate(s);
         picker(s);
-        stale(s);
         example(s);
+        // last: it imports the cape's mesh again, changed, which every cloth on it notices
+        stale(s);
     }
 
     // ------------------------------------------------------------------ New Cloth…
@@ -161,7 +191,20 @@ public class ClothEditorScenario implements UIScenario {
                 .check("the cloth part found: the cape, the part on bones after the body", ctx -> EsUiTest.textOf(
                                 ctx.el("#es_cloth_new_part").element())
                         .contains("2"))
-                .settleMs(300)
+                .step("a name no file can have", ctx -> {
+                    ctx.put(BEFORE, nameField(ctx).getValue());
+                    nameField(ctx).setText("cape/one", true);
+                })
+                .waitUntil(
+                        "refused, and the red line says why",
+                        ctx -> !ctx.el("#es_cloth_new_create").element().isActive()
+                                && EsUiTest.textOf(ctx.el("#es_cloth_new_why").element())
+                                        .equals(I18n.get("es.cloth.new.why.bad_name")))
+                .step("the name it suggested, back", ctx -> nameField(ctx).setText(ctx.get(BEFORE), true))
+                .waitUntil(
+                        "Create can be pressed again",
+                        ctx -> ctx.el("#es_cloth_new_create").element().isActive())
+                .waitMs(300)
                 .screenshot("cloth_new_dialog");
         // pressed and let go in one step: the press makes it and closes the dialog
         EsUiTest.clickPoint(s, "Create", EsUiTest.at("#es_cloth_new_create"));
@@ -195,7 +238,7 @@ public class ClothEditorScenario implements UIScenario {
                         "pause the preview animation while painting",
                         ctx -> view(ctx).preview().animPreview().transport().pause())
                 .step("the mouse off the viewport", ClothEditorScenario::parkMouse)
-                .settleMs(600)
+                .waitMs(600)
                 .screenshot("cloth_editor_paint_default");
         narrow(s, "cloth_editor_paint_narrow");
     }
@@ -373,11 +416,18 @@ public class ClothEditorScenario implements UIScenario {
                         "the copy on and the first one off",
                         ctx -> asset(ctx).masks.get(1).enabled
                                 && !asset(ctx).masks.get(0).enabled)
-                .check("and the status bar says which it turned off", ctx -> view(ctx)
-                        .statusText()
-                        .getString()
-                        .contains(asset(ctx).masks.get(0).name))
-                .settleMs(300)
+                .check("and the status bar says which it turned off, by its name", ctx -> {
+                    String said = view(ctx).statusText().getString();
+                    String expected = I18n.get(
+                            "es.cloth.status.turned_off",
+                            asset(ctx).masks.get(0).name,
+                            I18n.get("es.cloth.target.max_distance"));
+                    ctx.log("said: " + said);
+                    // the copy's own name starts with the original's: only the whole sentence tells them apart
+                    return said.equals(expected)
+                            && !said.contains(asset(ctx).masks.get(1).name);
+                })
+                .waitMs(300)
                 .screenshot("cloth_editor_layer_turned_off")
                 .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
                 .check(
@@ -390,6 +440,88 @@ public class ClothEditorScenario implements UIScenario {
                 .check("two layers again", ctx -> asset(ctx).masks.size() == 2);
     }
 
+    // ------------------------------------------------------------------ the skin blend
+
+    private static void skinBlend(ScenarioBuilder s) {
+        s.click("#es_cloth_layer_skin_blend")
+                .waitUntil("Skin Blend is what is painted", ctx -> state(ctx).paintingSkinBlend())
+                .check("nothing painted on it yet: all cloth, kept as none", ctx -> asset(ctx).skinBlend.length == 0)
+                .click("#es_cloth_tool_paint")
+                .step("paint 1 with a smaller brush, the cloth part as it is", ctx -> {
+                    state(ctx).setValue(1);
+                    ClothViewOptions.setRadius(0.08f);
+                    ctx.put(BEFORE, asset(ctx).copy());
+                });
+        // along the shoulders, where a cape meets the body
+        stroke(s, "a stroke of skin blend along the third row", 2, 1, 2, 7, false);
+        s.waitUntil("the stroke is one undo step", ctx -> asset(ctx).skinBlend.length > 0)
+                .check("a value for every vertex of the cloth part, changed only under the brush", ctx -> {
+                    float[] blend = asset(ctx).skinBlend;
+                    float radius = view(ctx).preview().painter().radius();
+                    float[] p = view(ctx).preview().painter().points();
+                    Vector3f a = point(ctx, 2, 1), b = point(ctx, 2, 7);
+                    if (blend.length != asset(ctx).renderVertexCount || blend.length != COLUMNS * ROWS) {
+                        ctx.log("the blend is " + blend.length + " long");
+                        return false;
+                    }
+                    // the cape is drawn on its own simulated part, a sheet: vertex i is point i
+                    int changed = 0;
+                    for (int v = 0; v < blend.length; v++) {
+                        if (blend[v] == 0) {
+                            continue;
+                        }
+                        changed++;
+                        float d = distanceToSegment(new Vector3f(p[3 * v], p[3 * v + 1], p[3 * v + 2]), a, b);
+                        if (d > radius + 1e-3f || blend[v] > 1) {
+                            ctx.log("vertex " + v + " is " + blend[v] + " at " + d + " from the stroke");
+                            return false;
+                        }
+                    }
+                    ctx.log(changed + " vertices painted, brush radius " + radius);
+                    return changed >= 5 && blend[index(2, 4)] == 1 && blend[index(6, 4)] == 0;
+                })
+                .check(
+                        "and nothing else of the cloth changed",
+                        ctx -> asset(ctx).masks.equals(ctx.<ClothAsset>get(BEFORE).masks))
+                .step(
+                        "keep what it made",
+                        ctx -> ctx.put(AFTER, asset(ctx).skinBlend.clone()))
+                .step("the mouse on the paint", ctx -> {
+                    float[] at = project(ctx, point(ctx, 2, 4));
+                    ctx.input().moveTo(at[0], at[1]);
+                })
+                .frames(3)
+                // what an action said (the layer turned off a few steps back) keeps the bar for six seconds
+                .timeoutMs(10_000)
+                .waitUntil("the status bar reads the skin blend under the cursor", ctx -> {
+                    float value = view(ctx).preview().painter().valueUnderCursor();
+                    return !Float.isNaN(value)
+                            && view(ctx)
+                                    .statusText()
+                                    .getString()
+                                    .equals(I18n.get(
+                                            "es.cloth.status.value",
+                                            String.format("%.3f", value),
+                                            I18n.get("es.cloth.layers.skin_blend")));
+                })
+                .check(
+                        "and it is the paint there: the third row painted 1",
+                        ctx -> view(ctx).preview().painter().valueUnderCursor() > 0.5f)
+                .waitMs(300)
+                .screenshot("cloth_editor_skin_blend")
+                .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                .check(
+                        "undone to none painted, the cloth exactly as before the stroke",
+                        ctx -> asset(ctx).skinBlend.length == 0 && asset(ctx).equals(ctx.get(BEFORE)))
+                .step("redo", ctx -> EsUiTest.editor(ctx).historyView.redo())
+                .check("redone exactly", ctx -> Arrays.equals(asset(ctx).skinBlend, ctx.get(AFTER)))
+                .step("the brush back to its size, the Max Distance layer painted again", ctx -> {
+                    ClothViewOptions.setRadius(ClothViewOptions.DEFAULT_RADIUS);
+                    state(ctx).selectLayer(asset(ctx).masks.indexOf(asset(ctx).enabledMask(ClothTarget.MAX_DISTANCE)));
+                    parkMouse(ctx);
+                });
+    }
+
     // ------------------------------------------------------------------ simulating
 
     private static void simulate(ScenarioBuilder s) {
@@ -398,6 +530,10 @@ public class ClothEditorScenario implements UIScenario {
                         ctx -> view(ctx).preview().animPreview().transport().play())
                 .click("#es_cloth_mode_simulate")
                 .check("Simulate", ctx -> state(ctx).mode() == ClothEditorState.Mode.SIMULATE)
+                .waitUntil(
+                        "its Preview tab comes to the front, wind and gravity in reach; the Paint tab behind it",
+                        ctx -> shown(byClass(view(ctx), "es-cloth-preview-settings"))
+                                && !shown(byClass(view(ctx), "es-cloth-brush")))
                 .timeoutMs(20_000)
                 .waitUntil("the cape running on the preview, as in the game", ctx -> {
                     ClothInstance instance = view(ctx).preview().instance();
@@ -405,25 +541,85 @@ public class ClothEditorScenario implements UIScenario {
                             && instance.hasResult()
                             && view(ctx).preview().wearing();
                 })
-                // what the Preview tab's Wind Speed does: the solver's wind, blowing towards +Z
-                .step("a preview wind", ctx -> state(ctx).setWindSpeed(8))
-                .hold(1500)
-                .check("it blows from its pinned row: the top still, the rest swung out", ctx -> {
-                    float[] drift = drift(ctx);
-                    ctx.log("top row drifts at most " + drift[0] + ", the rest up to " + drift[1]);
-                    return drift[0] < 1e-3f && drift[1] > 0.05f;
+                .check("built with the skin blend as painted: each vertex as much on the body as painted", ctx -> {
+                    ClothInstance instance = view(ctx).preview().instance();
+                    float[] skinned = instance.build().renderMapping().skinned();
+                    float[] blend = asset(ctx).skinBlend;
+                    if (skinned.length != blend.length) {
+                        return false;
+                    }
+                    // from the third row down every triangle has a free corner: no smooth transition, one influence,
+                    // so only the painted share stays with the body (the two rows above are pinned, and held anyway)
+                    boolean part = false;
+                    for (int v = index(2, 0); v < blend.length; v++) {
+                        if (Math.abs(skinned[v] - blend[v]) > 1e-6f) {
+                            ctx.log("vertex " + v + " drawn " + skinned[v] + " skinned, painted " + blend[v]);
+                            return false;
+                        }
+                        part |= blend[v] > 0 && blend[v] < 1;
+                    }
+                    return blend[index(2, 4)] == 1 && part && skinned[index(6, 4)] == 0;
                 })
+                // the wind is the Preview tab's Wind Speed and Direction: the solver's own wind input
+                .step("still air", ctx -> state(ctx).setWindSpeed(0))
+                .waitMs(1500)
+                .step("how it hangs in still air on the walking body", ctx -> ctx.put(STILL, drift(ctx)))
+                .step("a wind towards +Z, the way the cape hangs out behind", ctx -> {
+                    state(ctx).setWindYaw(0);
+                    state(ctx).setWindSpeed(8);
+                })
+                .waitMs(1500)
+                .check(
+                        "blown out along the wind from its pinned row: the top row still, the rest out along +Z",
+                        ctx -> {
+                            float[] still = ctx.get(STILL), blown = drift(ctx);
+                            ctx.log("top row " + blown[0] + "; the rest out along +Z " + blown[2] + " (still air "
+                                    + still[2] + "), furthest " + blown[1]);
+                            ctx.put(DOWNWIND, blown);
+                            // further than the 0.1 Max Distance narrows it to below: what that check then proves
+                            return blown[0] < 1e-3f && blown[2] - still[2] > 0.05f && blown[1] > 0.11f;
+                        })
+                .step("the wind turned round, against the body", ctx -> state(ctx)
+                        .setWindYaw(180))
+                .waitMs(1500)
+                .check("blown the other way: it hangs less far out along +Z than downwind", ctx -> {
+                    float[] downwind = ctx.get(DOWNWIND), against = drift(ctx);
+                    ctx.log("out along +Z " + against[2] + " against the wind, " + downwind[2] + " with it");
+                    return against[2] < downwind[2] - 0.05f;
+                })
+                .step("the wind behind it again", ctx -> state(ctx).setWindYaw(0))
                 .step("the debug views: the simulated surface and how far each vertex may move", ctx -> {
                     ClothViewOptions.setDebug(ClothViewOptions.Debug.SIMULATION_MESH, true);
                     ClothViewOptions.setDebug(ClothViewOptions.Debug.MAX_DISTANCES, true);
                     parkMouse(ctx);
                 })
-                .check("the status bar counts what moves and what is pinned", ctx -> {
+                .waitMs(1000)
+                .check("the status bar counts what moves and what is pinned, as painted", ctx -> {
+                    ClothInstance instance = view(ctx).preview().instance();
+                    ClothAsset asset = asset(ctx);
+                    ClothMask distance = asset.enabledMask(ClothTarget.MAX_DISTANCE);
+                    float low = asset.config.maxDistance.low, high = asset.config.maxDistance.high;
+                    int pinned = 0;
+                    for (int i = 0; i < asset.particleCount(); i++) {
+                        // allowed less than a thousandth of a block: pinned, as the build decides
+                        float allowed = low + (high - low) * distance.values[i];
+                        pinned += allowed < ClothBuild.KINEMATIC_DISTANCE ? 1 : 0;
+                    }
                     String stats = view(ctx).statsText().getString();
-                    ctx.log("stats: " + stats);
-                    return stats.contains(String.valueOf(COLUMNS)) && stats.contains("ms");
+                    // the passes and the milliseconds are the last frame's, which the worker may have moved on from
+                    // by the time they are asked again: numbers, in their places
+                    String[] around = I18n.get(
+                                    "es.cloth.stats.simulation",
+                                    asset.particleCount() - pinned,
+                                    pinned,
+                                    "\u0001",
+                                    "\u0002")
+                            .split("[\u0001\u0002]", -1);
+                    String expected = Pattern.quote(around[0]) + "[0-9]+" + Pattern.quote(around[1])
+                            + "[0-9]+\\.[0-9]{2}" + Pattern.quote(around[2]);
+                    ctx.log("stats: " + stats + " (pinned as painted: " + pinned + ")");
+                    return stats.matches(expected) && pinned >= COLUMNS && pinned < asset.particleCount();
                 })
-                .settleMs(800)
                 .screenshot("cloth_editor_simulate_default");
         narrow(s, "cloth_editor_simulate_narrow");
 
@@ -443,12 +639,20 @@ public class ClothEditorScenario implements UIScenario {
                             && instance.simulation() != null
                             && instance.simulation().config().maxDistance.high == 0.1f;
                 })
-                .hold(1000)
-                .check("no vertex more than a tenth of a block from where the animation has it", ctx -> {
-                    float[] drift = drift(ctx);
-                    ctx.log("with Max Distance 0.1 the rest drifts up to " + drift[1]);
-                    return drift[1] <= 0.1f + 0.01f;
-                })
+                // a new simulation starts on the animation's pose: real frames of wind first, pressing it out
+                .waitMs(1500)
+                .check(
+                        "still downwind, no vertex more than a tenth of a block from where the animation has it",
+                        ctx -> {
+                            float[] drift = drift(ctx);
+                            ctx.log("with Max Distance 0.1 the rest drifts up to " + drift[1] + ", out along +Z "
+                                    + drift[2]);
+                            // the collision pass comes after the distance one in each solver pass and may push a vertex
+                            // out
+                            // by up to the collision thickness, 0.01; ten times less than the 0.11 measured with High
+                            // at 1
+                            return drift[1] <= 0.1f + 0.01f && drift[1] > 0.05f;
+                        })
                 .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
                 .check("Max Distance High back to 1", ctx -> asset(ctx).config.maxDistance.high == 1f)
                 .step("the wind still", ctx -> state(ctx).setWindSpeed(0))
@@ -480,6 +684,54 @@ public class ClothEditorScenario implements UIScenario {
                     && !forCape.contains(IResourcePath.parse(built.flagCloth()))
                     && forFlag.equals(List.of(IResourcePath.parse(built.flagCloth())));
         });
+        // the Cloth row's New Cloth for This Mesh… writes through the library's page and opens from it: the panel's
+        // own, so a tab opened that way has a working Create Copy
+        s.check(
+                "the library's cloth folder, for a cloth made from a renderer's row, is the Resources panel's page",
+                ctx -> {
+                    ClothContainer library = ClothContainer.library(EsUiTest.editor(ctx));
+                    return library != null
+                            && library.getModularUI() != null
+                            && EsUiTest.providerContainer(
+                                            ctx, ClothResource.INSTANCE, EsUiTest.fileProvider(ClothResource.INSTANCE))
+                                    == library;
+                });
+        s.step(
+                "the Resources panel on another type, the cloth page behind it",
+                ctx -> ctx.require(
+                        "the mesh panel is there",
+                        EsUiTest.openResourceType(
+                                ctx, MeshResource.INSTANCE, EsUiTest.fileProvider(MeshResource.INSTANCE))));
+        s.frames(3);
+        EsUiTest.clickPoint(s, "Create Copy in the tab", ctx -> centreOf(byId(view(ctx), "es_cloth_make_copy")));
+        s.waitUntil("the copy dialog, where it can be seen: the cloth page brought forward", ctx -> {
+                    UIElement field = copyNameField(ctx);
+                    return field != null && shown(field);
+                })
+                .step("cancel it", ctx -> {
+                    for (UIElement at = copyNameField(ctx); at != null; at = at.getParent()) {
+                        if (at instanceof Dialog dialog) {
+                            dialog.close();
+                            return;
+                        }
+                    }
+                })
+                .waitUntil("closed", ctx -> copyNameField(ctx) == null);
+    }
+
+    /** LDLib2's copy dialog's name field, wherever it was put; null when none is open. */
+    @Nullable
+    private static UIElement copyNameField(TestContext ctx) {
+        return byClass(EsUiTest.editor(ctx).getModularUI().ui.rootElement, "__copy-name-field__");
+    }
+
+    private static float[] centreOf(@Nullable UIElement element) {
+        if (element == null) {
+            throw new IllegalStateException("no such element");
+        }
+        return new float[] {
+            element.getPositionX() + element.getSizeWidth() / 2, element.getPositionY() + element.getSizeHeight() / 2
+        };
     }
 
     /** What a skinned renderer drawing {@code mesh} offers on its Cloth row — the row its Inspector builds. */
@@ -505,22 +757,145 @@ public class ClothEditorScenario implements UIScenario {
     // ------------------------------------------------------------------ a mesh that changed
 
     private static void stale(ScenarioBuilder s) {
-        s.step("the cloth's record of its mesh one off, as after the mesh was imported again", ctx -> {
-            asset(ctx).simPositionHash++;
-            state(ctx).document.changed();
-        });
-        s.waitUntil(
-                "the status bar says the paint no longer lines up, and offers to carry it over",
-                ctx -> view(ctx).stale()
-                        && view(ctx).statusText().getString().equals(I18n.get("es.cloth.status.stale"))
-                        && ctx.el("#es_cloth_remap").element().isDisplayed());
+        // ---- the cape's mesh imported again with its parts the other way round: the cloth's part 2 is the body now
+        s.step("back to this test's cloth", ctx -> EsUiTest.bringToFront(view(ctx)))
+                .step("the cape's mesh imported again, its parts the other way round", ctx -> {
+                    List<ClothMask> masks = new ArrayList<>();
+                    for (ClothMask mask : asset(ctx).masks) {
+                        masks.add(mask.copy());
+                    }
+                    ctx.put(MASKS, masks);
+                    ctx.put(AFTER, asset(ctx).skinBlend.clone());
+                    Mesh original = AssetLookup.findByRef(MeshResource.INSTANCE, ctx.get(MESH));
+                    ctx.require("the cape's mesh", original != null && original.submeshCount() == 2);
+                    ctx.put(CAPE_MESH, original);
+                    writeMesh(withParts(original, original.submesh(1), original.submesh(0)));
+                })
+                .timeoutMs(5_000)
+                .waitUntil(
+                        "the tab sees it: the paint no longer lines up, and Remap Paint is offered",
+                        ctx -> view(ctx).stale()
+                                && view(ctx).statusText().getString().equals(I18n.get("es.cloth.status.stale"))
+                                && shown(byId(view(ctx), "es_cloth_remap")));
         // pressed and let go in one step: the button goes as soon as it has done its work
-        EsUiTest.clickPoint(s, "Remap Paint", EsUiTest.at("#es_cloth_remap"));
+        EsUiTest.clickPoint(s, "Remap Paint", ctx -> centreOf(byId(view(ctx), "es_cloth_remap")));
         s.waitUntil("Remap Paint: the cloth fits its mesh again", ctx -> !view(ctx)
                         .stale())
                 .check(
-                        "and its paint is where it was: nothing moved",
-                        ctx -> view(ctx).statusText().getString().contains("0.000"));
+                        "on the cape where it went, part 1 — not the body, which has the cape's old number",
+                        ctx -> asset(ctx).renderSubmesh == 0 && asset(ctx).simSubmesh == -1)
+                .check(
+                        "every layer and the skin blend exactly as painted: only the order of the parts changed",
+                        ctx -> asset(ctx).masks.equals(ctx.get(MASKS))
+                                && Arrays.equals(asset(ctx).skinBlend, ctx.get(AFTER)))
+                .check("the status bar says which part, and that nothing moved", ctx -> {
+                    Mesh mesh = AssetLookup.findByRef(MeshResource.INSTANCE, ctx.get(MESH));
+                    String said = view(ctx).statusText().getString();
+                    ctx.log("said: " + said);
+                    return said.equals(I18n.get(
+                            "es.cloth.status.remapped",
+                            ClothParts.label(ctx.get(MESH), mesh, 0).getString(),
+                            "0.000"));
+                });
+
+        // ---- the flag's mesh imported again without its pole, the flag a little further out: its part 2 is gone
+        s.step("the flag's mesh imported again: the pole gone, the flag 0.03 further out", ctx -> {
+                    ClothAsset flag = AssetLookup.findByRef(
+                            ClothResource.INSTANCE,
+                            ctx.<ClothExample.Built>get(BUILT).flagCloth());
+                    Mesh original = AssetLookup.findByRef(MeshResource.INSTANCE, flag.mesh);
+                    ctx.require("the flag's mesh", original != null && original.submeshCount() == 2);
+                    ctx.put(FLAG_MESH, original);
+                    writeMesh(withParts(original, moved(original.submesh(1), 0.03f)));
+                })
+                .step(
+                        "open the flag's cloth",
+                        ctx -> EsUiTest.openByRef(
+                                ctx,
+                                ClothResource.INSTANCE,
+                                ctx.<ClothExample.Built>get(BUILT).flagCloth()));
+        s.timeoutMs(20_000)
+                .waitUntil(
+                        "it opens all the same, and says the part it was painted on is gone",
+                        ctx -> flagView(ctx) != null
+                                && flagView(ctx)
+                                        .statusText()
+                                        .getString()
+                                        .equals(I18n.get("es.cloth.status.part_missing", 2))
+                                && shown(byId(flagView(ctx), "es_cloth_remap")))
+                .waitMs(500)
+                .check("and stays open, its panes drawn", ctx -> flagView(ctx) != null && shown(flagView(ctx)));
+        EsUiTest.clickPoint(s, "Remap Paint in the flag's tab", ctx -> centreOf(byId(flagView(ctx), "es_cloth_remap")));
+        s.waitUntil("Remap Paint: the flag's cloth fits its mesh again", ctx -> !flagView(ctx)
+                        .stale())
+                .check("on the flag, part 1 now, its paint gone with it: the column by the pole pinned", ctx -> {
+                    ClothAsset asset = flagView(ctx).state().asset();
+                    float[] values = asset.enabledMask(ClothTarget.MAX_DISTANCE).values;
+                    if (asset.renderSubmesh != 0 || values.length != FLAG_COLUMNS * FLAG_ROWS) {
+                        ctx.log("on part " + asset.renderSubmesh + ", " + values.length + " values");
+                        return false;
+                    }
+                    for (int r = 0; r < FLAG_ROWS; r++) {
+                        for (int c = 0; c < FLAG_COLUMNS; c++) {
+                            if (values[r * FLAG_COLUMNS + c] != (c == 0 ? 0 : 1)) {
+                                ctx.log("row " + r + " column " + c + " is " + values[r * FLAG_COLUMNS + c]);
+                                return false;
+                            }
+                        }
+                    }
+                    return true;
+                })
+                .check("the status bar says which part, and how far the paint moved", ctx -> {
+                    ClothAsset asset = flagView(ctx).state().asset();
+                    Mesh mesh = AssetLookup.findByRef(MeshResource.INSTANCE, asset.mesh);
+                    String said = flagView(ctx).statusText().getString();
+                    ctx.log("said: " + said);
+                    return said.equals(I18n.get(
+                            "es.cloth.status.remapped",
+                            ClothParts.label(asset.mesh, mesh, 0).getString(),
+                            "0.030"));
+                })
+                .waitMs(300)
+                .screenshot("cloth_editor_remapped_flag");
+    }
+
+    /** {@code mesh} as an import would write it again with other parts: its name, joints and binds, these parts. */
+    private static Mesh withParts(Mesh mesh, SubMesh... parts) {
+        String[] joints = new String[mesh.skinJointCount()];
+        Matrix4f[] binds = new Matrix4f[joints.length];
+        for (int j = 0; j < joints.length; j++) {
+            joints[j] = mesh.skinJointName(j);
+            binds[j] = new Matrix4f(mesh.inverseBind(j));
+        }
+        return new Mesh(mesh.name(), joints, binds, parts);
+    }
+
+    /** A part moved {@code dz} along Z, everything else as it was. */
+    private static SubMesh moved(SubMesh part, float dz) {
+        float[] positions = part.positions().clone();
+        for (int v = 0; v < part.vertexCount(); v++) {
+            positions[3 * v + 2] += dz;
+        }
+        return new SubMesh(
+                part.materialSlot(),
+                positions,
+                part.normals(),
+                part.uv0(),
+                part.colors(),
+                part.joints(),
+                part.weights(),
+                part.indices());
+    }
+
+    /** Writes a mesh over the library's one of its name: what importing it again does. */
+    private static void writeMesh(Mesh mesh) {
+        CharacterExample.writeAsset(MeshResource.INSTANCE, mesh.name(), mesh);
+    }
+
+    @Nullable
+    private static ClothEditorView flagView(TestContext ctx) {
+        return ClothContainer.openOn(
+                IResourcePath.parse(ctx.<ClothExample.Built>get(BUILT).flagCloth()));
     }
 
     // ------------------------------------------------------------------ the example's cape
@@ -549,11 +924,73 @@ public class ClothEditorScenario implements UIScenario {
                     return eye.z - at.z > 0.8f * eye.distance(at) && eye.distance(at) > 2f;
                 })
                 .step("the mouse off the viewport", ClothEditorScenario::parkMouse)
-                .settleMs(800)
+                .waitMs(800)
                 .screenshot("cloth_editor_example_cape");
     }
 
     // ------------------------------------------------------------------ gestures and readings
+
+    /** The New Cloth dialog's name field. */
+    private static TextField nameField(TestContext ctx) {
+        UIElement field = find(ctx.el("#es_cloth_new_name").element(), TextField.class);
+        ctx.require("the name row has its field", field != null);
+        return (TextField) field;
+    }
+
+    /** The first element of a kind under {@code root}, itself included. */
+    @Nullable
+    private static UIElement find(UIElement root, Class<?> kind) {
+        if (kind.isInstance(root)) {
+            return root;
+        }
+        for (UIElement child : root.getChildren()) {
+            UIElement found = find(child, kind);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    /** The first element with a style class under {@code root}. */
+    @Nullable
+    private static UIElement byClass(UIElement root, String styleClass) {
+        if (root.getClasses().contains(styleClass)) {
+            return root;
+        }
+        for (UIElement child : root.getChildren()) {
+            UIElement found = byClass(child, styleClass);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    /** The element of an id under {@code root} — one tab's own, where two tabs have one each. */
+    @Nullable
+    private static UIElement byId(UIElement root, String id) {
+        if (id.equals(root.getId())) {
+            return root;
+        }
+        for (UIElement child : root.getChildren()) {
+            UIElement found = byId(child, id);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    /** Whether an element and everything it is in are shown: what a viewer can see, not only what is laid out. */
+    private static boolean shown(@Nullable UIElement element) {
+        for (UIElement at = element; at != null; at = at.getParent()) {
+            if (!at.isDisplayed()) {
+                return false;
+            }
+        }
+        return element != null && element.getModularUI() != null;
+    }
 
     /** Scrolls the pane a control is in until it is in view, as the author would before pressing it. */
     private static void reveal(ScenarioBuilder s, String selector) {
@@ -617,43 +1054,83 @@ public class ClothEditorScenario implements UIScenario {
             if (ctx.get(GUI_SCALE) == null) {
                 ctx.put(GUI_SCALE, ctx.mc().options.guiScale().get());
             }
+            ctx.put(WIDE, view(ctx).getSizeWidth());
             ctx.mc().options.guiScale().set(4);
             ctx.mc().resizeDisplay();
             parkMouse(ctx);
         });
-        s.settleMs(800)
+        // twice the scale is half the width: laid out again at the new size before anything is measured
+        s.waitUntil(
+                        "the editor laid out again at the narrow size",
+                        ctx -> view(ctx).getSizeWidth() < 0.75f * ctx.<Float>get(WIDE))
+                .waitMs(800)
+                .check("every pane of the editor still has room", ctx -> {
+                    ctx.log("the tab " + view(ctx).getSizeWidth() + " wide, its viewport "
+                            + view(ctx).preview().getSizeWidth());
+                    return view(ctx).getSizeWidth() > 200 && view(ctx).preview().getSizeWidth() > 100;
+                })
                 .check(
-                        "every pane of the editor still has room",
-                        ctx -> view(ctx).getSizeWidth() > 200
-                                && view(ctx).preview().getSizeWidth() > 100)
-                .screenshot(screenshot)
+                        "every field shown still wide enough to read and type a number in, every button its word",
+                        ctx -> {
+                            for (String id : new String[] {
+                                "es_cloth_param_edge_stiffness_low",
+                                "es_cloth_param_edge_stiffness_high",
+                                "es_cloth_param_density",
+                                "es_cloth_brush_value",
+                                "es_cloth_preview_wind_speed"
+                            }) {
+                                UIElement field = byId(view(ctx), id);
+                                // a field in the tab behind keeps the size it last had: only what is shown counts
+                                if (field != null && shown(field) && field.getSizeWidth() < 28) {
+                                    ctx.log(id + " is " + field.getSizeWidth() + " wide");
+                                    return false;
+                                }
+                            }
+                            UIElement pick = byId(view(ctx), "es_cloth_pick");
+                            float words = ctx.mc().font.width(I18n.get("es.cloth.brush.pick"));
+                            if (pick != null && shown(pick) && pick.getSizeWidth() < words) {
+                                ctx.log("Pick is " + pick.getSizeWidth() + " wide for " + words + " of words");
+                                return false;
+                            }
+                            return true;
+                        })
+                .screenshot(screenshot);
+        reveal(s, "#es_cloth_param_tether_scale_high");
+        s.waitMs(300)
+                .screenshot(screenshot + "_params")
                 .step("the window as it was", ctx -> {
                     ctx.mc().options.guiScale().set(ctx.<Integer>get(GUI_SCALE));
                     ctx.mc().resizeDisplay();
-                });
-        s.settleMs(600);
+                })
+                .waitUntil(
+                        "laid out again at the size it was",
+                        ctx -> view(ctx).getSizeWidth() > 0.9f * ctx.<Float>get(WIDE))
+                .waitMs(400);
     }
 
     /**
-     * How far the running cloth's vertices are from where the animation has them, the top row and the rest: {@code
-     * [top, rest]}, the most of each.
+     * How far the running cloth's vertices are from where the animation has them: {@code [top, rest, along]} — the most
+     * any vertex of the top row is, the most any other is, and how far the others are on average along +Z, the way the
+     * preview's wind at a direction of 0 blows. The simulation's space has the level's axes, as the wind has.
      */
     private static float[] drift(TestContext ctx) {
         ClothInstance instance = view(ctx).preview().instance();
         ctx.require("the cloth runs", instance != null && instance.simulation() != null);
         var simulation = instance.simulation();
         float[] x = simulation.positions(), anim = simulation.animatedPositions();
-        float top = 0, rest = 0;
-        for (int i = 0; i < simulation.particleCount(); i++) {
+        float top = 0, rest = 0, along = 0;
+        int count = simulation.particleCount();
+        for (int i = 0; i < count; i++) {
             float dx = x[3 * i] - anim[3 * i], dy = x[3 * i + 1] - anim[3 * i + 1], dz = x[3 * i + 2] - anim[3 * i + 2];
             float d = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
             if (i < COLUMNS) {
                 top = Math.max(top, d);
             } else {
                 rest = Math.max(rest, d);
+                along += dz;
             }
         }
-        return new float[] {top, rest};
+        return new float[] {top, rest, count > COLUMNS ? along / (count - COLUMNS) : 0};
     }
 
     private static void parkMouse(TestContext ctx) {

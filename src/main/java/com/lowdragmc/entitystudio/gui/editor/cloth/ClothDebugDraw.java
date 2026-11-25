@@ -3,9 +3,11 @@ package com.lowdragmc.entitystudio.gui.editor.cloth;
 import com.lowdragmc.entitystudio.client.render.ESRenderTypes;
 import com.lowdragmc.entitystudio.core.cloth.ClothBuild;
 import com.lowdragmc.entitystudio.core.cloth.ClothColliders;
+import com.lowdragmc.entitystudio.core.cloth.ClothPaintOps;
 import com.lowdragmc.entitystudio.core.cloth.ClothSimulation;
 import com.lowdragmc.entitystudio.runtime.prefab.ClothInstance;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import java.lang.ref.WeakReference;
 import net.minecraft.client.renderer.MultiBufferSource;
 import org.joml.Matrix4fc;
 import org.joml.Quaternionf;
@@ -56,23 +58,11 @@ final class ClothDebugDraw {
         float size = Math.max(1.0e-3f, extent(instance.bounds()));
         Matrix4fc back = simulation.simToModel();
         if (ClothViewOptions.debug(ClothViewOptions.Debug.SIMULATION_MESH)) {
-            int[] triangles = build.triangles();
-            for (int t = 0; t + 2 < triangles.length; t += 3) {
-                for (int k = 0; k < 3; k++) {
-                    int a = triangles[t + k], b = triangles[t + (k + 1) % 3];
-                    if (a < b) {
-                        int colour = build.kinematic(a) && build.kinematic(b) ? PINNED : MOVING;
-                        ClothDraw.line(
-                                lines,
-                                x[3 * a],
-                                x[3 * a + 1],
-                                x[3 * a + 2],
-                                x[3 * b],
-                                x[3 * b + 1],
-                                x[3 * b + 2],
-                                colour);
-                    }
-                }
+            for (long edge : edgesOf(build)) {
+                int a = (int) (edge >>> 32), b = (int) edge;
+                int colour = build.kinematic(a) && build.kinematic(b) ? PINNED : MOVING;
+                ClothDraw.line(
+                        lines, x[3 * a], x[3 * a + 1], x[3 * a + 2], x[3 * b], x[3 * b + 1], x[3 * b + 2], colour);
             }
         }
         float[] anim = simulation.animatedPositions();
@@ -176,6 +166,22 @@ final class ClothDebugDraw {
                 ClothDraw.cross(lines, centre.x, centre.y, centre.z, size * 0.03f, WIND);
             }
         }
+    }
+
+    /**
+     * The build the edges were listed for: a build is not changed once made, so its edges are listed once. Weak: the
+     * editor closed, nothing here keeps its cloth.
+     */
+    private static WeakReference<ClothBuild> edgesFor = new WeakReference<>(null);
+
+    private static long[] edges = new long[0];
+
+    private static long[] edgesOf(ClothBuild build) {
+        if (build != edgesFor.get()) {
+            edgesFor = new WeakReference<>(build);
+            edges = ClothPaintOps.edges(build.triangles());
+        }
+        return edges;
     }
 
     private static float extent(float[] box) {

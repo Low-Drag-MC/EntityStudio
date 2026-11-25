@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.gui.editor.cloth;
 
 import com.lowdragmc.entitystudio.core.cloth.ClothAsset;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
-import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ConfiguratorLayouts;
@@ -12,6 +11,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.PhysicsAssetResource;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.lowdraglib2.editor.ui.browser.FileOps;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.ui.ModularUI;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -37,7 +37,8 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class NewClothDialog {
 
-    private static final float WIDTH = 260, HEIGHT = 240;
+    /** Wide enough for a part's material name and number in its selector at the default size */
+    private static final float WIDTH = 360, HEIGHT = 240;
     /** The simulated part's choice for "the part drawn as cloth" */
     private static final int SAME = -1;
 
@@ -67,6 +68,8 @@ public final class NewClothDialog {
         int[] sim = {SAME};
         String[] physics = {""};
         String[] name = {defaultName(mesh[0])};
+        // the name the library last refused to write, while it is still the one typed
+        String[] notWritten = {null};
 
         Dialog dialog = new Dialog();
         dialog.setId("es_cloth_new_dialog");
@@ -202,19 +205,29 @@ public final class NewClothDialog {
         create.setId("es_cloth_new_create");
         create.setText("es.cloth.new.create").setOnClick(e -> {
             Mesh picked = ClothParts.mesh(mesh[0]);
-            if (picked == null || whyNot(mesh[0], part[0], sim[0]) != null) {
+            if (picked == null || whyNot(mesh[0], part[0], sim[0]) != null || nameProblem(name[0]) != null) {
                 return;
             }
             ClothAsset asset = ClothAsset.create(mesh[0], picked, part[0], sim[0] == SAME ? -1 : sim[0]);
             asset.physicsAsset = physics[0];
-            IResourcePath path = into.create(asset, name[0].isBlank() ? defaultName(mesh[0]) : name[0]);
+            IResourcePath path = into.create(asset, name[0].isBlank() ? defaultName(mesh[0]) : name[0].trim());
+            if (path == null) {
+                // refused by the library all the same: said here, the dialog left open, nothing pointed at it
+                notWritten[0] = name[0];
+                return;
+            }
             dialog.close();
             created.accept(path);
         });
         Button cancel = new Button();
         cancel.setText("es.cloth.new.cancel").setOnClick(e -> dialog.close()).setId("es_cloth_new_cancel");
         Runnable refresh = () -> {
-            Component reason = whyNot(mesh[0], part[0], sim[0]);
+            String badName = nameProblem(name[0]);
+            Component reason = badName != null
+                    ? Component.translatable(badName)
+                    : name[0].equals(notWritten[0])
+                            ? Component.translatable("es.cloth.new.why.not_written")
+                            : whyNot(mesh[0], part[0], sim[0]);
             create.setActive(reason == null);
             why.setText(reason == null ? Component.empty() : reason);
             why.setDisplay(reason != null);
@@ -235,6 +248,17 @@ public final class NewClothDialog {
         dialog.show(ui);
     }
 
+    /**
+     * Why a typed name cannot name a cloth file, as a translation key, or null when it can — empty is fine, the default
+     * name is used. The file is written in the library's one folder, under the name: a {@code /} would put it in another
+     * and a character a file name cannot hold would write nothing, which the library only says in its log.
+     */
+    @Nullable
+    static String nameProblem(String name) {
+        String trimmed = name.trim();
+        return trimmed.isEmpty() || FileOps.isValidName(trimmed) ? null : "es.cloth.new.why.bad_name";
+    }
+
     /** Why a cloth cannot be made of this, or null when it can. */
     @Nullable
     static Component whyNot(String meshRef, int part, int sim) {
@@ -245,33 +269,16 @@ public final class NewClothDialog {
         if (!mesh.isSkinned()) {
             return Component.translatable("es.cloth.new.why.no_bones");
         }
-        if (part < 0 || part >= mesh.submeshCount()) {
-            return Component.translatable("es.cloth.new.why.no_part");
-        }
-        for (int s : new int[] {part, sim == SAME ? part : sim}) {
-            SubMesh submesh = mesh.submesh(s);
-            if (!submesh.isSkinned()) {
-                return Component.translatable("es.cloth.new.why.part_not_skinned", s + 1);
-            }
-            if (submesh.indices().length < 3) {
-                return Component.translatable("es.cloth.new.why.part_empty", s + 1);
-            }
-        }
-        return null;
+        // the same test as the Parts pane offers parts by: what passes here builds
+        Component why = ClothParts.whyNotCloth(mesh, part);
+        return why != null || sim == SAME ? why : ClothParts.whyNotCloth(mesh, sim);
     }
 
-    /** The last part weighted to bones: on a body with a cape or a skirt added to it, usually the one wanted. */
+    /** The last part that can be cloth: on a body with a cape or a skirt added to it, usually the one wanted. */
     private static int defaultPart(String meshRef) {
         Mesh mesh = ClothParts.mesh(meshRef);
-        if (mesh == null) {
-            return 0;
-        }
-        for (int s = mesh.submeshCount() - 1; s >= 0; s--) {
-            if (mesh.submesh(s).isSkinned()) {
-                return s;
-            }
-        }
-        return 0;
+        List<Integer> parts = mesh == null ? List.of() : ClothParts.clothParts(mesh);
+        return parts.isEmpty() ? 0 : parts.getLast();
     }
 
     private static String defaultName(String meshRef) {

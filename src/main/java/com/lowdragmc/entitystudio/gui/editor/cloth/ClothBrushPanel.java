@@ -1,11 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.cloth;
 
-import com.lowdragmc.entitystudio.core.cloth.ClothAsset;
-import com.lowdragmc.entitystudio.core.cloth.ClothMask;
-import com.lowdragmc.entitystudio.core.cloth.ClothPaintMesh;
 import com.lowdragmc.entitystudio.core.cloth.ClothPaintOps;
-import com.lowdragmc.entitystudio.core.cloth.ClothValueEdit;
-import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ConfiguratorLayouts;
 import com.lowdragmc.entitystudio.gui.editor.statetree.StateTreeWidgets;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
@@ -27,27 +22,26 @@ import java.util.Locale;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
  * Painting (doc 72 §5): the tool — Paint, Smooth, Fill, Gradient — and its settings, the one-click changes to the whole
- * layer, and how values are coloured. Settings are this tab's and the editor's, never the cloth's: no undo; the changes
- * to the layer are each one.
+ * layer (or skin blend), and how values are coloured. Settings are this tab's and the editor's, never the cloth's: no
+ * undo; the changes to the values are each one, through the painter.
  */
 final class ClothBrushPanel extends UIElement {
 
     private final ClothEditorState state;
     private final ClothPainter painter;
-    private final ClothPainter.Edits edits;
     private final Inspector inspector = new Inspector();
     private final List<Runnable> conditions = new ArrayList<>();
 
-    ClothBrushPanel(ClothEditorState state, ClothPainter painter, ClothPainter.Edits edits) {
+    ClothBrushPanel(ClothEditorState state, ClothPainter painter) {
         this.state = state;
         this.painter = painter;
-        this.edits = edits;
         addClass("es-cloth-brush");
         layout(l -> l.widthPercent(100).heightPercent(100).flexDirection(FlexDirection.COLUMN));
         inspector.layout(l -> l.widthPercent(100).flex(1).minHeight(0));
@@ -60,7 +54,7 @@ final class ClothBrushPanel extends UIElement {
         ConfiguratorGroup tool = group(father, "tool");
         tool.addConfigurator(tools());
         tool.addConfigurator(when(
-                number("value", state::value, state::setValue, 0, 1, 0.05f, picker()),
+                number("value", state::value, state::setValue, 0, 1, 0.05f, picker(), "es.cloth.brush.pick"),
                 () -> state.tool() != ClothEditorState.Tool.SMOOTH && state.tool() != ClothEditorState.Tool.GRADIENT));
         tool.addConfigurator(when(
                 number(
@@ -69,17 +63,16 @@ final class ClothBrushPanel extends UIElement {
                         ClothViewOptions::setRadius,
                         ClothViewOptions.MIN_RADIUS,
                         ClothViewOptions.MAX_RADIUS,
-                        0.01f,
-                        null),
+                        0.01f),
                 () -> state.tool() != ClothEditorState.Tool.FILL));
         tool.addConfigurator(when(
-                number("strength", ClothViewOptions::strength, ClothViewOptions::setStrength, 0, 1, 0.05f, null),
+                number("strength", ClothViewOptions::strength, ClothViewOptions::setStrength, 0, 1, 0.05f),
                 () -> state.tool() == ClothEditorState.Tool.PAINT || state.tool() == ClothEditorState.Tool.SMOOTH));
         tool.addConfigurator(when(
-                number("hardness", ClothViewOptions::hardness, ClothViewOptions::setHardness, 0, 1, 0.05f, null),
+                number("hardness", ClothViewOptions::hardness, ClothViewOptions::setHardness, 0, 1, 0.05f),
                 () -> state.tool() == ClothEditorState.Tool.PAINT || state.tool() == ClothEditorState.Tool.SMOOTH));
         tool.addConfigurator(when(
-                number("threshold", state::threshold, state::setThreshold, 0, 1, 0.01f, null),
+                number("threshold", state::threshold, state::setThreshold, 0, 1, 0.01f),
                 () -> state.tool() == ClothEditorState.Tool.FILL));
         tool.addConfigurator(when(
                 number(
@@ -91,8 +84,7 @@ final class ClothBrushPanel extends UIElement {
                         },
                         0,
                         1,
-                        0.05f,
-                        null),
+                        0.05f),
                 () -> state.tool() == ClothEditorState.Tool.GRADIENT));
         tool.addConfigurator(when(
                 number(
@@ -104,8 +96,7 @@ final class ClothBrushPanel extends UIElement {
                         },
                         0,
                         1,
-                        0.05f,
-                        null),
+                        0.05f),
                 () -> state.tool() == ClothEditorState.Tool.GRADIENT));
         tool.addConfigurator(when(
                 buttons(button("gradient_clear", "es_cloth_gradient_clear", () -> {
@@ -120,19 +111,23 @@ final class ClothBrushPanel extends UIElement {
                         button(
                                 "fill_all",
                                 "es_cloth_fill_all",
-                                () -> change(
+                                () -> painter.changeAll(
                                         "es.cloth.edit.fill_all",
                                         values -> ClothPaintOps.setAll(values, state.value()))),
                         button(
                                 "clear",
                                 "es_cloth_clear",
-                                () -> change("es.cloth.edit.clear", values -> ClothPaintOps.setAll(values, 0))),
+                                () -> painter.changeAll(
+                                        "es.cloth.edit.clear", values -> ClothPaintOps.setAll(values, 0))),
                         button(
                                 "invert",
                                 "es_cloth_invert",
-                                () -> change("es.cloth.edit.invert", ClothPaintOps::invert)),
-                        button("smooth_all", "es_cloth_smooth_all", this::smoothAll)),
-                () -> state.layer() != null));
+                                () -> painter.changeAll("es.cloth.edit.invert", ClothPaintOps::invert)),
+                        button(
+                                "smooth_all",
+                                "es_cloth_smooth_all",
+                                () -> painter.smoothAll(ClothViewOptions.strength()))),
+                state::hasPaintTarget));
         whole.addConfigurator(when(
                 number(
                         "multiply_by",
@@ -144,10 +139,11 @@ final class ClothBrushPanel extends UIElement {
                         button(
                                 "multiply",
                                 "es_cloth_multiply",
-                                () -> change(
+                                () -> painter.changeAll(
                                         "es.cloth.edit.multiply",
-                                        values -> ClothPaintOps.multiply(values, state.multiplyBy())))),
-                () -> state.layer() != null));
+                                        values -> ClothPaintOps.multiply(values, state.multiplyBy()))),
+                        "es.cloth.brush.multiply"),
+                state::hasPaintTarget));
 
         ConfiguratorGroup display = group(father, "display");
         SelectorConfigurator<ClothViewOptions.ColourMap> map = new SelectorConfigurator<>(
@@ -165,18 +161,22 @@ final class ClothBrushPanel extends UIElement {
         auto.setTips("es.cloth.brush.auto_range.tips");
         display.addConfigurator(ConfiguratorLayouts.shrinkLabel(auto));
         display.addConfigurator(when(
-                number("view_min", state::viewMin, v -> state.setViewRange(v, state.viewMax()), 0, 1, 0.05f, null),
+                number("view_min", state::viewMin, v -> state.setViewRange(v, state.viewMax()), 0, 1, 0.05f),
                 () -> !ClothViewOptions.autoRange()));
         display.addConfigurator(when(
-                number("view_max", state::viewMax, v -> state.setViewRange(state.viewMin(), v), 0, 1, 0.05f, null),
+                number("view_max", state::viewMax, v -> state.setViewRange(state.viewMin(), v), 0, 1, 0.05f),
                 () -> !ClothViewOptions.autoRange()));
     }
 
     // ------------------------------------------------------------------ the tools
 
-    /** The four tools as one row of buttons, the one in use in yellow. */
+    /**
+     * The four tools, the one in use in yellow: a row of their own, no name before them, each as wide as its word and
+     * the four sharing what is left — beside a name they were cut to a few letters each at the default size — and on
+     * two rows when the pane is too narrow for one.
+     */
     private Configurator tools() {
-        Configurator row = new Configurator("es.cloth.brush.tool");
+        Configurator row = new Configurator();
         row.setTips("es.cloth.brush.tool.tips");
         for (ClothEditorState.Tool tool : ClothEditorState.Tool.values()) {
             String name = tool.name().toLowerCase(Locale.ROOT);
@@ -184,7 +184,7 @@ final class ClothBrushPanel extends UIElement {
             button.setText("es.cloth.tool." + name).setOnClick(e -> state.setTool(tool));
             button.style(style -> style.tooltips(Component.translatable("es.cloth.tool." + name + ".tips")));
             button.setId("es_cloth_tool_" + name);
-            button.layout(l -> l.flex(1).minWidth(28).height(14));
+            button.layout(l -> l.flexGrow(1).height(14));
             ClothEditorState.Tool[] shown = {null};
             button.addEventListener(UIEvents.TICK, e -> {
                 if (shown[0] != state.tool()) {
@@ -194,9 +194,9 @@ final class ClothBrushPanel extends UIElement {
             });
             row.inlineContainer.addChild(button);
         }
-        row.inlineContainer.layout(l ->
-                l.flexDirection(FlexDirection.ROW).wrap(FlexWrap.WRAP).gapAll(2).marginLeft(2));
-        return ConfiguratorLayouts.shrinkLabel(row);
+        row.inlineContainer.layout(
+                l -> l.flexDirection(FlexDirection.ROW).wrap(FlexWrap.WRAP).gapAll(2));
+        return row;
     }
 
     /** The eyedropper beside the value: the next click on the cloth takes the value there. */
@@ -205,53 +205,35 @@ final class ClothBrushPanel extends UIElement {
         pick.setText("es.cloth.brush.pick").setOnClick(e -> painter.armPicking());
         pick.style(style -> style.tooltips(Component.translatable("es.cloth.brush.pick.tips")));
         pick.setId("es_cloth_pick");
-        StateTreeWidgets.fit(pick);
-        return pick;
+        return wholeWords(pick, "es.cloth.brush.pick");
+    }
+
+    /** A field's least width beside a button: a number like {@code 0.035} shows whole */
+    private static final float FIELD_MIN = 28;
+    /** A button's own padding around its words */
+    private static final float BUTTON_PADDING = 8;
+
+    /**
+     * {@code button} sharing its row as {@code StateTreeWidgets.fit} has it, but never narrower than its words: in a
+     * narrow pane the field beside it, or the row's line, gives way instead — "Pick" was cut to "Pi".
+     */
+    private static Button wholeWords(Button button, String key) {
+        StateTreeWidgets.fit(button);
+        float words = wordsWidth(key);
+        button.layout(l -> l.minWidth(words));
+        return button;
+    }
+
+    /** How wide a button of these words must be; nothing where there is no client to measure them with. */
+    private static float wordsWidth(String key) {
+        Minecraft minecraft = Minecraft.getInstance();
+        return minecraft == null ? 0 : minecraft.font.width(I18n.get(key)) + BUTTON_PADDING;
     }
 
     private void reapplyGradient() {
-        ClothMask layer = state.layer();
-        if (layer != null && state.writable) {
-            painter.applyGradient(layer);
+        if (state.writable) {
+            painter.applyGradient();
         }
-    }
-
-    // ------------------------------------------------------------------ the whole layer
-
-    private void change(String name, UnaryOperatorOnValues operation) {
-        ClothMask layer = state.layer();
-        if (layer == null || !state.writable) {
-            return;
-        }
-        float[] before = layer.values.clone();
-        operation.apply(layer.values);
-        ClothValueEdit edit = ClothValueEdit.diff(state.layerIndex(), before, layer.values);
-        if (edit != null) {
-            edits.values(edit, Component.translatable(name));
-        }
-    }
-
-    private void smoothAll() {
-        ClothAsset asset = state.asset();
-        Mesh mesh = ClothParts.mesh(asset.mesh);
-        int part = asset.simSubmeshIndex();
-        if (mesh == null || part < 0 || part >= mesh.submeshCount()) {
-            return;
-        }
-        ClothPaintMesh paint = painter.mesh() != null && painter.mesh().pointCount() == asset.particleCount()
-                ? painter.mesh()
-                : ClothPaintMesh.of(mesh.submesh(part));
-        if (paint.pointCount() != asset.particleCount()) {
-            return;
-        }
-        change(
-                "es.cloth.edit.smooth_all",
-                values -> ClothPaintOps.smoothAll(values, paint, ClothViewOptions.strength()));
-    }
-
-    @FunctionalInterface
-    private interface UnaryOperatorOnValues {
-        void apply(float[] values);
     }
 
     // ------------------------------------------------------------------ rows
@@ -263,8 +245,10 @@ final class ClothBrushPanel extends UIElement {
         return group;
     }
 
+    /** Shown only while {@code on}: a setting of another tool is not there at all, rather than there and inert. */
     private Configurator when(Configurator row, BooleanSupplier on) {
-        conditions.add(() -> row.setActive(state.writable && on.getAsBoolean()));
+        row.setActive(state.writable);
+        conditions.add(ClothParametersPanel.showWhile(row, on));
         return row;
     }
 
@@ -275,18 +259,28 @@ final class ClothBrushPanel extends UIElement {
             float min,
             float max,
             float wheel,
-            @Nullable UIElement beside) {
+            @Nullable Button beside,
+            String besideKey) {
         NumberConfigurator row = new NumberConfigurator(
                 "es.cloth.brush." + name, get::get, v -> set.accept(v.floatValue()), get.get(), true);
         row.setRange(min, max).setWheel(wheel).setType(ConfigNumber.Type.FLOAT);
         row.setTips("es.cloth.brush." + name + ".tips");
         row.textField.setId("es_cloth_brush_" + name);
+        ConfiguratorLayouts.shrinkLabel(row);
         if (beside != null) {
             row.inlineContainer.addChild(beside);
-            row.inlineContainer.layout(l -> l.flexDirection(FlexDirection.ROW).gapAll(2));
-            row.textField.layout(l -> l.flex(1).minWidth(24));
+            row.textField.layout(l -> l.flex(1).minWidth(FIELD_MIN));
+            // the field and the button both whole: the row's name gives way first
+            float least = FIELD_MIN + 2 + wordsWidth(besideKey);
+            row.inlineContainer.layout(
+                    l -> l.flexDirection(FlexDirection.ROW).gapAll(2).minWidth(least));
         }
-        return ConfiguratorLayouts.shrinkLabel(row);
+        return row;
+    }
+
+    private Configurator number(
+            String name, Supplier<Float> get, Consumer<Float> set, float min, float max, float wheel) {
+        return number(name, get, set, min, max, wheel, null, "");
     }
 
     private static Button button(String name, String id, Runnable action) {
@@ -294,8 +288,7 @@ final class ClothBrushPanel extends UIElement {
         button.setText("es.cloth.brush." + name).setOnClick(e -> action.run());
         button.style(style -> style.tooltips(Component.translatable("es.cloth.brush." + name + ".tips")));
         button.setId(id);
-        StateTreeWidgets.fit(button);
-        return button;
+        return wholeWords(button, "es.cloth.brush." + name);
     }
 
     /** Buttons in a row that wraps when the pane is narrow, no label. */

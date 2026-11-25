@@ -17,7 +17,6 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
-import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
 import com.lowdragmc.lowdraglib2.gui.ui.Style;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
@@ -215,7 +214,7 @@ public class ClothPreviewPanel extends UIElement {
         List<SkinnedMeshRendererComponent> all =
                 root.getComponentsInChildren(SkinnedMeshRendererComponent.class, new ArrayList<>());
         for (SkinnedMeshRendererComponent renderer : all) {
-            if (sameMesh(renderer.meshName(), asset.mesh)) {
+            if (ClothParts.sameMesh(renderer.meshName(), asset.mesh)) {
                 renderers.add(renderer);
             }
         }
@@ -234,14 +233,6 @@ public class ClothPreviewPanel extends UIElement {
         for (SkinnedMeshRendererComponent renderer : renderers) {
             renderer.setCloth("");
         }
-    }
-
-    static boolean sameMesh(String a, String b) {
-        if (a.equals(b)) {
-            return true;
-        }
-        IResourcePath pa = IResourcePath.parse(a), pb = IResourcePath.parse(b);
-        return pa != null && pa.equals(pb);
     }
 
     /** Simulating, the renderers wear the tab's cloth; painting, none, so the part is drawn as the animation has it. */

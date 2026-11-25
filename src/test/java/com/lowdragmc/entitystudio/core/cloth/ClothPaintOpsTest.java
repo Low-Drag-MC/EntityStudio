@@ -37,15 +37,190 @@ class ClothPaintOpsTest {
     // ------------------------------------------------------------------ the mesh
 
     @Test
-    void theWeldIsTheBuildsOrderAndNeighboursFollowTheEdges() {
+    void neighboursFollowTheEdges() {
         ClothPaintMesh mesh = mesh();
-        ClothAsset asset = ClothAsset.create("test:cloth", ClothFixtures.mesh(sheet()), 0, -1);
-        assertEquals(asset.particleCount(), mesh.pointCount());
-        assertArrayEquals(asset.particlePositions, mesh.restPositions());
         // a corner has two edge neighbours and the diagonal its triangles share
         assertEquals(3, mesh.neighbourCount(point(0, 0)));
         // an inner point: four along the grid and two diagonals
         assertEquals(6, mesh.neighbourCount(point(2, 2)));
+    }
+
+    /**
+     * A 3 × 3 sheet cut down its middle column, as a UV seam cuts a model: a left half of columns 0–1 (vertices 0–5,
+     * {@code 2 * row + column}) and a right half of columns 1–2 (vertices 6–11, {@code 6 + 2 * row + column - 1}), the
+     * middle column's three vertices there twice. Rows 0.5 apart going down, columns 0.5 apart.
+     */
+    private static SubMesh seamSheet() {
+        float[] positions = new float[12 * 3];
+        float[] normals = new float[12 * 3];
+        byte[] colours = new byte[12 * 4];
+        byte[] joints = new byte[12 * 4];
+        float[] weights = new float[12 * 4];
+        for (int half = 0; half < 2; half++) {
+            for (int r = 0; r < 3; r++) {
+                for (int c = 0; c < 2; c++) {
+                    int v = 6 * half + 2 * r + c;
+                    positions[3 * v] = -0.5f + 0.5f * (half + c);
+                    positions[3 * v + 1] = -0.5f * r;
+                    normals[3 * v + 2] = 1;
+                    // the middle column red on the left half, black on the right: two vertices, one point
+                    colours[4 * v] = (byte) (half == 0 && c == 1 ? 255 : 0);
+                    weights[4 * v] = 1;
+                }
+            }
+        }
+        int[] indices = new int[2 * 2 * 6];
+        int k = 0;
+        for (int half = 0; half < 2; half++) {
+            for (int r = 0; r < 2; r++) {
+                int v00 = 6 * half + 2 * r, v01 = v00 + 1, v10 = v00 + 2, v11 = v00 + 3;
+                for (int v : new int[] {v00, v10, v11, v00, v11, v01}) {
+                    indices[k++] = v;
+                }
+            }
+        }
+        return new SubMesh(0, positions, normals, new float[12 * 2], colours, joints, weights, indices);
+    }
+
+    /** The left half's vertex at a row and column 0–1 of the seam sheet. */
+    private static int left(int row, int column) {
+        return 2 * row + column;
+    }
+
+    /** The right half's vertex at a row and column 1–2 of the seam sheet. */
+    private static int right(int row, int column) {
+        return 6 + 2 * row + column - 1;
+    }
+
+    @Test
+    void theWeldIsTheBuildsAndJoinsTheTwoSidesOfASeam() {
+        SubMesh part = seamSheet();
+        ClothPaintMesh mesh = ClothPaintMesh.of(part);
+        ClothAsset asset = ClothAsset.create("test:cloth", ClothFixtures.mesh(part), 0, -1);
+        assertEquals(12, mesh.vertexCount());
+        assertEquals(9, mesh.pointCount(), "the middle column's twelve vertices are nine points");
+        assertEquals(asset.particleCount(), mesh.pointCount());
+        assertArrayEquals(asset.particlePositions, mesh.restPositions(), "value i of a layer is point i");
+        for (int r = 0; r < 3; r++) {
+            assertEquals(mesh.pointOf(left(r, 1)), mesh.pointOf(right(r, 1)), "row " + r + " of the seam");
+            assertTrue(mesh.pointOf(left(r, 0)) != mesh.pointOf(right(r, 2)));
+        }
+        // the middle of the sheet has its six neighbours from both halves
+        assertEquals(6, mesh.neighbourCount(mesh.pointOf(left(1, 1))));
+    }
+
+    @Test
+    void aPointIsPosedAndColouredFromItsFirstVertex() {
+        SubMesh part = seamSheet();
+        ClothPaintMesh mesh = ClothPaintMesh.of(part);
+        // posed: every vertex moved up a block, the right half's copy of the seam a little further, as a skinning
+        // that splits a seam would — the point follows the vertex it was welded from first
+        float[] posed = part.positions().clone();
+        for (int v = 0; v < 12; v++) {
+            posed[3 * v + 1] += v >= 6 ? 1.25f : 1;
+        }
+        float[] points = new float[3 * mesh.pointCount()];
+        mesh.pointsFrom(posed, points);
+        for (int v = 0; v < 6; v++) {
+            int p = mesh.pointOf(v);
+            assertEquals(part.positions()[3 * v + 1] + 1, points[3 * p + 1], 1e-6f, "left vertex " + v);
+        }
+        int far = mesh.pointOf(right(0, 2));
+        assertEquals(1.25f, points[3 * far + 1], 1e-6f, "a right-only point from its own vertex");
+        float[] red = mesh.fromVertexColours(part, 0, 1);
+        assertEquals(1, red[mesh.pointOf(right(2, 1))], 1e-6f, "the seam reads its first (left) vertex");
+        assertEquals(0, red[mesh.pointOf(right(2, 2))], 1e-6f);
+    }
+
+    @Test
+    void theFillAndTheGradientCrossASeam() {
+        ClothPaintMesh mesh = ClothPaintMesh.of(seamSheet());
+        float[] values = new float[mesh.pointCount()];
+        assertEquals(9, ClothPaintOps.fill(values, mesh, mesh.pointOf(left(0, 0)), 0, 1), "one piece of cloth");
+        int[] lows = {mesh.pointOf(left(0, 0)), mesh.pointOf(left(1, 0)), mesh.pointOf(left(2, 0))};
+        int[] highs = {mesh.pointOf(right(0, 2)), mesh.pointOf(right(1, 2)), mesh.pointOf(right(2, 2))};
+        ClothPaintOps.gradient(values, mesh, mesh.restPositions(), lows, highs, 0, 1);
+        for (int r = 0; r < 3; r++) {
+            assertEquals(0.5f, values[mesh.pointOf(right(r, 1))], 1e-5f, "half way, across the seam, row " + r);
+        }
+    }
+
+    @Test
+    void valuesAPointGoBackToEveryVertexWeldedIntoIt() {
+        ClothPaintMesh mesh = ClothPaintMesh.of(seamSheet());
+        float[] points = new float[mesh.pointCount()];
+        points[mesh.pointOf(left(1, 1))] = 0.75f;
+        float[] vertices = new float[mesh.vertexCount()];
+        mesh.scatter(points, vertices);
+        assertEquals(0.75f, vertices[left(1, 1)]);
+        assertEquals(0.75f, vertices[right(1, 1)], "the other side of the seam too");
+        assertEquals(0, vertices[left(1, 0)]);
+        // and back: each point from its first vertex; nothing at all reads as zeros
+        float[] again = new float[mesh.pointCount()];
+        mesh.gather(vertices, again);
+        assertArrayEquals(points, again);
+        Arrays.fill(again, 0.3f);
+        mesh.gather(new float[0], again);
+        assertArrayEquals(new float[mesh.pointCount()], again);
+    }
+
+    // ------------------------------------------------------------------ the skin blend
+
+    @Test
+    void aSkinBlendStrokeIsOneStepOfTheVerticesItChangedAndUndoesToNone() {
+        SubMesh part = seamSheet();
+        ClothAsset asset = ClothAsset.create("test:cloth", ClothFixtures.mesh(part), 0, -1);
+        ClothPaintMesh mesh = ClothPaintMesh.of(part);
+        assertEquals(0, asset.skinBlend.length, "a new cloth: all cloth, nothing painted");
+        ClothAsset saved = asset.copy();
+
+        // a stroke on the seam's middle point, painted on the points and handed to the vertices
+        float[] before = asset.skinBlend;
+        asset.skinBlend = new float[mesh.vertexCount()];
+        float[] points = new float[mesh.pointCount()];
+        mesh.gather(asset.skinBlend, points);
+        float[] p = mesh.restPositions();
+        int middle = mesh.pointOf(left(1, 1));
+        ClothPaintOps.paint(points, p, p[3 * middle], p[3 * middle + 1], p[3 * middle + 2], 0, 0, 1, 0.1f, 1, 1, 1);
+        mesh.scatter(points, asset.skinBlend);
+        float[] after = asset.skinBlend.clone();
+
+        ClothValueEdit edit = ClothValueEdit.diffSkinBlend(before, asset.skinBlend);
+        assertNotNull(edit);
+        assertEquals(2, edit.size(), "the two vertices of the seam's middle point, nothing else");
+        edit.undo(asset);
+        assertEquals(0, asset.skinBlend.length, "undone to nothing painted, not to zeros");
+        assertEquals(saved, asset, "the cloth exactly as it was: not unsaved");
+        edit.redo(asset);
+        assertArrayEquals(after, asset.skinBlend);
+
+        // a second stroke over a blend there is: only what it changed, undone to the first stroke's
+        float[] second = asset.skinBlend.clone();
+        second[left(0, 0)] = 0.5f;
+        ClothValueEdit next = ClothValueEdit.diffSkinBlend(asset.skinBlend.clone(), second);
+        assertEquals(1, next.size());
+        asset.skinBlend = second;
+        next.undo(asset);
+        assertArrayEquals(after, asset.skinBlend);
+    }
+
+    // ------------------------------------------------------------------ the edges drawn
+
+    @Test
+    void everyEdgeIsListedOnceWhicheverWayItsTrianglesWindIt() {
+        // 3 × 3 points: 6 along the rows, 6 down the columns, 4 diagonals
+        ClothPaintMesh mesh = ClothPaintMesh.of(ClothFixtures.sheet(3, 3, 1, 1, false, 0));
+        long[] edges = ClothPaintOps.edges(mesh.triangles());
+        java.util.Set<Long> seen = new java.util.HashSet<>();
+        for (long edge : edges) {
+            int a = (int) (edge >>> 32), b = (int) edge;
+            assertTrue(a < b, "kept low to high");
+            assertTrue(seen.add(edge), "once");
+        }
+        assertEquals(16, edges.length);
+        // the top edge, which the sheet's triangles only wind from right to left
+        assertTrue(seen.contains(0L << 32 | 1), "0 – 1");
+        assertTrue(seen.contains(1L << 32 | 2), "1 – 2");
     }
 
     // ------------------------------------------------------------------ the brush
@@ -124,7 +299,10 @@ class ClothPaintOpsTest {
         float[] values = new float[mesh.pointCount()];
         int centre = point(2, 2);
         values[centre] = 1;
-        ClothPaintOps.smooth(values, p, mesh, p[3 * centre], p[3 * centre + 1], 0, 0, 0, 1, 0.3f, 1, 1);
+        // the values before the dab go in a buffer kept from dab to dab, its old contents whatever they were
+        float[] scratch = new float[values.length];
+        Arrays.fill(scratch, 9);
+        ClothPaintOps.smooth(values, p, mesh, p[3 * centre], p[3 * centre + 1], 0, 0, 0, 1, 0.3f, 1, 1, scratch);
         // its neighbours were all 0: it goes all the way to 0; each grid neighbour, one of whose six is the spike, to
         // 1/6
         assertEquals(0, values[centre], 1e-6f);

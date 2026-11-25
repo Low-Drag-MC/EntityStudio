@@ -11,9 +11,10 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * What the cloth editor's panes agree on that is not the cloth: painting or simulating, the layer being painted, the
- * tool and its settings for this tab, the gradient's points, the preview's wind and gravity, and the last thing the
- * status bar was told. Panes talk through this, as the physics asset editor's do through its state.
+ * What the cloth editor's panes agree on that is not the cloth: painting or simulating, what is painted (a layer, or the
+ * skin blend), the tool and its settings for this tab, the gradient's points and what they were picked on, the preview's
+ * wind and gravity, and the last thing the status bar was told. Panes talk through this, as the physics asset editor's
+ * do through its state.
  */
 public final class ClothEditorState {
 
@@ -34,6 +35,14 @@ public final class ClothEditorState {
     /** How long a message stays in the status bar, milliseconds */
     private static final long MESSAGE_MILLIS = 6000;
 
+    /**
+     * {@link #layerIndex()} while the skin blend is what is painted: the Layers pane's fixed entry, not a layer — one
+     * value a vertex of the cloth part, no use, no Low/High (doc 72 §4.6)
+     */
+    public static final int SKIN_BLEND = -2;
+
+    private static final Object SKIN_BLEND_TARGET = new Object();
+
     public final ClothDocument document;
     /** False for a cloth nothing may be written to — a built-in, or one registered in Java */
     public final boolean writable;
@@ -50,6 +59,9 @@ public final class ClothEditorState {
     private float multiplyBy = 0.5f;
     private final IntLinkedOpenHashSet gradientLows = new IntLinkedOpenHashSet();
     private final IntLinkedOpenHashSet gradientHighs = new IntLinkedOpenHashSet();
+    /** What the gradient's points were picked on ({@link #gradientOn}) */
+    @Nullable
+    private Object gradientTarget, gradientMesh;
     /** The value range coloured, when it is not worked out from the layer */
     private float viewMin = 0, viewMax = 1;
 
@@ -122,6 +134,8 @@ public final class ClothEditorState {
 
     public void notifyReloaded() {
         clampLayer();
+        // the points picked may be other points now, or none: an undo, a Remap, another part
+        clearGradient();
         for (Runnable listener : reloadListeners) {
             listener.run();
         }
@@ -147,13 +161,14 @@ public final class ClothEditorState {
 
     // ------------------------------------------------------------------ the layer being painted
 
-    /** The layer the tools paint, or null for none (a cloth with no layers). */
+    /** The layer the tools paint, or null for none: a cloth with no layers, or the skin blend selected. */
     @Nullable
     public ClothMask layer() {
         List<ClothMask> masks = asset().masks;
         return layer >= 0 && layer < masks.size() ? masks.get(layer) : null;
     }
 
+    /** The selected layer's place in the cloth's list, or {@link #SKIN_BLEND}. */
     public int layerIndex() {
         return layer;
     }
@@ -166,7 +181,29 @@ public final class ClothEditorState {
         }
     }
 
+    /** The skin blend to paint: the Layers pane's fixed entry. */
+    public void selectSkinBlend() {
+        selectLayer(SKIN_BLEND);
+    }
+
+    public boolean paintingSkinBlend() {
+        return layer == SKIN_BLEND;
+    }
+
+    /** Whether there is something to paint: a layer, or the skin blend. */
+    public boolean hasPaintTarget() {
+        return paintingSkinBlend() || layer() != null;
+    }
+
+    /** What is painted, as the gradient's points belong to it: the layer itself, or a token for the skin blend. */
+    public Object paintTarget() {
+        return paintingSkinBlend() ? SKIN_BLEND_TARGET : layer();
+    }
+
     private void clampLayer() {
+        if (layer == SKIN_BLEND) {
+            return;
+        }
         int count = asset().masks.size();
         if (layer >= count) {
             layer = count - 1;
@@ -236,6 +273,19 @@ public final class ClothEditorState {
 
     public IntLinkedOpenHashSet gradientHighs() {
         return gradientHighs;
+    }
+
+    /**
+     * The gradient's points are about to be used on {@code target} (a layer, or {@link #paintTarget}'s token) over the
+     * part {@code mesh} was made of: picked on anything else — another layer at the selected place since a delete, the
+     * part made again — they are point numbers of something else, and go.
+     */
+    public void gradientOn(@Nullable Object target, @Nullable Object mesh) {
+        if (target != gradientTarget || mesh != gradientMesh) {
+            clearGradient();
+            gradientTarget = target;
+            gradientMesh = mesh;
+        }
     }
 
     public void clearGradient() {
