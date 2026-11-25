@@ -424,7 +424,7 @@
   "kg.node.es.node.stride_warping.in.strideScale": "How much longer or shorter each stride is, in Manual mode.",
   "kg.node.es.node.stride_warping.in.locomotionSpeed": "How fast the body is moving, in Graph mode - divided by the animation's own speed.",
   "kg.node.es.node.save_cached_pose.tooltip": "Evaluates a branch once and stores it under a name.",
-  "kg.node.es.node.save_cached_pose.desc.1": "For a pose that several places need. Without it, wiring one branch into three consumers evaluates it three times - and if it contains a Sequence Player, that is three playheads advancing independently.",
+  "kg.node.es.node.save_cached_pose.desc.1": "For a pose that several places need. A pose output takes one wire only, so a branch wanted in three places is saved here once and read by three Use Cached Pose nodes: one evaluation, one set of playheads.",
   "kg.node.es.node.save_cached_pose.option.name.tooltip": "The name Use Cached Pose asks for.",
   "kg.node.es.node.use_cached_pose.tooltip": "Reads back a pose a Save Cached Pose stored this frame.",
   "kg.node.es.node.use_cached_pose.note.1": "A name no Save Cached Pose in this graph saves is a compile error, not a pose.",

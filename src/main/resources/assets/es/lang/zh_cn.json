@@ -412,7 +412,7 @@
   "kg.node.es.node.stride_warping.in.strideScale": "在手动模式下，每一步变长或变短多少。",
   "kg.node.es.node.stride_warping.in.locomotionSpeed": "在图表模式下身体移动的速度——会除以动画自身的速度。",
   "kg.node.es.node.save_cached_pose.tooltip": "对一个分支求值一次，并以某个名字存起来。",
-  "kg.node.es.node.save_cached_pose.desc.1": "用于多处都需要的姿势。没有它，把一个分支连到三个使用者就会求值三次——如果其中有序列播放器，那就是三个播放头各自前进。",
+  "kg.node.es.node.save_cached_pose.desc.1": "用于多处都需要的姿势。姿势输出只能连一根线，所以要在三处用到的分支在这里保存一次，再由三个“使用缓存姿势”节点读取：只求值一次，播放头也只有一套。",
   "kg.node.es.node.save_cached_pose.option.name.tooltip": "使用缓存姿势节点所查找的名称。",
   "kg.node.es.node.use_cached_pose.tooltip": "读回本帧由“保存缓存姿势”存下的姿势。",
   "kg.node.es.node.use_cached_pose.note.1": "读取本图表中没有任何“保存缓存姿势”保存过的名字是编译错误，不会得到姿势。",
