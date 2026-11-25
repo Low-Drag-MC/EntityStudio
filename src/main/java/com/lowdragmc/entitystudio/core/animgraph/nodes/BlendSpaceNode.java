@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.core.animgraph.nodes;
 
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import com.lowdragmc.entitystudio.core.clip.AdditiveSampler;
 import com.lowdragmc.entitystudio.core.clip.BlendAxisFilter;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.clip.BlendSpaceBinding;
@@ -255,8 +256,12 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
             Clip clip = s.binding.clip(i);
             float share = weight * s.weights[i];
             float t = phase * clip.duration();
+            AdditiveSampler delta = s.binding.additive(i);
             for (int c = 0; c < slots.length; c++) {
-                instance.accumulateCurve(slots[c], s.cursors[i].sampleCurve(clip, c, t) * share);
+                // an additive sample's curves are deltas too, as its pose is
+                float value =
+                        delta != null ? delta.curveDelta(c, t, s.cursors[i]) : s.cursors[i].sampleCurve(clip, c, t);
+                instance.accumulateCurve(slots[c], value * share);
             }
         }
     }
@@ -337,6 +342,7 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
         }
         LocalPose scratch = null;
         float accumulated = 0f;
+        boolean additive = false;
         for (int i = 0; i < s.weights.length; i++) {
             float weight = s.weights[i];
             Clip clip = s.binding.clip(i);
@@ -344,28 +350,37 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
                 continue;
             }
             float time = clip.normalizeTime(s.phase * clip.duration());
-            if (accumulated <= 0f) {
-                // the first contributor lands straight in the output and the rest blend into it, so a single-sample
-                // query costs one sample and no blend
-                binding.skeleton().copyBindPoseTo(out);
-                clip.sample(time, s.binding.clipBinding(i), out, s.cursors[i]);
-                lockRoot(clip, s.binding.clipBinding(i), out);
-                accumulated = weight;
-                continue;
+            LocalPose into = out;
+            if (accumulated > 0f) {
+                if (scratch == null) {
+                    scratch = instance.pool().borrow();
+                }
+                into = scratch;
             }
-            if (scratch == null) {
-                scratch = instance.pool().borrow();
+            // the first contributor lands straight in the output and the rest blend into it, so a single-sample
+            // query costs one sample and no blend
+            AdditiveSampler delta = s.binding.additive(i);
+            if (delta != null) {
+                // an additive sample plays as its delta, as in the sequence player: what an Aim Offset adds
+                delta.sample(time, into, s.cursors[i]);
+                additive = true;
+            } else {
+                binding.skeleton().copyBindPoseTo(into);
+                clip.sample(time, s.binding.clipBinding(i), into, s.cursors[i]);
+                lockRoot(clip, s.binding.clipBinding(i), into);
             }
-            binding.skeleton().copyBindPoseTo(scratch);
-            clip.sample(time, s.binding.clipBinding(i), scratch, s.cursors[i]);
-            lockRoot(clip, s.binding.clipBinding(i), scratch);
             accumulated += weight;
-            out.blendWith(scratch, weight / accumulated);
+            if (into != out) {
+                out.blendWith(scratch, weight / accumulated);
+            }
         }
         if (scratch != null) {
             instance.pool().release(scratch);
         }
-        restoreRootMotionToPose(instance, s, out);
+        // travel added to a delta would move the base's root a second time, as SequencePlayerNode says
+        if (!additive) {
+            restoreRootMotionToPose(instance, s, out);
+        }
     }
 
     /** A {@link Clip#forceRootLock() locked} sample's root held at its first frame, before it is blended. */

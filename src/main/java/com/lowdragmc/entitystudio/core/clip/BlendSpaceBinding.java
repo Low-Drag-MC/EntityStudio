@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * A {@link BlendSpace} resolved against a concrete skeleton: every sample's clip looked up and
@@ -20,6 +21,9 @@ public final class BlendSpaceBinding {
     private final BlendSpaceTriangulation triangulation;
     private final Clip[] clips;
     private final ClipBinding[] bindings;
+    /** Per sample: how an additive clip is measured into a delta, or null for an ordinary clip. */
+    private final AdditiveSampler[] additives;
+
     private final List<String> diagnostics;
 
     private BlendSpaceBinding(
@@ -27,11 +31,13 @@ public final class BlendSpaceBinding {
             BlendSpaceTriangulation triangulation,
             Clip[] clips,
             ClipBinding[] bindings,
+            AdditiveSampler[] additives,
             List<String> diagnostics) {
         this.space = space;
         this.triangulation = triangulation;
         this.clips = clips;
         this.bindings = bindings;
+        this.additives = additives;
         this.diagnostics = List.copyOf(diagnostics);
     }
 
@@ -44,6 +50,7 @@ public final class BlendSpaceBinding {
         int n = space.sampleCount();
         Clip[] clips = new Clip[n];
         ClipBinding[] bindings = new ClipBinding[n];
+        AdditiveSampler[] additives = new AdditiveSampler[n];
         List<String> diagnostics = new ArrayList<>();
         for (int i = 0; i < n; i++) {
             String clipName = space.sample(i).clipName();
@@ -58,8 +65,18 @@ public final class BlendSpaceBinding {
                 diagnostics.add(
                         "blend space '" + space.name() + "' clip " + clipName + ": joint not in skeleton: " + joint);
             }
+            // an additive sample is played as its delta from its base pose, as a sequence player plays one; sampled as
+            // it is, an aim offset added the whole pose on top of the base and bent the body twice over
+            if (clip.additive().isAdditive()) {
+                String baseRef = clip.additive().baseClipRef();
+                Clip base = baseRef.isEmpty() ? null : clipLookup.apply(baseRef);
+                additives[i] = AdditiveSampler.of(clip, bindings[i], skeleton, base);
+                if (additives[i] != null && !additives[i].issue().isEmpty()) {
+                    diagnostics.add("blend space '" + space.name() + "': " + additives[i].issue());
+                }
+            }
         }
-        return new BlendSpaceBinding(space, BlendSpaceTriangulation.of(space), clips, bindings, diagnostics);
+        return new BlendSpaceBinding(space, BlendSpaceTriangulation.of(space), clips, bindings, additives, diagnostics);
     }
 
     public BlendSpace space() {
@@ -77,6 +94,12 @@ public final class BlendSpaceBinding {
 
     public ClipBinding clipBinding(int sample) {
         return bindings[sample];
+    }
+
+    /** @return how the sample's additive clip is turned into a delta, or null when the clip is not additive. */
+    @Nullable
+    public AdditiveSampler additive(int sample) {
+        return additives[sample];
     }
 
     public List<String> diagnostics() {

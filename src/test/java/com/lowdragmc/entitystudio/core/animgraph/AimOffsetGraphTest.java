@@ -207,6 +207,65 @@ class AimOffsetGraphTest {
                 "and so is its rotation — the offset was asked for on the arm");
     }
 
+    /**
+     * The samples are added as their deltas from the rig's rest pose, not as the poses they were keyed in.
+     *
+     * <p>The tests above use a rig whose rest pose is all identity, where a pose and its delta from rest are the same
+     * numbers, so sampling the clip as it is passed them. Here the arm rests turned 30° about X and each sample is
+     * keyed as that rest turned 40° more: the delta is the 40°, and added to a base that leaves the arm at rest it
+     * gives back the keyed pose. Added whole, the rest turn came in twice.
+     */
+    @Test
+    void anAimOffsetAddsEachSamplesDeltaFromRestNotTheWholeKeyedPose() {
+        Quaternionf rest = new Quaternionf().fromAxisAngleDeg(1, 0, 0, 30f);
+        LocalPose restPose = new LocalPose(3);
+        restPose.setRotation(ARM, rest.x, rest.y, rest.z, rest.w);
+        // skeleton3's joints, resting differently
+        com.lowdragmc.entitystudio.core.skeleton.Skeleton rig = new com.lowdragmc.entitystudio.core.skeleton.Skeleton(
+                new com.lowdragmc.entitystudio.core.skeleton.Joint[] {
+                    new com.lowdragmc.entitystudio.core.skeleton.Joint("root", -1),
+                    new com.lowdragmc.entitystudio.core.skeleton.Joint("spine", 0),
+                    new com.lowdragmc.entitystudio.core.skeleton.Joint("arm", 1)
+                },
+                restPose);
+        Map<String, Clip> byName = new HashMap<>();
+        byName.put("stand", constX("stand", "spine", 0f, 1f, true));
+        for (var side : Map.of("aim_left", -40f, "aim_right", 40f).entrySet()) {
+            Quaternionf keyed =
+                    new Quaternionf().fromAxisAngleDeg(0, 1, 0, side.getValue()).mul(rest);
+            Track arm = new Track("arm", TrackPath.ROTATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+                keyed.x, keyed.y, keyed.z, keyed.w, keyed.x, keyed.y, keyed.z, keyed.w
+            });
+            byName.put(
+                    side.getKey(),
+                    new Clip(side.getKey(), 1f, true, new Track[] {arm}, Clip.NO_NOTIFIES, null)
+                            .withAdditive(AdditiveSettings.rotationOffsetAgainstRefPose()));
+        }
+        BlendSpace space = aimSpace();
+        AnimGraphBinding binding = AnimGraphBinding.bind(
+                compileOk(aimGraph("aim")), rig, byName::get, name -> name.equals(space.name()) ? space : null);
+        assertTrue(binding.diagnostics().isEmpty(), () -> "binding: " + binding.diagnostics());
+
+        Quaternionf right = armAt(binding, 1f);
+        Quaternionf keyedRight =
+                new Quaternionf().fromAxisAngleDeg(0, 1, 0, 40f).mul(rest);
+        assertEquals(
+                0f,
+                degrees(new Quaternionf(keyedRight).conjugate().mul(right)),
+                0.1f,
+                "full aim gives back the pose the sample was keyed in: " + right + " vs " + keyedRight);
+        assertEquals(
+                40f,
+                degrees(new Quaternionf(rest).conjugate().mul(right)),
+                0.1f,
+                "and that is 40° from rest, not 40° plus the rest turn again");
+        assertEquals(
+                0f,
+                degrees(new Quaternionf(rest).conjugate().mul(armAt(binding, 0f))),
+                0.5f,
+                "halfway, the two deltas cancel and the arm is at rest");
+    }
+
     // ============================================================ diagnostics
 
     /**
