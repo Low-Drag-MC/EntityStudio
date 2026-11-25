@@ -260,7 +260,9 @@ public final class AnimGraphFrontend {
                 options.put("startPosition", node.readFloatOption("startPosition", 0f));
                 putSyncOptions(node, options);
             }
-            case "anim.blend_space" -> {
+            // the Aim Offset is a blend space player with a base pose, and the compiler reads the same two options of
+            // both; left out, every Aim Offset made in the editor failed as "no blend space assigned"
+            case "anim.blend_space", "anim.aim_offset" -> {
                 options.put("blendSpace", node.readStringOption("blendSpace", ""));
                 putSyncOptions(node, options);
             }

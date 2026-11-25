@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animdynamics.*;
 import com.lowdragmc.entitystudio.core.animgraph.*;
 import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
+import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.animgraph.compile.SettingsOptions;
 import com.lowdragmc.entitystudio.core.animgraph.control.*;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
@@ -131,6 +132,35 @@ public final class AnimGraphGameTest {
             }
         }
         assertEq(helper, "the port's value is what reached the IR", "from_the_port", compiled);
+        helper.succeed();
+    }
+
+    /**
+     * An Aim Offset made in the editor carries its blend space into the IR and compiles. The front end copied the
+     * option only for the Blend Space player, so every Aim Offset an author placed failed with "no blend space
+     * assigned" while its title named the space.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anAimOffsetMadeInTheEditorCompilesWithItsBlendSpace(GameTestHelper helper) {
+        AnimGraph graph = new AnimGraph(true);
+        var aim = addNode(graph.graphModel, AimOffsetEditorNode.class);
+        setOption(aim, "blendSpace", "estest:bow_aim");
+        var base = addNode(graph.graphModel, SequencePlayerEditorNode.class);
+        setOption(base, "clip", "estest:stand");
+        wire(graph.graphModel, base, "pose", aim, "base");
+        wire(graph.graphModel, aim, "pose", findCustom(graph.graphModel, OutputPoseEditorNode.class), "result");
+
+        var ir = AnimGraphFrontend.translate(blueprint(graph));
+        String carried = null;
+        for (var node : ir.nodes()) {
+            if (NodeTypeIds.AIM_OFFSET.equals(node.typeId())) {
+                carried = String.valueOf(node.options().get("blendSpace"));
+            }
+        }
+        assertEq(helper, "the blend space reached the IR", "estest:bow_aim", carried);
+        var result = AnimGraphCompiler.compile(ir);
+        assertTrue(helper, "and it compiles: " + result.report().messages(), result.success());
         helper.succeed();
     }
 
