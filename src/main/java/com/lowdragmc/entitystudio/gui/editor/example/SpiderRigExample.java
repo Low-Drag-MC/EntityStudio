@@ -68,6 +68,14 @@ public final class SpiderRigExample {
     /** Blocks a second: under a player's 4.317, and well over the 1.786 the authored walk is held to. */
     static final float MAX_SPEED = 3f;
 
+    /**
+     * Degrees a second it turns to face the way it is driven: a third of what a person's character turns at. Its legs
+     * step after a turning body only so fast, and turning faster leaves its feet so far round that a step swings a
+     * foot from one side of its hip to the other, under it, in a frame or two. Measured turning on the spot and
+     * starting off the other way: 180 keeps every leg arched, 250 does not.
+     */
+    static final float TURNING_RATE = 180f;
+
     private SpiderRigExample() {}
 
     /**
@@ -178,7 +186,7 @@ public final class SpiderRigExample {
                 AnimationBlueprintResource.INSTANCE,
                 name + "Rig",
                 AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint(sourceRef, idle, rig)));
-        return SpiderExample.assemble(name, source, blueprintRef, MAX_SPEED);
+        return SpiderExample.assemble(name, source, blueprintRef, MAX_SPEED, TURNING_RATE);
     }
 
     private static AnimationBlueprint blueprint(String sourceRef, String idleRef, String rigRef) {

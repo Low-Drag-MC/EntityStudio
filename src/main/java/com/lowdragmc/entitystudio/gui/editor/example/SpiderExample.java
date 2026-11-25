@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.core.animgraph.control.StrideWarpingFootDefini
 import com.lowdragmc.entitystudio.core.animgraph.control.WarpingEvaluationMode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
+import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
@@ -178,17 +179,19 @@ public final class SpiderExample {
                 AnimationBlueprintResource.INSTANCE,
                 name + "Locomotion",
                 AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint));
-        return assemble(name, source, blueprintRef, MAX_SPEED);
+        return assemble(name, source, blueprintRef, MAX_SPEED, new CharacterMovementSettings().turningRate);
     }
 
     /**
      * The spider as something to wear and drive, posed by the blueprint given: the body, the mover, the controls and
      * the camera, which are the same whatever moves the legs ({@link SpiderRigExample} is the other blueprint).
      *
-     * @param source   the spider's source, already facing the way it was authored
-     * @param maxSpeed how fast a person may drive it, in blocks a second
+     * @param source      the spider's source, already facing the way it was authored
+     * @param maxSpeed    how fast a person may drive it, in blocks a second
+     * @param turningRate how fast it turns to face the way it is driven, in degrees a second
      */
-    static ResourceLocation assemble(String name, SourceModel source, String blueprintRef, float maxSpeed) {
+    static ResourceLocation assemble(
+            String name, SourceModel source, String blueprintRef, float maxSpeed, float turningRate) {
         ESObject root = PrefabBuilder.instantiate(new ESObject(name), source);
         if (root == null) {
             throw new IllegalStateException("the spider source produced no tree");
@@ -210,6 +213,7 @@ public final class SpiderExample {
         CharacterMovementComponent mover = new CharacterMovementComponent();
         // for the animated walk, the speed that walk covers ground at — see MAX_SPEED; only a sprint goes past it
         mover.settings().characterMovement().maxSpeed = maxSpeed;
+        mover.settings().characterMovement().turningRate = turningRate;
         // nothing here about which way the body faces: that is the producers' flag
         // (PlayerInputComponent.orientRotationToMovement, left on), and the walk below pushes along its own facing —
         // so nothing turns it towards where a camera looks

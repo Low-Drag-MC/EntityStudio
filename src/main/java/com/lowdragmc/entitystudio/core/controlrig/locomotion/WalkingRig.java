@@ -45,10 +45,12 @@ import org.joml.Vector3f;
  * <p>It is told which bones are legs ({@link Config}) and works on any skeleton that has them, with any number of
  * legs. What it does each frame: takes where the rig stands in the world as the place the body is meant to be, lets
  * a walk step the feet after it ({@link RigWalkUnits#locomotor}), tilts and bobs the body by what the feet are doing,
- * and reaches each leg for its foot in two steps: Spring IK bends it, in the upright plane through its two ends, its
- * knees to the side {@link Config#kneePole} says, and FABRIK, starting from that bend, takes the foot the rest of the
- * way. FABRIK alone folded a leg whichever way got it there, backwards included; Spring IK alone left planted feet
- * short by up to a fifth of a block, which slid.
+ * and reaches each leg for its foot in three steps: the leg as the pose has it is turned at the hip to point at the
+ * foot, Spring IK bends it, in the upright plane through its two ends, its knees to the side {@link Config#kneePole}
+ * says, and FABRIK, starting from that bend, takes the foot the rest of the way. FABRIK alone folded a leg whichever
+ * way got it there, backwards included; Spring IK alone left planted feet short by up to a fifth of a block, which
+ * slid; and the two without the first step, while the body turned over its planted feet, started from a leg pointing
+ * far from its foot and folded it into a zigzag every frame a different way.
  *
  * <p>Written twice, and that is the point of it as an example. {@link #definition} is the rig written in Java: its
  * logic is this class, and what it does each frame is a list of calls to the methods that are a graph's nodes.
@@ -407,6 +409,48 @@ public final class WalkingRig implements RigLogic {
         var withFoot = g.unit(RigArrayUnits.ADD, RigElementKey.TYPE)
                 .in("array", chain.out("items"))
                 .in("element", footNull);
+        var footIndex = g.unit("math.int.subtract")
+                .in(
+                        "a",
+                        g.unit(RigArrayUnits.NUM, RigElementKey.TYPE)
+                                .in("array", withFoot.out("array"))
+                                .out("result"))
+                .set("b", 1);
+        // the leg as the pose has it, turned at the hip by the least turn that points it at its foot, which may be far
+        // round from where the pose has it while the body turns over its planted feet
+        var asPosed = g.setVariable(LEG_UNBENT).in("value", legPose(g, withFoot));
+        var hipWas = g.unit("math.transform.break").in("transform", element(g, LEG_UNBENT, 0));
+        var pointed = g.unit("math.vector.subtract")
+                .in(
+                        "a",
+                        g.unit("math.transform.break")
+                                .in("transform", element(g, LEG_UNBENT, footIndex.out("result")))
+                                .out("translation"))
+                .in("b", hipWas.out("translation"));
+        var pointTo = g.unit("math.vector.subtract")
+                .in(
+                        "a",
+                        g.unit("math.transform.break")
+                                .in("transform", footAt.out("element"))
+                                .out("translation"))
+                .in("b", hipWas.out("translation"));
+        var aim = g.unit("math.quat.from_two_vectors")
+                .in("a", pointed.out("result"))
+                .in("b", pointTo.out("result"));
+        var aimed = g.unit("math.quat.multiply").in("a", aim.out("result")).in("b", hipWas.out("rotation"));
+        var turnHip = g.unit("hierarchy.set_transform")
+                .in("item", firstBone)
+                .in(
+                        "transform",
+                        g.unit("math.transform.make")
+                                .in("translation", hipWas.out("translation"))
+                                .in(
+                                        "rotation",
+                                        g.unit("math.quat.normalize")
+                                                .in("value", aimed.out("result"))
+                                                .out("result"))
+                                .in("scale", hipWas.out("scale"))
+                                .out("result"));
         var keepUnbent = g.setVariable(LEG_UNBENT).in("value", legPose(g, withFoot));
         var bend = g.unit("ik.spring_ik")
                 .in("startBone", firstBone)
@@ -420,13 +464,6 @@ public final class WalkingRig implements RigLogic {
         var keepBent = g.setVariable(LEG_BENT).in("value", legPose(g, withFoot));
         // each bone of the leg turned from how the pose had it by the least turn that points it where the bend took
         // its next joint: Spring IK turns its bones to two axes of the rig's, which are not every skeleton's
-        var footIndex = g.unit("math.int.subtract")
-                .in(
-                        "a",
-                        g.unit(RigArrayUnits.NUM, RigElementKey.TYPE)
-                                .in("array", withFoot.out("array"))
-                                .out("result"))
-                .set("b", 1);
         var joints = g.forLoop().in("count", footIndex.out("result"));
         var next = g.unit("math.int.add").in("a", joints.out("index")).set("b", 1);
         var unbentAt = g.unit("math.transform.break").in("transform", element(g, LEG_UNBENT, joints.out("index")));
@@ -519,6 +556,8 @@ public final class WalkingRig implements RigLogic {
         // the leg as it is before the null at its foot is moved: where the null is then is where the last bone ends
         legIsThere
                 .on("true", withFoot)
+                .then(asPosed)
+                .then(turnHip)
                 .then(keepUnbent)
                 .then(putFoot)
                 .then(bend)
@@ -542,6 +581,13 @@ public final class WalkingRig implements RigLogic {
         return g.unit(RigArrayUnits.GET, RigType.TRANSFORM)
                 .in("array", g.getVariable(variable).out("value"))
                 .in("index", index)
+                .out("element");
+    }
+
+    private static RigGraphBuilder.Pin element(RigGraphBuilder g, String variable, int index) {
+        return g.unit(RigArrayUnits.GET, RigType.TRANSFORM)
+                .in("array", g.getVariable(variable).out("value"))
+                .set("index", index)
                 .out("element");
     }
 
@@ -574,6 +620,7 @@ public final class WalkingRig implements RigLogic {
         final RigHierarchyUnits.Items readUnbent = new RigHierarchyUnits.Items();
         final RigHierarchyUnits.Items readBent = new RigHierarchyUnits.Items();
         final RigHierarchyUnits.Item writeJoint = new RigHierarchyUnits.Item();
+        final RigHierarchyUnits.Item writeHip = new RigHierarchyUnits.Item();
         RigElementKey first;
         RigElementKey foot;
         RigTransformElement end;
@@ -762,6 +809,19 @@ public final class WalkingRig implements RigLogic {
         for (int i = 0, n = legs.size(); i < n; i++) {
             LegState leg = legs.get(i);
             Trs target = feet.get(i);
+            int last = leg.items.size() - 1;
+            // the leg as the pose has it, turned at the hip by the least turn that points it at its foot, which may be
+            // far round from where the pose has it while the body turns over its planted feet
+            RigHierarchyUnits.getTransformArray(leg.items, RigSpace.GLOBAL, false, leg.unbent, leg.readUnbent, context);
+            Trs hip = leg.unbent.get(0);
+            RigVectorUnits.subtractVectors(leg.unbent.<Trs>get(last).translation, hip.translation, wasAlong);
+            RigVectorUnits.subtractVectors(target.translation, hip.translation, nowAlong);
+            RigQuatUnits.fromTwoVectors(wasAlong, nowAlong, swing);
+            RigQuatUnits.multiplyRotations(swing, hip.rotation, swung);
+            RigQuatUnits.normalizeRotation(swung, upright);
+            RigTransformUnits.makeTransform(hip.translation, upright, hip.scale, keptTwist);
+            RigHierarchyUnits.setTransform(
+                    leg.first, RigSpace.GLOBAL, false, keptTwist, 1f, true, leg.writeHip, context);
             // before the null at the foot is moved: where it is then is where the leg's last bone ends
             RigHierarchyUnits.getTransformArray(leg.items, RigSpace.GLOBAL, false, leg.unbent, leg.readUnbent, context);
             RigHierarchyUnits.getTransform(leg.foot, RigSpace.GLOBAL, false, footNow, leg.readFoot, context);
@@ -794,8 +854,7 @@ public final class WalkingRig implements RigLogic {
             RigHierarchyUnits.getTransformArray(leg.items, RigSpace.GLOBAL, false, leg.bent, leg.readBent, context);
             // each bone turned from how the pose had it by the least turn that points it where the bend took its next
             // joint: Spring IK turns its bones to two axes of the rig's, which are not every skeleton's
-            int footAt = leg.items.size() - 1;
-            for (int joint = 0; joint < footAt; joint++) {
+            for (int joint = 0; joint < last; joint++) {
                 Trs unbentAt = leg.unbent.get(joint);
                 Trs bentAt = leg.bent.get(joint);
                 RigVectorUnits.subtractVectors(
@@ -810,7 +869,7 @@ public final class WalkingRig implements RigLogic {
             }
             // and the null at the foot back where the bend left it, which its bone, turned again, carried off
             RigHierarchyUnits.setTransform(
-                    leg.foot, RigSpace.GLOBAL, false, leg.bent.get(footAt), 1f, true, leg.writeFoot, context);
+                    leg.foot, RigSpace.GLOBAL, false, leg.bent.get(last), 1f, true, leg.writeFoot, context);
             RigSolveUnits.fabrik(
                     leg.items,
                     target,

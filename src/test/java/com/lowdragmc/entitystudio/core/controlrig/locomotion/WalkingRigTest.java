@@ -219,6 +219,79 @@ class WalkingRigTest {
     }
 
     /**
+     * A body turning on the spot over its feet, legs of three bones arched up as a spider's are: every leg stays
+     * arched the way it was at rest, each joint bent the same way, frame after frame. The feet left behind by the turn
+     * end up far round the hip from where the pose has them, and a leg bent from the pose's leg as it was folded into
+     * a zigzag, a different one from frame to frame.
+     */
+    @Test
+    void aBodyTurningOnTheSpotKeepsEveryLegArchedTheSameWay() {
+        float[][] feet = {{-1.4f, -0.6f}, {1.4f, -0.6f}, {-1.4f, 0.6f}, {1.4f, 0.6f}};
+        List<Joint> joints = new ArrayList<>();
+        joints.add(new Joint("root", -1));
+        joints.add(new Joint("body", 0));
+        LocalPose bind = new LocalPose(2 + feet.length * 4);
+        bind.setTranslation(1, 0f, 1f, 0f);
+        WalkingRig.Config config = config();
+        config.legs.clear();
+        for (int i = 0; i < feet.length; i++) {
+            float side = Math.signum(feet[i][0]);
+            int hip = joints.size();
+            joints.add(new Joint("hip_" + i, 1));
+            joints.add(new Joint("knee_" + i, hip));
+            joints.add(new Joint("ankle_" + i, hip + 1));
+            joints.add(new Joint("foot_" + i, 0));
+            bind.setTranslation(hip, side * 0.3f, 0f, feet[i][1]);
+            bind.setTranslation(hip + 1, side * 0.4f, 0.3f, 0f);
+            bind.setTranslation(hip + 2, side * 0.4f, -0.2f, 0f);
+            bind.setTranslation(hip + 3, feet[i][0], 0f, feet[i][1]);
+            config.legs.add(new WalkingRig.Leg("hip_" + i, "ankle_" + i, "foot_" + i, i / 2));
+        }
+        Walk w = new Walk(WalkingRig.definition(config), new Skeleton(joints.toArray(new Joint[0]), bind));
+        RigHierarchy h = w.rig.hierarchy();
+        String[][] legs = new String[feet.length][];
+        for (int i = 0; i < feet.length; i++) {
+            legs[i] = new String[] {"hip_" + i, "knee_" + i, "ankle_" + i};
+        }
+        String[] atRest = new String[feet.length];
+        int lifted = 0;
+        int bent = 0;
+        for (int frame = 0; frame < 420; frame++) {
+            if (frame >= 60) {
+                w.stand.rotation.rotateY((float) Math.toRadians(180f * DT));
+            }
+            w.frame();
+            for (int i = 0; i < feet.length; i++) {
+                Vector3f[] at = new Vector3f[4];
+                for (int k = 0; k < 3; k++) {
+                    at[k] = new Vector3f(h.getGlobalTransform(h.findBone(legs[i][k]), new Trs()).translation);
+                }
+                at[3] = new Vector3f(h.getGlobalTransform(h.findNull("ankle_" + i + "_foot"), new Trs()).translation);
+                Vector3f side = new Vector3f(at[3]).sub(at[0]).cross(0f, 1f, 0f);
+                StringBuilder bends = new StringBuilder();
+                for (int k = 1; k < 3; k++) {
+                    Vector3f in = new Vector3f(at[k]).sub(at[k - 1]);
+                    Vector3f out = new Vector3f(at[k + 1]).sub(at[k]);
+                    bends.append(in.cross(out).dot(side) > 0f ? '+' : '-');
+                }
+                float length = at[0].distance(at[1]) + at[1].distance(at[2]) + at[2].distance(at[3]);
+                if (frame < 60) {
+                    atRest[i] = bends.toString();
+                } else if (at[0].distance(at[3]) < 0.95f * length) {
+                    // a leg stretched out straight, its foot left as far as it reaches, has no bend to speak of
+                    bent++;
+                    assertEquals(atRest[i], bends.toString(), "leg " + i + " at frame " + frame + ", bent each way");
+                }
+            }
+            if (frame >= 60 && locomotor(w).foot(0).isInSwingPhase()) {
+                lifted++;
+            }
+        }
+        assertTrue(lifted > 20, "and the turn had its feet stepping: " + lifted + " frames with the first one lifted");
+        assertTrue(bent > 1000, "and its legs bent while it turned: " + bent + " leg-frames");
+    }
+
+    /**
      * {@link #skeleton()}'s legs where they are, each bone turned in its bind pose so that one of its own axes runs along
      * it and twisted about that: {@code along} for the legs on the right, {@code leftAlong} for those on the left, as a
      * model whose sides were built mirrored has them.
