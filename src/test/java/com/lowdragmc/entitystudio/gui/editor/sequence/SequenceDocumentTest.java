@@ -1688,6 +1688,26 @@ class SequenceDocumentTest {
         assertEquals(SequenceRowTypes.RIG_FK, settings.get(SequenceRowTypes.RIG_SOURCE));
     }
 
+    /**
+     * A body with no skeleton and no Control Rig component is offered a rig asset alone, as the Add menu offers it;
+     * the source a row already has is still there to be shown.
+     */
+    @Test
+    void sourcesABodyCannotUseAreNotOfferedButTheRowsOwnStays() {
+        assertEquals(
+                List.of(SequenceRowTypes.RIG_ASSET), SequenceControlRigs.sourcesFor(null, SequenceRowTypes.RIG_ASSET));
+        assertEquals(
+                List.of(SequenceRowTypes.RIG_FK, SequenceRowTypes.RIG_ASSET),
+                SequenceControlRigs.sourcesFor(null, SequenceRowTypes.RIG_FK));
+        assertEquals(
+                List.of(SequenceRowTypes.RIG_FK, SequenceRowTypes.RIG_ASSET),
+                SequenceControlRigs.sourcesFor(null, null),
+                "a row that says none is shown as one from the skeleton");
+        assertEquals(
+                List.of(SequenceRowTypes.RIG_ASSET, SequenceRowTypes.RIG_COMPONENT),
+                SequenceControlRigs.sourcesFor(null, SequenceRowTypes.RIG_COMPONENT));
+    }
+
     @Test
     void aKeyOfAnotherKindOfControlPastedBringsItsTimeAndShapeAlone() {
         SequenceDocument document = SequenceDocument.of(rigged());

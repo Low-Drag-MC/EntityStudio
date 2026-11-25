@@ -623,7 +623,7 @@ final class SequenceControlRigs {
                 },
                 RIG_FK,
                 true,
-                List.of(RIG_FK, RIG_ASSET, RIG_COMPONENT),
+                sourcesFor(slot, values.get(RIG_SOURCE)),
                 each -> Component.translatable("es.sequence.choice." + each).getString(),
                 (chosen, rows) -> {
                     if (RIG_ASSET.equals(chosen)) {
@@ -648,6 +648,26 @@ final class SequenceControlRigs {
         source.setId("es_sequence_rig_source");
         source.setTips(Component.translatable(field.tips()));
         group.addConfigurator(source);
+    }
+
+    /**
+     * The sources the Add menu offers this body: one made from its skeleton when it has one, a rig asset, and a
+     * component's rig when it has a Control Rig component. The one the row has stays among them whatever the body is
+     * now, or the row would show nothing.
+     */
+    static List<String> sourcesFor(@Nullable Slot slot, @Nullable Object current) {
+        if (!(current instanceof String text) || text.isEmpty()) {
+            current = RIG_FK;
+        }
+        List<String> sources = new ArrayList<>(3);
+        if (RIG_FK.equals(current) || skeletonOf(slot) != null) {
+            sources.add(RIG_FK);
+        }
+        sources.add(RIG_ASSET);
+        if (RIG_COMPONENT.equals(current) || !rigComponentsOf(slot).isEmpty()) {
+            sources.add(RIG_COMPONENT);
+        }
+        return sources;
     }
 
     private static Configurator blendRow(

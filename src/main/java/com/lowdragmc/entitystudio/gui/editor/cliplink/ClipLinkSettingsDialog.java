@@ -73,7 +73,7 @@ final class ClipLinkSettingsDialog {
                 ClipLink.Settings.DEFAULT_TOLERANCE,
                 true);
         tolerance.setRange(0f, 1f);
-        tolerance.setWheel(0.0005f);
+        tolerance.setWheel(0.001f);
         tolerance.setTips("es.clip_link.settings.tolerance.tips");
         tolerance.setId("es_clip_link_settings_tolerance");
 

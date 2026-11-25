@@ -79,7 +79,14 @@ public final class ClipLink {
     public record Settings(int frameRate, boolean reduceKeys, float tolerance, boolean writeOnSave) {
 
         public static final int DEFAULT_RATE = 30;
-        public static final float DEFAULT_TOLERANCE = 0.001f;
+        /**
+         * A hundredth of a degree, and of the skeleton's unit: a centimetre on a person-sized one. One number for both,
+         * so not more: the turns could go to a tenth of a degree unseen, but a tenth of a unit is ten centimetres. On
+         * mc_man's clips sampled at 30 fps this keeps about half the keys of a moving turn and a fifth of a moving
+         * place; the thousandth it was kept three quarters and a third.
+         */
+        public static final float DEFAULT_TOLERANCE = 0.01f;
+
         public static final Settings DEFAULT = new Settings(DEFAULT_RATE, false, DEFAULT_TOLERANCE, true);
 
         public Settings {
