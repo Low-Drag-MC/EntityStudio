@@ -60,6 +60,10 @@ public class ClipDetailsPanel extends UIElement implements TimelineHost.Details 
             l.heightPercent(100);
         });
         addChild(inspector);
+        // Pushed rows (a notify's own fields, a key's Time) edit through the timeline, not ClipEditorView#editRow, so
+        // their changes are recognised here as they bubble out: what the rows show is that change. Unmarked, the next
+        // playhead step during playback rebuilt the pane after the first keystroke and the rest of the word was lost.
+        inspector.addEventListener(Configurator.CHANGE_EVENT, e -> drawnVersion = state.document.version());
         addEventListener(UIEvents.TICK, e -> {
             if (rebuildPending) {
                 rebuildPending = false;
@@ -111,7 +115,8 @@ public class ClipDetailsPanel extends UIElement implements TimelineHost.Details 
      * is dragged in the timeline the Time row would go on reporting where it used to be).
      *
      * <p>This panel's own rows are excluded deliberately: they commit on every keystroke, and rebuilding mid-word
-     * destroys the field being typed into. See {@link ClipEditorView#editRow}.
+     * destroys the field being typed into. See {@link ClipEditorView#editRow} and the change listener in the
+     * constructor.
      */
     public void refresh() {
         if (!Objects.equals(drawnSignature, signature())) {
