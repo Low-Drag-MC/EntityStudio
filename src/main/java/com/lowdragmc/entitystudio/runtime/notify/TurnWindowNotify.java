@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import java.util.Locale;
+import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -111,13 +112,23 @@ public final class TurnWindowNotify extends ConfiguredStateNotify<TurnWindowNoti
     }
 
     /**
-     * The bar reads the mode and, where it turns, how fast: {@code control_rotation 45°/s}, {@code locked}. Not the
-     * dropdown's translated name: the label is also what a notify listener filters on ({@code NotifyFire.name}), and a
-     * dedicated server and each client would translate it differently.
+     * The mode and, where it turns, how fast: {@code control_rotation 45°/s}, {@code locked}. Not the dropdown's
+     * translated name: the label is also what a notify listener filters on ({@code NotifyFire.name}), and a dedicated
+     * server and each client would translate it differently. The bar shows {@link #displayLabel()}.
      */
     @Override
     public String label() {
-        String name = mode.name().toLowerCase(Locale.ROOT);
+        return withRate(mode.name().toLowerCase(Locale.ROOT));
+    }
+
+    /** The bar's: the mode by the name its dropdown gives it — {@code Control Rotation 45°/s}, {@code Locked}. */
+    @Override
+    public String displayLabel() {
+        return withRate(Component.translatable(TurnMode.class.getName() + "." + mode.name())
+                .getString());
+    }
+
+    private String withRate(String name) {
         if (mode == TurnMode.DEFAULT || mode == TurnMode.LOCKED) {
             return name;
         }

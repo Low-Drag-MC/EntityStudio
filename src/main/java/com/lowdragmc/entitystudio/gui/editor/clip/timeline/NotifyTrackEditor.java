@@ -127,6 +127,12 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
 
     @Override
     protected String labelOf(NotifyItem point) {
+        return point.displayLabel();
+    }
+
+    /** The name, not what the bar shows: a paste puts it back through {@link #relabel}. */
+    @Override
+    protected String copyLabelOf(NotifyItem point) {
         return point.label();
     }
 

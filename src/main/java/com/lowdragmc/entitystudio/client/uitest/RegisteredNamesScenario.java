@@ -1,18 +1,27 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.TransitionRuleGraph;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.input.InputAssetEditorView;
 import com.lowdragmc.entitystudio.gui.editor.movegraph.MoveGraph;
 import com.lowdragmc.entitystudio.gui.editor.movegraph.nodes.MoveResultEditorNodes;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetPickers;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputContextResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MoveGraphResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.RegisteredFolders;
+import com.lowdragmc.entitystudio.runtime.ability.tasks.SpawnActorTask;
 import com.lowdragmc.entitystudio.runtime.input.BuiltinInputs;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.MoveGraphs;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.Graph;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeOption;
@@ -23,8 +32,11 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import net.minecraft.network.chat.Component;
+import org.joml.Vector2f;
 
 /**
  * <b>A reference to something registered in Java is shown by its name</b>: Default Controls' bindings name their
@@ -34,8 +46,12 @@ import net.minecraft.network.chat.Component;
  * <p>Read only, as a registered asset opens: the rows are inactive and never tick, and the name was once only ever
  * written by a tick, so these rows kept the id they were first drawn with.
  *
- * <p>And the move picker lists the built-in moves by name ("Jump To"), not by id ({@code es:jump_to}); a movement
- * graph's Preferred Mode reads as the mode's name ("Falling"), not its id.
+ * <p>And the move picker lists the built-in moves by name ("Jump To"), not by id ({@code es:jump_to}), and shows a
+ * graph of the author's by its name ({@code my_hop}, not {@code my_hop.move_graph}); a movement graph's Preferred Mode
+ * reads as the mode's name ("Falling"), not its id.
+ *
+ * <p>And every option row a graph's Inspector draws has a name. The Inspector labels a row with its option's name,
+ * so an option named nothing showed a bare value there.
  */
 @LDLRegisterClient(
         name = "es_registered_names",
@@ -110,6 +126,93 @@ public class RegisteredNamesScenario implements UIScenario {
                     .getString();
             return text.contains(falling) && !text.contains(MovementModes.FALLING);
         });
+
+        s.check("a move graph of the author's reads by its name", ctx -> {
+            String ref = "file(./ldlib2/assets/es/move_graph/my_hop.move_graph.nbt)";
+            var row = AssetPickers.row("", ESAssetKinds.MOVE_GRAPH, () -> ref, picked -> {});
+            // the picker's own text, not the buttons beside it
+            String text = row.selectId("es_asset_pick")
+                    .findFirst()
+                    .map(pick -> EsUiTest.textOf(pick).trim())
+                    .orElse("");
+            ctx.log("move row: " + text);
+            return text.equals("my_hop");
+        });
+
+        s.check("every option row a graph's Inspector draws has a name", ctx -> {
+            List<String> unnamed = new ArrayList<>();
+            // KilaGraph's Set Var and Multi Line Text name theirs nothing too: KilaGraph's to fix, logged only
+            List<String> unnamedUpstream = new ArrayList<>();
+            Set<String> seen = new HashSet<>();
+            List<String> unplaced = new ArrayList<>();
+            for (Graph graph :
+                    List.of(new EsScriptGraph(), new AnimGraph(), new TransitionRuleGraph(), new MoveGraph())) {
+                for (var nodeClass : graph.getSupportNodes()) {
+                    NodeModel node;
+                    try {
+                        node = GraphAuthoring.addNode(graph.graphModel, nodeClass);
+                    } catch (RuntimeException e) {
+                        unplaced.add(nodeClass.getSimpleName() + ": " + e);
+                        continue;
+                    }
+                    boolean ours = nodeClass.getName().startsWith("com.lowdragmc.entitystudio.");
+                    unnamedRows(nodeClass.getSimpleName(), node, ours ? unnamed : unnamedUpstream, seen);
+                }
+            }
+            // and the options a function's parameter becomes
+            var script = new EsScriptGraph().graphModel;
+            unnamedRows(
+                    "spawnActor",
+                    GraphAuthoring.addFunction(script, SpawnActorTask.class, "spawnActor", new Vector2f()),
+                    unnamed,
+                    seen);
+            unnamedRows(
+                    "queueInstantMovementEffect",
+                    GraphAuthoring.addFunction(
+                            script, MovementComponent.class, "queueInstantMovementEffect", new Vector2f()),
+                    unnamed,
+                    seen);
+            ctx.log("option rows checked: " + seen.size() + "; nodes that could not be placed: " + unplaced);
+            ctx.log("option rows with no name: " + unnamed + "; upstream: " + unnamedUpstream);
+            return unnamed.isEmpty()
+                    && seen.containsAll(List.of(
+                            "LayeredBlendPerBoneEditorNode.blendMode",
+                            "RuleResultEditorNode.blendProfile",
+                            "spawnActor.prefabClass",
+                            "queueInstantMovementEffect.instantMovementEffect"));
+        });
+    }
+
+    /**
+     * Each option's rows as the Inspector builds them ({@code NodeElement.buildOptionConfigurators}, which puts the
+     * option's name on every row): a row is named when its option is, or when it is a group whose own rows all are.
+     */
+    private static void unnamedRows(String where, NodeModel node, List<String> unnamed, Set<String> seen) {
+        for (NodeOption option : node.getNodeOptions()) {
+            if (!option.visibility.showInInspector() || !option.portModel.isConfiguratorEnabled()) {
+                continue;
+            }
+            seen.add(where + "." + option.id);
+            if (!option.portModel.getDisplayName().getString().isEmpty()) {
+                continue;
+            }
+            ConfiguratorGroup rows = new ConfiguratorGroup("", false);
+            option.portModel.buildConfigurator(rows);
+            for (Configurator row : rows.getConfigurators()) {
+                if (!(row instanceof ConfiguratorGroup group) || !everyRowNamed(group)) {
+                    unnamed.add(where + "." + option.id);
+                }
+            }
+        }
+    }
+
+    private static boolean everyRowNamed(ConfiguratorGroup group) {
+        for (Configurator row : group.getConfigurators()) {
+            if (row.getLabel().getString().isEmpty()) {
+                return false;
+            }
+        }
+        return !group.getConfigurators().isEmpty();
     }
 
     private static void openDefaultControls(TestContext ctx) {

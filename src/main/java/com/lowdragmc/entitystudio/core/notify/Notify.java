@@ -39,6 +39,16 @@ public abstract class Notify {
     }
 
     /**
+     * What a person is shown for this notify — the bar, the debugger — in their language. {@link #label()} stays the
+     * name a listener matches ({@link NotifyFire#name()}) and a copy carries, so it cannot be translated: a dedicated
+     * server and each client would spell it differently. The same as the label unless a type builds its label from
+     * ids that have a name.
+     */
+    public String displayLabel() {
+        return label();
+    }
+
+    /**
      * Whether {@link #relabel} means anything here: a notify whose identity is a name the author
      * types (a named notify, a montage notify, a script with a tag). The editor offers those
      * names again under "Add Notify..." and lets a double-click on the bar retype them.

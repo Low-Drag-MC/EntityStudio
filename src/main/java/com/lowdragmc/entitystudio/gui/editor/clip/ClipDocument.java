@@ -316,9 +316,15 @@ public final class ClipDocument extends KeyedDocument
         public NotifyType<?> type() {
             return notify.type();
         }
-        /** What the bar says — see {@link NotifyEvent#label()}. */
+        /** The name it is matched and copied by — see {@link NotifyEvent#label()}. */
         public String label() {
             String label = notify.label();
+            return label.isEmpty() ? notify.type().id() : label;
+        }
+
+        /** What the bar says — see {@link NotifyEvent#displayLabel()}. */
+        public String displayLabel() {
+            String label = notify.displayLabel();
             return label.isEmpty() ? notify.type().id() : label;
         }
 

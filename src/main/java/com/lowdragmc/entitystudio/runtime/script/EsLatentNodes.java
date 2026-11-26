@@ -114,7 +114,7 @@ public final class EsLatentNodes {
         @Override
         protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
             ctx.addOption(EventParams.OPTION, TypeHandles.STRING)
-                    .withDisplayName(Component.empty())
+                    .withDisplayName(Component.translatable("es.node.option.params"))
                     .withDefaultValue("")
                     .withConfigurable(
                             (value, type) -> IConfigurable.create(group -> group.addConfigurator(EventParams.rows(
@@ -259,23 +259,25 @@ public final class EsLatentNodes {
      * {@code scriptRef}) or this graph declares, a text field while it declares none — and, when
      * {@code scriptRef} is given, the script asset option before it. A name the declaration no
      * longer has stays visible in the dropdown rather than being switched out from under the author.
+     *
+     * <p>The names on the options, which the node and the Inspector both label the rows with; none on the pickers.
      */
     static void defineEventOptions(
             IOptionDefinitionContext ctx, @Nullable Supplier<String> scriptRef, Supplier<GraphModel> graph) {
         if (scriptRef != null) {
             ctx.addOption(CallCustomScriptEvent.SCRIPT_OPTION, TypeHandles.STRING)
-                    .withDisplayName(Component.empty())
+                    .withDisplayName(Component.translatable("es.node.option.script"))
                     .withDefaultValue("")
                     .withConfigurable((value, type) ->
                             IConfigurable.create(group -> group.addConfigurator(InspectorFields.assetRef(
-                                    "es.node.option.script",
+                                    "",
                                     ESAssetKinds.SCRIPT,
                                     () -> value.getValue() instanceof String ref ? ref : "",
                                     value::setValue))))
                     .build();
         }
         ctx.addOption(CallCustomScriptEvent.EVENT_OPTION, TypeHandles.STRING)
-                .withDisplayName(Component.empty())
+                .withDisplayName(Component.translatable("es.node.option.event"))
                 .withDefaultValue("")
                 .withConfigurable((value, type) -> IConfigurable.create(group -> {
                     List<String> names =
@@ -283,20 +285,13 @@ public final class EsLatentNodes {
                                     .keySet());
                     Supplier<String> current = () -> value.getValue() instanceof String s ? s : "";
                     if (names.isEmpty()) {
-                        group.addConfigurator(
-                                new StringConfigurator("es.node.option.event", current, value::setValue, "", false));
+                        group.addConfigurator(new StringConfigurator("", current, value::setValue, "", false));
                     } else {
                         if (!current.get().isEmpty() && !names.contains(current.get())) {
                             names.add(current.get());
                         }
                         group.addConfigurator(new SelectorConfigurator<>(
-                                "es.node.option.event",
-                                current,
-                                value::setValue,
-                                "",
-                                false,
-                                names,
-                                Function.identity()));
+                                "", current, value::setValue, "", false, names, Function.identity()));
                     }
                 }))
                 .build();

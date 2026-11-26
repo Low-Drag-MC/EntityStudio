@@ -180,11 +180,11 @@ public final class KindExpansion<T> implements PinExpansion<T> {
 
     @Override
     public void defineOption(IOptionBuilder<?> option, MemberParam param, Component label) {
-        String name = label.getString();
-        option.withDisplayName(Component.empty())
+        // the name on the option, which the node and the Inspector both label the row with; none on the picker
+        option.withDisplayName(label)
                 .withDefaultValue(NONE)
                 .withConfigurable((value, type) -> IConfigurable.create(group -> group.addConfigurator(
-                        picker(name, () -> value.getValue() instanceof String id ? id : NONE, value::setValue))));
+                        picker(() -> value.getValue() instanceof String id ? id : NONE, value::setValue))));
     }
 
     @Override
@@ -357,14 +357,14 @@ public final class KindExpansion<T> implements PinExpansion<T> {
      * The kinds, searched by name and id — every one registered, the blank first — Unreal's struct picker, which a
      * mod's kinds join by being registered.
      */
-    private SearchComponentConfigurator<String> picker(String label, Supplier<String> current, Consumer<String> set) {
+    private SearchComponentConfigurator<String> picker(Supplier<String> current, Consumer<String> set) {
         // every kind described here, on the render thread, before the search names them on a thread of its own:
         // describing one reads its class's member table and the pins its fields ride on
         for (String id : ids.get()) {
             kindOf(id);
         }
         return new SearchComponentConfigurator<>(
-                label, current, set, NONE, true, this::search, this::text, this::candidate);
+                "", current, set, NONE, true, this::search, this::text, this::candidate);
     }
 
     private void search(String word, Consumer<String> results) {

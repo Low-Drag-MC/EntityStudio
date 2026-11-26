@@ -83,6 +83,6 @@ public record FxDriveTrack(int notifyId, int driveIndex, String label) implement
      * animate two objects, and two notifies on one track may animate the same one.
      */
     private static String labelOf(TimedPhotonFxNotify notify, FxDrive drive) {
-        return notify.label() + " / " + drive.object() + " / " + FxProperties.propertyLabel(drive.property());
+        return notify.displayLabel() + " / " + drive.object() + " / " + FxProperties.propertyLabel(drive.property());
     }
 }

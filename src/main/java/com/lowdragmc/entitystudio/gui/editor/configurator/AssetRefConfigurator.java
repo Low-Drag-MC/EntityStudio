@@ -287,6 +287,12 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> implement
             return Component.literal(named);
         }
         String display = AssetLookup.displayName(ref);
+        // a file is <name>.<resource>.nbt. AssetLookup drops the resource's part for the es_ ones; a move graph's is
+        // move_graph, and the row said my_hop.move_graph where the panel says my_hop
+        String type = "." + assetResource.getName();
+        if (display.length() > type.length() && display.endsWith(type)) {
+            display = display.substring(0, display.length() - type.length());
+        }
         return Component.literal(display.isEmpty() ? "—" : display);
     }
 

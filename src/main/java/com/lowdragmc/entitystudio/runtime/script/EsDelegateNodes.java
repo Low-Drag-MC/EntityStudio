@@ -97,10 +97,13 @@ public final class EsDelegateNodes {
         return "filter_" + filterName;
     }
 
-    /** The event list: searchable, filed by category, with a button that opens the picked event's description. */
+    /**
+     * The event list: searchable, filed by category, with a button that opens the picked event's description. The name
+     * on the option, which the node and the Inspector both label the row with; the picker has none.
+     */
     static void defineEventOption(IOptionDefinitionContext ctx) {
         ctx.addOption(EVENT_OPTION, TypeHandles.STRING)
-                .withDisplayName(Component.empty())
+                .withDisplayName(Component.translatable("es.node.option.event"))
                 .withDefaultValue("")
                 .withConfigurable((value, type) -> IConfigurable.create(group -> group.addConfigurator(
                         ESEventDocs.picker(() -> value.getValue() instanceof String id ? id : "", value::setValue))))

@@ -123,10 +123,12 @@ public final class MoveReadingEditorNodes {
      * movement block is in it ({@code MoveGraphContext}), so it is already past forty entries and grows when anyone
      * adds a block. The search matches the label as well as the name, so typing "crouch" finds
      * {@code es:character.crouching} without knowing which block it lives on.
+     *
+     * <p>The name on the option, which the node and the Inspector both label the row with; none on the picker.
      */
     private static void defineReading(IOptionDefinitionContext context, int width, String fallback) {
         context.addOption("reading", TypeHandles.STRING)
-                .withDisplayName(Component.empty())
+                .withDisplayName(Component.translatable("es.move.reading"))
                 .withDefaultValue(fallback)
                 .withConfigurable((value, type) ->
                         IConfigurable.create(group -> group.addConfigurator(picker(value, width, fallback))))
@@ -136,7 +138,7 @@ public final class MoveReadingEditorNodes {
     private static SearchComponentConfigurator<String> picker(
             IFieldValueConfigurable value, int width, String fallback) {
         return new SearchComponentConfigurator<>(
-                "es.move.reading",
+                "",
                 () -> value.getValue() instanceof String chosen ? chosen : fallback,
                 chosen -> value.setValue(chosen == null ? fallback : chosen),
                 fallback,

@@ -95,13 +95,12 @@ public record PrefabClass<T extends ESComponent>(ResourceLocation prefab, Map<St
             Predicate<ESObject> accepts = bound == null || bound == ESComponent.class
                     ? null
                     : template -> template.getComponent(bound.asSubclass(ESComponent.class)) != null;
-            String name = label.getString();
-            // the picker carries the label, as Spawn Prefab's class row always has
-            option.withDisplayName(Component.empty())
+            // the name on the option, which the node and the Inspector both label the row with; none on the picker
+            option.withDisplayName(label)
                     .withDefaultValue("")
                     .withConfigurable((value, type) ->
                             IConfigurable.create(group -> group.addConfigurator(InspectorFields.prefabClass(
-                                    name,
+                                    "",
                                     accepts == null ? template -> true : accepts,
                                     () -> value.getValue() instanceof String ref ? ref : "",
                                     value::setValue))));

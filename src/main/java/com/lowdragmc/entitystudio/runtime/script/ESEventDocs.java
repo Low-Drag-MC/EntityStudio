@@ -38,18 +38,12 @@ public final class ESEventDocs {
 
     /**
      * The event list: searchable by name, category or id, and at the end of its row the row's own help icon,
-     * which opens the picked event's description.
+     * which opens the picked event's description. Unlabelled: the option or pin it edits draws its own name beside
+     * it, and the Inspector puts that name on the row.
      */
     public static Configurator picker(Supplier<String> current, Consumer<String> set) {
         SearchComponentConfigurator<String> search = new SearchComponentConfigurator<>(
-                "es.node.option.event",
-                current,
-                set,
-                "",
-                true,
-                ESEventDocs::search,
-                ESEventDocs::resultText,
-                ESEventDocs::candidate);
+                "", current, set, "", true, ESEventDocs::search, ESEventDocs::resultText, ESEventDocs::candidate);
         search.setTips("es.node.option.event.help");
         search.tip.setId("es_event_help");
         search.tip.addEventListener(UIEvents.MOUSE_DOWN, event -> {

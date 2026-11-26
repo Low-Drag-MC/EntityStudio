@@ -141,6 +141,12 @@ public record NotifyEvent(
         return label.isEmpty() ? instance.type().id() : label;
     }
 
+    /** What a person is shown: the notify's {@link Notify#displayLabel()}, else its type's id. */
+    public String displayLabel() {
+        String label = instance.displayLabel();
+        return label.isEmpty() ? instance.type().id() : label;
+    }
+
     /**
      * Whether this is a branching point when it sits on a montage — the author said so, or the
      * type always is. {@code FAnimNotifyEvent::IsBranchingPoint} minus the "is linked to a

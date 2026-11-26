@@ -92,9 +92,10 @@ public class LayeredBlendPerBoneEditorNode extends AnimEditorNode {
     public void onDefineOptions(IOptionDefinitionContext context) {
         // The layer list is hosted by `filters` rather than having an option of its own, because it edits two
         // options at once and an option's configurable is handed only its own value. It reads and writes the node,
-        // not `value`.
+        // not `value`. Named as the list is: the Inspector titles an option's row with the option's name, and a
+        // blank one erased the list's title.
         context.addOption("filters", TypeHandles.STRING)
-                .withDisplayName(Component.empty())
+                .withDisplayName(Component.translatable("es.node.option.layers"))
                 .withDefaultValue("")
                 // No "Raw" text field beside the rows: with a bone field on every row it had nothing left to offer,
                 // and it was built once and never re-read the option, so every edit through the rows left it stale.
@@ -102,12 +103,13 @@ public class LayeredBlendPerBoneEditorNode extends AnimEditorNode {
                         IConfigurable.create(group -> group.addConfigurator(new LayerListConfigurator(this))))
                 .showInInspectorOnly()
                 .build();
+        // the name on the option, which the Inspector labels the row with; none on the selector
         context.addOption("blendMode", TypeHandles.STRING)
-                .withDisplayName(Component.empty())
+                .withDisplayName(Component.translatable("es.node.option.blend_mode"))
                 .withDefaultValue(MODE_BRANCH_FILTER)
                 .withConfigurable(
                         (value, type) -> IConfigurable.create(group -> group.addConfigurator(new SelectorConfigurator<>(
-                                "es.node.option.blend_mode",
+                                "",
                                 () -> value.getValue() instanceof String s && !s.isEmpty() ? s : MODE_BRANCH_FILTER,
                                 value::setValue,
                                 MODE_BRANCH_FILTER,

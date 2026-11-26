@@ -435,11 +435,14 @@ public final class EventParams {
      * The list on the event node: a row per parameter with its name and type, add / remove /
      * reorder — Unreal's Inputs list in the event's Details. Reads the declaration every time and
      * hands every change to {@code commit} whole, which is {@link #redeclare} on the node.
+     *
+     * <p>Untitled: the option it edits carries the name, which the node draws beside the list and the Inspector
+     * puts on it.
      */
     public static Configurator rows(
             Supplier<List<Param>> current, Consumer<List<Param>> commit, Supplier<Collection<TypeHandle>> types) {
-        ArrayConfiguratorGroup<Param> group = new ArrayConfiguratorGroup<>(
-                "es.node.option.params", false, current, (get, set) -> row(get, set, types), true);
+        ArrayConfiguratorGroup<Param> group =
+                new ArrayConfiguratorGroup<>("", false, current, (get, set) -> row(get, set, types), true);
         group.setAddDefault(() -> new Param(NEW_PARAM, TypeHandles.FLOAT));
         group.setCanAdd(true);
         group.setCanRemove(true);

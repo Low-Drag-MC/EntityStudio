@@ -144,8 +144,9 @@ public final class EsScriptNodes {
 
         @Override
         protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
+            // the name on the option, which the node and the Inspector both label the row with; none on the selector
             ctx.addOption(VARIABLE_OPTION, TypeHandles.STRING)
-                    .withDisplayName(Component.empty())
+                    .withDisplayName(Component.translatable("es.script.rep_notify.variable"))
                     .withDefaultValue("")
                     .withConfigurable((value, type) -> IConfigurable.create(group -> {
                         List<String> uids = new ArrayList<>();
@@ -157,7 +158,7 @@ public final class EsScriptNodes {
                             uids.add(current); // kept, not snapped to the first: a deleted variable stays visible
                         }
                         group.addConfigurator(new SelectorConfigurator<>(
-                                "es.script.rep_notify.variable",
+                                "",
                                 () -> current,
                                 uid -> value.setValue(uid == null ? "" : uid),
                                 "",
@@ -233,20 +234,22 @@ public final class EsScriptNodes {
      * option is then a list of that script's exposed variables (a free text field while the asset cannot be read), and
      * the value pin takes the declaration's type — see {@link #variablePinType}. Left empty, the node stays untyped and
      * matches by name alone, the dynamic case Unreal has no equivalent for.
+     *
+     * <p>The names on the options, which the node and the Inspector both label the rows with; none on the pickers.
      */
     static void defineScriptVariableOptions(IOptionDefinitionContext ctx, Supplier<String> scriptRef) {
         ctx.addOption(SCRIPT_OPTION, TypeHandles.STRING)
-                .withDisplayName(Component.empty())
+                .withDisplayName(Component.translatable("es.node.option.script"))
                 .withDefaultValue("")
                 .withConfigurable(
                         (value, type) -> IConfigurable.create(group -> group.addConfigurator(InspectorFields.assetRef(
-                                "es.node.option.script",
+                                "",
                                 ESAssetKinds.SCRIPT,
                                 () -> value.getValue() instanceof String ref ? ref : "",
                                 value::setValue))))
                 .build();
         ctx.addOption(VARIABLE_OPTION, TypeHandles.STRING)
-                .withDisplayName(Component.empty())
+                .withDisplayName(Component.translatable("es.node.option.variable"))
                 .withDefaultValue("")
                 .withConfigurable((value, type) -> IConfigurable.create(group -> {
                     List<String> names = new ArrayList<>();
@@ -255,17 +258,10 @@ public final class EsScriptNodes {
                     }
                     Supplier<String> current = () -> value.getValue() instanceof String s ? s : "";
                     if (names.isEmpty()) {
-                        group.addConfigurator(
-                                new StringConfigurator("es.node.option.variable", current, value::setValue, "", false));
+                        group.addConfigurator(new StringConfigurator("", current, value::setValue, "", false));
                     } else {
                         group.addConfigurator(new SelectorConfigurator<>(
-                                "es.node.option.variable",
-                                current,
-                                value::setValue,
-                                "",
-                                false,
-                                names,
-                                Function.identity()));
+                                "", current, value::setValue, "", false, names, Function.identity()));
                     }
                 }))
                 .build();
@@ -746,7 +742,7 @@ public final class EsScriptNodes {
      */
     static void defineRpcParams(IOptionDefinitionContext ctx, AnnotatedNode node) {
         ctx.addOption(EventParams.OPTION, TypeHandles.STRING)
-                .withDisplayName(Component.empty())
+                .withDisplayName(Component.translatable("es.node.option.params"))
                 .withDefaultValue("")
                 .withConfigurable((value, type) -> IConfigurable.create(group -> group.addConfigurator(EventParams.rows(
                         () -> node instanceof RpcEntry entry ? entry.rpcParams() : List.of(),

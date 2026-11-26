@@ -120,7 +120,7 @@ public final class AnimationDebugger implements ComponentDebugger<AnimationCompo
             for (int i = 0; i < clip.notifyCount(); i++) {
                 NotifyEvent event = clip.notify(i);
                 if (event.isState() && component.isNotifyStateOpen(event)) {
-                    open.add(new OpenState(event.label(), event.type().id(), event.duration()));
+                    open.add(new OpenState(event.displayLabel(), event.type().id(), event.duration()));
                 }
             }
         }

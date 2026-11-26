@@ -98,12 +98,13 @@ public class RuleResultEditorNode extends AnimEditorNode {
                 .build();
         // Unreal's per-bone transition (FAnimationActiveTransitionEntry::BlendProfile): "Specifying this will make
         // the transition evaluate per-bone". Blank is the ordinary whole-skeleton crossfade, and stays the default.
+        // The name on the option, which the Inspector labels the row with; none on the selector.
         context.addOption("blendProfile", TypeHandles.STRING)
-                .withDisplayName(Component.empty())
+                .withDisplayName(Component.translatable("es.transition.blend_profile"))
                 .withDefaultValue("")
                 .withConfigurable((value, type) ->
                         IConfigurable.create(group -> group.addConfigurator(BlendProfileOptions.selector(
-                                "es.transition.blend_profile",
+                                "",
                                 this,
                                 () -> value.getValue() instanceof String s ? s : "",
                                 value::setValue,

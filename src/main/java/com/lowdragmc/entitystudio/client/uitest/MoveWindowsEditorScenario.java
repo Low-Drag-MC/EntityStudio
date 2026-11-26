@@ -24,11 +24,13 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
 import java.util.List;
+import net.minecraft.network.chat.Component;
 
 /**
  * <b>The four move windows in a montage's Details</b> (doc 57): each one inspected as the timeline inspects a notify,
  * its rows drawn — the Input Lock Window's checklist of the fields a lock can take out, a field ticked writing back to
- * the window — and a screenshot of each, to read the layout by.
+ * the window — and a screenshot of each, to read the layout by. On the timeline, a Turn Window's bar names its mode as
+ * its dropdown does.
  */
 @LDLRegisterClient(
         name = "es_move_windows_editor",
@@ -88,6 +90,16 @@ public class MoveWindowsEditorScenario implements UIScenario {
                         "make the montage and open it",
                         ctx -> EsUiTest.addAndOpen(ctx, MontageResource.INSTANCE, NAME, montage()));
         s.waitUntil("its Details", ctx -> ctx.exists("#es_montage_details"));
+        s.waitUntil("the Turn Window's bar names its mode as the dropdown does, not by its id", ctx -> {
+            StringBuilder bars = new StringBuilder();
+            for (UIElement bar : EsUiTest.descendantsWithIdPrefix(ctx.requireUI().ui.rootElement, "es_montage_item_")) {
+                bars.append(EsUiTest.textOf(bar)).append(" | ");
+            }
+            ctx.log("bars: " + bars);
+            String locked = Component.translatable(TurnMode.class.getName() + "." + TurnMode.LOCKED.name())
+                    .getString();
+            return bars.toString().contains(locked) && !bars.toString().contains("locked");
+        });
 
         s.group("an Input Lock Window: the fields a lock can take out, the four it locks ticked", g -> {
             inspect(g, lock);
