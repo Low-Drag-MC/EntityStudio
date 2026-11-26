@@ -32,6 +32,7 @@ import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.member.PinExpansions;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.Platform;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import java.util.ArrayList;
@@ -497,6 +498,50 @@ public final class MoveGraphsGameTest {
                         "Settle Velocity",
                         "Settle Clamp"),
                 parameterPins(queue));
+        helper.succeed();
+    }
+
+    /**
+     * A move another mod registers, whose lang file names none of its pins: its own read as their names in words, not
+     * as the keys they would be looked up under, and carry no tip; the settings every layered move has keep theirs.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anotherModsPinsReadAsTheirNames(GameTestHelper helper) {
+        String id = "gametest_addon:spin";
+        MoveGraphs.register(id, new MoveGraphs.Entry() {
+            @Override
+            public List<EventParams.Param> parameters() {
+                return List.of(new EventParams.Param("spin_rate", TypeHandles.FLOAT, 1f));
+            }
+
+            @Override
+            public LayeredMove create(MoveGraphs.Arguments arguments) {
+                return new LinearVelocityMove();
+            }
+        });
+        try {
+            EsScriptGraph graph = new EsScriptGraph();
+            NodeModel queue = GraphAuthoring.addFunction(
+                    graph.graphModel, MovementComponent.class, "queueLayeredMove", new Vector2f(0, 0));
+            GraphAuthoring.setOption(queue, MOVE, id);
+            assertEq(
+                    helper,
+                    "its own pin in words, then what every layered move has",
+                    List.of(
+                            "Spin Rate",
+                            "Mix Mode",
+                            "Priority",
+                            "Duration",
+                            "Finish Velocity",
+                            "Settle Velocity",
+                            "Settle Clamp"),
+                    parameterPins(queue));
+            assertTrue(helper, "no tip that is only a key", MoveGraphs.pinTips(id, "spin_rate") == null);
+            assertTrue(helper, "the shared settings keep theirs", MoveGraphs.pinTips(id, MoveGraphs.MIX_MODE) != null);
+        } finally {
+            MoveGraphs.unregister(id);
+        }
         helper.succeed();
     }
 

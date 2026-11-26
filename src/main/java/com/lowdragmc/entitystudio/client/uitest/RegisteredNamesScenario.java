@@ -1,14 +1,21 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.input.InputAssetEditorView;
+import com.lowdragmc.entitystudio.gui.editor.movegraph.MoveGraph;
+import com.lowdragmc.entitystudio.gui.editor.movegraph.nodes.MoveResultEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputContextResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MoveGraphResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.RegisteredFolders;
 import com.lowdragmc.entitystudio.runtime.input.BuiltinInputs;
+import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.MoveGraphs;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeOption;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -27,7 +34,8 @@ import net.minecraft.network.chat.Component;
  * <p>Read only, as a registered asset opens: the rows are inactive and never tick, and the name was once only ever
  * written by a tick, so these rows kept the id they were first drawn with.
  *
- * <p>And the move picker lists the built-in moves by name ("Jump To"), not by id ({@code es:jump_to}).
+ * <p>And the move picker lists the built-in moves by name ("Jump To"), not by id ({@code es:jump_to}); a movement
+ * graph's Preferred Mode reads as the mode's name ("Falling"), not its id.
  */
 @LDLRegisterClient(
         name = "es_registered_names",
@@ -79,6 +87,28 @@ public class RegisteredNamesScenario implements UIScenario {
                 }
             }
             return false;
+        });
+
+        // the row the node and the Inspector both build for the option
+        s.check("a movement graph's Preferred Mode reads as the mode's name", ctx -> {
+            ConfiguratorGroup row = new ConfiguratorGroup("", false);
+            for (var node : new MoveGraph().graphModel.getNodeModels()) {
+                if (node instanceof ICustomNodeModel custom
+                        && custom.getNode() instanceof MoveResultEditorNodes.Proposed
+                        && node instanceof NodeModel proposed) {
+                    GraphAuthoring.setOption(proposed, "mode", MovementModes.FALLING);
+                    for (NodeOption option : proposed.getNodeOptions()) {
+                        if (option.id.equals("mode")) {
+                            option.portModel.buildConfigurator(row);
+                        }
+                    }
+                }
+            }
+            String text = EsUiTest.textOf(row);
+            ctx.log("Preferred Mode row: " + text);
+            String falling = Component.translatable(MovementModes.labelKey(MovementModes.FALLING))
+                    .getString();
+            return text.contains(falling) && !text.contains(MovementModes.FALLING);
         });
     }
 

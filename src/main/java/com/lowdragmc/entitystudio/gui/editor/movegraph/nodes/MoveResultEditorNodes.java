@@ -1,18 +1,16 @@
 package com.lowdragmc.entitystudio.gui.editor.movegraph.nodes;
 
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
-import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.layered.FinishVelocity;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.movegraph.MoveGraph;
+import com.lowdragmc.entitystudio.runtime.script.EsMovementTypeHandles;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
-import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Tooltips;
-import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.IFieldValueConfigurable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
@@ -21,8 +19,6 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDe
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
-import java.util.function.Supplier;
 import net.minecraft.network.chat.Component;
 
 /**
@@ -81,56 +77,6 @@ public final class MoveResultEditorNodes {
     }
 
     /**
-     * A list of suggestions that may still be typed past (see the note on {@code mode}).
-     *
-     * <p>Blank is one of the candidates, and has to be: "do not ask for a mode" is what almost every move wants, and
-     * with only the shipped ids a mode picked by accident had no way back to the default the node was created with.
-     *
-     * <p>The search runs off the UI thread, so it checks for interruption: the query moves on while a worker is still
-     * walking the candidates. It matches the label as well as the value, so the blank entry is reachable by typing
-     * what it reads as rather than only by clearing the box.
-     */
-    private static SearchComponentConfigurator<String> search(
-            String nameKey, IFieldValueConfigurable value, Supplier<List<String>> suggestions) {
-        Supplier<List<String>> candidates = () -> {
-            List<String> all = new ArrayList<>();
-            all.add("");
-            all.addAll(suggestions.get());
-            return all;
-        };
-        return new SearchComponentConfigurator<>(
-                nameKey,
-                () -> value.getValue() instanceof String chosen ? chosen : "",
-                chosen -> value.setValue(chosen == null ? "" : chosen),
-                "",
-                true,
-                (word, handler) -> {
-                    String query = word.toLowerCase(Locale.ROOT);
-                    for (String candidate : candidates.get()) {
-                        if (Thread.currentThread().isInterrupted()) {
-                            return;
-                        }
-                        if (candidate.toLowerCase(Locale.ROOT).contains(query)
-                                || blankLabel()
-                                                .getString()
-                                                .toLowerCase(Locale.ROOT)
-                                                .contains(query)
-                                        && candidate.isEmpty()) {
-                            handler.accept(candidate);
-                        }
-                    }
-                },
-                chosen -> chosen,
-                UIElementProvider.text(
-                        chosen -> chosen == null || chosen.isEmpty() ? blankLabel() : Component.literal(chosen)));
-    }
-
-    /** What "no mode is asked for" reads as, rather than an empty row that looks like a bug. */
-    private static Component blankLabel() {
-        return Component.translatable("es.move.setting.mode.none");
-    }
-
-    /**
      * The proposal: Unreal's {@code FProposedMove}, as the end of a graph.
      *
      * <p>{@code contributed} defaults to on. A graph with this node in it means to propose something; defaulting the
@@ -174,7 +120,7 @@ public final class MoveResultEditorNodes {
             //
             // Searchable rather than a closed list: a mode is looked up on the mover BY NAME, so a prefab may carry
             // one this build never heard of, and a dropdown would make the shipped six the only ones an author could
-            // name.
+            // name. The list every mode pin has, so a mode reads as its name here too.
             //
             // The name on the option, the three picker rows unlabelled: the node draws the option's name beside its
             // row, and the Inspector panel puts the option's name on the row — blank there, the panel showed a bare
@@ -185,7 +131,10 @@ public final class MoveResultEditorNodes {
                     .withTooltips(Tooltips.of("es.move.setting.mode.tips"))
                     .withDefaultValue("")
                     .withConfigurable((value, type) ->
-                            IConfigurable.create(group -> group.addConfigurator(search("", value, MovementModes::ids))))
+                            IConfigurable.create(group -> group.addConfigurator(EsMovementTypeHandles.modePicker(
+                                    "",
+                                    () -> value.getValue() instanceof String chosen ? chosen : "",
+                                    value::setValue))))
                     .build();
             // Stored by NAME, like the transition's blend mode: an enum ordinal moves the day the list grows, and this
             // one is persisted. A closed set, so a dropdown (see choice).

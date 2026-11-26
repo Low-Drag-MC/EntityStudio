@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.core.movement.layered.MultiJumpMove;
 import com.lowdragmc.entitystudio.core.movement.layered.RadialImpulseMove;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRegistry;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.script.member.MemberDocs;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
@@ -21,6 +22,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Function;
+import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
@@ -339,18 +341,18 @@ public final class MoveGraphs {
     /**
      * What the node calls a pin of the move under {@code ref}: a built-in's in the player's language, the settings every
      * layered move has by the names a movement graph's Proposed Move gives them; a graph's parameter by the name its
-     * author gave it.
+     * author gave it. A pin another mod's move declares and its lang file does not name reads as its name in words.
      */
     public static Component pinLabel(@Nullable String ref, String pin) {
         String key = pinKey(ref, pin);
-        return key == null ? Component.literal(pin) : Component.translatable(key);
+        return key == null ? Component.literal(pin) : Component.translatableWithFallback(key, MemberDocs.words(pin));
     }
 
-    /** What a built-in's pin does, or null for a graph's parameter, which has nothing written about it. */
+    /** What a built-in's pin does, or null for a graph's parameter or a pin no lang file says anything about. */
     @Nullable
     public static Component pinTips(@Nullable String ref, String pin) {
         String key = pinKey(ref, pin);
-        return key == null ? null : Component.translatable(key + ".tips");
+        return key != null && Language.getInstance().has(key + ".tips") ? Component.translatable(key + ".tips") : null;
     }
 
     @Nullable
