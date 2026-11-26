@@ -7,6 +7,9 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 /**
  * Flips the sign of the chosen axes — Unreal's {@code UInputModifierNegate}. Why one action serves both W and S: two
  * mappings to it, one negated.
+ *
+ * <p>All three by default, as Unreal's. Every key source here gives one number, on X, so flipping all three negates a
+ * key whether the Negate comes before a Swizzle or after it; X alone does nothing after one.
  */
 public final class NegateModifier extends InputModifier {
 

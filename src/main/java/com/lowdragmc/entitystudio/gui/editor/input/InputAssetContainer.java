@@ -17,6 +17,7 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import net.minecraft.util.Tuple;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Double-click an input asset and it opens in its own editor tab.
@@ -47,6 +48,10 @@ public class InputAssetContainer<T extends IConfigurable> extends ResourceProvid
 
     private final IGuiTexture icon;
     private final UnaryOperator<T> copy;
+
+    /** See {@link #setNames}; null titles a tab by the asset's own name. */
+    @Nullable
+    private Function<IResourcePath, String> tabTitles;
 
     /**
      * @param icon     the editor tab's
@@ -80,9 +85,13 @@ public class InputAssetContainer<T extends IConfigurable> extends ResourceProvid
         setOnEdit((container, path) -> openForEdit(path));
     }
 
-    /** What each asset's cell says instead of its file's name — a built-in's in the player's language. */
+    /**
+     * What each asset's cell says instead of its file's name — a built-in's in the player's language — and the tab it
+     * opens in is titled.
+     */
     public InputAssetContainer<T> setNames(Function<IResourcePath, String> names) {
         nameSupplier = names;
+        tabTitles = names;
         return this;
     }
 
@@ -117,6 +126,9 @@ public class InputAssetContainer<T extends IConfigurable> extends ResourceProvid
                 saved -> save(pathOf(uuid, pathCache), saved),
                 () -> copyResource(pathOf(uuid, pathCache)));
         view.setAssetPath(path);
+        if (tabTitles != null) {
+            view.setTitles(tabTitles);
+        }
         view.addEventListener(UIEvents.ADDED, e -> OPEN_VIEWS.put(uuid, new Tuple<>(pathCache.get(), view)));
         view.addEventListener(UIEvents.REMOVED, e -> {
             var pair = OPEN_VIEWS.remove(uuid);

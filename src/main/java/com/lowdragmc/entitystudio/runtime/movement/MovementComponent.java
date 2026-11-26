@@ -46,6 +46,7 @@ import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.event.ESEventLocators;
 import com.lowdragmc.entitystudio.runtime.movement.base.MovementBaseKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.*;
+import com.lowdragmc.entitystudio.runtime.script.EsMovementTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.EsTagTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
@@ -56,6 +57,7 @@ import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.utils.LocalizationUtils;
 import com.lowdragmc.lowdraglib2.utils.PersistedParser;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -1845,8 +1847,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * is reachable too.
      *
      * <p>The server's call: it decides who is slowed, and a client's own would be removed by the next correction. A
-     * client's run skips it; a body on a client — one a prefab spawned on that client steers — is refused, and said
-     * once.
+     * client's run does nothing and says so once in the log; a body on a client — one a prefab spawned on that client
+     * steers — is refused, and said once.
      *
      * @implNote Unreal's {@code QueueMovementModifier}, the third of Mover's channels. Server-only is stricter than
      * Unreal's, where any end may queue one. The pins are the kind's {@code @ScriptProperty} fields
@@ -1856,9 +1858,14 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * @param duration         seconds; negative lasts until something cancels it, zero applies for exactly one tick
      * @return the handle to cancel it with; none when no kind was picked or on a client
      */
-    @ScriptCallable(name = "queueMovementModifier", side = ScriptSide.AUTHORITY_ONLY)
+    @ScriptCallable(name = "queueMovementModifier")
     public int queueMovementModifierFrom(
-            @Nullable MovementModifier movementModifier, @ScriptPin(defaultValue = "-1") float duration) {
+            @Nullable MovementModifier movementModifier,
+            @ScriptPin(defaultValue = "-1") float duration,
+            ScriptContext run) {
+        if (refusedInAClientRun(run, "Queue Movement Modifier")) {
+            return MovementModifier.NO_HANDLE;
+        }
         if (movementModifier == null) {
             WarnOnce.warn(
                     "queue-modifier-kind",
@@ -1871,6 +1878,24 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         }
         movementModifier.duration = duration;
         return queueModifier(movementModifier);
+    }
+
+    /**
+     * Whether {@code run} is a client's, said once. Not {@code ScriptSide.AUTHORITY_ONLY}, which skips a client's
+     * call without a word: wired off an Input Action entry, which only the client runs, the move was queued nowhere
+     * and nothing said why.
+     */
+    private static boolean refusedInAClientRun(ScriptContext run, String what) {
+        if (run.isServer()) {
+            return false;
+        }
+        WarnOnce.warn(
+                "movement-node-client-run:" + what,
+                "[es] {} ran in a script on a client and did nothing there: only the server queues one, and the body "
+                        + "gets it from the server. A run only the client has, such as an Input Action entry's, "
+                        + "never reaches the server - send the request there first with Call Server RPC.",
+                what);
+        return true;
     }
 
     /**
@@ -1898,10 +1923,10 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * body down every tick, cannot do.
      *
      * <p>The server's call: a move a predicting client started on its own is a guess the server never made, and the
-     * next correction is right to remove it. A client's run skips it; a body on a client — one a prefab spawned on
-     * that client steers — is refused, and said once. Queueing a move that will do nothing is not free either — the
-     * body is ours for its duration, its AI and vanilla's knockback suspended — so branch before it rather than queue
-     * a silent one.
+     * next correction is right to remove it. A client's run does nothing and says so once in the log; a body on a
+     * client — one a prefab spawned on that client steers — is refused, and said once. Queueing a move that will do
+     * nothing is not free either — the body is ours for its duration, its AI and vanilla's knockback suspended — so
+     * branch before it rather than queue a silent one.
      *
      * @param run          the run
      * @param body         who to move; unwired, the body the hit this run answers struck, else the script's own
@@ -1913,14 +1938,15 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * {@link TemporaryMovers}'s; vanilla's {@code aiStep} subtracts gravity every tick with no seam to suspend it.
      * The tags are {@code LayeredMove.gameplayTags}.
      */
-    @ScriptCallable(
-            side = ScriptSide.AUTHORITY_ONLY,
-            keywords = {"knock up", "launch", "dash", "root motion"})
+    @ScriptCallable(keywords = {"knock up", "launch", "dash", "root motion"})
     public static boolean queueLayeredMove(
             ScriptContext run,
             @Nullable Entity body,
             @Nullable LayeredMoveClass move,
             @Nullable GameplayTagContainer gameplayTags) {
+        if (refusedInAClientRun(run, "Queue Layered Move")) {
+            return false;
+        }
         if (move == null) {
             WarnOnce.warn("queue-layered-move-none", "[es] Queue Layered Move has no move picked, so it did nothing.");
             return false;
@@ -6705,14 +6731,15 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
         super.buildConfigurator(father); // this component's own @Configurable rows
+        EsMovementTypeHandles.pickModes(father, this);
         ModeTable table = modes();
         // a group per settings bundle, before the modes since several share them; only what the modes declared, so a
         // mover with no swim has no swimming group
         for (MovementSettings bundle : settings.all()) {
-            addGroup(father, bundle.displayName(), bundle, false);
+            addGroup(father, Component.translatable(bundle.displayName()), bundle, false);
         }
         for (MovementMode mode : table.all()) {
-            addGroup(father, mode.id(), mode, false);
+            addGroup(father, named(MovementModes.labelKey(mode.id()), mode.id()), mode, false);
         }
         // the rules in one folded group after the modes, each folded too: a character puts a rule on every mode it may
         // interrupt, each with flags an author rarely touches, and open they ran a screen past the modes
@@ -6720,21 +6747,35 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         for (MovementMode mode : table.all()) {
             // titled by both, since the same rule may be on more than one mode
             for (MoveTransition transition : table.transitionsOf(mode.id())) {
-                addGroup(rules, mode.id() + " > " + transition.id(), transition, true);
+                addGroup(
+                        rules,
+                        Component.translatable(
+                                "es.movement.transition_on_mode",
+                                named(MovementModes.labelKey(mode.id()), mode.id()),
+                                named(MoveTransition.labelKey(transition.id()), transition.id())),
+                        transition,
+                        true);
             }
         }
         for (MoveTransition transition : table.transitions()) {
-            addGroup(rules, transition.id(), transition, true);
+            addGroup(rules, named(MoveTransition.labelKey(transition.id()), transition.id()), transition, true);
         }
         if (!rules.getConfigurators().isEmpty()) {
             father.addConfigurators(rules);
         }
     }
 
+    /** A mode's or a rule's name, or its id for one another mod left unnamed. */
+    private static Component named(String key, String id) {
+        return LocalizationUtils.exist(key) ? Component.translatable(key) : Component.literal(id);
+    }
+
     /** A named, collapsible box — omitted entirely when the thing has nothing to tune. */
-    private static void addGroup(ConfiguratorGroup father, String title, Object annotated, boolean folded) {
-        ConfiguratorGroup group = new ConfiguratorGroup(title, folded);
+    private static void addGroup(ConfiguratorGroup father, Component title, Object annotated, boolean folded) {
+        ConfiguratorGroup group = new ConfiguratorGroup("", folded);
+        group.setLabel(title);
         ConfiguratorParser.createConfigurators(group, annotated);
+        EsMovementTypeHandles.pickModes(group, annotated);
         if (annotated instanceof WalkingMode walking) {
             TurnGeneratorRows.add(group, walking);
         }

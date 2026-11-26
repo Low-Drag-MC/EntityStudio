@@ -63,6 +63,14 @@ public abstract class MoveTransition {
     public abstract String id();
 
     /**
+     * A rule's name in the lang file: {@code es:leave_ground} → {@code es.movement_transition.es_leave_ground}. Built
+     * from the id, as a mode's is ({@link MovementModes#labelKey}), so another mod's rule gets a key of its own.
+     */
+    public static String labelKey(String id) {
+        return "es.movement_transition." + id.replace(':', '_');
+    }
+
+    /**
      * Which bundles of authored numbers this rule reads — Unreal's
      * {@code UBaseMovementModeTransition::SharedSettingsClasses}. Declared on the same terms as a mode's: "deep enough
      * to swim" and "this is how you swim" are one feature and one set of numbers, so the depth belongs beside the swim

@@ -161,7 +161,8 @@ public class CameraComponent extends ESComponent {
      * and the smaller the number the more: 1.4 isolates a face, 8 keeps most of a room sharp. A longer Focal Length
      * (or a narrower Field Of View) blurs more at the same number, as a real lens does.
      *
-     * <p>Drawn by a pass over the finished picture, which a shader pack replaces: under one the picture stays sharp.
+     * <p>Drawn by a pass over the finished picture; under a shader pack, or with Fabulous graphics, by a coarser one
+     * that works there.
      *
      * @implNote Unreal's {@code UCineCameraComponent.CurrentAperture}.
      */

@@ -3,11 +3,13 @@ package com.lowdragmc.entitystudio.runtime.input;
 import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator;
+import com.lowdragmc.lowdraglib2.utils.LocalizationUtils;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -21,26 +23,64 @@ import org.jetbrains.annotations.Nullable;
  * fields that give it serialisation. A third-party trigger needs no code here, which is why the chain is a registry
  * rather than an enum.
  *
- * <p>Both entry points are called from {@code @ConfigList} methods, which LDLib2 finds reflectively on the class that
+ * <p>The entry points are called from {@code @ConfigList} methods, which LDLib2 finds reflectively on the class that
  * declares the field. That is why {@link InputActionDef} and {@link InputMappingDef} each carry four one-line methods.
  */
 final class InputChains {
 
     private InputChains() {}
 
+    static Configurator triggerRow(Supplier<InputTrigger> getter, Consumer<InputTrigger> setter) {
+        return row(
+                getter,
+                setter,
+                InputTriggers.ids(),
+                InputTriggers.FRESH,
+                InputTriggers::create,
+                InputTrigger::id,
+                InputTriggers::labelKey);
+    }
+
+    /** What the {@code +} on a trigger list adds — {@link InputTriggers#FRESH}. */
+    @Nullable
+    static InputTrigger freshTrigger() {
+        return fresh(InputTriggers.FRESH, InputTriggers.ids(), InputTriggers::create);
+    }
+
+    static Configurator modifierRow(Supplier<InputModifier> getter, Consumer<InputModifier> setter) {
+        return row(
+                getter,
+                setter,
+                InputModifiers.ids(),
+                InputModifiers.FRESH,
+                InputModifiers::create,
+                InputModifier::id,
+                InputModifiers::labelKey);
+    }
+
+    /** What the {@code +} on a modifier list adds — {@link InputModifiers#FRESH}. */
+    @Nullable
+    static InputModifier freshModifier() {
+        return fresh(InputModifiers.FRESH, InputModifiers.ids(), InputModifiers::create);
+    }
+
     /**
      * @param registered what the kind menu offers, by registry id
+     * @param fresh      what a row with nothing in it shows, as {@link #fresh} adds
      * @param factory    turns a chosen id into a fresh instance
      * @param idOf       an instance's registry id, so the menu can show which one this is
+     * @param labelKey   the lang key a kind is named by in the menu
      */
-    static <T> Configurator row(
+    private static <T> Configurator row(
             Supplier<T> getter,
             Consumer<T> setter,
             Set<String> registered,
+            String fresh,
             Function<String, T> factory,
-            Function<T, String> idOf) {
+            Function<T, String> idOf,
+            Function<String, String> labelKey) {
         List<String> ids = sorted(registered);
-        String fallback = ids.isEmpty() ? "" : ids.get(0);
+        String fallback = ids.contains(fresh) ? fresh : ids.isEmpty() ? "" : ids.get(0);
         return new ConfiguratorSelectorConfigurator<>(
                 "es.input.kind",
                 () -> {
@@ -58,7 +98,7 @@ final class InputChains {
                 fallback,
                 true,
                 ids,
-                id -> id,
+                id -> label(id, labelKey),
                 (chosen, rows) -> {
                     T current = getter.get();
                     if (current != null) {
@@ -67,11 +107,20 @@ final class InputChains {
                 });
     }
 
-    /** What the {@code +} button adds: the first kind by id, or nothing if none is registered. */
+    /** {@code fresh}, or the first kind by id when nothing claims that one, or nothing if none is registered. */
     @Nullable
-    static <T> T first(Set<String> registered, Function<String, T> factory) {
+    private static <T> T fresh(String fresh, Set<String> registered, Function<String, T> factory) {
+        if (registered.contains(fresh)) {
+            return factory.apply(fresh);
+        }
         List<String> ids = sorted(registered);
         return ids.isEmpty() ? null : factory.apply(ids.get(0));
+    }
+
+    /** A kind's name in the menu, or its id for a kind nobody named. */
+    private static String label(String id, Function<String, String> labelKey) {
+        String key = labelKey.apply(id);
+        return LocalizationUtils.exist(key) ? Component.translatable(key).getString() : id;
     }
 
     /** Ordered, so a menu does not reshuffle between sessions. */

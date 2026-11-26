@@ -1,14 +1,18 @@
 package com.lowdragmc.entitystudio.runtime.script;
 
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.runtime.movement.MoverClasses;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
 import com.lowdragmc.lowdraglib2.utils.LocalizationUtils;
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -19,6 +23,7 @@ import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * A movement mode, as a pin — {@code Suggested Movement Mode}, {@code Queue Next Mode}, {@code Is Movement Mode},
@@ -70,6 +75,63 @@ public final class EsMovementTypeHandles {
                 EsMovementTypeHandles::search,
                 EsMovementTypeHandles::text,
                 EsMovementTypeHandles::candidate);
+    }
+
+    /**
+     * Turns each row of {@code group} that edits a movement mode of {@code owner}'s into {@link #modePicker}, where the
+     * annotation walk drew a text box to type an id into. Such a field is a {@code String} declared
+     * {@code @ScriptProperty(kind = "movement_mode")}, which is what makes its script pins this list too; its label,
+     * tips and place in the group stay, and so does the field the row says it edits.
+     *
+     * <p>After the walk, not in it: the walk's own hook ({@code @ConfigSearch}) drops the tips, and wants the picker
+     * spelled out on the field's class, which for a settings bundle is a package that may not name this one.
+     */
+    public static void pickModes(ConfiguratorGroup group, Object owner) {
+        List<Configurator> rows = group.getConfigurators();
+        for (int i = 0; i < rows.size(); i++) {
+            Field field = rows.get(i).getSourceField();
+            if (!isModeField(field, owner)) {
+                continue;
+            }
+            Configurable configurable = field.getAnnotation(Configurable.class);
+            field.setAccessible(true);
+            Configurator picker =
+                    modePicker(configurable.name(), () -> read(field, owner), value -> write(field, owner, value));
+            picker.setTips(configurable.tips());
+            picker.setSourceField(field);
+            group.removeConfigurator(rows.get(i));
+            group.addConfiguratorAt(picker, i);
+        }
+    }
+
+    /** Whether {@code field} is an authored movement mode of {@code owner}'s, which {@link #pickModes} draws. */
+    static boolean isModeField(@Nullable Field field, Object owner) {
+        if (field == null
+                || field.getType() != String.class
+                || !field.getDeclaringClass().isInstance(owner)) {
+            return false;
+        }
+        ScriptProperty property = field.getAnnotation(ScriptProperty.class);
+        return property != null && MODE_KIND.equals(property.kind()) && field.isAnnotationPresent(Configurable.class);
+    }
+
+    /** The {@code kind} a movement-mode field or pin declares — {@code PinTypes}'s name for this handle. */
+    private static final String MODE_KIND = "movement_mode";
+
+    private static String read(Field field, Object owner) {
+        try {
+            return field.get(owner) instanceof String id ? id : "";
+        } catch (IllegalAccessException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static void write(Field field, Object owner, String id) {
+        try {
+            field.set(owner, id == null ? "" : id);
+        } catch (IllegalAccessException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /** What a typed mode id has to look like to be offered: a registry id, {@code namespace:path}. */

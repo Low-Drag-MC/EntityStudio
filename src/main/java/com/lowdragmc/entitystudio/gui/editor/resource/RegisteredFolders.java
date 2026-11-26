@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.resource;
 
 import com.lowdragmc.entitystudio.core.util.RegistryRefs;
+import com.lowdragmc.entitystudio.gui.editor.input.InputAssetContainer;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
@@ -157,6 +158,30 @@ public final class RegisteredFolders {
         return tag;
     }
 
+    /**
+     * What a reference to one of {@code kind}'s registered entries is shown as: the entry's name in the language
+     * ({@link RegisteredAssetDialog#nameOf}). Null for a reference to anything else, and for an entry the language
+     * does not name, which is shown by its id.
+     */
+    @Nullable
+    public static String nameOfRef(ESAssetKind<?> kind, @Nullable String ref) {
+        if (ref == null || ref.isEmpty()) {
+            return null;
+        }
+        // picked or dragged, an entry is its picker reference; written in code, its bare id
+        boolean picked = RegistryRefs.isPickerRef(ref);
+        String id = picked ? RegistryRefs.bareId(ref) : IResourcePath.parse(ref) == null ? ref : null;
+        if (id == null) {
+            return null;
+        }
+        String name = RegisteredAssetDialog.nameOf(kind, id);
+        if (name.equals(id)) {
+            return null;
+        }
+        // a bare name is any asset's name too: only a registered one is named so
+        return picked || ESAssets.registeredRefs(kind).contains(id) ? name : null;
+    }
+
     /** The id a stand-in tag names, or null for a tag that is an asset. */
     @Nullable
     public static String standInId(@Nullable Object value) {
@@ -166,12 +191,16 @@ public final class RegisteredFolders {
     }
 
     /**
-     * Gives a resource's panel container the folder's double-click and copy rule; a container of any other provider is
-     * returned as it is.
+     * Gives a resource's panel container the folder's double-click and copy rule, and its entries' names where the
+     * container takes names; a container of any other provider is returned as it is.
      */
     public static <R, C extends ResourceProviderContainer<R>> C decorate(C container) {
         if (!(container.resourceProvider instanceof Folder<R> folder)) {
             return container;
+        }
+        if (container instanceof InputAssetContainer<?> named) {
+            // under the name its page is titled with, where the language has one; else its id, as before
+            named.setNames(path -> RegisteredAssetDialog.nameOf(folder.kind(), folder.idOf(path)));
         }
         Predicate<IResourcePath> opens = container.getCanOpen();
         var open = container.getOnEdit();

@@ -4,6 +4,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertE
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.movement.layered.FinishVelocity;
 import com.lowdragmc.entitystudio.core.movement.layered.JumpImpulseMove;
 import com.lowdragmc.entitystudio.core.movement.layered.JumpToMove;
@@ -19,6 +20,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.LayeredMoveClass;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.script.EsMovementTypeHandles;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptRunner;
@@ -30,7 +32,6 @@ import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.member.PinExpansions;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
 import com.lowdragmc.lowdraglib2.Platform;
-import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import java.util.ArrayList;
@@ -447,7 +448,11 @@ public final class MoveGraphsGameTest {
                 "and the mode it forces",
                 mode != null
                         && "Force Movement Mode".equals(mode.getDisplayName().getString()));
-        assertEq(helper, "named by id", TypeHandles.STRING, mode.getDataTypeHandle());
+        assertEq(
+                helper,
+                "picked from the movers' modes, as every other mode pin is, not typed in",
+                EsMovementTypeHandles.MOVEMENT_MODE,
+                mode.getDataTypeHandle());
         assertEq(
                 helper,
                 "and then what every layered move has, Duration included since Launch has none",
@@ -577,7 +582,7 @@ public final class MoveGraphsGameTest {
 
     /**
      * The properties every layered move has go through the node, through a save and a load:
-     * the dropdowns as the enum they show, the numbers as numbers.
+     * the dropdowns as the enum they show, the numbers as numbers, and Launch's mode as the id it picks.
      *
      * <p>Through {@code queueScript}, which serialises the graph and hands the bytes to the runner —
      * an enum a pin could hold but not write would load back as nothing and read as the move's own.
@@ -602,10 +607,17 @@ public final class MoveGraphsGameTest {
                                 MoveGraphs.FINISH_VELOCITY_MODE,
                                 FinishVelocity.Mode.SET,
                                 MoveGraphs.FINISH_SET_VELOCITY,
-                                new Vector3f(0f, 0f, 1f))));
+                                new Vector3f(0f, 0f, 1f),
+                                "Force Movement Mode",
+                                MovementModes.FLYING)));
         List<LayeredMove> moves = entity.movement().state().layered.moves();
         assertEq(helper, "one move was queued", 1, moves.size());
         LayeredMove launch = moves.getFirst();
+        assertEq(
+                helper,
+                "the mode picked on its pin, through the save",
+                MovementModes.FLYING,
+                ((LaunchMove) launch).forceMovementMode);
         assertEq(
                 helper,
                 "the mix mode picked, not Launch's own override",

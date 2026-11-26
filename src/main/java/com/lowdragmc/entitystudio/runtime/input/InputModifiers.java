@@ -15,6 +15,12 @@ import java.util.function.Supplier;
 /** Every kind of {@link InputModifier} anyone has declared. See {@link InputTriggers}. */
 public final class InputModifiers {
 
+    /**
+     * What the {@code +} on a modifier list adds: the one a key's binding most often needs, as S and D on a 2D move do.
+     * Not the first id by alphabet, Dead Zone, which does nothing to a key.
+     */
+    public static final String FRESH = NegateModifier.ID;
+
     private static final Map<String, Supplier<InputModifier>> BY_ID = new LinkedHashMap<>();
 
     static {
@@ -41,5 +47,10 @@ public final class InputModifiers {
 
     public static synchronized Set<String> ids() {
         return Set.copyOf(BY_ID.keySet());
+    }
+
+    /** A kind's name in the lang file: {@code es:negate} → {@code es.input.modifier.es_negate}. See {@link InputTriggers}. */
+    public static String labelKey(String id) {
+        return "es.input.modifier." + id.replace(':', '_');
     }
 }

@@ -61,18 +61,18 @@ public final class InputMappingDef implements IConfigurable {
     // ---- inspector rows; see InputChains for why they live here ----
 
     private Configurator triggerRow(Supplier<InputTrigger> getter, Consumer<InputTrigger> setter) {
-        return InputChains.row(getter, setter, InputTriggers.ids(), InputTriggers::create, InputTrigger::id);
+        return InputChains.triggerRow(getter, setter);
     }
 
     private InputTrigger newTrigger() {
-        return InputChains.first(InputTriggers.ids(), InputTriggers::create);
+        return InputChains.freshTrigger();
     }
 
     private Configurator modifierRow(Supplier<InputModifier> getter, Consumer<InputModifier> setter) {
-        return InputChains.row(getter, setter, InputModifiers.ids(), InputModifiers::create, InputModifier::id);
+        return InputChains.modifierRow(getter, setter);
     }
 
     private InputModifier newModifier() {
-        return InputChains.first(InputModifiers.ids(), InputModifiers::create);
+        return InputChains.freshModifier();
     }
 }

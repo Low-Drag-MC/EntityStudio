@@ -18,6 +18,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
@@ -77,6 +78,9 @@ public class InputAssetEditorView<T extends IConfigurable> extends View {
 
     @Nullable
     private IResourcePath assetPath;
+
+    /** See {@link #setTitles}. */
+    private Function<IResourcePath, String> titles = AssetLookup::displayName;
 
     public InputAssetEditorView(
             T working, boolean writable, IGuiTexture icon, Predicate<T> onSave, Runnable onCreateCopy) {
@@ -186,9 +190,13 @@ public class InputAssetEditorView<T extends IConfigurable> extends View {
         this.assetPath = assetPath;
     }
 
+    /** What the tab is titled for a path: the asset's name, or whatever the panel listed it as. */
+    public void setTitles(Function<IResourcePath, String> titles) {
+        this.titles = titles;
+    }
+
     private Component tabName() {
-        String name =
-                assetPath == null ? Component.translatable(VIEW_NAME).getString() : AssetLookup.displayName(assetPath);
+        String name = assetPath == null ? Component.translatable(VIEW_NAME).getString() : titles.apply(assetPath);
         if (!writable) {
             return Component.literal(name);
         }

@@ -90,7 +90,7 @@ public record InputBinding(KeySpec key, InputMappingDef mapping) {
      * Forwards".
      */
     private static SearchComponentConfigurator.ISearchConfigurator<String> keySearch(KeyKind kind) {
-        Function<String, String> label = KeyCatalogue.labeller();
+        Function<String, String> label = KeyCatalogue.labeller(kind);
         return new SearchComponentConfigurator.ISearchConfigurator<>() {
             @Override
             public String defaultValue() {

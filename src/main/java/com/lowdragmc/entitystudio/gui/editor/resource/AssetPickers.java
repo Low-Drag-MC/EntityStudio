@@ -40,8 +40,9 @@ public final class AssetPickers {
             Function<String, IGuiTexture> preview,
             @Nullable IdentityWeakCache<R, Map<String, T>> loaded) {
 
-        Configurator row(String name, Supplier<String> getter, Consumer<String> setter) {
-            return new AssetRefConfigurator<>(name, getter, setter, resource, storedClass, preview);
+        Configurator row(ESAssetKind<?> kind, String name, Supplier<String> getter, Consumer<String> setter) {
+            return new AssetRefConfigurator<>(name, getter, setter, resource, storedClass, preview)
+                    .setNames(ref -> RegisteredFolders.nameOfRef(kind, ref));
         }
 
         @Nullable
@@ -222,6 +223,6 @@ public final class AssetPickers {
         if (picker == null) {
             return new StringConfigurator(name, getter, setter, "", true);
         }
-        return picker.row(name, getter, setter);
+        return picker.row(kind, name, getter, setter);
     }
 }

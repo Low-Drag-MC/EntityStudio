@@ -26,6 +26,13 @@ import java.util.function.Supplier;
  */
 public final class InputTriggers {
 
+    /**
+     * What the {@code +} on a trigger list adds: a trigger that does something on its own. Not the first id by
+     * alphabet, which is Chord, and a Chord naming no action blocks the action outright, so a list grown by {@code +}
+     * and left alone made a dead action.
+     */
+    public static final String FRESH = PressedTrigger.ID;
+
     private static final Map<String, Supplier<InputTrigger>> BY_ID = new LinkedHashMap<>();
 
     static {
@@ -57,5 +64,13 @@ public final class InputTriggers {
     /** Every registered id, unordered; the editor's kind menu sorts them ({@link InputChains}). */
     public static synchronized Set<String> ids() {
         return Set.copyOf(BY_ID.keySet());
+    }
+
+    /**
+     * A kind's name in the lang file: {@code es:hold} → {@code es.input.trigger.es_hold}. Built from the id, so another
+     * mod's trigger gets a key of its own.
+     */
+    public static String labelKey(String id) {
+        return "es.input.trigger." + id.replace(':', '_');
     }
 }

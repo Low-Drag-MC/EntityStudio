@@ -224,7 +224,7 @@ public final class MoveGraphs {
                             move.duration = args.number("Duration");
                             return move;
                         }));
-        register(LAUNCH, entry(List.of(vector("Launch Velocity"), text("Force Movement Mode")), args -> {
+        register(LAUNCH, entry(List.of(vector("Launch Velocity"), mode("Force Movement Mode")), args -> {
             Vector3f velocity = args.vector("Launch Velocity");
             return LaunchMove.of(velocity.x, velocity.y, velocity.z, args.text("Force Movement Mode"));
         }));
@@ -378,8 +378,9 @@ public final class MoveGraphs {
         return TypeHandle.create(type.getName());
     }
 
-    private static EventParams.Param text(String name) {
-        return new EventParams.Param(name, TypeHandles.STRING, "");
+    /** A movement mode by id, picked from the modes the movers have as every mode pin is; blank names none. */
+    private static EventParams.Param mode(String name) {
+        return new EventParams.Param(name, EsMovementTypeHandles.MOVEMENT_MODE, "");
     }
 
     /** Where the body stands — Unreal's {@code StartLocation}, which a Blueprint wires from the actor. */

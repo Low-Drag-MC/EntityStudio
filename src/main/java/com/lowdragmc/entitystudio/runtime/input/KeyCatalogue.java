@@ -93,11 +93,20 @@ public final class KeyCatalogue {
     /**
      * How to show a candidate: the controls screen's name ("Walk Forwards") with the id ({@code key.forward}). Falls
      * back to the id alone when there is no translation, so the entry is never blank.
+     *
+     * <p>A key's id is its own lang key; an axis's is a name of this package's, so it is named under
+     * {@link #axisLabelKey}.
      */
-    public static Function<String, String> labeller() {
+    public static Function<String, String> labeller(KeyKind kind) {
         return value -> {
-            String translated = Component.translatable(value).getString();
-            return translated.equals(value) ? value : translated + "  (" + value + ")";
+            String key = kind == KeyKind.AXIS ? axisLabelKey(value) : value;
+            String translated = Component.translatable(key).getString();
+            return translated.equals(key) ? value : translated + "  (" + value + ")";
         };
+    }
+
+    /** An axis's name in the lang file: {@code mouse.x} → {@code es.input.axis.mouse.x}. */
+    public static String axisLabelKey(String id) {
+        return "es.input.axis." + id;
     }
 }

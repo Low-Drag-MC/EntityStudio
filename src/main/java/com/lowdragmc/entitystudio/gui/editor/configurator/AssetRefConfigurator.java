@@ -56,6 +56,8 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> implement
     /** The value {@link #locate} was last shown or hidden for. */
     @Nullable
     private String locatedFor;
+    /** See {@link #setNames}. */
+    private Function<String, @Nullable String> names = ref -> null;
 
     public AssetRefConfigurator(
             String name,
@@ -278,8 +280,21 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> implement
 
     /** What the row says for {@code ref}: the asset's name, or a dash for none. */
     protected Component shown(String ref) {
+        String named = names.apply(ref);
+        if (named != null) {
+            return Component.literal(named);
+        }
         String display = AssetLookup.displayName(ref);
         return Component.literal(display.isEmpty() ? "—" : display);
+    }
+
+    /**
+     * Shows a reference {@code names} answers for by that name rather than by the name its text spells: a registered
+     * entry's, in the player's language. Asked every frame.
+     */
+    public AssetRefConfigurator<T> setNames(Function<String, @Nullable String> names) {
+        this.names = names;
+        return this;
     }
 
     protected void showSelectorDialog(UIEvent event) {
