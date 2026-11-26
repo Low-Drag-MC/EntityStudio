@@ -42,6 +42,12 @@ public final class MoverTags {
     /** Ours — flat on the ground, from the legs as the crouch is. Unreal's stance modifier has no prone. */
     public static final GameplayTag IS_PRONE = GameplayTag.of("mover.stance.is_prone");
     /**
+     * Ours — lying flat in the water, vanilla's swimming pose, from the legs ({@code CharacterMoveBlock.swimming}).
+     * Not {@link #IS_SWIMMING}, the mode: a body wading or treading water is in the swimming mode and stands up in it,
+     * as vanilla's does until it sprints with its head under.
+     */
+    public static final GameplayTag IS_SWIMMING_STANCE = GameplayTag.of("mover.stance.is_swimming");
+    /**
      * Ours — sprinting, from the legs: vanilla's sprint, a state that holds once started rather than a key held
      * ({@code CharacterMoveBlock.sprinting}). Unreal's Mover has no sprint state; ALS and GASP keep it as a gait.
      */
@@ -89,6 +95,7 @@ public final class MoverTags {
         GameplayTags.define(IS_CLIMBING.name(), "Climbing a ladder, a vine or a scaffold", SOURCE);
         GameplayTags.define(IS_CROUCHING.name(), "Crouching", SOURCE);
         GameplayTags.define(IS_PRONE.name(), "Flat on the ground", SOURCE);
+        GameplayTags.define(IS_SWIMMING_STANCE.name(), "Lying flat in the water, swimming", SOURCE);
         GameplayTags.define(IS_SPRINTING.name(), "Sprinting", SOURCE);
         GameplayTags.define(
                 ANIM_ROOT_MOTION.name(), "Moved by an animation's root motion — a parent, asked for any kind", SOURCE);

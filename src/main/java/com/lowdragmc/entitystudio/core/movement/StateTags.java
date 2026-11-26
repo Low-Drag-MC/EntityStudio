@@ -63,18 +63,43 @@ public final class StateTags {
         if (tag == null || tag.isNone()) {
             return false;
         }
-        MovementMode mode = modes == null ? null : modes.get(state.modeId);
-        if (mode != null && mode.hasGameplayTag(tag, exact)) {
+        if (heldByModeOrFeature(state, tag, exact)) {
             return true;
         }
-        if (state.modifiers.activeHasTag(tag, exact) || state.layered.activeHasTag(tag, exact)) {
+        CharacterMoveBlock legs = state.peek(CharacterMoveBlock.TYPE);
+        return legs != null && legsHold(legs.crouching, legs.prone, legs.swimming, legs.sprinting, tag, exact);
+    }
+
+    /**
+     * {@link #heldBySimulation} with the legs standing, crouching or lying prone as {@code stance} says rather than as
+     * they are: what the box of a stance the body is not in yet is chosen by, before it is taken ({@link StanceRoom}).
+     */
+    public boolean heldInStance(MoveState state, Stance stance, @Nullable GameplayTag tag, boolean exact) {
+        if (tag == null || tag.isNone()) {
+            return false;
+        }
+        if (heldByModeOrFeature(state, tag, exact)) {
             return true;
         }
         CharacterMoveBlock legs = state.peek(CharacterMoveBlock.TYPE);
         return legs != null
-                && (legs.crouching && held(MoverTags.IS_CROUCHING, tag, exact)
-                        || legs.prone && held(MoverTags.IS_PRONE, tag, exact)
-                        || legs.sprinting && held(MoverTags.IS_SPRINTING, tag, exact));
+                && legsHold(
+                        stance == Stance.CROUCHING, stance == Stance.PRONE, legs.swimming, legs.sprinting, tag, exact);
+    }
+
+    private boolean heldByModeOrFeature(MoveState state, GameplayTag tag, boolean exact) {
+        MovementMode mode = modes == null ? null : modes.get(state.modeId);
+        return mode != null && mode.hasGameplayTag(tag, exact)
+                || state.modifiers.activeHasTag(tag, exact)
+                || state.layered.activeHasTag(tag, exact);
+    }
+
+    private static boolean legsHold(
+            boolean crouching, boolean prone, boolean swimming, boolean sprinting, GameplayTag tag, boolean exact) {
+        return crouching && held(MoverTags.IS_CROUCHING, tag, exact)
+                || prone && held(MoverTags.IS_PRONE, tag, exact)
+                || swimming && held(MoverTags.IS_SWIMMING_STANCE, tag, exact)
+                || sprinting && held(MoverTags.IS_SPRINTING, tag, exact);
     }
 
     /** Whether a tag the body holds answers for {@code asked} — it, or one under it unless {@code exact}. */
@@ -96,6 +121,9 @@ public final class StateTags {
         }
         if (legs != null && legs.prone) {
             into.add(MoverTags.IS_PRONE);
+        }
+        if (legs != null && legs.swimming) {
+            into.add(MoverTags.IS_SWIMMING_STANCE);
         }
         if (legs != null && legs.sprinting) {
             into.add(MoverTags.IS_SPRINTING);

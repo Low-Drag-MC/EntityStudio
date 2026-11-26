@@ -14,6 +14,8 @@ import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.stats.Stats;
 import net.minecraft.world.entity.Entity;
 import org.joml.Vector3f;
 
@@ -195,6 +197,10 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
      * Jumps: Unreal's {@code Jump()}. Queues a {@link JumpImpulseEffect} at the jump speed, whatever the body is
      * standing on; whether it may is {@link #canActorJump}'s question.
      *
+     * <p>The speed is the authored one as Minecraft would have the body jump: scaled by its jump strength and the block
+     * it jumps from (honey halves it), with Jump Boost on top ({@link MoveEnv#jumpSpeed}, vanilla's
+     * {@code getJumpPower}).
+     *
      * <p>From a pre-simulation hook the jump is this tick's on every copy that runs it, which is where the jump handler
      * calls it from ({@link #onPreSimulationTick}).
      *
@@ -202,7 +208,29 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
      */
     public boolean jump() {
         var character = preSimulationSettings().characterMovement();
-        return character != null && queueInstantEffect(JumpImpulseEffect.of(character.jumpUpwardsSpeed));
+        if (character == null || !queueInstantEffect(JumpImpulseEffect.of(jumpSpeed(character)))) {
+            return false;
+        }
+        jumpedFromGround();
+        return true;
+    }
+
+    /** The authored jump speed as this tick's world has it — see {@link #jump}. */
+    private float jumpSpeed(CharacterMovementSettings character) {
+        return env.jumpSpeed(character.jumpUpwardsSpeed);
+    }
+
+    /**
+     * What vanilla's {@code Player.jumpFromGround} does besides the jump: a Jump statistic and the food it costs, 0.05,
+     * or 0.2 for a sprinting jump. The server's, as vanilla's are (the client's stats and food are the server's to
+     * send), and once per jump: not again when a correction replays the tick it was in.
+     */
+    private void jumpedFromGround() {
+        if (env.resimulating || !(hostEntity() instanceof ServerPlayer player)) {
+            return;
+        }
+        player.awardStat(Stats.JUMP);
+        player.causeFoodExhaustion(isSprinting() ? 0.2f : 0.05f);
     }
 
     /**
@@ -231,7 +259,8 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
             }
             // one that has finished is as good as gone: this tick's solve drops it
             if (running == null || running.isFinished()) {
-                queueLayeredMove(MultiJumpMove.of(maximumInAirJumps, character.jumpUpwardsSpeed));
+                queueLayeredMove(MultiJumpMove.of(maximumInAirJumps, jumpSpeed(character)));
+                jumpedFromGround();
             }
             return;
         }
@@ -260,15 +289,16 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
         }
         var character = preSimulationSettings().characterMovement();
         if (character != null) {
-            queueLayeredMove(MultiJumpMove.of(maximumInAirJumps, character.jumpUpwardsSpeed));
+            queueLayeredMove(MultiJumpMove.of(maximumInAirJumps, jumpSpeed(character)));
         }
     }
 
     /**
-     * What a thing with legs is doing with them, read off the state the solver wrote. The modes first: a body on a wing
-     * or under water is shaped by that whatever its legs say. Then the legs, prone before crouch, the order
-     * {@code CharacterMoveBlock.observeInput} applies the speed multipliers in. This is the request; whether there is
-     * room for it is {@code MovementComponent}'s to decide.
+     * What a thing with legs is doing with them, read off the state the solver wrote. The mode first: a body on a wing
+     * is shaped by it whatever its legs say. Then the legs: the swimming stroke, then prone before crouch, the order
+     * {@code CharacterMoveBlock.observeInput} applies the speed multipliers in. Not the swimming mode: a body wading or
+     * treading water stands, as vanilla's does until it swims ({@code CharacterMoveBlock.swimming}). The legs already
+     * hold what there is room for ({@code StanceRoom}); {@code MovementComponent} still asks before it grows the box.
      */
     @Override
     protected Stance requestedStance() {
@@ -276,16 +306,14 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
         // from outside (one copy's, not rolled back) must not change it on one copy alone. The box is the body shape's
         // row, chosen from the simulation's tags too
         var mode = modes().get(state.modeId);
-        if (mode != null) {
-            if (mode.hasGameplayTag(MoverTags.IS_GLIDING, true)) {
-                return Stance.GLIDING;
-            }
-            if (mode.hasGameplayTag(MoverTags.IS_SWIMMING, true)) {
-                return Stance.SWIMMING;
-            }
+        if (mode != null && mode.hasGameplayTag(MoverTags.IS_GLIDING, true)) {
+            return Stance.GLIDING;
         }
         var legs = state.peek(CharacterMoveBlock.TYPE);
         if (legs != null) {
+            if (legs.swimming) {
+                return Stance.SWIMMING;
+            }
             if (legs.prone) {
                 return Stance.PRONE;
             }

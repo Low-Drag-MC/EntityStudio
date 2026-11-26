@@ -42,9 +42,10 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * A preview viewport's camera and the asset panels around it: the read-only mesh viewer a double-click opens, the
- * clickable axes in its corner (a view along an axis goes orthographic until the camera turns), F, the wheel, the
- * Alt+H/J/K/G views, the snap steps, and the panels' Import Model... entry where a new file can go.
+ * A preview viewport's camera and the asset panels around it: the read-only mesh viewer a double-click opens, shaded
+ * or as a wireframe from its Show menu, the clickable axes in its corner (a view along an axis goes orthographic until
+ * the camera turns), F, the wheel, the Alt+H/J/K/G views, the snap steps, and the panels' Import Model... entry where a
+ * new file can go.
  */
 @LDLRegisterClient(
         name = "es_viewport_navigation",
@@ -58,6 +59,9 @@ public class ViewportNavigationScenario implements UIScenario {
     private static final String MATERIAL = "es.viewport_navigation.material";
     private static final String DIALOGS = "es.viewport_navigation.dialogs";
     private static final String PANEL = "es.viewport_navigation.panel";
+    private static final String DISPLAY = "es.viewport_navigation.display";
+    private static final String SHADED_WIRE = "es.viewport_navigation.shaded_wire";
+    private static final String WIRE_ONLY = "es.viewport_navigation.wire_only";
 
     @Override
     public void configure(ScenarioOptions options) {
@@ -262,6 +266,46 @@ public class ViewportNavigationScenario implements UIScenario {
                 .settleMs(400)
                 .screenshot("05_slot_material_changed");
 
+        // ---- Show: shaded, its wireframe, or both ----
+        s.step("shaded, the mesh framed", ctx -> {
+            ctx.put(DISPLAY, MeshViewerView.Display.current());
+            MeshViewerView.Display.set(MeshViewerView.Display.SHADED);
+            navigation(ctx).frameFocus();
+        });
+        s.settleMs(400).step("count the wire's colour", ctx -> ctx.put(SHADED_WIRE, wirePixels(ctx)));
+        EsUiTest.clickPoint(s, "open Show", EsUiTest.at("#" + MeshViewerView.SHOW_ID));
+        s.settleMs(200);
+        EsUiTest.clickMenuLeafExactly(
+                s,
+                "pick Wireframe",
+                Component.translatable("es.mesh_viewer.show.wireframe").getString());
+        s.settleMs(300)
+                .check(
+                        "kept as the editor's setting",
+                        ctx -> MeshViewerView.Display.current() == MeshViewerView.Display.WIREFRAME)
+                .check("the shaded mesh is off", ctx -> !viewer(ctx).renderer().isEnabled())
+                .check("its edges are drawn", ctx -> {
+                    int wire = ctx.put(WIRE_ONLY, wirePixels(ctx));
+                    ctx.log("wire pixels: shaded " + ctx.get(SHADED_WIRE) + ", wireframe " + wire);
+                    return wire > ctx.<Integer>get(SHADED_WIRE) + 1000;
+                })
+                .screenshot("05b_wireframe");
+        EsUiTest.clickMenuLeafExactly(
+                s,
+                "pick Shaded and Wireframe",
+                Component.translatable("es.mesh_viewer.show.shaded_and_wireframe")
+                        .getString());
+        s.settleMs(300)
+                .check("the shaded mesh is back", ctx -> viewer(ctx).renderer().isEnabled())
+                .check("with the edges in front of it over it, fewer than all of them", ctx -> {
+                    int both = wirePixels(ctx);
+                    ctx.log("wire pixels over the shaded mesh " + both);
+                    return both > ctx.<Integer>get(SHADED_WIRE) + 300 && both < ctx.<Integer>get(WIRE_ONLY);
+                })
+                .screenshot("05c_shaded_and_wireframe");
+        EsUiTest.clickPoint(s, "close the menu", corner(0.9f, 0.9f));
+        s.step("shown as it was", ctx -> MeshViewerView.Display.set(ctx.get(DISPLAY)));
+
         // ---- the snap steps, in the prefab's Scene, and on its gizmo ----
         s.step("bring the prefab's Scene forward", ctx -> EsUiTest.bringToFront(EsUiTest.prefab(ctx).sceneView));
         s.settleMs(200);
@@ -349,6 +393,11 @@ public class ViewportNavigationScenario implements UIScenario {
             }
         }
         throw new IllegalStateException("no projection selector");
+    }
+
+    /** Pixels of the viewport in the wireframe's colour. */
+    private static int wirePixels(TestContext ctx) {
+        return EsUiTest.countPixels(scene(ctx), MeshViewerView.WIRE_COLOR, 24);
     }
 
     private static List<AssetRefConfigurator> rows(MeshViewerView viewer) {

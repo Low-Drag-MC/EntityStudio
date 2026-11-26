@@ -66,9 +66,12 @@ class BodyShapesTest {
         TaggedShape crouch = untouched.rowFor(Set.of(MoverTags.IS_CROUCHING)::contains);
         assertEquals(1.5f, untouched.dimensionsOf(crouch).height(), 1e-6f);
         assertEquals(1.27f, untouched.dimensionsOf(crouch).eyeHeight(), 1e-6f);
-        TaggedShape swimming = untouched.rowFor(Set.of(MoverTags.IS_SWIMMING, MoverTags.IS_CROUCHING)::contains);
-        assertSame(untouched.rowOf(MoverTags.IS_SWIMMING), swimming, "swimming's row is above the crouch's");
+        TaggedShape swimming = untouched.rowFor(Set.of(MoverTags.IS_SWIMMING_STANCE, MoverTags.IS_CROUCHING)::contains);
+        assertSame(untouched.rowOf(MoverTags.IS_SWIMMING_STANCE), swimming, "the stroke's row is above the crouch's");
         assertEquals(0.6f, untouched.dimensionsOf(swimming).height(), 1e-6f);
+        assertNull(
+                untouched.rowFor(Set.of(MoverTags.IS_SWIMMING)::contains),
+                "the swimming mode alone is no row: a body wading or treading water stands");
         assertEquals(1.8f, untouched.dimensionsOf(null).height(), 1e-6f);
     }
 

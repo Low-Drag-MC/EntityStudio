@@ -42,6 +42,7 @@ public final class CharacterMoveBlock implements MoveStateBlock {
             .bool("sprinting", ESStateField.NET, b -> b.sprinting, (b, v) -> b.sprinting = v)
             // NET like the other two: a watcher has to animate it and could derive it from nothing
             .bool("prone", ESStateField.NET, b -> b.prone, (b, v) -> b.prone = v)
+            .bool("swimming", ESStateField.NET, b -> b.swimming, (b, v) -> b.swimming = v)
             // NET: a watcher has to draw a flying body and could derive this from nothing it is sent. SAVE: vanilla
             // saves Abilities.flying, and a player who logs out flying must come back flying, not fall out of the sky
             .bool("flying", ESStateField.NET | ESStateField.SAVE, b -> b.flying, (b, v) -> b.flying = v)
@@ -90,6 +91,11 @@ public final class CharacterMoveBlock implements MoveStateBlock {
      * request, in the recorded move; this is what the body is, in the state, so it is restored by a rollback, replayed
      * identically and told to every watcher. Unreal replicates exactly this pair for this reason.
      *
+     * <p>What the body has room for, not only what was asked ({@link StanceRoom}): let go of under a ceiling, the body
+     * stays down, slow and tagged so, as vanilla keeps a player crouched that has no room to stand
+     * ({@code LocalPlayer.aiStep}'s {@code !canPlayerFitWithinBlocksAndEntitiesWhen(Pose.STANDING)}). Never while the
+     * body flies: vanilla will not crouch a flying player, and flight's Descend is shift.
+     *
      * <p>Not gated on being grounded or out of water. Crouching in mid-air is a pose, and snapping upright off a ledge
      * would be a mode leaking into a stance. Vanilla makes the same call for swimming: {@code isShiftKeyDown()} stays
      * true underwater and {@code Player.updatePlayerPose} ranks {@code SWIMMING} above {@code CROUCHING}. So an
@@ -136,6 +142,17 @@ public final class CharacterMoveBlock implements MoveStateBlock {
     public boolean prone;
 
     /**
+     * Lying flat in the water, swimming — vanilla's swimming pose, {@code Entity.isSwimming()}, not the swimming mode.
+     * The mode is any water deep enough; this is the stroke, and it is what lays the body down and gives it the low box
+     * ({@link MoverTags#IS_SWIMMING_STANCE}). A body wading or treading water stands, as vanilla's does.
+     *
+     * <p>Vanilla's latch ({@code Entity.updateSwimming}, once a tick before the sprint rules read it): it starts on a
+     * sprint with the head under water and holds while the sprint does and the body is in water. Never in flight
+     * ({@code Player.updateSwimming}).
+     */
+    public boolean swimming;
+
+    /**
      * Flying under its own power, gravity off — creative flight, as a decision this mover made rather than one read off
      * the entity.
      *
@@ -144,8 +161,10 @@ public final class CharacterMoveBlock implements MoveStateBlock {
      * moves, so a prefab that binds nothing to it cannot fly, and {@code Abilities.flying} is written from here for
      * the vanilla systems that read it (fall damage, swimming, the flight speed).
      *
-     * <p>Still gated on permission, which stays vanilla's: {@code MoveEnv.mayFly} is {@code Abilities.mayfly}, so a
-     * survival player toggling this gets nothing.
+     * <p>Still gated on permission, which stays vanilla's: {@code MoveEnv.mayFly} is {@code Abilities.mayfly}. The
+     * toggle flips it only with leave to fly, and leave taken away clears it, as vanilla's double tap asks
+     * {@code mayfly} and {@code GameType.updatePlayerAbilities} takes {@code flying} with it: a survival player's
+     * asks are not saved up for the day it turns creative.
      */
     public boolean flying;
 
@@ -162,23 +181,41 @@ public final class CharacterMoveBlock implements MoveStateBlock {
     public void observeInput(MoveState state, MoveInput input, MoveEnv env) {
         // the toggle first, so a mode running this tick already sees the answer it flipped to
         boolean asked = input.has(MoveFlags.TOGGLE_FLY);
-        if (asked && !flyToggleWasHeld) {
+        if (!env.mayFly) {
+            flying = false;
+        } else if (asked && !flyToggleWasHeld) {
             flying = !flying;
         }
         flyToggleWasHeld = asked;
 
-        prone = input.has(MoveFlags.PRONE);
-        // prone beats crouch
-        crouching = !prone && input.has(MoveFlags.SNEAK);
+        // prone beats crouch; neither in flight, asked of the mode so flight a game put the body in counts too
+        Stance wanted = inFlight(state, env)
+                ? Stance.STANDING
+                : input.has(MoveFlags.PRONE)
+                        ? Stance.PRONE
+                        : input.has(MoveFlags.SNEAK) ? Stance.CROUCHING : Stance.STANDING;
+        Stance held = env.stanceRoom == null ? wanted : env.stanceRoom.fit(state, wanted);
+        prone = held == Stance.PRONE;
+        crouching = held == Stance.CROUCHING;
         observeSprint(state, input, env);
     }
 
-    /** The top of vanilla's {@code aiStep}: {@code if (sprintTriggerTime > 0) sprintTriggerTime--}. */
+    private static boolean inFlight(MoveState state, MoveEnv env) {
+        return env.tags.heldBySimulation(state, MoverTags.IS_FLYING, true);
+    }
+
+    /**
+     * The top of vanilla's {@code aiStep}: {@code if (sprintTriggerTime > 0) sprintTriggerTime--}. And the swimming
+     * pose's latch, {@code Entity.updateSwimming} in {@code baseTick}, which vanilla runs before {@code aiStep}: from
+     * last tick's sprint, for the sprint rules this tick to read.
+     */
     @Override
     public void beginTick(MoveState state, MoveInput input, MoveEnv env) {
         if (sprintTriggerTime > 0) {
             sprintTriggerTime--;
         }
+        boolean inWater = env.fluidHeight > 0f && !env.inLava;
+        swimming = sprinting && !inFlight(state, env) && (swimming ? inWater : inWater && env.underWater);
     }
 
     /**
@@ -224,8 +261,8 @@ public final class CharacterMoveBlock implements MoveStateBlock {
         }
         if (sprinting) {
             boolean spent = forward <= 1e-5f || !env.fedEnoughToSprint;
-            if (env.tags.heldBySimulation(state, MoverTags.IS_SWIMMING, true)) {
-                // vanilla's swimming pose, which is what our swimming mode is drawn as
+            if (swimming) {
+                // vanilla's swimming pose: a stroke at the surface goes on, a sprint carried into the water does not
                 if (!grounded && !sneak && spent || !inWater) {
                     sprinting = false;
                 }
@@ -294,6 +331,7 @@ public final class CharacterMoveBlock implements MoveStateBlock {
         jumpWasHeld = source.jumpWasHeld;
         crouching = source.crouching;
         prone = source.prone;
+        swimming = source.swimming;
         sprinting = source.sprinting;
         flying = source.flying;
         flyToggleWasHeld = source.flyToggleWasHeld;
@@ -312,6 +350,7 @@ public final class CharacterMoveBlock implements MoveStateBlock {
                 && jumpWasHeld == source.jumpWasHeld
                 && crouching == source.crouching
                 && prone == source.prone
+                && swimming == source.swimming
                 && sprinting == source.sprinting
                 && flying == source.flying
                 && flyToggleWasHeld == source.flyToggleWasHeld
@@ -329,6 +368,7 @@ public final class CharacterMoveBlock implements MoveStateBlock {
         jumpWasHeld = false;
         crouching = false;
         prone = false;
+        swimming = false;
         sprinting = false;
         flying = false;
         flyToggleWasHeld = false;

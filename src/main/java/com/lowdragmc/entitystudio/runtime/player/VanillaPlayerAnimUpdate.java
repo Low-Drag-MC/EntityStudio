@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ItemArmPose;
 import com.lowdragmc.entitystudio.runtime.entity.ItemUseAnimation;
 import com.lowdragmc.entitystudio.runtime.entity.ItemUseLibrary;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.BlueprintJavaUpdates;
 import com.lowdragmc.entitystudio.runtime.prefab.BlueprintJavaUpdates.Variable;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -428,6 +429,7 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     private HumanoidArm castArm = HumanoidArm.RIGHT;
     private int lastHurtTime;
     private float hurtTimer;
+    private final Vector3f ownVelocity = new Vector3f();
 
     /** Declares the update; from {@link PlayerPrefab#register}, on both sides. */
     public static void register() {
@@ -453,6 +455,15 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         float vx = (float) (body.getX() - body.xo) * TICKS_PER_SECOND;
         float vy = (float) (body.getY() - body.yo) * TICKS_PER_SECOND;
         float vz = (float) (body.getZ() - body.zo) * TICKS_PER_SECOND;
+        MovementComponent mover = DrivenEntities.drivingMover(body);
+        if (mover != null && mover.getMovementBase() != null) {
+            // carried by a deck: the walk is the body's own across it, which its mover's velocity is (the base left
+            // out), not the deck's travel — a body standing on a sailing boat stands
+            Vector3f own = mover.velocity(ownVelocity);
+            vx = own.x;
+            vy = own.y;
+            vz = own.z;
+        }
         float horizontal = Mth.sqrt(vx * vx + vz * vz);
         BaseState state = baseState(body, dt, vy, horizontal);
         float pt = FrameTime.partialTicks();

@@ -69,4 +69,13 @@ public interface EntityInvoker {
 
     @Invoker("playEntityOnFireExtinguishedSound")
     void entitystudio$playEntityOnFireExtinguishedSound();
+
+    // ---- what the blocks do to a walk and a jump, which the mover's speeds are scaled by (MoveEnvSampler) ----
+
+    /** The entity's own, so Soul Speed ({@code LivingEntity}'s movement efficiency) and a mod's override come along. */
+    @Invoker("getBlockSpeedFactor")
+    float entitystudio$getBlockSpeedFactor();
+
+    @Invoker("getBlockJumpFactor")
+    float entitystudio$getBlockJumpFactor();
 }

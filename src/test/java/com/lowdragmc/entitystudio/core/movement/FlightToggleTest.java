@@ -92,17 +92,32 @@ class FlightToggleTest {
     }
 
     /**
-     * Permission is still vanilla's. A survival player asking gets nothing — the request is
-     * remembered, because it is the author's, but the rule that puts a body into flight asks the
-     * game mode too.
+     * Permission is still vanilla's, and the toggle asks it, as vanilla's double tap asks {@code mayfly}. A survival
+     * player asking gets nothing, and nothing is remembered: an odd number of asks in survival left the decision set,
+     * and the switch to creative later flew the body off the ground with no ask at all.
      */
     @Test
-    void askingWithoutPermissionDoesNotFly() {
+    void askingWithoutPermissionDoesNotFlyNowOrOnceItIsGiven() {
         MoveState state = Worlds.in(MovementModes.WALKING);
-
-        Worlds.run(state, toggle(), new MoveEnv(), Worlds.characterTable(), Worlds.FLOOR, 5);
-
+        for (int i = 0; i < 3; i++) {
+            Worlds.run(state, toggle(), new MoveEnv(), Worlds.characterTable(), Worlds.FLOOR, 1);
+            Worlds.run(state, new MoveInput(), new MoveEnv(), Worlds.characterTable(), Worlds.FLOOR, 1);
+        }
         assertEquals(MovementModes.WALKING, state.modeId, "no permission, no flight");
+        assertFalse(legs(state).flying, "three asks without leave to fly decided nothing");
+
+        Worlds.run(state, new MoveInput(), creative(), Worlds.characterTable(), Worlds.FLOOR, 5);
+        assertFalse(legs(state).flying, "given it later, the body stays on its feet until it asks");
+        assertEquals(MovementModes.WALKING, state.modeId);
+    }
+
+    /** A decision left over from before the permission went (a saved state) goes with it, in any mode. */
+    @Test
+    void withoutPermissionTheDecisionIsClearedOnTheGroundToo() {
+        MoveState state = Worlds.in(MovementModes.WALKING);
+        legs(state).flying = true;
+        Worlds.run(state, new MoveInput(), new MoveEnv(), Worlds.characterTable(), Worlds.FLOOR, 1);
+        assertFalse(legs(state).flying);
     }
 
     /**

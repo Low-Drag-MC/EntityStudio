@@ -10,18 +10,23 @@ import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget;
 import com.lowdragmc.entitystudio.runtime.movement.MoveEnvSampler;
+import com.lowdragmc.entitystudio.runtime.movement.ReplayBackend;
 import java.util.function.DoubleSupplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.stats.Stats;
 import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -376,6 +381,128 @@ public final class VanillaMovementGameTest {
                 plainMover.horizontalSpeed() * 1.2f,
                 hastedMover.horizontalSpeed(),
                 0.15f);
+        helper.succeed();
+    }
+
+    /**
+     * Jump Boost and the block jumped from reach a driven body's jump as they reach vanilla's ({@code getJumpPower}:
+     * jump strength × the block's jump factor + the boost). The jump used the authored speed alone: 1.32 high with
+     * Jump Boost V or without, and as high off honey as off stone.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void jumpBoostAndHoneyChangeTheJump(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        helper.setBlock(new BlockPos(6, 1, 4), Blocks.HONEY_BLOCK);
+        Pig plain = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
+        Pig boosted = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 4));
+        Pig onHoney = ESGameTestHelpers.pig(helper, new BlockPos(6, 2, 4));
+        boosted.addEffect(new MobEffectInstance(MobEffects.JUMP, 400, 4));
+        float plainRise = firstTickOfAJump(helper, plain);
+        float boostedRise = firstTickOfAJump(helper, boosted);
+        float honeyRise = firstTickOfAJump(helper, onHoney);
+        assertEq(helper, "the control jumps at vanilla's 0.42 a tick", 0.42f, plainRise, 1e-3f);
+        assertEq(helper, "Jump Boost V adds vanilla's 0.5", 0.92f, boostedRise, 1e-3f);
+        assertEq(helper, "honey halves it", 0.21f, honeyRise, 1e-3f);
+        helper.succeed();
+    }
+
+    /** Settles {@code pig} on its feet, jumps, and says how far the jump's first tick rose it. */
+    private static float firstTickOfAJump(GameTestHelper helper, Pig pig) {
+        CharacterMovementComponent mover = MoverPrefabs.give(pig);
+        for (int i = 0; i < 10 && !mover.isGrounded(); i++) {
+            ESGameTestHelpers.tick(pig);
+        }
+        assertTrue(helper, "standing before it jumps", mover.isGrounded());
+        double ground = pig.getY();
+        mover.setJumpHeld(true);
+        ESGameTestHelpers.tick(pig);
+        mover.setJumpHeld(false);
+        return (float) (pig.getY() - ground);
+    }
+
+    /**
+     * Soul sand slows a driven body as vanilla's {@code getBlockSpeedFactor} says, and Soul Speed — the movement
+     * efficiency attribute — takes it back off; it was a fixed 0.4 that no enchantment touched.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void soulSpeedTakesSoulSandsSlowdownOff(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        helper.setBlock(new BlockPos(1, 1, 1), Blocks.SOUL_SAND);
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
+        CharacterMovementComponent mover = MoverPrefabs.give(pig);
+        for (int i = 0; i < 10; i++) {
+            ESGameTestHelpers.tick(pig);
+        }
+        MoveEnv env = new MoveEnv();
+        MoveEnvSampler.sample(pig, env, mover.settings());
+        assertEq(helper, "on soul sand", 0.4f, env.blockSpeedFactor, 1e-4f);
+
+        var efficiency = pig.getAttribute(Attributes.MOVEMENT_EFFICIENCY);
+        assertTrue(helper, "a pig has the attribute", efficiency != null);
+        efficiency.addTransientModifier(new AttributeModifier(
+                ResourceLocation.fromNamespaceAndPath("estest", "soul_speed"),
+                1.0,
+                AttributeModifier.Operation.ADD_VALUE));
+        MoveEnvSampler.sample(pig, env, mover.settings());
+        assertEq(helper, "with Soul Speed's whole efficiency, no slowdown at all", 1f, env.blockSpeedFactor, 1e-4f);
+        helper.succeed();
+    }
+
+    /**
+     * A driven player's jump is a jump to the rest of the game: vanilla's {@code Player.jumpFromGround} counts it and
+     * spends the food, 0.05 or 0.2 sprinting, on the server. Once: a replay of the tick it was in counts nothing.
+     */
+    @GameTest(template = "empty", batch = MOCK_PLAYER_BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aDrivenPlayersJumpIsCountedAndCostsFood(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        var player = helper.makeMockServerPlayerInLevel();
+        try {
+            player.setPos(helper.absolutePos(new BlockPos(1, 2, 1)).getCenter().add(0, -0.5, 0));
+            player.getAbilities().invulnerable = false;
+            CharacterMovementComponent mover = new CharacterMovementComponent();
+            mover.setTarget(new EntityMovementTarget(player));
+            ReplayBackend backend = new ReplayBackend(64);
+            mover.setBackend(backend);
+            for (int i = 0; i < 10 && !mover.isGrounded(); i++) {
+                mover.tickMovement();
+            }
+            assertTrue(helper, "standing", mover.isGrounded());
+            int mark = backend.latestTick();
+            var jumps = Stats.CUSTOM.get(Stats.JUMP);
+            int counted = player.getStats().getValue(jumps);
+            float exhaustion = player.getFoodData().getExhaustionLevel();
+
+            mover.setJumpHeld(true);
+            mover.tickMovement();
+            mover.setJumpHeld(false);
+            mover.tickMovement();
+            assertTrue(helper, "it jumped (mode " + mover.modeId() + ")", !mover.isGrounded());
+            assertEq(helper, "one jump counted", counted + 1, player.getStats().getValue(jumps));
+            assertEq(
+                    helper,
+                    "and a walking jump's food spent",
+                    exhaustion + 0.05f,
+                    player.getFoodData().getExhaustionLevel(),
+                    1e-5f);
+
+            assertTrue(helper, "the jump's tick was still in the ring", backend.replayFrom(mover, player, mark));
+            assertEq(
+                    helper,
+                    "a replay counts nothing",
+                    counted + 1,
+                    player.getStats().getValue(jumps));
+            assertEq(
+                    helper,
+                    "and spends nothing",
+                    exhaustion + 0.05f,
+                    player.getFoodData().getExhaustionLevel(),
+                    1e-5f);
+        } finally {
+            helper.getLevel().getServer().getPlayerList().remove(player);
+        }
         helper.succeed();
     }
 

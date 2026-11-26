@@ -168,8 +168,27 @@ public final class MoveEnv {
      */
     public float speedFactor = 1f;
 
-    /** Multiplier the world applies to horizontal speed (soul sand, honey). 1 is neutral. */
+    /**
+     * Multiplier the world applies to horizontal speed (soul sand, honey, a mod's block) — vanilla's
+     * {@code getBlockSpeedFactor}: the block the feet are in, else the one under them, with Soul Speed's movement
+     * efficiency taking it back toward 1. 1 is neutral.
+     */
     public float blockSpeedFactor = 1f;
+
+    /**
+     * Multiplier on the jump's speed: the body's jump-strength attribute against its own base, times the block's jump
+     * factor (honey's half) — vanilla's {@code getJumpPower}, less the Jump Boost, which it adds ({@link #jumpBoost}).
+     * 1 is neutral. A ratio for the reason {@link #speedFactor} is one.
+     */
+    public float jumpFactor = 1f;
+
+    /** What Jump Boost adds to the jump's speed, blocks/s — vanilla's {@code getJumpBoostPower}, a tick's worth × 20. */
+    public float jumpBoost;
+
+    /** The speed a jump authored at {@code speed} leaves the ground at here — {@code getJumpPower}'s shape. */
+    public float jumpSpeed(float speed) {
+        return speed * jumpFactor + jumpBoost;
+    }
 
     /**
      * Multiplier on how fast this body swims, from effects and attributes. 1 is neutral.
@@ -224,6 +243,13 @@ public final class MoveEnv {
      */
     @Nullable
     public EntityLocator entities;
+
+    /**
+     * Which stance the body has room for — see {@link StanceRoom}. On the same terms as {@link #entities}. Null where
+     * nothing can look (a test with no world): every stance fits.
+     */
+    @Nullable
+    public StanceRoom stanceRoom;
 
     /**
      * Told of every change of mode, as it happens inside the tick — Unreal's {@code OnMovementModeChanged}, broadcast
@@ -398,6 +424,8 @@ public final class MoveEnv {
         levitationSpeed = 0f;
         speedFactor = 1f;
         blockSpeedFactor = 1f;
+        jumpFactor = 1f;
+        jumpBoost = 0f;
         swimSpeedFactor = 1f;
     }
 
@@ -429,6 +457,7 @@ public final class MoveEnv {
         montages = other.montages;
         moveGraphs = other.moveGraphs;
         entities = other.entities;
+        stanceRoom = other.stanceRoom;
         rollbackBlackboard = other.rollbackBlackboard;
         resimulating = other.resimulating;
         position.set(other.position);
@@ -459,6 +488,8 @@ public final class MoveEnv {
         levitationSpeed = other.levitationSpeed;
         speedFactor = other.speedFactor;
         blockSpeedFactor = other.blockSpeedFactor;
+        jumpFactor = other.jumpFactor;
+        jumpBoost = other.jumpBoost;
         swimSpeedFactor = other.swimSpeedFactor;
     }
 }

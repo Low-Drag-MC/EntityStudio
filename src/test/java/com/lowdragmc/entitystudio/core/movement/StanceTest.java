@@ -232,6 +232,186 @@ class StanceTest {
         // and the third, which has nothing to be derived from: a watcher cannot infer a crawl from
         // a speed, because a crawl and a slow walk are the same number
         assertTrue((net & bit("prone")) != 0, "prone must be replicated");
+        assertTrue((net & bit("swimming")) != 0, "and so must the swimming stroke");
+    }
+
+    // ---- a flying body neither crouches nor lies down ----
+
+    private static MoveState flying() {
+        MoveState state = Worlds.in(MovementModes.FLYING);
+        legs(state).flying = true;
+        return state;
+    }
+
+    private static MoveEnv creative() {
+        MoveEnv env = new MoveEnv();
+        env.mayFly = true;
+        return env;
+    }
+
+    /**
+     * Shift is flight's Descend as well as the crouch, so every descent crouched the body: its box, its speed, its tag
+     * and vanilla's sneaking flag. Vanilla will not crouch a flying player ({@code LocalPlayer.aiStep},
+     * {@code Player.updatePlayerPose}).
+     */
+    @Test
+    void aFlyingBodyDescendingDoesNotCrouch() {
+        MoveState state = flying();
+        MoveEnv env = creative();
+        Worlds.run(
+                state,
+                new MoveInput().set(MoveFlags.SNEAK, true).set(MoveFlags.DESCEND, true),
+                env,
+                Worlds.characterTable(),
+                Worlds.NOWHERE,
+                3);
+        assertEquals(MovementModes.FLYING, state.modeId, "still flying");
+        assertTrue(state.velocity.y < 0f, "and going down: " + state.velocity.y);
+        assertFalse(legs(state).crouching, "not crouching");
+        assertFalse(env.tags.heldBySimulation(state, MoverTags.IS_CROUCHING, false), "nor tagged so");
+
+        Worlds.run(state, new MoveInput().set(MoveFlags.PRONE, true), env, Worlds.characterTable(), Worlds.NOWHERE, 1);
+        assertFalse(legs(state).prone, "nor lying down");
+    }
+
+    /** Flight is the mode's, not only the toggle's: a body a game put in flight (Queue Next Mode) is flying too. */
+    @Test
+    void aBodyAGamePutInFlightDoesNotCrouchEither() {
+        MoveState state = Worlds.in(MovementModes.FLYING);
+        state.modeRequested = true;
+        Worlds.run(
+                state,
+                new MoveInput().set(MoveFlags.SNEAK, true),
+                new MoveEnv(),
+                Worlds.characterTable(),
+                Worlds.NOWHERE,
+                2);
+        assertEquals(MovementModes.FLYING, state.modeId);
+        assertFalse(legs(state).flying, "never toggled");
+        assertFalse(legs(state).crouching, "and still not crouching");
+    }
+
+    /** Out of the air, the same key crouches again. */
+    @Test
+    void landedTheKeyCrouchesAgain() {
+        MoveState state = flying();
+        MoveEnv env = creative();
+        Worlds.run(state, new MoveInput().set(MoveFlags.SNEAK, true), env, Worlds.characterTable(), Worlds.FLOOR, 3);
+        assertEquals(MovementModes.WALKING, state.modeId, "touched down");
+        assertTrue(legs(state).crouching);
+    }
+
+    // ---- the stance there is room for ----
+
+    /** A ceiling at crouching height: standing does not fit, anything lower does. */
+    private static final StanceRoom CROUCH_HIGH =
+            (state, wanted) -> wanted == Stance.STANDING ? Stance.CROUCHING : wanted;
+
+    /** A crawl space: only lying down fits. */
+    private static final StanceRoom CRAWL_HIGH = (state, wanted) -> Stance.PRONE;
+
+    private static MoveState runIn(MoveState state, MoveEnv env, MoveInput in, int ticks) {
+        MoveSolver.Scratch scratch = new MoveSolver.Scratch();
+        FlatWorld world = new FlatWorld();
+        for (int i = 0; i < ticks; i++) {
+            MoveSolver.step(state, in, env, SharedSettings.defaults(), humanoid(), world, scratch);
+        }
+        return state;
+    }
+
+    /**
+     * Letting go of Crouch with no room to stand keeps the body crouched — the stance the box is held in is the one
+     * its speed and its tags follow, decided in the simulation so every copy and every replay agree. The box alone
+     * stayed low while the body walked at full speed, drawn standing.
+     */
+    @Test
+    void lettingGoUnderACeilingStaysCrouchedAndSlow() {
+        MoveEnv env = new MoveEnv();
+        env.stanceRoom = CROUCH_HIGH;
+        MoveState state = runIn(grounded(), env, input(1f, MoveFlags.SNEAK), 3);
+        assertTrue(legs(state).crouching);
+
+        runIn(state, env, input(1f, MoveFlags.NONE), 40);
+        assertTrue(legs(state).crouching, "let go of under the ceiling: still crouched");
+        assertTrue(env.tags.heldBySimulation(state, MoverTags.IS_CROUCHING, true), "and tagged so");
+        float walk = run(input(1f, MoveFlags.NONE), 40).horizontalSpeed();
+        assertEquals(0.3f, state.horizontalSpeed() / walk, 0.02f, "at the crouch's speed");
+
+        MoveState copy = state.copy();
+        runIn(state, env, input(1f, MoveFlags.NONE), 1);
+        runIn(copy, env, input(1f, MoveFlags.NONE), 1);
+        assertTrue(copy.matches(state), "a replay of the same tick holds the same stance");
+
+        env.stanceRoom = null; // the ceiling gone
+        runIn(state, env, input(1f, MoveFlags.NONE), 1);
+        assertFalse(legs(state).crouching, "with room, it stands");
+    }
+
+    /** Prone let go of under a crawl space stays prone, as vanilla keeps a player crawling under a one-block gap. */
+    @Test
+    void lettingGoOfProneUnderACrawlSpaceStaysProne() {
+        MoveEnv env = new MoveEnv();
+        env.stanceRoom = CRAWL_HIGH;
+        MoveState state = runIn(grounded(), env, input(1f, MoveFlags.PRONE), 2);
+        runIn(state, env, input(1f, MoveFlags.SNEAK), 2);
+        assertTrue(legs(state).prone, "no room to crouch either");
+        assertFalse(legs(state).crouching);
+        runIn(state, env, input(1f, MoveFlags.NONE), 2);
+        assertTrue(legs(state).prone);
+        assertTrue(env.tags.heldBySimulation(state, MoverTags.IS_PRONE, true));
+    }
+
+    // ---- the swimming stroke, which is not the swimming mode ----
+
+    private static MoveState swimming() {
+        MoveState state = Worlds.in(MovementModes.SWIMMING);
+        return state;
+    }
+
+    /**
+     * Water deep enough to swim in is not a stroke: wading and treading water stand, as vanilla's player does. The
+     * stroke starts on a sprint with the head under ({@code Entity.updateSwimming}) and holds while the sprint does and
+     * the body is in water, surfacing included.
+     */
+    @Test
+    void onlyASprintUnderWaterLiesTheBodyDownToSwim() {
+        MoveState state = swimming();
+        MoveEnv env = Worlds.deepWater();
+        MoveInput forward = new MoveInput();
+        forward.intent.set(0f, 0f, 1f);
+        Worlds.run(state, forward, env, Worlds.characterTable(), Worlds.NOWHERE, 5);
+        assertEquals(MovementModes.SWIMMING, state.modeId, "in the swimming mode");
+        assertFalse(legs(state).swimming, "and upright: wading is not swimming");
+        assertFalse(env.tags.heldBySimulation(state, MoverTags.IS_SWIMMING_STANCE, true));
+
+        env.underWater = true;
+        MoveInput stroke = new MoveInput().set(MoveFlags.SPRINT, true);
+        stroke.intent.set(0f, 0f, 1f);
+        Worlds.run(state, stroke, env, Worlds.characterTable(), Worlds.NOWHERE, 3);
+        assertTrue(legs(state).sprinting, "sprinting under water");
+        assertTrue(legs(state).swimming, "lies down to swim");
+        assertTrue(env.tags.heldBySimulation(state, MoverTags.IS_SWIMMING_STANCE, true), "and is tagged so");
+
+        env.underWater = false;
+        Worlds.run(state, forward, env, Worlds.characterTable(), Worlds.NOWHERE, 3);
+        assertTrue(legs(state).swimming, "surfaced, the stroke goes on");
+
+        Worlds.run(state, new MoveInput(), env, Worlds.characterTable(), Worlds.NOWHERE, 2);
+        assertFalse(legs(state).sprinting, "pushing nothing ends the sprint");
+        assertFalse(legs(state).swimming, "and the stroke with it");
+    }
+
+    /** A sprint carried in from the bank ends at the surface, as vanilla's does when the body is not yet swimming. */
+    @Test
+    void aSprintRunIntoTheWaterEndsAtTheSurface() {
+        MoveState state = swimming();
+        legs(state).sprinting = true;
+        MoveEnv env = Worlds.deepWater();
+        MoveInput forward = new MoveInput();
+        forward.intent.set(0f, 0f, 1f);
+        Worlds.run(state, forward, env, Worlds.characterTable(), Worlds.NOWHERE, 1);
+        assertFalse(legs(state).sprinting, "in the water with the head out, a sprint not yet a stroke ends");
+        assertFalse(legs(state).swimming);
     }
 
     private static long bit(String field) {

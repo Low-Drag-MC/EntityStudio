@@ -21,7 +21,8 @@ import net.minecraft.world.phys.Vec3;
  *
  * <p>The rest of that method does not belong here, so do not "complete" this. {@code lastGoodX/Y/Z},
  * {@code receivedMovePacketCount} and {@code clientIsFloating} check a position a client claimed, and there is no such
- * claim now. {@code jumpFromGround()} inferred a jump the solver now performs, so it would double it. Fall damage,
+ * claim now. {@code jumpFromGround()} inferred a jump the solver now performs, so it would double it; what it does besides the
+ * jump (the statistic, the food) is the jump's own ({@code CharacterMovementComponent.jump}). Fall damage,
  * {@code setOnGroundWithMovement} and block side effects come from {@code Entity.move()}, which
  * {@code EntityMovementTarget} calls.
  *

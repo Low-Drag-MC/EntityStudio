@@ -79,6 +79,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.animal.FlyingAnimal;
 import net.minecraft.world.entity.player.Player;
@@ -4782,6 +4783,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         env.montages = montagePlayer();
         env.moveGraphs = moveGraphAssets();
         env.entities = entityLocator;
+        env.stanceRoom = stanceRoom;
         env.resimulating = resimulating;
         sampleWarping(entity);
     }
@@ -6636,6 +6638,66 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     /** Settles again as if for the first time, asking for room: a shape switched on must not size the body unasked. */
     public void forgetSettled() {
         settled = null;
+    }
+
+    /** What the legs ask before they stand up, inside the simulation — see {@link StanceRoom}. */
+    private final StanceRoom stanceRoom = this::fitStance;
+
+    private static final Stance[] BELOW_STANDING = {Stance.CROUCHING, Stance.PRONE};
+    private static final Stance[] BELOW_CROUCHING = {Stance.PRONE};
+
+    /**
+     * {@link StanceRoom#fit}: each stance's box is the body shape's row the simulation's tags would pick with the legs
+     * in it, or vanilla's box for its pose with no shape, against the blocks and entities where the body is now. Asks the
+     * world only when there is a smaller stance to fall back on, so a body whose boxes are all one size (a pig with no
+     * shape) never looks.
+     */
+    private Stance fitStance(MoveState state, Stance wanted) {
+        Stance[] below =
+                wanted == Stance.STANDING ? BELOW_STANDING : wanted == Stance.CROUCHING ? BELOW_CROUCHING : null;
+        Entity entity = below == null ? null : hostEntity();
+        if (entity == null || entity.noPhysics) {
+            return wanted;
+        }
+        EntityDimensions want = stanceBox(entity, state, wanted);
+        boolean smallerOne = false;
+        for (Stance stance : below) {
+            smallerOne |= smaller(stanceBox(entity, state, stance), want);
+        }
+        if (!smallerOne || room(entity, want)) {
+            return wanted;
+        }
+        for (Stance stance : below) {
+            EntityDimensions box = stanceBox(entity, state, stance);
+            if (smaller(box, want) && room(entity, box)) {
+                return stance;
+            }
+        }
+        return wanted;
+    }
+
+    /** The box the body would wear in {@code stance}, scaled: its shape's row, or vanilla's for the pose. */
+    private EntityDimensions stanceBox(Entity entity, MoveState state, Stance stance) {
+        BodyShapeComponent shape = bodyShape();
+        if (shape == null || !shape.isActive()) {
+            return entity.getDimensions(BodyShapes.poseOf(stance));
+        }
+        // the solver has bound its table to the tags: asked from inside the step
+        TaggedShape row = shape.rowFor(tag -> env.tags.heldInStance(state, stance, tag, false));
+        float scale = entity instanceof LivingEntity living ? living.getScale() : 1f;
+        return shape.dimensionsOf(row).scale(scale);
+    }
+
+    private static boolean smaller(EntityDimensions box, EntityDimensions than) {
+        return box.width() <= than.width() + 1e-4f
+                && box.height() <= than.height() + 1e-4f
+                && (box.width() < than.width() - 1e-4f || box.height() < than.height() - 1e-4f);
+    }
+
+    /** Vanilla's {@code canPlayerFitWithinBlocksAndEntitiesWhen}, for a box already scaled. */
+    private static boolean room(Entity entity, EntityDimensions box) {
+        return entity.level()
+                .noCollision(entity, box.makeBoundingBox(entity.position()).deflate(1.0E-7));
     }
 
     /**

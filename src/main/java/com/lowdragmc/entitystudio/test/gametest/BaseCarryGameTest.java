@@ -195,6 +195,35 @@ public final class BaseCarryGameTest {
     }
 
     /**
+     * A body standing on a sailing boat is on the ground to vanilla too. The carry after the level's tick is the
+     * tick's last {@code Entity.move}, a move across with no fall, and it left {@code onGround} false under a mover
+     * walking on the deck: the player model played a jump on a boat, and whatever else asks vanilla (the elytra's start,
+     * the server's command checks) heard the body was in the air.
+     */
+    @GameTest(template = "empty", timeoutTicks = 400)
+    @PrefixGameTestTemplate(false)
+    public static void aBodyStandingOnASailingBoatIsOnTheGround(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        Boat boat = helper.spawn(EntityType.BOAT, new BlockPos(3, 3, 2));
+        boat.setNoGravity(true);
+        StudioEntity rider = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(3, 5, 2));
+        CharacterMovementComponent mover = MoverPrefabs.give(rider);
+        rider.setPos(boat.getX(), boat.getY() + 1.0, boat.getZ());
+        for (int i = 0; i < 20; i++) {
+            ESGameTestHelpers.tick(rider);
+        }
+        assertEq(helper, "on the boat", (long) boat.getId(), mover.state().movementBaseKey());
+
+        for (int i = 0; i < 4; i++) {
+            ESGameTestHelpers.tick(rider);
+            sail(boat, helper);
+            assertTrue(helper, "walking on the deck (mode " + mover.modeId() + ")", mover.isOnGround());
+            assertTrue(helper, "carried after the level's tick, and on the ground to vanilla", rider.onGround());
+        }
+        helper.succeed();
+    }
+
+    /**
      * A boat moved outside its own tick still gives its speed — rowed by another player, it is moved when that
      * player's packet is handled and its own tick sees it stand still ({@code xo} is where it already was). Measured
      * between the ends of the level's ticks, the jump takes the boat's speed all the same.

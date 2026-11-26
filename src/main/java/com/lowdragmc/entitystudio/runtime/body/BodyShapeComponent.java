@@ -79,7 +79,8 @@ public class BodyShapeComponent extends ESComponent {
     @Persisted
     protected final List<TaggedShape> shapes = new ArrayList<>(List.of(
             new TaggedShape(MoverTags.IS_GLIDING, 0.6f, 0.6f, 0.4f),
-            new TaggedShape(MoverTags.IS_SWIMMING, 0.6f, 0.6f, 0.4f),
+            // the stroke, not the swimming mode: a body wading or treading water keeps its standing box, as vanilla's
+            new TaggedShape(MoverTags.IS_SWIMMING_STANCE, 0.6f, 0.6f, 0.4f),
             new TaggedShape(MoverTags.IS_PRONE, 0.6f, 0.6f, 0.4f),
             new TaggedShape(MoverTags.IS_CROUCHING, 0.6f, 1.5f, 1.27f)));
 

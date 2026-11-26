@@ -620,11 +620,26 @@ public final class EntityMovementTarget implements IMovementTarget {
      * <p>The world's up is {@code Entity.move}, which passes through a base it is carried with already (a block base moved
      * first is not in the way of a body that was on it; MineBox3D lets its carrying body be). A turned body's is swept here
      * through the base and touches nothing: the entity's motion and contact flags are its mode's, not the carry's.
+     *
+     * <p>The world's up keeps the mode's contact flags too. {@code Entity.move} sets {@code onGround} from the move's own
+     * fall, and a carry across a deck has none: the carry after the level's tick, the last move of the tick, left a body
+     * walking on a sailing boat with vanilla's {@code onGround} false, which everything outside the mover reads (the
+     * player model's jump pose, the elytra's start, the server's command checks).
      */
     @Override
     public void sweepCarry(Vector3f delta, Vector3fc up, @Nullable MovementBase base, SweepResult out) {
         if (MovementUtils.isWorldUp(up)) {
+            boolean onGround = entity.onGround();
+            boolean horizontal = entity.horizontalCollision;
+            boolean minor = entity.minorHorizontalCollision;
+            boolean vertical = entity.verticalCollision;
+            boolean below = entity.verticalCollisionBelow;
             sweep(delta, out);
+            entity.setOnGround(onGround);
+            entity.horizontalCollision = horizontal;
+            entity.minorHorizontalCollision = minor;
+            entity.verticalCollision = vertical;
+            entity.verticalCollisionBelow = below;
             return;
         }
         out.reset();

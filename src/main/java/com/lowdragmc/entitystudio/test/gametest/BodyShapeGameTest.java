@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.movement.ReplayBackend;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.minebox3d.mc.entity.EntityShapes;
 import net.minecraft.core.BlockPos;
@@ -390,12 +391,19 @@ public final class BodyShapeGameTest {
                 mover.stance());
         assertEq(helper, "and wears the crouch box", 1.5f, pig.getBbHeight(), 1e-4f);
 
+        ESGameTestHelpers.tick(pig);
+        assertTrue(helper, "and its legs hold the crouch it arrived in, tag and all", mover.isCrouching());
+
         mover.setSneaking(true);
         ESGameTestHelpers.tick(pig);
         mover.setSneaking(false);
         ESGameTestHelpers.tick(pig);
         assertEq(helper, "letting go of crouch under the ceiling changes nothing", Stance.CROUCHING, mover.stance());
         assertEq(helper, "still the crouch box", 1.5f, pig.getBbHeight(), 1e-4f);
+        assertTrue(
+                helper,
+                "and still crouching to its speed and its tags, not only to its box",
+                mover.isCrouching() && mover.state().peek(CharacterMoveBlock.TYPE).crouching);
 
         for (int x = 3; x <= 5; x++) {
             for (int z = 3; z <= 5; z++) {
@@ -405,6 +413,104 @@ public final class BodyShapeGameTest {
         ESGameTestHelpers.tick(pig);
         assertEq(helper, "with the ceiling gone the body stands up on its own", Stance.STANDING, mover.stance());
         assertEq(helper, "and grows into the standing box", 2.4f, pig.getBbHeight(), 1e-4f);
+        helper.succeed();
+    }
+
+    /**
+     * The crouch held under a ceiling is the simulation's, so a replay reaches it again: a correction naming a tick
+     * after the key was let go of must not stand the body up into the ceiling, nor walk it at full speed.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aReplayUnderTheCeilingHoldsTheSameCrouch(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        for (int x = 3; x <= 5; x++) {
+            for (int z = 3; z <= 5; z++) {
+                helper.setBlock(new BlockPos(x, 4, z), Blocks.STONE);
+            }
+        }
+        LivingEntity pig = ESGameTestHelpers.pig(helper, SPAWN);
+        MoverPrefabs.giveBody(pig, () -> body(dragon()));
+        CharacterMovementComponent mover = moverOf(pig);
+        ReplayBackend backend = new ReplayBackend(64);
+        mover.setBackend(backend);
+
+        mover.setSneaking(true);
+        ESGameTestHelpers.tick(pig);
+        mover.setSneaking(false);
+        ESGameTestHelpers.tick(pig);
+        int mark = backend.latestTick();
+        for (int i = 0; i < 3; i++) {
+            ESGameTestHelpers.tick(pig);
+        }
+        MoveState expected = mover.state().copy();
+        assertTrue(helper, "let go of under the ceiling: crouched", expected.peek(CharacterMoveBlock.TYPE).crouching);
+
+        assertTrue(helper, "the tick was still in the ring", backend.replayFrom(mover, pig, mark));
+        assertTrue(helper, "replayed to the same state", mover.state().matches(expected));
+        assertTrue(helper, "crouched still", mover.isCrouching());
+        helper.succeed();
+    }
+
+    /**
+     * A flying body does not crouch: holding the key that is also flight's Descend left it in the crouch box, the
+     * crouch's pose and tag and vanilla's sneaking flag. Put in flight by the game (Queue Next Mode), not by the toggle,
+     * as flight is the mode's.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aFlyingBodyDoesNotCrouch(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        LivingEntity pig = ESGameTestHelpers.pig(helper, SPAWN);
+        MoverPrefabs.giveBody(pig, () -> body(dragon()));
+        CharacterMovementComponent mover = moverOf(pig);
+
+        mover.queueNextMode(MovementModes.FLYING);
+        mover.setSneaking(true);
+        ESGameTestHelpers.tick(pig);
+        ESGameTestHelpers.tick(pig);
+        assertTrue(helper, "flying (mode " + mover.modeId() + ")", mover.isFlying());
+        assertTrue(helper, "not crouching", !mover.isCrouching());
+        assertEq(helper, "drawn standing", Stance.STANDING, mover.stance());
+        assertEq(helper, "in the standing box", 2.4f, pig.getBbHeight(), 1e-4f);
+        assertTrue(helper, "and vanilla is not told it sneaks", !pig.isShiftKeyDown());
+
+        mover.queueNextMode(MovementModes.WALKING);
+        for (int i = 0; i < 4; i++) {
+            ESGameTestHelpers.tick(pig);
+        }
+        assertTrue(helper, "on its feet (mode " + mover.modeId() + ") the same key crouches", mover.isCrouching());
+        assertEq(helper, "into the crouch box", 1.5f, pig.getBbHeight(), 1e-4f);
+        helper.succeed();
+    }
+
+    /**
+     * Water deep enough to swim in stands a body that is not swimming: the swimming mode, upright, in its standing box.
+     * The low box and the swimming pose are the stroke's ({@code mover.stance.is_swimming}), as vanilla's player
+     * wades and treads water upright until it sprints with its head under.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void wadingInDeepWaterKeepsTheStandingBox(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        for (int y = 2; y <= 3; y++) {
+            for (int x = 2; x <= 6; x++) {
+                for (int z = 2; z <= 6; z++) {
+                    helper.setBlock(new BlockPos(x, y, z), Blocks.WATER);
+                }
+            }
+        }
+        LivingEntity pig = ESGameTestHelpers.pig(helper, SPAWN);
+        MoverPrefabs.giveBody(pig, () -> body(new BodyShapeComponent()));
+        CharacterMovementComponent mover = moverOf(pig);
+        for (int i = 0; i < 8; i++) {
+            ESGameTestHelpers.tick(pig);
+        }
+        assertTrue(helper, "in the swimming mode (mode " + mover.modeId() + ")", mover.isSwimming());
+        assertTrue(helper, "not lying down to swim", !mover.hasGameplayTag(MoverTags.IS_SWIMMING_STANCE, true));
+        assertEq(helper, "drawn upright", Stance.STANDING, mover.stance());
+        assertEq(helper, "in the standing box", 1.8f, pig.getBbHeight(), 1e-4f);
+        assertTrue(helper, "and vanilla is not told it swims", !pig.isSwimming());
         helper.succeed();
     }
 

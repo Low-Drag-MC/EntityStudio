@@ -59,6 +59,7 @@ import dev.vfyjxf.taffy.style.TaffyPosition;
 import java.io.File;
 import java.util.*;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.nbt.CompoundTag;
@@ -1438,6 +1439,15 @@ public final class EsUiTest {
      * carries the handler.
      */
     public static void clickMenuLeaf(ScenarioBuilder s, String label, String text) {
+        clickMenuLeaf(s, label, text, entry -> entry.contains(text));
+    }
+
+    /** {@link #clickMenuLeaf} on the entry that says exactly {@code text}, where it is part of another's. */
+    public static void clickMenuLeafExactly(ScenarioBuilder s, String label, String text) {
+        clickMenuLeaf(s, label, text, entry -> entry.strip().equals(text));
+    }
+
+    private static void clickMenuLeaf(ScenarioBuilder s, String label, String text, Predicate<String> says) {
         float[] at = new float[2];
         s.step(label + " :aim", ctx -> {
             List<UIElement> hit = new ArrayList<>();
@@ -1445,7 +1455,7 @@ public final class EsUiTest {
             for (var ref : ctx.query().select(".__menu_leaf-node__").list()) {
                 String entry = textOf(ref.element());
                 said.add(entry);
-                if (entry.contains(text)) {
+                if (says.test(entry)) {
                     hit.add(ref.element());
                 }
             }

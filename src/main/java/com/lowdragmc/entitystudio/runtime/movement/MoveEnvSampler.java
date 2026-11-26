@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.movement;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MovementUtils;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
+import com.lowdragmc.entitystudio.mixin.EntityInvoker;
 import com.lowdragmc.entitystudio.runtime.ability.VanillaAttributeBridge;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
@@ -242,9 +243,8 @@ public final class MoveEnvSampler {
                 : alongUp(entity, up, -0.5000001);
         var state = entity.level().getBlockState(below);
         env.groundFriction = state.getBlock().getFriction();
-        // getBlockSpeedFactor is protected; vanilla applies its own factor inside move() anyway, this is only for the
-        // target speed
-        env.blockSpeedFactor = state.is(Blocks.SOUL_SAND) ? 0.4f : state.is(Blocks.HONEY_BLOCK) ? 0.4f : 1f;
+        // the target speed's: what move() does with the factor lands in deltaMovement, which the mover writes over
+        sampleBlockFactors(entity, env, up);
 
         sampleFluid(entity, env);
 
@@ -255,6 +255,7 @@ public final class MoveEnvSampler {
             env.gravity = gravity(living);
             env.descentGravity = env.gravity;
             sampleSpeedFactor(living, env);
+            sampleJumpPower(living, env);
             sampleEffects(living, env);
             sampleSwimFactor(living, env);
             // vanilla's shared flag 7, which vanilla starts, sustains and clears; cancelling travel does not touch
@@ -282,6 +283,49 @@ public final class MoveEnvSampler {
             env.descentGravity = 0f;
         }
         sampleClimbable(entity, env, up);
+    }
+
+    /**
+     * Vanilla's {@code getBlockSpeedFactor} and {@code getBlockJumpFactor}: the block the feet are in, and when that
+     * changes nothing, the one under them that moves the body ({@code getBlockPosBelowThatAffectsMyMovement}, which
+     * follows the block the body stands on). Asked of the entity, so a living body's movement efficiency (Soul Speed,
+     * which takes soul sand's slowdown away) and a mod's own override answer. A turned body (doc 43) is asked the same
+     * two blocks along its up, and the efficiency by hand.
+     */
+    private static void sampleBlockFactors(Entity entity, MoveEnv env, Vector3fc up) {
+        if (MovementUtils.isWorldUp(up)) {
+            EntityInvoker vanilla = (EntityInvoker) entity;
+            env.blockSpeedFactor = vanilla.entitystudio$getBlockSpeedFactor();
+            env.jumpFactor = vanilla.entitystudio$getBlockJumpFactor();
+            return;
+        }
+        BlockState in = entity.level().getBlockState(alongUp(entity, up, 0.0));
+        BlockState under = entity.level().getBlockState(alongUp(entity, up, -0.500001));
+        float speed = in.getBlock().getSpeedFactor();
+        if (speed == 1f && !in.is(Blocks.WATER) && !in.is(Blocks.BUBBLE_COLUMN)) {
+            speed = under.getBlock().getSpeedFactor();
+        }
+        if (entity instanceof LivingEntity living) {
+            AttributeInstance efficiency = living.getAttribute(Attributes.MOVEMENT_EFFICIENCY);
+            speed = Mth.lerp(efficiency == null ? 0f : (float) efficiency.getValue(), speed, 1f);
+        }
+        float jump = in.getBlock().getJumpFactor();
+        env.blockSpeedFactor = speed;
+        env.jumpFactor = jump == 1f ? under.getBlock().getJumpFactor() : jump;
+    }
+
+    /**
+     * The rest of vanilla's {@code getJumpPower}: the jump-strength attribute against its own base, onto the block's
+     * factor, and Jump Boost beside it. The ability system's own modifier on the attribute is taken back out, as in
+     * {@link #sampleSpeedFactor}: a body's {@code es:jump_height_scale} reaches the mover as a modifier of its own.
+     */
+    private static void sampleJumpPower(LivingEntity living, MoveEnv env) {
+        AttributeInstance strength = living.getAttribute(Attributes.JUMP_STRENGTH);
+        if (strength != null && strength.getBaseValue() > 1e-6) {
+            double value = withoutScale(strength.getValue(), strength.getModifier(VanillaAttributeBridge.ID));
+            env.jumpFactor *= (float) (value / strength.getBaseValue());
+        }
+        env.jumpBoost = living.getJumpBoostPower() * 20f;
     }
 
     /** The block {@code distance} up the body's up from its feet (down it, for a negative one). */
