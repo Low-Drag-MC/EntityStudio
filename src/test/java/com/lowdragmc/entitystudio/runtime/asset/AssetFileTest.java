@@ -177,6 +177,42 @@ class AssetFileTest {
         }
     }
 
+    /**
+     * A file cut short — read while the editor was still writing it — is unreadable, not a crash: vanilla reports a tag
+     * cut short as an unchecked crash report, which went through the reader into the server's tick. Read once, not
+     * again every tick, and read again once it is whole.
+     */
+    @Test
+    void aFileCutShortIsUnreadableUntilItIsWhole(@TempDir Path assets) throws Exception {
+        AssetsDir.pointAt(assets);
+        try {
+            String ref = ref("Attack.es_montage.nbt");
+            File file = AssetFile.fileFor(ref);
+            assertNotNull(file);
+            CompoundTag big = data("whole");
+            big.putIntArray("samples", new int[4096]);
+            AssetFile.write(file, TYPE, big);
+            byte[] whole = Files.readAllBytes(file.toPath());
+            Files.write(file.toPath(), java.util.Arrays.copyOf(whole, whole.length / 2));
+
+            assertNull(AssetFile.read(file, TYPE), "half a file is no asset");
+            int[] decodes = {0};
+            AssetFile.Cache<String> cache = new AssetFile.Cache<>(TYPE, tag -> {
+                decodes[0]++;
+                return tag.getString("value");
+            });
+            assertNull(cache.get(ref));
+            assertNull(cache.get(ref), "and asked again, still nothing");
+
+            Files.write(file.toPath(), whole);
+            assertTrue(file.setLastModified(file.lastModified() + 2000L));
+            assertEquals("whole", cache.get(ref), "written out in full: read again");
+            assertEquals(1, decodes[0]);
+        } finally {
+            AssetsDir.restore();
+        }
+    }
+
     /** A file that is there but is of the wrong type is not cached, so fixing it is picked up. */
     @Test
     void anUndecodableFileIsNotRememberedAsNothing(@TempDir Path assets) {

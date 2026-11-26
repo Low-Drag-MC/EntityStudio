@@ -184,9 +184,18 @@ public final class AssetFile {
             }
         }
 
+        /** A version of a file that would not read: its timestamp and length, and this process's writes as it was read. */
+        private record Unreadable(long modified, long length, int writes) {}
+
         private final String type;
         private final BiFunction<String, CompoundTag, T> decode;
         private final Map<String, Entry<T>> parsed = new ConcurrentHashMap<>();
+        /**
+         * Read once and not again until the file changes: asked every tick, a file left half written would be read and
+         * warned about every tick. The length as well as the timestamp, as a write that finishes within the timestamp's
+         * millisecond still changes how long the file is.
+         */
+        private final Map<String, Unreadable> unreadable = new ConcurrentHashMap<>();
 
         public Cache(String type, Function<CompoundTag, T> decode) {
             this(type, (ref, data) -> decode.apply(data));
@@ -225,8 +234,17 @@ public final class AssetFile {
                 parsed.replace(ref, known, known.checked(now, writes));
                 return held;
             }
+            Unreadable version = new Unreadable(modified, file.length(), writes);
+            if (version.equals(unreadable.get(ref))) {
+                return null;
+            }
             CompoundTag data = read(file, type);
-            T asset = data == null ? null : decode.apply(ref, data);
+            if (data == null) {
+                unreadable.put(ref, version);
+                return null;
+            }
+            unreadable.remove(ref);
+            T asset = decode.apply(ref, data);
             if (asset == null) {
                 return null;
             }
@@ -267,6 +285,7 @@ public final class AssetFile {
 
         public void clear() {
             parsed.clear();
+            unreadable.clear();
         }
     }
 }

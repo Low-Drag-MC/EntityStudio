@@ -21,7 +21,15 @@ public final class NbtFiles {
 
     private NbtFiles() {}
 
-    /** The file's compound, or null when there is no such file — as {@code NbtIo.read(Path)} answers. */
+    /**
+     * The file's compound, or null when there is no such file — as {@code NbtIo.read(Path)} answers.
+     *
+     * @throws IOException also for a file that is not whole NBT. Vanilla reports a file cut short inside a tag as a
+     *     crash ({@code ReportedNbtException}, unchecked), and one being rewritten as it is read (an asset saved by the
+     *     editor while a server runs it) is exactly that: unchecked, it went through every caller that handles an
+     *     unreadable file and took the server's tick down. Any unchecked failure of the reader, not only that one:
+     *     building the crash report can fail too (outside a launched game it throws "Game version not set").
+     */
     @Nullable
     public static CompoundTag read(Path path) throws IOException {
         if (!Files.exists(path)) {
@@ -29,6 +37,8 @@ public final class NbtFiles {
         }
         try (var in = new DataInputStream(new FastBufferedInputStream(Files.newInputStream(path)))) {
             return NbtIo.read(in, NbtAccounter.unlimitedHeap());
+        } catch (RuntimeException e) {
+            throw new IOException("not a whole NBT file: " + path, e);
         }
     }
 }

@@ -3,8 +3,12 @@ package com.lowdragmc.entitystudio.core.io;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
 import org.junit.jupiter.api.Test;
@@ -34,5 +38,20 @@ class NbtFilesTest {
         assertEquals(written, read);
         assertArrayEquals(samples, read.getIntArray("samples"));
         assertEquals(NbtIo.read(file), read, "what vanilla's own read gives");
+    }
+
+    /** Cut short inside a tag, vanilla throws an unchecked crash report; here it is the checked unreadable file. */
+    @Test
+    void aFileCutShortIsAnIOException(@TempDir Path dir) throws Exception {
+        CompoundTag written = new CompoundTag();
+        written.putIntArray("samples", new int[1000]);
+        Path file = dir.resolve("half.nbt");
+        NbtIo.write(written, file);
+        byte[] whole = Files.readAllBytes(file);
+        Files.write(file, Arrays.copyOf(whole, whole.length / 2));
+
+        // ReportedNbtException in a launched game; here building its crash report fails first, unchecked too
+        assertThrows(RuntimeException.class, () -> NbtIo.read(file), "vanilla's own read: unchecked");
+        assertThrows(IOException.class, () -> NbtFiles.read(file));
     }
 }
