@@ -36,13 +36,13 @@ import org.joml.Vector3f;
  *
  * @implNote Unreal's {@code UWindDirectionalSourceComponent} ({@code WindDirectionalSourceComponent.h},
  *     {@code WindDirectionalSource.cpp}): its fields, defaults and setters, Unreal's metres per second being blocks per
- *     second here. Unreal's forward is its object's +X, ours +Z. Three deviations: the radius starts at 5 blocks rather than
- *     Unreal's 0 (a point wind fresh from the menu reached nothing there); a strength below 0 is taken as 0 (it is a
- *     weight in an average, where a negative one means nothing); and where Unreal's setters take any number, ours take
- *     one that is no number, or an infinite one, as 0 (a radius as the least or the greatest there is), as one such
- *     value in the average of every source would make the whole level's wind no number — read from a save as well.
- *     Registered with its level while switched
- *     on ({@link WindSources}), as Unreal's adds itself to its scene on activation.
+ *     second here. Unreal's forward is its object's +X, ours +Z. Registered with its level while switched on
+ *     ({@link WindSources}), as Unreal's adds itself to its scene on activation. Three deviations: the radius starts at
+ *     5 blocks rather than Unreal's 0 (a point wind fresh from the menu reached nothing there); a strength below 0 is
+ *     taken as 0 (it is a weight in an average, where a negative one means nothing); and where Unreal's setters take
+ *     any number, ours take one that is no number, or infinite, as 0 (a radius as the least or the greatest there is),
+ *     as one such value in the average of every source would make the whole level's wind no number — read from a save
+ *     as well.
  */
 @ScriptClass(category = "es_wind")
 public class WindSourceComponent extends ESComponent {

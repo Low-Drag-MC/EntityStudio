@@ -11,11 +11,7 @@ import org.joml.Quaternionf;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
-/**
- * A physics asset's tapered capsule as the cloth meets it: UE's conversion of the shape (sphere, capsule, tapered,
- * extruded), its distance and normal at points worked out here by hand, the one-sided push, and the distance a debug
- * view asks per particle per collider allocating nothing.
- */
+/** A physics asset's tapered capsule as the cloth meets it, against UE's conversion and points worked out by hand. */
 class ClothTaperedCapsuleTest {
 
     private static final float FRAME = 1 / 60f;
@@ -172,7 +168,6 @@ class ClothTaperedCapsuleTest {
         assertVector(1, 0, 0, normal);
     }
 
-    /** In the solver: a sheet laid through a one-sided shape all ends up on its +X side. */
     @Test
     void theSolverPushesThroughToThePlusXSide() {
         Mesh mesh = ClothFixtures.mesh(ClothFixtures.sheet(7, 7, 0.3f, 0.6f, false, 0));
@@ -228,7 +223,6 @@ class ClothTaperedCapsuleTest {
         }
         long allocated = threads.getThreadAllocatedBytes(id) - before;
         assertTrue(Float.isFinite(sink));
-        // two arrays a call were 4.8 MB here
         assertTrue(allocated < 8_000, "a hundred thousand distances allocated " + allocated + " bytes");
     }
 

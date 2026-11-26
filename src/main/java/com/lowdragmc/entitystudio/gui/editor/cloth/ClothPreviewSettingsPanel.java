@@ -92,7 +92,6 @@ final class ClothPreviewSettingsPanel extends UIElement {
         sections.setTips("es.cloth.preview.sections.tips");
         simulation.addConfigurator(ConfiguratorLayouts.shrinkLabel(sections));
         Button reset = new Button();
-        // the toolbar's Reset Cloth, by the same name
         reset.setText("es.cloth.reset").setOnClick(e -> preview.resetSimulation());
         reset.style(style -> style.tooltips(Component.translatable("es.cloth.reset.tips")));
         reset.setId("es_cloth_preview_reset");
@@ -118,17 +117,13 @@ final class ClothPreviewSettingsPanel extends UIElement {
         return ConfiguratorLayouts.shrinkLabel(row);
     }
 
-    /**
-     * An asset's row: its name gives way before the field, which has the asset's name and a button or two beside it to
-     * share its width — half a narrow pane left the name two letters.
-     */
+    /** An asset's row: its name gives way before the field, which shares its width with a button or two. */
     private static Configurator assetField(Configurator row) {
         ConfiguratorLayouts.shrinkLabel(row);
         row.inlineContainer.layout(l -> l.minWidth(ClothPartsPanel.ASSET_FIELD_MIN));
         return row;
     }
 
-    /** View settings the sidecar keeps, as the physics asset editor's are: no undo, no unsaved mark. */
     private void chooseSubject(PreviewSubject subject) {
         state.document.setPreviewSubject(subject);
         EditorMeta.setPreview(assetPath.get(), subject, state.document.previewSkeleton());

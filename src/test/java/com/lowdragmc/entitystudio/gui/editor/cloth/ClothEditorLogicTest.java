@@ -15,11 +15,7 @@ import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import org.joml.Matrix4f;
 import org.junit.jupiter.api.Test;
 
-/**
- * What the cloth editor decides without drawing anything (doc 72 §5): the gradient's picked ends belong to one layer on
- * one part and go when either does; a new cloth's name has to be one a file can have; a mesh is the same mesh however
- * the library spells it.
- */
+/** What the cloth editor decides without drawing anything (doc 72 §5). */
 class ClothEditorLogicTest {
 
     private static ClothEditorState state() {

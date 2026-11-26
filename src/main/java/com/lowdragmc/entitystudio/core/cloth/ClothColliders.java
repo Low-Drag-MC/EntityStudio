@@ -71,7 +71,7 @@ public final class ClothColliders {
 
     private final float[] scratch = new float[3];
     private final float[] corner = new float[9];
-    /** {@link #distance}'s own: it is asked between steps, never with the solver's scratch in use, but kept apart all the same */
+    /** {@link #distance}'s own scratch, apart from the solver's (it is asked between steps) */
     private final float[] distanceLocal = new float[3];
 
     private final float[] distanceNormal = new float[3];
@@ -226,7 +226,6 @@ public final class ClothColliders {
         still[count - 1] = true;
     }
 
-    /** Whether the collider was added as one fixed in the level ({@link #addStillBox}). */
     public boolean still(int collider) {
         return still[collider];
     }

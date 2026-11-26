@@ -346,7 +346,6 @@ public final class ClothPaintOps {
     /** Where a ray meets the cloth: the triangle, how far along the ray, and the two barycentric weights of its b and c. */
     public record Hit(int triangle, float t, float u, float v) {
 
-        /** The point it is at, xyz. */
         public void point(float[] positions, int[] triangles, float[] out) {
             int a = triangles[3 * triangle], b = triangles[3 * triangle + 1], c = triangles[3 * triangle + 2];
             float w = 1 - u - v;
@@ -369,13 +368,11 @@ public final class ClothPaintOps {
             out[2] = ux * vy - uy * vx;
         }
 
-        /** The layer's value there, from the triangle's three corners. */
         public float value(float[] values, int[] triangles) {
             int a = triangles[3 * triangle], b = triangles[3 * triangle + 1], c = triangles[3 * triangle + 2];
             return values[a] * (1 - u - v) + values[b] * u + values[c] * v;
         }
 
-        /** The corner nearest the point. */
         public int nearestCorner(int[] triangles) {
             float w = 1 - u - v;
             int corner = w >= u && w >= v ? 0 : u >= v ? 1 : 2;

@@ -13,10 +13,8 @@ import org.joml.Vector3f;
 import org.joml.Vector3fc;
 
 /**
- * A running cloth's debug views as lines (doc 72 §5): the simulated surface (moving points white, pinned ones purple),
- * how far each point may move, the backstops, the colliders (red while the cloth is on one), the pull back to the
- * animation, the tethers, the wind and the facings. What the cloth editor's viewport draws while it simulates and what
- * F3+B draws over a cloth in the world ({@link ClothOutlines}): one drawing, two places.
+ * A running cloth's debug views as lines (doc 72 §5), one per {@link View}: what the cloth editor's viewport draws
+ * while it simulates and what F3+B draws over a cloth in the world ({@link ClothOutlines}): one drawing, two places.
  *
  * <p>Everything is read in the simulation's space, as the last step left it, and carried into the buffer's by the
  * matrix the caller gives: the tree's space for the editor, the camera's offset for the world. Read after the step's

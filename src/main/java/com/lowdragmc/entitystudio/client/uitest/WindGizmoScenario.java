@@ -17,11 +17,9 @@ import net.minecraft.client.resources.language.I18n;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * <b>The prefab editor shows where a wind source is and which way it blows</b> (doc 72 §10.10): selected, a directional
- * one has its mark and an arrow down its object's forward — on the other side of the mark once the object is turned
- * round — and a point one its mark and the sphere of its radius; not selected, nothing (the gizmo menu's Show All is
- * off). Its Inspector notes a directional wind once the prefab is a body's (a movement component on it), and not on a
- * prop's prefab or for a point wind.
+ * <b>The prefab editor shows where a wind source is and which way it blows</b>, only while it is selected (the gizmo
+ * menu's Show All is off); and its Inspector notes a directional wind only on a body's prefab (one with a movement
+ * component).
  *
  * <p>Read off the frame: the gizmo's own colour, counted over the viewport against how much of it was there before the
  * source was, and where those pixels sit.
@@ -75,7 +73,6 @@ public class WindGizmoScenario implements UIScenario {
             ctx.log("the wind source's group says: " + shown);
             return shown.contains("Directional") && !shown.contains("DIRECTIONAL");
         });
-        // ---- the note on a directional wind on a body's prefab: none here, the prefab a prop's ----
         s.step("watch the note on a prefab that does not move by itself", ctx -> {
             ctx.require("the note row is there to show", note(ctx) != null);
             ctx.put(FRAMES, 0);

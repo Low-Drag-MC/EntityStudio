@@ -102,14 +102,12 @@ public final class ClothExample {
      */
     public static Built install(String name) {
         // plain colours, not the untextured default: that draws the missing texture, which on a cloth reads as the
-        // cloth
-        // editor's colour for a value of 0
+        // cloth editor's colour for a value of 0
         String solid = CharacterExample.writeAsset(MaterialResource.INSTANCE, name, plain(name, 0.72f, 0.72f, 0.7f));
         String cloth = CharacterExample.writeAsset(
                 MaterialResource.INSTANCE, name + "Cloth", plain(name + "Cloth", 0.7f, 0.18f, 0.16f));
         String[] material = {solid, cloth};
 
-        // ---- the flag ----
         String flagName = name + "Flag";
         Skeleton flagSkeleton = flagSkeleton();
         String flagSkeletonRef = CharacterExample.writeAsset(SkeletonResource.INSTANCE, flagName, flagSkeleton);
@@ -129,7 +127,6 @@ public final class ClothExample {
         flag.addChild(breeze(flagName));
         ResourceLocation flagPrefab = CharacterExample.writePrefab(flagName, flag);
 
-        // ---- the walker and its cape ----
         String capeName = name + "Cape";
         Skeleton capeSkeleton = capeSkeleton();
         String capeSkeletonRef = CharacterExample.writeAsset(SkeletonResource.INSTANCE, capeName, capeSkeleton);
@@ -148,8 +145,6 @@ public final class ClothExample {
         ResourceLocation capePrefab = CharacterExample.writePrefab(capeName, walker);
         return new Built(flagPrefab, capePrefab, flagClothRef, capeClothRef, windObject(flagName));
     }
-
-    // ---- the flag ----
 
     public static Skeleton flagSkeleton() {
         LocalPose bind = new LocalPose(1);
@@ -228,8 +223,6 @@ public final class ClothExample {
         return asset;
     }
 
-    // ---- the walker ----
-
     public static Skeleton capeSkeleton() {
         LocalPose bind = new LocalPose(2);
         for (int i = 0; i < 2; i++) {
@@ -286,8 +279,6 @@ public final class ClothExample {
                 });
         return new Clip("bob", 0.5f, true, new Track[] {lift}, Clip.NO_NOTIFIES, null);
     }
-
-    // ---- building ----
 
     /**
      * The tree an import would make: an object per joint holding the bind pose, a renderer bound to them wearing the

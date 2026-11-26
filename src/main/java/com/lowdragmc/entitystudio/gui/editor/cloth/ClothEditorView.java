@@ -46,23 +46,10 @@ import org.jetbrains.annotations.Nullable;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * The cloth editor (doc 72 §5), a cloth's own tab:
- *
- * <pre>
- * ┌ Save · Make a Copy · [Paint | Simulate] · Reset Cloth ······························ saved ┐
- * ├──────────────┬───────────────────────────────────────┬────────────────────┤
- * │ Parts        │  the viewport: the cloth on a body,   │ Parameters         │
- * ├──────────────┤  its values in paint mode, the debug  ├────────────────────┤
- * │ Layers       │  views while simulating               │ tabs: Paint,       │
- * │              │                                       │ Preview            │
- * └──────────────┴───────────────────────────────────────┴────────────────────┘
- *   status bar: the value under the cursor, what to do next, what an action did · the cloth's counts and cost
- * </pre>
- *
- * <p>The physics asset editor's frame: real {@link View}s in a {@link SplittableWindow}, the toolbar on top, Ctrl+S, the
- * dirty mark on the tab and a close that asks. Undo is finer than its whole-asset snapshots where it matters: a stroke
- * keeps the points it changed ({@link ClothValueEdit}), a parameter the parameters; the layers and the parts the whole
- * cloth.
+ * The cloth editor (doc 72 §5), a cloth's own tab. The physics asset editor's frame: real {@link View}s in a
+ * {@link SplittableWindow}, the toolbar on top, Ctrl+S, the dirty mark on the tab and a close that asks. Undo is finer
+ * than its whole-asset snapshots where it matters: a stroke keeps the points it changed ({@link ClothValueEdit}), a
+ * parameter the parameters; the layers and the parts the whole cloth.
  */
 public class ClothEditorView extends View implements ClothEdits, ClothPainter.Edits {
 
@@ -182,8 +169,6 @@ public class ClothEditorView extends View implements ClothEdits, ClothPainter.Ed
         }
     }
 
-    // ------------------------------------------------------------------ toolbar and status bar
-
     private UIElement buildToolbar() {
         UIElement row = new UIElement();
         row.addClass("es-cloth-toolbar");
@@ -265,9 +250,7 @@ public class ClothEditorView extends View implements ClothEdits, ClothPainter.Ed
     private UIElement buildStatusBar() {
         UIElement bar = new UIElement();
         bar.addClass("es-cloth-status-bar");
-        // One line, always the same height: the message changes as the cursor crosses the cloth, and a message that
-        // wrapped onto a second line resized the viewport above it, which shook under the cursor. A long one is cut
-        // and rolls on hover instead.
+        // A fixed one-line height: a message that wrapped resized the viewport above it, which shook under the cursor.
         bar.layout(l -> l.widthPercent(100)
                 .height(14)
                 .flexDirection(FlexDirection.ROW)
@@ -442,8 +425,6 @@ public class ClothEditorView extends View implements ClothEdits, ClothPainter.Ed
                 String.format("%.2f", instance.lastStepNanos() / 1.0e6));
     }
 
-    // ------------------------------------------------------------------ keys
-
     /**
      * Ctrl+S saves; H switches between painting and simulating; F frames the body; while painting {@code [} and
      * {@code ]} size the brush, with Ctrl its strength, and Shift+G takes the value under the cursor (off the cloth it
@@ -469,7 +450,6 @@ public class ClothEditorView extends View implements ClothEdits, ClothPainter.Ed
             }
         } else if (state.painting() && event.keyCode == GLFW.GLFW_KEY_G && shift && !ctrl) {
             ClothPainter painter = preview.painter();
-            // on the cloth it takes the value there at once; off it, it presses or lets go of Pick
             if (Float.isNaN(painter.valueUnderCursor())) {
                 painter.setPicking(!painter.picking());
             } else {
@@ -496,8 +476,6 @@ public class ClothEditorView extends View implements ClothEdits, ClothPainter.Ed
             preview.resetSimulation();
         }
     }
-
-    // ------------------------------------------------------------------ edits and undo
 
     @Override
     public void values(ClothValueEdit edit, Component name) {
@@ -642,8 +620,6 @@ public class ClothEditorView extends View implements ClothEdits, ClothPainter.Ed
                 false);
         state.notifyReloaded();
     }
-
-    // ------------------------------------------------------------------ document
 
     public ClothEditorState state() {
         return state;

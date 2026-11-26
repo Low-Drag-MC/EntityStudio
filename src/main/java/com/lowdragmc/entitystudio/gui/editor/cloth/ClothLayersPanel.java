@@ -193,7 +193,7 @@ final class ClothLayersPanel extends UIElement {
     /** A row's field, dropdown and tick box: as tall as every field row's in the editor, LDLib2's own 14 */
     private static final float FIELD_HEIGHT = 14;
 
-    /** A swatch a use: the same colour for a use wherever it is shown */
+    /** One colour per use, the same wherever it is shown */
     static int colourOf(ClothTarget target) {
         return switch (target) {
             case MAX_DISTANCE -> 0xFFE04848;
@@ -209,12 +209,9 @@ final class ClothLayersPanel extends UIElement {
         return "es.cloth.target." + target.name().toLowerCase(Locale.ROOT);
     }
 
-    /** What painting a layer of this use does, in its own words: Tether Anchors picks points, the rest a value. */
     static Component useTips(ClothTarget target) {
         return Component.translatable(targetKey(target) + ".tips");
     }
-
-    // ------------------------------------------------------------------ one row
 
     private final class Row {
         final ClothMask mask;
@@ -262,7 +259,6 @@ final class ClothLayersPanel extends UIElement {
             name.setId("es_cloth_layer_name_" + index);
 
             use.setCandidates(List.of(ClothTarget.values()));
-            // each use says, where it is picked, what painting it does
             use.setCandidateUIProvider(target -> {
                 Label label = new Label();
                 label.textStyle(style -> style.textWrap(TextWrap.HOVER_ROLL)
@@ -294,7 +290,6 @@ final class ClothLayersPanel extends UIElement {
         @Nullable
         private ClothTarget tippedFor;
 
-        /** The dropdown's tip: what a use is, then what painting this one does. */
         private void tipUse(ClothTarget target) {
             tippedFor = target;
             use.style(style -> style.tooltips(Component.translatable("es.cloth.layers.use.tips"), useTips(target)));
@@ -387,8 +382,6 @@ final class ClothLayersPanel extends UIElement {
         }
         return -1;
     }
-
-    // ------------------------------------------------------------------ the bar's actions
 
     private void addLayer() {
         ClothAsset asset = state.asset();
@@ -492,7 +485,7 @@ final class ClothLayersPanel extends UIElement {
         editor.openMenu(x, y, menu);
     }
 
-    /** Values a point of the simulated part into what is painted: the selected layer, or the skin blend. */
+    /** {@code values}, one per simulated point, into the selected layer, or scattered onto the skin blend. */
     private void copyPoints(float[] values) {
         if (state.paintingSkinBlend()) {
             SubMesh part = part(state.asset().renderSubmesh);

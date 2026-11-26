@@ -122,9 +122,7 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
         this.renderer = renderer;
     }
 
-    // =====================================================================================================
-    // The render thread's half
-    // =====================================================================================================
+    // ---- the render thread's half ----
 
     @Override
     public boolean prepare(PoseSourceComponent source, PostPoseFrame frame) {
@@ -245,7 +243,6 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
         LISTED.clear();
     }
 
-    /** The renderer this is the cloth of. */
     public SkinnedMeshRendererComponent renderer() {
         return renderer;
     }
@@ -366,14 +363,12 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
     }
 
     /**
-     * Whether nothing drew the cloth's renderer lately, on a client's tree: its object hidden, its material drawing
-     * nothing (a cape under an elytra, a player with no cape), its perspective leaving it out, out of view. Then it is
-     * not simulated, and starts again from rest when it is drawn again. Lately is both the last {@link #UNDRAWN_FRAMES}
-     * frames and the time a body's pose goes on being updated with nobody looking
-     * ({@link ESEntityRuntime#SEEN_WINDOW_NANOS}), so the cloth stops with the pose it hangs from, and a body crossing
-     * the screen's edge or glanced away from keeps its cloth's swing. A body back in view after a while
-     * ({@code resumed}) waits until it is drawn, as one never drawn does. Called once a prepared frame, as it counts
-     * them.
+     * Whether nothing drew the cloth's renderer lately on a client's tree (object hidden, material drawing nothing as a
+     * cape under an elytra, left out by its perspective, out of view): then it is not simulated, and starts again from
+     * rest once drawn. Lately = both the last {@link #UNDRAWN_FRAMES} frames and the time an unseen body's pose keeps
+     * updating ({@link ESEntityRuntime#SEEN_WINDOW_NANOS}), so the cloth stops with the pose it hangs from and a body
+     * crossing the screen's edge keeps its swing. A body back in view after a while ({@code resumed}) waits until it
+     * is drawn. Call once per prepared frame: it counts them.
      *
      * @implNote Unreal ticks a skeletal mesh's pose, and so its cloth, off screen too unless its option says to tick it
      *     only while rendered ({@code VisibilityBasedAnimTickOption}); with that option {@code TickClothing} simulates
@@ -600,9 +595,7 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
         }
     }
 
-    // =====================================================================================================
-    // The worker's half
-    // =====================================================================================================
+    // ---- the worker's half ----
 
     @Override
     public void apply(PoseSourceComponent source) {
@@ -695,9 +688,7 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
         }
     }
 
-    // =====================================================================================================
-    // What the drawing reads, on the render thread after the workers have joined
-    // =====================================================================================================
+    // ---- what the drawing reads: render thread, after the workers have joined ----
 
     /** Whether the last step left something to draw. False draws the cloth's part of the mesh as skinned. */
     public boolean hasResult() {
@@ -748,7 +739,6 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
         return version;
     }
 
-    /** The submesh the cloth is drawn on: its build's. */
     public int renderSubmesh() {
         ClothBuild built = build;
         return built == null ? -1 : built.asset().renderSubmesh;
@@ -794,7 +784,6 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
         return scale;
     }
 
-    /** How far the drawn mesh goes from skinned toward the cloth. */
     public float blendWeight() {
         return blendWeight;
     }
@@ -860,8 +849,6 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
         }
         return false;
     }
-
-    // =====================================================================================================
 
     /**
      * The rig as the cloth reads it: the mesh's joints first, as the renderer skins them, then the pose's other joints

@@ -266,8 +266,6 @@ public final class ClothWindScriptGameTest {
         helper.succeed();
     }
 
-    // ---- the chain ----
-
     /** {@code root}, then {@code tail1} a block and a half up and two links of {@link #LINK} hanging straight down. */
     private static Skeleton tail() {
         Joint[] joints = {
@@ -332,8 +330,6 @@ public final class ClothWindScriptGameTest {
         pig.yRotO = yaw;
         pig.yHeadRotO = yaw;
     }
-
-    // ---- the scripted cape ----
 
     /**
      * {@link ClothGameTest}'s body — the sheet pinned off its {@code Body} bone, posed by an animation component — with

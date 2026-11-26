@@ -141,9 +141,9 @@ public final class DeformPool implements AutoCloseable {
      *
      * <p>Every slot is kept where it is and its vertices copied across. Growing happens while a frame is being asked
      * for: subjects already queued dispatch at their offsets after this, and subjects skipped because their vertices
-     * were already there draw from those offsets — into, and out of, whatever buffer the pool has at the flush. Thrown
-     * away and reallocated from zero, the queued ones wrote over each other and the skipped ones kept garbage for good,
-     * as nothing moved them to dispatch again.
+     * were already there draw from those offsets — into, and out of, whatever buffer the pool has at the flush.
+     * Reallocated from zero instead, the queued ones would write over each other and the skipped ones keep garbage for
+     * good, as nothing makes them dispatch again.
      */
     private void ensureCapacity(int vertices) {
         if (allocator.largestFree() >= vertices) {

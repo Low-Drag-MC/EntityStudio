@@ -285,8 +285,6 @@ final class ClothParametersPanel extends UIElement {
                 integer("substeps", () -> config().subdivisionCount, v -> config().subdivisionCount = v, 1, 100));
     }
 
-    // ------------------------------------------------------------------ rows
-
     private static String key(String name) {
         return "es.cloth.param." + name;
     }
@@ -299,9 +297,8 @@ final class ClothParametersPanel extends UIElement {
     }
 
     /**
-     * Shown only while {@code on}: a row that does nothing with the choice made is not there (the user's rule for
-     * settings, as for a blend's Custom curve: an option's own rows appear only once it is chosen) rather than there and
-     * inert.
+     * Shown only while {@code on}: an option's own rows appear only once it is chosen (the user's rule, as for a blend's
+     * Custom curve), not there and inert.
      */
     private Configurator when(Configurator row, BooleanSupplier on) {
         conditions.add(showWhile(row, on));
@@ -309,8 +306,8 @@ final class ClothParametersPanel extends UIElement {
     }
 
     /**
-     * What, run each tick, shows {@code row} while {@code on} and hides it otherwise — from the pane, which is ticked
-     * while the row is hidden; a hidden element is not ({@code UIElement.screenTick}). Only a change is laid out again.
+     * Run each tick from the pane, not the row: a hidden element is not ticked ({@code UIElement.screenTick}). Only a
+     * change is laid out again.
      */
     static Runnable showWhile(UIElement row, BooleanSupplier on) {
         Boolean[] shown = {null};
@@ -381,9 +378,8 @@ final class ClothParametersPanel extends UIElement {
     }
 
     /**
-     * Low and High beside the name, the parameter's own tip and then the sentence every such row shares. In a pane too
-     * narrow for the name and both, they go under the name, one a line where even that is too narrow: two halves
-     * squeezed beside the name were a few pixels each, nothing read or typed in them.
+     * Low and High beside the name; in a pane too narrow for both they go under it, one a line where even that is too
+     * narrow, never squeezed too small to read or type in.
      */
     private Configurator weighted(String name, ClothWeightedValue value, float min, float max, boolean built) {
         Configurator row = new Configurator(key(name));
@@ -402,8 +398,7 @@ final class ClothParametersPanel extends UIElement {
                 true);
         for (NumberConfigurator half : new NumberConfigurator[] {low, high}) {
             half.setRange(min, max).setWheel(wheel).setType(ConfigNumber.Type.FLOAT);
-            // the tip on the field, not a help icon of its own: the row's icon says the same, and two more took the
-            // room the numbers need
+            // the tip on the field, not a help icon of its own: two more icons took the room the numbers need
             half.textField.style(style -> style.tooltips(
                     Component.translatable(key(name) + ".tips"), Component.translatable("es.cloth.weighted.tips")));
             half.layout(l -> l.height(14));
@@ -418,36 +413,27 @@ final class ClothParametersPanel extends UIElement {
         return valuesUnder(row, HALF_MIN, low, high);
     }
 
-    /**
-     * A Low or High: its word and a field a number like {@code 0.035} shows whole in. Beside the name the two have about
-     * as much each at the default size; under it, in a narrow pane, two of them are more than a line, so one a line
-     */
+    /** A Low or High: its word and a field a number like {@code 0.035} shows whole in */
     private static final float HALF_MIN = 50;
     /** An axis of a vector: its letter and a field a number like {@code 0.75} shows whole in */
     private static final float AXIS_MIN = 32;
-    /**
-     * The least a row's name keeps before its values go under it: a few letters of it are no name; and more than a
-     * narrow pane has left after it and one value, so there they all go under it, not one
-     */
+    /** The least a row's name keeps before its values go under it */
     private static final float NAME_MIN = 70;
-    /**
-     * The name's share of a row its values are beside: what every other row's name comes to (half the row after the
-     * help icon)
-     */
+    /** The name's share of a row its values are beside: what every other row's name comes to */
     private static final float NAME_SHARE = 46;
-    /** How much faster than the name the values take what a line has left: the name only on a line of its own */
+    /** How much faster than the name the values grow: the name only gets a line's spare room on a line of its own */
     private static final float VALUE_GROW = 100;
     /** The help icon and the gap before it, which go with the last value */
     private static final float TIP_ROOM = 16;
-    /** The least a single value keeps, the name giving way first: a field a number shows whole in */
+    /** The least a single value keeps, the name giving way first */
     private static final float VALUE_MIN = 60;
 
     /**
-     * {@code values}, each at least {@code valueMin}, on {@code row}'s own line after its name — the line wraps, so
-     * where they do not all fit beside it they go under it, as many a line as fit, the help icon with the last. One
-     * level of wrapping: values wrapping inside a container that itself wraps were laid out a line short, the last one
-     * drawn over the row below. Every size is set rather than left to the {@code flex} shorthand, which gave the values
-     * more than their share beside the name.
+     * {@code values}, each at least {@code valueMin}, on {@code row}'s own line after its name; the line wraps, so where
+     * they do not fit beside it they go under it, the help icon with the last. Pitfalls: only one level of wrapping —
+     * values wrapping inside a container that itself wraps were laid out a line short, the last one drawn over the row
+     * below; and every size is set rather than left to the {@code flex} shorthand, which gave the values more than their
+     * share beside the name.
      */
     private static Configurator valuesUnder(Configurator row, float valueMin, Configurator... values) {
         row.label.textStyle(style -> {

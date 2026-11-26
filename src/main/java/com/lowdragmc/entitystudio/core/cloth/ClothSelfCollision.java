@@ -75,7 +75,6 @@ final class ClothSelfCollision {
     private final float[] contactBary;
     private final boolean[] contactFlip, contactTurned;
     private int contacts;
-    // the nearest few of one point's
     private final int[] nearTriangle = new int[CONTACTS_PER_POINT];
     private final float[] nearPhi = new float[CONTACTS_PER_POINT];
     private final float[] nearBary = new float[3 * CONTACTS_PER_POINT];
@@ -176,7 +175,6 @@ final class ClothSelfCollision {
         return visited;
     }
 
-    /** The intersection analysis, null unless the cloth was built with it. */
     @Nullable
     ClothSelfIntersection intersections() {
         return intersections;
@@ -201,9 +199,7 @@ final class ClothSelfCollision {
         return dx * dx + dy * dy + dz * dz < reach * reach;
     }
 
-    // =====================================================================================================
-    // Triangles
-    // =====================================================================================================
+    // ---- triangles ----
 
     /**
      * UE's {@code FPBDTriangleMeshCollisions::Init} then {@code FPBDCollisionSpringConstraintsBase::Init} ({@code
@@ -690,9 +686,7 @@ final class ClothSelfCollision {
         weights[1] = 1 - weights[2];
     }
 
-    // =====================================================================================================
-    // Spheres
-    // =====================================================================================================
+    // ---- spheres ----
 
     /**
      * UE's {@code FPBDSelfCollisionSphereConstraintsBase::Init} ({@code PBDSelfCollisionSphereConstraints.cpp:50-107}):
@@ -780,8 +774,6 @@ final class ClothSelfCollision {
             p[k2 + 2] += w2 * f * dz;
         }
     }
-
-    // =====================================================================================================
 
     private static int floor(float value) {
         return (int) Math.floor(value);

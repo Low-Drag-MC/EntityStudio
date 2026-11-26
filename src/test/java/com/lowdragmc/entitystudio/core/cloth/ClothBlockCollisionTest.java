@@ -6,11 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import org.junit.jupiter.api.Test;
 
-/**
- * Block boxes as the solver takes them: a sheet dropped on a floor rests on it, the floor's box grown by UE's 2 cm and
- * the cloth's own thickness; the same floor stays where it is in the level while the body walks over it; and the boxes
- * are where {@link ClothSimulation#blockReach} says to look.
- */
+/** Block boxes as the solver takes them. */
 class ClothBlockCollisionTest {
 
     private static final float FRAME = 1 / 60f;
@@ -62,7 +58,6 @@ class ClothBlockCollisionTest {
         assertTrue(lowest(off.positions()) < -1, "without the floor it falls: " + lowest(off.positions()));
     }
 
-    /** The body walks along X over the floor; the floor stays put in the level, the cloth lands on it all the same. */
     @Test
     void theFloorStaysInTheLevelWhileTheBodyMoves() {
         ClothSimulation simulation = sheet();

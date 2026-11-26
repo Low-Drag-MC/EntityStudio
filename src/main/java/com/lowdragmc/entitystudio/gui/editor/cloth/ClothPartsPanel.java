@@ -186,18 +186,12 @@ final class ClothPartsPanel extends UIElement {
         }
     }
 
-    /**
-     * The name a share of the row, the value the larger rest: a part is told apart by its material name, with its
-     * number and vertex count after, and a half of the row cut that at the default size.
-     */
+    /** The value gets the larger share: a part's label (material name, number, vertex count) needs more than half. */
     private static <T extends Configurator> T share(T row) {
         return ConfiguratorLayouts.labelShare(row, 38, ASSET_FIELD_MIN);
     }
 
-    /**
-     * The least a row's value keeps, its name giving way first: an asset's field shares it with a button or two, and
-     * still shows a name's first dozen letters
-     */
+    /** The least a row's value keeps, its name giving way first: a field and a button or two, a dozen letters shown */
     static final float ASSET_FIELD_MIN = 76;
 
     private <T extends Configurator> T writable(T row) {

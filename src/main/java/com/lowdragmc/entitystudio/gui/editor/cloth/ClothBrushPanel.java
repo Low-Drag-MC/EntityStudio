@@ -168,12 +168,9 @@ final class ClothBrushPanel extends UIElement {
                 () -> !ClothViewOptions.autoRange()));
     }
 
-    // ------------------------------------------------------------------ the tools
-
     /**
-     * The four tools, the one in use in yellow: a row of their own, no name before them, each as wide as its word and
-     * the four sharing what is left — beside a name they were cut to a few letters each at the default size — and on
-     * two rows when the pane is too narrow for one.
+     * The four tools on a row of their own with no name before them (beside a name they do not fit at the default
+     * size), wrapping onto two rows when the pane is too narrow for one.
      */
     private Configurator tools() {
         Configurator row = new Configurator();
@@ -199,10 +196,7 @@ final class ClothBrushPanel extends UIElement {
         return row;
     }
 
-    /**
-     * The eyedropper beside the value, a toggle: pressed, the next click on the cloth takes the value there and lets it
-     * go; pressed again, it stops. In the tools' look for the one in use.
-     */
+    /** The eyedropper toggle beside the value: pressed, the next click on the cloth takes the value there. */
     private Button picker() {
         Button pick = new Button();
         pick.setText("es.cloth.brush.pick").setOnClick(e -> painter.setPicking(!painter.picking()));
@@ -221,12 +215,12 @@ final class ClothBrushPanel extends UIElement {
 
     /** A field's least width beside a button: a number like {@code 0.035} shows whole */
     private static final float FIELD_MIN = 28;
-    /** A button's own padding around its words */
+
     private static final float BUTTON_PADDING = 8;
 
     /**
      * {@code button} sharing its row as {@code StateTreeWidgets.fit} has it, but never narrower than its words: in a
-     * narrow pane the field beside it, or the row's line, gives way instead — "Pick" was cut to "Pi".
+     * narrow pane the field beside it, or the row's line, gives way instead.
      */
     private static Button wholeWords(Button button, String key) {
         StateTreeWidgets.fit(button);
@@ -246,8 +240,6 @@ final class ClothBrushPanel extends UIElement {
             painter.applyGradient();
         }
     }
-
-    // ------------------------------------------------------------------ rows
 
     private static ConfiguratorGroup group(ConfiguratorGroup father, String name) {
         ConfiguratorGroup group = new ConfiguratorGroup("es.cloth.brush.group." + name, false);
@@ -302,7 +294,6 @@ final class ClothBrushPanel extends UIElement {
         return wholeWords(button, "es.cloth.brush." + name);
     }
 
-    /** Buttons in a row that wraps when the pane is narrow, no label. */
     private static Configurator buttons(Button... buttons) {
         Configurator row = new Configurator();
         row.inlineContainer.addChildren(buttons);

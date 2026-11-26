@@ -11,11 +11,8 @@ public final class ClothViewOptions {
 
     /** How a layer's values are coloured while painting; exactly 0 has a colour of its own in every one */
     public enum ColourMap {
-        /** Black to white; 0 magenta */
         GREYSCALE,
-        /** White to red; 0 blue */
         WHITE_RED,
-        /** Blue through green and yellow to red; 0 magenta */
         HEAT
     }
 

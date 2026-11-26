@@ -43,10 +43,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * A renderer's cloth stepped by its pose source on a document tree (doc 72 §4.3): the source finds it, works the frame
- * out, steps it after its pose, and leaves its particles in the tree's space for the drawing; the CPU's blend draws them;
- * what is set on the renderer and its interactor reaches the simulation and outlives a rebuild. The world's half (a host,
- * its jumps, its gravity, a cloth for another mesh, a body nobody looked at) is {@code ClothGameTest}'s.
+ * A renderer's cloth stepped by its pose source on a document tree (doc 72 §4.3). The world's half (a host, its jumps,
+ * its gravity, a cloth for another mesh, a body nobody looked at) is {@code ClothGameTest}'s.
  */
 class ClothStageTest {
 
@@ -236,10 +234,9 @@ class ClothStageTest {
     }
 
     /**
-     * The hookup allocates nothing a frame, as the solver it runs does not ({@code ClothCostTest}): the source's two
-     * halves of its post-pose stages — the frame worked out, the cloth prepared, its bones read, stepped, left in the
-     * tree's space — and the CPU's blend. Allocation rather than time, for the reason {@code AnimDynamicsCostTest}
-     * gives.
+     * The hookup allocates nothing a frame, as the solver it runs does not ({@code ClothCostTest}): both halves of the
+     * source's post-pose stages, and the CPU's blend. Allocation rather than time, for the reason
+     * {@code AnimDynamicsCostTest} gives.
      */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
@@ -469,8 +466,8 @@ class ClothStageTest {
     /**
      * A sheet on a bone scaled to twice its size is drawn twice as big, and hangs twice as long: the lengths its shape
      * gives it are the mesh's in the same units the drawing rebuilds its surface by, the skin matrix of the bone it
-     * hangs from, not only the host's scale (doc 72 §10.3). Its distances typed in blocks are the host's alone, as
-     * Unreal's are its component's. Unscaled, the same sheet for comparison.
+     * hangs from, not only the host's scale. Its distances typed in blocks are the host's alone, as Unreal's are its
+     * component's. Unscaled, the same sheet for comparison.
      */
     @ParameterizedTest
     @ValueSource(floats = {1f, 2f})
@@ -781,8 +778,6 @@ class ClothStageTest {
         assertEquals(1, rig.cloth().simulation().colliders().count(), "recreated: still only the capsule");
     }
 
-    // ---- its own wind (doc 72 §4.8) ----
-
     /**
      * A wind of the cloth's own (Set Aerodynamics' Wind Velocity) is blown on top of the level's — in no level, all
      * there is: the hanging sheet is blown out along it, where the same sheet in still air hangs where it falls. Drag and
@@ -820,8 +815,6 @@ class ClothStageTest {
         }
         return sum / (at.length / 3f);
     }
-
-    // ---- what F3+B and the cloth editor draw of it ----
 
     /** A lines buffer that counts what it is given: vertices, and every one's coordinates summed. */
     private static final class CountingLines implements VertexConsumer {
@@ -897,7 +890,6 @@ class ClothStageTest {
         assertEquals(0, drawing.draw(new CountingLines(), cloth, new Matrix4f(), 0), "no view, nothing");
     }
 
-    /** Every view at once, a thousand times, on a cloth with a sphere, a capsule, a box and a tapered capsule: nothing allocated. */
     @Test
     void drawingEveryDebugViewAllocatesNothing() {
         ThreadMXBean threads = ManagementFactory.getThreadMXBean() instanceof ThreadMXBean bean ? bean : null;

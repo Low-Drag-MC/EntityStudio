@@ -9,10 +9,8 @@ import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import org.junit.jupiter.api.Test;
 
 /**
- * Self collision against what UE's two kinds promise: two layers laid too close are pushed to twice the thickness apart
- * (and left as they were without it), layers the animation itself lays that close are left alone, the spheres keep
- * their points a diameter apart; and the build's two tables — the five-ring neighbours and the thinned sphere points —
- * against sets worked out here.
+ * Self collision against what UE's two kinds promise, and the build's two tables (the five-ring neighbours, the thinned
+ * sphere points) against sets worked out here.
  */
 class ClothSelfCollisionTest {
 
@@ -168,8 +166,6 @@ class ClothSelfCollisionTest {
         int[] of8 = java.util.Arrays.copyOfRange(all, start[8], start[9]);
         assertArrayEquals(new int[] {0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15}, of8);
     }
-
-    // ---- what a search costs -----------------------------------------------------------------------------
 
     private static final int WIDE = 41, LONG = 61;
 

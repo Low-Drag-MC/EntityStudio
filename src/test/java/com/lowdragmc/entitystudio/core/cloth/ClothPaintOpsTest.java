@@ -12,11 +12,7 @@ import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import java.util.Arrays;
 import org.junit.jupiter.api.Test;
 
-/**
- * The cloth editor's tools as arithmetic (doc 72 §5): the brush's reach, strength and hardness, smoothing, the fill that
- * follows the cloth, the gradient along it, the one-click changes, picking the cloth under a ray, a stroke kept as only
- * what it changed, and one layer on per use.
- */
+/** The cloth editor's tools as arithmetic (doc 72 §5). */
 class ClothPaintOpsTest {
 
     /** A 5 × 5 sheet a block on a side, hanging in the XY plane: points 0.25 apart, point (r, c) at r * 5 + c. */
@@ -33,8 +29,6 @@ class ClothPaintOpsTest {
     private static int point(int row, int column) {
         return row * N + column;
     }
-
-    // ------------------------------------------------------------------ the mesh
 
     @Test
     void neighboursFollowTheEdges() {
@@ -164,8 +158,6 @@ class ClothPaintOpsTest {
         assertArrayEquals(new float[mesh.pointCount()], again);
     }
 
-    // ------------------------------------------------------------------ the skin blend
-
     @Test
     void aSkinBlendStrokeIsOneStepOfTheVerticesItChangedAndUndoesToNone() {
         SubMesh part = seamSheet();
@@ -204,8 +196,6 @@ class ClothPaintOpsTest {
         assertArrayEquals(after, asset.skinBlend);
     }
 
-    // ------------------------------------------------------------------ the edges drawn
-
     @Test
     void everyEdgeIsListedOnceWhicheverWayItsTrianglesWindIt() {
         // 3 × 3 points: 6 along the rows, 6 down the columns, 4 diagonals
@@ -222,8 +212,6 @@ class ClothPaintOpsTest {
         assertTrue(seen.contains(0L << 32 | 1), "0 – 1");
         assertTrue(seen.contains(1L << 32 | 2), "1 – 2");
     }
-
-    // ------------------------------------------------------------------ the brush
 
     @Test
     void falloffIsFullInsideTheHardCoreAndFadesToTheEdge() {
@@ -303,8 +291,7 @@ class ClothPaintOpsTest {
         float[] scratch = new float[values.length];
         Arrays.fill(scratch, 9);
         ClothPaintOps.smooth(values, p, mesh, p[3 * centre], p[3 * centre + 1], 0, 0, 0, 1, 0.3f, 1, 1, scratch);
-        // its neighbours were all 0: it goes all the way to 0; each grid neighbour, one of whose six is the spike, to
-        // 1/6
+        // its neighbours were all 0: it goes to 0; each grid neighbour, one of whose six is the spike, to 1/6
         assertEquals(0, values[centre], 1e-6f);
         assertEquals(1 / 6f, values[point(2, 3)], 1e-6f);
         assertEquals(1 / 6f, values[point(1, 2)], 1e-6f);
@@ -322,8 +309,6 @@ class ClothPaintOpsTest {
         // its four: (0,0), (1,1), (1,2), (0,2), one of them the spike
         assertEquals(1 / 4f, values[point(0, 1)], 1e-6f);
     }
-
-    // ------------------------------------------------------------------ the fill
 
     @Test
     void theFillSpreadsWithinTheThresholdAndStopsAtADifferentValue() {
@@ -364,8 +349,6 @@ class ClothPaintOpsTest {
         }
     }
 
-    // ------------------------------------------------------------------ the gradient
-
     @Test
     void theGradientRunsAlongTheClothFromTheLowsToTheHighs() {
         ClothPaintMesh mesh = mesh();
@@ -389,8 +372,7 @@ class ClothPaintOpsTest {
     @Test
     void theGradientMeasuresAlongTheSurfaceNotThroughTheAir() {
         // a ribbon half a block wide, two blocks along +X at z = 0, folded up at x = 2 and back at z = 0.2: its two
-        // ends
-        // are 0.2 apart in the air and 4.2 apart along it. Point pairs (a, b) across it, in order along it.
+        // ends are 0.2 apart in the air and 4.2 apart along it. Point pairs (a, b) across it, in order along it.
         float[][] along = {{0, 0}, {1, 0}, {2, 0}, {2, 0.2f}, {1, 0.2f}, {0, 0.2f}};
         float[] positions = new float[12 * 3];
         for (int i = 0; i < along.length; i++) {
@@ -421,8 +403,6 @@ class ClothPaintOpsTest {
         assertEquals(0, ClothPaintOps.gradient(values, mesh, mesh.restPositions(), new int[] {0}, new int[0], 0, 1));
     }
 
-    // ------------------------------------------------------------------ one click
-
     @Test
     void fillAllClearInvertAndMultiply() {
         float[] values = {0, 0.25f, 0.5f, 1};
@@ -436,8 +416,6 @@ class ClothPaintOpsTest {
         assertEquals(2, ClothPaintOps.setAll(values, 0.7f));
         assertEquals(0, ClothPaintOps.setAll(values, 0.7f));
     }
-
-    // ------------------------------------------------------------------ picking
 
     @Test
     void aRayFindsTheNearestTriangleFromEitherSide() {
@@ -477,8 +455,6 @@ class ClothPaintOpsTest {
         // behind the ray's start: nothing
         assertNull(ClothPaintOps.graze(p, mesh.triangles(), -0.5f, 0.02f, -5, 0, 0, -1, 0.05f));
     }
-
-    // ------------------------------------------------------------------ undo
 
     @Test
     void aStrokeIsKeptAsOnlyThePointsItChangedAndUndoesExactly() {
@@ -522,8 +498,6 @@ class ClothPaintOpsTest {
         assertEquals(0.5f, asset.masks.get(1).values[3]);
         assertEquals(0, asset.masks.get(0).values[3]);
     }
-
-    // ------------------------------------------------------------------ layers
 
     @Test
     void turningALayerOnTurnsTheOtherOfItsUseOffAndSaysWhich() {

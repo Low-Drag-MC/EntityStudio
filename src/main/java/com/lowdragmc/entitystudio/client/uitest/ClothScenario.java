@@ -64,30 +64,10 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 /**
- * <b>Cloth in the world</b> (doc 72 §8), on {@code /es example cloth}, built from code — no dev assets:
- *
- * <ol>
- *   <li>{@code /es example cloth}, typed: it says it built both prefabs, and writes their cloths into the library.
- *   <li>The flag falls, its breeze off: its free corner, as drawn — read back out of the deformation pool — hangs well
- *       below where a second flag draws it, the same flag with its cloth blended out (the control), which draws it
- *       where the mesh has it, and is drawn where its simulation has it.
- *   <li>The cape follows the walking body: worn by the player, its pinned row stays exactly where the body's bone
- *       skins it while the body walks, and its free edge, still while the body stands, swings once it goes.
- *   <li>The flag's breeze on (a point wind source just upwind of it, doc 72 §4.8): its cloth is given exactly the
- *       breeze where it is, and the flag is drawn blown up and out from how it hung; the cape, a dozen blocks back, is
- *       in still air.
- *   <li>F3+B draws the cloths (doc 72 §5): the three of them, every edge of each surface once and the cape's capsule —
- *       to the line — in their colours on the screen; {@code /es cloth show wind}, run as a typed command, adds three
- *       lines over each cloth, {@code /es cloth show} alone lists every view, and {@code /es cloth hide wind} takes the
- *       three lines away again; the Colliders view of F3+V draws none of them and lists none. The flags, and the
- *       breeze each brings, are taken away after.
- *   <li>The GPU blends exactly what a second implementation says: the cape's mesh skinned and blended on the GPU into a
- *       pool of its own — which grows between the two stages, as it can mid-frame — read back and compared vertex by
- *       vertex with {@link ClothDeformReference}; beside it a decoy wearing the flag's particles, and a cloth of five
- *       triangles a vertex, part skinned and painted, at a blend weight and a mesh scale off one.
- *   <li>The cape goes the cloth path on the GPU, and the CPU path when the pool is refused; blown far out sideways,
- *       every vertex of it as drawn is inside its render bounds.
- * </ol>
+ * <b>Cloth in the world</b> (doc 72 §8) on {@code /es example cloth}, from code-built assets only (no dev assets): the
+ * command; the flag falling, then blown by its breeze, against a control flag with its cloth blended out; the worn cape
+ * following the walking body; the F3+B debug views and {@code /es cloth show / hide}; the GPU blend compared vertex by
+ * vertex with {@link ClothDeformReference}; the GPU and CPU paths, every drawn vertex inside the render bounds.
  */
 @LDLRegisterClient(
         name = "es_cloth",
@@ -196,12 +176,6 @@ public class ClothScenario implements UIScenario {
         paths(s);
     }
 
-    // ---- the command ----
-
-    /**
-     * {@code /es example cloth} as a player types it: it answers that it built both prefabs, and writes the two cloths
-     * it names into the library afresh.
-     */
     private static void example(ScenarioBuilder s) {
         s.step("/es example cloth, typed as a player types it", ctx -> {
             IResourceProvider<ClothAsset> library = EsUiTest.fileProvider(ClothResource.INSTANCE);
@@ -266,13 +240,7 @@ public class ClothScenario implements UIScenario {
     /** How far from the flags the player is taken while their breezes blow, blocks: four times the breeze's reach. */
     private static final double AWAY = 12;
 
-    // ---- F3+B ----
-
-    /**
-     * F3+B draws the cloths' debug views (the Cloth view of F3+V, and All): the simulated surface — every edge of each
-     * cloth stepped this frame once — and the colliders, in their colours on the screen; the wind's arrow added on top
-     * by {@code /es cloth show wind}; nothing of the cloths in the Colliders view.
-     */
+    /** F3+B's cloth debug views (shown in F3+V's Cloth and All views, not in Colliders) and {@code /es cloth}. */
     private static void outlines(ScenarioBuilder s) {
         s.step("hitboxes hidden, every view", ctx -> {
             ctx.mc().getEntityRenderDispatcher().setRenderHitBoxes(false);
@@ -420,8 +388,6 @@ public class ClothScenario implements UIScenario {
                 + EsUiTest.countPixelsOnScreen(ClothDebugLines.TOUCHED, 12);
     }
 
-    // ---- the flag ----
-
     private static void flag(ScenarioBuilder s) {
         s.server("spawn two flags side by side", sc -> {
             ClothExample.Built built = sc.get(BUILT);
@@ -506,10 +472,8 @@ public class ClothScenario implements UIScenario {
     private static final float BREEZE_AT_FLAG = 6f;
 
     /**
-     * The breeze the flag brings (a point wind source just upwind of it): the wind its cloth is given is exactly the
-     * breeze where the flag is, along the flag, and the flag is drawn blown out — its free corner well above where it
-     * hung in still air and out along the flag. The breeze is the flag's own: the cape worn a dozen blocks back, the flags
-     * still in sight, is in still air. How the flag flutters is {@code ClothExampleFlagTest}'s.
+     * The flag's own breeze (a point wind source just upwind of it) blows it out and reaches no further: the cape a
+     * dozen blocks back is in still air. How the flag flutters is {@code ClothExampleFlagTest}'s.
      */
     private static void breeze(ScenarioBuilder s) {
         s.server("the player a dozen blocks back from the flags, still facing them", sc -> {
@@ -627,8 +591,6 @@ public class ClothScenario implements UIScenario {
         return new float[] {pool[4 * corner], pool[4 * corner + 1], pool[4 * corner + 2]};
     }
 
-    // ---- the cape ----
-
     private static void cape(ScenarioBuilder s) {
         s.server("wear the cape", sc -> {
             ClothExample.Built built = sc.get(BUILT);
@@ -734,7 +696,6 @@ public class ClothScenario implements UIScenario {
         });
     }
 
-    /** The cape the player wears, or null. */
     @Nullable
     private static SkinnedMeshRendererComponent cape(TestContext ctx) {
         ClothExample.Built built = ctx.get(BUILT);
@@ -781,8 +742,6 @@ public class ClothScenario implements UIScenario {
         }
         return worst;
     }
-
-    // ---- the GPU against the reference ----
 
     private static void gpu(ScenarioBuilder s) {
         s.step("blend the cape on the GPU into a pool of its own and read it back", ctx -> {
@@ -1013,8 +972,6 @@ public class ClothScenario implements UIScenario {
         return new Mixed(build, positions, normals, partial);
     }
 
-    // ---- which path ----
-
     private static void paths(ScenarioBuilder s) {
         // settleMs is the wait after the next step added (an assertion takes none), so it goes before the step
         s.settleMs(600).step("count from here", ctx -> RenderPaths.resetTotals());
@@ -1113,8 +1070,6 @@ public class ClothScenario implements UIScenario {
         });
         s.step("and give the pool back", ctx -> DeformPolicy.forceDeform(null));
     }
-
-    // ---- finding them ----
 
     /** The renderer on any of the entity's prefabs that wears the cloth {@code clothRef}. */
     @Nullable

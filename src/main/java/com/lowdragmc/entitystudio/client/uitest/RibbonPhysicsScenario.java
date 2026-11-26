@@ -122,10 +122,8 @@ public class RibbonPhysicsScenario implements UIScenario {
     private static final String PREVIEW_AGAINST = "es.ribbon.preview_against";
 
     /**
-     * The blueprint editor's preview has a wind of its own (doc 72 §4.8), there being no level's: in its Preview
-     * Values, Wind Speed typed in blows the chain once it feels the wind — every body pushed one way, the tip blown off
-     * where it hung that way, further than it wanders in still air (the control, the chain feeling the wind and none
-     * blowing) — and 0 is still air again.
+     * The blueprint editor's preview has a wind of its own (doc 72 §4.8), there being no level's: Wind Speed in its
+     * Preview Values blows the chain one way, further than it wanders in still air (the control), and 0 is still air.
      *
      * <p>The way is the push the chain is given, in its own space: which way that is in the preview's depends on how the
      * preview places the body, and that the level's wind turns into a chain's space right is the GameTests'.

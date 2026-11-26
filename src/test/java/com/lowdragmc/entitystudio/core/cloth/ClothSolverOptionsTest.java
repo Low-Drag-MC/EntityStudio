@@ -13,11 +13,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 /**
- * The solver's options each against a number worked out here from UE's formula, not read off the solver: the three mass
- * modes and the least mass, the gravity scale and the two gravity overrides, drag and lift on one triangle from in front
- * and from behind, the four velocity clamps one at a time, a partial velocity scale in each of the three spaces it is
- * measured in, the centrifugal force of each fictitious forces model, and continuous collision against every kind of
- * collider. Each with a control that the option moves away from.
+ * The solver's options each against a number worked out here from UE's formula, not read off the solver, each with a
+ * control that the option moves away from.
  *
  * <p>Most are on cloths whose particles are bound by nothing — no edges, no air, no damping — so what a particle does in
  * a frame is the option alone. The bone-motion ones first run the cloth still until the solver's smoothed time step has
@@ -27,8 +24,6 @@ import org.junit.jupiter.params.provider.EnumSource;
 class ClothSolverOptionsTest {
 
     private static final float FRAME = 1 / 60f;
-
-    // ---- the masses ----
 
     /**
      * Two triangles of areas 2 and 1 — {@code (0,0,0) (2,0,0) (2,0,2)} and {@code (0,0,0) (2,0,2) (0,0,1)} — so the four
@@ -88,8 +83,6 @@ class ClothSolverOptionsTest {
         }
         return sum;
     }
-
-    // ---- gravity ----
 
     /**
      * A free sheet's first frame, starting still: each particle's velocity after it is the gravity it fell by times the
@@ -151,8 +144,6 @@ class ClothSolverOptionsTest {
         return new ClothSimulation(ClothBuild.of(asset, mesh, null));
     }
 
-    // ---- drag and lift ----
-
     /**
      * One free triangle, still, in a wind of 5 at 3 : 4 to its facing: UE's {@code CalculateForceLowLevel}
      * ({@code VelocityField.h:228-240}) gives {@code ρ/4 · 2A · ((Cd − Cl)(V·N) V + Cl |V|² N)} from in front and
@@ -210,8 +201,6 @@ class ClothSolverOptionsTest {
             }
         }
     }
-
-    // ---- the velocity clamps ----
 
     /**
      * The bone moves half a block along X in one frame; with every bit of its motion felt as inertia (scales 1) a free
@@ -341,8 +330,6 @@ class ClothSolverOptionsTest {
         assertEquals(FRAME, simulation.lastDeltaTime(), 1e-7f, "the smoothed step settled");
     }
 
-    // ---- the velocity scales ----
-
     /**
      * A partial scale, per axis: the bone moves {@code (0.4, 0.2, 0.6)} with scales {@code (0.25, 1, 0.5)}, so a quarter
      * of X's move, all of Y's and half of Z's are felt and the rest — {@code (0.3, 0, 0.3)} — carries the particles. The
@@ -411,8 +398,6 @@ class ClothSolverOptionsTest {
                 space + ", the component turned " + componentTurn + ", the bone " + boneTurn);
     }
 
-    // ---- the fictitious forces ----
-
     /**
      * The bone turned 0.3 radians about Y in one frame with an angular scale of a quarter: three quarters of the turn,
      * 0.225, carry the cloth round, and a quarter is felt. The centrifugal force pushes each free particle out from the
@@ -455,8 +440,6 @@ class ClothSolverOptionsTest {
         }
         assertTrue(furthest > 0.4f, "the sheet reaches out from the bone, so the push shows: " + furthest);
     }
-
-    // ---- continuous collision ----
 
     /**
      * Every kind of collider, its top 0.4 under a free sheet at y = 0 right below the sheet's middle particle, the sheet

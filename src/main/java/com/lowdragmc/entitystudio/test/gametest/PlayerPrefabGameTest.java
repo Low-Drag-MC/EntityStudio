@@ -789,12 +789,10 @@ public final class PlayerPrefabGameTest {
     }
 
     /**
-     * The cape is cloth and nothing turns it here (doc 72 §9): only where it hangs from moves, off a chestplate as
-     * vanilla's does — the built-in blueprint itself, as a client builds it, moves the cape's bone against the chest
-     * vanilla's 0.85 pixels up and 1.1 back, turning it not at all, so the box drawn round its held row clears the
-     * chestplate's back, a pixel behind the body's; and the cloth keeps that much further off the body. The elytra's
-     * wings rest folded, spread in a glide, droop crouching, as vanilla's do, against the chest, so a crouch's lean comes
-     * off.
+     * The cape is cloth and nothing turns it here (doc 72 §9): over a chestplate the built-in blueprint moves the
+     * cape's bone vanilla's 0.85 pixels up and 1.1 back against the chest, turning it not at all, so its held row
+     * clears the chestplate's back and the cloth keeps that much further off the body. The elytra's wings are read
+     * against the chest, so a crouch's lean comes off.
      */
     @GameTest(template = "empty", timeoutTicks = 100, batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
     @PrefixGameTestTemplate(false)

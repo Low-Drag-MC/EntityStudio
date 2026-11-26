@@ -114,9 +114,7 @@ public final class PostPoseFrame {
         } else {
             tree.hostToWorld(treeToSim, partialTicks, originX, originY, originZ, turn);
         }
-        // an editor's preview wind stands in for the level's, which a tree with no entity under it in an editor has
-        // none
-        // of
+        // a tree with no entity under it in an editor has no level wind: the editor's preview wind stands in
         windQuery = previewWind != null && host == null
                 ? previewWind
                 : WindSources.query(tree == null ? null : tree.level());
@@ -166,12 +164,11 @@ public final class PostPoseFrame {
 
         /**
          * Whether the body was put somewhere rather than moved there, lately: on or off a mount, into or out of bed, or
-         * its place changed between two frames by something other than its own tick — vanilla's teleports and its
-         * dismount set the place it is drawn eased from along with its place, a passenger's seat or a sleeper's bed
-         * sets its place alone — by more than {@link PostPoseFrame#PUT_DISTANCE}. Within a tick nothing moves an
-         * entity, and a tick starts by easing it from where the last one left it: anything else put it there. It is
-         * drawn there within the tick, at once or eased over the rest of it, so it counts until the tick after has been
-         * drawn. Called once a frame; frames a tick or more apart compare nothing.
+         * moved more than {@link PostPoseFrame#PUT_DISTANCE} between two frames by something other than its own tick
+         * (vanilla's teleports and dismount set its eased-from place too; a seat or a bed sets its place alone).
+         * Nothing moves an entity within a tick and a tick eases it from where the last one left it, so any other
+         * change is a put. It counts until the tick after has been drawn, as it may be drawn eased over the rest of its
+         * tick. Call once a frame; frames a tick or more apart compare nothing.
          *
          * @param tick    the host's tick count; {@link Integer#MIN_VALUE} for a tree with no host
          * @param vehicle what it rides, compared by identity

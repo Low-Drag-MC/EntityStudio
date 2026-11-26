@@ -70,7 +70,7 @@ public class ClothPreviewPanel extends UIElement {
 
     private final ClothPainter painter;
 
-    // ---- the renderers wearing the cloth, found again when the tree's shape changes ----
+    // the renderers wearing the cloth, found again when the tree's shape changes
     private final List<SkinnedMeshRendererComponent> renderers = new ArrayList<>();
 
     @Nullable
@@ -119,8 +119,6 @@ public class ClothPreviewPanel extends UIElement {
         addEventListener(UIEvents.TICK, e -> tick());
     }
 
-    // ------------------------------------------------------------------ the body
-
     /** The subject and skeleton the blueprint previews on, as the document has them now. */
     private void followSubject() {
         PreviewSubject subject = state.document.previewSubject();
@@ -141,8 +139,9 @@ public class ClothPreviewPanel extends UIElement {
             rebuildPreviewGraph();
         }
         findRenderers();
-        // after the viewport's own framing, which it does again every time the tree grows (its bones appear once the
-        // pose resolves): so again here, each time, a few ticks later
+        // Framed after the viewport's own framing, which it does again every time the tree grows (its bones appear once
+        // the pose resolves) on its own schedule: so again a few ticks later, and once more a second later in case a
+        // tree still resolving put the viewport's after the first.
         ESObject root = previewRoot();
         int[] count = {0};
         if (root != null) {
@@ -151,8 +150,6 @@ public class ClothPreviewPanel extends UIElement {
         if (count[0] != framedCount) {
             framedCount = count[0];
             framePending = root == null ? 0 : 6;
-            // and once more a second later: the viewport frames on its own schedule, which a tree still resolving
-            // can put after the first
             frameAgain = root == null ? 0 : 20;
         }
         if (frameAgain > 0 && --frameAgain == 0) {
@@ -466,8 +463,6 @@ public class ClothPreviewPanel extends UIElement {
         }
     }
 
-    // ------------------------------------------------------------------ painting
-
     /**
      * A left press on the cloth in paint mode is the painter's, before the scene picks anything: a capture listener, as
      * the physics asset editor's handles are. Off the cloth it is the scene's.
@@ -546,8 +541,6 @@ public class ClothPreviewPanel extends UIElement {
 
     /** The debug views' drawing, the one F3+B draws with in the world */
     private final ClothDebugLines debugLines = new ClothDebugLines();
-
-    // ------------------------------------------------------------------ the Show menu
 
     /** The debug views, one switch each, and what of the body is drawn while it simulates. */
     private List<PreviewOptionsMenu.Group> showMenu() {

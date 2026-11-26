@@ -18,16 +18,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
-/**
- * The cloth solver against UE's formulas and against what cloth has to look like: numbers first (stiffness mapping,
- * iterations, damping), then each constraint's promise, then whole behaviours (hanging, following, colliding,
- * teleporting, resetting, frame rates, abuse).
- */
+/** The cloth solver against UE's formulas and against what cloth has to look like. */
 class ClothSimulationTest {
 
     private static final float FRAME = 1 / 60f;
-
-    // ---- UE's numbers ----
 
     /** UE's table ({@code ue-cloth-runtime.md} §2.8): 0.5 is about 0.06 at 60 fps and one iteration. */
     @Test
@@ -43,7 +37,6 @@ class ClothSimulationTest {
         // exponent 1: the fit itself
         assertEquals(0.0307f, ClothStiffness.map(0.5f, FRAME, 2), 1e-4f);
         assertEquals(0.1770f, ClothStiffness.map(0.75f, FRAME / 2, 1), 1e-4f);
-        // values outside 0..1 are clamped first
         assertEquals(1f, ClothStiffness.map(3f, FRAME, 1));
         assertEquals(0f, ClothStiffness.map(-1f, FRAME, 1));
     }
@@ -104,8 +97,6 @@ class ClothSimulationTest {
             assertEquals(0, simulation.v[3 * i + 1], 1e-6);
         }
     }
-
-    // ---- each constraint's promise ----
 
     /** A tether lets its particle out to its rest length times its scale and no further. */
     @Test
@@ -223,9 +214,6 @@ class ClothSimulationTest {
         }
     }
 
-    // ---- whole behaviours ----
-
-    /** A flat sheet pinned along one edge swings down under gravity and comes to rest hanging. */
     @Test
     void aSheetPinnedAlongOneEdgeSagsAndComesToRest() {
         Mesh mesh = ClothFixtures.mesh(ClothFixtures.sheet(6, 9, 1, 1, true, 0));
@@ -254,7 +242,6 @@ class ClothSimulationTest {
         }
     }
 
-    /** A pinned particle is exactly where the animation puts it, every frame, however the bone moves. */
     @Test
     void pinnedParticlesFollowTheAnimationExactly() {
         Mesh mesh = ClothFixtures.mesh(ClothFixtures.sheet(4, 5, 1, 1, false, 0));
@@ -281,7 +268,6 @@ class ClothSimulationTest {
         }
     }
 
-    /** Every shape pushes a particle out to the collision thickness from its surface. */
     @ParameterizedTest
     @EnumSource(PhysicsShape.Kind.class)
     void collidersPushParticlesOutToTheThickness(PhysicsShape.Kind kind) {

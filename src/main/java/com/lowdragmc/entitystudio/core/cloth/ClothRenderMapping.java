@@ -34,9 +34,9 @@ public final class ClothRenderMapping {
     static final float STATIC_DISTANCE = 0.001f;
 
     /**
-     * Mesh units along the drawn normal its tip is baked at: UE's 1 cm. Far enough out that the solve is well defined,
-     * near enough that the tip moves with the triangle's own frame — the corner's edges and normal — rather than with
-     * the far corners' normals: one a whole unit out, bent, swung the drawn normal tens of degrees off.
+     * Mesh units along the drawn normal its tip is baked at: UE's 1 cm. Near enough that the tip follows the triangle's
+     * own frame rather than the far corners' normals (a whole unit out swings the drawn normal tens of degrees on a bent
+     * cloth).
      */
     static final double NORMAL_TIP = 0.01;
 

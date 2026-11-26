@@ -21,7 +21,7 @@ public final class PreviewWind implements WindQuery {
 
     /** Blocks per second; 0 is still air */
     private float speed;
-    /** Degrees about the vertical, 0 blowing towards +Z */
+    /** Degrees about the vertical: 0 blowing towards +Z, 90 towards +X */
     private float yaw;
 
     public float speed() {
@@ -36,7 +36,6 @@ public final class PreviewWind implements WindQuery {
         return yaw;
     }
 
-    /** Which way it blows, degrees about the vertical: 0 towards +Z, 90 towards +X. */
     public void setYaw(float degrees) {
         yaw = Float.isFinite(degrees) ? degrees : 0;
     }

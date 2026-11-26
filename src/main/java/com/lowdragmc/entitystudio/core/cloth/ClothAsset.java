@@ -199,11 +199,10 @@ public final class ClothAsset {
     }
 
     /**
-     * Carries the paint onto the parts of {@code mesh} this cloth names now — another part picked, or the parts
-     * {@link #remap} found: every new particle takes the mask values of the old particle nearest it, every new render
-     * vertex the blend value of the old vertex nearest it, and the fingerprint becomes the new mesh's. Paint lands where
-     * it was on the surface whatever happened to the vertex order; a vertex the old mesh had nothing near gets its
-     * nearest neighbour's value, which is the best guess there is.
+     * Carries the paint onto the parts of {@code mesh} this cloth names now (another part picked, or what {@link #remap}
+     * found): each new particle takes the masks of the old particle nearest it, each render vertex the blend of the old
+     * vertex nearest it, and the fingerprint becomes the new mesh's. Paint stays where it was on the surface whatever
+     * the vertex order.
      *
      * @return the furthest any value travelled, blocks — 0 when only the order changed
      * @throws IllegalArgumentException when the mesh has no part of the number named
@@ -248,12 +247,11 @@ public final class ClothAsset {
     public record Remap(int renderSubmesh, int simSubmesh, float moved) {}
 
     /**
-     * Remap Paint: the parts of a changed mesh this cloth was painted on, found again, and the paint carried onto them
-     * ({@link #remapTo}). A reimport can insert parts or put them in another order, so the old part numbers may name
-     * another part — the body — or none: each part, drawn and simulated, is found first by its fingerprint (the same
-     * vertex count and positions: only the order of the parts changed), else as the part that can be cloth whose surface
-     * lies nearest where the old one did, both ways round — near the old part all over, and the old part near all of it,
-     * which a body the cape hung against is not.
+     * Remap Paint: finds again the parts of a changed mesh this cloth was painted on, then carries the paint onto them
+     * ({@link #remapTo}). A reimport can insert or reorder parts, so the old numbers may name another part (the body) or
+     * none: each part, drawn and simulated, is found by its fingerprint (only the order changed), else as the part that
+     * can be cloth lying nearest the old one both ways round (near it all over, and it near all of it, which a body the
+     * cape hung against is not).
      *
      * @return null, the cloth untouched, when no part of the mesh can be cloth
      */

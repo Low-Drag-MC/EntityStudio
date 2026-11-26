@@ -454,37 +454,30 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
         return clothSizeThreshold;
     }
 
-    /** See the field: the last size bracket the cloth simulates at, -1 for all of them. */
     public void setClothSizeThreshold(int threshold) {
         clothSizeThreshold = Math.clamp(threshold, -1, MAX_CLOTH_SIZE_THRESHOLD);
     }
 
-    /** Whether the cloth collides with the blocks around it; see the field. */
     public boolean clothCollidesWithBlocks() {
         return clothCollidesWithBlocks;
     }
 
-    /** Turns the cloth's collision with the blocks around it on or off, from the next frame. */
     public void setClothCollidesWithBlocks(boolean collide) {
         clothCollidesWithBlocks = collide;
     }
 
-    /** Whether the cloth is made at all; see the field. */
     public boolean allowClothActors() {
         return allowClothActors;
     }
 
-    /** Whether the cloth is made at all, from when it is next made (Recreate Clothing Actors makes it now). */
     public void setAllowClothActors(boolean allow) {
         allowClothActors = allow;
     }
 
-    /** Whether the cloth is held still, its part drawn as skinned; see the field. */
     public boolean disableClothSimulation() {
         return disableClothSimulation;
     }
 
-    /** Holds the cloth still and draws its part as skinned, or lets it simulate again from rest, from the next frame. */
     public void setDisableClothSimulation(boolean disable) {
         disableClothSimulation = disable;
     }
@@ -814,7 +807,6 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
         notePostPoseChanged();
     }
 
-    /** What {@link #wearCloth} put on, or null. */
     @Nullable
     public ClothAsset wornCloth() {
         return worn;

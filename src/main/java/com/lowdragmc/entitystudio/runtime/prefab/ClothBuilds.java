@@ -29,7 +29,6 @@ public final class ClothBuilds {
     /** Builds kept for sharing; a renderer holds on to its own */
     static final int KEPT = 32;
 
-    /** How long {@link #awaitIdle} waits at most */
     private static final long AWAIT_MILLIS = 30_000;
 
     private ClothBuilds() {}

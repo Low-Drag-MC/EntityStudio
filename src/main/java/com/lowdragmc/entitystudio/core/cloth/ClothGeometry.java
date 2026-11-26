@@ -133,7 +133,6 @@ final class ClothGeometry {
         return doubleAreaSquared(positions, firstVertex.getInt(a), firstVertex.getInt(b), firstVertex.getInt(c));
     }
 
-    /** The squared doubled area of the triangle over points {@code a b c} of a list. */
     static double doubleAreaSquared(float[] positions, int a, int b, int c) {
         int ia = 3 * a, ib = 3 * b, ic = 3 * c;
         double ux = positions[ib] - positions[ia],

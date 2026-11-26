@@ -11,7 +11,6 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class ClothBlocks {
 
-    /** Reads the level's blocks into a cloth's boxes. */
     @FunctionalInterface
     public interface Gatherer {
 

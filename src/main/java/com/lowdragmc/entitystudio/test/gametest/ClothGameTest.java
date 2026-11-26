@@ -71,10 +71,8 @@ import org.joml.Vector3f;
 
 /**
  * A renderer's cloth run by the pose source that drives it (doc 72 §4.3), on a code-built body on a pig, frame by frame
- * as the client's frame pass would: it falls and swings, its pinned row stays on its bone, a capsule on the body's
- * physics asset pushes it out, a long teleport carries it over without flinging it, a body nobody looked at for a while
- * starts again from rest, and a cloth made for another mesh is left off and said once. Each test watches the log too:
- * an error written while the cloth ran fails it, as a recovered failure would otherwise pass.
+ * as the client's frame pass would. Each test watches the log too: an error written while the cloth ran fails it, as a
+ * recovered failure would otherwise pass.
  *
  * <p>The body: {@code Root} at the feet, {@code Body} a block up; a 7 × 9 sheet of 0.6 × 0.8 blocks off it at
  * {@code (0, 1.4, 0.2)} — sticking straight out backwards, or hanging, as the test needs — its top row pinned.
@@ -415,9 +413,7 @@ public final class ClothGameTest {
      * {@code dynamicShape}) are read straight into the boxes, not kept: gathering among them allocates only what vanilla
      * does to hand their shapes over, and the stone's kept shape is not thrown out to make room for them.
      */
-    // a batch of its own: the template is one block, and a test beside it in a batch is a few blocks off, its own
-    // blocks
-    // in this one's region
+    // a batch of its own: the template is one block, so a neighbour in a batch would put its blocks in this region
     @GameTest(template = "empty", batch = "es_cloth_fresh_shapes")
     @PrefixGameTestTemplate(false)
     public static void blocksOfAFreshShapeEachTimeAreNotKept(GameTestHelper helper) {
@@ -518,8 +514,6 @@ public final class ClothGameTest {
         assertTrue(helper, "⭐ returned in " + took + " ms", took < 2000);
         helper.succeed();
     }
-
-    // ---- the wind (doc 72 §4.8) ----
 
     /**
      * A point wind standing in the level by itself, a block and a half behind a hanging sheet, blows it back — the wind
@@ -696,9 +690,7 @@ public final class ClothGameTest {
 
     /**
      * Everything the cloth's interactor sets on its material and the air reaches the running simulation, and is set
-     * again on a cloth built anew (taken off and put back on): the material's three stiffnesses, buckling, the tethers,
-     * the backstop switch, the wind's drag, lift, air and own wind, pressure, the velocity clamps and the linear pull to
-     * the animation.
+     * again on a cloth built anew (taken off and put back on).
      */
     @GameTest(template = "empty", batch = "es_cloth")
     @PrefixGameTestTemplate(false)
@@ -746,7 +738,6 @@ public final class ClothGameTest {
                 assertEq(helper, when + "angular", 10f, config.maxAngularVelocity, 0f);
                 assertEq(helper, when + "⭐ the linear pull: full at 1", 1f, config.animDriveStiffness.high, 0f);
                 assertEq(helper, when + "none where unpainted", 0f, config.animDriveStiffness.low, 0f);
-                // taken off and put back on: a new simulation, built from the asset
                 ClothSimulation before = simulation;
                 body.rebuilt(fixture.cloth);
                 assertTrue(helper, "a new simulation", body.cloth().simulation() != before);
@@ -806,9 +797,8 @@ public final class ClothGameTest {
     }
 
     /**
-     * The solver's counts set through the interactor reach the cloth and outlive a rebuild; what it reads back is the
-     * last frame's — one cloth, its pinned and moving points, its iterations and substeps, a time — and the two
-     * refreshes take an asset changed in place: Cloth Config Updated its settings, Physics Asset Updated its shapes.
+     * The solver's counts set through the interactor outlive a rebuild; what it reads back is the last frame's; and the
+     * two refreshes take an asset changed in place, which is not seen without them.
      */
     @GameTest(template = "empty", batch = "es_cloth")
     @PrefixGameTestTemplate(false)
@@ -873,12 +863,7 @@ public final class ClothGameTest {
         return body.cloth().simulation().colliders().size(0, 0);
     }
 
-    /**
-     * What the renderer itself offers: the teleport thresholds and Reset After Teleport reach the simulation and outlive
-     * a rebuild; a teleport asked for is taken back by Reset Cloth Teleport Mode; Disable Cloth Simulation draws the part
-     * skinned and lets it go from rest again; Allow Cloth Actors off keeps a recreated cloth from being made, and on
-     * again makes it; Recreate Clothing Actors makes a new simulation.
-     */
+    /** The renderer's own cloth settings and calls reach the simulation, and the settings outlive a rebuild. */
     @GameTest(template = "empty", batch = "es_cloth")
     @PrefixGameTestTemplate(false)
     public static void theRenderersClothSwitchesReachTheCloth(GameTestHelper helper) {
@@ -1101,10 +1086,9 @@ public final class ClothGameTest {
     }
 
     /**
-     * The wind source's Inspector notes a directional wind on a body's prefab — one that blows the whole world and turns
-     * with the body: on a pig's tree, and in a document whose prefab has a movement component. Not on a prop carried by
-     * a studio body, which is no living one, nor in a document without a mover; and never for a point wind. The sources
-     * are switched off, so none blows the level.
+     * The Inspector's note on a directional wind on a body's prefab (it blows the whole world and turns with the body):
+     * a prop carried by a studio body is no living one, and a point wind is never noted. The sources are switched off,
+     * so none blows the level.
      */
     @GameTest(template = "empty", batch = "es_wind_on_a_body")
     @PrefixGameTestTemplate(false)
@@ -1342,8 +1326,6 @@ public final class ClothGameTest {
         return threads.getThreadAllocatedBytes(id) - before;
     }
 
-    // ---- the body ----
-
     record Body(Pig pig, AnimationComponent source, SkinnedMeshRendererComponent renderer) {
 
         @Nullable
@@ -1501,8 +1483,6 @@ public final class ClothGameTest {
         }
     }
 
-    // ---- the assets ----
-
     private static Skeleton skeleton() {
         LocalPose bind = new LocalPose(2);
         for (int i = 0; i < 2; i++) {
@@ -1565,8 +1545,6 @@ public final class ClothGameTest {
                 });
         return new Clip("sway", 1f, true, new Track[] {move}, Clip.NO_NOTIFIES, null);
     }
-
-    // ---- reading it ----
 
     private static int vertex(int row, int column) {
         return GridSheet.vertex(COLUMNS, row, column);

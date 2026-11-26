@@ -105,7 +105,7 @@ public final class PhysicsAssetGameTest {
     }
 
     /**
-     * A physics asset's tapered capsules (doc 72 batch 3): written and read back as they were, and a ragdoll takes each
+     * A physics asset's tapered capsules (doc 72): written and read back as they were, and a ragdoll takes each
      * as UE 5.8's rigid bodies do, a straight capsule of the two radii's mean (ChaosInterfaceUtils.cpp:196-218) — a body
      * of only one is a body, a body with one beside its own shapes has one shape more and weighs more; and one of only a
      * tapered capsule falls onto stone and comes to rest just as one of that straight capsule does.

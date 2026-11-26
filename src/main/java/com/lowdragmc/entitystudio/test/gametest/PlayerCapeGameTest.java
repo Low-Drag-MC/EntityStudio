@@ -49,9 +49,8 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 /**
- * The built-in player's cape is cloth (doc 72 §9): its cloth and the body it meets come with the model, the cloak wears
- * it, it hangs the same on a body of any size, and a hop or a mount carries it rather than throwing it through the body.
- * How it moves is {@code PlayerCapeTest}'s; what a client draws of it, the screenshots'.
+ * The built-in player's cape is cloth (doc 72 §9), on a player in the world. How it moves is {@code PlayerCapeTest}'s;
+ * what a client draws of it, the screenshots'.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class PlayerCapeGameTest {
@@ -268,11 +267,10 @@ public final class PlayerCapeGameTest {
     }
 
     /**
-     * Put a few blocks off in one frame, onto a boat facing across and off it again, and the cape is carried with the
-     * body, never thrown through it, as vanilla's can only swing back: the frame it is put there the cloth is carried
-     * over rather than left behind, and every point of it stays behind the back's plane — two pixels behind the chest
-     * bone along its front, as the pose has it, not the boxes the cape is kept off — every frame after, at 60 frames a
-     * second, a tick every third as a client draws one.
+     * Put a few blocks off in one frame, or onto a boat facing across and off it again, the cape is carried with the
+     * body and every point of it stays behind the back's plane — two pixels behind the chest bone along its front, as
+     * the pose has it, not the boxes the cape is kept off — every frame after, at 60 frames a second, a tick every
+     * third.
      */
     @GameTest(template = "empty", timeoutTicks = 400, batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
     @PrefixGameTestTemplate(false)

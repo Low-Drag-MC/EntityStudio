@@ -36,9 +36,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * The built-in player's cape (doc 72 §9) on the model's own skeleton, clips and body boxes, the body moved as a player
- * moves: at rest it hangs tipped out as vanilla's does, it streams out behind a walk and further behind a sprint about as
- * far as vanilla swings its own, it settles again, and crouched it lies over the back instead of cutting into it. Its
- * drawn box, rebuilt off the sheet as the drawing does, never goes into the body. Then what it costs a frame.
+ * moves, against how far vanilla's own cape swings.
  */
 class PlayerCapeTest {
 

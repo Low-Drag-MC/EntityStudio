@@ -39,7 +39,6 @@ final class ClothCollisionSources implements ClothSimulation.ColliderProvider {
     private static final Matrix4fc IDENTITY = new Matrix4f();
 
     private static final class Source {
-        /** Not held: a renderer taken away or its body gone is dropped from here, as Unreal's weak pointer lets go */
         final WeakReference<SkinnedMeshRendererComponent> renderer;
 
         final String physicsAsset;

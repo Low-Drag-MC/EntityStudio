@@ -82,14 +82,13 @@ public final class ClothPainter {
     /** A smoothing dab's values before it, kept from dab to dab */
     private float[] smoothScratch = new float[0];
 
-    // ---- under the cursor this frame ----
+    // under the cursor this frame
     @Nullable
     private ClothPaintOps.Hit hover;
 
     private final float[] hoverPoint = new float[3];
     private final float[] hoverNormal = new float[3];
 
-    // ---- the stroke ----
     private boolean stroking;
     private int strokeLayer = -1;
     private float[] strokeBefore = new float[0];
@@ -103,7 +102,7 @@ public final class ClothPainter {
 
     private ClothEditorState.Mode pickingIn;
 
-    // ---- drawing, kept from frame to frame ----
+    // drawing scratch, kept from frame to frame
     private final float[] faceNormal = new float[3];
     private final Vector3f view = new Vector3f();
     private final float[] range = new float[2];
@@ -120,8 +119,6 @@ public final class ClothPainter {
             picking = false;
         }
     }
-
-    // ------------------------------------------------------------------ posing
 
     /** The part painted: the cloth part for the skin blend, the simulated part for a layer. */
     private int targetPart() {
@@ -284,8 +281,6 @@ public final class ClothPainter {
         return d > 1.0e-4f ? d : 1;
     }
 
-    // ------------------------------------------------------------------ the cursor
-
     /** What is under the ray this frame, if it is on the cloth; null clears it. */
     void hover(@Nullable Vector3f origin, @Nullable Vector3f direction) {
         hover = null;
@@ -331,15 +326,11 @@ public final class ClothPainter {
         return stroking;
     }
 
-    /** Whether the eyedropper is armed: Pick pressed, the next click on the cloth takes the value there. */
+    /** Whether the eyedropper is armed: the next click on the cloth takes the value there. */
     public boolean picking() {
         return picking;
     }
 
-    /**
-     * The eyedropper armed — the next click on the cloth takes the value there — or let go. Picking another tool or
-     * switching to Simulate lets it go too.
-     */
     void setPicking(boolean picking) {
         this.picking = picking;
         pickingFor = state.tool();
@@ -358,8 +349,6 @@ public final class ClothPainter {
         state.notifyChanged();
         return true;
     }
-
-    // ------------------------------------------------------------------ changing the values
 
     /**
      * A change to the values begins: what they were, to work out afterwards what it changed. A skin blend nothing was
@@ -428,8 +417,6 @@ public final class ClothPainter {
                 && changeAll("es.cloth.edit.smooth_all", values -> ClothPaintOps.smoothAll(values, paint, strength));
     }
 
-    // ------------------------------------------------------------------ pressing
-
     /**
      * A left press in the viewport, already aimed ({@link #hover}): what the tool does. True when it was the painter's —
      * on the cloth, with something that can be painted.
@@ -486,7 +473,6 @@ public final class ClothPainter {
         stroke.moveTo(hoverPoint[0], hoverPoint[1], hoverPoint[2], radius * SPACING, radius * MAX_GAP, dab);
     }
 
-    /** The stroke is over: one undo step for everything it changed. */
     void release() {
         if (!stroking) {
             return;
@@ -595,8 +581,6 @@ public final class ClothPainter {
         handBack();
         commit(before, "es.cloth.edit.gradient");
     }
-
-    // ------------------------------------------------------------------ drawing
 
     /**
      * The values on the cloth, in front of everything, its own far side hidden; its edges; the brush; the gradient's

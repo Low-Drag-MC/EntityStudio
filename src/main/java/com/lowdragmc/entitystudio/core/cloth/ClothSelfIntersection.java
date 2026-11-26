@@ -22,28 +22,20 @@ import java.util.Arrays;
  *       {@code FPBDTriangleMeshIntersections::Apply} on the prediction, before the tethers).
  * </ol>
  *
- * <p>Everything is sized when the cloth is built. UE preallocates three crossings an edge and grows past them; here
- * the crossings share one pool of three an edge, filled in the edges' order, and once it is full the edges after it go
- * unsearched — the same last edges every substep for as long as the cloth stays that tangled. Kept in that order, not
- * started at another edge each substep, so that the contours found are the same ones from one substep to the next:
- * their colours hold, they go on being repaired, and the pool frees up from the first edges on. Each edge's search
- * looks at no more than {@link ClothSelfCollision#VISITS_PER_POINT} cells and entries, as a point's does. The flood
- * fills share a budget of {@link #FLOOD_STEPS_PER_PARTICLE} steps a particle a substep; a contour that would need more
- * is left open, which shrinks it rather than colouring it. UE has none of these three caps: they bound a cloth crumpled
- * through itself everywhere, which nothing real does but a bad frame can.
+ * <p>Three caps UE has not, sized when the cloth is built, bound a cloth crumpled through itself everywhere (nothing
+ * real does, a bad frame can). The crossings share one pool of three an edge (UE preallocates three and grows), filled
+ * in the edges' order, not from another edge each substep: once full, the same last edges go unsearched, and the
+ * contours found stay the same from one substep to the next, so their colours hold and they go on being repaired. Each edge's search visits at most
+ * {@link ClothSelfCollision#VISITS_PER_POINT} cells and entries. The flood fills share
+ * {@link #FLOOD_STEPS_PER_PARTICLE} steps a particle a substep; a contour needing more is left open (shrunk, not
+ * coloured). Walking the crossings in the edges' order rather than UE's parallel-search order also makes a substep
+ * deterministic.
  *
- * <p>UE walks the crossings in the order its parallel search happened to find them; here in the order of their edges,
- * so a substep is the same every time.
- *
- * <p>A fold through itself within five edges of the face it crosses is found and coloured like any other, but the
- * springs its colours would turn round are ones UE never makes between neighbours, so they do not repair it, and what
- * does depends on how its contour closed. Closed simply, nothing: a simple closed contour is left to the colours and
- * not shrunk ({@code PBDTriangleMeshCollisions.cpp:1232}). Open or closed by loops, the shrinking alone. Closed on the
- * cloth's edge, the shrinking — and its smaller side is marked past the edge, so those points lose every self collision
- * spring, not only the ones against the fold, for as long as it lasts ({@code PBDCollisionSpringConstraintsBase.cpp:
- * 199-206}). All as in UE. A cape hanging down a walking body does not fold like that (the cost test's: no crossing in
- * a thousand frames); there the analysis costs its edge search alone, one and a half to two times what the springs
- * cost.
+ * <p>A fold through itself within five edges of the face it crosses is coloured like any other, but the springs its
+ * colours would turn round are ones UE never makes between neighbours, so only the shrinking repairs it, and not at all
+ * when its contour closes simply (left to the colours, {@code PBDTriangleMeshCollisions.cpp:1232}). Closed on the
+ * cloth's edge, its smaller side is also marked past the edge and loses every self collision spring while it lasts
+ * ({@code PBDCollisionSpringConstraintsBase.cpp:199-206}). All as in UE.
  *
  * @implNote UE 5.8 {@code PBDTriangleMeshCollisions.cpp:25-1269,1380-1466}; wired at
  *     {@code ChaosClothConstraints.cpp:1850-1922} (its {@code NumContourMinimizationPostSteps} is 0 on the legacy
@@ -287,9 +279,7 @@ final class ClothSelfIntersection {
         minimizationGradient = new float[3 * capacity];
     }
 
-    // =====================================================================================================
-    // The analysis
-    // =====================================================================================================
+    // ---- the analysis ----
 
     /**
      * UE's {@code FPBDTriangleMeshCollisions::Init} with global intersection analysis and contour minimisation on, both

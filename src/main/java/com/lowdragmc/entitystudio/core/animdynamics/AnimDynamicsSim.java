@@ -187,12 +187,11 @@ public final class AnimDynamicsSim {
      * "arbitrary scale … similar appearance between cloth and anim dynamics", per cm; 2.5 per block) and the node's
      * {@code WindScale}, times a random {@code WindAdaption} in [0, 2) drawn per body per frame.
      *
-     * <p>Where it hangs is the space's place times the body's position from the last step, as Unreal's component
-     * transform times its pose. Unreal takes the body's simulation-space position for a component-space one and turns
-     * the wind into component space whatever space the chain simulates in, so a World-space chain there feels the wind
-     * turn with the body; here it is the chain's own space, which is the same for Component space and right for the
-     * others. Switched off, the wind stops at once (Unreal's {@code bWindWasEnabled} is never set, so its bodies keep
-     * their last wind until the chain is rebuilt).
+     * <p>Where it hangs is the body's last-step position in the chain's own space. Unreal reads that simulation-space
+     * position as a component-space one and turns the wind into component space whatever the chain's space, so its
+     * World-space chains feel the wind turn with the body; ours match it in Component space and are right in the others.
+     * Switched off, the wind stops at once (Unreal never sets {@code bWindWasEnabled}, so its bodies keep their last wind
+     * until the chain is rebuilt).
      */
     private void blow(AnimDynamicsSettings settings, @Nullable WindQuery query, float spaceScale) {
         int count = chain.isBuilt() ? chain.bodyCount() : 0;
@@ -225,7 +224,6 @@ public final class AnimDynamicsSim {
 
     private final WindSample windSample = new WindSample();
 
-    /** Hands each simulation a gusting sequence of its own: the count of those made, mixed. */
     private static final AtomicInteger WIND_SEEDS = new AtomicInteger();
 
     /**
@@ -242,7 +240,7 @@ public final class AnimDynamicsSim {
         return seed == 0 ? 0x2545F491 : seed;
     }
 
-    /** Starts the gusting sequence over from {@code seed}: two simulations given one seed gust alike (for a test). */
+    /** Starts the gusting sequence over from {@code seed}: two simulations given one seed gust alike. */
     public void seedWind(int seed) {
         windSeed = windSeedOf(seed);
     }

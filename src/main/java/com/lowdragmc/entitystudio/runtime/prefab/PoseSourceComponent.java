@@ -481,7 +481,6 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
         this.previewWind = wind;
     }
 
-    /** What {@link #setPreviewWind} set, or null. */
     @Nullable
     protected WindQuery previewWind() {
         return previewWind;

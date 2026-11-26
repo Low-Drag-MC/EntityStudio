@@ -53,16 +53,9 @@ import org.joml.Vector3f;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * <b>The cloth editor</b> (doc 72 §5), as a first-time author uses it to make a cape, all from code-built assets — no
- * dev assets: the cloth example's cape mesh picked in New Cloth…, a name no file can have refused, its cape part found on
- * its own; the new cloth opened pinned all over and saying so; a stroke painted, undone and redone; Clear, Fill, the top
- * row erased to pin it; a second layer with a gradient and a smoothing on it, renamed and the rename undone; a Max
- * Distance layer turned on in another's place and saying which it turned off; the skin blend painted along the shoulders,
- * undone to none and redone; Simulate bringing the Preview tab forward, the cloth built with the skin blend, blown out by
- * the preview's wind against still air and the other way, held within a narrowed Max Distance; the renderer's cloth
- * picker offering only this mesh's cloths, and Create Copy asking where it can be seen; the example's own cape opened
- * simulating; last, the meshes imported again changed — the cape's parts reordered, the flag's pole gone — and Remap
- * Paint putting the paint back on the right part.
+ * <b>The cloth editor</b> (doc 72 §5) as a first-time author uses it to make a cape, from code-built assets only (no
+ * dev assets): New Cloth…, painting and layers, the skin blend, parts, simulating in the Preview tab, the renderer's
+ * cloth picker and Inspector row, the example's cape, and Remap Paint after the meshes are imported again changed.
  *
  * <p>Every assertion reads the tab's cloth, its state, the running cloth or the library — never a widget back. The
  * screenshots, at the default size and at a narrow one, are taken where a step has just asserted what they show.
@@ -166,8 +159,6 @@ public class ClothEditorScenario implements UIScenario {
         stale(s);
     }
 
-    // ------------------------------------------------------------------ New Cloth…
-
     private static void create(ScenarioBuilder s) {
         s.step(
                 "the Cloth resources, the library's folder",
@@ -264,8 +255,6 @@ public class ClothEditorScenario implements UIScenario {
                 .screenshot("cloth_editor_paint_default");
         narrow(s, "cloth_editor_paint_narrow");
     }
-
-    // ------------------------------------------------------------------ painting
 
     private static void paint(ScenarioBuilder s) {
         s.step(
@@ -415,8 +404,6 @@ public class ClothEditorScenario implements UIScenario {
         return pick != null && pick.getClasses().contains("es-cloth-on");
     }
 
-    // ------------------------------------------------------------------ layers
-
     private static void layers(ScenarioBuilder s) {
         s.click("#es_cloth_layer_add")
                 .waitUntil(
@@ -477,7 +464,6 @@ public class ClothEditorScenario implements UIScenario {
             return softer && bounded;
         });
 
-        // rename, and the rename undone and redone
         s.focus("#es_cloth_layer_name_1")
                 .key(GLFW.GLFW_KEY_A, GLFW.GLFW_MOD_CONTROL)
                 .type("Hem Backstop")
@@ -492,7 +478,6 @@ public class ClothEditorScenario implements UIScenario {
                 .step("redo", ctx -> EsUiTest.editor(ctx).historyView.redo())
                 .check("and redone", ctx -> asset(ctx).masks.get(1).name.equals("Hem Backstop"));
 
-        // a second Max Distance layer turned on in the first one's place
         s.step("the Max Distance layer selected", ctx -> state(ctx).selectLayer(0))
                 .click("#es_cloth_layer_duplicate")
                 .waitUntil(
@@ -611,8 +596,6 @@ public class ClothEditorScenario implements UIScenario {
         });
     }
 
-    // ------------------------------------------------------------------ the skin blend
-
     private static void skinBlend(ScenarioBuilder s) {
         s.click("#es_cloth_layer_skin_blend")
                 .waitUntil("Skin Blend is what is painted", ctx -> state(ctx).paintingSkinBlend())
@@ -691,8 +674,6 @@ public class ClothEditorScenario implements UIScenario {
                     parkMouse(ctx);
                 });
     }
-
-    // ------------------------------------------------------------------ the parts
 
     /**
      * Another part simulated, picked in the Parts pane: the paint carried over onto its points by where they are, and
@@ -780,8 +761,6 @@ public class ClothEditorScenario implements UIScenario {
         return x * x + y * y + z * z;
     }
 
-    // ------------------------------------------------------------------ simulating
-
     private static void simulate(ScenarioBuilder s) {
         s.step(
                         "the preview animation playing again: the body walks",
@@ -818,7 +797,6 @@ public class ClothEditorScenario implements UIScenario {
                     }
                     return blend[index(2, 4)] == 1 && part && skinned[index(6, 4)] == 0;
                 })
-                // the wind is the Preview tab's Wind Speed and Direction: the solver's own wind input
                 .step("still air", ctx -> state(ctx).setWindSpeed(0))
                 .waitMs(1500)
                 .step("how it hangs in still air on the walking body", ctx -> ctx.put(STILL, drift(ctx)))
@@ -921,7 +899,6 @@ public class ClothEditorScenario implements UIScenario {
                 .step("Show: everything", ctx -> state(ctx).setSections(ClothViewOptions.Sections.ALL));
         narrow(s, "cloth_editor_simulate_narrow");
 
-        // a parameter typed in reaches the running cloth
         reveal(s, "#es_cloth_param_max_distance_high");
         s.click("#es_cloth_param_max_distance_high")
                 .key(GLFW.GLFW_KEY_A, GLFW.GLFW_MOD_CONTROL)
@@ -945,16 +922,13 @@ public class ClothEditorScenario implements UIScenario {
                             float[] drift = drift(ctx);
                             ctx.log("with Max Distance 0.1 the rest drifts up to " + drift[1] + ", out along +Z "
                                     + drift[2]);
-                            // the collision pass comes after the distance one in each solver pass and may push a vertex
-                            // out
-                            // by up to the collision thickness, 0.01; ten times less than the 0.11 measured with High
-                            // at 1
+                            // the collision pass, after the distance one in each solver pass, may push a vertex out by
+                            // up to the collision thickness (0.01): ten times under the 0.11 measured with High at 1
                             return drift[1] <= 0.1f + 0.01f && drift[1] > 0.05f;
                         })
                 .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
                 .check("Max Distance High back to 1", ctx -> asset(ctx).config.maxDistance.high == 1f);
 
-        // self collision: its own rows only while it is on, the spheres' switch only while it is off
         reveal(s, "#es_cloth_param_self_collision");
         s.check(
                         "off as it comes: its thickness, friction and intersections hidden, the spheres' switch there",
@@ -992,7 +966,6 @@ public class ClothEditorScenario implements UIScenario {
                     return at.length > 0;
                 })
                 .screenshot("cloth_editor_self_collision");
-        // its intersection repair: a switch under it, which builds the cloth again with the analysis
         reveal(s, "#es_cloth_param_self_intersections");
         s.check("the intersection repair off as it comes", ctx -> !asset(ctx).config.useSelfIntersections)
                 .click("#es_cloth_param_self_intersections")
@@ -1042,8 +1015,6 @@ public class ClothEditorScenario implements UIScenario {
                 });
     }
 
-    // ------------------------------------------------------------------ a renderer's cloth row
-
     private static void picker(ScenarioBuilder s) {
         s.check("a renderer of the cape's mesh is offered the cape's cloths only, a flag's the flag's", ctx -> {
             ClothExample.Built built = ctx.get(BUILT);
@@ -1091,17 +1062,11 @@ public class ClothEditorScenario implements UIScenario {
                 .waitUntil("closed", ctx -> copyNameField(ctx) == null);
     }
 
-    // ------------------------------------------------------------------ a renderer's cloth, in the Inspector
-
     /** The rows a skinned renderer has only for its cloth's sake, by the fields they edit. */
     private static final List<String> CLOTH_ONLY_ROWS =
             List.of("clothSizeThreshold", "clothCollidesWithBlocks", "allowClothActors", "disableClothSimulation");
 
-    /**
-     * A skinned renderer in the prefab, in the Inspector as an author sees it: wearing no cloth it shows its Cloth row
-     * and none of the rows only a cloth uses; the Cloth row's New Cloth for This Mesh… makes a cloth for the mesh, puts
-     * it on and opens it, and those rows show; taken off again with None, they go.
-     */
+    /** A skinned renderer in the Inspector: the rows only a cloth uses show while it wears one, and only then. */
     private static void rendererRow(ScenarioBuilder s) {
         s.teardown("the renderer this put in the prefab taken out again", ctx -> {
             ESObject wearer = ctx.get(WEARER);
@@ -1255,10 +1220,8 @@ public class ClothEditorScenario implements UIScenario {
         }
     }
 
-    // ------------------------------------------------------------------ a mesh that changed
-
     private static void stale(ScenarioBuilder s) {
-        // ---- the cape's mesh imported again with its parts the other way round: the cloth's part 2 is the body now
+        // the cape's mesh imported again with its parts the other way round: the cloth's part 2 is the body now
         s.step("back to this test's cloth", ctx -> EsUiTest.bringToFront(view(ctx)))
                 .step("the cape's mesh imported again, its parts the other way round", ctx -> {
                     List<ClothMask> masks = new ArrayList<>();
@@ -1299,7 +1262,7 @@ public class ClothEditorScenario implements UIScenario {
                             "0.000"));
                 });
 
-        // ---- the flag's mesh imported again without its pole, the flag a little further out: its part 2 is gone
+        // the flag's mesh imported again without its pole, the flag a little further out: its part 2 is gone
         s.step("the flag's mesh imported again: the pole gone, the flag 0.03 further out", ctx -> {
                     ClothAsset flag = AssetLookup.findByRef(
                             ClothResource.INSTANCE,
@@ -1398,8 +1361,6 @@ public class ClothEditorScenario implements UIScenario {
                 IResourcePath.parse(ctx.<ClothExample.Built>get(BUILT).flagCloth()));
     }
 
-    // ------------------------------------------------------------------ the example's cape
-
     private static void example(ScenarioBuilder s) {
         s.step(
                 "open the example's cape",
@@ -1446,9 +1407,6 @@ public class ClothEditorScenario implements UIScenario {
                 .screenshot("cloth_editor_example_cape");
     }
 
-    // ------------------------------------------------------------------ gestures and readings
-
-    /** The New Cloth dialog's name field. */
     private static TextField nameField(TestContext ctx) {
         UIElement field = find(ctx.el("#es_cloth_new_name").element(), TextField.class);
         ctx.require("the name row has its field", field != null);
@@ -1470,7 +1428,6 @@ public class ClothEditorScenario implements UIScenario {
         return null;
     }
 
-    /** The first element with a style class under {@code root}. */
     @Nullable
     private static UIElement byClass(UIElement root, String styleClass) {
         if (root.getClasses().contains(styleClass)) {

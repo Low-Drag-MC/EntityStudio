@@ -1333,9 +1333,8 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
 
     /**
      * The cape's place off a chestplate, and the elytra's wings as {@code ElytraModel} spreads them, as turns of their
-     * bones against the chest. The cape is cloth (doc 72 §9): the body's own motion swings it, and what vanilla's
-     * {@code CapeLayer} computes for its rigid cape is not wanted here; only where it hangs from is, and that it hangs
-     * clear of the armour ({@link #clearOfArmour}).
+     * bones against the chest. Of vanilla's {@code CapeLayer} only where the cape hangs from is taken, and that it
+     * hangs clear of the armour ({@link #clearOfArmour}): its swing is the cloth's.
      *
      * <p>Vanilla's angles are against its model, ours against the chest, which leans already in a crouch: the crouch's
      * lean comes off, outside the wings' whole turn (a wing droops about its own hinge before it spreads). A wing's

@@ -17,13 +17,9 @@ import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 /**
- * Self intersection repair against what UE's promises: two sheets one of which has been pushed through the other come
- * apart with it on and stay tangled without it, and so does a folded sheet whose end has gone through its other half;
- * the analysis's regions on cases laid out here, where the answer can be worked out by hand — a spike through a face,
- * a dent through a sheet, a strip through a sheet's middle (walked from its edge and from inside), a triangle through
- * a quad (walked from either), a pinch between two shared points, and two contours the flood fill reopens; no friction
- * on the springs the colours turn round; nothing allocated over a thousand frames of it, and its scratch no bigger than
- * a substep can fill; and what it costs on top of self collision.
+ * Self intersection repair against what UE's promises: sheets pushed through each other (or a folded one through
+ * itself) come apart with it on and stay tangled without it; and the analysis's regions on hand-built cases whose
+ * answer can be worked out by hand.
  *
  * <p>The sheets in the hand-built cases are offset by odd amounts so no edge of one passes exactly through an edge or a
  * point of the other: the analysis has nothing defined to say about such a touch, and neither does UE's.
@@ -31,8 +27,6 @@ import org.junit.jupiter.api.Test;
 class ClothSelfIntersectionTest {
 
     private static final float FRAME = 1 / 60f;
-
-    // ---- the cases, built ------------------------------------------------------------------------------
 
     /** A cloth on {@code mesh}, everything free, with self collision and, if asked, its intersection repair. */
     private static ClothBuild build(Mesh mesh, boolean intersections) {
@@ -73,8 +67,6 @@ class ClothSelfIntersectionTest {
                 .toArray();
     }
 
-    // ---- a spike through a face --------------------------------------------------------------------------
-
     /**
      * A one-quad sheet A at y = 0 (its first triangle, particles 0 2 3, the upper left, z above x + 0.5) and a 3 × 3
      * sheet B 0.1 apart, flat at y = 0.05 but for its middle point pushed down to y = -0.05: a spike through A's first
@@ -90,9 +82,8 @@ class ClothSelfIntersectionTest {
         x[3 * spike + 1] = -0.05f;
 
         ClothSelfIntersection analysis = analyse(build, x);
-        // B's middle point has six edges (four along the grid, two along its diagonals), each from y = -0.05 up to
-        // 0.05,
-        // each through A's first triangle at its middle; nothing of A goes through B
+        // B's middle point has six edges (four along the grid, two along its diagonals), from y = -0.05 to 0.05, each
+        // through A's first triangle at its middle; nothing of A goes through B
         assertEquals(6, analysis.intersectionCount(), "the six spokes, through A's face");
         assertEquals(1, analysis.contourCount());
         assertEquals(ClothSelfIntersection.SIMPLE_CLOSED, analysis.contourStatus(0), "a loop round the spike");
@@ -113,8 +104,6 @@ class ClothSelfIntersectionTest {
                 analysis.faceColours(0)));
         assertEquals(0, analysis.minimizationCount(), "a closed loop is left to the colours, not minimised");
     }
-
-    // ---- a dent through a sheet --------------------------------------------------------------------------
 
     private static final float DENT_OFFSET = 0.0123f;
 
@@ -179,8 +168,6 @@ class ClothSelfIntersectionTest {
         assertTrue(colourA != colourB, "opposite sides");
     }
 
-    // ---- a strip through a sheet's middle ------------------------------------------------------------------
-
     /**
      * Sheet W as A above; strip S, 2 points wide (x 0.4123 and 0.6123) and 5 long (z 0.2 to 1.0, 0.2 apart), sloping
      * from y = 0.1 down 0.04 a row: it crosses W at z = 0.7, between its rows 2 and 3, from one of its long sides to the
@@ -243,8 +230,6 @@ class ClothSelfIntersectionTest {
                 0, part.positions(), part.normals(), part.uv0(), null, part.joints(), part.weights(), indices);
     }
 
-    // ---- a triangle through a quad, cut off at a corner ---------------------------------------------------
-
     /**
      * A lone triangle p q r flat at y = 0.05 (p, q at x -0.5, z ∓0.2; r at x 0.5, z 0) through a quad standing in the
      * plane x = 0.0123 (corners at y, z = ±1), whose diagonal b0 b3 runs along z = y. Where the triangle meets that
@@ -290,8 +275,6 @@ class ClothSelfIntersectionTest {
             assertEquals(3, analysis.minimizationCount(), order);
         }
     }
-
-    // ---- a pinch: two layers sharing two points -----------------------------------------------------------
 
     /**
      * Two layers of one cloth that share only two points, V (0, 0, -1) and W (0, 0, 1), and cross each other along the
@@ -382,8 +365,6 @@ class ClothSelfIntersectionTest {
         assertEquals(4, analysis.minimizationCount(), "only a simple closed contour goes without shrinking");
     }
 
-    // ---- closed by the walk, reopened by the flood fill ----------------------------------------------------
-
     /**
      * A strip two points by four through the sheet between its rows 1 and 2: closed on the strip's edge both ways, as
      * the five-row one is, but its two sides are four points each, so which is past the edge cannot be told (UE's "both
@@ -437,8 +418,6 @@ class ClothSelfIntersectionTest {
         assertEquals(1, analysis.minimizationCount());
     }
 
-    // ---- a fold, nothing through it -----------------------------------------------------------------------
-
     private static final int FOLD_COLS = 7, FOLD_ROWS = 20;
 
     /**
@@ -480,8 +459,6 @@ class ClothSelfIntersectionTest {
         fold(x, false);
         assertEquals(0, analyse(build, x).intersectionCount());
     }
-
-    // ---- what it does to a cloth ---------------------------------------------------------------------------
 
     /**
      * Free particles, nothing between them but self collision: no material, air, gravity or friction, every velocity
@@ -668,7 +645,6 @@ class ClothSelfIntersectionTest {
         assertTrue(slide[1][1] < slide[1][0] - 0.003f, "the rim's springs are not: friction takes the slide back");
     }
 
-    /** Off, the build makes nothing for it and a step reads no colours. */
     @Test
     void offBuildsNothingForIt() {
         ClothBuild off = build(ClothFixtures.mesh(ClothFixtures.join(dentSheets(0))), false);
@@ -680,17 +656,12 @@ class ClothSelfIntersectionTest {
                 .selfIntersections());
     }
 
-    // ---- allocation and cost -----------------------------------------------------------------------------
-
     private static ThreadMXBean threadBean() {
         java.lang.management.ThreadMXBean bean = ManagementFactory.getThreadMXBean();
         return bean instanceof ThreadMXBean sun ? sun : null;
     }
 
-    /**
-     * The analysis with something to find every time — the dent through A, its crossings, its contour, both flood
-     * fills, its springs turned round, its shrinking — a thousand times: nothing allocated.
-     */
+    /** The analysis with something to find every time (the dent through A), a thousand times: nothing allocated. */
     @Test
     void aThousandAnalysesAllocateNothing() {
         ThreadMXBean threads = threadBean();
@@ -723,9 +694,8 @@ class ClothSelfIntersectionTest {
     private static final int WIDE = 41, LONG = 61;
 
     /**
-     * What one cloth's analysis holds, measured as what making it allocates: on the 41 × 61 sheet about 5 MB while the
-     * sections' scratch was four times the crossing pool and the flood fill's as big as the sections; with each sized to
-     * what a substep can fill, under 3 MB.
+     * What one cloth's analysis holds, measured as what making it allocates: with each scratch sized to what a substep
+     * can fill, under 3 MB on the 41 × 61 sheet.
      */
     @Test
     void itsScratchIsSizedToWhatASubstepCanFill() {

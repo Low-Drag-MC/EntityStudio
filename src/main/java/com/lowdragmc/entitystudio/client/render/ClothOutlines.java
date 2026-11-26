@@ -35,12 +35,10 @@ public final class ClothOutlines {
 
     private ClothOutlines() {}
 
-    /** Whether F3+B draws a view of the cloths. */
     public static boolean shows(View view) {
         return (views & view.bit()) != 0;
     }
 
-    /** Adds a view to what F3+B draws over the cloths, or takes it away. */
     public static void show(View view, boolean on) {
         views = on ? views | view.bit() : views & ~view.bit();
     }
@@ -50,7 +48,6 @@ public final class ClothOutlines {
         return views;
     }
 
-    /** Back to the surface and its colliders. */
     public static void resetViews() {
         views = DEFAULT_VIEWS;
     }

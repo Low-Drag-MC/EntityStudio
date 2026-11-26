@@ -109,7 +109,6 @@ final class ClothFixtures {
         return new SubMesh(0, positions, normals, uv, null, joints, weights, indices);
     }
 
-    /** {@code part} moved by {@code (dx, dy, dz)}. */
     static SubMesh moved(SubMesh part, float dx, float dy, float dz) {
         float[] positions = part.positions().clone();
         for (int i = 0; i < positions.length; i += 3) {

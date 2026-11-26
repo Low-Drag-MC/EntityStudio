@@ -7,7 +7,7 @@ import org.jetbrains.annotations.Nullable;
 /**
  * The cloth an editor tab works on: a detached copy, the one the preview wears too ({@code wearCloth}), so what is
  * painted or typed is what the preview shows; a version every edit bumps, for the dirty flag; and what it is previewed
- * on, which is the library's editor sidecar's, not the cloth's.
+ * on, which is the library's editor sidecar's, not the cloth's (setting it is no edit).
  */
 public final class ClothDocument {
 
@@ -61,7 +61,6 @@ public final class ClothDocument {
         return previewSubject;
     }
 
-    /** A view setting, no edit. */
     public void setPreviewSubject(@Nullable PreviewSubject subject) {
         previewSubject = subject == null ? PreviewSubject.NONE : subject;
     }
@@ -74,7 +73,6 @@ public final class ClothDocument {
         return previewSkeleton;
     }
 
-    /** A view setting, no edit. */
     public void setPreviewSkeleton(@Nullable String skeletonRef) {
         previewSkeleton = skeletonRef == null ? "" : skeletonRef;
     }
@@ -85,7 +83,6 @@ public final class ClothDocument {
         return previewAnimation;
     }
 
-    /** A view setting, no edit. */
     public void setPreviewAnimation(@Nullable String clipRef) {
         previewAnimation = clipRef == null ? "" : clipRef;
     }

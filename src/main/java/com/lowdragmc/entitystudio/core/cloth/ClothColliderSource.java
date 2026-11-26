@@ -76,7 +76,6 @@ public final class ClothColliderSource {
         return asset;
     }
 
-    /** How many places it fills each frame: one a shape. */
     public int shapeCount() {
         return shapes.length;
     }

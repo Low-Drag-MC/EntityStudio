@@ -76,7 +76,6 @@ public final class ESLevelRuntime {
      */
     private final List<PrefabInstance> placed = new ArrayList<>(0);
 
-    /** The wind sources switched on in this level, made by the first one — {@code WindSources}. */
     @Nullable
     private WindSources winds;
 

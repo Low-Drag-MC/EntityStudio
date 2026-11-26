@@ -36,10 +36,7 @@ public final class ClothEditorState {
     /** How long a message stays in the status bar, milliseconds */
     private static final long MESSAGE_MILLIS = 6000;
 
-    /**
-     * {@link #layerIndex()} while the skin blend is what is painted: the Layers pane's fixed entry, not a layer — one
-     * value a vertex of the cloth part, no use, no Low/High (doc 72 §4.6)
-     */
+    /** {@link #layerIndex()} while the skin blend, which is not a layer, is what is painted (doc 72 §4.6) */
     public static final int SKIN_BLEND = -2;
 
     private static final Object SKIN_BLEND_TARGET = new Object();
@@ -66,7 +63,6 @@ public final class ClothEditorState {
     /** The value range coloured, when it is not worked out from the layer */
     private float viewMin = 0, viewMax = 1;
 
-    // ---- the preview ----
     private final PreviewWind wind = new PreviewWind();
 
     private float gravityScale = 1;
@@ -113,8 +109,6 @@ public final class ClothEditorState {
         return true;
     }
 
-    // ------------------------------------------------------------------ listeners
-
     public void addListener(Runnable listener) {
         listeners.add(listener);
     }
@@ -140,8 +134,6 @@ public final class ClothEditorState {
         notifyChanged();
     }
 
-    // ------------------------------------------------------------------ mode
-
     public Mode mode() {
         return mode;
     }
@@ -156,8 +148,6 @@ public final class ClothEditorState {
     public boolean painting() {
         return mode == Mode.PAINT;
     }
-
-    // ------------------------------------------------------------------ the layer being painted
 
     /** The layer the tools paint, or null for none: a cloth with no layers, or the skin blend selected. */
     @Nullable
@@ -179,7 +169,6 @@ public final class ClothEditorState {
         }
     }
 
-    /** The skin blend to paint: the Layers pane's fixed entry. */
     public void selectSkinBlend() {
         selectLayer(SKIN_BLEND);
     }
@@ -188,7 +177,6 @@ public final class ClothEditorState {
         return layer == SKIN_BLEND;
     }
 
-    /** Whether there is something to paint: a layer, or the skin blend. */
     public boolean hasPaintTarget() {
         return paintingSkinBlend() || layer() != null;
     }
@@ -210,8 +198,6 @@ public final class ClothEditorState {
             layer = 0;
         }
     }
-
-    // ------------------------------------------------------------------ the tool
 
     public Tool tool() {
         return tool;
@@ -304,8 +290,6 @@ public final class ClothEditorState {
         viewMax = Math.clamp(max, 0f, 1f);
     }
 
-    // ------------------------------------------------------------------ the preview
-
     public float windSpeed() {
         return wind.speed();
     }
@@ -355,8 +339,6 @@ public final class ClothEditorState {
     public void setSections(ClothViewOptions.Sections sections) {
         this.sections = sections;
     }
-
-    // ------------------------------------------------------------------ the status bar
 
     /** Says something in the status bar for a few seconds: what an action did that the author did not ask for. */
     public void tell(Component text, boolean warning) {

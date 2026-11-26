@@ -206,11 +206,9 @@ public class ClothContainer extends ResourceProviderContainer<ClothAsset> {
     }
 
     /**
-     * The library's own folder for cloths, as the Resources panel shows it in {@code editor}: where a cloth made from
-     * somewhere other than the cloth panel goes (a renderer's Cloth row), and what opens it — the panel's own page, so
-     * the new cloth shows there at once and the tab it opens in is the one a double-click there gives: its Create Copy
-     * asks from that page. One made up for the occasion is in no window, and what it shows is shown nowhere. Null with
-     * no writable folder.
+     * The library's own folder for cloths, where a cloth made outside the cloth panel goes (a renderer's Cloth row).
+     * The Resources panel's own page when it shows one, so the new cloth shows there at once and its tab is the one a
+     * double-click there gives (see {@link #copyFrom}). Null with no writable folder.
      */
     @Nullable
     public static ClothContainer library(Editor editor) {
@@ -223,16 +221,16 @@ public class ClothContainer extends ResourceProviderContainer<ClothAsset> {
                 return cloths;
             }
         }
-        // no Resources panel open: the copy is asked for on the editor's own root instead (copyFrom)
+        // no Resources panel open: one in no window, whose Create Copy says to open the panel (copyFrom)
         ClothContainer container = new ClothContainer(provider);
         container.setEditor(editor);
         return container;
     }
 
     /**
-     * Create Copy from a tab: LDLib2 asks where to and under what name in a dialog it puts on the page itself, so the
-     * question is asked from the Resources panel's page of this cloth's folder, brought to the front — a page behind
-     * another resource type's, or one made up for the occasion and in no window, would ask where nobody sees.
+     * Create Copy from a tab: LDLib2 asks where to and under what name in a dialog on the page itself, so it is asked
+     * from the Resources panel's page of this cloth's folder, brought to the front — a page behind another resource
+     * type's, or one in no window, would ask where nobody sees.
      */
     private void copyFrom(IResourcePath path) {
         Editor editor = getEditor();

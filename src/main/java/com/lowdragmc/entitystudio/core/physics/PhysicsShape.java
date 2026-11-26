@@ -185,10 +185,9 @@ public final class PhysicsShape {
     }
 
     /**
-     * Cubic blocks, what a body's mass is made of. A tapered capsule's is its straight capsule's ({@link #rigidRadius}):
-     * the simulated mass is UE's {@code BodyUtils::ComputeMassProperties} over the shapes the body was built with, which
-     * hold that capsule ({@code UBodySetup::CalculateMass} leaves tapered capsules out, but a simulating body does not
-     * weigh by it).
+     * Cubic blocks, what a body's mass is made of. A tapered capsule's is its straight capsule's ({@link #rigidRadius}),
+     * which is what UE's simulating body weighs ({@code BodyUtils::ComputeMassProperties} over its built shapes;
+     * {@code UBodySetup::CalculateMass} leaves tapered capsules out, but is not what a simulating body weighs by).
      */
     public float volume() {
         return switch (kind) {

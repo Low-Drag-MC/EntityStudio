@@ -131,17 +131,9 @@ public final class ClothSimulation {
     private final Quaternionf carryRotation = new Quaternionf();
     private final Vector3f carryTranslation = new Vector3f();
     private final Vector3f deltaOrigin = new Vector3f();
-    /**
-     * A mesh unit in simulation space: {@link #skinScale} times {@link #hostScale}. What the lengths the cloth's own
-     * shape gives it are kept at — its edges, its bending, its area, its tethers, its masses
-     */
+    // the scales the last step saw; see their getters
     private float meshScale = 1;
-    /** A mesh unit in the bones' space, off the reference joint's skin matrix ({@link #skinScale()}) */
     private float skinScale = 1;
-    /**
-     * The bones' space's own scale in simulation space — the host's, its largest axis. What a distance typed into the
-     * asset in blocks is kept at: the max distance, the backstop, the collision thickness
-     */
     private float hostScale = 1;
     /** What the masses were last worked out from */
     private ClothConfig.MassMode massMode;
@@ -223,9 +215,7 @@ public final class ClothSimulation {
         kinematicCount = kinematic;
     }
 
-    // =====================================================================================================
-    // The render thread's half
-    // =====================================================================================================
+    // ---- the render thread's half ----
 
     /**
      * The frame's inputs that come from the world.
@@ -299,12 +289,11 @@ public final class ClothSimulation {
     }
 
     /**
-     * Where to look for blocks this frame, in the level: the particles' box after the last step where they were, and
-     * again moved as far as the origin has since — UE's component bounds — each side grown by UE's padding, by how far
-     * a cloth stands off a block (the box's thickness and its own), and by how far the fastest particle went in
-     * {@code seconds}. UE's padding alone is enough round a component's bounds, which take in the feet on the floor;
-     * ours are the cloth's own, and a cloth lying on a block is further from the block than that padding. After
-     * {@link #prepare}; false before the first step, when there is nothing to go by.
+     * Where to look for blocks this frame, in the level: the particles' last box swept by the origin's move (UE's
+     * component bounds), grown by UE's padding, the block and collision thicknesses, and how far the fastest particle
+     * goes in {@code seconds}. UE's padding alone suffices round a component's bounds, which take in the feet on the
+     * floor; ours are the cloth's own, and a cloth lying on a block is further from it than that padding. After
+     * {@link #prepare}; false before the first step.
      *
      * @param out {@code [minX, minY, minZ, maxX, maxY, maxZ]}, level coordinates
      */
@@ -339,9 +328,7 @@ public final class ClothSimulation {
         return originZ;
     }
 
-    // =====================================================================================================
-    // The worker's half
-    // =====================================================================================================
+    // ---- the worker's half ----
 
     /**
      * Steps the frame {@link #prepare} described on the pose {@code bones} holds now.
@@ -1013,9 +1000,7 @@ public final class ClothSimulation {
         }
     }
 
-    // =====================================================================================================
-    // One substep: UE's FPBDEvolution::AdvanceOneTimeStep
-    // =====================================================================================================
+    // ---- one substep: UE's FPBDEvolution::AdvanceOneTimeStep ----
 
     private void advance(float dt, float alpha, int iterations) {
         boolean aerodynamics = aerodynamicsActive();
@@ -1834,9 +1819,7 @@ public final class ClothSimulation {
         return Float.isFinite(scale) && scale > 1.0e-5f ? scale : NO_SCALE;
     }
 
-    // =====================================================================================================
-    // Outputs
-    // =====================================================================================================
+    // ---- outputs ----
 
     public ClothBuild build() {
         return build;
@@ -1884,23 +1867,21 @@ public final class ClothSimulation {
     }
 
     /**
-     * A mesh unit in simulation space, as the last step saw it: what the lengths the cloth's shape gives it are kept at.
+     * A mesh unit in simulation space as the last step saw it, {@link #skinScale()} times {@link #hostScale()}: what the
+     * lengths the cloth's shape gives it are kept at (edges, bending, area, tethers, masses).
      */
     public float meshScale() {
         return meshScale;
     }
 
-    /**
-     * A mesh unit in the bones' space, as the last step saw it: the reference joint's skin matrix's scale, what the
-     * drawing rebuilds the surface in that space by. {@link #meshScale()} is this times {@link #hostScale()}.
-     */
+    /** A mesh unit in the bones' space, last step (the reference joint's skin matrix): what the drawing rebuilds by. */
     public float skinScale() {
         return skinScale;
     }
 
     /**
-     * The host's scale in simulation space, its largest axis, as the last step saw it: what the distances typed into
-     * the asset in blocks are kept at.
+     * The host's scale in simulation space, its largest axis, last step: what distances typed into the asset in blocks
+     * are kept at (max distance, backstop, collision thickness).
      */
     public float hostScale() {
         return hostScale;
@@ -1933,7 +1914,6 @@ public final class ClothSimulation {
         return framesSimulated;
     }
 
-    /** What the last stepped frame was: teleported, reset, or neither. */
     public TeleportMode lastTeleportMode() {
         return lastMode;
     }
@@ -1999,9 +1979,7 @@ public final class ClothSimulation {
         return config.collisionThickness * hostScale;
     }
 
-    // =====================================================================================================
-    // Runtime control: the component's properties and UE's interactors
-    // =====================================================================================================
+    // ---- runtime control: the component's properties and UE's interactors ----
 
     /**
      * The live parameters, a copy of the cloth's own: anything set here lasts until the cloth is built again. The
@@ -2067,11 +2045,10 @@ public final class ClothSimulation {
 
     /**
      * UE's {@code SetAerodynamics}: drag and lift, the same painted or not, and a wind of the cloth's own blown on top
-     * of the level's (blocks/s, level axes; UE's cm/s ÷ 100). The air's density stays UE's 1.225 kg/m³.
+     * of the level's (blocks/s, level axes; UE's cm/s ÷ 100). The air's density is set back to UE's 1.225 kg/m³, as
+     * UE's does ({@code ChaosClothingSimulationInteractor.cpp:135-146}).
      */
     public void setAerodynamics(float drag, float lift, Vector3fc wind) {
-        // UE sets FVector2f(Drag): Low and High alike, and the air's density back to 1.225
-        // (ChaosClothingSimulationInteractor.cpp:135-146)
         config.drag.set(drag, drag);
         config.lift.set(lift, lift);
         airDensity = FLUID_DENSITY;
@@ -2150,7 +2127,6 @@ public final class ClothSimulation {
         return clothVelocityScale;
     }
 
-    /** What the next stepped frame is asked to be: a teleport, a reset, or neither. */
     public TeleportMode requestedTeleportMode() {
         return requested;
     }

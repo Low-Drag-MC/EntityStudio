@@ -142,7 +142,7 @@ class AnimDynamicsSimTest {
     /**
      * An override given in the space's axes is still authored in blocks, and goes into the space's units: on a rig
      * drawn at half size, World space is still the level's blocks. The two ways of writing the same vector on an
-     * unrotated rig must fall the same, which once they did not for exactly this case.
+     * unrotated rig must fall the same.
      */
     @Test
     void anOverrideInTheSpacesAxesIsInBlocksWhateverTheRigsScale() {

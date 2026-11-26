@@ -75,7 +75,6 @@ public final class ClothValueEdit {
         return layer;
     }
 
-    /** How many points it changed. */
     public int size() {
         return points.length;
     }

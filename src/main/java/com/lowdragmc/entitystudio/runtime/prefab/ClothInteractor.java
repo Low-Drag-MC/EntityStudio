@@ -19,10 +19,6 @@ import org.joml.Vector3fc;
  * <p>Render thread or the tick, between frames, as the simulation's own requests are. What it reads back (Get Num
  * Cloths and the rest) is the last frame's, taken as the next one starts.
  *
- * <p>Scripts reach the cloth's and the simulation's settings through the renderer's Get Clothing Simulation
- * Interactor; what Unreal has on the component itself (blend weight, max distance scale, velocity scale, the teleport
- * thresholds, suspend, resume, teleport) is called on the renderer, as there.
- *
  * @implNote Unreal's two interactors are one here: a renderer runs one cloth, so the simulation's interactor and its
  *     one cloth's interactor ({@code GetClothingInteractor(Name)}) would be the same object twice.
  */

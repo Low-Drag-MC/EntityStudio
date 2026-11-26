@@ -16,10 +16,9 @@ import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 /**
- * The wind a level's sources make at a point (doc 72 §4.8), each source read where its object stands: a directional
- * one blows along its object's forward, a point one out from its object; a source switched off blows nothing; asking
- * allocates nothing. The sources stand on trees in no level here, whose space is the level's; putting them into their
- * level's list as they switch on and off is {@code ClothGameTest}'s.
+ * The wind a level's sources make at a point (doc 72 §4.8), each source read where its object stands. The sources
+ * stand on trees in no level here, whose space is the level's; putting them into their level's list as they switch on
+ * and off is {@code ClothGameTest}'s.
  */
 class WindSourcesTest {
 
@@ -216,7 +215,6 @@ class WindSourcesTest {
         }
     }
 
-    /** Asking, three sources standing, a thousand times: nothing allocated. */
     @Test
     void askingAllocatesNothing() {
         ThreadMXBean threads = ManagementFactory.getThreadMXBean() instanceof ThreadMXBean bean ? bean : null;

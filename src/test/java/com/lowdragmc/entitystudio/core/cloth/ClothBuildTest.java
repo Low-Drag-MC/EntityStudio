@@ -80,10 +80,6 @@ class ClothBuildTest {
         }
     }
 
-    /**
-     * A coarse sheet driving a fine one a little in front of it: at rest the fine one is reproduced, offset and all;
-     * moved rigidly, it moves rigidly with it; bent, it bends smoothly between the coarse sheet's points.
-     */
     @Test
     void aCoarseSheetDrivesAFineOne() {
         SubMesh coarse = ClothFixtures.sheet(3, 3, 1, 1, false, 0);
@@ -162,10 +158,6 @@ class ClothBuildTest {
         }
     }
 
-    /**
-     * Paint follows the surface when the mesh is reimported with its vertices in another order: the asset notices, and
-     * every value lands back where it was painted.
-     */
     @Test
     void aReorderedMeshIsNoticedAndThePaintFollowsPositions() {
         SubMesh sheet = ClothFixtures.sheet(5, 5, 1, 1, false, 0);
@@ -369,8 +361,6 @@ class ClothBuildTest {
         return distance;
     }
 
-    // ---- surfaces drawn on both sides ----
-
     /**
      * A Blockbench cube of no depth, and a sheet drawn on both sides: the two layers weld onto one surface and are kept
      * once — facing one way rather than cancelling to the X fallback, with one sheet's area — and the back layer's
@@ -450,8 +440,6 @@ class ClothBuildTest {
         }
         return new SubMesh(0, positions, normals, uv, null, joints, weights, doubled);
     }
-
-    // ---- drawn normals ----
 
     /**
      * A drawn normal is not the simulated surface's: smooth normals from an import leant off it, a Blockbench face's
@@ -648,8 +636,6 @@ class ClothBuildTest {
         int middle = a + b + c - low - high;
         return ((long) low << 42) | ((long) middle << 21) | high;
     }
-
-    // ---- several triangles a vertex ----
 
     /**
      * With several triangles a vertex, one whose three particles are all pinned still counts against the cloth's share

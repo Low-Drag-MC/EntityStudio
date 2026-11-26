@@ -368,7 +368,6 @@ public final class ClothBuild {
         return count;
     }
 
-    /** The enabled mask of a target as built, or null. */
     @Nullable
     public float[] mask(ClothTarget target) {
         return masks.get(target);
@@ -459,7 +458,6 @@ public final class ClothBuild {
         return selfIntersectionTopology != null;
     }
 
-    /** The triangles self collision keeps points off: those with a free particle. */
     int selfCollisionTriangleCount() {
         return selfTriangles == null ? 0 : selfTriangles.length / 3;
     }
@@ -710,7 +708,7 @@ public final class ClothBuild {
         float[] rest = new float[elements.length / 4];
         ClothWeightedValue flatness = config.flatnessRatio;
         if (flatnessMask == null && flatness.low == 1f) {
-            return rest; // all flat
+            return rest;
         }
         for (int i = 0; i < rest.length; i++) {
             int e0 = elements[4 * i], e1 = elements[4 * i + 1];

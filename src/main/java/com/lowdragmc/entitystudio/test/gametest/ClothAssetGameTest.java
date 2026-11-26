@@ -34,10 +34,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The cloth as an asset kind (doc 72 §4.1) and as the renderer's saved settings: a cloth made in Java goes through the
- * kind's file form, is registered, listed, found by either spelling and worn by a body, and is found no more once
- * unregistered; a renderer's cloth settings are saved with its prefab and read back, the preload walk names its cloth,
- * and a renderer read back in place lets its running cloth go and starts it again.
+ * The cloth as an asset kind (doc 72 §4.1) and as the renderer's saved settings.
  *
  * <p>The bodies are {@link ClothGameTest}'s: a pig wearing a sheet off its {@code Body} bone, its top row pinned.
  */
@@ -53,12 +50,9 @@ public final class ClothAssetGameTest {
     private ClothAssetGameTest() {}
 
     /**
-     * A cloth made in Java, written as its file is written and read back through the cloth kind, then registered: the
-     * registry and every library list it, it is found by its bare id and by the picker's spelling — by a library with
-     * no files of its own too, and not by a server's, which loads no cloth — and a body told either spelling wears it:
-     * its pinned points and its damping are the registered cloth's, not the fixture's own cloth beside it. Once
-     * unregistered it is listed and found no more, and a body told to wear it then has none running, where the same
-     * body given a cloth that is there wears it.
+     * A cloth made in Java goes through the kind's file form and is registered: found by its bare id and the picker's
+     * spelling (by a library with no files of its own too, not by a server's, which loads no cloth) and worn as itself,
+     * not as the fixture's cloth beside it; once unregistered, found and worn no more.
      *
      * <p>A batch of its own: giving a body installs the server's library.
      */
@@ -73,7 +67,7 @@ public final class ClothAssetGameTest {
             made.config.damping = 0.2f;
             made.physicsAsset = "estest:cloth_kind_colliders_none";
 
-            // ---- through the kind's file form ----
+            // through the kind's file form
             assertEq(helper, "the kind reads cloth files", ClothAssetCodec.TYPE, ESAssetKinds.CLOTH.fileType());
             CompoundTag saved = ClothAssetCodec.write(made);
             ClothAsset read = ESAssetKinds.CLOTH.decode(id, saved);
@@ -196,10 +190,8 @@ public final class ClothAssetGameTest {
     }
 
     /**
-     * A renderer's cloth settings — the cloth, the size threshold, colliding with blocks, Allow Cloth Actors and Disable
-     * Cloth Simulation, each set to what it is not by default — are saved with its prefab and read back as they were;
-     * and the preload walk of the renderer read back names its cloth (and its mesh, so the walk is seen to run), while a
-     * renderer wearing no cloth names none.
+     * A renderer's cloth settings, each set to what it is not by default, are saved with its prefab and read back as
+     * they were; and the preload walk names its cloth (and its mesh, so the walk is seen to run), or none without one.
      */
     @GameTest(template = "empty", batch = "es_cloth_fields")
     @PrefixGameTestTemplate(false)
@@ -296,8 +288,6 @@ public final class ClothAssetGameTest {
         }
         helper.succeed();
     }
-
-    // ---- helpers ----
 
     private static boolean runs(ClothGameTest.Body body) {
         ClothInstance cloth = body.cloth();
