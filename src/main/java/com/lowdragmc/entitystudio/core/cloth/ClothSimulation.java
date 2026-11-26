@@ -106,7 +106,11 @@ public final class ClothSimulation {
     private final Matrix4f modelToSim = new Matrix4f();
     private double originX, originY, originZ;
     private final Vector3f worldGravity = new Vector3f(0, -9.80665f, 0);
+    /** The level's wind and the cloth's own together, blocks/s, level axes */
     private final Vector3f wind = new Vector3f();
+    /** UE's per-cloth {@code WindVelocity} property: blown on top of the level's, set by {@link #setAerodynamics} */
+    private final Vector3f ownWind = new Vector3f();
+
     private TeleportMode requested = TeleportMode.NONE;
 
     // ---- kept between frames ----
@@ -208,7 +212,9 @@ public final class ClothSimulation {
      * @param modelToSim   the bones' space into the simulation's: level axes, origin at {@code origin}
      * @param origin       where the simulation's origin is in the level this frame — the pose root
      * @param gravity      the world's, blocks/s², level axes
-     * @param wind         blocks/s, level axes
+     * @param wind         the level's, blocks/s, level axes; the cloth's own ({@link #setAerodynamics}) is added to it,
+     *                     as UE's solver adds each cloth's config wind to the scene's ({@code ChaosClothingSimulationCloth
+     *                     .cpp:1201-1203})
      */
     public void prepare(
             float deltaSeconds,
@@ -224,7 +230,7 @@ public final class ClothSimulation {
         this.originY = originY;
         this.originZ = originZ;
         this.worldGravity.set(gravity);
-        this.wind.set(wind);
+        this.wind.set(wind).add(ownWind);
     }
 
     /** UE's {@code ForceClothNextUpdateTeleport}. */
@@ -1903,9 +1909,10 @@ public final class ClothSimulation {
         return config;
     }
 
-    /** Back to the cloth's authored parameters. */
+    /** Back to the cloth's authored parameters, and no wind of its own. */
     public void resetConfig() {
         config.set(build.config());
+        ownWind.zero();
     }
 
     /** UE's {@code SetAnimDrive}. */
@@ -1957,11 +1964,28 @@ public final class ClothSimulation {
         config.fictitiousAngularScale = fictitiousAngularScale;
     }
 
-    /** UE's {@code SetAerodynamics}: drag and lift where unpainted. */
+    /** {@link #setAerodynamics(float, float, Vector3fc)} with no wind of its own, as UE's defaults it. */
     public void setAerodynamics(float drag, float lift) {
-        config.drag.low = drag;
-        config.lift.low = lift;
+        setAerodynamics(drag, lift, NO_WIND);
     }
+
+    /**
+     * UE's {@code SetAerodynamics}: drag and lift, the same painted or not, and a wind of the cloth's own blown on top
+     * of the level's (blocks/s, level axes; UE's cm/s ÷ 100). The air's density stays UE's 1.225 kg/m³.
+     */
+    public void setAerodynamics(float drag, float lift, Vector3fc wind) {
+        // UE sets FVector2f(Drag): Low and High alike (ChaosClothingSimulationInteractor.cpp:135-146)
+        config.drag.set(drag, drag);
+        config.lift.set(lift, lift);
+        ownWind.set(wind);
+    }
+
+    /** The cloth's own wind, blocks/s, level axes: blown on top of the level's. */
+    public Vector3fc ownWind() {
+        return ownWind;
+    }
+
+    private static final Vector3fc NO_WIND = new Vector3f();
 
     /** UE's component {@code ClothVelocityScale}: 0 to 1, how much of the reference bone's motion the cloth feels at all. */
     public void setClothVelocityScale(float scale) {

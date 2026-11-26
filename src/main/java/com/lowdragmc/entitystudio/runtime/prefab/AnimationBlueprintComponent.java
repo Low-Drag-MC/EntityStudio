@@ -40,6 +40,7 @@ import com.lowdragmc.entitystudio.core.skeleton.PoseSnapshot;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.core.state.*;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.core.wind.WindQuery;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.lowdragmc.entitystudio.runtime.animation.AnimContext;
 import com.lowdragmc.entitystudio.runtime.animation.ESUpdateRate;
@@ -61,6 +62,7 @@ import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
 import com.lowdragmc.entitystudio.runtime.script.MontagePlays;
 import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.entitystudio.runtime.script.ScriptVariableKinds;
+import com.lowdragmc.entitystudio.runtime.wind.WindSources;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigList;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
@@ -3476,9 +3478,11 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             return;
         }
         float gravity = gravityOf(tree);
+        // the level's wind, for the chains that feel it; none in an editor's preview, as none in Unreal's
+        WindQuery wind = tree == null || tree.level() == null ? null : WindSources.query(tree.level());
         if (host == null) {
             for (var chain : instance.animDynamicsNodes()) {
-                chain.preUpdate(instance, animDynamicsMatrix, animDynamicsModelToActor, gravity);
+                chain.preUpdate(instance, animDynamicsMatrix, animDynamicsModelToActor, gravity, wind);
                 if (deltaSeconds > 0f) {
                     chain.sampleMotion(instance, animDynamicsMatrix, animDynamicsModelToActor, deltaSeconds);
                 }
@@ -3486,7 +3490,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             return;
         }
         for (var chain : instance.animDynamicsNodes()) {
-            chain.preUpdate(instance, animDynamicsMatrix, animDynamicsModelToActor, gravity);
+            chain.preUpdate(instance, animDynamicsMatrix, animDynamicsModelToActor, gravity, wind);
         }
         // The motion is sampled once a tick, from the tick's own transform, not the interpolated one used above. An
         // entity moves per tick and is drawn along a straight line between ticks; differentiating that per frame finds

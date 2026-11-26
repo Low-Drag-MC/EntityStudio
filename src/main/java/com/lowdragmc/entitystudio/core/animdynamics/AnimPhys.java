@@ -16,7 +16,7 @@ import org.joml.Vector3f;
  * needs no correctness anyone can measure. This is the braid path.
  *
  * <pre>
- *   initialiseBodyVelocity   damping, then gravity into momentum
+ *   initialiseBodyVelocity   damping, then gravity and the wind into momentum
  *   external acceleration    the rig's own motion, injected
  *   fictitious forces        what makes turning on the spot move the tail at all
  *   preIterations × solve(limits)
@@ -108,9 +108,9 @@ public final class AnimPhys {
     }
 
     /**
-     * Damping, then gravity. The damping is {@code (1 - d)^dt}, not {@code 1 - d·dt}, as Unreal's is: the linear form
-     * loses a different fraction of the momentum at 30 fps than at 144, so a braid would settle differently on a faster
-     * machine, a difference nobody reports as a bug because it never looks like one.
+     * Damping, then gravity and the wind. The damping is {@code (1 - d)^dt}, not {@code 1 - d·dt}, as Unreal's is: the
+     * linear form loses a different fraction of the momentum at 30 fps than at 144, so a braid would settle differently
+     * on a faster machine, a difference nobody reports as a bug because it never looks like one.
      */
     static void initialiseBodyVelocity(float deltaTime, AnimPhysBody body, Vector3f gravity) {
         body.linearMomentum.mul(body.linearKept(deltaTime));
@@ -120,6 +120,12 @@ public final class AnimPhys {
         body.linearMomentum.x += gravity.x * impulse;
         body.linearMomentum.y += gravity.y * impulse;
         body.linearMomentum.z += gravity.z * impulse;
+        // the wind, a force and not an acceleration: a heavier body is pushed less (InitializeBodyVelocity)
+        if (body.windEnabled) {
+            body.linearMomentum.x += body.wind.x * deltaTime;
+            body.linearMomentum.y += body.wind.y * deltaTime;
+            body.linearMomentum.z += body.wind.z * deltaTime;
+        }
         // No refreshWorldTensor here, where Unreal has one: the tensor depends only on the orientation and
         // the mass, and updatePose and placeAt already refresh it whenever either changes, so it would be
         // two matrix products per body per substep for a value already correct.

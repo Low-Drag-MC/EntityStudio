@@ -620,6 +620,8 @@ public final class ScriptMembersGameTest {
             ESTimers.class,
             com.lowdragmc.entitystudio.runtime.prefab.BoundedRenderer.class,
             com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent.class,
+            com.lowdragmc.entitystudio.runtime.prefab.ClothInteractor.class,
+            com.lowdragmc.entitystudio.runtime.wind.WindSourceComponent.class,
             com.lowdragmc.entitystudio.runtime.script.FlowControlLibrary.class,
             com.lowdragmc.entitystudio.runtime.script.TimerLibrary.class,
             ScriptContext.class,

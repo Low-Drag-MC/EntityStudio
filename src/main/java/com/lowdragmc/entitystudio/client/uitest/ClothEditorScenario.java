@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.client.render.ClothDebugLines;
 import com.lowdragmc.entitystudio.core.cloth.ClothAsset;
 import com.lowdragmc.entitystudio.core.cloth.ClothBuild;
 import com.lowdragmc.entitystudio.core.cloth.ClothMask;
@@ -129,7 +130,7 @@ public class ClothEditorScenario implements UIScenario {
             ClothViewOptions.setStrength(1);
             ClothViewOptions.setHardness(0.5f);
             ClothViewOptions.setAutoRange(false);
-            for (ClothViewOptions.Debug view : ClothViewOptions.Debug.values()) {
+            for (ClothDebugLines.View view : ClothDebugLines.View.values()) {
                 ClothViewOptions.setDebug(view, false);
             }
         });
@@ -589,8 +590,8 @@ public class ClothEditorScenario implements UIScenario {
                 })
                 .step("the wind behind it again", ctx -> state(ctx).setWindYaw(0))
                 .step("the debug views: the simulated surface and how far each vertex may move", ctx -> {
-                    ClothViewOptions.setDebug(ClothViewOptions.Debug.SIMULATION_MESH, true);
-                    ClothViewOptions.setDebug(ClothViewOptions.Debug.MAX_DISTANCES, true);
+                    ClothViewOptions.setDebug(ClothDebugLines.View.SIMULATION_MESH, true);
+                    ClothViewOptions.setDebug(ClothDebugLines.View.MAX_DISTANCES, true);
                     parkMouse(ctx);
                 })
                 .waitMs(1000)
@@ -731,7 +732,7 @@ public class ClothEditorScenario implements UIScenario {
                 .waitUntil("off again", ctx -> !asset(ctx).config.useSelfCollisions)
                 .step("the wind still", ctx -> state(ctx).setWindSpeed(0))
                 .step("debug views off", ctx -> {
-                    for (ClothViewOptions.Debug view : ClothViewOptions.Debug.values()) {
+                    for (ClothDebugLines.View view : ClothDebugLines.View.values()) {
                         ClothViewOptions.setDebug(view, false);
                     }
                 })

@@ -34,8 +34,8 @@ import org.joml.Vector3f;
  *       on the node — {@link AnimPhysBodyDefinition}, {@link AnimPhysSphericalLimit},
  *       {@link AnimPhysPlanarLimit}</td></tr>
  *   <tr><td>—</td><td>{@link #resetDistance}: ours, a teleport catch-all Unreal does not need</td></tr>
- *   <tr><td>{@code bEnableWind} / {@code WindScale}</td><td>not implemented: Unreal reads the level's
- *       wind sources, and there is no such thing here; a steady wind is {@link #externalForce}</td></tr>
+ *   <tr><td>{@code bEnableWind} / {@code WindScale}</td><td>{@link #enableWind} / {@link #windScale}: the
+ *       level's wind sources ({@code runtime/wind}), each body sampled where it hangs</td></tr>
  *   <tr><td>{@code WorldSpaceMinimumScale}, {@code RetargetingSettings}</td><td>not applicable</td></tr>
  * </table>
  *
@@ -161,6 +161,22 @@ public final class AnimDynamicsSettings {
      */
     @Configurable(name = "es.anim_dynamics.external_force", tips = "es.anim_dynamics.external_force.tips")
     public Vector3f externalForce = new Vector3f();
+
+    /**
+     * Whether the level's wind sources blow the chain — Unreal's {@code bEnableWind}, off as there. Each body feels the
+     * wind where it hangs, read once a frame on the render thread ({@code AnimDynamicsSim.measure}): a push of
+     * {@code direction × speed × 2.5 × windScale}, blocks per second squared, times a random 0 to 2 picked per body per
+     * frame (Unreal's {@code WindAdaption}), so the chain flutters rather than leaning.
+     */
+    @Configurable(name = "es.anim_dynamics.enable_wind", tips = "es.anim_dynamics.enable_wind.tips")
+    public boolean enableWind = false;
+
+    /** How hard the wind pushes the chain — Unreal's {@code WindScale}, 1 as there. */
+    @Configurable(name = "es.anim_dynamics.wind_scale", tips = "es.anim_dynamics.wind_scale.tips")
+    @ConfigNumber(
+            range = {0, 10},
+            wheel = 0.1)
+    public float windScale = 1f;
 
     /**
      * How much the body's own acceleration throws the chain — Unreal's {@code ComponentLinearAccScale} (a scalar here,
@@ -340,6 +356,8 @@ public final class AnimDynamicsSettings {
         copy.linearDamping = linearDamping;
         copy.angularDamping = angularDamping;
         copy.externalForce.set(externalForce);
+        copy.enableWind = enableWind;
+        copy.windScale = windScale;
         copy.componentLinearAccScale = componentLinearAccScale;
         copy.componentLinearVelScale = componentLinearVelScale;
         copy.componentAppliedLinearAccClamp = componentAppliedLinearAccClamp;

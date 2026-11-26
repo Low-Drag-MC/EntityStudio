@@ -426,6 +426,22 @@ public final class ClothBuild {
         return edges.length / 2;
     }
 
+    /**
+     * Every edge of the triangles once, {@code low << 32 | high} — the pinned ones too, which have no spring: what a
+     * drawing of the surface walks. Listed the first time asked and kept, as nothing in a build changes; two threads
+     * asking at once list the same edges twice. Do not write.
+     */
+    public long[] surfaceEdges() {
+        long[] listed = surfaceEdges;
+        if (listed == null) {
+            surfaceEdges = listed = ClothPaintOps.edges(triangles);
+        }
+        return listed;
+    }
+
+    @Nullable
+    private volatile long[] surfaceEdges;
+
     /** The particles self collision keeps off the cloth's triangles; null when it is off. Do not write. */
     @Nullable
     public int[] selfCollisionPoints() {

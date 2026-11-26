@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.wind.WindQuery;
 import java.util.List;
 import java.util.function.Consumer;
 import org.joml.Matrix4f;
@@ -544,5 +545,138 @@ class AnimDynamicsSimTest {
             frame(sim, settings, null);
         }
         assertEquals(1, sim.builds(), "a rig scale that never changed rebuilt the chain every frame");
+    }
+
+    // ---- the wind (doc 72 §4.8) ----
+
+    /** A steady wind along the level's +Z, {@code speed} blocks per second, wherever it is asked. */
+    private static WindQuery steadyWind(float x, float y, float z, float speed) {
+        return (px, py, pz, out) -> {
+            out.begin();
+            out.addDirectional(x, y, z, 1f, speed, 0f, 0f);
+            out.finish();
+        };
+    }
+
+    /** {@code count} frames, the wind read each, as the blueprint's game-thread half reads it. */
+    private void windyFrames(
+            AnimDynamicsSim sim, AnimDynamicsSettings settings, Matrix4f rigToWorld, WindQuery wind, int count) {
+        for (int i = 0; i < count; i++) {
+            sim.measure(rigToWorld, IDENTITY, 9.8f, settings, wind);
+            frame(sim, settings, null);
+        }
+    }
+
+    /**
+     * With Enable Wind on, the level's wind pushes the chain downwind (Unreal's {@code bEnableWind}); the same chain with
+     * it off, in the same wind, hangs in the plane it was built in, as does the one in still air.
+     */
+    @Test
+    void theWindBlowsAChainThatFeelsItDownwindAndNoOther() {
+        WindQuery breeze = steadyWind(0f, 0f, 1f, 2f);
+        AnimDynamicsSettings feels = new AnimDynamicsSettings();
+        feels.enableWind = true;
+        AnimDynamicsSim blown = new AnimDynamicsSim();
+        windyFrames(blown, feels, IDENTITY, breeze, 120);
+        float downwind = tip().z;
+
+        AnimDynamicsSettings deaf = new AnimDynamicsSettings();
+        AnimDynamicsSim control = new AnimDynamicsSim();
+        windyFrames(control, deaf, IDENTITY, breeze, 120);
+        float unblown = tip().z;
+
+        AnimDynamicsSim still = new AnimDynamicsSim();
+        windyFrames(still, feels, IDENTITY, WindQuery.NONE, 120);
+        float stillAir = tip().z;
+
+        assertTrue(downwind > 0.1f, "blown along +Z: the tip is " + downwind + " downwind");
+        assertEquals(0f, unblown, 1e-5f, "Enable Wind off, the wind does nothing");
+        assertEquals(0f, stillAir, 1e-5f, "and in still air there is nothing to feel");
+    }
+
+    /** Wind Scale scales the push (Unreal's {@code WindScale}): nothing at 0, further at 2 than at 1. */
+    @Test
+    void windScaleScalesThePush() {
+        WindQuery breeze = steadyWind(0f, 0f, 1f, 2f);
+        float[] tips = new float[3];
+        float[] scales = {0f, 1f, 2f};
+        for (int i = 0; i < scales.length; i++) {
+            AnimDynamicsSettings settings = new AnimDynamicsSettings();
+            settings.enableWind = true;
+            settings.windScale = scales[i];
+            AnimDynamicsSim sim = new AnimDynamicsSim();
+            windyFrames(sim, settings, IDENTITY, breeze, 120);
+            tips[i] = tip().z;
+        }
+        assertEquals(0f, tips[0], 1e-5f, "at 0 the wind does nothing");
+        assertTrue(tips[2] > tips[1] + 0.02f, "further at 2 (" + tips[2] + ") than at 1 (" + tips[1] + ")");
+    }
+
+    /**
+     * The wind is the level's, turned into the chain's own space: a rig turned a quarter about +Y, in a wind along the
+     * level's +X, is blown just as an unturned one in a wind along +Z — the same direction in the rig's axes, the same
+     * draws of the random gusting, so the same chain to the float.
+     */
+    @Test
+    void theWindIsTurnedIntoTheChainsSpace() {
+        AnimDynamicsSettings settings = new AnimDynamicsSettings();
+        settings.enableWind = true;
+        AnimDynamicsSim straight = new AnimDynamicsSim();
+        windyFrames(straight, settings, IDENTITY, steadyWind(0f, 0f, 1f, 2f), 90);
+        Vector3f straightTip = tip();
+
+        Matrix4f turned = new Matrix4f().rotateY((float) (Math.PI / 2));
+        AnimDynamicsSim turnedSim = new AnimDynamicsSim();
+        windyFrames(turnedSim, settings, turned, steadyWind(1f, 0f, 0f, 2f), 90);
+        Vector3f turnedTip = tip();
+
+        assertTrue(straightTip.z > 0.05f, "it was blown: " + straightTip);
+        assertEquals(straightTip.x, turnedTip.x, 1e-4f);
+        assertEquals(straightTip.y, turnedTip.y, 1e-4f);
+        assertEquals(straightTip.z, turnedTip.z, 1e-4f);
+    }
+
+    /**
+     * Each body is asked about the wind where it hangs in the level (Unreal samples per body): the rig a hundred blocks
+     * out, every point asked is a body's place, the rig's matrix times where the last step left it.
+     */
+    @Test
+    void eachBodyIsAskedAboutTheWindWhereItHangs() {
+        AnimDynamicsSettings settings = new AnimDynamicsSettings();
+        settings.enableWind = true;
+        AnimDynamicsSim sim = new AnimDynamicsSim();
+        Matrix4f outThere = new Matrix4f().translation(100f, 64f, -20f);
+        windyFrames(sim, settings, outThere, steadyWind(0f, 0f, 1f, 2f), 30);
+        java.util.List<Vector3f> asked = new java.util.ArrayList<>();
+        sim.measure(outThere, IDENTITY, 9.8f, settings, (x, y, z, out) -> {
+            asked.add(new Vector3f((float) x, (float) y, (float) z));
+            out.begin().finish();
+        });
+        AnimDynamicsChain chain = sim.chain();
+        assertEquals(chain.bodyCount(), asked.size(), "once a body");
+        for (int i = 0; i < chain.bodyCount(); i++) {
+            Vector3f expected = outThere.transformPosition(new Vector3f(chain.body(i).position));
+            assertEquals(expected.x, asked.get(i).x, 1e-4f);
+            assertEquals(expected.y, asked.get(i).y, 1e-4f);
+            assertEquals(expected.z, asked.get(i).z, 1e-4f);
+        }
+    }
+
+    /**
+     * Switched off mid-run, the wind stops at once: every body's push is dropped on the next frame (Unreal leaves its
+     * bodies blowing until the chain is rebuilt, its flag for "was enabled" never being set).
+     */
+    @Test
+    void switchingTheWindOffStopsItAtOnce() {
+        AnimDynamicsSettings settings = new AnimDynamicsSettings();
+        settings.enableWind = true;
+        AnimDynamicsSim sim = new AnimDynamicsSim();
+        windyFrames(sim, settings, IDENTITY, steadyWind(0f, 0f, 1f, 2f), 30);
+        assertTrue(sim.chain().body(0).windEnabled, "blown while on");
+        settings.enableWind = false;
+        sim.measure(IDENTITY, IDENTITY, 9.8f, settings, steadyWind(0f, 0f, 1f, 2f));
+        for (int i = 0; i < sim.chain().bodyCount(); i++) {
+            assertTrue(!sim.chain().body(i).windEnabled, "body " + i + " no longer blown");
+        }
     }
 }

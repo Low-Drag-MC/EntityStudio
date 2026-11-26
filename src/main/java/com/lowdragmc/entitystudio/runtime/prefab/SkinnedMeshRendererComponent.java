@@ -3,6 +3,8 @@ package com.lowdragmc.entitystudio.runtime.prefab;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.cloth.ClothAsset;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
+import com.lowdragmc.entitystudio.core.script.ScriptCallable;
+import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigList;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
@@ -135,21 +137,27 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
     @ConfigNumber(
             range = {-1, MAX_CLOTH_SIZE_THRESHOLD},
             wheel = 1)
+    @ScriptProperty(getter = "clothSizeThreshold", setter = "setClothSizeThreshold", category = CLOTH_CATEGORY)
     private int clothSizeThreshold = -1;
 
     /** The last bracket there is with the update rate's thresholds: past it, a body is not drawn at all. */
     static final int MAX_CLOTH_SIZE_THRESHOLD = 2;
 
     /**
-     * Whether the cloth also collides with the blocks around it (doc 72 §4.8): their collision boxes, found each frame
-     * near where the cloth hangs. Off by default; costs more the more blocks are near. In an editor's preview there is no
-     * level, so nothing to meet.
+     * Whether the cloth also collides with the blocks around it: their collision boxes, found each frame near where the
+     * cloth hangs. Off by default; costs more the more blocks are near. In an editor's preview there is no level, so
+     * nothing to meet.
      *
-     * @implNote Unreal's {@code bCollideWithEnvironment} ({@code SkeletalMeshComponent.h:802-804}), off by default
-     *           there too; the boxes and their padding are its {@code EnvironmentalCollisions.cpp}'s, gathered on the
-     *           render thread ({@code ClothBlocks}).
+     * @implNote Doc 72 §4.8. Unreal's {@code bCollideWithEnvironment} ({@code SkeletalMeshComponent.h:802-804}), off
+     *           by default there too; the boxes and their padding are its {@code EnvironmentalCollisions.cpp}'s,
+     *           gathered on the render thread ({@code ClothBlocks}).
      */
     @Configurable(name = "es.renderer.cloth_collide_with_blocks", tips = "es.renderer.cloth_collide_with_blocks.tips")
+    @ScriptProperty(
+            getter = "clothCollidesWithBlocks",
+            setter = "setClothCollidesWithBlocks",
+            category = CLOTH_CATEGORY,
+            keywords = {"environment"})
     private boolean clothCollidesWithBlocks;
 
     @Nullable
@@ -380,14 +388,25 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
 
     // ---- cloth (doc 72) ----
 
-    /** The cloth this renderer wears, as a reference; empty for none. */
+    /** The cloth this renderer wears; empty for none. */
+    @ScriptCallable(name = "getCloth", pure = true, category = CLOTH_CATEGORY)
+    @ScriptPin(kind = "asset:" + ESAssetKinds.CLOTH_ID)
     public String clothRef() {
         return cloth.ref();
     }
 
-    public void setCloth(String ref) {
-        setClothRef(AssetRef.of(ref));
+    /**
+     * Puts a cloth on this renderer's mesh, taking the one it wore off: only a cloth made for this mesh is worn. The new
+     * one starts from rest on the next frame; empty for none.
+     *
+     * @param cloth the cloth to wear
+     */
+    @ScriptCallable(name = "setCloth", category = CLOTH_CATEGORY)
+    public void setCloth(@ScriptPin(kind = "asset:" + ESAssetKinds.CLOTH_ID) String cloth) {
+        setClothRef(AssetRef.of(cloth));
     }
+
+    private static final String CLOTH_CATEGORY = "es_cloth";
 
     /** Takes the old cloth off at once; the new one starts from rest on the next frame its pose source runs. */
     @ConfigSetter(field = "cloth")
@@ -421,51 +440,121 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
     }
 
     /**
-     * What changes the cloth while it runs — its interactor, and the blend weight, max distance scale, velocity scale,
-     * suspend, resume and teleport this renderer has as its own properties. Always there; it waits for a cloth to act on.
+     * What changes this renderer's cloth while it runs: its pull toward the animation, damping, gravity, collision, how
+     * much of the body's movement it feels, and the air. Always there, cloth or not: what is set on it waits for a
+     * cloth, and lasts when the cloth is put on again.
      *
-     * @implNote Unreal's {@code GetClothingSimulationInteractor} and the cloth half of {@code USkeletalMeshComponent}.
+     * @implNote Unreal's {@code GetClothingSimulationInteractor}; what Unreal has on the component itself (blend weight,
+     *     max distance scale, velocity scale, suspend, resume, teleport) is on this renderer, as there.
      */
+    @ScriptCallable(name = "getClothingSimulationInteractor", pure = true, category = CLOTH_CATEGORY)
     public ClothInteractor clothInteractor() {
         return clothInteractor;
     }
 
-    public void setClothBlendWeight(float weight) {
+    /**
+     * How far the drawn mesh goes from skinned toward the cloth: 0 drawn as skinned, 1 (the default) all cloth.
+     *
+     * @param weight 0 to 1
+     * @implNote Unreal's {@code ClothBlendWeight}.
+     */
+    @ScriptCallable(name = "setClothBlendWeight", category = CLOTH_CATEGORY)
+    public void setClothBlendWeight(@ScriptPin(defaultValue = "1") float weight) {
         clothInteractor.setBlendWeight(weight);
     }
 
+    /**
+     * How far the drawn mesh goes from skinned toward the cloth: 0 drawn as skinned, 1 all cloth.
+     *
+     * @implNote Unreal's {@code ClothBlendWeight}.
+     */
+    @ScriptCallable(name = "getClothBlendWeight", pure = true, category = CLOTH_CATEGORY)
     public float clothBlendWeight() {
         return clothInteractor.blendWeight();
     }
 
-    public void setClothMaxDistanceScale(float scale) {
+    /**
+     * Every painted max distance times this: below 1 the cloth keeps closer to where the animation has it, 0 holds it
+     * there; 1 as painted.
+     *
+     * @param scale 0 or more
+     * @implNote Unreal's {@code SetClothMaxDistanceScale}.
+     */
+    @ScriptCallable(name = "setClothMaxDistanceScale", category = CLOTH_CATEGORY)
+    public void setClothMaxDistanceScale(@ScriptPin(defaultValue = "1") float scale) {
         clothInteractor.setMaxDistanceScale(scale);
     }
 
+    /**
+     * What every painted max distance is multiplied by; 1 as painted.
+     *
+     * @implNote Unreal's {@code GetClothMaxDistanceScale}.
+     */
+    @ScriptCallable(name = "getClothMaxDistanceScale", pure = true, category = CLOTH_CATEGORY)
     public float clothMaxDistanceScale() {
         return clothInteractor.maxDistanceScale();
     }
 
-    public void setClothVelocityScale(float scale) {
+    /**
+     * How much of the body's movement the cloth feels at all: 1 (the default) all of it, 0 none, so it moves along with
+     * the body like a part of it.
+     *
+     * @param scale 0 to 1
+     * @implNote Unreal's {@code ClothVelocityScale}.
+     */
+    @ScriptCallable(name = "setClothVelocityScale", category = CLOTH_CATEGORY)
+    public void setClothVelocityScale(@ScriptPin(defaultValue = "1") float scale) {
         clothInteractor.setVelocityScale(scale);
     }
 
+    /**
+     * Stops simulating the cloth: it keeps its last shape and is carried along with the body until Resume Clothing
+     * Simulation.
+     *
+     * @implNote Unreal's {@code SuspendClothingSimulation}.
+     */
+    @ScriptCallable(name = "suspendClothingSimulation", category = CLOTH_CATEGORY)
     public void suspendClothingSimulation() {
         clothInteractor.suspend();
     }
 
+    /**
+     * Simulates the cloth again, from where the body is now, so the time it was stopped is not felt as one jerk.
+     *
+     * @implNote Unreal's {@code ResumeClothingSimulation}.
+     */
+    @ScriptCallable(name = "resumeClothingSimulation", category = CLOTH_CATEGORY)
     public void resumeClothingSimulation() {
         clothInteractor.resume();
     }
 
+    /**
+     * Whether the cloth is stopped by Suspend Clothing Simulation.
+     *
+     * @implNote Unreal's {@code IsClothingSimulationSuspended}.
+     */
+    @ScriptCallable(name = "isClothingSimulationSuspended", pure = true, category = CLOTH_CATEGORY)
     public boolean isClothingSimulationSuspended() {
         return clothInteractor.isSuspended();
     }
 
+    /**
+     * On the next frame, carries the cloth over with the body as it hangs, without the movement throwing it: for a body
+     * moved far in one go.
+     *
+     * @implNote Unreal's {@code ForceClothNextUpdateTeleport}.
+     */
+    @ScriptCallable(name = "forceClothNextUpdateTeleport", category = CLOTH_CATEGORY)
     public void forceClothNextUpdateTeleport() {
         clothInteractor.teleport();
     }
 
+    /**
+     * On the next frame, puts the cloth back to how it hangs at rest, still.
+     *
+     * @implNote Unreal's {@code ForceClothNextUpdateTeleportAndReset}.
+     */
+    @ScriptCallable(name = "forceClothNextUpdateTeleportAndReset", category = CLOTH_CATEGORY)
     public void forceClothNextUpdateTeleportAndReset() {
         clothInteractor.teleportAndReset();
     }

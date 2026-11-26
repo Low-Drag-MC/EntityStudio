@@ -109,7 +109,11 @@ public final class ColliderOutlines {
      */
     public static void render(PoseStack poseStack, MultiBufferSource.BufferSource bufferSource, Vec3 camera) {
         Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft.level == null || !minecraft.getEntityRenderDispatcher().shouldRenderHitBoxes()) {
+        boolean shown =
+                minecraft.level != null && minecraft.getEntityRenderDispatcher().shouldRenderHitBoxes();
+        // before the early return, so a cloth stops being listed the frame the outlines go away
+        ClothOutlines.listing(shown && OutlineView.current().cloth());
+        if (!shown) {
             return;
         }
         // Joined before anything here reads a pose. This pass runs at AFTER_ENTITIES, before the
@@ -213,6 +217,10 @@ public final class ColliderOutlines {
             // misbehaving once something is carrying it
             AnimDynamicsOutlines.draw(poseStack, buffer, camera, minecraft, FrameTime.partialTicks());
             PhysicsBodyOutlines.draw(poseStack, buffer, KEPT, camera, minecraft, FrameTime.partialTicks());
+        }
+        if (view.cloth()) {
+            // a cloth hangs outside the body, but its colliders are inside it: through the model like the rest
+            ClothOutlines.draw(buffer, poseStack.last().pose(), camera, minecraft);
         }
         // in this order: what is written so far, the outlines kept on the GPU over it, then the
         // physics' joints and the rest over those

@@ -477,8 +477,8 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
 
     /**
      * The wind what hangs off a pose with no entity under it is blown by, blocks per second along the level's axes, read
-     * every frame: an editor's preview wind (the cloth editor's). Null for none; the world's wind sources are another
-     * matter (doc 72 §4.8).
+     * every frame: an editor's preview wind (the cloth editor's), in place of the level's wind sources, which a preview
+     * in no level has none of (doc 72 §4.8). Null for none.
      */
     public void setPreviewWind(@Nullable Supplier<? extends Vector3fc> wind) {
         this.previewWind = wind;

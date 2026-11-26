@@ -34,6 +34,7 @@ import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayerComponent;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
+import com.lowdragmc.entitystudio.runtime.wind.WindSourceComponent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
@@ -260,6 +261,11 @@ public final class ESCommonComponents {
         shipped(ESComponentType.of(LightComponent.TYPE, LightComponent::new)
                 .category(ESComponentType.RENDERING)
                 .frameVisibility(ESComponentType.FrameVisibility.ALWAYS));
+        // Wind where its object is, for every cloth and physics chain in the level (doc 72 §4.8), beside the light as
+        // the other thing a prefab puts into the level around it. Both sides, though only a client's frame reads it;
+        // nothing to tick: where it stands is read when the wind is asked for (runtime/wind/WindSources)
+        shipped(ESComponentType.of(WindSourceComponent.TYPE, WindSourceComponent::new)
+                .category(ESComponentType.RENDERING));
         // Declares an input context and nothing else; the client reconciles what is declared (InputContextComponent).
         // Several to an object, because contexts are additive and picking one would be a silent loss.
         shipped(ESComponentType.of(InputContextComponent.TYPE, InputContextComponent::new)

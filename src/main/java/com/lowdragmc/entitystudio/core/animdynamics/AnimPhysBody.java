@@ -65,6 +65,14 @@ public final class AnimPhysBody {
     public float gravityScale = 1f;
 
     /**
+     * The wind's push on this body this frame, a force in the simulation's space, set by the frame's measurement while
+     * the chain feels the wind — Unreal's {@code bWindEnabled} and {@code FAnimPhysWindData}, already multiplied out.
+     */
+    public boolean windEnabled;
+
+    public final Vector3f wind = new Vector3f();
+
+    /**
      * The radius used against a sphere or plane limit, or {@code 0} to treat the body as a point. Unreal's
      * {@code AnimPhysCollisionType}: {@code CoM} is this at zero, and the sphere modes derive it from the box. A plain
      * radius because the modes are ways to fill in one number.

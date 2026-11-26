@@ -7,7 +7,7 @@ import net.minecraft.network.chat.Component;
 
 /**
  * What F3+B draws of ours, F3+V to change it (doc 56 §20.13). Vanilla's hitboxes are F3+B's own and always there; ours
- * are in three groups, each answering its own question, and all of them at once around a ragdoll with hair is a
+ * are in four groups, each answering its own question, and all of them at once around a ragdoll with hair is a
  * tangle. Each press moves to the next view and says so in the chat, as vanilla's F3 combos do. Pressed with hitboxes
  * hidden, F3+V shows them in the current view. Per machine, for this session.
  */
@@ -18,6 +18,11 @@ public enum OutlineView {
     COLLIDERS("es.outline_view.colliders"),
     /** Physics on a body: a pose source's bodies, a Rigid Body node's, Anim Dynamics chains */
     PHYSICS("es.outline_view.physics"),
+    /**
+     * Cloth: the simulated surface and what it hits ({@link ClothOutlines}), and whichever other views
+     * {@code /es cloth show} has added. A view of its own, as a cape's mesh over a ragdoll's bodies is a tangle
+     */
+    CLOTH("es.outline_view.cloth"),
     /** Where the animation is bent to: feet placed on the ground, warp targets */
     ANIMATION("es.outline_view.animation"),
     /** Vanilla's hitboxes only */
@@ -49,6 +54,10 @@ public enum OutlineView {
 
     public boolean animation() {
         return this == ALL || this == ANIMATION;
+    }
+
+    public boolean cloth() {
+        return this == ALL || this == CLOTH;
     }
 
     /** F3+V: hitboxes shown in this view, else the next view; said in the chat. */

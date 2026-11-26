@@ -4,7 +4,10 @@ import static com.lowdragmc.lowdraglib2.client.ClientCommands.createLiteral;
 
 import com.lowdragmc.entitystudio.client.debug.DebuggerWindow;
 import com.lowdragmc.entitystudio.client.prefab.HUDs;
+import com.lowdragmc.entitystudio.client.render.ClothDebugLines;
+import com.lowdragmc.entitystudio.client.render.ClothOutlines;
 import com.lowdragmc.entitystudio.client.render.ESTextureCache;
+import com.lowdragmc.entitystudio.client.render.OutlineView;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderCache;
 import com.lowdragmc.entitystudio.gui.editor.ESEditor;
 import com.lowdragmc.entitystudio.gui.editor.example.AresWitherQueenBoss;
@@ -46,6 +49,7 @@ import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -73,7 +77,49 @@ public class ClientCommands {
                 .then(exampleCommand())
                 .then(spikesCommand())
                 .then(preloadCommand())
-                .then(feetLogCommand());
+                .then(feetLogCommand())
+                .then(clothCommand());
+    }
+
+    /**
+     * {@code /es cloth show <view>} and {@code /es cloth hide <view>}: what F3+B draws over every cloth in the world
+     * besides the simulated surface and what it hits ({@link ClothOutlines}) — the cloth editor's debug views, for this
+     * session; {@code /es cloth show} alone says which are on.
+     */
+    private static LiteralArgumentBuilder<CommandSourceStack> clothCommand() {
+        LiteralArgumentBuilder<CommandSourceStack> show = createLiteral("show").executes(context -> {
+            sayClothViews(context.getSource());
+            return 1;
+        });
+        LiteralArgumentBuilder<CommandSourceStack> hide = createLiteral("hide");
+        for (ClothDebugLines.View view : ClothDebugLines.View.values()) {
+            String name = view.name().toLowerCase(Locale.ROOT);
+            show.then(createLiteral(name).executes(context -> clothView(context.getSource(), view, true)));
+            hide.then(createLiteral(name).executes(context -> clothView(context.getSource(), view, false)));
+        }
+        return createLiteral("cloth").then(show).then(hide);
+    }
+
+    private static int clothView(CommandSourceStack source, ClothDebugLines.View view, boolean on) {
+        ClothOutlines.show(view, on);
+        sayClothViews(source);
+        if (!Minecraft.getInstance().getEntityRenderDispatcher().shouldRenderHitBoxes()
+                || !OutlineView.current().cloth()) {
+            point(
+                    source,
+                    "they are drawn with the hitboxes: {k:F3+B}, then {k:F3+V} until it says cloth or everything");
+        }
+        return 1;
+    }
+
+    private static void sayClothViews(CommandSourceStack source) {
+        StringBuilder on = new StringBuilder();
+        for (ClothDebugLines.View view : ClothDebugLines.View.values()) {
+            if (ClothOutlines.shows(view)) {
+                on.append(on.isEmpty() ? "" : ", ").append(view.name().toLowerCase(Locale.ROOT));
+            }
+        }
+        say(source, "F3+B draws over each cloth: " + (on.isEmpty() ? "nothing" : "{n:" + on + "}"));
     }
 
     /**
@@ -942,13 +988,21 @@ public class ClientCommands {
         say(source, "built {n:" + built.flag() + "} and {n:" + built.cape() + "}");
         point(
                 source,
-                "the flag: {c:/es spawn " + built.flag() + "} — held along its pole, the rest of it falls free and "
-                        + "hangs there");
+                "the flag: {c:/es spawn " + built.flag() + "} — held along its pole, and it brings a breeze with it "
+                        + "that blows it out and keeps it fluttering");
         point(
                 source,
                 "the cape: {c:/es spawn " + built.cape() + "}, then {c:/es walk 3} — it streams back as the body "
                         + "walks and lies over the capsule on its back; {c:/es walk 0} stops the body, and the cape "
-                        + "swings forward");
+                        + "swings forward; while a flag stands, its breeze blows the cape too");
+        point(
+                source,
+                "the breeze is the {n:Wind Source} on the flag's {n:" + built.breeze()
+                        + "} object: its forward is the way it blows; switch it off and every cloth hangs still");
+        point(
+                source,
+                "{k:F3+B} draws each cloth's surface and what it hits ({k:F3+V} until it says cloth); "
+                        + "{c:/es cloth show} adds more: how far each point may move, the wind, the tethers…");
         point(
                 source,
                 "the cloths are {n:" + built.flagCloth() + "} and {n:" + built.capeCloth() + "} in the {n:Resources} "

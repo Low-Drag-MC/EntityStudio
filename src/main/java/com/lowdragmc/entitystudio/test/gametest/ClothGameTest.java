@@ -24,6 +24,7 @@ import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
@@ -32,9 +33,13 @@ import com.lowdragmc.entitystudio.runtime.prefab.ClothBuilds;
 import com.lowdragmc.entitystudio.runtime.prefab.ClothInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
+import com.lowdragmc.entitystudio.runtime.wind.WindSourceComponent;
+import com.lowdragmc.entitystudio.runtime.wind.WindSources;
 import java.lang.management.ManagementFactory;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -44,6 +49,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.apache.logging.log4j.Level;
@@ -55,6 +61,7 @@ import org.apache.logging.log4j.core.config.Configuration;
 import org.apache.logging.log4j.core.config.Property;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
@@ -492,6 +499,205 @@ public final class ClothGameTest {
         long took = (System.nanoTime() - start) / 1_000_000;
         assertTrue(helper, "⭐ returned in " + took + " ms", took < 2000);
         helper.succeed();
+    }
+
+    // ---- the wind (doc 72 §4.8) ----
+
+    /**
+     * A point wind standing in the level by itself, a block and a half behind a hanging sheet, blows it back — the wind
+     * its cloth is given is the source's, worked by hand: outward, at {@code 8 · (1 − (1.5 / 6)²)} — while the same
+     * sheet thirty blocks off, past the radius, hangs in still air. The source is in its level's list while it stands
+     * and out of it once taken down, when the sheet near it is in still air again.
+     *
+     * <p>A batch of its own: a wind blows every cloth near it in the level, and the other tests' cloths share it.
+     */
+    @GameTest(template = "empty", batch = "es_cloth_point_wind")
+    @PrefixGameTestTemplate(false)
+    public static void aPointWindBlowsTheClothNearItAndNotOneFarOff(GameTestHelper helper) {
+        try (LogWatch log = new LogWatch()) {
+            Fixture fixture = new Fixture(false);
+            Body near = fixture.give(helper, null, null);
+            Body far = fixture.give(helper, null, null);
+            Pig farPig = far.pig();
+            farPig.setPos(farPig.getX() + 30, farPig.getY(), farPig.getZ());
+            farPig.xo = farPig.getX();
+            farPig.yo = farPig.getY();
+            farPig.zo = farPig.getZ();
+            farPig.tickCount++;
+            Pig nearPig = near.pig();
+            Vector3f back = backOf(near);
+            Vec3 at = new Vec3(
+                    nearPig.getX() - back.x * 1.5, nearPig.getY() - back.y * 1.5, nearPig.getZ() - back.z * 1.5);
+            ESObject windTree = new ESObject("wind");
+            WindSourceComponent gust = windTree.addComponent(new WindSourceComponent());
+            gust.setWindType(WindSourceComponent.Type.POINT);
+            gust.setRadius(6);
+            gust.setSpeed(8);
+            int before = WindSources.count(helper.getLevel());
+            PrefabInstance placed = LocalPrefabs.spawn(helper.getLevel(), windTree, at, new Quaternionf(), null);
+            assertTrue(helper, "⭐ standing in the level, it is in the level's sources", gust.isRegistered());
+            assertEq(helper, "one more of them", before + 1, WindSources.count(helper.getLevel()));
+
+            near.frames(90);
+            far.frames(90);
+            Vector3f wind = new Vector3f(near.cloth().simulation().wind());
+            Vector3f expected = new Vector3f(back).mul(8 * (1 - (1.5f / 6) * (1.5f / 6)));
+            assertEq(
+                    helper,
+                    "⭐ the sheet near it is blown outward, as hard as worked out",
+                    0f,
+                    wind.distance(expected),
+                    1e-3f);
+            assertEq(
+                    helper,
+                    "the one far off is in still air",
+                    0f,
+                    far.cloth().simulation().wind().length(),
+                    1e-6f);
+            float nearBack = meanAlong(near.cloth().positions(), 2),
+                    farBack = meanAlong(far.cloth().positions(), 2);
+            assertTrue(
+                    helper,
+                    "⭐ blown back off the body: " + nearBack + " behind it, the still one " + farBack,
+                    nearBack > farBack + 0.05f);
+            assertTrue(helper, "every particle is a number", finite(near.cloth().positions()));
+
+            LocalPrefabs.destroy(placed);
+            assertTrue(helper, "⭐ taken down, it is out of the level's sources", !gust.isRegistered());
+            assertEq(helper, "none more than before", before, WindSources.count(helper.getLevel()));
+            near.frame();
+            assertEq(
+                    helper,
+                    "and the sheet is in still air",
+                    0f,
+                    near.cloth().simulation().wind().length(),
+                    1e-6f);
+            log.assertNoErrors(helper);
+            farPig.discard();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A directional wind carried by a body (a pig wearing it) blows every cloth in the level along its forward: switched
+     * off it blows nothing and is out of the level's sources, switched on the sheet streams back as hard as its speed,
+     * and once the body carrying it is gone the source is gone with it.
+     */
+    @GameTest(template = "empty", batch = "es_cloth_directional_wind")
+    @PrefixGameTestTemplate(false)
+    public static void aDirectionalWindOnABodyBlowsWhileItIsOnAndGoesWithTheBody(GameTestHelper helper) {
+        try (LogWatch log = new LogWatch()) {
+            buildFloor(helper);
+            Pig carrier = pig(helper, new BlockPos(4, 2, 4));
+            carrier.setYRot(0f);
+            carrier.setYBodyRot(0f);
+            carrier.yBodyRotO = 0f;
+            carrier.yRotO = 0f;
+            int levelHad = WindSources.count(helper.getLevel());
+            // First: giving a body installs the side's library, and the sheet's is the one that must stand after. The
+            // prefab is served and instantiated from what it is saved as: its speed comes with it.
+            PrefabInstance carried = MoverPrefabs.giveBody(carrier, ESMountFlags.CONTROL_ONLY, ESAssets.NONE, () -> {
+                ESObject root = new ESObject("breeze");
+                root.addComponent(new WindSourceComponent()).setSpeed(8);
+                return root;
+            });
+            WindSourceComponent[] breeze = {
+                carried == null ? null : carried.root().getComponent(WindSourceComponent.class)
+            };
+            assertTrue(helper, "the carrier got its tree, its wind in it", breeze[0] != null);
+            assertEq(helper, "as it was made", 8f, breeze[0].speed(), 0f);
+            Fixture fixture = new Fixture(false);
+            Body body = fixture.give(helper, null, null);
+            int before = levelHad;
+            assertTrue(helper, "⭐ on a body, it is in the level's sources", breeze[0].isRegistered());
+            assertEq(helper, "one more of them", levelHad + 1, WindSources.count(helper.getLevel()));
+
+            breeze[0].setEnabled(false);
+            assertTrue(helper, "⭐ switched off, it is not", !breeze[0].isRegistered());
+            assertEq(helper, "and the level holds as many as before it", before, WindSources.count(helper.getLevel()));
+            body.frames(90);
+            assertEq(
+                    helper,
+                    "the sheet is in still air",
+                    0f,
+                    body.cloth().simulation().wind().length(),
+                    1e-6f);
+            float still = meanAlong(body.cloth().positions(), 2);
+
+            breeze[0].setEnabled(true);
+            body.frames(90);
+            // the carrier faces as the body does, so its forward is the body's back
+            Vector3f expected = backOf(body).mul(8);
+            assertEq(
+                    helper,
+                    "⭐ switched on, the wind is along its forward at its speed, whatever its strength",
+                    0f,
+                    body.cloth().simulation().wind().distance(expected),
+                    1e-3f);
+            float blown = meanAlong(body.cloth().positions(), 2);
+            assertTrue(
+                    helper,
+                    "⭐ the sheet streams back: " + blown + " behind, " + still + " in still air",
+                    blown > still + 0.05f);
+
+            carrier.discard();
+            ESLevelRuntime.prune(helper.getLevel());
+            assertTrue(helper, "⭐ its body gone, the source is out of the level's sources", !breeze[0].isRegistered());
+            assertEq(helper, "as many as before it", before, WindSources.count(helper.getLevel()));
+            body.frame();
+            assertEq(
+                    helper,
+                    "and the air is still again",
+                    0f,
+                    body.cloth().simulation().wind().length(),
+                    1e-6f);
+            log.assertNoErrors(helper);
+        }
+        helper.succeed();
+    }
+
+    /** A wind source's settings are saved with its prefab and read back as they were. */
+    @GameTest(template = "empty", batch = "es_cloth")
+    @PrefixGameTestTemplate(false)
+    public static void aWindSourceSavesItsSettings(GameTestHelper helper) {
+        assertTrue(helper, "the kind is registered", ESComponents.of(WindSourceComponent.TYPE) != null);
+        WindSourceComponent made = (WindSourceComponent) ESComponents.create(WindSourceComponent.TYPE);
+        assertEq(helper, "UE's strength to start with", 0.1f, made.strength(), 0f);
+        assertEq(helper, "and speed", 0.1f, made.speed(), 0f);
+        assertEq(helper, "and gusts", 0.2f, made.maximumGustAmount(), 0f);
+        made.setWindType(WindSourceComponent.Type.POINT);
+        made.setStrength(0.7f);
+        made.setSpeed(3.5f);
+        made.setMinimumGustAmount(0.25f);
+        made.setMaximumGustAmount(0.5f);
+        made.setRadius(12);
+        WindSourceComponent read = (WindSourceComponent) ESComponents.create(WindSourceComponent.TYPE);
+        read.deserialize(made.serialize());
+        assertEq(helper, "⭐ the type", WindSourceComponent.Type.POINT, read.windType());
+        assertEq(helper, "the strength", 0.7f, read.strength(), 0f);
+        assertEq(helper, "the speed", 3.5f, read.speed(), 0f);
+        assertEq(helper, "the gusts", 0.25f, read.minimumGustAmount(), 0f);
+        assertEq(helper, "and", 0.5f, read.maximumGustAmount(), 0f);
+        assertEq(helper, "the radius", 12f, read.radius(), 0f);
+        helper.succeed();
+    }
+
+    /** The tree's +Z in the level: the way the sheet hangs off the body. */
+    private static Vector3f backOf(Body body) {
+        return body.renderer()
+                .owner()
+                .tree()
+                .hostToWorld(new Matrix4f(), 1f)
+                .transformDirection(new Vector3f(0, 0, 1))
+                .normalize();
+    }
+
+    private static float meanAlong(float[] at, int axis) {
+        float sum = 0;
+        for (int i = axis; i < at.length; i += 3) {
+            sum += at[i];
+        }
+        return sum / (at.length / 3f);
     }
 
     /** Bytes a thousand frames of a body allocate on this thread, after three hundred to warm up. */

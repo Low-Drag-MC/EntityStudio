@@ -167,7 +167,57 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
                 frame.wind);
         gatherBlocks(running, frame);
         prepared = true;
+        if (listing && Thread.currentThread() == listingThread) {
+            LISTED.add(this);
+        }
         return true;
+    }
+
+    // ---- what F3+B draws of the cloths: the ones prepared this frame, listed only while it asks ----
+
+    private static volatile boolean listing;
+
+    @Nullable
+    private static volatile Thread listingThread;
+
+    private static final List<ClothInstance> LISTED = new ArrayList<>();
+
+    /**
+     * Lists every cloth prepared from now on, on the calling thread, for whoever draws them for debugging (F3+B); off,
+     * nothing is listed and the list is let go. A cloth is listed once a frame, as it is prepared, so asking costs a
+     * cloth one add and not asking costs it nothing. Render thread.
+     */
+    public static void listPrepared(boolean on) {
+        if (on) {
+            listingThread = Thread.currentThread();
+            listing = true;
+        } else {
+            listing = false;
+            LISTED.clear();
+        }
+    }
+
+    /** The cloths prepared since {@link #clearPrepared}, while {@link #listPrepared listing}. Render thread; do not change. */
+    public static List<ClothInstance> prepared() {
+        return LISTED;
+    }
+
+    /** Forgets the cloths listed: once they are drawn, and at each frame's start. */
+    public static void clearPrepared() {
+        LISTED.clear();
+    }
+
+    /** The renderer this is the cloth of. */
+    public SkinnedMeshRendererComponent renderer() {
+        return renderer;
+    }
+
+    /** The level the renderer's tree is in; null in an editor. */
+    @Nullable
+    public Level level() {
+        ESObject owner = renderer.owner();
+        PrefabInstance tree = owner == null ? null : owner.tree();
+        return tree == null ? null : tree.level();
     }
 
     /**

@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lowdragmc.entitystudio.client.render.ClothDebugLines;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.Track;
@@ -20,10 +21,14 @@ import com.lowdragmc.entitystudio.core.cloth.ClothTarget;
 import com.lowdragmc.entitystudio.core.mesh.GridSheet;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
+import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
+import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
+import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.animation.ESUpdateRate;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.sun.management.ThreadMXBean;
 import java.lang.management.ManagementFactory;
 import org.joml.Matrix4f;
@@ -99,6 +104,8 @@ class ClothStageTest {
                 .put(ESAssetKinds.CLOTH, "other_cloth", pinnedFirstRow("other", other))
                 .put(ESAssetKinds.CLOTH, "stand_in_cloth", onStandIn("stand_in", standIn))
                 .put(ESAssetKinds.CLOTH, "unskinned_stand_in_cloth", onStandIn("unskinned_stand_in", unskinned))
+                .put(ESAssetKinds.CLOTH, "shaped_cloth", withShapes(pinnedFirstRow("mesh", mesh)))
+                .put(ESAssetKinds.PHYSICS_ASSET, "shapes", shapes())
                 .put(ESAssetKinds.CLIP, "sway", sway())
                 .build();
         ESObject root = new ESObject("Root");
@@ -501,5 +508,176 @@ class ClothStageTest {
         rig.renderer().forceClothNextUpdateTeleportAndReset();
         rig.frame();
         assertEquals(ClothSimulation.TeleportMode.TELEPORT_AND_RESET, simulation.lastTeleportMode());
+    }
+
+    // ---- its own wind (doc 72 §4.8) ----
+
+    /**
+     * A wind of the cloth's own (Set Aerodynamics' Wind Velocity) is blown on top of the level's — in no level, all
+     * there is: the hanging sheet is blown out along it, where the same sheet in still air hangs where it falls. Drag and
+     * lift are set painted or not, Low and High alike.
+     */
+    @Test
+    void theClothsOwnWindBlowsItOnTopOfTheLevels() {
+        Rig blown = rig(false);
+        Rig still = rig(false);
+        blown.start();
+        still.start();
+        blown.renderer().clothInteractor().setAerodynamics(0.07f, 0.035f, new Vector3f(0, 0, 6));
+        blown.frames(120);
+        still.frames(120);
+        ClothSimulation simulation = blown.cloth().simulation();
+        assertEquals(new Vector3f(0, 0, 6), simulation.wind(), "in no level, the cloth's own is the wind");
+        assertEquals(new Vector3f(), still.cloth().simulation().wind(), "and the other has none");
+        assertEquals(0.07f, simulation.config().drag.low);
+        assertEquals(0.07f, simulation.config().drag.high);
+        assertEquals(0.035f, simulation.config().lift.low);
+        assertEquals(0.035f, simulation.config().lift.high);
+        float blownZ = meanZ(blown.cloth().positions()),
+                stillZ = meanZ(still.cloth().positions());
+        assertTrue(blownZ > stillZ + 0.05f, "blown out along +Z: " + blownZ + " against " + stillZ + " in still air");
+
+        blown.renderer().clothInteractor().setAerodynamics(0.07f, 0.035f);
+        blown.frame();
+        assertEquals(new Vector3f(), simulation.wind(), "set again without one, it has none");
+    }
+
+    private static float meanZ(float[] at) {
+        float sum = 0;
+        for (int i = 2; i < at.length; i += 3) {
+            sum += at[i];
+        }
+        return sum / (at.length / 3f);
+    }
+
+    // ---- what F3+B and the cloth editor draw of it ----
+
+    /** A lines buffer that counts what it is given: vertices, and every one's coordinates summed. */
+    private static final class CountingLines implements VertexConsumer {
+        int vertices;
+        float minX = Float.MAX_VALUE;
+        float maxX = -Float.MAX_VALUE;
+
+        @Override
+        public VertexConsumer addVertex(float x, float y, float z) {
+            vertices++;
+            minX = Math.min(minX, x);
+            maxX = Math.max(maxX, x);
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setColor(int red, int green, int blue, int alpha) {
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setUv(float u, float v) {
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setUv1(int u, int v) {
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setUv2(int u, int v) {
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setNormal(float x, float y, float z) {
+            return this;
+        }
+    }
+
+    /**
+     * The debug views draw from what the step left, in the space they are carried into: the surface is every edge
+     * once, two vertices a line; moved along +X by the matrix, every vertex moves with it; the colliders are drawn.
+     */
+    @Test
+    void theDebugViewsDrawEveryEdgeOnceWhereTheyAreCarried() {
+        Rig rig = rig("mesh", "shaped_cloth");
+        rig.frames(30);
+        ClothInstance cloth = rig.cloth();
+        assertTrue(cloth.hasResult());
+        ClothDebugLines drawing = new ClothDebugLines();
+        CountingLines lines = new CountingLines();
+        int surface = drawing.draw(lines, cloth, new Matrix4f(), ClothDebugLines.View.SIMULATION_MESH.bit());
+        // a 5 × 6 grid of quads split once each: 6 rows of 4, 5 columns of 5, 20 diagonals — the pinned row's four,
+        // which have no spring between them, among them
+        assertEquals(6 * 4 + 5 * 5 + 20, surface, "every edge of the surface once");
+        assertEquals(cloth.build().edgeCount() + 4, surface, "the springs' and the pinned row's");
+        assertEquals(2 * surface, lines.vertices);
+
+        CountingLines moved = new CountingLines();
+        drawing.draw(moved, cloth, new Matrix4f().translation(10, 0, 0), ClothDebugLines.View.SIMULATION_MESH.bit());
+        assertEquals(lines.minX + 10, moved.minX, 1e-4f, "carried by the matrix");
+        assertEquals(lines.maxX + 10, moved.maxX, 1e-4f);
+
+        CountingLines shapes = new CountingLines();
+        int colliders = drawing.draw(shapes, cloth, new Matrix4f(), ClothDebugLines.View.COLLIDERS.bit());
+        assertTrue(cloth.simulation().colliders().count() >= 4, "the physics asset's four shapes");
+        assertTrue(colliders >= 4 * 24, "each drawn: " + colliders + " lines");
+        // all four stand on Body, at x = 0: the sphere (0.1) and the box (0.1 a side) reach 0.1 either way
+        assertEquals(-0.1f, shapes.minX, 1e-3f, "drawn as wide as they are");
+        assertEquals(0.1f, shapes.maxX, 1e-3f);
+        assertEquals(0, drawing.draw(new CountingLines(), cloth, new Matrix4f(), 0), "no view, nothing");
+    }
+
+    /** Every view at once, a thousand times, on a cloth with a sphere, a capsule, a box and a tapered capsule: nothing allocated. */
+    @Test
+    void drawingEveryDebugViewAllocatesNothing() {
+        ThreadMXBean threads = ManagementFactory.getThreadMXBean() instanceof ThreadMXBean bean ? bean : null;
+        Assumptions.assumeTrue(
+                threads != null && threads.isThreadAllocatedMemoryEnabled(),
+                "this JVM cannot measure per-thread allocation");
+        Rig rig = rig("mesh", "shaped_cloth");
+        rig.frames(30);
+        ClothInstance cloth = rig.cloth();
+        cloth.simulation().setAerodynamics(0.035f, 0.035f, new Vector3f(1, 0, 2));
+        rig.frame();
+        ClothDebugLines drawing = new ClothDebugLines();
+        CountingLines lines = new CountingLines();
+        Matrix4f toCamera = new Matrix4f().translation(-3, -64, 2);
+        int every = (1 << ClothDebugLines.View.values().length) - 1;
+        for (int i = 0; i < 500; i++) {
+            drawing.draw(lines, cloth, toCamera, every);
+        }
+        long id = Thread.currentThread().threadId();
+        long before = threads.getThreadAllocatedBytes(id);
+        int drawn = 0;
+        for (int i = 0; i < 1000; i++) {
+            drawn = drawing.draw(lines, cloth, toCamera, every);
+        }
+        long allocated = threads.getThreadAllocatedBytes(id) - before;
+        long start = System.nanoTime();
+        for (int i = 0; i < 1000; i++) {
+            drawing.draw(lines, cloth, toCamera, every);
+        }
+        System.out.printf(
+                "[cloth debug lines] every view, %d lines: %d ns/draw, %d bytes/1000 draws%n",
+                drawn, (System.nanoTime() - start) / 1000, allocated);
+        assertTrue(drawn > 100, "it drew: " + drawn);
+        assertTrue(allocated < 8_000, "a thousand drawings allocated " + allocated + " bytes");
+    }
+
+    /** One body on Body: a sphere, a capsule, a box and a tapered capsule off the sheet's pinned row. */
+    private static PhysicsAsset shapes() {
+        PhysicsAsset asset = new PhysicsAsset();
+        PhysicsBody body = new PhysicsBody();
+        body.bone = "Body";
+        body.shapes.add(PhysicsShape.sphere(0.1f));
+        body.shapes.add(PhysicsShape.capsule(0.08f, 0.2f));
+        body.shapes.add(PhysicsShape.box(0.1f, 0.2f, 0.05f));
+        body.shapes.add(PhysicsShape.taperedCapsule(0.1f, 0.05f, 0.2f));
+        asset.bodies.add(body);
+        return asset;
+    }
+
+    private static ClothAsset withShapes(ClothAsset asset) {
+        asset.physicsAsset = "shapes";
+        return asset;
     }
 }

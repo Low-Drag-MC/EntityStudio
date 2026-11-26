@@ -1,6 +1,9 @@
 package com.lowdragmc.entitystudio.gui.editor.cloth;
 
+import com.lowdragmc.entitystudio.client.render.ClothDebugLines;
+import com.lowdragmc.entitystudio.client.render.ESRenderTypes;
 import com.lowdragmc.entitystudio.core.cloth.ClothAsset;
+import com.lowdragmc.entitystudio.core.cloth.ClothSimulation;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimPreviewPanel;
@@ -533,17 +536,24 @@ public class ClothPreviewPanel extends UIElement {
         }
         painter.hover(null, null);
         ClothInstance instance = instance();
-        if (instance != null && ClothDebugDraw.any()) {
-            ClothDebugDraw.draw(buffers, instance);
+        int views = ClothViewOptions.debugViews();
+        ClothSimulation simulation = instance == null ? null : instance.simulation();
+        if (views != 0 && simulation != null && instance.hasResult()) {
+            // the preview's tree stands at the scene's origin: its root space is what the viewport draws in
+            debugLines.draw(
+                    buffers.getBuffer(ESRenderTypes.thinLines(false)), instance, simulation.simToModel(), views);
         }
     }
+
+    /** The debug views' drawing, the one F3+B draws with in the world */
+    private final ClothDebugLines debugLines = new ClothDebugLines();
 
     // ------------------------------------------------------------------ the Show menu
 
     /** The debug views, one switch each, and what of the body is drawn while it simulates. */
     private List<PreviewOptionsMenu.Group> showMenu() {
         List<PreviewOptionsMenu.Option> debug = new ArrayList<>();
-        for (ClothViewOptions.Debug view : ClothViewOptions.Debug.values()) {
+        for (ClothDebugLines.View view : ClothDebugLines.View.values()) {
             debug.add(new PreviewOptionsMenu.Option(
                     "es.cloth.show.debug." + view.name().toLowerCase(Locale.ROOT),
                     () -> ClothViewOptions.debug(view),

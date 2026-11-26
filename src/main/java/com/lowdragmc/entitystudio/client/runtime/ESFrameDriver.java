@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.runtime.entity.ESEntityTicker;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMounts;
 import com.lowdragmc.entitystudio.runtime.physics.RigidBodySimulation;
+import com.lowdragmc.entitystudio.runtime.prefab.ClothInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESUpdateList;
 import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
@@ -148,6 +149,8 @@ public final class ESFrameDriver {
         finishFrame(minecraft.level);
         frame++;
         lastDeltaSeconds = measurePassSeconds();
+        // the cloths F3+B lists are this frame's: a frame whose outlines were never drawn leaves none behind
+        ClothInstance.clearPrepared();
     }
 
     @SubscribeEvent

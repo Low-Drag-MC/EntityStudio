@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
+import com.lowdragmc.entitystudio.core.wind.WindSample;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.wind.WindSources;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
@@ -33,8 +35,18 @@ public final class PostPoseFrame {
     public double originX, originY, originZ;
     /** Blocks per second squared, level axes */
     public final Vector3f gravity = new Vector3f();
-    /** Blocks per second, level axes; still until there are wind sources (doc 72 §4.8) */
+    /**
+     * Blocks per second, level axes: the level's wind sources where the tree stands (doc 72 §4.8), once for every cloth
+     * on it — each is drawn from the tree's place. Still in no level.
+     *
+     * @implNote Unreal's {@code GetWindForCloth_GameThread} ({@code SkeletalMeshComponentPhysics.cpp:3240-3264}): the
+     *     scene's wind at the component's origin, direction times speed, a game world's only. A skinned renderer here
+     *     draws from the tree's root, which is where it is measured.
+     */
     public final Vector3f wind = new Vector3f();
+
+    /** What the wind is where the tree stands, as its sources make it */
+    public final WindSample windSample = new WindSample();
     /** The body jumped since the last tick: its mover said so, or it moved further in a tick than anything walks */
     public boolean teleported;
     /** Frames went by without this source being updated (nobody was looking), so what hangs off it is stale */
@@ -60,7 +72,6 @@ public final class PostPoseFrame {
         this.sizeBracket = sizeBracket;
         partialTicks = FrameTime.partialTicks();
         gravity.set(0, -gravityDown, 0);
-        wind.zero();
         Entity host = tree == null ? null : tree.host();
         if (host != null) {
             originX = Mth.lerp(partialTicks, host.xo, host.getX());
@@ -79,6 +90,8 @@ public final class PostPoseFrame {
         } else {
             tree.hostToWorld(treeToSim, partialTicks, originX, originY, originZ, turn);
         }
+        WindSources.windAt(tree == null ? null : tree.level(), originX, originY, originZ, windSample);
+        windSample.velocity(wind);
         teleported = tracker.sample(
                 host == null ? Integer.MIN_VALUE : host.tickCount,
                 host == null ? 0 : host.getX(),

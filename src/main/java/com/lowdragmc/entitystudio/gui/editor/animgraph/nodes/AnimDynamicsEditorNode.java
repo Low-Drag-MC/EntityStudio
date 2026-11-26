@@ -101,6 +101,9 @@ public class AnimDynamicsEditorNode extends AnimEditorNode {
     /** Unreal's {@code Forces}. */
     private static final Category FORCES =
             new Category("forcesCategory", "es.anim_dynamics.category.forces", false, List.of("externalForce"));
+    /** Unreal's {@code Wind}: whether the level's wind sources blow the chain, and how hard. */
+    private static final Category WIND =
+            new Category("windCategory", "es.anim_dynamics.category.wind", false, List.of("enableWind", "windScale"));
     /** Unreal's {@code SimSpaceSettings} struct — how much of the body's own turning reaches the chain. */
     private static final Category SIM_SPACE = new Category(
             "simSpaceCategory",
@@ -135,10 +138,10 @@ public class AnimDynamicsEditorNode extends AnimEditorNode {
      * SphericalLimit, PlanarLimit, Forces}). The main deviation: Body Definitions is hoisted out of Physics Parameters,
      * because it is an array with its own rows and Unreal's panel is four times as wide as this one. Smaller ones:
      * Unreal's Settings category becomes Sim Space, its AdvancedDisplay rows a closed Advanced category at the end, and
-     * Preview, Wind and Retargetting are not here.
+     * Preview and Retargetting are not here.
      */
     public static final List<Category> CATEGORIES =
-            List.of(SETUP, BODIES, PHYSICS, SIM_SPACE, SPHERICAL, PLANAR, FORCES, ADVANCED);
+            List.of(SETUP, BODIES, PHYSICS, SIM_SPACE, SPHERICAL, PLANAR, FORCES, WIND, ADVANCED);
 
     /** The three list options, each edited by the category of the same name. */
     private static final List<String> LISTS = List.of("bodies", "sphericalLimits", "planarLimits");

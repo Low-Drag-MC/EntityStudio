@@ -1,0 +1,162 @@
+package com.lowdragmc.entitystudio.runtime.wind;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.lowdragmc.entitystudio.core.wind.WindSample;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.sun.management.ThreadMXBean;
+import java.lang.management.ManagementFactory;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
+import org.junit.jupiter.api.Assumptions;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The wind a level's sources make at a point (doc 72 §4.8), each source read where its object stands: a directional
+ * one blows along its object's forward, a point one out from its object; a source switched off blows nothing; asking
+ * allocates nothing. The sources stand on trees in no level here, whose space is the level's; putting them into their
+ * level's list as they switch on and off is {@code ClothGameTest}'s.
+ */
+class WindSourcesTest {
+
+    private static final float EPS = 1e-5f;
+
+    private static WindSourceComponent source(float x, float y, float z, Quaternionf turn) {
+        ESObject root = new ESObject("root");
+        PrefabInstance.in(ESAssets.NONE).adopt(root);
+        ESObject object = new ESObject("wind");
+        root.addChild(object);
+        object.transform().localPosition(x, y, z);
+        object.transform().localRotation(turn);
+        return object.addComponent(new WindSourceComponent());
+    }
+
+    @Test
+    void withNoSourcesTheAirIsStill() {
+        WindSample wind = new WindSample();
+        new WindSources(null).windAt(3, 4, 5, wind);
+        assertEquals(0, wind.speed, EPS);
+        assertEquals(1, wind.directionX, EPS);
+        assertEquals(0, wind.sources());
+    }
+
+    /** Its object turned a quarter about +Y: its forward, +Z, is the level's +X there. */
+    @Test
+    void aDirectionalSourceBlowsAlongItsObjectsForward() {
+        WindSourceComponent breeze = source(7, 2, -3, new Quaternionf().rotateY((float) (Math.PI / 2)));
+        breeze.setSpeed(4);
+        WindSources winds = new WindSources(null);
+        winds.add(breeze);
+        WindSample wind = new WindSample();
+        winds.windAt(100, 64, 100, wind);
+        Vector3f velocity = wind.velocity(new Vector3f());
+        assertEquals(4, velocity.x, EPS);
+        assertEquals(0, velocity.y, EPS);
+        assertEquals(0, velocity.z, EPS);
+    }
+
+    /** At (10, 0, 0) with radius 10, strength 2, speed 6, asked at (13, 4, 0): 5 away, 6 · (1 − 25/100) = 4.5, outward. */
+    @Test
+    void aPointSourceBlowsOutFromItsObject() {
+        WindSourceComponent gust = source(10, 0, 0, new Quaternionf());
+        gust.setWindType(WindSourceComponent.Type.POINT);
+        gust.setRadius(10);
+        gust.setStrength(2);
+        gust.setSpeed(6);
+        WindSources winds = new WindSources(null);
+        winds.add(gust);
+        WindSample wind = new WindSample();
+        winds.windAt(13, 4, 0, wind);
+        assertEquals(4.5f, wind.speed, EPS);
+        assertEquals(0.6f, wind.directionX, EPS);
+        assertEquals(0.8f, wind.directionY, EPS);
+        winds.windAt(21, 0, 0, wind);
+        assertEquals(0, wind.speed, EPS, "past its radius it reaches nothing");
+        assertEquals(0, wind.sources());
+    }
+
+    /**
+     * Two directional winds, strengths 1 and 3, speeds 4 and 8, along +X and +Z: 7 blocks a second along
+     * {@code (1, 0, 3) / √10}. One of them switched off, the other blows alone at its own speed.
+     */
+    @Test
+    void sourcesAverageByStrengthAndOneSwitchedOffBlowsNothing() {
+        WindSourceComponent east = source(0, 0, 0, new Quaternionf().rotateY((float) (Math.PI / 2)));
+        east.setStrength(1);
+        east.setSpeed(4);
+        WindSourceComponent south = source(0, 0, 0, new Quaternionf());
+        south.setStrength(3);
+        south.setSpeed(8);
+        WindSources winds = new WindSources(null);
+        winds.add(east);
+        winds.add(south);
+        WindSample wind = new WindSample();
+        winds.windAt(0, 0, 0, wind);
+        float root10 = (float) Math.sqrt(10);
+        assertEquals(7, wind.speed, EPS);
+        assertEquals(1 / root10, wind.directionX, EPS);
+        assertEquals(3 / root10, wind.directionZ, EPS);
+
+        south.setEnabled(false);
+        assertFalse(south.isActive());
+        winds.windAt(0, 0, 0, wind);
+        assertEquals(4, wind.speed, EPS, "only the one left on");
+        assertEquals(1, wind.directionX, EPS);
+        assertEquals(1, wind.sources());
+    }
+
+    /** An object scaled to nothing (an animation hiding a part) still faces somewhere: no NaN in the wind. */
+    @Test
+    void aSourceScaledToNothingStillBlowsItsWay() {
+        WindSourceComponent breeze = source(0, 0, 0, new Quaternionf().rotateY((float) (Math.PI / 2)));
+        breeze.owner().transform().localScale(0, 0, 0);
+        breeze.setSpeed(3);
+        WindSources winds = new WindSources(null);
+        winds.add(breeze);
+        WindSample wind = new WindSample();
+        winds.windAt(0, 0, 0, wind);
+        assertTrue(Float.isFinite(wind.directionX + wind.directionY + wind.directionZ), "a direction");
+        assertEquals(3, wind.speed, EPS);
+    }
+
+    @Test
+    void theSettersKeepTheirValuesSensible() {
+        WindSourceComponent source = source(0, 0, 0, new Quaternionf());
+        source.setStrength(-1);
+        assertEquals(0, source.strength(), "a weight is never below 0");
+        source.setRadius(0);
+        assertEquals(WindSourceComponent.MIN_RADIUS, source.radius());
+        source.setWindType(null);
+        assertEquals(WindSourceComponent.Type.DIRECTIONAL, source.windType());
+    }
+
+    /** Asking, three sources standing, a thousand times: nothing allocated. */
+    @Test
+    void askingAllocatesNothing() {
+        ThreadMXBean threads = ManagementFactory.getThreadMXBean() instanceof ThreadMXBean bean ? bean : null;
+        Assumptions.assumeTrue(
+                threads != null && threads.isThreadAllocatedMemoryEnabled(),
+                "this JVM cannot measure per-thread allocation");
+        WindSources winds = new WindSources(null);
+        winds.add(source(0, 0, 0, new Quaternionf().rotateY(0.3f)));
+        WindSourceComponent point = source(2, 1, 0, new Quaternionf());
+        point.setWindType(WindSourceComponent.Type.POINT);
+        winds.add(point);
+        winds.add(source(0, 5, 0, new Quaternionf().rotateX(0.2f)));
+        WindSample wind = new WindSample();
+        for (int i = 0; i < 2000; i++) {
+            winds.windAt(i * 0.001, 1, 0, wind);
+        }
+        long id = Thread.currentThread().threadId();
+        long before = threads.getThreadAllocatedBytes(id);
+        for (int i = 0; i < 1000; i++) {
+            winds.windAt(i * 0.001, 1, 0, wind);
+        }
+        long allocated = threads.getThreadAllocatedBytes(id) - before;
+        assertTrue(allocated < 8_000, "a thousand questions allocated " + allocated + " bytes");
+    }
+}

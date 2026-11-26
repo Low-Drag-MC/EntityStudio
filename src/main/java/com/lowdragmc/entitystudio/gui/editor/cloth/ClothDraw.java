@@ -1,9 +1,13 @@
 package com.lowdragmc.entitystudio.gui.editor.cloth;
 
+import com.lowdragmc.entitystudio.client.render.ClothDebugLines;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import org.joml.Vector3f;
 
-/** Lines for the cloth editor's viewport: segments, circles and arrows into a lines buffer, in the tree's space. */
+/**
+ * Lines for the cloth editor's brush: segments and circles into a lines buffer, in the tree's space. The debug views
+ * are {@link ClothDebugLines}, shared with F3+B.
+ */
 final class ClothDraw {
 
     private static final int CIRCLE_SEGMENTS = 32;
@@ -11,16 +15,7 @@ final class ClothDraw {
     private ClothDraw() {}
 
     static void line(VertexConsumer out, float x0, float y0, float z0, float x1, float y1, float z1, int colour) {
-        float dx = x1 - x0, dy = y1 - y0, dz = z1 - z0;
-        float length = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
-        if (length < 1.0e-6f) {
-            return;
-        }
-        dx /= length;
-        dy /= length;
-        dz /= length;
-        out.addVertex(x0, y0, z0).setColor(colour).setNormal(dx, dy, dz);
-        out.addVertex(x1, y1, z1).setColor(colour).setNormal(dx, dy, dz);
+        ClothDebugLines.line(out, x0, y0, z0, x1, y1, z1, colour);
     }
 
     static void line(VertexConsumer out, Vector3f a, Vector3f b, int colour) {
@@ -49,29 +44,5 @@ final class ClothDraw {
             }
             previous.set(next);
         }
-    }
-
-    /** An arrow from {@code from} to {@code to}, a head a fifth of its length. */
-    static void arrow(VertexConsumer out, Vector3f from, Vector3f to, int colour) {
-        line(out, from, to, colour);
-        Vector3f along = new Vector3f(to).sub(from);
-        float length = along.length();
-        if (length < 1.0e-5f) {
-            return;
-        }
-        along.div(length);
-        Vector3f side =
-                Math.abs(along.y) < 0.9f ? new Vector3f(0, 1, 0).cross(along) : new Vector3f(1, 0, 0).cross(along);
-        side.normalize().mul(length * 0.12f);
-        Vector3f back = new Vector3f(to).sub(new Vector3f(along).mul(length * 0.2f));
-        line(out, to, new Vector3f(back).add(side), colour);
-        line(out, to, new Vector3f(back).sub(side), colour);
-    }
-
-    /** A small cross: a point you can see from every side. */
-    static void cross(VertexConsumer out, float x, float y, float z, float r, int colour) {
-        line(out, x - r, y, z, x + r, y, z, colour);
-        line(out, x, y - r, z, x, y + r, z, colour);
-        line(out, x, y, z - r, x, y, z + r, colour);
     }
 }

@@ -2,7 +2,10 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.client.prefab.RenderBox;
 import com.lowdragmc.entitystudio.client.prefab.SkinnedMeshDrawer;
+import com.lowdragmc.entitystudio.client.render.ClothDebugLines;
+import com.lowdragmc.entitystudio.client.render.ClothOutlines;
 import com.lowdragmc.entitystudio.client.render.GlCaps;
+import com.lowdragmc.entitystudio.client.render.OutlineView;
 import com.lowdragmc.entitystudio.client.render.RenderPaths;
 import com.lowdragmc.entitystudio.client.render.deform.ClothDeform;
 import com.lowdragmc.entitystudio.client.render.deform.ClothDeformReference;
@@ -30,6 +33,8 @@ import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.ClothInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
+import com.lowdragmc.entitystudio.runtime.wind.WindSourceComponent;
+import com.lowdragmc.entitystudio.runtime.wind.WindSources;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -54,11 +59,17 @@ import org.joml.Vector3f;
  * <b>Cloth in the world</b> (doc 72 §8), on {@code /es example cloth}, built from code — no dev assets:
  *
  * <ol>
- *   <li>The flag falls: its free corner, as drawn — read back out of the deformation pool — hangs well below where a
- *       second flag draws it, the same flag with its cloth blended out (the control), which draws it where the mesh
- *       has it.
+ *   <li>The flag falls, its breeze off: its free corner, as drawn — read back out of the deformation pool — hangs well
+ *       below where a second flag draws it, the same flag with its cloth blended out (the control), which draws it
+ *       where the mesh has it.
+ *   <li>The flag's breeze on (a directional wind source along it, doc 72 §4.8): its cloth is given exactly the breeze,
+ *       and the flag is blown up and out from how it hung, its corner swinging across it while the breeze holds.
  *   <li>The cape follows the walking body: worn by the player, its pinned row stays exactly where the body's bone
- *       skins it while the body walks, and its free edge, still while the body stands, swings once it goes.
+ *       skins it while the body walks, and its free edge, still while the body stands, swings once it goes; the
+ *       flags' breeze, blowing the whole level, blows it too.
+ *   <li>F3+B draws the cloths (doc 72 §5): the surface — at least every edge of the cape's — and the colliders, in
+ *       their colours on the screen; {@code /es cloth show wind} adds three lines over each cloth; the Colliders view
+ *       of F3+V draws none of them and lists none.
  *   <li>The GPU blends exactly what a second implementation says: the cape's mesh skinned and blended on the GPU into a
  *       pool of its own — which grows between the two stages, as it can mid-frame — read back and compared vertex by
  *       vertex with {@link ClothDeformReference}; beside it a decoy wearing the flag's particles, and a cloth of five
@@ -90,6 +101,13 @@ public class ClothScenario implements UIScenario {
     private static final String GPU_MIXED_PARTIAL = "es.cloth.gpu_mixed_partial";
     private static final String BLOWN_FROM = "es.cloth.blown_from";
     private static final String BLOWN_AT = "es.cloth.blown_at";
+    private static final String STILL_CORNER = "es.cloth.still_corner";
+    private static final String BLOWN_RANGE = "es.cloth.blown_range";
+    private static final String CALM = "es.cloth.calm";
+    private static final String PINNED_PIXELS = "es.cloth.pinned_pixels";
+    private static final String COLLIDER_PIXELS = "es.cloth.collider_pixels";
+    private static final String OUTLINE_CLOTHS = "es.cloth.outline_cloths";
+    private static final String OUTLINE_LINES = "es.cloth.outline_lines";
 
     private static final String MOUNT = "body";
     /** Blocks. Positions are floats all the way through, so the two implementations should agree closely. */
@@ -107,6 +125,11 @@ public class ClothScenario implements UIScenario {
     public void define(ScenarioBuilder s) {
         EsUiTest.restoreCameraOnTeardown(s);
         s.teardown("back to the pool's own rule", ctx -> DeformPolicy.forceDeform(null));
+        s.teardown("hitboxes and their views as they come", ctx -> {
+            ctx.mc().getEntityRenderDispatcher().setRenderHitBoxes(false);
+            OutlineView.set(OutlineView.ALL);
+            ClothOutlines.resetViews();
+        });
         s.teardown("let go of the keys", ctx -> {
             LocalPlayer player = ctx.mc().player;
             if (player != null) {
@@ -136,8 +159,122 @@ public class ClothScenario implements UIScenario {
 
         flag(s);
         cape(s);
+        capeInTheBreeze(s);
+        outlines(s);
         gpu(s);
         paths(s);
+    }
+
+    // ---- the cape in the flags' breeze ----
+
+    /** A directional breeze blows every cloth in the level: the flags' blows the worn cape off how it hung still. */
+    private static void capeInTheBreeze(ScenarioBuilder s) {
+        s.waitMs(2500);
+        s.step("how the cape hangs in still air, now", ctx -> {
+            Vector3f calm = hang(ctx);
+            ctx.require("the cape has something to draw", calm != null);
+            ctx.put(CALM, calm);
+        });
+        s.step("the flags' breezes on", ctx -> breezes(ctx, true));
+        s.waitMs(2500);
+        s.group("the cape is blown too", g -> {
+            g.check("⭐ the cape hangs off how it hung in still air", ctx -> {
+                Vector3f blown = hang(ctx), calm = ctx.get(CALM);
+                ctx.log("hanging in still air " + calm + ", in the breeze " + blown);
+                return blown != null && blown.distance(calm) > 0.05f;
+            });
+            g.check("and the wind it is given is the breeze's", ctx -> {
+                ESAnimParallel.await();
+                Vector3f wind =
+                        new Vector3f(cape(ctx).clothInstance().simulation().wind());
+                ctx.log("the cape's wind " + wind);
+                return Math.abs(wind.length() - ClothExample.WIND_SPEED) < 1e-3f;
+            });
+            g.screenshot("15_cloth_cape_in_the_breeze");
+        });
+        s.step("the flags' breezes off again", ctx -> breezes(ctx, false));
+    }
+
+    // ---- F3+B ----
+
+    /**
+     * F3+B draws the cloths' debug views (the Cloth view of F3+V, and All): the simulated surface — every edge of each
+     * cloth stepped this frame once — and the colliders, in their colours on the screen; the wind's arrow added on top
+     * by {@code /es cloth show wind}; nothing of the cloths in the Colliders view.
+     */
+    private static void outlines(ScenarioBuilder s) {
+        s.step("hitboxes hidden, every view", ctx -> {
+            ctx.mc().getEntityRenderDispatcher().setRenderHitBoxes(false);
+            OutlineView.set(OutlineView.ALL);
+            ClothOutlines.resetViews();
+        });
+        s.waitMs(400);
+        s.step("count the pinned and the collider colours with nothing drawn", ctx -> {
+            ctx.put(PINNED_PIXELS, pinnedPixels());
+            ctx.put(COLLIDER_PIXELS, colliderPixels());
+            ctx.log("baseline: pinned " + ctx.get(PINNED_PIXELS) + ", colliders " + ctx.get(COLLIDER_PIXELS));
+        });
+        s.step("F3+B, the cloth view", ctx -> {
+            ctx.mc().getEntityRenderDispatcher().setRenderHitBoxes(true);
+            OutlineView.set(OutlineView.CLOTH);
+        });
+        s.group("F3+B draws the cloths", g -> {
+            g.timeoutMs(5_000).waitUntil("⭐ every edge of the cape's surface at least, and its colliders", ctx -> {
+                SkinnedMeshRendererComponent cape = cape(ctx);
+                int edges = cape.clothInstance().build().surfaceEdges().length;
+                ctx.log(ClothOutlines.lastCloths() + " cloths, " + ClothOutlines.lastLines() + " lines; the cape has "
+                        + edges + " edges and "
+                        + cape.clothInstance().simulation().colliders().count()
+                        + " colliders, the first "
+                        + cape.clothInstance().simulation().colliders().kind(0) + " of radius "
+                        + cape.clothInstance().simulation().colliders().size(0, 0) + " and half height "
+                        + cape.clothInstance().simulation().colliders().size(0, 1) + "; the cape's mesh scale "
+                        + cape.clothInstance().simulation().meshScale());
+                return ClothOutlines.lastCloths() >= 1 && ClothOutlines.lastLines() > edges;
+            });
+            g.timeoutMs(5_000).waitUntil("⭐ and they are on the screen: the pinned edges purple, the capsule", ctx -> {
+                int pinned = pinnedPixels(), colliders = colliderPixels();
+                ctx.log("pinned " + pinned + ", colliders " + colliders);
+                return pinned > ctx.<Integer>get(PINNED_PIXELS) + 20
+                        && colliders > ctx.<Integer>get(COLLIDER_PIXELS) + 20;
+            });
+            g.screenshot("16_cloth_f3b");
+            g.step("count what one frame draws", ctx -> {
+                ctx.put(OUTLINE_CLOTHS, ClothOutlines.lastCloths());
+                ctx.put(OUTLINE_LINES, ClothOutlines.lastLines());
+            });
+            g.step("/es cloth show wind", ctx -> ClothOutlines.show(ClothDebugLines.View.WIND, true));
+            g.timeoutMs(5_000)
+                    .waitUntil(
+                            "⭐ three lines more over every cloth: its wind's arrow, or a cross in still air", ctx -> {
+                                int cloths = ctx.get(OUTLINE_CLOTHS), lines = ctx.get(OUTLINE_LINES);
+                                ctx.log(ClothOutlines.lastCloths() + " cloths, " + ClothOutlines.lastLines()
+                                        + " lines (before: " + cloths + ", " + lines + ")");
+                                return ClothOutlines.lastCloths() == cloths
+                                        && ClothOutlines.lastLines() == lines + 3 * cloths;
+                            });
+            g.step("F3+V to the colliders", ctx -> OutlineView.set(OutlineView.COLLIDERS));
+            g.timeoutMs(5_000).waitUntil("⭐ nothing of the cloths drawn there, nor listed", ctx -> {
+                ctx.log(ClothOutlines.lastCloths() + " cloths, "
+                        + ClothInstance.prepared().size() + " listed");
+                return ClothOutlines.lastCloths() == 0
+                        && ClothInstance.prepared().isEmpty();
+            });
+        });
+        s.step("hitboxes hidden, the views back", ctx -> {
+            ctx.mc().getEntityRenderDispatcher().setRenderHitBoxes(false);
+            OutlineView.set(OutlineView.ALL);
+            ClothOutlines.resetViews();
+        });
+    }
+
+    private static int pinnedPixels() {
+        return EsUiTest.countPixelsOnScreen(ClothDebugLines.PINNED, 12);
+    }
+
+    private static int colliderPixels() {
+        return EsUiTest.countPixelsOnScreen(ClothDebugLines.COLLIDER, 12)
+                + EsUiTest.countPixelsOnScreen(ClothDebugLines.TOUCHED, 12);
     }
 
     // ---- the flag ----
@@ -171,6 +308,8 @@ public class ClothScenario implements UIScenario {
                     ctx.log("flags with a cloth running: " + flags.size());
                     return flags.size() == 2;
                 }));
+        // the breeze each flag brings blows the whole level: still air first, for gravity alone
+        s.step("the flags' breezes off", ctx -> breezes(ctx, false));
         s.settleMs(2500).step("blend the right-hand flag's cloth out: the control", ctx -> flags(ctx)
                 .get(1)
                 .setClothBlendWeight(0f));
@@ -199,8 +338,99 @@ public class ClothScenario implements UIScenario {
                 ctx.log("pinned column off by at most " + worst);
                 return worst < 1e-3f;
             });
+            g.check("its free corner as it hangs in still air", ctx -> {
+                float[] corner = simCorner(flags(ctx).get(0));
+                ctx.put(STILL_CORNER, corner);
+                ctx.log("hanging in still air, the free corner at " + Arrays.toString(corner));
+                return true;
+            });
             g.screenshot("10_cloth_flags");
         });
+        breeze(s);
+    }
+
+    /**
+     * The breeze the flag brings (a directional wind source along it): the wind its cloth is given is exactly the
+     * breeze, along the flag at its speed; the flag is blown out — its free corner well above where it hung in still air
+     * and out along the flag — and goes on moving while the wind holds, as a flag in a breeze does.
+     */
+    private static void breeze(ScenarioBuilder s) {
+        s.step("the flags' breezes on", ctx -> breezes(ctx, true));
+        s.waitMs(3000);
+        s.group("the breeze blows the flag out, and it flutters", g -> {
+            g.check("⭐ the wind its cloth is given is the breeze: along the flag, at its speed", ctx -> {
+                SkinnedMeshRendererComponent flag = flags(ctx).get(0);
+                ESAnimParallel.await();
+                Vector3f wind = new Vector3f(flag.clothInstance().simulation().wind());
+                Vector3f along = flag.owner()
+                        .tree()
+                        .hostToWorld(new Matrix4f(), 1f)
+                        .transformDirection(new Vector3f(1, 0, 0))
+                        .normalize()
+                        .mul(ClothExample.WIND_SPEED);
+                ctx.log("wind " + wind + ", the breeze " + along);
+                return wind.distance(along) < 1e-3f;
+            });
+            g.step("watch it", ctx -> {
+                ctx.put(SAMPLES, 0);
+                ctx.put(BLOWN_RANGE, new float[] {Float.MAX_VALUE, -Float.MAX_VALUE, 0, 0});
+            });
+            g.timeoutMs(20_000).waitUntil("for a while, frame by frame", ctx -> {
+                float[] corner = simCorner(flags(ctx).get(0));
+                float[] range = ctx.get(BLOWN_RANGE);
+                range[0] = Math.min(range[0], corner[2]);
+                range[1] = Math.max(range[1], corner[2]);
+                range[2] += corner[1];
+                range[3] += corner[0];
+                int count = ctx.<Integer>get(SAMPLES) + 1;
+                ctx.put(SAMPLES, count);
+                return count >= 120;
+            });
+            g.check("⭐ blown out: its free corner is held up and out along the flag", ctx -> {
+                float[] range = ctx.get(BLOWN_RANGE), still = ctx.get(STILL_CORNER);
+                int count = ctx.get(SAMPLES);
+                float y = range[2] / count, x = range[3] / count;
+                ctx.log("blown, the free corner averages x " + x + " y " + y + "; in still air x " + still[0] + " y "
+                        + still[1]);
+                return y > still[1] + 0.2f && x > still[0] + 0.2f;
+            });
+            g.check("⭐ and it flutters: the corner swings across the flag as the breeze holds", ctx -> {
+                float[] range = ctx.get(BLOWN_RANGE);
+                ctx.log("the free corner swung across the flag between " + range[0] + " and " + range[1]);
+                return range[1] - range[0] > 0.02f;
+            });
+            g.screenshot("14_cloth_flag_in_the_breeze");
+        });
+        s.step("the flags' breezes off again", ctx -> breezes(ctx, false));
+    }
+
+    /** Every flag's breeze, on this client — the one its cloths are blown by — switched on or off. */
+    private static void breezes(TestContext ctx, boolean on) {
+        List<WindSourceComponent> found = new ArrayList<>();
+        for (StudioEntity entity : EsUiTest.studioEntities(ctx)) {
+            ESEntityRuntime runtime = ESEntityRuntime.of(entity);
+            for (PrefabInstance tree : runtime == null ? List.<PrefabInstance>of() : runtime.all()) {
+                tree.root().getComponentsInChildren(WindSourceComponent.class, found);
+            }
+        }
+        for (WindSourceComponent breeze : found) {
+            breeze.setEnabled(on);
+        }
+        ctx.log((on ? "on: " : "off: ") + found.size() + " breezes; the level has " + WindSources.count(ctx.level())
+                + " sources");
+        ctx.require("a breeze for each flag", found.size() == 2);
+        ctx.require(
+                "each in the level's sources while on, none while off", WindSources.count(ctx.level()) == (on ? 2 : 0));
+    }
+
+    /** The flag's far bottom corner as its simulation left it, the tree's space. */
+    private static float[] simCorner(SkinnedMeshRendererComponent flag) {
+        ESAnimParallel.await();
+        float[] at = flag.clothInstance().positions();
+        int i = 3
+                * GridSheet.vertex(
+                        ClothExample.FLAG_COLUMNS, ClothExample.FLAG_ROWS - 1, ClothExample.FLAG_COLUMNS - 1);
+        return new float[] {at[i], at[i + 1], at[i + 2]};
     }
 
     /** The two flags, left to right; their renderers, once each has a cloth result. */

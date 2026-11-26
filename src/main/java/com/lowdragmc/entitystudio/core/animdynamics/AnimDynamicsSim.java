@@ -5,8 +5,11 @@ import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.core.util.AffineInverse;
 import com.lowdragmc.entitystudio.core.util.Rotations;
+import com.lowdragmc.entitystudio.core.wind.WindQuery;
+import com.lowdragmc.entitystudio.core.wind.WindSample;
 import java.util.ArrayList;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -119,6 +122,21 @@ public final class AnimDynamicsSim {
      * @param worldGravity blocks per second squared, positive
      */
     public void measure(Matrix4f rigToWorld, Matrix4f modelToActor, float worldGravity, AnimDynamicsSettings settings) {
+        measure(rigToWorld, modelToActor, worldGravity, settings, null);
+    }
+
+    /**
+     * {@link #measure(Matrix4f, Matrix4f, float, AnimDynamicsSettings)}, and the wind each body is blown by this frame
+     * when the chain feels the wind ({@link AnimDynamicsSettings#enableWind}).
+     *
+     * @param wind the level's wind; null in no level (an editor's preview), which has none
+     */
+    public void measure(
+            Matrix4f rigToWorld,
+            Matrix4f modelToActor,
+            float worldGravity,
+            AnimDynamicsSettings settings,
+            @Nullable WindQuery wind) {
         framesMeasured++;
         lastRigToWorld.set(rigToWorld);
         // The rig's scale is not a detail. The import bakes its fit into the asset, so this is 1 on a rig
@@ -158,6 +176,63 @@ public final class AnimDynamicsSim {
         // and the authored push the same way — Unreal's TransformWorldVectorToSimSpace(ExternalForce)
         scratchB.set(settings.externalForce).div(spaceScale);
         scratchQ.transformInverse(scratchB, externalForce);
+        blow(settings, wind, spaceScale);
+    }
+
+    /**
+     * Unreal's per-frame wind of {@code FAnimNode_AnimDynamics::PreUpdate} ({@code AnimNode_AnimDynamics.cpp:1406-1441})
+     * with the force {@code FAnimPhys::InitializeBodyVelocity} makes of it ({@code AnimPhysicsSolver.cpp:878-893}):
+     * each body's wind where it hangs, turned into the simulation's axes and units, times {@code 250} (Unreal's
+     * "arbitrary scale … similar appearance between cloth and anim dynamics", per cm; 2.5 per block) and the node's
+     * {@code WindScale}, times a random {@code WindAdaption} in [0, 2) drawn per body per frame.
+     *
+     * <p>Where it hangs is the space's place times the body's position from the last step, as Unreal's component
+     * transform times its pose. Unreal takes the body's simulation-space position for a component-space one and turns
+     * the wind into component space whatever space the chain simulates in, so a World-space chain there feels the wind
+     * turn with the body; here it is the chain's own space, which is the same for Component space and right for the
+     * others. Switched off, the wind stops at once (Unreal's {@code bWindWasEnabled} is never set, so its bodies keep
+     * their last wind until the chain is rebuilt).
+     */
+    private void blow(AnimDynamicsSettings settings, @Nullable WindQuery query, float spaceScale) {
+        int count = chain.isBuilt() ? chain.bodyCount() : 0;
+        boolean on = settings.enableWind && query != null;
+        for (int i = 0; i < count; i++) {
+            AnimPhysBody body = chain.body(i);
+            body.windEnabled = on;
+            if (!on) {
+                continue;
+            }
+            simToWorld.transformPosition(body.position, scratchA);
+            query.windAt(scratchA.x, scratchA.y, scratchA.z, windSample);
+            scratchB.set(windSample.directionX, windSample.directionY, windSample.directionZ)
+                    .div(spaceScale);
+            scratchQ.transformInverse(scratchB, scratchB).mul(windSample.speed * WIND_UNIT_SCALE * settings.windScale);
+            float adaption = nextWindAdaption();
+            if (scratchB.lengthSquared() > SMALL_WIND) {
+                body.wind.set(scratchB).mul(adaption);
+            } else {
+                body.wind.zero();
+            }
+        }
+    }
+
+    /** Unreal's {@code WindUnitScale} of 250, for centimetres, in blocks. */
+    static final float WIND_UNIT_SCALE = 2.5f;
+
+    /** Unreal's {@code UE_SMALL_NUMBER} on the wind's squared length, cm²/s², in blocks */
+    private static final float SMALL_WIND = 1.0e-12f;
+
+    private final WindSample windSample = new WindSample();
+    /** Xorshift: Unreal's {@code FMath::FRandRange(0, 2)} for each body each frame, allocating nothing */
+    private int windSeed = 0x2545F491;
+
+    private float nextWindAdaption() {
+        int x = windSeed;
+        x ^= x << 13;
+        x ^= x >>> 17;
+        x ^= x << 5;
+        windSeed = x;
+        return (x >>> 8) * (2f / (1 << 24));
     }
 
     /**

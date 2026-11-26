@@ -31,6 +31,7 @@ import com.lowdragmc.entitystudio.runtime.script.ScriptComponent;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayerComponent;
 import com.lowdragmc.entitystudio.runtime.statetree.StateTreeComponent;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpingComponent;
+import com.lowdragmc.entitystudio.runtime.wind.WindSourceComponent;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.texture.ItemStackTexture;
 import com.lowdragmc.photon.client.PhotonIcons;
@@ -107,6 +108,8 @@ public final class ESClientComponents {
         ComponentIcons.register(ESComponents.of(LightComponent.TYPE), new ItemStackTexture(Items.LANTERN));
         // Photon draws it, over the finished picture: nothing of it is a mesh with bounds
         ComponentDrawers.drawnElsewhere(ESComponents.of(LightComponent.TYPE));
+        // nor "a wind": the wind charge is the one thing in the game that looks like moving air
+        ComponentIcons.register(ESComponents.of(WindSourceComponent.TYPE), new ItemStackTexture(Items.WIND_CHARGE));
         ComponentIcons.register(ESComponents.of(WalkForwardComponent.TYPE), Icons.RIGHT);
         // a component that runs an asset looks like that asset
         icon("animation", "animation_clip");

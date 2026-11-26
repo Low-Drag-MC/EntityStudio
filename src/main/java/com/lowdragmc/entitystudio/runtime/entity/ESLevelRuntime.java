@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.lowdragmc.entitystudio.runtime.movement.BasedRiders;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
+import com.lowdragmc.entitystudio.runtime.wind.WindSources;
 import it.unimi.dsi.fastutil.ints.Int2ObjectMap;
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap;
 import it.unimi.dsi.fastutil.objects.ObjectIterator;
@@ -75,8 +76,29 @@ public final class ESLevelRuntime {
      */
     private final List<PrefabInstance> placed = new ArrayList<>(0);
 
+    /** The wind sources switched on in this level, made by the first one — {@code WindSources}. */
+    @Nullable
+    private WindSources winds;
+
     private ESLevelRuntime(Level level) {
         this.level = level;
+    }
+
+    // ---- the wind ----
+
+    /** The level's wind sources, made if there are none yet: for a source switching on. */
+    public WindSources winds() {
+        WindSources made = winds;
+        if (made == null) {
+            winds = made = new WindSources(level);
+        }
+        return made;
+    }
+
+    /** The level's wind sources, or null before the first: for asking. */
+    @Nullable
+    public WindSources existingWinds() {
+        return winds;
     }
 
     // ---- prefabs placed by themselves ----
@@ -357,6 +379,10 @@ public final class ESLevelRuntime {
             instance.destroy();
         }
         runtime.placed.clear();
+        // its sources took themselves off as their trees came down; whatever was left is the level's alone
+        if (runtime.winds != null) {
+            runtime.winds.clear();
+        }
         runtime.pending = null;
         // remote calls waiting for trees on it: nothing on a level going away will build one
         ESRpc.clearPending(level);

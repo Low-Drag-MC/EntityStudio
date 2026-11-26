@@ -30,8 +30,10 @@ import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
+import com.lowdragmc.entitystudio.runtime.wind.WindSourceComponent;
 import net.minecraft.resources.ResourceLocation;
 import org.joml.Matrix4f;
+import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
@@ -41,7 +43,8 @@ import org.joml.Vector3f;
  * author's code would use — {@link ClothAsset#create} on the mesh, the Max Distance mask painted value by value.
  *
  * <pre>
- * Flag    Pole (one joint)       a pole of 3 blocks and a 13 × 9 sheet off its top, the column at the pole pinned
+ * Flag    Pole (one joint)       a pole of 3 blocks and a 13 × 9 sheet off its top, the column at the pole pinned;
+ *                                 a breeze along it (a directional wind source), which blows the whole level
  * Cape    Root └ Body            a box body, a head, and a 9 × 13 sheet off the shoulders, the top row pinned;
  *                                 Body bobs as it walks (a looping clip), a capsule on it keeps the cape off the back
  * </pre>
@@ -88,8 +91,9 @@ public final class ClothExample {
 
     private ClothExample() {}
 
-    /** The prefabs it writes, and the cloths they wear. */
-    public record Built(ResourceLocation flag, ResourceLocation cape, String flagCloth, String capeCloth) {}
+    /** The prefabs it writes, the cloths they wear, and the object on the flag holding its breeze. */
+    public record Built(
+            ResourceLocation flag, ResourceLocation cape, String flagCloth, String capeCloth, String breeze) {}
 
     /**
      * Writes both: skeletons, meshes, two materials, a clip, a physics asset, the cloths and the two prefabs.
@@ -114,6 +118,7 @@ public final class ClothExample {
         String flagClothRef =
                 CharacterExample.writeAsset(ClothResource.INSTANCE, flagName, flagCloth(flagMeshRef, flagMesh));
         ESObject flag = tree(flagName, flagSkeleton, flagSkeletonRef, flagMeshRef, material, flagClothRef, null);
+        flag.addChild(breeze(flagName));
         ResourceLocation flagPrefab = CharacterExample.writePrefab(flagName, flag);
 
         // ---- the walker and its cape ----
@@ -132,7 +137,7 @@ public final class ClothExample {
         walker.addComponent(new CharacterMovementComponent());
         walker.addComponent(new WalkForwardComponent());
         ResourceLocation capePrefab = CharacterExample.writePrefab(capeName, walker);
-        return new Built(flagPrefab, capePrefab, flagClothRef, capeClothRef);
+        return new Built(flagPrefab, capePrefab, flagClothRef, capeClothRef, windObject(flagName));
     }
 
     // ---- the flag ----
@@ -153,10 +158,40 @@ public final class ClothExample {
         return new Mesh(name, new String[] {POLE}, new Matrix4f[] {new Matrix4f()}, new SubMesh[] {pole, sheet});
     }
 
+    /** How fast the flag's breeze blows, blocks per second: a fresh breeze, enough to lift a flag this heavy out. */
+    public static final float WIND_SPEED = 6f;
+
+    /** The object holding the flag's breeze, under the flag's root. */
+    public static String windObject(String flagName) {
+        return flagName + "Wind";
+    }
+
+    /**
+     * The breeze the flag brings: a directional wind along the flag, from the pole to its free end — its object turned
+     * so its forward (+Z) is the flag's +X. A directional wind blows the whole level, so while a flag stands every
+     * other cloth in it is blown too.
+     */
+    public static ESObject breeze(String flagName) {
+        ESObject wind = new ESObject(windObject(flagName));
+        wind.transform().localRotation(new Quaternionf().rotateY((float) (Math.PI / 2)));
+        WindSourceComponent source = wind.addComponent(new WindSourceComponent());
+        source.setSpeed(WIND_SPEED);
+        return wind;
+    }
+
+    /**
+     * How much the air holds the flag back and lifts it (its drag and lift where nothing is painted): more than the
+     * cloth default of 0.035, a light fabric's, so that a fresh breeze holds it out against Minecraft's gravity, which
+     * is three times the Earth's — at the default the breeze barely stirs it.
+     */
+    public static final float FLAG_AIR = 0.2f;
+
     /** The column against the pole held, the rest free to fall up to two blocks from where it is drawn at rest. */
     public static ClothAsset flagCloth(String meshRef, Mesh mesh) {
         ClothAsset asset = ClothAsset.create(meshRef, mesh, CLOTH_SUBMESH, -1);
         asset.config.maxDistance.set(0, 2);
+        asset.config.drag.set(FLAG_AIR, 1);
+        asset.config.lift.set(FLAG_AIR, 1);
         float[] maxDistance = asset.enabledMask(ClothTarget.MAX_DISTANCE).values;
         for (int row = 0; row < FLAG_ROWS; row++) {
             for (int column = 0; column < FLAG_COLUMNS; column++) {

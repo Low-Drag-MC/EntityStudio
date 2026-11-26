@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.cloth;
 
+import com.lowdragmc.entitystudio.client.render.ClothDebugLines;
 import com.lowdragmc.entitystudio.gui.editor.EditorPrefs;
 
 /**
@@ -23,23 +24,6 @@ public final class ClothViewOptions {
         ALL,
         ONLY_CLOTH,
         HIDE_CLOTH
-    }
-
-    /** The debug views, each a switch */
-    public enum Debug {
-        /** The simulated surface, moving points white and pinned ones purple */
-        SIMULATION_MESH,
-        /** Pinned points as red dots, the others a line along the surface's facing as long as they may move */
-        MAX_DISTANCES,
-        BACKSTOPS,
-        /** The shapes the cloth hits, red while it touches them */
-        COLLIDERS,
-        /** A line from where the animation has each point to where it is, as bright as it is pulled */
-        ANIM_DRIVE,
-        /** Each point's tie to the pinned point it hangs from */
-        TETHERS,
-        WIND,
-        NORMALS
     }
 
     private static final String RADIUS = "cloth.brush.radius";
@@ -97,11 +81,33 @@ public final class ClothViewOptions {
         EditorPrefs.setFlag(AUTO_RANGE, on);
     }
 
-    public static boolean debug(Debug view) {
-        return EditorPrefs.flag(DEBUG + view.name().toLowerCase(java.util.Locale.ROOT), false);
+    private static final ClothDebugLines.View[] VIEWS = ClothDebugLines.View.values();
+    /** Each view's key, made once: the views are asked for every frame the editor simulates. */
+    private static final String[] DEBUG_KEYS = new String[VIEWS.length];
+
+    static {
+        for (ClothDebugLines.View view : VIEWS) {
+            DEBUG_KEYS[view.ordinal()] = DEBUG + view.name().toLowerCase(java.util.Locale.ROOT);
+        }
     }
 
-    public static void setDebug(Debug view, boolean on) {
-        EditorPrefs.setFlag(DEBUG + view.name().toLowerCase(java.util.Locale.ROOT), on);
+    /** Whether a debug view is on while simulating: the same views F3+B draws in the world. */
+    public static boolean debug(ClothDebugLines.View view) {
+        return EditorPrefs.flag(DEBUG_KEYS[view.ordinal()], false);
+    }
+
+    public static void setDebug(ClothDebugLines.View view, boolean on) {
+        EditorPrefs.setFlag(DEBUG_KEYS[view.ordinal()], on);
+    }
+
+    /** The debug views on, a {@link ClothDebugLines.View#bit} each; 0 for none. */
+    public static int debugViews() {
+        int views = 0;
+        for (ClothDebugLines.View view : VIEWS) {
+            if (debug(view)) {
+                views |= view.bit();
+            }
+        }
+        return views;
     }
 }

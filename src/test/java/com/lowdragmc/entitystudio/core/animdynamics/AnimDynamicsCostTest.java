@@ -7,9 +7,11 @@ import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.wind.WindQuery;
 import com.sun.management.ThreadMXBean;
 import java.lang.management.ManagementFactory;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Assumptions;
@@ -99,6 +101,26 @@ class AnimDynamicsCostTest {
         wholeFrame(settings, "in a bone's space");
     }
 
+    /**
+     * And blown by the level's wind (Unreal's {@code bEnableWind}): every body asked about the wind where it hangs, the
+     * push turned into the chain's space, a random gusting drawn per body — each frame, nothing allocated.
+     */
+    @Test
+    void aWholeNodeFrameInTheWindAllocatesNothing() {
+        AnimDynamicsSettings settings = new AnimDynamicsSettings();
+        settings.enableWind = true;
+        wind = (x, y, z, out) -> {
+            out.begin();
+            out.addDirectional(0f, 0f, 1f, 0.1f, 4f, 0.1f, 0.2f);
+            out.addPoint(x - 1, y, z, 0.1f, 4f, 0.1f, 0.2f, 3f);
+            out.finish();
+        };
+        wholeFrame(settings, "in the wind");
+    }
+
+    @Nullable
+    private WindQuery wind;
+
     private void wholeFrame(AnimDynamicsSettings settings, String where) {
         ThreadMXBean threads = threadBean();
         Assumptions.assumeTrue(
@@ -150,7 +172,7 @@ class AnimDynamicsCostTest {
         // the animation, composed fresh every frame exactly as the node receives it
         rig.skeleton.copyBindPoseTo(rig.local);
         rig.pose.computeFrom(rig.skeleton, rig.local);
-        sim.measure(rigToWorld, modelToActor, 9.8f, settings);
+        sim.measure(rigToWorld, modelToActor, 9.8f, settings, wind);
         sim.sampleMotion(rigToWorld, modelToActor, 1f / 20f, settings); // every frame here, which is the worst case
         sim.apply(1f / 60f, rig.skeleton, rig.pose, rig.local, "b0", "", settings, bodies, spheres, planes);
     }

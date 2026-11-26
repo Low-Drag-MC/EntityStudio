@@ -10,8 +10,10 @@ import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.wind.WindQuery;
 import java.util.List;
 import java.util.function.Consumer;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 
 /**
@@ -147,7 +149,21 @@ public final class AnimDynamicsNode extends AnimNode {
      * @param gravity      blocks per second squared, positive
      */
     public void preUpdate(AnimGraphInstance instance, Matrix4f rigToWorld, Matrix4f modelToActor, float gravity) {
-        state(instance).sim.measure(rigToWorld, modelToActor, gravity, settings);
+        preUpdate(instance, rigToWorld, modelToActor, gravity, null);
+    }
+
+    /**
+     * The same, with the level's wind for a chain that feels it (Unreal's {@code bEnableWind}).
+     *
+     * @param wind the level's wind; null in no level
+     */
+    public void preUpdate(
+            AnimGraphInstance instance,
+            Matrix4f rigToWorld,
+            Matrix4f modelToActor,
+            float gravity,
+            @Nullable WindQuery wind) {
+        state(instance).sim.measure(rigToWorld, modelToActor, gravity, settings, wind);
     }
 
     /**
