@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.mixin.EntityInvoker;
 import com.lowdragmc.entitystudio.runtime.ability.VanillaAttributeBridge;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
@@ -245,6 +246,13 @@ public final class MoveEnvSampler {
                 ? ((EntityInvoker) entity).entitystudio$getBlockPosBelowThatAffectsMyMovement()
                 : alongUp(entity, up, -0.5000001);
         env.groundFriction = entity.level().getBlockState(below).getFriction(entity.level(), below, entity);
+        // the body's own column, as LocalPlayer.tick asks: `below` follows the block it last stood on, which a teleport
+        // leaves behind. And the chunk source, not Level.hasChunkAt, which a client answers true for every chunk
+        env.groundLoaded = entity.level()
+                .getChunkSource()
+                .hasChunk(
+                        SectionPos.blockToSectionCoord(entity.getBlockX()),
+                        SectionPos.blockToSectionCoord(entity.getBlockZ()));
         // the target speed's: what move() does with the factor lands in deltaMovement, which the mover writes over
         sampleBlockFactors(entity, env, up);
 

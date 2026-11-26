@@ -6068,6 +6068,14 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     private void solveFrame(MoveInput input, MoveExecutor executor) {
+        if (!env.groundLoaded) {
+            // the world under it has not arrived (MoveEnv.groundLoaded): nothing runs, on every copy by its own world,
+            // a replay's included, so the body is not simulated into the empty world
+            if (executor instanceof PhysicsMovementTarget physical) {
+                physical.holdStill();
+            }
+            return;
+        }
         landedAlongUp = Float.NaN;
         turnRequestWithBase(input);
         takeWarpTargets(input);

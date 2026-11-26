@@ -80,6 +80,15 @@ public final class MoveEnv {
     /** Horizontal drag of what the mover stands on, as vanilla's 0..1 slipperiness: 0.6 ordinary ground, 0.98 ice. */
     public float groundFriction = 0.6f;
 
+    /**
+     * The chunk under the body has arrived on this side. Until it has, the mover holds the body where it is, neither
+     * falling nor moving: the wait {@code LocalPlayer.tick} means a player to have, which never happens there as a
+     * client answers every chunk loaded. Run on the empty world in its place (a teleport ahead of the chunks), the body
+     * sank into the ground arriving under it, or fell out of the world. True where nothing can look (a test with no
+     * world).
+     */
+    public boolean groundLoaded = true;
+
     /** How high the mover may step without jumping. Zero for things that cannot climb a slab. */
     public float stepHeight;
 
@@ -410,6 +419,7 @@ public final class MoveEnv {
         pull = VANILLA_GRAVITY;
         descentPull = VANILLA_GRAVITY;
         groundFriction = 0.6f;
+        groundLoaded = true;
         stepHeight = 0f;
         fluidHeight = 0f;
         inLava = false;
@@ -474,6 +484,7 @@ public final class MoveEnv {
         pull = other.pull;
         descentPull = other.descentPull;
         groundFriction = other.groundFriction;
+        groundLoaded = other.groundLoaded;
         stepHeight = other.stepHeight;
         fluidHeight = other.fluidHeight;
         inLava = other.inLava;

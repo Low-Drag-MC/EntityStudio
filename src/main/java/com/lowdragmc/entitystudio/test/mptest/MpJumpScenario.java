@@ -9,6 +9,7 @@ import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegister;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenario;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -32,6 +33,9 @@ import net.minecraft.world.item.Items;
  * client is not corrected for it either. Then the server puts the gliding body back on the ground, as a command would:
  * a teleport the client is told of, not corrected into, and one the body stops at rather than carrying its glide on
  * past.
+ *
+ * <p>Last, a {@code /tp} far past what the client has loaded: the body waits there for the ground to arrive instead of
+ * being predicted through the world that is not there yet (it sank into the ground, or fell out of the world).
  */
 @LDLRegister(
         name = "es_mp_jump",
@@ -47,14 +51,24 @@ public class MpJumpScenario implements MPScenario {
 
     private static final String GLIDED = "es.mp.jump.glided";
 
+    private static final String LOWEST = "es.mp.jump.lowest";
+    private static final String UNLOADED = "es.mp.jump.unloaded";
+
+    /** How far the far teleport goes: the distance it was seen with, well past the six chunks the server loads. */
+    private static final double FAR = 220.0;
+
     /** The server copy's highest point since {@link #watch} began, kept by the hook below. */
     private double serverPeak = Double.NEGATIVE_INFINITY;
+
+    /** The server copy's lowest point since the far teleport. */
+    private double serverLowest = Double.POSITIVE_INFINITY;
 
     /** Whether the server's copy has glided since it was given the elytra. */
     private boolean serverGlided;
 
     private final MovementComponent.PreSimulationListener tracker = (mover, input) -> {
         serverPeak = Math.max(serverPeak, mover.state().locationY());
+        serverLowest = Math.min(serverLowest, mover.state().locationY());
         serverGlided |= MovementModes.GLIDING.equals(mover.state().modeId);
     };
 
@@ -77,6 +91,7 @@ public class MpJumpScenario implements MPScenario {
         // the second one from part way up the first: well over a block and a half higher
         jump(s, "a double jump", EsMpFixtures.DOUBLE_JUMP, true, 1.9, 3.0);
         glideThenTeleport(s);
+        teleportFar(s);
 
         s.teardownAllClients("give the keyboard back", b -> b.step("release", EsMpClient::release));
         s.teardownServer("unmount", sc -> {
@@ -181,6 +196,97 @@ public class MpJumpScenario implements MPScenario {
 
     private static boolean atTheStart(Player player) {
         return Math.abs(player.getX() - EsMpStage.X) < 0.6 && Math.abs(player.getZ() - EsMpStage.Z) < 0.6;
+    }
+
+    /** A {@code /tp} to ground the client has not got, where the body waits for it; then back the same way. */
+    private void teleportFar(MPScenarioBuilder s) {
+        s.client(EsMpStage.DRIVER, "note the corrections before the far teleport", b -> b.step(
+                        "note",
+                        ctx -> ctx.put(CORRECTIONS, EsMpClient.ownMover(ctx).correctionsApplied()))
+                .check("this client has not got the ground over there", ctx -> {
+                    Player player = EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);
+                    return player != null
+                            && !hasGround(player, BlockPos.containing(EsMpStage.X + FAR, EsMpStage.Y, EsMpStage.Z));
+                }));
+        s.server("by command, " + (int) FAR + " blocks east", sc -> {
+            serverLowest = Double.POSITIVE_INFINITY;
+            EsMpStage.command(
+                    sc,
+                    "tp " + EsMpStage.DRIVER_NAME + " " + (EsMpStage.X + FAR) + " " + EsMpStage.Y + " " + EsMpStage.Z);
+            ServerPlayer driver = sc.player(EsMpStage.DRIVER);
+            sc.check("the command put it there", atTheFarSpot(driver));
+            sc.log("the server has the ground there: "
+                    + (sc.server()
+                                    .overworld()
+                                    .getChunkSource()
+                                    .getChunkNow(driver.getBlockX() >> 4, driver.getBlockZ() >> 4)
+                            != null));
+        });
+        s.client(EsMpStage.DRIVER, "put over ground that has not arrived, it waits there", b -> b.timeoutMs(5_000)
+                .waitUntil("there", ctx -> {
+                    Player player = EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);
+                    if (player == null || !atTheFarSpot(player)) {
+                        return false;
+                    }
+                    ctx.put(UNLOADED, !hasGround(player, player.blockPosition()));
+                    ctx.put(LOWEST, player.getY());
+                    return true;
+                })
+                .timeoutMs(30_000)
+                .waitUntil("the ground arrives, and it stands on it", ctx -> {
+                    Player player = EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);
+                    if (player == null) {
+                        return false;
+                    }
+                    ctx.put(LOWEST, Math.min(ctx.<Double>get(LOWEST), player.getY()));
+                    return hasGround(player, player.blockPosition()) && player.onGround();
+                })
+                .waitMs(1_000)
+                .check("standing where it was put a second on, never having sunk", ctx -> {
+                    Player player = EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);
+                    double lowest = Math.min(ctx.<Double>get(LOWEST), player.getY());
+                    ctx.log("arrived before the ground: " + ctx.get(UNLOADED) + "; now " + player.getX() + ", "
+                            + player.getY() + ", " + player.getZ() + "; lowest " + lowest);
+                    return atTheFarSpot(player)
+                            && Math.abs(player.getY() - EsMpStage.Y) < 0.1
+                            && lowest > EsMpStage.Y - 0.1;
+                })
+                .check("and the teleport cost no correction", ctx -> {
+                    int before = ctx.get(CORRECTIONS);
+                    int now = EsMpClient.ownMover(ctx).correctionsApplied();
+                    ctx.log("corrections " + before + " -> " + now);
+                    return now == before;
+                }));
+        s.server("the server's copy stood there too", sc -> {
+            ServerPlayer driver = sc.player(EsMpStage.DRIVER);
+            sc.log("the server's copy: " + driver.getX() + ", " + driver.getY() + ", " + driver.getZ() + "; lowest "
+                    + serverLowest + "; alive " + driver.isAlive());
+            sc.check(
+                    "alive and standing where it was put, never having sunk",
+                    driver.isAlive()
+                            && atTheFarSpot(driver)
+                            && Math.abs(driver.getY() - EsMpStage.Y) < 0.1
+                            && serverLowest > EsMpStage.Y - 0.1);
+        });
+        s.server("and back to the start", EsMpStage::resetDriver);
+        s.client(EsMpStage.DRIVER, "back, it stands at the start", b -> b.timeoutMs(30_000)
+                .waitUntil("there, on the ground", ctx -> {
+                    Player player = EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);
+                    return player != null
+                            && atTheStart(player)
+                            && hasGround(player, player.blockPosition())
+                            && player.onGround()
+                            && Math.abs(player.getY() - EsMpStage.Y) < 0.1;
+                }));
+    }
+
+    private static boolean atTheFarSpot(Player player) {
+        return Math.abs(player.getX() - (EsMpStage.X + FAR)) < 0.6 && Math.abs(player.getZ() - EsMpStage.Z) < 0.6;
+    }
+
+    /** Whether {@code player}'s side has the chunk at {@code pos}: its chunk source, as a client's level says yes to all. */
+    private static boolean hasGround(Player player, BlockPos pos) {
+        return player.level().getChunkSource().hasChunk(pos.getX() >> 4, pos.getZ() >> 4);
     }
 
     private void jump(
