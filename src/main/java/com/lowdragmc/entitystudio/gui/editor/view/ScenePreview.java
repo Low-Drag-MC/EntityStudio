@@ -36,7 +36,12 @@ import org.lwjgl.opengl.GL11;
  */
 public class ScenePreview extends Scene {
 
-    private static final int FLOOR_RANGE = 3;
+    /**
+     * 16 blocks out each way: a camera at eye height looking level sees floor to within about 6 degrees of the horizon,
+     * where 2 left a first-person picture all backdrop. Built into one cached buffer when the preview opens, so its size
+     * costs then and not every frame.
+     */
+    private static final int FLOOR_RANGE = 17;
 
     private final OverlayContext viewport;
     private final Supplier<@Nullable CameraView> view;

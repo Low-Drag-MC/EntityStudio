@@ -134,6 +134,26 @@ public class CameraPreviewScenario implements UIScenario {
                 ctx.log("caption: " + caption);
                 return caption.contains("80");
             });
+            g.settleMs(300).check("looking level, the lower part of the picture is floor", ctx -> {
+                int[][] rows = EsUiTest.pixelRows(one(ctx, CameraOverlay.PREVIEW_ID));
+                int r = (CameraOverlay.BACKDROP >> 16) & 0xFF;
+                int gr = (CameraOverlay.BACKDROP >> 8) & 0xFF;
+                int light = 0;
+                int counted = 0;
+                // This camera is 1.6 above the eyes, so the floor's far edge is about 11 degrees under the horizon,
+                // at 64% of the height; the old 5 by 5 floor was out of the picture altogether. Its light squares are
+                // counted: its dark ones are near the backdrop's colour.
+                for (int y = rows.length * 7 / 10; y < rows.length * 95 / 100; y++) {
+                    for (int abgr : rows[y]) { // NativeImage packs ABGR
+                        counted++;
+                        if ((abgr & 0xFF) > r + 40 && ((abgr >> 8) & 0xFF) > gr + 40) {
+                            light++;
+                        }
+                    }
+                }
+                ctx.log(light + " of " + counted + " pixels in the lower part are the floor's light squares");
+                return counted > 0 && light * 4 > counted;
+            });
             g.screenshot("cp_03_first_person_camera");
             // 35 mm on the default 14 mm film is about 23 degrees, which is what the picture renders at
             g.step("give it a lens", ctx -> camera(ctx, HEAD).focalLength = 35f);
