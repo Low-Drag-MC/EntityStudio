@@ -116,7 +116,7 @@ final class SequenceProperties {
     /** The raw id for an unregistered kind. */
     static Component componentName(String kind) {
         ESComponentType type = ESComponents.of(kind);
-        return type.isRegistered() ? Component.translatable(type.displayName()) : Component.literal(kind);
+        return type.isRegistered() ? type.label() : Component.literal(kind);
     }
 
     /**

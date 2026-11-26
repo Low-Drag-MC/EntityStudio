@@ -27,6 +27,7 @@ import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.minecraft.client.Minecraft;
+import net.minecraft.locale.Language;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -184,7 +185,17 @@ public final class MountAuthoring {
                 after = companion.id();
             }
         }
-        change(target, next, new Step("es.scene.history.add_component", type.displayName()), refused);
+        change(target, next, new Step("es.scene.history.add_component", historyName(type)), refused);
+    }
+
+    /**
+     * A kind's name as the History is handed it, which reads it as a key ({@code SceneSession.stepMade}): its key where
+     * the language has one, so the entry follows a change of language, else its label, not its id.
+     */
+    static String historyName(ESComponentType type) {
+        return Language.getInstance().has(type.displayName())
+                ? type.displayName()
+                : type.label().getString();
     }
 
     /** One the scene added is dropped; one of the prefab's is recorded as removed. */
@@ -206,9 +217,7 @@ public final class MountAuthoring {
         change(
                 target,
                 next,
-                new Step(
-                        "es.scene.history.remove_component",
-                        component.componentType().displayName()),
+                new Step("es.scene.history.remove_component", historyName(component.componentType())),
                 refused);
     }
 
@@ -242,9 +251,7 @@ public final class MountAuthoring {
                 target.mount.overrides().restoringComponent(object, removed),
                 new Step(
                         "es.scene.history.restore_component",
-                        was == null
-                                ? "es.scene.overrides.gone"
-                                : was.componentType().displayName()),
+                        was == null ? "es.scene.overrides.gone" : historyName(was.componentType())),
                 refused);
     }
 

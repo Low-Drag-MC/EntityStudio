@@ -165,6 +165,7 @@ public class ESObjectInspector implements IConfigurable {
         detailsEpochs.clear();
         for (ESComponent component : object.components()) {
             var group = new ConfiguratorGroup(component.type());
+            group.setLabel(component.componentType().label());
             component.buildConfigurator(group);
             if (group.getConfigurators().isEmpty()) {
                 Configurator note = ComponentDescriptions.noRowsNote(component.componentType());
@@ -477,8 +478,7 @@ public class ESObjectInspector implements IConfigurable {
             }
             var row = new Configurator();
             row.setLabel(Component.translatable(
-                    "es.prefab.removed_component",
-                    Component.translatable(source.componentType().displayName())));
+                    "es.prefab.removed_component", source.componentType().label()));
             row.label.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color));
             var revert = new Button().setText("es.prefab.revert");
             revert.setId("es_revert_removed_" + source.type());

@@ -14,7 +14,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.WeakHashMap;
-import net.minecraft.client.resources.language.I18n;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -66,7 +65,7 @@ public final class DebugNames {
 
     /** A component as the Add Component menu calls its type. */
     public static String component(ESComponent component) {
-        return I18n.get(ESComponents.of(component.type()).displayName());
+        return ESComponents.of(component.type()).label().getString();
     }
 
     /** {@code body › Root › Arm} — which mount and which object, from the mount down. */

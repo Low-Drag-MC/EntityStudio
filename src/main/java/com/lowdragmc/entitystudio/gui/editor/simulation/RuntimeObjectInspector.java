@@ -217,6 +217,7 @@ public final class RuntimeObjectInspector implements IConfigurable {
         }
         for (ESComponent component : built) {
             var group = new ConfiguratorGroup(component.type());
+            group.setLabel(component.componentType().label());
             // before its rows are built: building may already write (a component syncing what it shows)
             if (copy == RuntimeCopy.SERVER) {
                 group.setWriteExecutor(ServerSide.writes(component));
@@ -293,8 +294,7 @@ public final class RuntimeObjectInspector implements IConfigurable {
             }
             var row = new Configurator();
             row.setLabel(Component.translatable(
-                    "es.prefab.removed_component",
-                    Component.translatable(was.componentType().displayName())));
+                    "es.prefab.removed_component", was.componentType().label()));
             row.label.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color));
             var revert = new Button().setText("es.prefab.revert");
             revert.setId("es_scene_restore_" + was.type());

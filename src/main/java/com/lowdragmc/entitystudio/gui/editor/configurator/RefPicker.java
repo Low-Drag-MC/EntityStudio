@@ -191,7 +191,7 @@ public final class RefPicker extends ItemLibraryPanel<RefPicker.Entry> {
 
     /** A component's name: its kind's, numbered when its object has more than one of that kind. */
     public static Component nameOf(ESComponent component) {
-        Component kind = Component.translatable(component.componentType().displayName());
+        Component kind = component.componentType().label();
         int[] place = placeOf(component);
         return place[1] > 1 ? Component.empty().append(kind).append(" #" + place[0]) : kind;
     }

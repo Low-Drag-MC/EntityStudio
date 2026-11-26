@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.simulation;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.MountOverrides;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -106,11 +107,10 @@ final class SceneOverridesPanel {
         for (PrefabInstanceRecord.AddedComponent added : overrides.addedComponents()) {
             String type = added.component().getString("type");
             UUID id = idOf(added.component().getString("id"));
-            String named = ESComponents.of(type).displayName();
+            ESComponentType kind = ESComponents.of(type);
+            String named = MountAuthoring.historyName(kind);
             Component what = Component.translatable(
-                    "es.prefab.overrides.added_component",
-                    objectName(mounted, added.target()),
-                    Component.translatable(named));
+                    "es.prefab.overrides.added_component", objectName(mounted, added.target()), kind.label());
             list.addScrollViewChild(row(
                     what,
                     "es_scene_override_" + rows,
@@ -221,7 +221,7 @@ final class SceneOverridesPanel {
         }) {
             ESComponent component = in == null ? null : in.componentById(id);
             if (component != null) {
-                return Component.translatable(component.componentType().displayName());
+                return component.componentType().label();
             }
         }
         return Component.translatable("es.scene.overrides.gone");

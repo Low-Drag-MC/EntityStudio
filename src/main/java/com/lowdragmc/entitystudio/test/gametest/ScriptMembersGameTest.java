@@ -93,6 +93,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.world.entity.animal.Pig;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -1063,6 +1064,16 @@ public final class ScriptMembersGameTest {
                 "titled with the name in words",
                 "Set Draw Size",
                 size.getTitle().getString());
+        // labelled as a custom node's are, not by their ids
+        var trigger = size.getInputsById().get("trigger").getDisplayName();
+        var next = size.getOutputsById().get("next").getDisplayName();
+        assertTrue(
+                helper,
+                "the exec pins under kg.pin.<id>, got " + trigger + " and " + next,
+                trigger.getContents() instanceof TranslatableContents in
+                        && "kg.pin.trigger".equals(in.getKey())
+                        && next.getContents() instanceof TranslatableContents out
+                        && "kg.pin.next".equals(out.getKey()));
 
         NodeModel enabled =
                 GraphAuthoring.addFunction(model, ColliderComponent.class, "isCollisionEnabled", new Vector2f());

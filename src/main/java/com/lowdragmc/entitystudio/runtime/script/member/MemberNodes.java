@@ -699,11 +699,14 @@ public final class MemberNodes {
         }
     }
 
+    /** Named as a custom node's are ({@code kg.pin.<id>}, KilaGraph's {@code NodeMetadata.label}). */
     private static void execPins(IPortDefinitionContext ctx) {
         ctx.addInputPort(TRIGGER, TypeHandles.EXECUTION_FLOW)
+                .withDisplayName(Component.translatableWithFallback("kg.pin." + TRIGGER, "Trigger"))
                 .withConnectorUI(PortConnectorUI.FLOW)
                 .build();
         ctx.addOutputPort(NEXT, TypeHandles.EXECUTION_FLOW)
+                .withDisplayName(Component.translatableWithFallback("kg.pin." + NEXT, "Next"))
                 .withConnectorUI(PortConnectorUI.FLOW)
                 .build();
     }

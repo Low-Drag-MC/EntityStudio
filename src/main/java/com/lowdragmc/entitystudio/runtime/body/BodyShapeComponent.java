@@ -556,8 +556,8 @@ public class BodyShapeComponent extends ESComponent {
     }
 
     private static Configurator row(Supplier<TaggedShape> get, Consumer<TaggedShape> set) {
-        var row = new ConfiguratorGroup("", false);
-        row.setCanCollapse(false);
+        // no title bar of its own: one with nothing in it sat above every row
+        var row = new ConfiguratorGroup("", false).hideTitle();
         ConfiguratorParser.createConfigurators(row, get.get());
         return row;
     }

@@ -111,7 +111,7 @@ public final class PrefabOverridesPanel {
                     object.name(),
                     component == null
                             ? Component.translatable("es.prefab.overrides.own")
-                            : Component.translatable(component.componentType().displayName()),
+                            : component.componentType().label(),
                     modification.change().describePath());
             list.addScrollViewChild(row(
                     editor,
@@ -135,8 +135,7 @@ public final class PrefabOverridesPanel {
                             Component.translatable(
                                     "es.prefab.overrides.added_component",
                                     object.name(),
-                                    Component.translatable(
-                                            component.componentType().displayName())),
+                                    component.componentType().label()),
                             () -> {
                                 nested.revertAddedComponent(component);
                                 after.run();
@@ -159,7 +158,7 @@ public final class PrefabOverridesPanel {
                         Component.translatable(
                                 "es.prefab.overrides.removed_component",
                                 object.name(),
-                                Component.translatable(source.componentType().displayName())),
+                                source.componentType().label()),
                         () -> {
                             nested.revertRemovedComponent(object, removed);
                             after.run();

@@ -124,6 +124,8 @@ public class BoundsGizmoScenario implements UIScenario {
         EsUiTest.clickPoint(
                 s, "open Boxes by Tag", ctx -> centre(field(ctx, BODY, BodyShapeComponent.class, "shapes")));
         s.timeoutMs(5_000).waitUntil("its rows shown", ctx -> crouchRow(ctx).isDisplayed());
+        s.check("no row has an empty title bar above it", ctx -> rowsOf(ctx).stream()
+                .allMatch(row -> row.inner instanceof ConfiguratorGroup box && !box.lineContainer.isDisplayed()));
         s.step("count the frames from here", ctx -> ctx.put(FRAMES, 0));
         s.timeoutMs(5_000).waitUntil("ten frames on", ctx -> frames(ctx) >= 10);
         s.check("opened, with no row clicked: still the standing box", ctx -> {
