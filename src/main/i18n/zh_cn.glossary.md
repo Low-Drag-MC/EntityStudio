@@ -212,7 +212,7 @@ Minecraft 官方中文。宁可一致，不要每处各想一个词。
 | cloth（布料资产、渲染器上的那一项） | 布料 |
 | wind source（组件）；Directional / Point；Strength / Speed / Min·Max Gust Amount / Radius | 风源；定向 / 点；强度 / 速度 / 最小·最大阵风量 / 半径 |
 | Enable Wind / Wind Scale（Anim Dynamics 的） | 启用风 / 风力缩放 |
-| teleport（布料、物理里的跳一下整个搬过去） | 瞬移（移动组件里的 teleport 仍是传送） |
+| teleport（布料里的跳一下整个搬过去，和移动组件同一个词；用户 11-26 定统一） | 传送 |
 | size bracket（更新频率优化按屏幕大小分的档，LOD 阈值比的那个） | 尺寸档位 |
 
 ## 输入

@@ -63,7 +63,7 @@ class WindSourcesTest {
     @Test
     void aPointSourceBlowsOutFromItsObject() {
         WindSourceComponent gust = source(10, 0, 0, new Quaternionf());
-        gust.setWindType(WindSourceComponent.Type.POINT);
+        gust.setWindType(WindSourceType.POINT);
         gust.setRadius(10);
         gust.setStrength(2);
         gust.setSpeed(6);
@@ -131,7 +131,72 @@ class WindSourcesTest {
         source.setRadius(0);
         assertEquals(WindSourceComponent.MIN_RADIUS, source.radius());
         source.setWindType(null);
-        assertEquals(WindSourceComponent.Type.DIRECTIONAL, source.windType());
+        assertEquals(WindSourceType.DIRECTIONAL, source.windType());
+    }
+
+    /** What is no number, or no finite one, is taken as nothing: a script's one bad value must not reach the level. */
+    @Test
+    void theSettersKeepOutWhatIsNoNumber() {
+        WindSourceComponent source = source(0, 0, 0, new Quaternionf());
+        for (float bad : new float[] {Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY}) {
+            source.setSpeed(bad);
+            assertEquals(0, source.speed(), "speed " + bad);
+            source.setMinimumGustAmount(bad);
+            assertEquals(0, source.minimumGustAmount(), "min gust " + bad);
+            source.setMaximumGustAmount(bad);
+            assertEquals(0, source.maximumGustAmount(), "max gust " + bad);
+            source.setStrength(bad);
+            assertEquals(0, source.strength(), "strength " + bad);
+            source.setRadius(bad);
+            assertTrue(
+                    Float.isFinite(source.radius()) && source.radius() >= WindSourceComponent.MIN_RADIUS,
+                    "radius " + bad + ": " + source.radius());
+        }
+        source.setSpeed(-3);
+        assertEquals(-3, source.speed(), "a speed below 0 blows the other way, as it does for Unreal");
+    }
+
+    /**
+     * One of two sources told no number for each of its settings in turn: the wind where both reach is still a number,
+     * the other's.
+     */
+    @Test
+    void oneSourceToldNoNumberLeavesTheOthersWind() {
+        WindSourceComponent good = source(0, 0, 0, new Quaternionf().rotateY((float) (Math.PI / 2)));
+        good.setSpeed(4);
+        good.setStrength(1);
+        WindSourceComponent bad = source(1, 0, 0, new Quaternionf());
+        bad.setWindType(WindSourceType.POINT);
+        bad.setRadius(10);
+        WindSources winds = new WindSources(null);
+        winds.add(good);
+        winds.add(bad);
+        WindSample wind = new WindSample();
+        for (int setting = 0; setting < 5; setting++) {
+            bad.setStrength(1);
+            bad.setSpeed(2);
+            bad.setMinimumGustAmount(0.1f);
+            bad.setMaximumGustAmount(0.2f);
+            bad.setRadius(10);
+            switch (setting) {
+                case 0 -> bad.setSpeed(Float.NaN);
+                case 1 -> bad.setMinimumGustAmount(Float.NaN);
+                case 2 -> bad.setMaximumGustAmount(Float.NaN);
+                case 3 -> bad.setStrength(Float.POSITIVE_INFINITY);
+                default -> bad.setRadius(Float.POSITIVE_INFINITY);
+            }
+            winds.windAt(0, 0, 3, wind);
+            float sum = wind.directionX
+                    + wind.directionY
+                    + wind.directionZ
+                    + wind.speed
+                    + wind.minGustAmount
+                    + wind.maxGustAmount;
+            assertTrue(
+                    Float.isFinite(sum),
+                    "setting " + setting + ": " + wind.directionX + ", " + wind.directionY + ", " + wind.directionZ
+                            + " at " + wind.speed + ", gusts " + wind.minGustAmount + " / " + wind.maxGustAmount);
+        }
     }
 
     /** Asking, three sources standing, a thousand times: nothing allocated. */
@@ -144,7 +209,7 @@ class WindSourcesTest {
         WindSources winds = new WindSources(null);
         winds.add(source(0, 0, 0, new Quaternionf().rotateY(0.3f)));
         WindSourceComponent point = source(2, 1, 0, new Quaternionf());
-        point.setWindType(WindSourceComponent.Type.POINT);
+        point.setWindType(WindSourceType.POINT);
         winds.add(point);
         winds.add(source(0, 5, 0, new Quaternionf().rotateX(0.2f)));
         WindSample wind = new WindSample();

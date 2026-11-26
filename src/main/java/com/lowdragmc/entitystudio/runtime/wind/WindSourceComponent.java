@@ -12,6 +12,7 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
@@ -19,7 +20,7 @@ import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
- * Wind where its object is (doc 72 §4.8): the air every cloth and every physics chain in the level is blown by. A
+ * Wind where its object is (doc 72 §4.8): the air every cloth and every Anim Dynamics chain in the level is blown by. A
  * directional wind blows the same way everywhere, along its object's forward (+Z); a point wind blows out from its
  * object every way, weakening to nothing at its radius. Where several reach the same place the wind there is their
  * average, each counting as much as it is strong there — strength is a share, not a gain: one source blows at its own
@@ -30,23 +31,18 @@ import org.joml.Vector3f;
  *
  * @implNote Unreal's {@code UWindDirectionalSourceComponent} ({@code WindDirectionalSourceComponent.h},
  *     {@code WindDirectionalSource.cpp}): its fields, defaults and setters, Unreal's metres per second being blocks per
- *     second here. Unreal's forward is its object's +X, ours +Z. Two deviations: the radius starts at 5 blocks rather than
- *     Unreal's 0 (a point wind fresh from the menu reached nothing there), and a strength below 0 is taken as 0 (it is a
- *     weight in an average, where a negative one means nothing). Registered with its level while switched on
- *     ({@link WindSources}), as Unreal's adds itself to its scene on activation.
+ *     second here. Unreal's forward is its object's +X, ours +Z. Three deviations: the radius starts at 5 blocks rather than
+ *     Unreal's 0 (a point wind fresh from the menu reached nothing there); a strength below 0 is taken as 0 (it is a
+ *     weight in an average, where a negative one means nothing); and where Unreal's setters take any number, ours take
+ *     one that is no number, or an infinite one, as 0 (a radius as the least or the greatest there is), as one such
+ *     value in the average of every source would make the whole level's wind no number — read from a save as well.
+ *     Registered with its level while switched
+ *     on ({@link WindSources}), as Unreal's adds itself to its scene on activation.
  */
 @ScriptClass(category = "es_wind")
 public class WindSourceComponent extends ESComponent {
 
     public static final String TYPE = "wind_source";
-
-    /** How a wind source blows. */
-    public enum Type {
-        /** The same way everywhere in the level, along its object's forward */
-        DIRECTIONAL,
-        /** Out from its object every way, as far as its radius */
-        POINT
-    }
 
     /** The radius a point wind starts with, blocks. */
     public static final float DEFAULT_RADIUS = 5f;
@@ -61,12 +57,12 @@ public class WindSourceComponent extends ESComponent {
             getter = "windType",
             setter = "setWindType",
             keywords = {"point", "directional"})
-    private Type type = Type.DIRECTIONAL;
+    private WindSourceType type = WindSourceType.DIRECTIONAL;
 
     /**
      * How much this wind counts where it meets another: the wind at a place is the average of the winds reaching it,
      * each weighted by its strength (a point wind's falling to nothing at its radius). It does not make one wind blow
-     * harder: that is its speed.
+     * harder: that is its speed. At 0 this wind blows nothing.
      */
     @Configurable(name = "es.wind_source.strength", tips = "es.wind_source.strength.tips")
     @ConfigNumber(
@@ -89,7 +85,10 @@ public class WindSourceComponent extends ESComponent {
             keywords = {"velocity", "force"})
     private float speed = 0.1f;
 
-    /** How far below its speed the wind may gust, for what reads gusts; cloth and physics chains blow steadily. */
+    /**
+     * How far below its speed the wind may gust. Cloth and Anim Dynamics do not use it: they blow at the steady speed.
+     * Java code reading the wind gets it.
+     */
     @Configurable(name = "es.wind_source.min_gust_amount", tips = "es.wind_source.gust_amount.tips")
     @ConfigNumber(
             range = {0, 10},
@@ -100,7 +99,10 @@ public class WindSourceComponent extends ESComponent {
             keywords = {"gust"})
     private float minGustAmount = 0.1f;
 
-    /** How far above its speed the wind may gust, for what reads gusts; cloth and physics chains blow steadily. */
+    /**
+     * How far above its speed the wind may gust. Cloth and Anim Dynamics do not use it: they blow at the steady speed.
+     * Java code reading the wind gets it.
+     */
     @Configurable(name = "es.wind_source.max_gust_amount", tips = "es.wind_source.gust_amount.tips")
     @ConfigNumber(
             range = {0, 10},
@@ -133,56 +135,77 @@ public class WindSourceComponent extends ESComponent {
 
     // ---- what it is ----
 
-    public Type windType() {
+    public WindSourceType windType() {
         return type;
     }
 
     /** Directional, or a point wind blowing out from here. */
-    public void setWindType(Type type) {
-        this.type = type == null ? Type.DIRECTIONAL : type;
+    public void setWindType(WindSourceType type) {
+        this.type = type == null ? WindSourceType.DIRECTIONAL : type;
     }
 
     public float strength() {
         return strength;
     }
 
-    /** How much this wind counts where it meets another; at least 0. */
+    /** How much this wind counts where it meets another; at least 0, and 0 for what is not a finite number. */
     public void setStrength(float strength) {
-        this.strength = Float.isNaN(strength) ? 0 : Math.max(0, strength);
+        this.strength = Float.isFinite(strength) ? Math.max(0, strength) : 0;
     }
 
     public float speed() {
         return speed;
     }
 
-    /** Blocks per second. */
+    /** Blocks per second; 0 for what is not a finite number. Below 0 it blows the other way. */
     public void setSpeed(float speed) {
-        this.speed = speed;
+        this.speed = finite(speed);
     }
 
     public float minimumGustAmount() {
         return minGustAmount;
     }
 
+    /** 0 for what is not a finite number. */
     public void setMinimumGustAmount(float amount) {
-        minGustAmount = amount;
+        minGustAmount = finite(amount);
     }
 
     public float maximumGustAmount() {
         return maxGustAmount;
     }
 
+    /** 0 for what is not a finite number. */
     public void setMaximumGustAmount(float amount) {
-        maxGustAmount = amount;
+        maxGustAmount = finite(amount);
     }
 
     public float radius() {
         return radius;
     }
 
-    /** A point wind's reach, blocks; at least {@value #MIN_RADIUS}. */
+    /** A point wind's reach, blocks; at least {@value #MIN_RADIUS}, and finite. */
     public void setRadius(float radius) {
-        this.radius = Float.isNaN(radius) ? MIN_RADIUS : Math.max(MIN_RADIUS, radius);
+        this.radius = Float.isNaN(radius) ? MIN_RADIUS : Math.min(Float.MAX_VALUE, Math.max(MIN_RADIUS, radius));
+    }
+
+    private static float finite(float value) {
+        return Float.isFinite(value) ? value : 0;
+    }
+
+    /**
+     * Read straight into the fields, past the setters: what they keep out of a running wind is kept out of a saved one
+     * too.
+     */
+    @Override
+    public void deserialize(CompoundTag tag) {
+        super.deserialize(tag);
+        setWindType(type);
+        setStrength(strength);
+        setSpeed(speed);
+        setMinimumGustAmount(minGustAmount);
+        setMaximumGustAmount(maxGustAmount);
+        setRadius(radius);
     }
 
     // ---- in its level while switched on ----
@@ -244,7 +267,7 @@ public class WindSourceComponent extends ESComponent {
             tree.hostToWorld(placed, partialTicks, x, y, z, turn);
         }
         placed.mul(object.transform().localToWorld());
-        if (type == Type.POINT) {
+        if (type == WindSourceType.POINT) {
             // the matrix's translation is the source less the point
             out.addPoint(
                     -placed.m30(), -placed.m31(), -placed.m32(), strength, speed, minGustAmount, maxGustAmount, radius);
@@ -281,9 +304,9 @@ public class WindSourceComponent extends ESComponent {
         }
         if (typeRow != null && radiusRow != null) {
             Configurator shown = radiusRow;
-            shown.setDisplay(type == Type.POINT);
+            shown.setDisplay(type == WindSourceType.POINT);
             // the type row's tick, not the radius row's: a hidden element is not ticked, so it would never come back
-            typeRow.addEventListener(UIEvents.TICK, e -> shown.setDisplay(type == Type.POINT));
+            typeRow.addEventListener(UIEvents.TICK, e -> shown.setDisplay(type == WindSourceType.POINT));
         }
     }
 }

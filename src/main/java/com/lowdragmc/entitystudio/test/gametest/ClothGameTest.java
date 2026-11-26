@@ -39,6 +39,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.wind.WindSourceComponent;
+import com.lowdragmc.entitystudio.runtime.wind.WindSourceType;
 import com.lowdragmc.entitystudio.runtime.wind.WindSources;
 import java.lang.management.ManagementFactory;
 import java.util.List;
@@ -46,6 +47,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.level.block.Blocks;
@@ -530,7 +532,7 @@ public final class ClothGameTest {
                     nearPig.getX() - back.x * 1.5, nearPig.getY() - back.y * 1.5, nearPig.getZ() - back.z * 1.5);
             ESObject windTree = new ESObject("wind");
             WindSourceComponent gust = windTree.addComponent(new WindSourceComponent());
-            gust.setWindType(WindSourceComponent.Type.POINT);
+            gust.setWindType(WindSourceType.POINT);
             gust.setRadius(6);
             gust.setSpeed(8);
             int before = WindSources.count(helper.getLevel());
@@ -607,7 +609,7 @@ public final class ClothGameTest {
             Vec3 at = new Vec3(pig.getX() - back.x * 1.5, pig.getY() + 8 - back.y * 1.5, pig.getZ() - back.z * 1.5);
             ESObject windTree = new ESObject("wind");
             WindSourceComponent gust = windTree.addComponent(new WindSourceComponent());
-            gust.setWindType(WindSourceComponent.Type.POINT);
+            gust.setWindType(WindSourceType.POINT);
             gust.setRadius(3);
             gust.setSpeed(8);
             PrefabInstance placed = LocalPrefabs.spawn(helper.getLevel(), windTree, at, new Quaternionf(), null);
@@ -950,6 +952,10 @@ public final class ClothGameTest {
      * A directional wind carried by a body (a pig wearing it) blows every cloth in the level along its forward: switched
      * off it blows nothing and is out of the level's sources, switched on the sheet streams back as hard as its speed,
      * and once the body carrying it is gone the source is gone with it.
+     *
+     * <p>The carrier faces west (yaw 90): its tree's forward, +Z, is the body's back, so the wind blows east, along the
+     * level's +X — written out here rather than worked out the way the wind is, so a turn the wind got wrong would show.
+     * The sheet's body faces west too, so the wind meets the sheet face on.
      */
     @GameTest(template = "empty", batch = "es_cloth_directional_wind")
     @PrefixGameTestTemplate(false)
@@ -957,10 +963,7 @@ public final class ClothGameTest {
         try (LogWatch log = new LogWatch()) {
             buildFloor(helper);
             Pig carrier = pig(helper, new BlockPos(4, 2, 4));
-            carrier.setYRot(0f);
-            carrier.setYBodyRot(0f);
-            carrier.yBodyRotO = 0f;
-            carrier.yRotO = 0f;
+            face(carrier, 90f);
             int levelHad = WindSources.count(helper.getLevel());
             // First: giving a body installs the side's library, and the sheet's is the one that must stand after. The
             // prefab is served and instantiated from what it is saved as: its speed comes with it.
@@ -976,6 +979,14 @@ public final class ClothGameTest {
             assertEq(helper, "as it was made", 8f, breeze[0].speed(), 0f);
             Fixture fixture = new Fixture(false);
             Body body = fixture.give(helper, null, null);
+            face(body.pig(), 90f);
+            body.frames(30);
+            assertEq(
+                    helper,
+                    "the sheet's body faces west too: its back, the way the sheet hangs, is east",
+                    0f,
+                    backOf(body).distance(1, 0, 0),
+                    1e-4f);
             int before = levelHad;
             assertTrue(helper, "⭐ on a body, it is in the level's sources", breeze[0].isRegistered());
             assertEq(helper, "one more of them", levelHad + 1, WindSources.count(helper.getLevel()));
@@ -994,11 +1005,12 @@ public final class ClothGameTest {
 
             breeze[0].setEnabled(true);
             body.frames(90);
-            // the carrier faces as the body does, so its forward is the body's back
-            Vector3f expected = backOf(body).mul(8);
+            // a body facing west has its back to the east: the carrier's forward, at 8 blocks a second
+            Vector3f expected = new Vector3f(8, 0, 0);
             assertEq(
                     helper,
-                    "⭐ switched on, the wind is along its forward at its speed, whatever its strength",
+                    "⭐ switched on, the wind is along its forward at its speed, whatever its strength: "
+                            + body.cloth().simulation().wind(),
                     0f,
                     body.cloth().simulation().wind().distance(expected),
                     1e-3f);
@@ -1033,7 +1045,7 @@ public final class ClothGameTest {
         assertEq(helper, "UE's strength to start with", 0.1f, made.strength(), 0f);
         assertEq(helper, "and speed", 0.1f, made.speed(), 0f);
         assertEq(helper, "and gusts", 0.2f, made.maximumGustAmount(), 0f);
-        made.setWindType(WindSourceComponent.Type.POINT);
+        made.setWindType(WindSourceType.POINT);
         made.setStrength(0.7f);
         made.setSpeed(3.5f);
         made.setMinimumGustAmount(0.25f);
@@ -1041,13 +1053,43 @@ public final class ClothGameTest {
         made.setRadius(12);
         WindSourceComponent read = (WindSourceComponent) ESComponents.create(WindSourceComponent.TYPE);
         read.deserialize(made.serialize());
-        assertEq(helper, "⭐ the type", WindSourceComponent.Type.POINT, read.windType());
+        assertEq(helper, "⭐ the type", WindSourceType.POINT, read.windType());
         assertEq(helper, "the strength", 0.7f, read.strength(), 0f);
         assertEq(helper, "the speed", 3.5f, read.speed(), 0f);
         assertEq(helper, "the gusts", 0.25f, read.minimumGustAmount(), 0f);
         assertEq(helper, "and", 0.5f, read.maximumGustAmount(), 0f);
         assertEq(helper, "the radius", 12f, read.radius(), 0f);
+
+        // read back into the fields as saved, past the setters: what they keep out is kept out of a saved one too
+        CompoundTag bad = made.serialize();
+        assertTrue(
+                helper,
+                "the settings are saved under their names",
+                bad.contains("strength")
+                        && bad.contains("speed")
+                        && bad.contains("minGustAmount")
+                        && bad.contains("maxGustAmount"));
+        bad.putFloat("strength", -2f);
+        bad.putFloat("speed", Float.NaN);
+        bad.putFloat("minGustAmount", Float.POSITIVE_INFINITY);
+        bad.putFloat("maxGustAmount", Float.NaN);
+        WindSourceComponent kept = (WindSourceComponent) ESComponents.create(WindSourceComponent.TYPE);
+        kept.deserialize(bad);
+        assertEq(helper, "⭐ a strength saved below 0 is read as 0", 0f, kept.strength(), 0f);
+        assertEq(helper, "⭐ a speed saved as no number is read as 0", 0f, kept.speed(), 0f);
+        assertEq(helper, "and the gusts", 0f, kept.minimumGustAmount() + kept.maximumGustAmount(), 0f);
+        assertEq(helper, "the rest as saved", 12f, kept.radius(), 0f);
         helper.succeed();
+    }
+
+    /** Turns a pig to face {@code yaw}, head and body, with nothing to interpolate from. */
+    private static void face(Pig pig, float yaw) {
+        pig.setYRot(yaw);
+        pig.setYBodyRot(yaw);
+        pig.setYHeadRot(yaw);
+        pig.yBodyRotO = yaw;
+        pig.yRotO = yaw;
+        pig.yHeadRotO = yaw;
     }
 
     /** The tree's +Z in the level: the way the sheet hangs off the body. */

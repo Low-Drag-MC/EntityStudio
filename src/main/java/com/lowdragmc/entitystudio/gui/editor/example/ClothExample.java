@@ -31,9 +31,9 @@ import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.wind.WindSourceComponent;
+import com.lowdragmc.entitystudio.runtime.wind.WindSourceType;
 import net.minecraft.resources.ResourceLocation;
 import org.joml.Matrix4f;
-import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
 /**
@@ -44,7 +44,7 @@ import org.joml.Vector3f;
  *
  * <pre>
  * Flag    Pole (one joint)       a pole of 3 blocks and a 13 × 9 sheet off its top, the column at the pole pinned;
- *                                 a breeze along it (a directional wind source), which blows the whole level
+ *                                 a breeze along it (a point wind source just upwind), reaching the flag alone
  * Cape    Root └ Body            a box body, a head, and a 9 × 13 sheet off the shoulders, the top row pinned;
  *                                 Body bobs as it walks (a looping clip), a capsule on it keeps the cape off the back
  * </pre>
@@ -117,7 +117,15 @@ public final class ClothExample {
         String flagMeshRef = CharacterExample.writeAsset(MeshResource.INSTANCE, flagName, flagMesh);
         String flagClothRef =
                 CharacterExample.writeAsset(ClothResource.INSTANCE, flagName, flagCloth(flagMeshRef, flagMesh));
-        ESObject flag = tree(flagName, flagSkeleton, flagSkeletonRef, flagMeshRef, material, flagClothRef, null);
+        ESObject flag = tree(
+                flagName,
+                flagSkeleton,
+                flagSkeletonRef,
+                flagMeshRef,
+                material,
+                flagClothRef,
+                null,
+                flagMiddle(new Vector3f()));
         flag.addChild(breeze(flagName));
         ResourceLocation flagPrefab = CharacterExample.writePrefab(flagName, flag);
 
@@ -132,7 +140,8 @@ public final class ClothExample {
         cape.physicsAsset = physicsRef;
         String capeClothRef = CharacterExample.writeAsset(ClothResource.INSTANCE, capeName, cape);
         String clipRef = CharacterExample.writeAsset(ClipResource.INSTANCE, capeName, bob());
-        ESObject walker = tree(capeName, capeSkeleton, capeSkeletonRef, capeMeshRef, material, capeClothRef, clipRef);
+        ESObject walker = tree(
+                capeName, capeSkeleton, capeSkeletonRef, capeMeshRef, material, capeClothRef, clipRef, new Vector3f());
         // something to carry it about: `/es walk` sends it off
         walker.addComponent(new CharacterMovementComponent());
         walker.addComponent(new WalkForwardComponent());
@@ -158,8 +167,25 @@ public final class ClothExample {
         return new Mesh(name, new String[] {POLE}, new Matrix4f[] {new Matrix4f()}, new SubMesh[] {pole, sheet});
     }
 
-    /** How fast the flag's breeze blows, blocks per second: a fresh breeze, enough to lift a flag this heavy out. */
-    public static final float WIND_SPEED = 6f;
+    /**
+     * The middle of the flag as it is drawn at rest, the tree's space: where its renderer's object stands, so that the
+     * cloth is blown where the flag is rather than at the foot of the pole.
+     */
+    public static Vector3f flagMiddle(Vector3f dest) {
+        return dest.set(POLE_HALF + FLAG_WIDTH / 2, FLAG_TOP - FLAG_HEIGHT / 2, 0);
+    }
+
+    /** How fast the flag's breeze blows at its source, blocks per second; less the farther from it. */
+    public static final float WIND_SPEED = 8f;
+
+    /** How far the flag's breeze reaches, blocks: past the flag's far end, and no farther. */
+    public static final float WIND_RADIUS = 3f;
+
+    /**
+     * How far upwind of the flag's middle the breeze's source stands, blocks: where the flag is blown, its speed is
+     * {@code 8 · (1 − (1.5 / 3)²) = 6}, a fresh breeze that holds this flag out.
+     */
+    public static final float WIND_UPWIND = 1.5f;
 
     /** The object holding the flag's breeze, under the flag's root. */
     public static String windObject(String flagName) {
@@ -167,15 +193,16 @@ public final class ClothExample {
     }
 
     /**
-     * The breeze the flag brings: a directional wind along the flag, from the pole to its free end — its object turned
-     * so its forward (+Z) is the flag's +X. A directional wind blows the whole level, so while a flag stands every
-     * other cloth in it is blown too.
+     * The breeze the flag brings: a point wind on the pole's side of it, at its height, blowing along the flag from the
+     * pole to its free end and reaching just past it. Its own: a body standing a few blocks off is not blown by it.
      */
     public static ESObject breeze(String flagName) {
         ESObject wind = new ESObject(windObject(flagName));
-        wind.transform().localRotation(new Quaternionf().rotateY((float) (Math.PI / 2)));
+        wind.transform().localPosition(flagMiddle(new Vector3f()).sub(WIND_UPWIND, 0, 0));
         WindSourceComponent source = wind.addComponent(new WindSourceComponent());
+        source.setWindType(WindSourceType.POINT);
         source.setSpeed(WIND_SPEED);
+        source.setRadius(WIND_RADIUS);
         return wind;
     }
 
@@ -265,6 +292,9 @@ public final class ClothExample {
     /**
      * The tree an import would make: an object per joint holding the bind pose, a renderer bound to them wearing the
      * cloth, and a clip player posing them.
+     *
+     * @param drawnAt where the renderer's object stands under the root: where its cloth is blown. The mesh is drawn
+     *     from its bones wherever it stands.
      */
     private static ESObject tree(
             String name,
@@ -273,7 +303,8 @@ public final class ClothExample {
             String meshRef,
             String[] material,
             String clothRef,
-            String clipRef) {
+            String clipRef,
+            Vector3f drawnAt) {
         ESObject root = new ESObject(name);
         ESObject[] bones = new ESObject[skeleton.jointCount()];
         LocalPose bind = new LocalPose(skeleton.jointCount());
@@ -287,6 +318,7 @@ public final class ClothExample {
             bones[i] = bone;
         }
         ESObject drawn = new ESObject(name + "Mesh");
+        drawn.transform().localPosition(drawnAt);
         root.addChild(drawn);
         SkinnedMeshRendererComponent renderer = drawn.addComponent(new SkinnedMeshRendererComponent());
         renderer.setMeshName(meshRef);

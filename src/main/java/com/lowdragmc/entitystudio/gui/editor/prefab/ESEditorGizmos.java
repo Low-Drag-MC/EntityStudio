@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.light.LightComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.*;
+import com.lowdragmc.entitystudio.runtime.wind.WindSourceComponent;
 
 /**
  * Which component types have something to show the author in the viewport: drawn in the scene
@@ -38,6 +39,8 @@ public final class ESEditorGizmos {
         ComponentGizmos.register(ESComponents.of(CameraComponent.TYPE), CameraGizmo.KIND, new CameraGizmo());
         ComponentGizmos.register(ESComponents.of(SpringArmComponent.TYPE), SpringArmGizmo.KIND, new SpringArmGizmo());
         ComponentGizmos.register(ESComponents.of(LightComponent.TYPE), LightGizmo.KIND, new LightGizmo());
+        ComponentGizmos.register(
+                ESComponents.of(WindSourceComponent.TYPE), WindSourceGizmo.KIND, new WindSourceGizmo());
         // and what a camera sees, over the viewport while it is selected
         ComponentOverlays.register(ESComponents.of(CameraComponent.TYPE), CameraOverlay.KIND, new CameraOverlay());
         // the one component that is a shape and draws nothing on its own

@@ -990,17 +990,19 @@ public class ClientCommands {
         say(source, "built {n:" + built.flag() + "} and {n:" + built.cape() + "}");
         point(
                 source,
-                "the flag: {c:/es spawn " + built.flag() + "} — held along its pole, and it brings a breeze with it "
-                        + "that blows it out and keeps it fluttering");
+                "the flag: {c:/es spawn " + built.flag() + "} — held along its pole, and it brings a breeze of its "
+                        + "own that blows it out and keeps it fluttering");
         point(
                 source,
                 "the cape: {c:/es spawn " + built.cape() + "}, then {c:/es walk 3} — it streams back as the body "
                         + "walks and lies over the capsule on its back; {c:/es walk 0} stops the body, and the cape "
-                        + "swings forward; while a flag stands, its breeze blows the cape too");
+                        + "swings forward");
         point(
                 source,
-                "the breeze is the {n:Wind Source} on the flag's {n:" + built.breeze()
-                        + "} object: its forward is the way it blows; switch it off and every cloth hangs still");
+                "the breeze is the {n:Wind Source} on the flag's {n:" + built.breeze() + "} object, just upwind of "
+                        + "the flag: a {n:Point} wind reaching " + (int) ClothExample.WIND_RADIUS
+                        + " blocks, so it blows that flag and nothing farther off; untick the wind source's "
+                        + "{n:Enabled} and the flag hangs still");
         point(
                 source,
                 "{k:F3+B} draws each cloth's surface and what it hits ({k:F3+V} until it says cloth); "
