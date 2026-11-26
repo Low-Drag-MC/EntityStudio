@@ -178,7 +178,7 @@ public final class WaitAttributeChangeTask implements AbilityTask {
         if (attribute.isEmpty()) {
             WarnOnce.warn(
                     "ability-task-no-attribute",
-                    "[es] Wait For Attribute Change was given no attribute, so it " + "watches nothing");
+                    "Wait For Attribute Change was given no attribute, so it " + "watches nothing");
             return;
         }
         String id = attribute.id();

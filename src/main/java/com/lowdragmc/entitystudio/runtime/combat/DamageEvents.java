@@ -159,7 +159,7 @@ public final class DamageEvents {
          */
         public void setAmount(float amount) {
             if (Float.isNaN(amount)) {
-                WarnOnce.warn("damage-nan", "[es] a damage listener set the amount to not-a-number — ignored");
+                WarnOnce.warn("damage-nan", "a damage listener set the amount to not-a-number — ignored");
                 return;
             }
             this.amount = amount;

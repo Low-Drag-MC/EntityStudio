@@ -81,7 +81,7 @@ public record LayeredMoveClass(String move, Map<String, Object> parameters) {
         if (graph == null) {
             WarnOnce.warn(
                     "queue-layered-move-missing:" + move,
-                    "[es] Queue Layered Move names '{}', which no library "
+                    "Queue Layered Move names '{}', which no library "
                             + "here has or which does not compile — see the warning naming its errors.",
                     move);
             return null;
@@ -108,7 +108,7 @@ public record LayeredMoveClass(String move, Map<String, Object> parameters) {
         if (!set) {
             WarnOnce.warn(
                     "queue-layered-move-param:" + move + ":" + name,
-                    "[es] Queue Layered Move has a '{}' pin that "
+                    "Queue Layered Move has a '{}' pin that "
                             + "'{}' no longer declares — the graph was edited under this script, and what the pin carries is "
                             + "dropped. Re-pick the move on the node to refresh its pins.",
                     name,

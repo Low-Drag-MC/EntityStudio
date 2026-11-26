@@ -59,7 +59,7 @@ public final class WaitGameplayTagCountChangedTask implements AbilityTask {
         if (external != null && theirs == null) {
             WarnOnce.warn(
                     "ability-task-tag-count-no-target",
-                    "[es] Wait Gameplay Tag Count Change was given a body with no ability system to watch; it watches "
+                    "Wait Gameplay Tag Count Change was given a body with no ability system to watch; it watches "
                             + "its own ability's instead");
         }
         this.watched = theirs != null ? theirs : run.system();

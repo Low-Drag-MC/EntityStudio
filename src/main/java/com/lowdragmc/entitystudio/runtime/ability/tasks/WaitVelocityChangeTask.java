@@ -75,8 +75,7 @@ public final class WaitVelocityChangeTask implements AbilityTask {
         if (mover == null) {
             WarnOnce.warn(
                     "ability-task-velocity-no-mover",
-                    "[es] Wait Velocity Change ticked on a body with no mover; "
-                            + "it has ended without telling anyone");
+                    "Wait Velocity Change ticked on a body with no mover; " + "it has ended without telling anyone");
             run.endTask(this);
             return;
         }

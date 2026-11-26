@@ -167,7 +167,7 @@ public final class ScriptSense extends AISense {
         if (active == null) {
             WarnOnce.warn(
                     "script-sense-unreadable-" + id,
-                    "[es] the sense '%s' has no graph that can be read — it" + " perceives nothing",
+                    "the sense '%s' has no graph that can be read — it" + " perceives nothing",
                     id);
             return null;
         }

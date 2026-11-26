@@ -110,7 +110,7 @@ public final class LoadedBlocks implements BlockGetter {
         if (length > MAX_REACH) {
             WarnOnce.warn(
                     "collision-reach",
-                    "[es] a trace {} blocks long looks for blocks along its first {} only",
+                    "a trace {} blocks long looks for blocks along its first {} only",
                     (long) length,
                     (long) MAX_REACH);
             end = from.add(to.subtract(from).scale(MAX_REACH / length));

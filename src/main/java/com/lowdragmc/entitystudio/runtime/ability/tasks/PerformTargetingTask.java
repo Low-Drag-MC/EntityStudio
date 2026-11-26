@@ -99,7 +99,7 @@ public final class PerformTargetingTask implements AbilityTask {
         if (preset == null) {
             WarnOnce.warn(
                     "targeting-preset-missing:" + ref,
-                    "[es] Perform Targeting names a targeting preset the library cannot resolve: '{}'",
+                    "Perform Targeting names a targeting preset the library cannot resolve: '{}'",
                     ref);
             return null;
         }

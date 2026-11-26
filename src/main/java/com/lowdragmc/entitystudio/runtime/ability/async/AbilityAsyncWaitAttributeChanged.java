@@ -90,7 +90,7 @@ public final class AbilityAsyncWaitAttributeChanged extends AbilityAsync {
             // Unreal says nothing — an author who forgot the attribute hears it here; what follows is still Unreal's
             WarnOnce.warn(
                     "ability-async-no-attribute",
-                    "[es] Wait For Attribute Changed was given no attribute, so it " + "watches nothing");
+                    "Wait For Attribute Changed was given no attribute, so it " + "watches nothing");
         }
         String id = attribute.id();
         listener = (owner, def, oldValue, newValue) -> {

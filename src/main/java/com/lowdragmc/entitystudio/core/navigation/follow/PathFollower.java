@@ -478,7 +478,7 @@ public final class PathFollower {
                 // its own mistake: the body goes on all the same
                 WarnOnce.warn(
                         "nav-link-finished-" + link.getClass().getName(),
-                        "[es] navigation link {} threw on being told a body is done with it: {}",
+                        "navigation link {} threw on being told a body is done with it: {}",
                         link,
                         e.toString());
             }
@@ -510,7 +510,7 @@ public final class PathFollower {
         } catch (RuntimeException e) {
             WarnOnce.warn(
                     "nav-link-started-" + link.getClass().getName(),
-                    "[es] navigation link {} threw on a body coming to it; walked across as a simple one: {}",
+                    "navigation link {} threw on a body coming to it; walked across as a simple one: {}",
                     link,
                     e.toString());
             moves = false;

@@ -123,7 +123,7 @@ public final class Sequences {
     public static SequencePlayback play(ServerLevel level, String ref) {
         Sequence sequence = find(ref, false);
         if (sequence == null) {
-            WarnOnce.warn("sequence-missing:" + ref, "[es] there is no sequence '{}' to play", ref);
+            WarnOnce.warn("sequence-missing:" + ref, "there is no sequence '{}' to play", ref);
         }
         return new SequencePlayback(level, sequence, ref);
     }
@@ -207,7 +207,7 @@ public final class Sequences {
             if (binding == null) {
                 WarnOnce.warn(
                         "sequence-bind:" + playback.ref + ":" + name,
-                        "[es] sequence '{}' has no binding '{}' to bind",
+                        "sequence '{}' has no binding '{}' to bind",
                         playback.ref,
                         name);
             } else if (binding.disabled()) {
@@ -217,7 +217,7 @@ public final class Sequences {
                 // its marks are places in this level; a body of another level would be put at them there
                 WarnOnce.warn(
                         "sequence-bind-level:" + playback.ref + ":" + name,
-                        "[es] sequence '{}' is played in one level and '{}' bound to a body of another; left unbound",
+                        "sequence '{}' is played in one level and '{}' bound to a body of another; left unbound",
                         playback.ref,
                         name);
             } else {
@@ -260,7 +260,7 @@ public final class Sequences {
             if (binding == null) {
                 WarnOnce.warn(
                         "sequence-role-origin:" + playback.ref + ":" + name,
-                        "[es] sequence '{}' has no binding '{}' to give an origin",
+                        "sequence '{}' has no binding '{}' to give an origin",
                         playback.ref,
                         name);
             } else {
@@ -615,7 +615,7 @@ public final class Sequences {
         if (sequence == null) {
             WarnOnce.warn(
                     "sequence-missing-client:" + start.ref(),
-                    "[es] the server plays sequence '{}', which this client has not got",
+                    "the server plays sequence '{}', which this client has not got",
                     start.ref());
             return;
         }

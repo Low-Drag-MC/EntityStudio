@@ -207,7 +207,7 @@ public class SequencePlayerComponent extends ESComponent {
             if (placedBy == null && (!roles.isEmpty() || parse(origin) != null)) {
                 WarnOnce.warn(
                         "sequence-player-unplaced:" + host.getUUID(),
-                        "[es] {}'s sequence player names objects of a scene, but no recorded placement put it in: "
+                        "{}'s sequence player names objects of a scene, but no recorded placement put it in: "
                                 + "its roles go unplayed and it is laid out on itself",
                         host);
             }

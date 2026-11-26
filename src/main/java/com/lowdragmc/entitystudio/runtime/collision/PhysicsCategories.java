@@ -114,7 +114,7 @@ public final class PhysicsCategories {
         } catch (IllegalStateException full) {
             WarnOnce.warn(
                     "physics-category-" + id,
-                    "[es] MineBox3D has no collision category left for the "
+                    "MineBox3D has no collision category left for the "
                             + "channel '{}' — no solid shape is one, and none bumps into one",
                     id);
             return 0L;

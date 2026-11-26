@@ -314,7 +314,7 @@ public final class Body {
         if (profile == null) {
             WarnOnce.warn(
                     "body-profile-" + id,
-                    "[es] {} is on collision profile '{}', which is not registered "
+                    "{} is on collision profile '{}', which is not registered "
                             + "— its body answers nothing. Registered: {}",
                     entity.getType().getDescriptionId(),
                     id,

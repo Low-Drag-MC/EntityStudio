@@ -101,7 +101,7 @@ public final class WaitAttributeChangeThresholdTask implements AbilityTask {
             // Unreal reads no attribute as 0 and answers that once; so does this, and says so
             WarnOnce.warn(
                     "ability-task-no-attribute-threshold",
-                    "[es] Wait For Attribute Change Threshold was given no "
+                    "Wait For Attribute Change Threshold was given no "
                             + "attribute, so it answers once, for 0, and watches nothing");
         }
         float current = watched.attributes().current(attribute);

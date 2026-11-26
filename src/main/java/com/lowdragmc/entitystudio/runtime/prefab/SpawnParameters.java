@@ -149,7 +149,7 @@ public final class SpawnParameters {
         } else if (!taken.type().equals(parameter.type())) {
             WarnOnce.warn(
                     "spawn-parameter-clash:" + from.type() + ":" + parameter.name(),
-                    "[es] '{}' on a {} is a {}, and another root component of the prefab already exposes '{}' as a {} "
+                    "'{}' on a {} is a {}, and another root component of the prefab already exposes '{}' as a {} "
                             + "— one name is one pin, so this one cannot be set on spawn",
                     parameter.name(),
                     from.type(),
@@ -187,7 +187,7 @@ public final class SpawnParameters {
             if (!landed) {
                 WarnOnce.warn(
                         "spawn-parameter-unknown:" + spawned.prefabRef() + ":" + value.getKey(),
-                        "[es] Spawning {} set '{}', which no component field or exposed script variable on its root "
+                        "Spawning {} set '{}', which no component field or exposed script variable on its root "
                                 + "takes (or not as that type) — the value was dropped",
                         spawned.prefabRef(),
                         value.getKey());
@@ -216,7 +216,7 @@ public final class SpawnParameters {
                 if (handle == null) {
                     WarnOnce.warn(
                             "spawn-field-type:" + type.getName() + ":" + field.getName(),
-                            "[es] {}.{} is exposed on spawn but is a {}, which no pin can carry",
+                            "{}.{} is exposed on spawn but is a {}, which no pin can carry",
                             type.getSimpleName(),
                             field.getName(),
                             field.getType().getSimpleName());

@@ -99,7 +99,7 @@ public final class Aggregator {
         if (Math.abs(division) < NEARLY_ZERO) {
             WarnOnce.warn(
                     "attribute-divide-by-zero",
-                    "[es] the Divide (Additive) modifiers on an attribute summed to 0; using 1 instead");
+                    "the Divide (Additive) modifiers on an attribute summed to 0; using 1 instead");
             division = 1f;
         }
         return ((base + additive) * multiplicative / division * compound) + finalAdd;

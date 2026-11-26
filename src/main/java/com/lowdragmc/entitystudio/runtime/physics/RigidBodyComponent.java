@@ -887,7 +887,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         if (!(state.rotation.lengthSquared() > 1.0E-6f) || !Double.isFinite(state.position.x) || host == null) {
             WarnOnce.warn(
                     "rigid-body-saved",
-                    "[es] a rigid body's saved state was not a place; it starts where its " + "object is");
+                    "a rigid body's saved state was not a place; it starts where its " + "object is");
             return;
         }
         Vector3d at = new Vector3d(state.position).add(host.getX(), host.getY(), host.getZ());

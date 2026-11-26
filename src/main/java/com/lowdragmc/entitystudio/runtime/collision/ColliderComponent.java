@@ -429,7 +429,7 @@ public class ColliderComponent extends ESComponent {
         if (values == null) {
             WarnOnce.warn(
                     "collider-profile-" + id,
-                    "[es] collision profile '{}' is not found — the volume "
+                    "collision profile '{}' is not found — the volume "
                             + "keeps its values and is Custom. Registered: {}",
                     id,
                     CollisionProfiles.ids());
@@ -2065,7 +2065,7 @@ public class ColliderComponent extends ESComponent {
             outOfWorld = OutOfWorld.UNKNOWN_OBJECT_TYPE;
             WarnOnce.warn(
                     "collider-channel-" + channel,
-                    "[es] collider's object type '{}' is not a registered channel — it will never "
+                    "collider's object type '{}' is not a registered channel — it will never "
                             + "be found. Registered: {}",
                     channel,
                     CollisionChannels.ids());
@@ -2225,7 +2225,7 @@ public class ColliderComponent extends ESComponent {
         if (!finite(position) || !finite(orientation)) {
             WarnOnce.warn(
                     "collider-nan",
-                    "[es] a collider's transform came out not-a-number and "
+                    "a collider's transform came out not-a-number and "
                             + "the volume was taken out of the world for this frame");
             volume.setEnabled(false);
             inWorld = false;

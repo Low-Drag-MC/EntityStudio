@@ -166,7 +166,7 @@ public record ESMount(String id, ResourceLocation prefab, int flags, MountOverri
         if (wearer == null || id == null || mountId == null || mountId.isEmpty()) {
             WarnOnce.warn(
                     "mount-prefab-missing:" + prefab + ":" + mountId,
-                    "[es] Mount Prefab had no {} to mount",
+                    "Mount Prefab had no {} to mount",
                     wearer == null ? "body" : id == null ? "prefab" : "id");
             return false;
         }
@@ -175,7 +175,7 @@ public record ESMount(String id, ResourceLocation prefab, int flags, MountOverri
         if (wearer.level().isClientSide()) {
             WarnOnce.warn(
                     "mount-prefab-client:" + id,
-                    "[es] Mount Prefab ran on a client for {}: a mount is the "
+                    "Mount Prefab ran on a client for {}: a mount is the "
                             + "server's to put on — gate it on Has Authority",
                     id);
             return false;

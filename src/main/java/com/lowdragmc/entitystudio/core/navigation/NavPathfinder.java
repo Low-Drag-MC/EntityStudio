@@ -2240,7 +2240,7 @@ public final class NavPathfinder {
             // one add-on's mistake keeps its link out of the way, not the search from answering
             WarnOnce.warn(
                     "nav-link-allowed-" + custom.getClass().getName(),
-                    "[es] navigation link {} could not say whether it may be planned across; taken as not: {}",
+                    "navigation link {} could not say whether it may be planned across; taken as not: {}",
                     custom,
                     failure.toString());
             return false;

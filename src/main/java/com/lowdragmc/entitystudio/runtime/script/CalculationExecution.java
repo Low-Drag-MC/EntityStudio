@@ -76,7 +76,7 @@ public final class CalculationExecution implements Executions.Execution {
                 // warned: writing nothing is indistinguishable from "the formula decided zero" above here
                 WarnOnce.warn(
                         "calculation-no-entry-" + ref,
-                        "[es] the calculation '%s' has no Event Calculate, so it answers nothing "
+                        "the calculation '%s' has no Event Calculate, so it answers nothing "
                                 + "and every effect that names it deals no damage",
                         ref);
                 return;
@@ -113,7 +113,7 @@ public final class CalculationExecution implements Executions.Execution {
         if (built == null) {
             WarnOnce.warn(
                     "calculation-unreadable-" + ref,
-                    "[es] the calculation '%s' could not be read as a graph — every effect that "
+                    "the calculation '%s' could not be read as a graph — every effect that "
                             + "names it deals no damage",
                     ref);
         }

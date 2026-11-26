@@ -64,7 +64,7 @@ public final class TimerLibrary {
         if (!(time > 0f) || time + startDelay < 0f) {
             WarnOnce.warn(
                     "timer-bad-time:" + event.event(),
-                    "[es] Set Timer by Event for '{}' was given a time that "
+                    "Set Timer by Event for '{}' was given a time that "
                             + "is not above zero ({} s, first firing in {} s) — the timer may not be set or may not fire",
                     event.event(),
                     time,
@@ -150,14 +150,14 @@ public final class TimerLibrary {
     private static ESTimers timersOf(@Nullable ScriptEventRef event, String what) {
         if (event == null || !event.isBound()) {
             WarnOnce.warn(
-                    "timer-unbound:" + what, "[es] {} was given no event — wire Create Event into its Event pin", what);
+                    "timer-unbound:" + what, "{} was given no event — wire Create Event into its Event pin", what);
             return null;
         }
         ESTimers timers = event.host().timers();
         if (timers == null) {
             WarnOnce.warn(
                     "timer-no-clock:" + what,
-                    "[es] {} for '{}': its script is on no tree, so nothing would ever " + "count the timer",
+                    "{} for '{}': its script is on no tree, so nothing would ever " + "count the timer",
                     what,
                     event.event());
         }
@@ -179,7 +179,7 @@ public final class TimerLibrary {
                     && !script.customScriptEventParams(event).isEmpty()) {
                 WarnOnce.warn(
                         "timer-params:" + event,
-                        "[es] {} was given '{}', which takes parameters — a timer runs "
+                        "{} was given '{}', which takes parameters — a timer runs "
                                 + "it with none, so it is refused; give it to Set Timer by Event through "
                                 + "Create Event instead",
                         what,
@@ -192,7 +192,7 @@ public final class TimerLibrary {
         }
         WarnOnce.warn(
                 "timer-no-event:" + event,
-                "[es] {}: no script of {} declares a Custom Script Event '{}'",
+                "{}: no script of {} declares a Custom Script Event '{}'",
                 what,
                 object,
                 event);

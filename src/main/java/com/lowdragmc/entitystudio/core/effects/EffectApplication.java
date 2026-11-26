@@ -25,7 +25,7 @@ public final class EffectApplication {
         if (effect.duration().lasts()) {
             WarnOnce.warn(
                     "effect-duration-" + effect.id(),
-                    "[es] the effect '%s' lasts, so it needs a body to live on — apply it through an "
+                    "the effect '%s' lasts, so it needs a body to live on — apply it through an "
                             + "ability system rather than to bare attributes",
                     effect.id());
             return false;

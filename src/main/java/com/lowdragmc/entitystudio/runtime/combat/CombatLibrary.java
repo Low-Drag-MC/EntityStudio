@@ -154,7 +154,7 @@ public final class CombatLibrary {
                 // nothing to debug
                 WarnOnce.warn(
                         "apply-damage-client",
-                        "[es] Apply Damage ran on a client and did nothing: health is "
+                        "Apply Damage ran on a client and did nothing: health is "
                                 + "the server's. Gate the graph on Has Authority, or on the hit's own authority pin.");
             }
             return 0f;
@@ -752,7 +752,7 @@ public final class CombatLibrary {
         if (!pushed && actor != null && actor.level().isClientSide() && !AbilityActivation.isClientRun(context)) {
             WarnOnce.warn(
                     "knock-back-client",
-                    "[es] Knock Back ran on a client and did nothing: a push is the "
+                    "Knock Back ran on a client and did nothing: a push is the "
                             + "server's. Gate the graph on Has Authority.");
         }
         return pushed;

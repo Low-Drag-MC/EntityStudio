@@ -1432,7 +1432,7 @@ public class PathFollowingComponent extends ESComponent {
         String key = "listener-" + what + "-" + listener.getClass().getName() + "-"
                 + e.getClass().getName();
         if (!WarnOnce.said(key)) {
-            WarnOnce.warn(key, "[es] a {} listener threw; the other listeners were still told", what);
+            WarnOnce.warn(key, "a {} listener threw; the other listeners were still told", what);
             EntityStudio.LOGGER.warn("[es] where it threw", e);
         }
     }

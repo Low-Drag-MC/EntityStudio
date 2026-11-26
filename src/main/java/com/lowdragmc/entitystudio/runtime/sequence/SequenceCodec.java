@@ -110,7 +110,7 @@ public final class SequenceCodec {
             if (type == null) {
                 WarnOnce.warn(
                         "sequence-track-type:" + id,
-                        "[es] a sequence has a track of type '{}', which nothing here registered — it is left out",
+                        "a sequence has a track of type '{}', which nothing here registered — it is left out",
                         id);
                 continue;
             }

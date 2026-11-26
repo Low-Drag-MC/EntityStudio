@@ -132,14 +132,14 @@ public final class VisualizeTargetingTask implements AbilityTask {
             if (targetClass == null) {
                 WarnOnce.warn(
                         "visualize-targeting-no-class",
-                        "[es] Visualize Targeting has no class picked, so it " + "shows nothing");
+                        "Visualize Targeting has no class picked, so it " + "shows nothing");
                 run.endTask(this);
                 return;
             }
             if (classDefaults(targetClass.prefab()) == null) {
                 WarnOnce.warn(
                         "visualize-targeting-class:" + targetClass.prefab(),
-                        "[es] Visualize Targeting's class '{}' is no target actor class here — no prefab of that id with "
+                        "Visualize Targeting's class '{}' is no target actor class here — no prefab of that id with "
                                 + "a target actor at its root — so it shows nothing",
                         targetClass.prefab());
                 run.endTask(this);

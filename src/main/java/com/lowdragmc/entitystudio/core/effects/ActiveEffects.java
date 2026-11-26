@@ -953,7 +953,7 @@ public final class ActiveEffects {
         if (def == null) {
             WarnOnce.warn(
                     "effect-ref-" + ref,
-                    "[es] the effect '%s' names '%s', which is not an effect in the library",
+                    "the effect '%s' names '%s', which is not an effect in the library",
                     from.def().id(),
                     ref);
         }
@@ -1170,7 +1170,7 @@ public final class ActiveEffects {
         if (period <= 0f) {
             WarnOnce.warn(
                     "period-zero-" + def.id(),
-                    "[es] '%s' declares a period that evaluated to %s, so it cannot tick — "
+                    "'%s' declares a period that evaluated to %s, so it cannot tick — "
                             + "set it, or make the effect a plain lasting one",
                     def.id(),
                     period);

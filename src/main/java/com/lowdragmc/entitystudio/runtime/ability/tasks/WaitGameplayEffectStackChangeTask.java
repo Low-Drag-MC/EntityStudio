@@ -81,8 +81,7 @@ public final class WaitGameplayEffectStackChangeTask implements AbilityTask {
         if (events == null) {
             WarnOnce.warn(
                     "wait-stack-change-gone:" + run.spec().def().id(),
-                    "[es] '{}' waits on the stacks of an "
-                            + "effect that is no longer on the body; it will never answer",
+                    "'{}' waits on the stacks of an " + "effect that is no longer on the body; it will never answer",
                     run.spec().def().id());
             return;
         }

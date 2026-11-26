@@ -83,8 +83,7 @@ public final class CustomMagnitudes {
             @Nullable SetByCallerMagnitudes caller) {
         Calculation calculation = id == null ? null : REGISTERED.get(id.toLowerCase(Locale.ROOT));
         if (calculation == null) {
-            WarnOnce.warn(
-                    "custom-magnitude-" + id, "[es] no magnitude calculation called '%s' is registered; using 0", id);
+            WarnOnce.warn("custom-magnitude-" + id, "no magnitude calculation called '%s' is registered; using 0", id);
             return 0f;
         }
         return calculation.compute(level, source, target, caller);

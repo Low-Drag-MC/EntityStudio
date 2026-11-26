@@ -1574,7 +1574,7 @@ public class AbilitySystemComponent extends ESComponent
             if (set == null) {
                 WarnOnce.warn(
                         "attribute-set-" + id,
-                        "[es] no attribute set called '%s', in the registry or the library — "
+                        "no attribute set called '%s', in the registry or the library — "
                                 + "this body has none of its attributes",
                         id);
                 continue;
@@ -1596,7 +1596,7 @@ public class AbilitySystemComponent extends ESComponent
             if (ability == null) {
                 WarnOnce.warn(
                         "ability-ref-" + entry.ability(),
-                        "[es] no ability asset called '%s' — this body was not granted it",
+                        "no ability asset called '%s' — this body was not granted it",
                         entry.ability());
                 continue;
             }
@@ -1606,9 +1606,7 @@ public class AbilitySystemComponent extends ESComponent
             AbilitySetDef set = assets().get(ESAssetKinds.ABILITY_SET, ref);
             if (set == null) {
                 WarnOnce.warn(
-                        "ability-set-ref-" + ref,
-                        "[es] no ability set asset called '%s' — this body was not given it",
-                        ref);
+                        "ability-set-ref-" + ref, "no ability set asset called '%s' — this body was not given it", ref);
                 continue;
             }
             giveAbilities(set);
@@ -1789,7 +1787,7 @@ public class AbilitySystemComponent extends ESComponent
         if (def == null) {
             WarnOnce.warn(
                     "hit-effect-" + ref,
-                    "[es] the attack '{}' names the effect '{}', which is not in this prefab's library "
+                    "the attack '{}' names the effect '{}', which is not in this prefab's library "
                             + "— the hit landed and applied nothing of it",
                     hit.window(),
                     ref);
@@ -1988,7 +1986,7 @@ public class AbilitySystemComponent extends ESComponent
             if (ability == null) {
                 WarnOnce.warn(
                         "ability-set-row-" + set.id() + "/" + entry.ability(),
-                        "[es] ability set '%s' names an ability '%s' the library does not have — that row "
+                        "ability set '%s' names an ability '%s' the library does not have — that row "
                                 + "was not granted",
                         set.id(),
                         entry.ability());
@@ -2005,7 +2003,7 @@ public class AbilitySystemComponent extends ESComponent
             if (effect == null) {
                 WarnOnce.warn(
                         "ability-set-effect-" + set.id() + "/" + entry.effect(),
-                        "[es] ability set '%s' names an effect '%s' the library does not have — it was not put on",
+                        "ability set '%s' names an effect '%s' the library does not have — it was not put on",
                         set.id(),
                         entry.effect());
                 continue;
@@ -4843,7 +4841,7 @@ public class AbilitySystemComponent extends ESComponent
                     // stamina and mana are sets a body is given or not: say why it can never pay
                     WarnOnce.warn(
                             "ability-cost-no-attribute-" + cost.id() + "/" + id,
-                            "[es] the cost '%s' spends '%s', which this body has no attribute set for — it can never "
+                            "the cost '%s' spends '%s', which this body has no attribute set for — it can never "
                                     + "pay it",
                             cost.id(),
                             id);
@@ -4861,8 +4859,7 @@ public class AbilitySystemComponent extends ESComponent
         if (cost == null) {
             WarnOnce.warn(
                     "ability-cost-missing-" + ref,
-                    "[es] an ability's cost names '%s', which is not an effect in the library — "
-                            + "it is treated as free",
+                    "an ability's cost names '%s', which is not an effect in the library — " + "it is treated as free",
                     ref);
         }
         return cost;
@@ -6082,7 +6079,7 @@ public class AbilitySystemComponent extends ESComponent
         if (problem != null) {
             WarnOnce.warn(
                     "dynamic-montage-invalid:" + what + ":" + recipe.ref(),
-                    "[es] {} makes no montage of '{}': {}",
+                    "{} makes no montage of '{}': {}",
                     what,
                     recipe.clip(),
                     problem);
@@ -7717,7 +7714,7 @@ public class AbilitySystemComponent extends ESComponent
         if (def == null) {
             WarnOnce.warn(
                     "incoming-effect-" + ref,
-                    "[es] no effect asset called '%s' — this body's incoming %s is Minecraft's",
+                    "no effect asset called '%s' — this body's incoming %s is Minecraft's",
                     ref,
                     meta);
             return raw;
@@ -7727,7 +7724,7 @@ public class AbilitySystemComponent extends ESComponent
             // almost always a mistake
             WarnOnce.warn(
                     "incoming-effect-mute-" + def.id(),
-                    "[es] '%s' is this body's incoming effect but writes no %s — "
+                    "'%s' is this body's incoming effect but writes no %s — "
                             + "leaving the number as Minecraft worked it out",
                     def.id(),
                     meta);

@@ -63,7 +63,7 @@ public final class AbilityAsyncWaitGameplayTagCountChanged extends AbilityAsync 
             // Unreal logs a warning here
             WarnOnce.warn(
                     "ability-async-tag-count-no-system",
-                    "[es] Wait Gameplay Tag Count Changed On Actor was given a "
+                    "Wait Gameplay Tag Count Changed On Actor was given a "
                             + "body with no ability system, so it ends at once having waited for nothing");
             endAction();
             return;

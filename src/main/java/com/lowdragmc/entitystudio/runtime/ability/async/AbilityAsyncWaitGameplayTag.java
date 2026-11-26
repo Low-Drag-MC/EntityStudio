@@ -53,8 +53,7 @@ public abstract sealed class AbilityAsyncWaitGameplayTag extends AbilityAsync
             // Unreal logs a warning here
             WarnOnce.warn(
                     "ability-async-tag-no-system",
-                    "[es] {} was given a body with no ability system, so it ends at "
-                            + "once having waited for nothing",
+                    "{} was given a body with no ability system, so it ends at " + "once having waited for nothing",
                     getClass().getSimpleName());
             endAction();
             return;

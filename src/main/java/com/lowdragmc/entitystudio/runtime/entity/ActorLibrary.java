@@ -196,7 +196,7 @@ public final class ActorLibrary {
     private static float nobody(String function) {
         WarnOnce.warn(
                 "actor-none:" + function,
-                "[es] {} ran with no actor — its "
+                "{} ran with no actor — its "
                         + "Actor pin is unwired in a graph that runs for no body, or wired to nothing — and answered 0",
                 function);
         return 0f;

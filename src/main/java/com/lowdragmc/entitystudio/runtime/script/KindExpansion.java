@@ -162,7 +162,7 @@ public final class KindExpansion<T> implements PinExpansion<T> {
         } catch (RuntimeException e) {
             WarnOnce.warn(
                     "kind-default:" + property.owner().getName() + "#" + property.name(),
-                    "[es] could not read {}'s {} for its pin's default: {}",
+                    "could not read {}'s {} for its pin's default: {}",
                     property.owner().getSimpleName(),
                     property.name(),
                     e.toString());

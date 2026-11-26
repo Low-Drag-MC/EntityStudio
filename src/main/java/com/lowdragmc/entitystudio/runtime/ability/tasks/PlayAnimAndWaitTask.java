@@ -156,7 +156,7 @@ public final class PlayAnimAndWaitTask implements AbilityTask {
             // the task left waiting, as Unreal leaves it
             WarnOnce.warn(
                     "play-anim-and-wait-failed:" + run.spec().def().id() + ":" + recipe.ref(),
-                    "[es] Play Anim And Wait in '{}' failed to play '{}' as a montage; task instance name '{}'",
+                    "Play Anim And Wait in '{}' failed to play '{}' as a montage; task instance name '{}'",
                     run.spec().def().id(),
                     recipe.clip(),
                     instanceName);

@@ -91,8 +91,7 @@ public final class SpawnActorTask implements AbilityTask {
         // Unreal's BeginSpawningActor: the authority, while it may still broadcast
         if (body != null && run.system().isAuthority() && run.shouldBroadcastTaskDelegates()) {
             if (prefabClass == null) {
-                WarnOnce.warn(
-                        "spawn-actor-task-no-class", "[es] Spawn Actor has no class picked, so it spawned nothing");
+                WarnOnce.warn("spawn-actor-task-no-class", "Spawn Actor has no class picked, so it spawned nothing");
             } else {
                 Vec3 where = body.position();
                 Quaternionf facing = new Quaternionf().rotationY(-body.getYRot() * Mth.DEG_TO_RAD);

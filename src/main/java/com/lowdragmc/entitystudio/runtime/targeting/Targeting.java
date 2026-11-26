@@ -157,12 +157,12 @@ public final class Targeting {
             List<Entity> initialTargets,
             @Nullable Consumer<TargetingRequest> onComplete) {
         if (preset == null) {
-            WarnOnce.warn("targeting-no-preset", "[es] a targeting request was made with no preset — it finds nothing");
+            WarnOnce.warn("targeting-no-preset", "a targeting request was made with no preset — it finds nothing");
         }
         if (context.level() == null) {
             WarnOnce.warn(
                     "targeting-no-level",
-                    "[es] a targeting request has neither a source actor nor an "
+                    "a targeting request has neither a source actor nor an "
                             + "instigator, so there is no level to search — it finds nothing");
         }
         TargetingRequest request = new TargetingRequest(NEXT_HANDLE.incrementAndGet(), preset, context, onComplete);

@@ -132,7 +132,7 @@ public final class TargetingTaskTypes {
         public void execute(TargetingRequest request) {
             WarnOnce.warn(
                     "targeting-task-unknown-" + type.id(),
-                    "[es] a targeting preset has a task of the kind '{}', which nothing registered here — "
+                    "a targeting preset has a task of the kind '{}', which nothing registered here — "
                             + "it was skipped",
                     type.id());
         }

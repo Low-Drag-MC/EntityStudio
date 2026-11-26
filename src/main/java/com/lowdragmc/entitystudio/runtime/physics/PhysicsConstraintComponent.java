@@ -373,8 +373,7 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
         if (a != null && a == b || a != null && a.world() != now.world() || b != null && b.world() != now.world()) {
             WarnOnce.warn(
                     "physics-constraint-ends-" + System.identityHashCode(this),
-                    "[es] a physics constraint "
-                            + "joins one body to itself, or a body of another world: it holds nothing");
+                    "a physics constraint " + "joins one body to itself, or a body of another world: it holds nothing");
             return;
         }
         Matrix4d frame = framePlace();
@@ -418,7 +417,7 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
         } catch (RuntimeException refused) {
             WarnOnce.warn(
                     "physics-constraint-" + System.identityHashCode(this),
-                    "[es] a physics constraint could " + "not be made: {}",
+                    "a physics constraint could " + "not be made: {}",
                     refused.getMessage());
             joint = null;
             return;
@@ -782,7 +781,7 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
         } catch (IOException | RuntimeException unreadable) {
             WarnOnce.warn(
                     "physics-constraint-saved",
-                    "[es] a physics constraint's saved settings could not be read; " + "it runs on its prefab's");
+                    "a physics constraint's saved settings could not be read; " + "it runs on its prefab's");
         }
         dropJoint();
         isBroken = wasBroken;
@@ -1199,7 +1198,7 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
         if (!drive.spring.setPerUnitMass(accelerationMode)) {
             WarnOnce.warn(
                     "physics-constraint-acceleration-" + System.identityHashCode(this),
-                    "[es] a physics "
+                    "a physics "
                             + "constraint's drive is a damper with no spring: it stays in physical units, its mass not left out");
         }
     }
@@ -1705,7 +1704,7 @@ public class PhysicsConstraintComponent extends ESComponent implements PhysicsSc
         } catch (RuntimeException refused) {
             WarnOnce.warn(
                     "physics-constraint-settings-" + System.identityHashCode(this),
-                    "[es] a physics constraint's settings were refused: {}",
+                    "a physics constraint's settings were refused: {}",
                     refused.getMessage());
         }
     }

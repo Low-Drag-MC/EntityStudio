@@ -94,7 +94,7 @@ public record Sequence(
                 if (cut) {
                     WarnOnce.warn(
                             "sequence-camera-cuts",
-                            "[es] a sequence has more than one camera cut track: the first is played");
+                            "a sequence has more than one camera cut track: the first is played");
                     continue;
                 }
                 cut = true;

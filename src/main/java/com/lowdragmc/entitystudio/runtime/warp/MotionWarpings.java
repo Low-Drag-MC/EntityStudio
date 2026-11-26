@@ -302,7 +302,7 @@ public final class MotionWarpings {
                 ? null
                 : tree.assets().get(ESAssetKinds.MONTAGE, ref);
         if (montage == null) {
-            WarnOnce.warn("warp-utility-montage:" + what + ":" + ref, "[es] {} found no montage at '{}'", what, ref);
+            WarnOnce.warn("warp-utility-montage:" + what + ":" + ref, "{} found no montage at '{}'", what, ref);
         }
         return montage;
     }

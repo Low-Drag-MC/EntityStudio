@@ -177,8 +177,7 @@ public final class WaitTargetDataTask implements AbilityTask {
         if (spawns && targetClass == null) {
             // Unreal ends the task quietly; an author who forgot the class hears it here
             WarnOnce.warn(
-                    "wait-target-data-no-class",
-                    "[es] Wait Target Data has no class picked, so it waits on " + "nothing");
+                    "wait-target-data-no-class", "Wait Target Data has no class picked, so it waits on " + "nothing");
             endTask();
             return;
         }
@@ -189,7 +188,7 @@ public final class WaitTargetDataTask implements AbilityTask {
             if (classDefaults == null) {
                 WarnOnce.warn(
                         "wait-target-data-class:" + targetClass.prefab(),
-                        "[es] Wait Target Data's class '{}' is no target actor class here — no prefab of that id "
+                        "Wait Target Data's class '{}' is no target actor class here — no prefab of that id "
                                 + "with a target actor at its root — so it waits on nothing",
                         targetClass.prefab());
                 endTask();
@@ -210,7 +209,7 @@ public final class WaitTargetDataTask implements AbilityTask {
         if (given == null) {
             WarnOnce.warn(
                     "wait-target-data-no-actor",
-                    "[es] Wait Target Data Using Actor was handed no target actor, " + "so it waits on nothing");
+                    "Wait Target Data Using Actor was handed no target actor, " + "so it waits on nothing");
             endTask();
             return;
         }

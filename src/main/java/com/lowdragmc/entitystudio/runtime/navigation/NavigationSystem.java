@@ -1301,7 +1301,7 @@ public final class NavigationSystem {
             // hierarchy that cannot be made is a level the searches do without, not a level that stops
             WarnOnce.warn(
                     "nav-hierarchy-" + e.getClass().getName(),
-                    "[es] making the navigation region levels" + " failed: {}",
+                    "making the navigation region levels" + " failed: {}",
                     e.toString());
         } finally {
             remaking.set(false);
@@ -1744,8 +1744,7 @@ public final class NavigationSystem {
         try {
             query.result = findPathSync(query.query);
         } catch (RuntimeException e) {
-            WarnOnce.warn(
-                    "nav-query-" + e.getClass().getName(), "[es] a navigation path query failed: {}", e.toString());
+            WarnOnce.warn("nav-query-" + e.getClass().getName(), "a navigation path query failed: {}", e.toString());
             query.result = NavPathfinder.Result.of(NavPathfinder.Status.ERROR, false);
         } finally {
             query.nanos = System.nanoTime() - begin;
@@ -1807,7 +1806,7 @@ public final class NavigationSystem {
         } catch (RuntimeException e) {
             WarnOnce.warn(
                     "nav-query-listener-" + e.getClass().getName(),
-                    "[es] a navigation path query's listener threw: {}",
+                    "a navigation path query's listener threw: {}",
                     e.toString());
         } finally {
             callbackNanos += System.nanoTime() - begin;
@@ -2130,7 +2129,7 @@ public final class NavigationSystem {
             // section "building" for good and the level never settled
             WarnOnce.warn(
                     "nav-build-" + e.getClass().getName(),
-                    "[es] building navigation section {} {} {} failed: {}",
+                    "building navigation section {} {} {} failed: {}",
                     snapshot.sx,
                     snapshot.sy,
                     snapshot.sz,

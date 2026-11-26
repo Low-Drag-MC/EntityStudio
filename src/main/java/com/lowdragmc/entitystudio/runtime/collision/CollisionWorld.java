@@ -242,7 +242,7 @@ public final class CollisionWorld {
         }
         WarnOnce.warn(
                 "collision-thread",
-                "[es] {} from {} instead of the level's own thread ({}) — refused. A native "
+                "{} from {} instead of the level's own thread ({}) — refused. A native "
                         + "collision world is not safe against concurrent writes, and the failure "
                         + "mode is a dead process rather than a wrong answer.",
                 what,

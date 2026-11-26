@@ -491,7 +491,7 @@ public final class EffectCodec {
             default -> {
                 WarnOnce.warn(
                         "effect-component-write-" + component.kind(),
-                        "[es] the effect component '%s' has no file form and was not written",
+                        "the effect component '%s' has no file form and was not written",
                         component.kind());
                 return null;
             }
@@ -550,7 +550,7 @@ public final class EffectCodec {
             default -> {
                 WarnOnce.warn(
                         "effect-component-read-" + kind,
-                        "[es] an effect names the component '%s', which this build has not got; "
+                        "an effect names the component '%s', which this build has not got; "
                                 + "the rest of the effect is kept",
                         kind);
                 yield null;

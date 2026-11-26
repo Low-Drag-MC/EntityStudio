@@ -111,7 +111,7 @@ public final class MontagePlays {
         if (blueprint == null) {
             WarnOnce.warn(
                     "play-montage-no-blueprint:" + what + ":" + owner,
-                    "[es] {} on '{}' found no animation " + "blueprint to play on",
+                    "{} on '{}' found no animation " + "blueprint to play on",
                     what,
                     owner);
             return Played.NONE;
@@ -123,17 +123,16 @@ public final class MontagePlays {
             if (montageRef.isEmpty()) {
                 // an unwired, unchosen pin: quietly playing nothing is how a montage lost to a rename goes unnoticed
                 WarnOnce.warn(
-                        "play-montage-empty:" + what, "[es] {} has no montage chosen — pick one or wire the pin", what);
+                        "play-montage-empty:" + what, "{} has no montage chosen — pick one or wire the pin", what);
             } else if (DynamicMontage.isDynamic(montageRef)) {
                 WarnOnce.warn(
                         "play-montage-clip-missing:" + montageRef,
-                        "[es] {} cannot play the clip '{}' as a montage "
+                        "{} cannot play the clip '{}' as a montage "
                                 + "here — there is no such clip, or it has no length",
                         what,
                         DynamicMontage.clipOf(montageRef));
             } else {
-                WarnOnce.warn(
-                        "play-montage-missing:" + montageRef, "[es] {} found no montage at '{}'", what, montageRef);
+                WarnOnce.warn("play-montage-missing:" + montageRef, "{} found no montage at '{}'", what, montageRef);
             }
             return new Played(player, -1, 0f, predictionKey);
         }
@@ -157,7 +156,7 @@ public final class MontagePlays {
         } else if (sectionNamed) {
             WarnOnce.warn(
                     "play-montage-section:" + montageRef + ":" + section,
-                    "[es] {} '{}' names a starting section it has no section for: '{}'",
+                    "{} '{}' names a starting section it has no section for: '{}'",
                     what,
                     montageRef,
                     section);

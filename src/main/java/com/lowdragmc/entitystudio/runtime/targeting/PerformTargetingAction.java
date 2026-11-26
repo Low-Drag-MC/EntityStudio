@@ -164,7 +164,7 @@ public final class PerformTargetingAction implements ScriptTask {
         if (preset == null) {
             WarnOnce.warn(
                     "targeting-preset-missing:" + ref,
-                    "[es] Perform Targeting names a targeting preset the library cannot resolve: '{}'",
+                    "Perform Targeting names a targeting preset the library cannot resolve: '{}'",
                     ref);
         }
         return preset;
@@ -186,8 +186,7 @@ public final class PerformTargetingAction implements ScriptTask {
             return new TargetingSourceContext(
                     null, instigator != null ? instigator : tree.instigator(), tree.levelOrigin(1f), "", null);
         }
-        WarnOnce.warn(
-                "targeting-no-source", "[es] Perform Targeting has no body to search from, so it hands back nothing");
+        WarnOnce.warn("targeting-no-source", "Perform Targeting has no body to search from, so it hands back nothing");
         return null;
     }
 

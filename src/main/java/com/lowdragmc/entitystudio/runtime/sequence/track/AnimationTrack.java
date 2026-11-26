@@ -533,7 +533,7 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
                 if (section != null && awaited >= 0 && context.level().getGameTime() - awaited > CLAIM_WAIT_TICKS) {
                     WarnOnce.warn(
                             "sequence-animation-unclaimed:" + section.animation,
-                            "[es] the client steering a body did not claim '{}' of a sequence in time; it plays"
+                            "the client steering a body did not claim '{}' of a sequence in time; it plays"
                                     + " on the server unpredicted, and the body is carried as the server says",
                             section.animation);
                     awaited = -1;
@@ -609,7 +609,7 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
             if (blueprint == null) {
                 WarnOnce.warn(
                         "sequence-animation-no-blueprint:" + section.animation,
-                        "[es] a sequence plays '{}' on a binding with no animation blueprint to play it on",
+                        "a sequence plays '{}' on a binding with no animation blueprint to play it on",
                         section.animation);
                 return false;
             }
@@ -625,7 +625,7 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
                 if (montage == null) {
                     WarnOnce.warn(
                             "sequence-animation-missing:" + ref,
-                            "[es] a sequence plays the montage '{}', which is not here",
+                            "a sequence plays the montage '{}', which is not here",
                             ref);
                     return false;
                 }
@@ -634,7 +634,7 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
                 if (clip == null || clip.duration() <= 0f) {
                     WarnOnce.warn(
                             "sequence-animation-missing:" + ref,
-                            "[es] a sequence plays the clip '{}', which is not here or has no length",
+                            "a sequence plays the clip '{}', which is not here or has no length",
                             ref);
                     return false;
                 }
@@ -674,7 +674,7 @@ public record AnimationTrack(String slot, List<Section> sections) implements Seq
             if (warping == null) {
                 WarnOnce.warn(
                         "sequence-warp-no-component:" + section.animation,
-                        "[es] a sequence warps '{}' on a body with no motion warping component",
+                        "a sequence warps '{}' on a body with no motion warping component",
                         section.animation);
                 return;
             }

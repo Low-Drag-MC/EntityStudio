@@ -73,7 +73,7 @@ public final class MineBox3DBackend implements CollisionBackend {
         } catch (WrongThreadException wrong) {
             WarnOnce.warn(
                     "collision-world-thread",
-                    "[es] a collision world was asked for off its level's thread "
+                    "a collision world was asked for off its level's thread "
                             + "({}); that level's colliders will not be hittable",
                     Thread.currentThread().getName());
             return null;
@@ -134,7 +134,7 @@ public final class MineBox3DBackend implements CollisionBackend {
             } catch (IllegalStateException full) {
                 WarnOnce.warn(
                         "collision-category-" + id,
-                        "[es] MineBox3D has no collision category left for the "
+                        "MineBox3D has no collision category left for the "
                                 + "channel '{}' — its volumes cannot be found",
                         id);
             }

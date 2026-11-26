@@ -161,7 +161,7 @@ public class AoeSelection extends TargetingTask {
         if (volume == null) {
             WarnOnce.warn(
                     "targeting-aoe-no-volume:" + componentTag,
-                    "[es] a targeting AOE asks for the source's "
+                    "a targeting AOE asks for the source's "
                             + "volume on '{}', which the source does not carry — it finds nothing",
                     componentTag);
             return;

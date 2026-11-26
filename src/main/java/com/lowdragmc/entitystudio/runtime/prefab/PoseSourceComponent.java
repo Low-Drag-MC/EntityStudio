@@ -572,7 +572,7 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
         if (CollisionProfiles.get(id) == null) {
             WarnOnce.warn(
                     "pose-source-profile-" + id,
-                    "[es] collision profile '{}' is not found — the bodies keep " + "their profile. Registered: {}",
+                    "collision profile '{}' is not found — the bodies keep " + "their profile. Registered: {}",
                     id,
                     CollisionProfiles.ids());
             return;

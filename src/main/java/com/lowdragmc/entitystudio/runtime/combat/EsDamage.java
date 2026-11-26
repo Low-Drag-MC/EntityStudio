@@ -75,7 +75,7 @@ public final class EsDamage {
             }
             WarnOnce.warn(
                     "damage-type-" + id,
-                    "[es] the damage type '{}' is not registered — falling back to the attacker's own kind",
+                    "the damage type '{}' is not registered — falling back to the attacker's own kind",
                     id);
         }
         ResourceKey<DamageType> own = attacker instanceof Player
@@ -344,7 +344,7 @@ public final class EsDamage {
         if (level.isClientSide()) {
             WarnOnce.warn(
                     "radial-damage-client",
-                    "[es] radial damage asked for on a client did nothing: " + "health is the server's");
+                    "radial damage asked for on a client did nothing: " + "health is the server's");
             return List.of();
         }
         Entity[] left = ignore == null ? new Entity[0] : ignore.toArray(new Entity[0]);
@@ -512,13 +512,13 @@ public final class EsDamage {
         }
         if (Float.isNaN(amount)) {
             // a health of not-a-number is a body that can never die
-            WarnOnce.warn("damage-nan", "[es] damage of not-a-number asked for — nothing was dealt");
+            WarnOnce.warn("damage-nan", "damage of not-a-number asked for — nothing was dealt");
             return 0f;
         }
         if (target.level().isClientSide()) {
             WarnOnce.warn(
                     "damage-client",
-                    "[es] damage asked for on a client did nothing: health is the "
+                    "damage asked for on a client did nothing: health is the "
                             + "server's. Gate the graph on Has Authority, or on the hit's own authority pin.");
             return 0f;
         }

@@ -63,7 +63,7 @@ public final class BodyDeaths {
                     "body-death-" + part.getClass().getName() + "-"
                             + e.getClass().getName(),
                     e,
-                    "[es] {} threw on hearing its body die; the rest were told all the same",
+                    "{} threw on hearing its body die; the rest were told all the same",
                     part.getClass().getName());
         }
     }
@@ -88,7 +88,7 @@ public final class BodyDeaths {
                         "body-hold-" + part.getClass().getName() + "-"
                                 + e.getClass().getName(),
                         e,
-                        "[es] {} threw on being asked whether it holds its dead body; taken as no",
+                        "{} threw on being asked whether it holds its dead body; taken as no",
                         part.getClass().getName());
             }
         }

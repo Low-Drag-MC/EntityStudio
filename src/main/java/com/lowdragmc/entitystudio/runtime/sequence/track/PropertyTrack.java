@@ -221,7 +221,7 @@ public record PropertyTrack(ComponentPath component, String property, RichCurve 
             if (component != null && member == null) {
                 WarnOnce.warn(
                         "sequence-property:" + track.component.kind() + ":" + track.property,
-                        "[es] a sequence keys '{}' on a '{}' component, which has no such number to set",
+                        "a sequence keys '{}' on a '{}' component, which has no such number to set",
                         track.property,
                         track.component.kind());
             }

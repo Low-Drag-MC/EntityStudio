@@ -546,7 +546,7 @@ public final class MemberNodes {
                     if (pin.name().indexOf('.') >= 0) {
                         WarnOnce.warn(
                                 "expanded-pin-name:" + pin.name(),
-                                "[es] {} would expand into a pin named '{}', "
+                                "{} would expand into a pin named '{}', "
                                         + "and a pin's name cannot hold a '.' — it is left off the node",
                                 param.name(),
                                 pin.name());

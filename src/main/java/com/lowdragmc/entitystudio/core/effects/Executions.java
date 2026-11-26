@@ -101,7 +101,7 @@ public final class Executions {
         if (execution == null) {
             WarnOnce.warn(
                     "execution-" + id,
-                    "[es] nothing called '%s' is registered or in the library; the effect ran " + "without it",
+                    "nothing called '%s' is registered or in the library; the effect ran " + "without it",
                     id);
             return false;
         }

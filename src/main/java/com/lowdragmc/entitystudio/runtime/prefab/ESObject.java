@@ -555,8 +555,8 @@ public class ESObject implements ESTarget, Destroyable {
             WarnOnce.warn(
                     "spawn-prefab-class:" + (prefabClass == null ? "" : prefabClass.prefab()),
                     level == null
-                            ? "[es] Spawn Prefab ran with no level to spawn into — an editor's document"
-                            : "[es] Spawn Prefab has no class picked, so it spawned nothing");
+                            ? "Spawn Prefab ran with no level to spawn into — an editor's document"
+                            : "Spawn Prefab has no class picked, so it spawned nothing");
             return null;
         }
         // built as Set World Rotation builds it, so a Get Transform's reading round-trips
@@ -622,7 +622,7 @@ public class ESObject implements ESTarget, Destroyable {
         } else if (host != null && host.level().isClientSide()) {
             WarnOnce.warn(
                     "destroy-prefab-client:" + owner.prefabRef(),
-                    "[es] Destroy Prefab ran on a client for {}, which is the server's to take away — gate it on "
+                    "Destroy Prefab ran on a client for {}, which is the server's to take away — gate it on "
                             + "Has Authority",
                     owner.prefabRef());
         } else if (host instanceof StudioEntity body && ESEntityRuntime.instance(body, ESMount.BODY) == owner) {

@@ -757,7 +757,7 @@ public final class ESInputRuntime {
                 if (action == null) {
                     WarnOnce.warn(
                             "input_context_action:" + entry.getKey() + ":" + binding.actionId(),
-                            "[es] input context {} binds {} to an action this side cannot resolve: {}",
+                            "input context {} binds {} to an action this side cannot resolve: {}",
                             entry.getKey(),
                             key,
                             binding.actionId());

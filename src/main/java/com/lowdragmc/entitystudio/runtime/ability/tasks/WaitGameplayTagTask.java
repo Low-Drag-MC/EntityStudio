@@ -58,7 +58,7 @@ public abstract sealed class WaitGameplayTagTask implements AbilityTask
             // Unreal says nothing — an author who forgot the tag hears it here; what follows is still Unreal's
             WarnOnce.warn(
                     "ability-task-no-tag:" + getClass().getSimpleName(),
-                    "[es] {} was given no tag, so it watches nothing",
+                    "{} was given no tag, so it watches nothing",
                     getClass().getSimpleName());
         }
         if (watched != null && watched.hasTag(tag) == waitsForPresent()) {

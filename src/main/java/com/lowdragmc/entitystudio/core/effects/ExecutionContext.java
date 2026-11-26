@@ -178,7 +178,7 @@ public final class ExecutionContext {
         if (declaredByGraph && !declared.allows(capture)) {
             WarnOnce.warn(
                     "capture-undeclared-" + capture.attribute().id() + "-" + capture.side(),
-                    "[es] a formula read %s on the %s without declaring it, so it read 0 — "
+                    "a formula read %s on the %s without declaring it, so it read 0 — "
                             + "add it to Relevant Attributes To Capture in the formula's Details",
                     capture.attribute().id(),
                     capture.side().name().toLowerCase(Locale.ROOT));
