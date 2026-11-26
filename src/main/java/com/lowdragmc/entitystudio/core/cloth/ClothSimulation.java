@@ -129,10 +129,18 @@ public final class ClothSimulation {
     private final Quaternionf carryRotation = new Quaternionf();
     private final Vector3f carryTranslation = new Vector3f();
     private final Vector3f deltaOrigin = new Vector3f();
-    /** A mesh unit in simulation space: {@link #skinScale} times the bones' space's own scale (the host's) */
+    /**
+     * A mesh unit in simulation space: {@link #skinScale} times {@link #hostScale}. What the lengths the cloth's own
+     * shape gives it are kept at — its edges, its bending, its area, its tethers, its masses
+     */
     private float meshScale = 1;
     /** A mesh unit in the bones' space, off the reference joint's skin matrix ({@link #skinScale()}) */
     private float skinScale = 1;
+    /**
+     * The bones' space's own scale in simulation space — the host's, its largest axis. What a distance typed into the
+     * asset in blocks is kept at: the max distance, the backstop, the collision thickness
+     */
+    private float hostScale = 1;
     /** What the masses were last worked out from */
     private ClothConfig.MassMode massMode;
 
@@ -342,7 +350,9 @@ public final class ClothSimulation {
             return false; // nothing to carry yet
         }
         bind(bones);
-        meshScale = uniformScale(modelToSim) * skinScale(bones);
+        float host = largestScale(modelToSim);
+        hostScale = host == NO_SCALE ? hostScale : host;
+        meshScale = hostScale * skinScale(bones);
         referenceTransform(bones);
         deltaOrigin.set((float) (originX - oldOriginX), (float) (originY - oldOriginY), (float) (originZ - oldOriginZ));
 
@@ -480,10 +490,18 @@ public final class ClothSimulation {
 
     /**
      * How far a mesh unit reaches in the bones' space: the skin matrix of the joint the cloth hangs from, which carries
-     * the drawn mesh's own scale — a bone scaled up, a rig built in other units — as the host's scale is the tree's. Every
-     * length the solver keeps (rest lengths, distances, thickness) is in mesh units times this and the host's, and the
-     * drawing rebuilds its surface off the particles by this same number, so what is simulated and what is drawn are
-     * one size. A joint scaled away keeps the last it had, as {@link #referenceTransform} keeps its turn.
+     * the drawn mesh's own scale — a bone scaled up, a rig built in other units — as {@link #hostScale} is the tree's.
+     * The lengths the cloth's shape gives it are in mesh units times this and the host's, and the drawing rebuilds its
+     * surface off the particles by this same number, so what is simulated and what is drawn are one size. A distance
+     * typed in is not: it is in blocks, the host's alone. A joint scaled away keeps the last it had, as
+     * {@link #referenceTransform} keeps its turn.
+     *
+     * @implNote Unreal's rest lengths come from the particles skinned at the start ({@code ResetStartPose} before the
+     *     constraints are made, {@code ChaosClothingSimulationCloth.cpp:275-279}), so a scaled bone's cloth is that much
+     *     longer, and its painted and typed distances are times the component's scale alone ({@code MeshScale},
+     *     {@code ChaosClothingSimulationMesh.cpp:28-30}, used at {@code :355}, {@code :423}, {@code :1209-1215}). Its
+     *     tethers are the asset's lengths times that scale alone ({@code PBDLongRangeConstraintsBase.cpp:47}), shorter
+     *     than the edges they hold on a scaled bone; ours are the shape's, as the edges are.
      */
     private float skinScale(ClothBones bones) {
         int joint = build.referenceJoint();
@@ -492,10 +510,8 @@ public final class ClothSimulation {
             return skinScale;
         }
         bones.matrix(jointBone[joint]).mul(build.mesh().inverseBind(joint), scratchMatrix);
-        float scale = (float) Math.sqrt(scratchMatrix.m00() * scratchMatrix.m00()
-                + scratchMatrix.m01() * scratchMatrix.m01()
-                + scratchMatrix.m02() * scratchMatrix.m02());
-        if (Float.isFinite(scale) && scale > 1.0e-5f) {
+        float scale = largestScale(scratchMatrix);
+        if (scale != NO_SCALE) {
             skinScale = scale;
         }
         return skinScale;
@@ -949,7 +965,8 @@ public final class ClothSimulation {
         bucklingStiffness.update(config.bucklingStiffness, dt, iterations);
         areaStiffness.update(config.areaStiffness, dt, iterations);
         tetherStiffness.update(config.tetherStiffness, dt, 1);
-        // UE: the scale clamped to [0.01, 10], then times the mesh's scale
+        // UE: the scale clamped to [0.01, 10], then times the mesh's scale (its component's alone; ours is the shape's,
+        // as the edges the tethers hold are: see skinScale)
         tetherScale.updateLinear(
                 Math.clamp(config.tetherScale.low, 0.01f, 10f) * meshScale,
                 Math.clamp(config.tetherScale.high, 0.01f, 10f) * meshScale);
@@ -1025,7 +1042,7 @@ public final class ClothSimulation {
             applyTethers();
         }
 
-        float thickness = config.collisionThickness * meshScale;
+        float thickness = collisionThickness();
         float selfFriction = Math.clamp(config.selfCollisionFriction, 0f, 1f);
         for (int it = 0; it < iterations; it++) {
             if (!edgeStiffness.zero(build.edgeStiffness)) {
@@ -1557,7 +1574,7 @@ public final class ClothSimulation {
 
     /**
      * UE's max distance ({@code PBDSphericalConstraint.h:115-142}): a free particle kept within its distance of where
-     * the animation has it this substep. The distance is in mesh units, so it scales with the rig, and with the runtime
+     * the animation has it this substep. The distance is in blocks, so it scales with the host, and with the runtime
      * {@link #setMaxDistanceScale}.
      */
     private void applyMaxDistance() {
@@ -1565,7 +1582,7 @@ public final class ClothSimulation {
         float[] mask = build.masks.get(ClothTarget.MAX_DISTANCE);
         float low = Math.max(value.low, 0), high = Math.max(value.high, 0);
         boolean varies = mask != null && Math.abs(high - low) > 1.0e-4f;
-        float scale = meshScale * maxDistanceScale;
+        float scale = hostScale * maxDistanceScale;
         for (int i = 0; i < n; i++) {
             if (invM[i] == 0) {
                 continue;
@@ -1608,9 +1625,9 @@ public final class ClothSimulation {
             float d = (distanceVaries
                             ? distanceValue.low + (distanceValue.high - distanceValue.low) * distanceMask[i]
                             : distanceValue.low)
-                    * meshScale;
+                    * hostScale;
             float radius =
-                    (radiusVaries ? radiusLow + (radiusHigh - radiusLow) * radiusMask[i] : radiusLow) * meshScale;
+                    (radiusVaries ? radiusLow + (radiusHigh - radiusLow) * radiusMask[i] : radiusLow) * hostScale;
             float ax = interp[3 * i], ay = interp[3 * i + 1], az = interp[3 * i + 2];
             float nx = interpNormal[3 * i], ny = interpNormal[3 * i + 1], nz = interpNormal[3 * i + 2];
             float offset = legacy ? d : radius + d;
@@ -1784,10 +1801,19 @@ public final class ClothSimulation {
         }
     }
 
-    private static float uniformScale(Matrix4fc matrix) {
-        float scale = (float)
-                Math.sqrt(matrix.m00() * matrix.m00() + matrix.m01() * matrix.m01() + matrix.m02() * matrix.m02());
-        return Float.isFinite(scale) && scale > 1.0e-5f ? scale : 1f;
+    /** What {@link #largestScale} says of a matrix scaled away */
+    private static final float NO_SCALE = 0;
+
+    /**
+     * The longest of a matrix's three axes, as Unreal takes a component's scale ({@code GetScale3D().GetMax()}); for
+     * one scaled away, {@link #NO_SCALE}.
+     */
+    private static float largestScale(Matrix4fc matrix) {
+        float x = matrix.m00() * matrix.m00() + matrix.m01() * matrix.m01() + matrix.m02() * matrix.m02();
+        float y = matrix.m10() * matrix.m10() + matrix.m11() * matrix.m11() + matrix.m12() * matrix.m12();
+        float z = matrix.m20() * matrix.m20() + matrix.m21() * matrix.m21() + matrix.m22() * matrix.m22();
+        float scale = (float) Math.sqrt(Math.max(x, Math.max(y, z)));
+        return Float.isFinite(scale) && scale > 1.0e-5f ? scale : NO_SCALE;
     }
 
     // =====================================================================================================
@@ -1839,17 +1865,27 @@ public final class ClothSimulation {
         return AffineInverse.of(modelToSim, simToModel);
     }
 
-    /** A mesh unit in simulation space, as the last step saw it: what every length the solver keeps is scaled by. */
+    /**
+     * A mesh unit in simulation space, as the last step saw it: what the lengths the cloth's shape gives it are kept at.
+     */
     public float meshScale() {
         return meshScale;
     }
 
     /**
      * A mesh unit in the bones' space, as the last step saw it: the reference joint's skin matrix's scale, what the
-     * drawing rebuilds the surface in that space by. {@link #meshScale()} is this times the host's.
+     * drawing rebuilds the surface in that space by. {@link #meshScale()} is this times {@link #hostScale()}.
      */
     public float skinScale() {
         return skinScale;
+    }
+
+    /**
+     * The host's scale in simulation space, its largest axis, as the last step saw it: what the distances typed into
+     * the asset in blocks are kept at.
+     */
+    public float hostScale() {
+        return hostScale;
     }
 
     public ClothColliders colliders() {
@@ -1905,7 +1941,7 @@ public final class ClothSimulation {
         float[] mask = build.masks.get(ClothTarget.MAX_DISTANCE);
         float low = Math.max(value.low, 0), high = Math.max(value.high, 0);
         boolean varies = mask != null && Math.abs(high - low) > 1.0e-4f;
-        return (varies ? low + (high - low) * mask[i] : low) * meshScale * maxDistanceScale;
+        return (varies ? low + (high - low) * mask[i] : low) * hostScale * maxDistanceScale;
     }
 
     /**
@@ -1918,14 +1954,14 @@ public final class ClothSimulation {
         float[] distanceMask = build.masks.get(ClothTarget.BACKSTOP_DISTANCE);
         float radiusLow = Math.max(radiusValue.low, 0), radiusHigh = Math.max(radiusValue.high, 0);
         boolean radiusVaries = radiusMask != null && Math.abs(radiusHigh - radiusLow) > 1.0e-4f;
-        float radius = (radiusVaries ? radiusLow + (radiusHigh - radiusLow) * radiusMask[i] : radiusLow) * meshScale;
+        float radius = (radiusVaries ? radiusLow + (radiusHigh - radiusLow) * radiusMask[i] : radiusLow) * hostScale;
         if (invM[i] == 0 || !(radius > 0) || !backstopEnabled) {
             return false;
         }
         float d = (distanceMask != null && distanceValue.varies()
                         ? distanceValue.low + (distanceValue.high - distanceValue.low) * distanceMask[i]
                         : distanceValue.low)
-                * meshScale;
+                * hostScale;
         float offset = config.useLegacyBackstop ? d : radius + d;
         out[0] = anim[3 * i] - offset * animNormal[3 * i];
         out[1] = anim[3 * i + 1] - offset * animNormal[3 * i + 1];
@@ -1940,9 +1976,9 @@ public final class ClothSimulation {
                 config.animDriveStiffness.value(build.masks.get(ClothTarget.ANIM_DRIVE_STIFFNESS), i));
     }
 
-    /** How thick the colliders are made for this cloth, simulation space. */
+    /** How thick the colliders are made for this cloth, simulation space: blocks, at the host's scale. */
     public float collisionThickness() {
-        return config.collisionThickness * meshScale;
+        return config.collisionThickness * hostScale;
     }
 
     // =====================================================================================================

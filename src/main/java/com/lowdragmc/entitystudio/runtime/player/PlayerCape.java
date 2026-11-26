@@ -49,6 +49,15 @@ public final class PlayerCape {
      */
     static final float BACKSTOP = 0.5f;
 
+    /**
+     * Blocks a second, along each of the cape's axes: the most of the body's speed the cape feels, the rest carried with
+     * the body. Three quarters of a move is felt: a sprint at about 4, a jump at 6. Another player's short teleport is
+     * drawn slid over three ticks, at up to fifty blocks a second, and a launch is as fast; felt in full that leaves the
+     * cape so far behind that it is flung back through the body. A player put somewhere outright is carried there
+     * whatever this says (the tree's frame says it teleported).
+     */
+    static final float MAX_FELT_SPEED = 6f;
+
     private PlayerCape() {}
 
     /** The cape's cloth on {@code cloak}, the bundle's cloak mesh, under {@code meshRef}. */
@@ -78,6 +87,8 @@ public final class PlayerCape {
         cape.config.damping = DAMPING;
         cape.config.drag.set(DRAG, 1);
         cape.config.lift.set(LIFT, 1);
+        cape.config.enableLinearVelocityClamping = true;
+        cape.config.maxLinearVelocity.set(MAX_FELT_SPEED);
         return cape;
     }
 

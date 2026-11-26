@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.wind.WindSources;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
@@ -26,6 +27,13 @@ public final class PostPoseFrame {
     /** Blocks a host moves in one tick past which it is taken to have been teleported. */
     public static final double TELEPORT_DISTANCE = 8.0;
 
+    /**
+     * Blocks a host is put from where it was, off its own tick, past which it is taken to have been teleported however
+     * short the way ({@link Tracker#put}). Less is a host set right by a little, or set every frame along its way (a
+     * sequence moving it), which the body's motion carries as any move.
+     */
+    public static final double PUT_DISTANCE = 0.5;
+
     /** The frame's time; 0 while the tree is not playing */
     public float deltaSeconds;
 
@@ -44,7 +52,10 @@ public final class PostPoseFrame {
 
     private final WindSample windSample = new WindSample();
     private final Vector3f windPoint = new Vector3f();
-    /** The body jumped since the last tick: its mover said so, or it moved further in a tick than anything walks */
+    /**
+     * The body jumped lately: its mover said so, it moved further in a tick than anything walks, or it was put somewhere
+     * rather than moved there — a teleport, on or off a mount, into or out of bed ({@link Tracker#put})
+     */
     public boolean teleported;
     /** Frames went by without this source being updated (nobody was looking), so what hangs off it is stale */
     public boolean resumed;
@@ -109,17 +120,30 @@ public final class PostPoseFrame {
         windQuery = previewWind != null && host == null
                 ? previewWind
                 : WindSources.query(tree == null ? null : tree.level());
+        int tick = host == null ? Integer.MIN_VALUE : host.tickCount;
         teleported = tracker.sample(
-                host == null ? Integer.MIN_VALUE : host.tickCount,
+                tick,
                 host == null ? 0 : host.getX(),
                 host == null ? 0 : host.getY(),
                 host == null ? 0 : host.getZ(),
                 mover == null ? Integer.MIN_VALUE : mover.teleports());
+        teleported |= host != null
+                && tracker.put(
+                        tick,
+                        host.getX(),
+                        host.getY(),
+                        host.getZ(),
+                        host.xo,
+                        host.yo,
+                        host.zo,
+                        host.getVehicle(),
+                        host instanceof LivingEntity living && living.isSleeping());
     }
 
     /**
      * The jump rules, by themselves: the same two a blueprint's Rigid Body nodes are reset by. An entity moves per tick,
-     * so its place is sampled once a tick, at the tick; a jump of any length its mover reports counts too.
+     * so its place is sampled once a tick, at the tick; a jump of any length its mover reports counts too. And a body
+     * put somewhere ({@link #put}), watched frame by frame.
      */
     public static final class Tracker {
 
@@ -127,6 +151,77 @@ public final class PostPoseFrame {
         private boolean sampled;
         private double lastX, lastY, lastZ;
         private int teleports = Integer.MIN_VALUE;
+
+        // ---- what the last frame saw of the body, for one put somewhere ----
+        private boolean seen;
+        private int seenTick;
+        private double seenX, seenY, seenZ, seenXo, seenYo, seenZo;
+
+        @Nullable
+        private Object seenVehicle;
+
+        private boolean seenSleeping;
+        /** The last tick whose frames are still a put's: the tick after the one it was seen in */
+        private int putThrough = Integer.MIN_VALUE;
+
+        /**
+         * Whether the body was put somewhere rather than moved there, lately: on or off a mount, into or out of bed, or
+         * its place changed between two frames by something other than its own tick — vanilla's teleports and its
+         * dismount set the place it is drawn eased from along with its place, a passenger's seat or a sleeper's bed
+         * sets its place alone — by more than {@link PostPoseFrame#PUT_DISTANCE}. Within a tick nothing moves an
+         * entity, and a tick starts by easing it from where the last one left it: anything else put it there. It is
+         * drawn there within the tick, at once or eased over the rest of it, so it counts until the tick after has been
+         * drawn. Called once a frame; frames a tick or more apart compare nothing.
+         *
+         * @param tick    the host's tick count; {@link Integer#MIN_VALUE} for a tree with no host
+         * @param vehicle what it rides, compared by identity
+         * @implNote Unreal leaves a teleport to the game ({@code ForceClothNextUpdateTeleport}), and its body's own jump
+         *     rule to a distance a frame: one a little short of it still flings what hangs off the body, as a few blocks
+         *     put off in one frame are felt as a hundred blocks a second.
+         */
+        public boolean put(
+                int tick,
+                double x,
+                double y,
+                double z,
+                double xo,
+                double yo,
+                double zo,
+                @Nullable Object vehicle,
+                boolean sleeping) {
+            if (tick == Integer.MIN_VALUE) {
+                seen = false;
+                return false;
+            }
+            boolean put = false;
+            if (seen) {
+                if (vehicle != seenVehicle || sleeping != seenSleeping) {
+                    put = true;
+                } else if (tick == seenTick) {
+                    put = far(x - seenX, y - seenY, z - seenZ) || far(xo - seenXo, yo - seenYo, zo - seenZo);
+                } else if (tick == seenTick + 1) {
+                    put = far(xo - seenX, yo - seenY, zo - seenZ);
+                }
+            }
+            if (put) {
+                putThrough = tick + 1;
+            }
+            seen = true;
+            seenTick = tick;
+            seenX = x;
+            seenY = y;
+            seenZ = z;
+            seenXo = xo;
+            seenYo = yo;
+            seenZo = zo;
+            seenVehicle = vehicle;
+            seenSleeping = sleeping;
+            return putThrough != Integer.MIN_VALUE && tick <= putThrough && tick >= putThrough - 1;
+        }
+
+        private static boolean far(double dx, double dy, double dz) {
+            return dx * dx + dy * dy + dz * dz > PUT_DISTANCE * PUT_DISTANCE;
+        }
 
         /**
          * @param tick      the host's tick count; {@link Integer#MIN_VALUE} for a tree with no host, which is moved when

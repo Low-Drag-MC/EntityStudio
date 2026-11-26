@@ -4,6 +4,8 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.EventGraphRunner;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.core.cloth.ClothBuild;
+import com.lowdragmc.entitystudio.core.cloth.ClothConfig;
 import com.lowdragmc.entitystudio.runtime.entity.ItemArmPose;
 import com.lowdragmc.entitystudio.runtime.entity.ItemUseAnimation;
 import com.lowdragmc.entitystudio.runtime.entity.ItemUseLibrary;
@@ -11,8 +13,11 @@ import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.BlueprintJavaUpdates;
 import com.lowdragmc.entitystudio.runtime.prefab.BlueprintJavaUpdates.Variable;
+import com.lowdragmc.entitystudio.runtime.prefab.ClothInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
+import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
+import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
@@ -32,7 +37,8 @@ import org.joml.Vector3f;
  * The Java update {@value #ID_STRING} ({@link BlueprintJavaUpdates}): reads the vanilla living entity a blueprint is on
  * and writes what its pose graph should play. The built-in player's blueprint runs it; any blueprint declaring the same
  * {@link #VARIABLES} can, a mob's included. It moves nothing (vanilla does); the one thing drawn otherwise than vanilla
- * is which way a player's body faces ({@link #facing}).
+ * is which way a player's body faces ({@link #facing}). Besides the variables, it keeps the body's cloths clear of the
+ * armour worn over it ({@link #clearOfArmour}).
  *
  * <p>The integer variables are ordinals of {@link BaseState}, {@link ArmAction} and {@link UpperAction}, in the order
  * of a Blend Poses by Int's pins. {@link #HEAD_PITCH}, {@link #HEAD_YAW}, {@link #BODY_TILT} and {@link #BODY_TURN}
@@ -1328,7 +1334,8 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     /**
      * The cape's place off a chestplate, and the elytra's wings as {@code ElytraModel} spreads them, as turns of their
      * bones against the chest. The cape is cloth (doc 72 §9): the body's own motion swings it, and what vanilla's
-     * {@code CapeLayer} computes for its rigid cape is not wanted here; only where it hangs from is.
+     * {@code CapeLayer} computes for its rigid cape is not wanted here; only where it hangs from is, and that it hangs
+     * clear of the armour ({@link #clearOfArmour}).
      *
      * <p>Vanilla's angles are against its model, ours against the chest, which leans already in a crouch: the crouch's
      * lean comes off, outside the wings' whole turn (a wing droops about its own hinge before it spreads). A wing's
@@ -1337,11 +1344,12 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     private void back(AnimGraphInstance instance, LivingEntity body, float dt, float vx, float vy, float vz) {
         boolean crouching = body.isCrouching();
         // off a chestplate as vanilla moves it (PlayerModel.setupAnim's cloak.y and z): up and back, in blocks; the
-        // cape's
-        // top row is held to that bone, so its cloth hangs clear of the chestplate as vanilla's cape does
+        // cape's top row is held to that bone, so its cloth hangs clear of the chestplate as vanilla's cape does
         boolean chestplate = !body.getItemBySlot(EquipmentSlot.CHEST).isEmpty();
         float pixel = PlayerPrefab.HEIGHT / 32f;
-        put(instance, capeOffset, 0f, chestplate ? 0.85f * pixel : 0f, chestplate ? -1.1f * pixel : 0f);
+        put(instance, capeOffset, 0f, chestplate ? 0.85f * pixel : 0f, chestplate ? -CHESTPLATE_CLEARANCE * pixel : 0f);
+        boolean leggings = !body.getItemBySlot(EquipmentSlot.LEGS).isEmpty();
+        clearOfArmour(instance, chestplate ? CHESTPLATE_CLEARANCE * pixel : leggings ? LEGGINGS_CLEARANCE * pixel : 0f);
 
         float x = WING_X;
         float y = 0f;
@@ -1372,6 +1380,65 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         putAngles(instance, leftWingTurn, armTurn);
         armTurn.rotationX(-wingLean).rotateZ(wingZ).rotateY(wingY).rotateX(wingX);
         putAngles(instance, rightWingTurn, armTurn);
+    }
+
+    /**
+     * Pixels the body's cloths keep further off it while armour is worn over it: vanilla's chestplate is drawn a pixel
+     * out from the body and its leggings half a pixel ({@code HumanoidArmorModel}'s outer and inner layers), and its
+     * cape is moved back a pixel and a tenth off a chestplate. A cloth kept only off the body lies in the armour, its
+     * face on the armour's.
+     */
+    static final float CHESTPLATE_CLEARANCE = 1.1f;
+
+    static final float LEGGINGS_CLEARANCE = 0.6f;
+
+    /** The cloths on this body, found again when its tree changes shape: each kept off the armour it wears */
+    private final List<SkinnedMeshRendererComponent> cloths = new ArrayList<>();
+
+    @Nullable
+    private ESObject clothsOf;
+
+    private int clothsEpoch;
+    /** Blocks the cloths' collision thickness was last grown by */
+    private float clothsGrown;
+    /** Some cloth was not built yet when last grown, and is grown again once it is */
+    private boolean clothsPending;
+
+    /**
+     * Keeps each cloth on the body {@code grow} blocks further off the body's shapes than its own collision thickness,
+     * through its renderer's interactor; back to its own once the armour is off. Only when that changes, a cloth is put
+     * on, or the tree changes shape.
+     */
+    private void clearOfArmour(AnimGraphInstance instance, float grow) {
+        ESObject root = instance.host() instanceof ESObject owner ? owner.root() : null;
+        if (root == null) {
+            return;
+        }
+        boolean refound = root != clothsOf || root.structureEpoch() != clothsEpoch;
+        if (refound) {
+            clothsOf = root;
+            clothsEpoch = root.structureEpoch();
+            cloths.clear();
+            root.getComponentsInChildren(SkinnedMeshRendererComponent.class, cloths);
+            cloths.removeIf(renderer -> renderer.clothRef().isEmpty() && renderer.wornCloth() == null);
+        }
+        if (grow == clothsGrown && !clothsPending && !(refound && grow != 0f)) {
+            return;
+        }
+        boolean pending = false;
+        for (int i = 0; i < cloths.size(); i++) {
+            SkinnedMeshRendererComponent renderer = cloths.get(i);
+            ClothInstance cloth = renderer.clothInstance();
+            ClothBuild built = cloth == null ? null : cloth.build();
+            if (built == null) {
+                pending = true;
+                continue;
+            }
+            ClothConfig own = built.asset().config;
+            renderer.clothInteractor().setCollision(own.collisionThickness + grow, own.friction, own.useCcd);
+        }
+        clothsGrown = grow;
+        clothsPending = pending;
     }
 
     /** A turn as the angles a Modify Bone takes (about X, then Y, then Z), degrees. */

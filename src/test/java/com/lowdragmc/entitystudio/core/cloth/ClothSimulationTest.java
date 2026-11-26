@@ -135,6 +135,36 @@ class ClothSimulationTest {
         assertTrue(worst > -0.01f, "and the strongest pull reaches the limit: " + worst);
     }
 
+    /**
+     * The lengths the cloth's shape gives it are its mesh as the bones and the host draw it — a bone three times its
+     * size and a host twice as tall make it six times as long — but a distance typed into the asset in blocks (Max
+     * Distance, the backstop, the collision thickness) is the host's alone, by its longest axis, as Unreal's are its
+     * component's ({@code GetScale3D().GetMax()}).
+     */
+    @Test
+    void itsShapeFollowsTheBonesAndTheHostButADistanceTypedInTheHostAlone() {
+        Mesh mesh = ClothFixtures.mesh(ClothFixtures.sheet(4, 4, 1, 1, false, 0));
+        ClothAsset asset = ClothFixtures.allFree(mesh, 0.2f);
+        asset.config.collisionThickness = 0.01f;
+        asset.config.backstopRadius.set(0.1f, 0.1f);
+        asset.config.backstopDistance.set(0.05f, 0.05f);
+        ClothSimulation simulation = new ClothSimulation(ClothBuild.of(asset, mesh, null));
+        ClothFixtures.Rig rig = new ClothFixtures.Rig();
+        rig.root.scaling(3);
+        rig.modelToSim.scaling(1, 2, 1);
+        rig.step(simulation, FRAME);
+        assertEquals(3, simulation.skinScale(), 1e-5f, "the bone's");
+        assertEquals(2, simulation.hostScale(), 1e-5f, "the host's longest axis");
+        assertEquals(6, simulation.meshScale(), 1e-5f, "the shape: both");
+        assertEquals(0.02f, simulation.collisionThickness(), 1e-6f, "the thickness: the host's");
+        float[] sphere = new float[4];
+        for (int i = 0; i < simulation.particleCount(); i++) {
+            assertEquals(0.4f, simulation.maxDistanceOf(i), 1e-6f, "how far " + i + " may go");
+            assertTrue(simulation.backstopOf(i, sphere), "kept off what is behind it");
+            assertEquals(0.2f, sphere[3], 1e-6f, "by a sphere the host's size");
+        }
+    }
+
     /** Max distance: a sphere round the animated position, its radius Low..High by the mask. */
     @Test
     void maxDistanceKeepsEachParticleInItsSphere() {

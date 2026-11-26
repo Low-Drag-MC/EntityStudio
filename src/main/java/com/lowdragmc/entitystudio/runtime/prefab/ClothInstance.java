@@ -12,8 +12,10 @@ import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import java.util.ArrayList;
 import java.util.List;
+import net.minecraft.Util;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
@@ -91,6 +93,9 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
     private float[] positions = NONE;
     private float[] normals = NONE;
     private final float[] bounds = new float[6];
+    /** {@link #bounds} hold where this simulation's particles last were: kept while it sleeps */
+    private boolean hasBounds;
+
     private float scale = 1;
     private int version;
     private boolean hasResult;
@@ -136,6 +141,7 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
             if (simulation != null) {
                 simulation = null;
                 hasResult = false;
+                hasBounds = false;
                 version++;
             }
         }
@@ -316,24 +322,28 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
         hasResult = false;
     }
 
-    // ---- drawn or not: a cloth whose part nothing drew is not simulated (doc 72 §4.9) ----
+    // ---- drawn or not: a cloth whose renderer nothing drew is not simulated (doc 72 §4.9) ----
 
     /** Whether this process draws the cloths it steps and says so ({@link #noteDrawn}): a client. */
     private static volatile boolean drawsTracked;
 
     /**
-     * Frames running a cloth may go undrawn before it stops: one a screen or a hitch drew without it does not send it
-     * back to rest. Counted in frames, not time, so a long frame is one frame.
+     * Frames running a cloth may go undrawn before it stops, as well as the time its body's pose is kept while nobody
+     * looks: one long frame, or one a screen drew without it, does not send it back to rest.
      */
     static final int UNDRAWN_FRAMES = 3;
 
     private volatile boolean drawnSincePrepare;
+    /** When it was last drawn, on the game's clock; {@link #NEVER} for not since it started or came back */
+    private volatile long drawnAt = NEVER;
+
+    private static final long NEVER = Long.MIN_VALUE;
     /** Frames prepared since it was last drawn; a cloth starts as one never drawn */
     private int undrawnFrames = UNDRAWN_FRAMES;
 
     /**
-     * From now on a cloth on a client's tree is simulated only while its part is drawn: switched on by the client, whose
-     * drawing calls {@link #noteDrawn}. Nowhere else does anything draw a cloth, so nothing there waits for it — a
+     * From now on a cloth on a client's tree is simulated only while its renderer is drawn: switched on by the client,
+     * whose drawing calls {@link #noteDrawn}. Nowhere else does anything draw a cloth, so nothing there waits for it — a
      * server, a test stepping a cloth by hand.
      */
     public static void trackDraws(boolean on) {
@@ -341,26 +351,33 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
     }
 
     /**
-     * The drawing drew this cloth's part ({@link #clothSubmesh}) with something, in the level or an editor's view: its
-     * material made a pass, its object and its perspective let it be drawn, and its bones were not collapsed for a view
-     * from inside the body. A doll in a screen does not say so: it is posed with the screen's angles. Any thread that
-     * draws.
+     * The drawing drew this cloth's renderer, in the level or an editor's view: a part of it its material made a pass
+     * for, or one it left out only because that part is switched off; its object and its perspective let it be drawn,
+     * and the bones the cloth hangs from were not collapsed for a view from inside the body. A doll in a screen does not
+     * say so: it is posed with the screen's angles. Any thread that draws.
      */
     public void noteDrawn() {
+        drawnAt = Util.getNanos();
         drawnSincePrepare = true;
     }
 
     /**
-     * Whether nothing drew the cloth's part lately, on a client's tree: its object hidden, its material drawing nothing
-     * there (a cape under an elytra, a player with no cape), its perspective leaving it out, out of view. Then it is not
-     * simulated, and starts again from rest when it is drawn again. Lately is the last {@link #UNDRAWN_FRAMES} frames;
-     * a body back in view after a while ({@code resumed}) waits until it is drawn, as one never drawn does. Called once a
-     * prepared frame, as it counts them.
+     * Whether nothing drew the cloth's renderer lately, on a client's tree: its object hidden, its material drawing
+     * nothing (a cape under an elytra, a player with no cape), its perspective leaving it out, out of view. Then it is
+     * not simulated, and starts again from rest when it is drawn again. Lately is both the last {@link #UNDRAWN_FRAMES}
+     * frames and the time a body's pose goes on being updated with nobody looking
+     * ({@link ESEntityRuntime#SEEN_WINDOW_NANOS}), so the cloth stops with the pose it hangs from, and a body crossing
+     * the screen's edge or glanced away from keeps its cloth's swing. A body back in view after a while
+     * ({@code resumed}) waits until it is drawn, as one never drawn does. Called once a prepared frame, as it counts
+     * them.
      *
-     * @implNote Unreal's {@code TickClothing} simulates a component's cloth only while it was rendered lately when its
-     *     tick option is to tick the pose only when rendered, and otherwise forces the next update to teleport and reset
-     *     ({@code SkeletalMeshComponentPhysics.cpp:3818-3846}); a pose source here is posed only when its body is drawn,
-     *     the same option, and its renderers are the components.
+     * @implNote Unreal ticks a skeletal mesh's pose, and so its cloth, off screen too unless its option says to tick it
+     *     only while rendered ({@code VisibilityBasedAnimTickOption}); with that option {@code TickClothing} simulates
+     *     only while the component was rendered within the last second ({@code bRecentlyRendered},
+     *     {@code SkinnedMeshComponent.cpp:1864}) and otherwise forces the next update to teleport and reset
+     *     ({@code SkeletalMeshComponentPhysics.cpp:3818-3846}). Ours is that option, by design rather than as a
+     *     default: a pose source here is updated only while its body is drawn ({@code WHEN_DRAWN}), so a cloth goes on
+     *     no longer than the pose it hangs from, and its renderers are the components.
      */
     private boolean undrawn(boolean resumed) {
         boolean drawn = drawnSincePrepare;
@@ -374,16 +391,13 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
         }
         if (resumed) {
             undrawnFrames = UNDRAWN_FRAMES;
+            drawnAt = NEVER;
         } else {
             undrawnFrames = drawn ? 0 : Math.min(undrawnFrames + 1, UNDRAWN_FRAMES);
         }
-        return undrawnFrames >= UNDRAWN_FRAMES;
-    }
-
-    /** The part of the renderer's mesh its cloth is drawn on, once the cloth is known; -1 before. */
-    public int clothSubmesh() {
-        ClothAsset wearing = asset;
-        return wearing == null || refused ? -1 : wearing.renderSubmesh;
+        long last = drawnAt;
+        return undrawnFrames >= UNDRAWN_FRAMES
+                && (last == NEVER || Util.getNanos() - last >= ESEntityRuntime.SEEN_WINDOW_NANOS);
     }
 
     /**
@@ -469,6 +483,7 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
             refused = false;
             bones = Bones.EMPTY;
             hasResult = false;
+            hasBounds = false;
             if (wanted == null || on == null) {
                 return false;
             }
@@ -515,6 +530,7 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
     private void start(ClothBuild built) {
         build = built;
         simulation = new ClothSimulation(built);
+        hasBounds = false;
         int particles = built.particleCount();
         positions = new float[3 * particles];
         normals = new float[3 * particles];
@@ -647,6 +663,7 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
         bounds[3] = maxX;
         bounds[4] = maxY;
         bounds[5] = maxZ;
+        hasBounds = true;
         // the drawn surface's offsets from the simulated one are baked in mesh units: rebuilt by the scale the solver
         // kept its own lengths by, so the two are one size
         float meshUnit = running.skinScale();
@@ -728,6 +745,16 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
     /** {@code [minX, minY, minZ, maxX, maxY, maxZ]} of the particles, the tree's root space. */
     public float[] bounds() {
         return bounds;
+    }
+
+    /**
+     * Whether {@link #bounds} say where the particles last were: from the first step until the cloth is built or made
+     * again, through the frames it sleeps. A cloth out of view sleeps, and is woken by being drawn: the box it is culled
+     * by keeps the place it last hung, or a banner that streamed out past its body, looked at only where it streamed,
+     * would never be drawn to wake.
+     */
+    public boolean hasBounds() {
+        return hasBounds && build != null;
     }
 
     /** A mesh unit in the tree's space: what the drawn surface's baked offsets are scaled by. */

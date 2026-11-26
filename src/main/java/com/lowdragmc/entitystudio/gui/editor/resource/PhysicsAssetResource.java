@@ -6,13 +6,10 @@ import com.lowdragmc.entitystudio.gui.editor.importer.ImportedKind;
 import com.lowdragmc.entitystudio.gui.editor.importer.ModelImport;
 import com.lowdragmc.entitystudio.gui.editor.importer.ModelImportDialog;
 import com.lowdragmc.entitystudio.gui.editor.physics.PhysicsAssetContainer;
-import com.lowdragmc.entitystudio.gui.editor.player.PlayerBuiltins;
 import com.lowdragmc.entitystudio.runtime.asset.PhysicsAssetCodec;
-import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.resource.ResourceImportContext;
-import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import java.io.File;
@@ -47,13 +44,6 @@ public class PhysicsAssetResource extends Resource<PhysicsAsset> {
         var container = new PhysicsAssetContainer(provider);
         container.setOnMenu((c, menu) -> ModelImportDialog.importMenu(c, menu, ImportedKind.PHYSICS));
         return RegisteredFolders.decorate(container);
-    }
-
-    /** The built-in player's body its cape meets among the built-ins. */
-    @Override
-    public void buildBuiltin(ResourceInstance<PhysicsAsset> instance) {
-        super.buildBuiltin(instance);
-        PlayerBuiltins.install(instance, ESAssetKinds.PHYSICS_ASSET);
     }
 
     /** Physics asset files, and model files: the physics asset their import makes. */

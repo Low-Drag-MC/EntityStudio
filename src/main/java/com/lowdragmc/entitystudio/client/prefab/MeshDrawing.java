@@ -179,12 +179,11 @@ public final class MeshDrawing {
                 ? skinnedRenderer.clothInstance()
                 : null;
         int simulatedOnly = worn != null ? worn.hiddenSubmesh(mesh) : -1;
-        // the section a cloth is simulated for only while something draws it: told below when this draw does. A body
+        // a cloth is simulated only while its renderer is drawn: told below once this draw draws anything of it, or
+        // leaves a section out only because it is switched off (the cloth editor's All but the Cloth, a script). A body
         // drawn into a screen (the inventory's doll) does not count: it is posed with the screen's angles, not as it
         // stands in the level, and stepping its cloth there flings it; the doll shows the cloth as the level left it
-        int clothDrawn = worn != null && !intoScreen() && !(context.firstPerson() && worn.collapsedInFirstPerson())
-                ? worn.clothSubmesh()
-                : -1;
+        boolean tellsCloth = worn != null && !intoScreen() && !(context.firstPerson() && worn.collapsedInFirstPerson());
         // once for the whole mesh, not per section: a subject's stretch of the pool covers all of its vertices, and
         // asking per section would hand the same subject several
         DeformPool.Slot deformSlot =
@@ -212,7 +211,14 @@ public final class MeshDrawing {
             passesByEntity.put(host.getId(), new ArrayList<>());
         }
         for (int s = 0; s < mesh.submeshCount(); s++) {
-            if (s == simulatedOnly || !renderer.isSectionShown(s)) {
+            if (s == simulatedOnly) {
+                continue;
+            }
+            if (!renderer.isSectionShown(s)) {
+                if (tellsCloth) {
+                    tellsCloth = false;
+                    worn.noteDrawn();
+                }
                 continue;
             }
             SubMesh submesh = mesh.submesh(s);
@@ -242,7 +248,8 @@ public final class MeshDrawing {
             if (passes.isEmpty()) {
                 continue; // a material that draws nothing this frame — no armor in that slot
             }
-            if (s == clothDrawn) {
+            if (tellsCloth) {
+                tellsCloth = false;
                 worn.noteDrawn();
             }
 

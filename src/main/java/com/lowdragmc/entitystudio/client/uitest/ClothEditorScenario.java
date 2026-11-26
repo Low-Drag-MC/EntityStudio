@@ -622,6 +622,28 @@ public class ClothEditorScenario implements UIScenario {
                     return stats.matches(expected) && pinned >= COLUMNS && pinned < asset.particleCount();
                 })
                 .screenshot("cloth_editor_simulate_default");
+
+        // Show › All but the Cloth hides the cloth's parts, not its renderer: the cloth runs on, its debug lines drawn
+        // where it hangs, as a section a script hides leaves its cloth running
+        int[] before = new int[2];
+        s.step("how many of the pinned rows' lines are drawn, and how far it has stepped", ctx -> {
+                    before[0] = EsUiTest.countPixelsOnScreen(ClothDebugLines.PINNED, 12);
+                    before[1] = view(ctx).preview().instance().simulation().framesSimulated();
+                })
+                .step("Show: All but the Cloth", ctx -> state(ctx).setSections(ClothViewOptions.Sections.HIDE_CLOTH))
+                .waitMs(1500)
+                .check("the cloth still runs with its parts hidden", ctx -> {
+                    ClothInstance instance = view(ctx).preview().instance();
+                    int stepped = instance.simulation().framesSimulated();
+                    ctx.log("stepped " + before[1] + " then " + stepped);
+                    return instance.hasResult() && stepped > before[1] + 30;
+                })
+                .check("and its debug lines are drawn as before", ctx -> {
+                    int pinned = EsUiTest.countPixelsOnScreen(ClothDebugLines.PINNED, 12);
+                    ctx.log("pinned rows' pixels " + before[0] + " shown, " + pinned + " hidden");
+                    return before[0] > 20 && pinned > before[0] / 2;
+                })
+                .step("Show: everything", ctx -> state(ctx).setSections(ClothViewOptions.Sections.ALL));
         narrow(s, "cloth_editor_simulate_narrow");
 
         // a parameter typed in reaches the running cloth

@@ -6,6 +6,8 @@ import com.lowdragmc.entitystudio.core.cloth.ClothSimulation;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.material.RuntimeMaterials;
+import com.lowdragmc.entitystudio.runtime.player.PlayerMaterials;
 import com.lowdragmc.entitystudio.runtime.player.PlayerModelAssets;
 import com.lowdragmc.entitystudio.runtime.player.VanillaPlayerAnimUpdate;
 import com.lowdragmc.entitystudio.runtime.player.VanillaPlayerAnimUpdate.BaseState;
@@ -28,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -136,6 +139,19 @@ public class PlayerPrefabScenario implements UIScenario {
                 .timeoutMs(10_000)
                 .waitUntil("and its blueprint resolves", ctx -> param(ctx, "Base") >= 0f)
                 .settleMs(800);
+        // its cape's cloth built and the body drawn a good few frames since: what is asked of the cape next is about
+        // frames it was drawn in, not about a cloth still on its way
+        int[] drawnFrames = {0};
+        long[] lastDrawn = {0};
+        s.timeoutMs(10_000).waitUntil("the cape's cloth is built and the body has been drawn twenty frames", ctx -> {
+            ClothInstance cloth = cloak(ctx).clothInstance();
+            long drawn = ESEntityRuntime.of(ctx.mc().player).lastDrawnNanos();
+            if (cloth == null || cloth.simulation() == null || drawn == lastDrawn[0]) {
+                return false;
+            }
+            lastDrawn[0] = drawn;
+            return ++drawnFrames[0] >= 20;
+        });
 
         s.group("standing", g -> g.check("the body is standing", ctx -> base(ctx, BaseState.STAND))
                 .check(
@@ -169,11 +185,9 @@ public class PlayerPrefabScenario implements UIScenario {
                 })
                 // doc 72 §9: the cape is cloth, simulated only while it is drawn; a player with no cape costs nothing
                 .check("the cape is cloth, and with no cape to draw it is never stepped", ctx -> {
-                    SkinnedMeshRendererComponent cloak =
-                            object(ctx, PlayerModelAssets.CLOAK).getComponent(SkinnedMeshRendererComponent.class);
+                    SkinnedMeshRendererComponent cloak = cloak(ctx);
                     ClothInstance cloth = cloak.clothInstance();
-                    ClothSimulation simulation = cloth == null ? null : cloth.simulation();
-                    int stepped = simulation == null ? 0 : simulation.framesSimulated();
+                    int stepped = steps(ctx);
                     boolean caped = ctx.mc().player.getSkin().capeTexture() != null;
                     ctx.log("cape " + (caped ? "worn" : "none") + ", cloth frames stepped " + stepped);
                     return PlayerModelAssets.CLOAK_CLOTH.equals(cloak.clothRef())
@@ -188,6 +202,58 @@ public class PlayerPrefabScenario implements UIScenario {
                             && !visible(ctx, slim ? "arms_wide" : "arms_slim");
                 })
                 .screenshot("01_stand"));
+
+        // a cape drawn is stepped, and stops where nothing draws it as it stands in the level: the cloak drawn with the
+        // skin's material, as a player with a cape has it drawn (this account has none, and giving it one would take
+        // vanilla's insides). Under an elytra it is the cape's own material that draws nothing: not covered here
+        int[] counted = {0};
+        s.step("draw the cloak with the skin's material", ctx -> cloak(ctx)
+                        .setMaterials(new String[] {PlayerMaterials.materialFor(PlayerMaterials.SKIN)}))
+                .timeoutMs(10_000)
+                .waitUntil(
+                        "drawn, its cloth is stepped",
+                        ctx -> steps(ctx) >= 30 && cloak(ctx).clothInstance().hasResult())
+                .step("first person", ctx -> ctx.mc().options.setCameraType(CameraType.FIRST_PERSON))
+                .waitMs(600)
+                .step("count its steps", ctx -> counted[0] = steps(ctx))
+                .waitMs(800)
+                .check("from inside the body nothing draws it: stepped no more", ctx -> {
+                    ctx.log("stepped " + counted[0] + " then " + steps(ctx));
+                    return steps(ctx) == counted[0];
+                })
+                .server("survival, for the inventory's doll", sc -> sc.server()
+                        .getCommands()
+                        .performPrefixedCommand(
+                                sc.player()
+                                        .createCommandSourceStack()
+                                        .withPermission(4)
+                                        .withSuppressedOutput(),
+                                "gamemode survival"))
+                .timeoutMs(5_000)
+                .waitUntil("survival here too", ctx -> !ctx.mc().player.getAbilities().instabuild)
+                .step("the inventory", ctx -> ctx.mc().setScreen(new InventoryScreen(ctx.mc().player)))
+                .timeoutMs(5_000)
+                .waitUntil("open", ctx -> ctx.mc().screen instanceof InventoryScreen)
+                .waitMs(800)
+                .check("the doll drawn in it is posed by the screen: it does not wake the cloth", ctx -> {
+                    ctx.log("stepped " + counted[0] + " then " + steps(ctx));
+                    return steps(ctx) == counted[0];
+                })
+                .step("close it; the cloak as it was; the view from the front again", ctx -> {
+                    ctx.mc().setScreen(null);
+                    cloak(ctx).setMaterials(new String[] {RuntimeMaterials.PLAYER_CAPE});
+                    ctx.mc().options.setCameraType(CameraType.THIRD_PERSON_FRONT);
+                })
+                .server("creative again", sc -> sc.server()
+                        .getCommands()
+                        .performPrefixedCommand(
+                                sc.player()
+                                        .createCommandSourceStack()
+                                        .withPermission(4)
+                                        .withSuppressedOutput(),
+                                "gamemode creative"))
+                .timeoutMs(5_000)
+                .waitUntil("creative here too", ctx -> ctx.mc().player.getAbilities().instabuild);
 
         s.step(
                         "hide the hat layer in Skin Customisation",
@@ -472,6 +538,7 @@ public class PlayerPrefabScenario implements UIScenario {
                 }
             }
             VanillaDrawing.recordDraws(false);
+            ctx.mc().setScreen(null);
             ctx.mc().options.toggleModelPart(PlayerModelPart.HAT, true);
             ctx.mc().options.setCameraType(CameraType.FIRST_PERSON);
         });
@@ -497,6 +564,7 @@ public class PlayerPrefabScenario implements UIScenario {
             sc.server().getCommands().performPrefixedCommand(source, "es unmount @s body");
             sc.server().getCommands().performPrefixedCommand(source, "clear @s");
             sc.server().getCommands().performPrefixedCommand(source, "kill @e[type=minecraft:boat]");
+            sc.server().getCommands().performPrefixedCommand(source, "gamemode creative");
             sc.player().getAbilities().flying = false;
             sc.player().onUpdateAbilities();
         });
@@ -757,6 +825,17 @@ public class PlayerPrefabScenario implements UIScenario {
     private static boolean visible(TestContext ctx, String name) {
         ESObject object = object(ctx, name);
         return object != null && object.isVisible();
+    }
+
+    private static SkinnedMeshRendererComponent cloak(TestContext ctx) {
+        return object(ctx, PlayerModelAssets.CLOAK).getComponent(SkinnedMeshRendererComponent.class);
+    }
+
+    /** How many frames the cape's cloth has been stepped, 0 before it is built. */
+    private static int steps(TestContext ctx) {
+        ClothInstance cloth = cloak(ctx).clothInstance();
+        ClothSimulation simulation = cloth == null ? null : cloth.simulation();
+        return simulation == null ? 0 : simulation.framesSimulated();
     }
 
     @Nullable

@@ -83,11 +83,12 @@ public final class SkinnedMeshDrawer implements IComponentDrawer<SkinnedMeshRend
 
     /**
      * Where its cloth's particles are, the tree's root space, as a cloth's bounds come from its simulated positions:
-     * a cape flying out past the body's bodies would otherwise be culled at the screen's edge (doc 72 §4.7).
+     * a cape flying out past the body's bodies would otherwise be culled at the screen's edge (doc 72 §4.7). Where they
+     * last were while it sleeps out of view: drawing it there is what wakes it.
      */
     private static void addCloth(SkinnedMeshRendererComponent component, RenderBox out) {
         ClothInstance cloth = component.clothInstance();
-        if (cloth == null || !cloth.hasResult()) {
+        if (cloth == null || !cloth.hasBounds()) {
             return;
         }
         float[] box = cloth.bounds();

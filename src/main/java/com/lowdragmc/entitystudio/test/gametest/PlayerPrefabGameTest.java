@@ -16,8 +16,11 @@ import com.lowdragmc.entitystudio.core.animgraph.nodes.OutputPoseNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.SequencePlayerNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.ValuePin;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
+import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.core.util.RegistryRefs;
+import com.lowdragmc.entitystudio.core.util.Rotations;
+import com.lowdragmc.entitystudio.gui.editor.player.PlayerBlueprintAsset;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.material.RuntimeMaterials;
 import com.lowdragmc.entitystudio.runtime.player.PlayerBlendSpaces;
@@ -27,7 +30,10 @@ import com.lowdragmc.entitystudio.runtime.player.PlayerSkinComponent;
 import com.lowdragmc.entitystudio.runtime.player.VanillaPlayerAnimUpdate;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.BlueprintJavaUpdates;
+import com.lowdragmc.entitystudio.runtime.prefab.ClothBuilds;
+import com.lowdragmc.entitystudio.runtime.prefab.ClothInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObjectRef;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
@@ -728,6 +734,50 @@ public final class PlayerPrefabGameTest {
         helper.succeed();
     }
 
+    /**
+     * {@code frames} frames of {@code animator} as a client runs them, then the cape's bone against the chest's: model
+     * space, unscaled.
+     */
+    private static Matrix4f capeOnChest(AnimationBlueprintComponent animator, int frames) {
+        for (int f = 0; f < frames; f++) {
+            animator.updateFrame(1 / 60f);
+            ClothBuilds.awaitIdle();
+            animator.evaluateFrame();
+            animator.afterFrame(1 / 60f);
+        }
+        Skeleton skeleton = animator.poseSkeleton();
+        ModelPose pose = animator.modelPose();
+        return new Matrix4f(pose.matrix(skeleton.indexOf("chest"))).invert().mul(pose.matrix(skeleton.indexOf("cape")));
+    }
+
+    /**
+     * How far behind the chest bone, along its front, the cape's held row is at its nearest, blocks; negative behind.
+     * Read off the cloth's particles, in the tree as the pose put the chest there.
+     */
+    private static float heldRowBehindChest(AnimationBlueprintComponent animator, SkinnedMeshRendererComponent cloak) {
+        ClothInstance cloth = cloak.clothInstance();
+        Skeleton skeleton = animator.poseSkeleton();
+        Matrix4f toChest = new Matrix4f(animator.poseRoot().transform().localToWorld())
+                .mul(animator.modelPose().matrix(skeleton.indexOf("chest")))
+                .invert();
+        float[] at = cloth.positions();
+        float nearest = Float.NEGATIVE_INFINITY;
+        Vector3f point = new Vector3f();
+        for (int p = 0; p < at.length / 3; p++) {
+            if (cloth.build().kinematic(p)) {
+                toChest.transformPosition(at[3 * p], at[3 * p + 1], at[3 * p + 2], point);
+                nearest = Math.max(nearest, point.z);
+            }
+        }
+        return nearest;
+    }
+
+    private static ESObject byName(ESObject root, String name) {
+        Map<String, ESObject> byName = new LinkedHashMap<>();
+        ESObject.collectByName(root, byName);
+        return byName.get(name);
+    }
+
     /** The blueprint that only runs the update, on {@code tree}'s body. */
     private static AnimGraphInstance updateOnly(PrefabInstance tree) {
         AnimationBlueprintComponent animator = tree.root().getComponent(AnimationBlueprintComponent.class);
@@ -740,36 +790,86 @@ public final class PlayerPrefabGameTest {
 
     /**
      * The cape is cloth and nothing turns it here (doc 72 §9): only where it hangs from moves, off a chestplate as
-     * vanilla's does. The elytra's wings rest folded, spread in a glide, droop crouching, as vanilla's do, against the
-     * chest, so a crouch's lean comes off.
+     * vanilla's does — the built-in blueprint itself, as a client builds it, moves the cape's bone against the chest
+     * vanilla's 0.85 pixels up and 1.1 back, turning it not at all, so the box drawn round its held row clears the
+     * chestplate's back, a pixel behind the body's; and the cloth keeps that much further off the body. The elytra's
+     * wings rest folded, spread in a glide, droop crouching, as vanilla's do, against the chest, so a crouch's lean comes
+     * off.
      */
     @GameTest(template = "empty", timeoutTicks = 100, batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
     @PrefixGameTestTemplate(false)
     public static void theCapeHangsClearOfAChestplateAndTheWingsAsVanillasDo(GameTestHelper helper) {
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
         player.moveTo(helper.absoluteVec(new net.minecraft.world.phys.Vec3(1.5, 2, 1.5)));
+        player.yBodyRot = player.yBodyRotO = 0f;
+        player.setOnGround(true);
+        player.xo = player.getX();
+        player.yo = player.getY();
+        player.zo = player.getZ();
+        float pixel = PlayerPrefab.HEIGHT / 32f;
+        ESAssets library = ESAssets.builder()
+                .put(ESAssetKinds.BLUEPRINT, PlayerModelAssets.BLUEPRINT, PlayerBlueprintAsset.tag())
+                .build();
+        PrefabInstance real = PrefabInstance.in(library).host(player).adopt(PlayerPrefab.build());
+        try {
+            AnimationBlueprintComponent animator = real.root().getComponent(AnimationBlueprintComponent.class);
+            animator.resolveNow();
+            AnimGraphInstance instance = animator.instance();
+            assertTrue(
+                    helper,
+                    "the built-in blueprint builds, and nothing turns the cape: the update writes no turn for it",
+                    instance != null
+                            && instance.paramIndex(VanillaPlayerAnimUpdate.CAPE_OFFSET) >= 0
+                            && instance.paramIndex("CapeTurn") < 0);
+            SkinnedMeshRendererComponent cloak =
+                    byName(real.root(), PlayerModelAssets.CLOAK).getComponent(SkinnedMeshRendererComponent.class);
+            Matrix4f bare = capeOnChest(animator, 30);
+            float bareRow = heldRowBehindChest(animator, cloak) / pixel;
+            float bareThickness = cloak.clothInstance().simulation().collisionThickness();
+
+            player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, new ItemStack(Items.IRON_CHESTPLATE));
+            Matrix4f worn = capeOnChest(animator, 30);
+            Vector3f moved = worn.getTranslation(new Vector3f())
+                    .sub(bare.getTranslation(new Vector3f()))
+                    .div(pixel);
+            assertEq(helper, "off a chestplate, not across", 0f, moved.x, 1e-3f);
+            assertEq(helper, "0.85 pixels up", 0.85f, moved.y, 1e-3f);
+            assertEq(helper, "1.1 back", -1.1f, moved.z, 1e-3f);
+            Quaternionf turnedBy = Rotations.of(worn, new Quaternionf())
+                    .mul(Rotations.of(bare, new Quaternionf()).conjugate());
+            assertTrue(helper, "and not turned (" + turnedBy + ")", Math.abs(turnedBy.w) > 1f - 1e-6f);
+            float wornRow = heldRowBehindChest(animator, cloak) / pixel;
+            // the box drawn round the sheet is half a pixel deep either side of it
+            assertTrue(
+                    helper,
+                    "bare, the box round the held row lies on the back (its face at " + (bareRow + 0.5f) + " px)",
+                    Math.abs(bareRow + 0.5f + 2f) < 0.05f);
+            assertTrue(
+                    helper,
+                    "with a chestplate it clears the chestplate's back, a pixel behind the body's (its face at "
+                            + (wornRow + 0.5f) + " px)",
+                    wornRow + 0.5f < -3f);
+            assertEq(
+                    helper,
+                    "and the cloth keeps as far further off the body",
+                    bareThickness + 1.1f * pixel,
+                    cloak.clothInstance().simulation().collisionThickness(),
+                    1e-5f);
+            player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, ItemStack.EMPTY);
+            capeOnChest(animator, 3);
+            assertEq(
+                    helper,
+                    "taken off, back on the body",
+                    bareThickness,
+                    cloak.clothInstance().simulation().collisionThickness(),
+                    1e-6f);
+        } finally {
+            real.destroy();
+        }
+
         PrefabInstance tree = PrefabInstance.forEntity(player, () -> false).instantiate(PlayerPrefab.ID);
         try {
             AnimGraphInstance instance = updateOnly(tree);
-            player.yBodyRot = player.yBodyRotO = 0f;
-            player.setOnGround(true);
-            player.xo = player.getX();
-            player.yo = player.getY();
-            player.zo = player.getZ();
-            assertTrue(
-                    helper,
-                    "nothing turns the cape: the update writes no turn for it",
-                    instance.paramIndex("CapeTurn") < 0);
-            base(instance);
-            assertTrue(
-                    helper,
-                    "and sits on the back with nothing on the chest",
-                    vector(instance, VanillaPlayerAnimUpdate.CAPE_OFFSET).length() < 1e-6f);
-            player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, new ItemStack(Items.IRON_CHESTPLATE));
-            base(instance);
-            Vector3f off = vector(instance, VanillaPlayerAnimUpdate.CAPE_OFFSET);
-            assertTrue(helper, "off a chestplate, back and up (" + off + ")", off.z < 0f && off.y > 0f);
-            player.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, ItemStack.EMPTY);
 
             // the wings, eased toward vanilla's: resting 15 back and 15 out
             for (int i = 0; i < 40; i++) {

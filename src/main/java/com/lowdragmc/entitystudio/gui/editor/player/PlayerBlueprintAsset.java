@@ -56,7 +56,8 @@ import org.joml.Vector2f;
  *   <li>The hands: a Layered Blend per Bone with three layers (upper body from the spine, right arm, left arm), each a
  *       Blend Poses by Int over {@link UpperAction} or {@link ArmAction}, faded by its weight.
  *   <li>An arm using an item vanilla draws by its own arm pose, set to that pose against the body.
- *   <li>The cape and the elytra's wings turned against the chest as vanilla turns them.
+ *   <li>The cape's bone moved off a chestplate as vanilla moves its cape (the cape itself is cloth, swung by the
+ *       body's motion), and the elytra's wings turned against the chest as vanilla turns them.
  *   <li>The body tipped with the view, then the head turned after it, pitch before yaw.
  *   <li>The whole body faced as the Java update draws it.
  * </ol>
@@ -359,7 +360,7 @@ public final class PlayerBlueprintAsset {
         return modify(model, input, bone, "Replace", angles, alpha, x);
     }
 
-    /** Replaces the bone's rotation against its parent; {@code offset}, when given, moves it in the parent's space. */
+    /** Replaces the bone's rotation against its parent by {@code angles}; where it is is left as it is. */
     private static NodeModel hung(CustomGraphModelImpl model, NodeModel input, String bone, String angles, float x) {
         return modify(model, input, bone, "Replace", "ParentBoneSpace", angles, null, x);
     }

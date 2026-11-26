@@ -14,9 +14,14 @@ import com.lowdragmc.entitystudio.core.animgraph.nodes.OutputPoseNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.SequencePlayerNode;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.ValuePin;
 import com.lowdragmc.entitystudio.core.cloth.ClothAsset;
+import com.lowdragmc.entitystudio.core.cloth.ClothBuild;
+import com.lowdragmc.entitystudio.core.cloth.ClothRenderMapping;
+import com.lowdragmc.entitystudio.core.cloth.ClothSimulation;
 import com.lowdragmc.entitystudio.core.cloth.ClothTarget;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.util.RegistryRefs;
 import com.lowdragmc.entitystudio.runtime.player.PlayerModelAssets;
 import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
@@ -32,21 +37,27 @@ import java.util.Map;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 
 /**
  * The built-in player's cape is cloth (doc 72 §9): its cloth and the body it meets come with the model, the cloak wears
- * it, and it hangs the same on a body of any size. How it moves is {@code PlayerCapeTest}'s; what a client draws of it,
- * the screenshots'.
+ * it, it hangs the same on a body of any size, and a hop or a mount carries it rather than throwing it through the body.
+ * How it moves is {@code PlayerCapeTest}'s; what a client draws of it, the screenshots'.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class PlayerCapeGameTest {
 
     private static final float DT = 1 / 60f;
+    /** One pixel of the model, blocks */
+    private static final float PIXEL = PlayerPrefab.HEIGHT / 32f;
 
     private PlayerCapeGameTest() {}
 
@@ -84,30 +95,54 @@ public final class PlayerCapeGameTest {
         assertTrue(helper, "found with no library, as every built-in", cape != null && mesh != null);
         assertTrue(
                 helper,
-                "and one each time: a cloth is shared by identity",
+                "and one each time, as the editor's picker names it: a cloth is shared by identity",
                 cape
                         == PlayerModelAssets.INSTANCE.find(
-                                ESAssetKinds.CLOTH, "built-in(built-in:" + PlayerModelAssets.CLOAK_CLOTH + ")"));
+                                ESAssetKinds.CLOTH, RegistryRefs.pickerRef(PlayerModelAssets.CLOAK_CLOTH)));
         assertEq(helper, "drawn on the cloak's box", PlayerModelAssets.CLOAK_DRAWN, cape.renderSubmesh);
         assertEq(helper, "simulated on its sheet", PlayerModelAssets.CLOAK_SHEET, cape.simSubmeshIndex());
         assertTrue(helper, "the sheet is not drawn while it runs", cape.hideSimMesh);
-        assertTrue(helper, "made for the cloak as the bundle has it", !cape.isStale(mesh));
         assertEq(helper, "a 6 x 9 sheet", 54, cape.particleCount());
 
+        // the box drawn, rebuilt off the sheet as it rests, is the bundle's box: every vertex where the mesh has it
+        ClothBuild build = ClothBuild.of(cape, mesh, PlayerModelAssets.INSTANCE.skeleton());
+        ClothRenderMapping mapping = build.renderMapping();
+        float[] box = mesh.submesh(PlayerModelAssets.CLOAK_DRAWN).positions();
+        assertEq(helper, "every vertex of the box rebuilt", box.length / 3, mapping.vertexCount());
+        float[] rebuilt = new float[6];
+        float off = 0;
+        for (int v = 0; v < mapping.vertexCount(); v++) {
+            mapping.reconstruct(build.positions(), build.normals(), 1f, v, rebuilt);
+            off = Math.max(off, offVertex(rebuilt, box, v));
+        }
+        assertTrue(helper, "the box rebuilt off its sheet is the bundle's (" + off + " blocks off)", off < 1e-4f);
+
         float[] reach = cape.enabledMask(ClothTarget.MAX_DISTANCE).values;
+        float[] held = cape.enabledMask(ClothTarget.BACKSTOP_RADIUS).values;
         float[] at = cape.particlePositions;
-        float top = Float.NEGATIVE_INFINITY;
+        float top = Float.NEGATIVE_INFINITY, bottom = Float.POSITIVE_INFINITY;
         for (int i = 1; i < at.length; i += 3) {
             top = Math.max(top, at[i]);
+            bottom = Math.min(bottom, at[i]);
         }
         int pinned = 0;
         for (int p = 0; p < reach.length; p++) {
             boolean onTop = at[3 * p + 1] > top - 1e-4f;
+            boolean onFoot = at[3 * p + 1] < bottom + 1e-4f;
             assertTrue(helper, "held along the top, free below: particle " + p, onTop == (reach[p] == 0f));
+            assertTrue(helper, "and free furthest along its foot: particle " + p, !onFoot || reach[p] == 1f);
             pinned += onTop ? 1 : 0;
+            // kept off the body most where it is held, and not at all along its free edge
+            assertTrue(helper, "held back fully along the top: particle " + p, !onTop || held[p] == 1f);
+            assertTrue(helper, "not at all along its foot: particle " + p, !onFoot || held[p] == 0f);
+            for (int q = 0; q < held.length; q++) {
+                assertTrue(
+                        helper,
+                        "never held back more lower down: " + p + " under " + q,
+                        at[3 * p + 1] >= at[3 * q + 1] - 1e-4f || held[p] <= held[q] + 1e-6f);
+            }
         }
         assertEq(helper, "the top row is held", 6, pinned);
-        assertTrue(helper, "kept off the body near the top", cape.enabledMask(ClothTarget.BACKSTOP_RADIUS) != null);
 
         PhysicsAsset body = PlayerModelAssets.INSTANCE.find(ESAssetKinds.PHYSICS_ASSET, cape.physicsAsset);
         assertTrue(helper, "it meets the body it comes with", body != null && body.bodies.size() == 5);
@@ -189,6 +224,142 @@ public final class PlayerCapeGameTest {
     private static float distance(float[] a, float[] b, int p) {
         float dx = a[3 * p] - b[3 * p], dy = a[3 * p + 1] - b[3 * p + 1], dz = a[3 * p + 2] - b[3 * p + 2];
         return (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+    /** How far a rebuilt vertex ({@code rebuilt}'s position) is from vertex {@code v} of {@code positions}. */
+    private static float offVertex(float[] rebuilt, float[] positions, int v) {
+        float dx = rebuilt[0] - positions[3 * v],
+                dy = rebuilt[1] - positions[3 * v + 1],
+                dz = rebuilt[2] - positions[3 * v + 2];
+        return (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+    /**
+     * Put a few blocks off in one frame, onto a boat facing across and off it again, and the cape is carried with the
+     * body, never thrown through it, as vanilla's can only swing back: the frame it is put there the cloth is carried
+     * over rather than left behind, and every point of it stays behind the back's plane — two pixels behind the chest
+     * bone along its front, as the pose has it, not the boxes the cape is kept off — every frame after, at 60 frames a
+     * second, a tick every third as a client draws one.
+     */
+    @GameTest(template = "empty", timeoutTicks = 400, batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aHopOrAMountDoesNotThrowTheCapeThroughTheBody(GameTestHelper helper) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        player.moveTo(helper.absoluteVec(new Vec3(5.5, 2, 2.5)), 0f, 0f);
+        player.setYBodyRot(0f);
+        player.yBodyRotO = 0f;
+        Boat boat = EntityType.BOAT.create(helper.getLevel());
+        boat.moveTo(helper.absoluteVec(new Vec3(2.5, 2, 8.5)), 90f, 0f);
+        helper.getLevel().addFreshEntity(boat);
+        PrefabInstance tree = PrefabInstance.in(ESAssets.NONE).host(player).adopt(PlayerPrefab.build());
+        try {
+            AnimationBlueprintComponent animator = tree.root().getComponent(AnimationBlueprintComponent.class);
+            animator.setBlueprintSource(STANDING);
+            animator.resolveNow();
+            Frames frames = new Frames(player, animator, cloak(tree.root()));
+            frames.run(120);
+            assertTrue(helper, "the cape runs", frames.cloth().hasResult());
+            float standing = frames.worst;
+            frames.worst = Float.NEGATIVE_INFINITY;
+            for (int blocks = 1; blocks <= 3; blocks++) {
+                player.moveTo(player.getX(), player.getY(), player.getZ() + blocks, 0f, 0f);
+                frames.carriedOver(helper, blocks + " blocks forward in one frame");
+                frames.run(59);
+                assertTrue(
+                        helper,
+                        blocks + " blocks forward in one frame: behind the back (" + frames.worst + " px)",
+                        frames.worst < -2f);
+            }
+            assertTrue(helper, "on the boat", player.startRiding(boat, true));
+            frames.carriedOver(helper, "onto a boat facing across");
+            frames.run(89);
+            assertEq(helper, "facing as the boat does", 90f, player.yBodyRot, 1e-3f);
+            assertTrue(
+                    helper, "onto a boat facing across: behind the back (" + frames.worst + " px)", frames.worst < -2f);
+            player.stopRiding();
+            assertTrue(helper, "and off", player.getVehicle() == null);
+            frames.carriedOver(helper, "off it");
+            frames.run(89);
+            assertTrue(helper, "standing, behind the back (" + standing + " px)", standing < -2f);
+            assertTrue(helper, "and off the boat: behind the back (" + frames.worst + " px)", frames.worst < -2f);
+        } finally {
+            tree.destroy();
+            boat.discard();
+            helper.getLevel().getServer().getPlayerList().remove(player);
+        }
+        helper.succeed();
+    }
+
+    /** Frames of a mock player's tree as a client steps them, and where its cape's points are against its back. */
+    private static final class Frames {
+        final ServerPlayer player;
+        final AnimationBlueprintComponent animator;
+        final SkinnedMeshRendererComponent cloak;
+        int count;
+        /** Pixels: the frontmost point of the cape along the chest's front, from the chest bone, at its worst */
+        float worst = Float.NEGATIVE_INFINITY;
+
+        private final Matrix4f chest = new Matrix4f();
+        private final Vector3f front = new Vector3f(), chestAt = new Vector3f();
+
+        Frames(ServerPlayer player, AnimationBlueprintComponent animator, SkinnedMeshRendererComponent cloak) {
+            this.player = player;
+            this.animator = animator;
+            this.cloak = cloak;
+        }
+
+        ClothInstance cloth() {
+            return cloak.clothInstance();
+        }
+
+        /** A frame each, and every third a tick first: the old place set as a level's tick sets it, a rider seated. */
+        void run(int frames) {
+            for (int f = 0; f < frames; f++) {
+                if (count++ % 3 == 0) {
+                    player.setOldPosAndRot();
+                    player.yBodyRotO = player.yBodyRot;
+                    player.tickCount++;
+                    if (player.getVehicle() != null) {
+                        player.getVehicle().positionRider(player);
+                    }
+                }
+                animator.updateFrame(DT);
+                ClothBuilds.awaitIdle();
+                animator.evaluateFrame();
+                animator.afterFrame(DT);
+                measure();
+            }
+        }
+
+        /** The next frame, the one that first shows the body where it was put: the cloth carried over with it. */
+        void carriedOver(GameTestHelper helper, String what) {
+            run(1);
+            assertEq(
+                    helper,
+                    what + ": carried over, not left behind",
+                    ClothSimulation.TeleportMode.TELEPORT,
+                    cloth().simulation().lastTeleportMode());
+        }
+
+        /** The cloth's points against the chest as the pose has it, both in the tree's space. */
+        private void measure() {
+            ClothInstance cloth = cloth();
+            if (cloth == null || !cloth.hasResult()) {
+                return;
+            }
+            Skeleton skeleton = animator.poseSkeleton();
+            chest.set(animator.poseRoot().transform().localToWorld())
+                    .mul(animator.modelPose().matrix(skeleton.indexOf("chest")));
+            chest.transformDirection(front.set(0, 0, 1)).normalize();
+            chest.getTranslation(chestAt);
+            float[] at = cloth.positions();
+            for (int i = 0; i < at.length; i += 3) {
+                float along = (at[i] - chestAt.x) * front.x
+                        + (at[i + 1] - chestAt.y) * front.y
+                        + (at[i + 2] - chestAt.z) * front.z;
+                worst = Math.max(worst, along / PIXEL);
+            }
+        }
     }
 
     private static SkinnedMeshRendererComponent cloak(ESObject root) {

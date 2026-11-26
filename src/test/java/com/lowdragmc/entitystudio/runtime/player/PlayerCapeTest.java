@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.core.cloth.ClothBuild;
 import com.lowdragmc.entitystudio.core.cloth.ClothRenderMapping;
 import com.lowdragmc.entitystudio.core.cloth.ClothSimulation;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
+import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
 import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
 import com.lowdragmc.entitystudio.core.physics.PhysicsShape;
@@ -20,12 +21,18 @@ import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.sun.management.ThreadMXBean;
 import java.lang.management.ManagementFactory;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.stream.Stream;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 /**
  * The built-in player's cape (doc 72 §9) on the model's own skeleton, clips and body boxes, the body moved as a player
@@ -49,7 +56,7 @@ class PlayerCapeTest {
 
     @Test
     void itHangsStreamsSettlesAndLiesOverABentBack() {
-        Body body = new Body();
+        Body body = new Body(DT);
         Phase rest = body.phase("idle", 0, 2f);
         assertTrue(rest.endAngle > 2f && rest.endAngle < 8f, "at rest tipped out as vanilla's 6: " + rest);
 
@@ -73,6 +80,115 @@ class PlayerCapeTest {
     }
 
     /**
+     * A body slid a few blocks in a tick or three — another player's short teleport or a launch, as a client draws it;
+     * at 20 frames a second a tick's slide is one frame's jump — and the cape is not thrown through the body, as
+     * vanilla's can only swing back: no point of it gets halfway into the body within its width (the torso's back two
+     * pixels behind the chest bone, the head's four). Forward, back, up and sideways. A body put somewhere outright is
+     * carried there (the tree's frame says it teleported), not slid: {@code PlayerCapeGameTest}'s.
+     */
+    @ParameterizedTest(name = "{0} blocks {1} over {2} ticks at {3} fps")
+    @MethodSource("slides")
+    void aBodySlidAFewBlocksDoesNotThrowItThroughTheBody(float blocks, String way, int ticks, int fps) {
+        Body body = new Body(1f / fps);
+        body.phase("idle", 0, 2f);
+        float before = body.deepest;
+        body.deepest = Float.NEGATIVE_INFINITY;
+        Vector3f move =
+                switch (way) {
+                    case "forward" -> new Vector3f(0, 0, -blocks);
+                    case "back" -> new Vector3f(0, 0, blocks);
+                    case "up" -> new Vector3f(0, blocks, 0);
+                    default -> new Vector3f(blocks, 0, 0);
+                };
+        body.slide = move.div(ticks / 20f);
+        body.phase("idle", 0, ticks / 20f);
+        body.slide = null;
+        body.phase("idle", 0, 2f);
+        assertTrue(before < 0f, "standing, it hangs clear of the body: " + before);
+        // pressed against the back it may give a little, as cloth on a box does for a frame, but never to the middle
+        assertTrue(body.deepest < 2f, "and after the slide it never goes into it: " + body.deepest + " px");
+    }
+
+    static Stream<Arguments> slides() {
+        Stream.Builder<Arguments> all = Stream.builder();
+        for (int fps : new int[] {60, 20}) {
+            for (String way : new String[] {"forward", "back", "up", "sideways"}) {
+                for (float blocks : new float[] {1, 2, 3}) {
+                    all.add(Arguments.of(blocks, way, 1, fps));
+                }
+                all.add(Arguments.of(7f, way, 3, fps));
+            }
+        }
+        return all.build();
+    }
+
+    /**
+     * The boxes the cape meets are the body's own: each one, on its bone at rest, is the box round the body mesh's
+     * vertices that bone moves, reaching over a soft crease into the next by its half a pixel. Copied by hand from the
+     * generator's table, so a change there shows here.
+     */
+    @Test
+    void itsBodyBoxesAreTheBodyMeshs() {
+        Body body = new Body(DT);
+        Mesh skin = PlayerModelAssets.INSTANCE.find(ESAssetKinds.MESH, PlayerModelAssets.meshRef("body"));
+        assertTrue(body.collision.bodies.size() == 5, "five boxes");
+        for (PhysicsBody part : body.collision.bodies) {
+            PhysicsShape box = part.shapes.get(0);
+            int bone = -1;
+            for (int j = 0; j < skin.skinJointCount(); j++) {
+                bone = skin.skinJointName(j).equals(part.bone) ? j : bone;
+            }
+            assertTrue(bone >= 0, part.bone + " moves the body mesh");
+            // the bone at rest in the mesh's own space, where its vertices are
+            Matrix4f at = new Matrix4f(skin.inverseBind(bone)).invert();
+            float[] made = new float[] {
+                Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE
+            };
+            Vector3f corner = new Vector3f();
+            for (int c = 0; c < 8; c++) {
+                corner.set(
+                        box.center.x + ((c & 1) == 0 ? -1 : 1) * box.halfExtents.x,
+                        box.center.y + ((c & 2) == 0 ? -1 : 1) * box.halfExtents.y,
+                        box.center.z + ((c & 4) == 0 ? -1 : 1) * box.halfExtents.z);
+                grow(made, at.transformPosition(corner));
+            }
+            float[] mesh = new float[] {
+                Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE, -Float.MAX_VALUE
+            };
+            for (int s = 0; s < skin.submeshCount(); s++) {
+                SubMesh section = skin.submesh(s);
+                float[] positions = section.positions();
+                for (int v = 0; v < section.vertexCount(); v++) {
+                    for (int k = 0; k < 4; k++) {
+                        int joint = section.joints()[4 * v + k] & 0xFF;
+                        if (section.weights()[4 * v + k] > 0
+                                && skin.skinJointName(joint).equals(part.bone)) {
+                            grow(mesh, corner.set(positions[3 * v], positions[3 * v + 1], positions[3 * v + 2]));
+                        }
+                    }
+                }
+            }
+            String says = part.bone + "'s box " + Arrays.toString(made) + ", the mesh's " + Arrays.toString(mesh);
+            for (int axis : new int[] {0, 2, 3, 5}) {
+                assertTrue(Math.abs(made[axis] - mesh[axis]) < 1e-4f, "as wide and as deep: " + says);
+            }
+            // up and down, past a crease the bone shares with the next by up to the crease's half a pixel either side
+            float crease = 0.5f * PlayerCape.PIXEL + 1e-4f;
+            assertTrue(made[1] <= mesh[1] + 1e-4f && made[1] >= mesh[1] - crease, "its foot: " + says);
+            assertTrue(made[4] >= mesh[4] - 1e-4f && made[4] <= mesh[4] + crease, "its top: " + says);
+        }
+    }
+
+    private static void grow(float[] box, Vector3f point) {
+        box[0] = Math.min(box[0], point.x);
+        box[1] = Math.min(box[1], point.y);
+        box[2] = Math.min(box[2], point.z);
+        box[3] = Math.max(box[3], point.x);
+        box[4] = Math.max(box[4], point.y);
+        box[5] = Math.max(box[5], point.z);
+    }
+
+    /**
      * A frame of the cape — the step with its five body boxes — allocates nothing, and what it costs a player is
      * printed: the cape is simulated only while it is drawn, so a player with no cape, or wearing an elytra, costs none.
      */
@@ -82,7 +198,7 @@ class PlayerCapeTest {
         Assumptions.assumeTrue(
                 threads != null && threads.isThreadAllocatedMemoryEnabled(),
                 "this JVM cannot measure per-thread allocation");
-        Body body = new Body();
+        Body body = new Body(DT);
         body.phase("trot_forward", WALK, 5f);
         long id = Thread.currentThread().threadId();
         long before = threads.getThreadAllocatedBytes(id);
@@ -137,11 +253,20 @@ class PlayerCapeTest {
         final Matrix4f[] inverse = new Matrix4f[skeleton.jointCount()];
         final float[] rebuilt = new float[6];
         final int top, bottom;
+        final int chest;
+        final float dt;
+        final Vector3f front = new Vector3f(), chestAt = new Vector3f();
         Clip clip;
-        double z;
+        double x, y, z;
         float clock;
+        /** Blocks a second the body is slid at as well, while set */
+        @Nullable
+        Vector3f slide;
+        /** Pixels: how far into the body the cape has come at its worst ({@link #intoTheBody}); below 0 is clear */
+        float deepest = Float.NEGATIVE_INFINITY;
 
-        Body() {
+        Body(float dt) {
+            this.dt = dt;
             for (int i = 0; i < names.length; i++) {
                 names[i] = skeleton.joint(i).name();
                 matrices[i] = new Matrix4f();
@@ -150,6 +275,7 @@ class PlayerCapeTest {
             sim.setPhysicsAsset(collision);
             top = middle(true);
             bottom = middle(false);
+            chest = skeleton.indexOf("chest");
         }
 
         /** Seconds of a clip, moving forward ({@code -Z}: the cape hangs at {@code +Z}) at {@code speed}. */
@@ -157,21 +283,53 @@ class PlayerCapeTest {
             clip = PlayerModelAssets.INSTANCE.clips().get(clipName);
             bindings.computeIfAbsent(clipName, n -> ClipBinding.bind(clip, skeleton));
             cursors.computeIfAbsent(clipName, n -> new SampleCursors(clip));
-            int frames = Math.round(seconds / DT);
+            int frames = Math.round(seconds / dt);
             float sum = 0, angle = 0, clearance = Float.MAX_VALUE;
             for (int f = 0; f < frames; f++) {
-                clock += DT;
-                z -= speed * DT;
+                clock += dt;
+                z -= speed * dt;
+                if (slide != null) {
+                    x += slide.x * dt;
+                    y += slide.y * dt;
+                    z += slide.z * dt;
+                }
                 pose(clock);
                 step();
                 angle = angle();
                 sum += angle;
+                intoTheBody();
                 if (f > 5) {
                     clearance = Math.min(clearance, drawnClearance());
                 }
             }
             return new Phase(clipName, sum / frames, angle, clearance / PlayerCape.PIXEL);
         }
+
+        /**
+         * Where the cape's points are against the body, in pixels off the chest bone, its front and its side, measured
+         * off the skeleton rather than the boxes the cape is kept off: within the body's eight pixels of width, how far
+         * the furthest forward is past the back's face — the torso's two pixels behind the bone, from the feet to the
+         * shoulders five pixels above it, the head's four, to its top 13 above — into {@link #deepest}. Beside the body
+         * a cape pressed against it may fold round its sides, as cloth does.
+         */
+        void intoTheBody() {
+            matrices[chest].transformDirection(front.set(0, 0, 1)).normalize();
+            matrices[chest].transformDirection(side.set(1, 0, 0)).normalize();
+            matrices[chest].getTranslation(chestAt);
+            float[] at = sim.positions();
+            for (int i = 0; i < at.length; i += 3) {
+                float dx = at[i] - chestAt.x, dy = at[i + 1] - chestAt.y, dz = at[i + 2] - chestAt.z;
+                float along = (dx * front.x + dy * front.y + dz * front.z) / PlayerCape.PIXEL;
+                float across = Math.abs(dx * side.x + dy * side.y + dz * side.z) / PlayerCape.PIXEL;
+                float up = dy / PlayerCape.PIXEL;
+                // the held row is on the shoulders, against the head's foot: up to a pixel over them is the torso's
+                if (across <= 4f && up <= 13f) {
+                    deepest = Math.max(deepest, along - (up <= 6f ? -2f : -4f));
+                }
+            }
+        }
+
+        final Vector3f side = new Vector3f();
 
         void pose(float time) {
             skeleton.copyBindPoseTo(pose);
@@ -184,7 +342,7 @@ class PlayerCapeTest {
         }
 
         void step() {
-            sim.prepare(DT, modelToSim, 0, 0, z, GRAVITY, STILL_AIR);
+            sim.prepare(dt, modelToSim, x, y, z, GRAVITY, STILL_AIR);
             sim.simulate(bones);
         }
 
