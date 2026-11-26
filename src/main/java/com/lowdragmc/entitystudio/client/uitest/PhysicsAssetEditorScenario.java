@@ -469,7 +469,6 @@ public class PhysicsAssetEditorScenario implements UIScenario {
                                 ctx.log("top handle on its end: " + top + ", bottom: " + bottom);
                                 return top && bottom;
                             })
-                            .settleMs(300)
                             .screenshot("physics_07b_tapered")
                             .step("type 0.1 for the half width", ctx -> {
                                 NumberConfigurator row =
@@ -494,7 +493,6 @@ public class PhysicsAssetEditorScenario implements UIScenario {
                                 ctx.log(mesh.edges.length / 6 + " edges, faint from " + mesh.faintFrom / 6);
                                 return mesh.faintFrom > 0 && mesh.faintFrom < mesh.edges.length;
                             })
-                            .settleMs(300)
                             .screenshot("physics_07c_one_sided")
                             .step(
                                     "undo the one side",
@@ -714,17 +712,10 @@ public class PhysicsAssetEditorScenario implements UIScenario {
                                             && EsUiTest.textOf(ctx.el("#es_physics_generate")
                                                             .element())
                                                     .contains("Add Bodies"))
-                            .step("Shape Type: Tapered Capsule, scrolled into view", ctx -> {
+                            .step("Shape Type: Tapered Capsule", ctx -> {
                                 was[0] = shapeType(ctx).getValue();
                                 shapeType(ctx).selector.setSelected(GeneratorSettings.ShapeType.TAPERED_CAPSULE);
-                                scrollTo(shapeType(ctx));
                             })
-                            .settleMs(300)
-                            .screenshot("physics_09a_tapered_option")
-                            .step(
-                                    "the Tools pane scrolled back",
-                                    ctx -> scrollTo(ctx.el("#es_physics_simulationoptions_physicsBlend")
-                                            .element()))
                             .click("#es_physics_generate")
                             .waitUntil("a fitted tapered capsule on the knee, joined to the thigh, selected", ctx -> {
                                 PhysicsBody knee = asset(ctx).body("Knee_L");
@@ -2958,16 +2949,6 @@ public class PhysicsAssetEditorScenario implements UIScenario {
     private static SelectorConfigurator<String> profileSelector(TestContext ctx) {
         return (SelectorConfigurator<String>)
                 ctx.el("#es_physics_profile_constraint_current").element();
-    }
-
-    /** Scrolls the nearest scroller holding {@code element} so it shows. */
-    private static void scrollTo(UIElement element) {
-        for (UIElement at = element.getParent(); at != null; at = at.getParent()) {
-            if (at instanceof com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView scroller
-                    && scroller.scrollToChild(element)) {
-                return;
-            }
-        }
     }
 
     /** The Tools pane's Shape Type: what Add Bodies and Generate fit. */

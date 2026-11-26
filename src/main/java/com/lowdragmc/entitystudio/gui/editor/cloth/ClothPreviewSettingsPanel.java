@@ -52,6 +52,7 @@ final class ClothPreviewSettingsPanel extends UIElement {
 
     private void build(ConfiguratorGroup father) {
         ConfiguratorGroup body = new ConfiguratorGroup("es.cloth.preview.body", false);
+        body.setTips("es.cloth.preview.body.tips");
         body.addConfigurator(ConfiguratorLayouts.shrinkLabel(
                 PreviewRows.subjectRow("es.preview.subject", state.document::previewSubject, this::chooseSubject)));
         Configurator skeleton = PreviewRows.skeletonRow(
@@ -68,6 +69,7 @@ final class ClothPreviewSettingsPanel extends UIElement {
         father.addConfigurator(body);
 
         ConfiguratorGroup simulation = new ConfiguratorGroup("es.cloth.preview.simulation", false);
+        simulation.setTips("es.cloth.preview.simulation.tips");
         simulation.addConfigurator(number("wind_speed", state::windSpeed, state::setWindSpeed, 0, 40, 0.5f));
         simulation.addConfigurator(number("wind_direction", state::windYaw, state::setWindYaw, -180, 180, 15));
         simulation.addConfigurator(number("gravity", state::gravityScale, state::setGravityScale, 0, 4, 0.05f));
@@ -90,8 +92,9 @@ final class ClothPreviewSettingsPanel extends UIElement {
         sections.setTips("es.cloth.preview.sections.tips");
         simulation.addConfigurator(ConfiguratorLayouts.shrinkLabel(sections));
         Button reset = new Button();
-        reset.setText("es.cloth.preview.reset").setOnClick(e -> preview.resetSimulation());
-        reset.style(style -> style.tooltips(Component.translatable("es.cloth.preview.reset.tips")));
+        // the toolbar's Reset Cloth, by the same name
+        reset.setText("es.cloth.reset").setOnClick(e -> preview.resetSimulation());
+        reset.style(style -> style.tooltips(Component.translatable("es.cloth.reset.tips")));
         reset.setId("es_cloth_preview_reset");
         StateTreeWidgets.fit(reset);
         Configurator resetRow = new Configurator();

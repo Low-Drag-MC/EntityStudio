@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.client.render.mesh.MorphedMeshes;
 import com.lowdragmc.entitystudio.client.render.mesh.SortedMeshes;
 import com.lowdragmc.entitystudio.client.runtime.MoverVisualOffset;
 import com.lowdragmc.entitystudio.gui.editor.physics.BodyLines;
+import com.lowdragmc.entitystudio.runtime.prefab.ClothBuilds;
 import com.mojang.blaze3d.systems.RenderSystem;
 
 /**
@@ -55,6 +56,8 @@ public final class ESRenderCaches {
         IrisMeshCache.releaseAll();
         // the deformation pool, the largest single thing this mod holds on the GPU
         DeformScheduler.releaseAll();
+        // the cloth builds kept for sharing, each holding its cloth, mesh and rig, and so the mesh's buffers above
+        ClothBuilds.clear();
         // the two draw paths' own scratch
         InstanceBatcher.releaseAll();
         MeshDrawCall.releaseAll();

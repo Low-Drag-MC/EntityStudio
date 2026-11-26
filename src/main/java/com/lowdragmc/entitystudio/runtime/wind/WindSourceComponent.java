@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.entitystudio.core.util.Rotations;
 import com.lowdragmc.entitystudio.core.wind.WindSample;
+import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -11,8 +12,12 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
@@ -50,7 +55,10 @@ public class WindSourceComponent extends ESComponent {
     /** The least radius a point wind may have, blocks. */
     public static final float MIN_RADIUS = 0.001f;
 
-    /** Directional blows the same way everywhere along its object's forward; Point blows out from its object. */
+    /**
+     * Directional is the world's environment wind, one per world, placed in the scene: the same way everywhere along its
+     * object's forward. Point is for local effects: it blows out from its object.
+     */
     @Configurable(name = "es.wind_source.type", tips = "es.wind_source.type.tips")
     @ScriptProperty(
             name = "windType",
@@ -243,6 +251,24 @@ public class WindSourceComponent extends ESComponent {
     }
 
     /**
+     * Whether this is a directional wind on a body's prefab, which the Inspector warns of: it blows the whole world and
+     * turns with the body. A body is a tree running on a living entity, or — a document, a tree on any carrier — one
+     * whose prefab moves by itself (a movement component anywhere in it). A prop placed in the scene is neither, though
+     * an entity carries it too.
+     */
+    public boolean isDirectionalOnABody() {
+        if (type != WindSourceType.DIRECTIONAL) {
+            return false;
+        }
+        PrefabInstance tree = tree();
+        if (tree != null && tree.host() instanceof LivingEntity) {
+            return true;
+        }
+        ESObject object = owner();
+        return object != null && object.root().getComponentInChildren(MovementComponent.class) != null;
+    }
+
+    /**
      * Adds what it blows at a point into a sample being gathered: where it stands this frame, measured from the point,
      * so the distance is as precise as the two are near. Render thread; allocates nothing.
      */
@@ -285,7 +311,12 @@ public class WindSourceComponent extends ESComponent {
         }
     }
 
-    // ---- the Inspector: the radius only for a point wind ----
+    // ---- the Inspector: the radius only for a point wind; a note on a directional one on a body ----
+
+    /** The note's colour: the editor's warnings' */
+    private static final int WARNING = 0xFFE8C14A;
+    /** Ticks between asking again whether the prefab is a body, as its components change */
+    private static final int BODY_CHECK_TICKS = 10;
 
     @Override
     public void buildConfigurator(ConfiguratorGroup father) {
@@ -302,11 +333,46 @@ public class WindSourceComponent extends ESComponent {
                 radiusRow = row;
             }
         }
-        if (typeRow != null && radiusRow != null) {
-            Configurator shown = radiusRow;
-            shown.setDisplay(type == WindSourceType.POINT);
-            // the type row's tick, not the radius row's: a hidden element is not ticked, so it would never come back
-            typeRow.addEventListener(UIEvents.TICK, e -> shown.setDisplay(type == WindSourceType.POINT));
+        if (typeRow == null) {
+            return;
         }
+        Configurator note = bodyNote();
+        father.addConfiguratorAt(note, father.getConfigurators().indexOf(typeRow) + 1);
+        note.setDisplay(isDirectionalOnABody());
+        Configurator radius = radiusRow;
+        if (radius != null) {
+            radius.setDisplay(type == WindSourceType.POINT);
+        }
+        WindSourceType[] shownFor = {type};
+        int[] ticks = {0};
+        // the type row's tick, not the rows it shows: a hidden element is not ticked, so it would never come back
+        typeRow.addEventListener(UIEvents.TICK, e -> {
+            if (radius != null) {
+                radius.setDisplay(type == WindSourceType.POINT);
+            }
+            // at once when the type changes; whether the prefab is a body only a few times a second
+            if (type != shownFor[0] || ++ticks[0] >= BODY_CHECK_TICKS) {
+                shownFor[0] = type;
+                ticks[0] = 0;
+                note.setDisplay(isDirectionalOnABody());
+            }
+        });
+    }
+
+    /** The warning line alone, the width of the Inspector, no name beside it. */
+    private static Configurator bodyNote() {
+        Configurator row = new Configurator();
+        row.label.setDisplay(false);
+        row.lineContainer.layout(layout -> layout.widthPercent(100));
+        row.inlineContainer.layout(layout -> layout.widthPercent(100));
+        Label text = new Label();
+        text.textStyle(style -> style.textColor(WARNING)
+                .textWrap(TextWrap.WRAP)
+                .adaptiveWidth(false)
+                .adaptiveHeight(true));
+        text.setText(Component.translatable("es.wind_source.on_a_body"));
+        text.layout(layout -> layout.widthPercent(100));
+        row.addInlineChild(text);
+        return row;
     }
 }

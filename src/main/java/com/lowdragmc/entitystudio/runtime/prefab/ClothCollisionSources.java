@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.cloth.ClothColliders;
 import com.lowdragmc.entitystudio.core.cloth.ClothSimulation;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
 import org.jetbrains.annotations.Nullable;
@@ -28,7 +29,8 @@ import org.joml.Quaternionf;
  *     ({@code SkeletalMeshComponentPhysics.cpp:3318-3414}) and {@code FClothCollisionSource::ExtractCollisions}
  *     ({@code :173-292}), which takes only spheres, capsules and tapered capsules from the other component's asset.
  *     Unreal makes the cloth's tick wait for the source's, so its bones are this frame's; here the frame's components
- *     run side by side.
+ *     run side by side. Unreal holds the source component weakly ({@code :175-180}) and drops the ones gone in its
+ *     removes; here they are dropped as they are found gone, each frame too.
  */
 final class ClothCollisionSources implements ClothSimulation.ColliderProvider {
 
@@ -37,7 +39,9 @@ final class ClothCollisionSources implements ClothSimulation.ColliderProvider {
     private static final Matrix4fc IDENTITY = new Matrix4f();
 
     private static final class Source {
-        final SkinnedMeshRendererComponent renderer;
+        /** Not held: a renderer taken away or its body gone is dropped from here, as Unreal's weak pointer lets go */
+        final WeakReference<SkinnedMeshRendererComponent> renderer;
+
         final String physicsAsset;
 
         @Nullable
@@ -57,8 +61,19 @@ final class ClothCollisionSources implements ClothSimulation.ColliderProvider {
         boolean ready;
 
         Source(SkinnedMeshRendererComponent renderer, String physicsAsset) {
-            this.renderer = renderer;
+            this.renderer = new WeakReference<>(renderer);
             this.physicsAsset = physicsAsset;
+        }
+
+        /** The renderer, or null once it is gone: collected, destroyed, or on no tree any more. */
+        @Nullable
+        SkinnedMeshRendererComponent live() {
+            SkinnedMeshRendererComponent held = renderer.get();
+            if (held == null || held.isDestroyed()) {
+                return null;
+            }
+            ESObject owner = held.owner();
+            return owner == null || owner.tree() == null ? null : held;
         }
     }
 
@@ -71,8 +86,9 @@ final class ClothCollisionSources implements ClothSimulation.ColliderProvider {
 
     /** Adds {@code renderer}'s bones carrying {@code physicsAsset}'s shapes; a pair already there is not added twice. */
     void add(SkinnedMeshRendererComponent renderer, String physicsAsset) {
+        purge();
         for (Source source : sources) {
-            if (source.renderer == renderer && source.physicsAsset.equals(physicsAsset)) {
+            if (source.renderer.get() == renderer && source.physicsAsset.equals(physicsAsset)) {
                 return;
             }
         }
@@ -80,16 +96,27 @@ final class ClothCollisionSources implements ClothSimulation.ColliderProvider {
         version++;
     }
 
-    /** Takes away every pair of {@code renderer}'s. */
+    /** Takes away every pair of {@code renderer}'s, and any whose renderer is gone. */
     void remove(SkinnedMeshRendererComponent renderer) {
-        if (sources.removeIf(source -> source.renderer == renderer)) {
+        purge();
+        if (sources.removeIf(source -> source.renderer.get() == renderer)) {
             version++;
         }
     }
 
-    /** Takes away the one pair. */
+    /** Takes away the one pair, and any whose renderer is gone. */
     void remove(SkinnedMeshRendererComponent renderer, String physicsAsset) {
-        if (sources.removeIf(source -> source.renderer == renderer && source.physicsAsset.equals(physicsAsset))) {
+        purge();
+        if (sources.removeIf(source -> source.renderer.get() == renderer && source.physicsAsset.equals(physicsAsset))) {
+            version++;
+        }
+    }
+
+    /**
+     * Drops the pairs whose renderer is gone, as Unreal's removes do ({@code SkeletalMeshComponentPhysics.cpp:3353,3373}).
+     */
+    private void purge() {
+        if (sources.removeIf(source -> source.live() == null)) {
             version++;
         }
     }
@@ -124,7 +151,8 @@ final class ClothCollisionSources implements ClothSimulation.ColliderProvider {
     /**
      * Render thread, before the frame's work leaves it: each source's bones as its renderer has them now, carried into
      * the simulation space {@code frame} describes, and its physics asset looked up again after a reload. A source
-     * whose renderer has no bones, no tree or no such asset adds nothing this frame.
+     * whose renderer is gone — destroyed, or on no tree any more — is dropped; one whose renderer has no bones, or no
+     * such asset, adds nothing this frame.
      *
      * @param ownTree the cloth's own tree, whose space {@code frame} carries into the simulation's
      */
@@ -133,6 +161,13 @@ final class ClothCollisionSources implements ClothSimulation.ColliderProvider {
         for (int s = 0; s < sources.size(); s++) {
             Source source = sources.get(s);
             source.ready = false;
+            SkinnedMeshRendererComponent renderer = source.live();
+            if (renderer == null) {
+                // its body gone: not collided with at the level's zero where its bones were left, and let go of
+                sources.remove(s--);
+                version++;
+                continue;
+            }
             // looked up again after a reload, and every frame until it is there: an asset still loading is not missing
             if (source.generation != generation || source.shapes == null) {
                 source.generation = generation;
@@ -145,9 +180,9 @@ final class ClothCollisionSources implements ClothSimulation.ColliderProvider {
                     version++;
                 }
             }
-            ESObject owner = source.renderer.owner();
-            Mesh mesh = source.renderer.mesh();
-            Matrix4f[] bones = source.shapes == null || owner == null ? null : source.renderer.boneMatrices();
+            ESObject owner = renderer.owner();
+            Mesh mesh = renderer.mesh();
+            Matrix4f[] bones = source.shapes == null || owner == null ? null : renderer.boneMatrices();
             if (bones == null || mesh == null) {
                 continue;
             }

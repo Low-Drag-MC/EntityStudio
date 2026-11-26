@@ -37,9 +37,9 @@ public final class ClothConfig {
     /** UE's {@code EFictitiousForcesModel}: which rotation of the reference bone the centrifugal force comes from. */
     public enum FictitiousForces {
         NONE,
-        /** The part of the turn the velocity scale did not carry rigidly */
+        /** The part of the turn carried rigidly, which the velocity scale kept the cloth from feeling */
         LEGACY,
-        /** The part it did */
+        /** The part the cloth felt, the velocity scale's share */
         APPLIED_SCALE,
         /** The whole turn */
         FULL_SCALE

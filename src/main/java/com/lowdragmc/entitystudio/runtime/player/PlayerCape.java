@@ -33,7 +33,7 @@ public final class PlayerCape {
     /**
      * How hard the air holds the cape back, its drag and lift: ten and six times the cloth defaults, which in
      * Minecraft's gravity (three times the Earth's) barely lift a cape behind a running player. At these it streams out
-     * about as far as vanilla swings its own: some 40 degrees walking, 55 to 60 sprinting.
+     * about as far as vanilla swings its own: some 40 degrees walking, 48 to 51 sprinting.
      */
     static final float DRAG = 0.35f;
 

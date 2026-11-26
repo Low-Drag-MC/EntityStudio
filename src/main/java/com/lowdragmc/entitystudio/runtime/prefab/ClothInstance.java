@@ -145,11 +145,14 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
                 version++;
             }
         }
-        // the size first: a body too small on screen to simulate its cloth does not ask for one to be built
+        // what it is worn as before anything stops it: a cloth held still, too small on screen or not built yet still
+        // says which part of the mesh is only its stand-in, for the drawing to leave out
+        follow(source);
+        // the size before the build: a body too small on screen to simulate its cloth does not ask for one to be built
         if (!renderer.isActive()
                 || renderer.disableClothSimulation()
                 || beyondSize(frame)
-                || !ensureBuilt(source)
+                || !ensureBuilt()
                 || undrawn(frame.resumed)) {
             sleep();
             return false;
@@ -179,7 +182,8 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
             running.teleportAndReset();
             asleep = false;
         } else if (frame.teleported) {
-            running.teleport();
+            // after the jump check, as Unreal merges a teleported component's move: a long one still resets it
+            running.movedByTeleport();
         }
         chooseColliders(source);
         Bones rig = bones;
@@ -464,38 +468,50 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
     private IPoseSource nearest;
 
     /**
-     * Whether the cloth is built for what the renderer wears now: asks for the build when that changed, and starts a
-     * simulation on it once it is done.
+     * Takes up what the renderer wears now — the cloth, the mesh, the rig — dropping what was built for anything else; a
+     * cloth made for another mesh is refused here, before it is asked to be built.
      */
-    private boolean ensureBuilt(PoseSourceComponent source) {
+    private void follow(PoseSourceComponent source) {
         ClothAsset wanted = renderer.resolvedCloth();
         Mesh on = renderer.mesh();
         Skeleton rig = source.poseSkeleton();
         int wantedVersion = wanted == null ? 0 : wanted.version();
-        if (wanted != asset || wantedVersion != assetVersion || on != mesh || rig != skeleton) {
-            asset = wanted;
-            assetVersion = wantedVersion;
-            mesh = on;
-            skeleton = rig;
-            build = null;
-            simulation = null;
-            pending = null;
-            refused = false;
-            bones = Bones.EMPTY;
-            hasResult = false;
-            hasBounds = false;
-            if (wanted == null || on == null) {
-                return false;
-            }
-            Mesh named = renderer.assets().get(ESAssetKinds.MESH, wanted.mesh);
-            if (named != on && !wanted.mesh.equals(renderer.meshName())) {
-                refuse("it was made for the mesh '" + wanted.mesh + "'");
-                return false;
-            }
-            pending = ClothBuilds.request(wanted, on, rig);
+        if (wanted == asset && wantedVersion == assetVersion && on == mesh && rig == skeleton) {
+            return;
+        }
+        asset = wanted;
+        assetVersion = wantedVersion;
+        mesh = on;
+        skeleton = rig;
+        build = null;
+        simulation = null;
+        pending = null;
+        refused = false;
+        bones = Bones.EMPTY;
+        hasResult = false;
+        hasBounds = false;
+        if (wanted == null || on == null) {
+            return;
+        }
+        Mesh named = renderer.assets().get(ESAssetKinds.MESH, wanted.mesh);
+        if (named != on && !wanted.mesh.equals(renderer.meshName())) {
+            refuse("it was made for the mesh '" + wanted.mesh + "'");
+        }
+    }
+
+    /**
+     * Whether the cloth is built for what the renderer wears now ({@link #follow}): asks for the build the first time it
+     * is wanted, and starts a simulation on it once it is done.
+     */
+    private boolean ensureBuilt() {
+        if (asset == null || mesh == null || refused) {
+            return false;
         }
         if (simulation != null) {
             return true;
+        }
+        if (build == null && pending == null) {
+            pending = ClothBuilds.request(asset, mesh, skeleton);
         }
         ClothBuilds.Pending asked = pending;
         if (asked != null) {
@@ -503,6 +519,11 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
                 return false;
             }
             pending = null;
+            if (asked.dropped()) {
+                // let go of as it finished (a world left, a mesh imported over): asked for again, as it is now
+                pending = ClothBuilds.request(asset, mesh, skeleton);
+                return false;
+            }
             if (asked.build() == null) {
                 refuse(asked.refusal());
                 return false;
@@ -510,7 +531,7 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
             build = asked.build();
         }
         // built, and made only while the renderer allows it: a cloth already running goes on until it is made again
-        if (build == null || refused || !renderer.allowClothActors()) {
+        if (build == null || !renderer.allowClothActors()) {
             return false;
         }
         start(build);
@@ -700,15 +721,26 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
 
     /**
      * The submesh that is only simulated, never drawn, on {@code drawn}: a stand-in driving the drawn part, when the
-     * cloth says so ({@link ClothAsset#hideSimMesh}); -1 for none. While its build is on its way too; not once refused.
+     * cloth says so ({@link ClothAsset#hideSimMesh}); -1 for none. Whether it runs or not — held still, too small on
+     * screen, its build on its way; not once refused.
      */
     public int hiddenSubmesh(Mesh drawn) {
         ClothAsset wearing = asset;
-        if (wearing == null || refused || mesh != drawn || !wearing.hideSimMesh) {
+        if (wearing == null || refused || mesh != drawn) {
             return -1;
         }
-        int sim = wearing.simSubmeshIndex();
-        return sim != wearing.renderSubmesh && sim < drawn.submeshCount() ? sim : -1;
+        return standIn(wearing, drawn);
+    }
+
+    /** Whether it has taken up what its renderer wears: once a pose source driving it has prepared a frame. */
+    boolean follows() {
+        return asset != null;
+    }
+
+    /** {@code cloth}'s stand-in on {@code drawn}, left out of the drawing; -1 for none. */
+    static int standIn(ClothAsset cloth, Mesh drawn) {
+        int sim = cloth.simSubmeshIndex();
+        return cloth.hideSimMesh && sim != cloth.renderSubmesh && sim < drawn.submeshCount() ? sim : -1;
     }
 
     /** Bumped when what is drawn changes: the particles moved, or the blend weight did. */

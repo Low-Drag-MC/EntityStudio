@@ -806,6 +806,17 @@ public final class PlayerPrefabGameTest {
         player.xo = player.getX();
         player.yo = player.getY();
         player.zo = player.getZ();
+        try {
+            capeClearOfAChestplate(helper, player);
+            wingsAsVanillas(helper, player);
+        } finally {
+            // whatever failed: a mock player left in the list is ticked by the server for the rest of the run
+            helper.getLevel().getServer().getPlayerList().remove(player);
+        }
+        helper.succeed();
+    }
+
+    private static void capeClearOfAChestplate(GameTestHelper helper, ServerPlayer player) {
         float pixel = PlayerPrefab.HEIGHT / 32f;
         ESAssets library = ESAssets.builder()
                 .put(ESAssetKinds.BLUEPRINT, PlayerModelAssets.BLUEPRINT, PlayerBlueprintAsset.tag())
@@ -866,7 +877,9 @@ public final class PlayerPrefabGameTest {
         } finally {
             real.destroy();
         }
+    }
 
+    private static void wingsAsVanillas(GameTestHelper helper, ServerPlayer player) {
         PrefabInstance tree = PrefabInstance.forEntity(player, () -> false).instantiate(PlayerPrefab.ID);
         try {
             AnimGraphInstance instance = updateOnly(tree);
@@ -891,9 +904,7 @@ public final class PlayerPrefabGameTest {
             player.setPose(Pose.STANDING);
         } finally {
             tree.destroy();
-            helper.getLevel().getServer().getPlayerList().remove(player);
         }
-        helper.succeed();
     }
 
     /**

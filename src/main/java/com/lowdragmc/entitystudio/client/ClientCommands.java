@@ -1001,8 +1001,9 @@ public class ClientCommands {
                 source,
                 "the breeze is the {n:Wind Source} on the flag's {n:" + built.breeze() + "} object, just upwind of "
                         + "the flag: a {n:Point} wind reaching " + (int) ClothExample.WIND_RADIUS
-                        + " blocks, so it blows that flag and nothing farther off; untick the wind source's "
-                        + "{n:Enabled} and the flag hangs still");
+                        + " blocks, so it blows that flag and nothing farther off; open {n:" + built.flag()
+                        + "} in the prefab editor, untick the wind source's {n:Enabled} on {n:" + built.breeze()
+                        + "} and save, and the flag hangs still");
         point(
                 source,
                 "{k:F3+B} draws each cloth's surface and what it hits ({k:F3+V} until it says cloth); "

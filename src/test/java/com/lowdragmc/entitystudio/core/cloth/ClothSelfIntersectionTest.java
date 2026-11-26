@@ -772,49 +772,45 @@ class ClothSelfIntersectionTest {
             rig.root.translation(0.5f * (float) Math.sin(t), 0, 0.2f * (float) Math.sin(1.3f * t));
             rig.step(simulation, FRAME);
         }
-
-        long nanosPerFrame(int frames) {
-            long start = System.nanoTime();
-            for (int i = 0; i < frames; i++) {
-                frame();
-            }
-            return (System.nanoTime() - start) / frames;
-        }
     }
 
+    /**
+     * The big sheet swinging in the wind with the analysis on stays a number and costs no allocation a frame — budgets,
+     * not a stopwatch: the analysis's time is not something a test can hold steady on every machine.
+     */
     @Test
-    void whatItCostsOnABigSheet() {
-        Hanging plain = new Hanging(false, false), self = new Hanging(true, false), both = new Hanging(true, true);
+    void onABigSheetTheAnalysisAllocatesNothingAFrame() {
+        Hanging both = new Hanging(true, true);
         for (int i = 0; i < 200; i++) {
-            plain.frame();
-            self.frame();
             both.frame();
         }
-        // interleaved rounds, the least of each: a pause in one round does not land on one kind only
-        long plainNs = Long.MAX_VALUE, selfNs = Long.MAX_VALUE, bothNs = Long.MAX_VALUE;
-        for (int round = 0; round < 3; round++) {
-            plainNs = Math.min(plainNs, plain.nanosPerFrame(60));
-            selfNs = Math.min(selfNs, self.nanosPerFrame(60));
-            bothNs = Math.min(bothNs, both.nanosPerFrame(60));
+        ThreadMXBean threads = threadBean();
+        long allocated = 0;
+        if (threads != null && threads.isThreadAllocatedMemoryEnabled()) {
+            long id = Thread.currentThread().threadId();
+            long before = threads.getThreadAllocatedBytes(id);
+            for (int i = 0; i < 60; i++) {
+                both.frame();
+            }
+            allocated = threads.getThreadAllocatedBytes(id) - before;
         }
         System.out.printf(
-                "[cloth] 41x61 sheet: %d us/frame plain, %d us with self collision, %d us with self intersections"
-                        + " too (%d intersections the last substep)%n",
-                plainNs / 1000, selfNs / 1000, bothNs / 1000, both.simulation.selfIntersectionCount());
+                "[cloth] 41x61 sheet with self intersections: %d bytes in 60 frames (%d intersections the last"
+                        + " substep)%n",
+                allocated, both.simulation.selfIntersectionCount());
         assertTrue(ClothFixtures.finite(both.simulation.positions()));
-        // the analysis is a search of the same size as the springs' and nothing more when nothing crosses: not a
-        // multiple of the whole frame
-        assertTrue(bothNs < 3 * selfNs + 2_000_000, bothNs + " ns against " + selfNs);
+        assertTrue(allocated < ClothCostTest.ALLOWED, "sixty frames allocated " + allocated + " bytes");
     }
 
     /**
      * A sheet crushed to one point (a part hidden by scaling its bones to 0) and one crumpled into a ball a tenth of a
      * block across, every point at random: the analysis must stay bounded — a crushed cloth has no edge long enough to
      * cross anything, a crumpled one stops at its caps — not every edge against every triangle. The animation is the
-     * point throughout, so the springs' own search is skipped (its guard) and this times the analysis alone.
+     * point throughout, so the springs' own search is skipped (its guard) and this is the analysis alone. Held to its
+     * caps and to no allocation, not timed: a stopwatch is not the same on every machine.
      */
     @Test
-    void aCrushedOrCrumpledSheetCostsBoundedTime() {
+    void aCrushedOrCrumpledSheetStaysWithinItsCaps() {
         Mesh mesh = ClothFixtures.mesh(ClothFixtures.sheet(WIDE, LONG, 2, 3, true, 0));
         ClothAsset asset = ClothFixtures.allFree(mesh, 5);
         asset.config.useSelfCollisions = true;
@@ -835,23 +831,30 @@ class ClothSelfIntersectionTest {
                 self.findContacts(x, invM, point, 0.02f, true);
             }
         }
-        long flatNs = analysisTime(self, flat, invM, point);
-        long pointNs = analysisTime(self, point, invM, point);
+        self.findContacts(point, invM, point, 0.02f, true);
         int pointHits = self.intersections().intersectionCount();
-        long ballNs = analysisTime(self, ball, invM, point);
+        assertEquals(0, self.visited(), "the springs' own search skipped: the animation is the point too");
+        ThreadMXBean threads = threadBean();
+        boolean measured = threads != null && threads.isThreadAllocatedMemoryEnabled();
+        long id = Thread.currentThread().threadId();
+        long before = measured ? threads.getThreadAllocatedBytes(id) : 0;
+        for (int i = 0; i < 10; i++) {
+            self.findContacts(ball, invM, point, 0.02f, true);
+        }
+        long allocated = measured ? threads.getThreadAllocatedBytes(id) - before : 0;
         ClothSelfIntersection analysis = self.intersections();
+        int edges = build.selfIntersectionTopology.edges().length / 2;
         System.out.printf(
-                "[cloth] self intersections, 41x61 sheet: %d us flat, %d us crushed to a point (%d crossings),"
-                        + " %d us crumpled (%d crossings, %d contours)%n",
-                flatNs / 1000,
-                pointNs / 1000,
-                pointHits,
-                ballNs / 1000,
-                analysis.intersectionCount(),
-                analysis.contourCount());
+                "[cloth] self intersections, 41x61 sheet: %d crossings crushed to a point, %d crumpled (%d contours,"
+                        + " %d edges), %d bytes in 10 crumpled analyses%n",
+                pointHits, analysis.intersectionCount(), analysis.contourCount(), edges, allocated);
         assertEquals(0, pointHits, "no edge of a point crosses anything");
-        assertTrue(pointNs < 3 * flatNs + 200_000, "crushed " + pointNs + " ns against " + flatNs + " flat");
-        assertTrue(ballNs < 50_000_000L, "crumpled: " + ballNs / 1000 + " us");
+        assertTrue(analysis.intersectionCount() > 0, "crumpled, edges do go through triangles");
+        assertTrue(
+                analysis.intersectionCount() <= ClothSelfIntersection.INTERSECTIONS_PER_EDGE * edges,
+                "crumpled: " + analysis.intersectionCount() + " crossings, at most "
+                        + ClothSelfIntersection.INTERSECTIONS_PER_EDGE + " an edge");
+        assertTrue(allocated < ClothCostTest.ALLOWED, "ten crumpled analyses allocated " + allocated + " bytes");
     }
 
     /**
@@ -893,15 +896,5 @@ class ClothSelfIntersectionTest {
                 "[cloth] 400 random crumples of a 9x9 sheet: %d crossings, %d contours, the pool full %d times%n",
                 crossings, contours, full);
         assertTrue(full > 0 && full < 400, "the pool filled " + full + " times");
-    }
-
-    private static long analysisTime(ClothSelfCollision self, float[] x, float[] invM, float[] animation) {
-        long best = Long.MAX_VALUE;
-        for (int round = 0; round < 4; round++) {
-            long start = System.nanoTime();
-            self.findContacts(x, invM, animation, 0.02f, true);
-            best = Math.min(best, System.nanoTime() - start);
-        }
-        return best;
     }
 }

@@ -428,7 +428,13 @@ class ClothSimulationTest {
 
     /**
      * Pressure pushes along the front for a positive value and towards the back for a negative one (UE's tooltip), and
-     * wind pushes the cloth along with it.
+     * wind pushes the cloth along with it — each as hard as UE's {@code FVelocityAndPressureField} says
+     * ({@code VelocityField.h:228-240}, applied at {@code :115-124}): a triangle's force is {@code Area · Cp · N} for
+     * pressure and {@code ρ/4 · 2·Area · ((Cd − Cl)(v·N) v + Cl |v|² N)} for the air (the outer pair, signs turned, for
+     * air from behind), the whole of it to each of its three particles. A particle's mass is a third of its triangles'
+     * area times the density, so on the still, flat sheet of the first frame every free particle is pushed at
+     * {@code 3 · Cp / density}, and by the wind (drag and lift alike, so only the lift's term is left) at
+     * {@code 1.5 · ρ · Cl · |v|² / density}, whatever its triangles.
      */
     @Test
     void pressureAndWindPushTheWayUeSays() {
@@ -440,7 +446,14 @@ class ClothSimulationTest {
             ClothSimulation simulation = new ClothSimulation(ClothBuild.of(asset, mesh, null));
             ClothFixtures.Rig rig = new ClothFixtures.Rig();
             rig.gravity.zero();
-            for (int frame = 0; frame < 30; frame++) {
+            rig.step(simulation, FRAME);
+            float expected = 3 * pressure / asset.config.density;
+            for (int i = 0; i < simulation.particleCount(); i++) {
+                assertEquals(0, simulation.a[3 * i], 1e-4f, "pressure " + pressure + ", particle " + i + ": x");
+                assertEquals(0, simulation.a[3 * i + 1], 1e-4f, "y");
+                assertEquals(expected, simulation.a[3 * i + 2], Math.abs(expected) * 1e-4f, "particle " + i + ": z");
+            }
+            for (int frame = 1; frame < 30; frame++) {
                 rig.step(simulation, FRAME);
             }
             float mean = meanOffset(simulation, 2);
@@ -448,11 +461,26 @@ class ClothSimulationTest {
         }
         for (float wind : new float[] {8, -8}) {
             Mesh mesh = ClothFixtures.mesh(ClothFixtures.sheet(4, 4, 1, 1, false, 0));
-            ClothSimulation simulation =
-                    new ClothSimulation(ClothBuild.of(ClothFixtures.pinnedFirstRow(mesh, 4), mesh, null));
+            ClothAsset asset = ClothFixtures.pinnedFirstRow(mesh, 4);
+            ClothSimulation simulation = new ClothSimulation(ClothBuild.of(asset, mesh, null));
             ClothFixtures.Rig rig = new ClothFixtures.Rig();
             rig.wind.set(0, 0, wind);
-            for (int frame = 0; frame < 60; frame++) {
+            rig.step(simulation, FRAME);
+            float lift = asset.config.lift.low;
+            assertEquals(asset.config.drag.low, lift, "drag and lift alike, so the drag's term is nothing");
+            float expected = Math.signum(wind)
+                    * 1.5f
+                    * ClothSimulation.FLUID_DENSITY
+                    * lift
+                    * wind
+                    * wind
+                    / asset.config.density;
+            for (int i = 0; i < simulation.particleCount(); i++) {
+                float want = i < 4 ? 0 : expected; // the pinned row has no inverse mass
+                assertEquals(want, simulation.a[3 * i + 2], Math.abs(expected) * 1e-4f, "wind " + wind + ", " + i);
+                assertEquals(0, simulation.a[3 * i], 1e-4f, "across: " + i);
+            }
+            for (int frame = 1; frame < 60; frame++) {
                 rig.step(simulation, FRAME);
             }
             float mean = meanOffset(simulation, 2);
@@ -662,6 +690,64 @@ class ClothSimulationTest {
         assertEquals(ClothSimulation.TeleportMode.TELEPORT, simulation.lastTeleportMode());
         // and a long frame teleports without resetting
         rig.step(simulation, 0.06f);
+        assertEquals(ClothSimulation.TeleportMode.TELEPORT, simulation.lastTeleportMode());
+    }
+
+    /**
+     * In Unreal's order: the jump check first, on what was forced; then the body's own teleport, which raises the frame
+     * to a teleport and no further; then the long frame. A body teleported past the distance resets as one that simply
+     * jumped there does; teleported a block, it is carried over. A forced teleport stands in for the check, as
+     * {@code ForceClothNextUpdateTeleport} does before {@code CheckClothTeleport}. A long frame that also jumped resets.
+     */
+    @Test
+    void theJumpCheckComesBeforeTheBodysTeleportAndTheLongFrame() {
+        Mesh mesh = ClothFixtures.mesh(ClothFixtures.sheet(4, 4, 1, 1, true, 0));
+        ClothSimulation simulation =
+                new ClothSimulation(ClothBuild.of(ClothFixtures.pinnedFirstRow(mesh, 4), mesh, null));
+        ClothFixtures.Rig rig = new ClothFixtures.Rig();
+        rig.step(simulation, FRAME);
+        rig.step(simulation, FRAME);
+        rig.root.translation(6f, 0, 0);
+        simulation.movedByTeleport();
+        rig.step(simulation, FRAME);
+        assertEquals(
+                ClothSimulation.TeleportMode.TELEPORT_AND_RESET,
+                simulation.lastTeleportMode(),
+                "teleported past the distance: reset");
+        rig.root.translation(7f, 0, 0);
+        simulation.movedByTeleport();
+        rig.step(simulation, FRAME);
+        assertEquals(
+                ClothSimulation.TeleportMode.TELEPORT, simulation.lastTeleportMode(), "teleported a block: carried");
+        rig.step(simulation, FRAME);
+        assertEquals(ClothSimulation.TeleportMode.NONE, simulation.lastTeleportMode(), "and only that frame");
+        simulation.setResetAfterTeleport(false);
+        rig.root.translation(20f, 0, 0);
+        simulation.movedByTeleport();
+        rig.step(simulation, FRAME);
+        assertEquals(
+                ClothSimulation.TeleportMode.TELEPORT,
+                simulation.lastTeleportMode(),
+                "past the distance with no reset after a teleport: carried");
+        simulation.setResetAfterTeleport(true);
+        rig.root.translation(30f, 0, 0);
+        simulation.teleport();
+        rig.step(simulation, FRAME);
+        assertEquals(
+                ClothSimulation.TeleportMode.TELEPORT,
+                simulation.lastTeleportMode(),
+                "a forced teleport stands in for the check");
+        rig.root.translation(40f, 0, 0);
+        rig.step(simulation, 0.06f);
+        assertEquals(
+                ClothSimulation.TeleportMode.TELEPORT_AND_RESET,
+                simulation.lastTeleportMode(),
+                "a long frame that jumped too: the check came first");
+        // a frame with no time takes nothing up: the body's teleport waits for the next stepped one
+        rig.root.translation(41f, 0, 0);
+        simulation.movedByTeleport();
+        rig.step(simulation, 0);
+        rig.step(simulation, FRAME);
         assertEquals(ClothSimulation.TeleportMode.TELEPORT, simulation.lastTeleportMode());
     }
 

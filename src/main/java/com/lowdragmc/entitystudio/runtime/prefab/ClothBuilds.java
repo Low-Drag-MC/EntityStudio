@@ -44,9 +44,17 @@ public final class ClothBuilds {
         @Nullable
         private volatile String refusal;
 
-        /** Whether it is done; once true, {@link #build()} or {@link #refusal()} says how. */
+        /** {@link #clear}ed while it was being made: its result was let go, and a renderer still wanting it asks again */
+        private volatile boolean dropped;
+
+        /** Whether it is done; once true, {@link #build()} or {@link #refusal()} says how, unless it was {@link #dropped()}. */
         public boolean done() {
             return done;
+        }
+
+        /** Whether it finished after everything kept was let go ({@link #clear}): nothing was kept of it, to ask again. */
+        public boolean dropped() {
+            return dropped;
         }
 
         @Nullable
@@ -101,6 +109,9 @@ public final class ClothBuilds {
     };
 
     private static int keptFor = Integer.MIN_VALUE;
+    /** Counts {@link #clear}s: a build started before the last one is let go when it finishes */
+    private static int clears;
+
     private static int running;
 
     @Nullable
@@ -122,9 +133,24 @@ public final class ClothBuilds {
         if (pending == null) {
             pending = new Pending();
             KEPT_BUILDS.put(key, pending);
-            start(pending, asset.copy(), mesh, skeleton);
+            start(pending, asset.copy(), mesh, skeleton, clears);
         }
         return pending;
+    }
+
+    /**
+     * Lets go of every build kept for sharing — and with them the cloths, meshes and rigs they were made for, and their
+     * meshes' copies on the GPU — when those go away: leaving a world, a mesh imported over. A build on its way is let
+     * go of too as it finishes, so nothing of the old ones lands after. A renderer keeps the build it runs on.
+     */
+    public static synchronized void clear() {
+        KEPT_BUILDS.clear();
+        clears++;
+    }
+
+    /** How many builds are kept for sharing now (for a test). */
+    public static synchronized int keptCount() {
+        return KEPT_BUILDS.size();
     }
 
     /**
@@ -149,7 +175,8 @@ public final class ClothBuilds {
         }
     }
 
-    private static void start(Pending pending, ClothAsset cloth, Mesh mesh, @Nullable Skeleton skeleton) {
+    private static void start(
+            Pending pending, ClothAsset cloth, Mesh mesh, @Nullable Skeleton skeleton, int startedAfter) {
         running++;
         if (builder == null) {
             builder = Executors.newSingleThreadExecutor(task -> {
@@ -173,8 +200,13 @@ public final class ClothBuilds {
                     EntityStudio.LOGGER.error("[es] building a cloth failed", e);
                 }
             } finally {
-                pending.done = true;
                 synchronized (ClothBuilds.class) {
+                    if (startedAfter != clears) {
+                        pending.build = null;
+                        pending.refusal = null;
+                        pending.dropped = true;
+                    }
+                    pending.done = true;
                     running--;
                     ClothBuilds.class.notifyAll();
                 }

@@ -102,7 +102,15 @@ public class ClothRefConfigurator extends AssetRefConfigurator<ClothAsset> {
             Button pick = new Button();
             pick.setText(Component.literal(entry.getResourceName())
                     .append(Component.literal("  " + entry.provider().getName()).withColor(ColorPattern.GRAY.color)));
-            pick.textStyle(style -> style.textAlignHorizontal(Horizontal.LEFT).textWrap(TextWrap.HOVER_ROLL));
+            pick.textStyle(style -> style.textAlignHorizontal(Horizontal.LEFT)
+                    .adaptiveWidth(false)
+                    .textWrap(TextWrap.HOVER_ROLL));
+            // a long name clipped by its words, not by the button, whose face the clip would cut too
+            pick.text.setOverflowVisible(false);
+            pick.text.layout(l -> {
+                l.flex(1);
+                l.minWidth(0);
+            });
             pick.addPreIcon(ClothResource.INSTANCE.getIcon());
             pick.layout(l -> l.widthPercent(100).height(14));
             pick.setOnClick(e -> {

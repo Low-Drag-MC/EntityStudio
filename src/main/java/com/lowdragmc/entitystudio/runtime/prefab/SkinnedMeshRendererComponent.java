@@ -11,7 +11,11 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigList;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigSetter;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.syncdata.annotation.Persisted;
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -831,6 +835,25 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
         return clothInstance;
     }
 
+    /**
+     * The part of {@code drawn} the cloth is only simulated on, never drawn — a stand-in driving the drawn part, when the
+     * cloth says so ({@link ClothAsset#hideSimMesh}); -1 for none. Left out whether the cloth runs or not: held still,
+     * too small on screen, its build on its way, or with no pose source to run it. Not once the cloth was left off this
+     * mesh. Render thread.
+     */
+    public int hiddenClothSubmesh(Mesh drawn) {
+        if (cloth.isEmpty() && worn == null) {
+            return -1;
+        }
+        ClothInstance running = clothInstance;
+        if (running != null && running.follows()) {
+            return running.hiddenSubmesh(drawn);
+        }
+        // nothing ran it yet: a cloth named for this mesh is taken at its word, as its build would be until refused
+        ClothAsset wearing = resolvedCloth();
+        return wearing != null && wearing.mesh.equals(meshName()) ? ClothInstance.standIn(wearing, drawn) : -1;
+    }
+
     /** The cloth asset, looked up again after a reload; null while it does not resolve. Render thread. */
     @Nullable
     ClothAsset resolvedCloth() {
@@ -868,6 +891,41 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
     }
 
     // ---- inspector / serialization ----
+
+    /** The rows that say how a cloth runs: shown only while the renderer wears one. */
+    private static final Set<String> CLOTH_ONLY_ROWS =
+            Set.of("clothSizeThreshold", "clothCollidesWithBlocks", "allowClothActors", "disableClothSimulation");
+
+    @Override
+    public void buildConfigurator(ConfiguratorGroup father) {
+        super.buildConfigurator(father);
+        Configurator clothRow = null;
+        List<Configurator> clothOnly = new ArrayList<>(CLOTH_ONLY_ROWS.size());
+        for (Configurator row : father.getConfigurators()) {
+            Field field = row.getSourceField();
+            if (field == null || field.getDeclaringClass() != SkinnedMeshRendererComponent.class) {
+                continue;
+            }
+            if (field.getName().equals("cloth")) {
+                clothRow = row;
+            } else if (CLOTH_ONLY_ROWS.contains(field.getName())) {
+                clothOnly.add(row);
+            }
+        }
+        if (clothRow == null || clothOnly.isEmpty()) {
+            return;
+        }
+        showClothRows(clothOnly);
+        // the Cloth row's tick, not theirs: a hidden row is not ticked, so it would never come back
+        clothRow.addEventListener(UIEvents.TICK, e -> showClothRows(clothOnly));
+    }
+
+    private void showClothRows(List<Configurator> rows) {
+        boolean wears = !cloth.isEmpty() || worn != null;
+        for (int i = 0; i < rows.size(); i++) {
+            rows.get(i).setDisplay(wears);
+        }
+    }
 
     /**
      * Re-deriving the rig is deferred to {@link #rebindByName()}; this only drops the cache. The tree's sources look for

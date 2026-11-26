@@ -590,31 +590,63 @@ class ClothBuildTest {
         }
     }
 
-    /** What building a cape costs, printed: the drawn submesh on its own surface, and one driven by another. */
+    /**
+     * A cape of two sizes built both ways — drawn on its own surface, and drawing a finer sheet off it with five
+     * triangles a vertex — makes a particle a vertex of the sheet, its two triangles a square, its top row pinned, and a
+     * drawn vertex a slot each (on itself) or five (driving the finer one), every slot a triangle of the sheet's.
+     */
     @Test
-    void buildingACapeIsQuick() {
+    void buildingACapeMakesWhatItIsDrawnFrom() {
         for (int size : new int[] {1, 4}) {
             int columns = 10 * size + 1, rows = 15 * size + 1;
             SubMesh sheet = ClothFixtures.sheet(columns, rows, 0.6f, 1.0f, false, 0);
             SubMesh drawn = ClothFixtures.sheet(columns * 2, rows * 2, 0.6f, 1.0f, false, 0.01f);
             Mesh same = ClothFixtures.mesh(sheet);
             Mesh driven = ClothFixtures.mesh(drawn, sheet);
-            for (int run = 0; run < 3; run++) {
-                long start = System.nanoTime();
-                ClothBuild.of(ClothFixtures.pinnedFirstRow(same, columns), same, null);
-                long itself = System.nanoTime() - start;
-                ClothAsset other = ClothAsset.create("test:cloth", driven, 0, 1);
-                other.useMultipleInfluences = true;
-                start = System.nanoTime();
-                ClothBuild.of(other, driven, null);
-                long byAnother = System.nanoTime() - start;
-                if (run == 2) {
-                    System.out.printf(
-                            "[cloth build] %dx%d: on itself %.2f ms, driving %dx%d with five triangles a vertex %.2f ms%n",
-                            columns, rows, itself / 1e6, columns * 2, rows * 2, byAnother / 1e6);
+            String what = columns + "x" + rows;
+
+            ClothBuild itself = ClothBuild.of(ClothFixtures.pinnedFirstRow(same, columns), same, null);
+            assertEquals(columns * rows, itself.particleCount, what + ": a particle a vertex");
+            assertEquals(2 * (columns - 1) * (rows - 1), itself.triangles().length / 3, what + ": two a square");
+            int pinned = 0;
+            for (boolean kinematic : itself.kinematic) {
+                pinned += kinematic ? 1 : 0;
+            }
+            assertEquals(columns, pinned, what + ": the top row pinned");
+            assertEquals(columns * rows, itself.renderMapping().vertexCount(), what + ": every vertex drawn");
+            assertEquals(1, itself.renderMapping().influences(), what + ": on itself, its own corner");
+
+            ClothAsset other = ClothAsset.create("test:cloth", driven, 0, 1);
+            other.useMultipleInfluences = true;
+            ClothBuild byAnother = ClothBuild.of(other, driven, null);
+            ClothRenderMapping mapping = byAnother.renderMapping();
+            assertEquals(columns * rows, byAnother.particleCount, what + ": simulated on the sheet");
+            assertEquals(4 * columns * rows, mapping.vertexCount(), what + ": every vertex of the finer one drawn");
+            assertEquals(ClothRenderMapping.MULTIPLE, mapping.influences(), what + ": five triangles a vertex");
+            int triangles = byAnother.triangles().length / 3;
+            java.util.Set<Long> sheetTriangles = new java.util.HashSet<>();
+            for (int t = 0; t < triangles; t++) {
+                sheetTriangles.add(key(byAnother.triangles(), t));
+            }
+            int counted = 0;
+            for (int slot = 0; slot < mapping.vertexCount() * mapping.influences(); slot++) {
+                if (mapping.weights()[slot] > 0) {
+                    counted++;
+                    assertTrue(
+                            sheetTriangles.contains(key(mapping.triangles(), slot)),
+                            what + ": slot " + slot + " is a triangle of the sheet");
                 }
             }
+            assertTrue(counted >= mapping.vertexCount(), what + ": every vertex follows a triangle, " + counted);
         }
+    }
+
+    /** A triangle's three particles, in any order, as one number. */
+    private static long key(int[] triangles, int t) {
+        int a = triangles[3 * t], b = triangles[3 * t + 1], c = triangles[3 * t + 2];
+        int low = Math.min(a, Math.min(b, c)), high = Math.max(a, Math.max(b, c));
+        int middle = a + b + c - low - high;
+        return ((long) low << 42) | ((long) middle << 21) | high;
     }
 
     // ---- several triangles a vertex ----

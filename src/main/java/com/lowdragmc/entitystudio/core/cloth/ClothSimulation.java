@@ -112,6 +112,8 @@ public final class ClothSimulation {
     private final Vector3f ownWind = new Vector3f();
 
     private TeleportMode requested = TeleportMode.NONE;
+    /** The body moved by a teleport since the last stepped frame ({@link #movedByTeleport}) */
+    private boolean movedByTeleport;
 
     // ---- kept between frames ----
     private float smoothedDelta = MAX_PHYSICS_DELTA;
@@ -149,7 +151,6 @@ public final class ClothSimulation {
     // ---- runtime overrides: the component's and UE's interactors' ----
     private float clothVelocityScale = 1;
     private float maxDistanceScale = 1;
-    private float blendWeight = 1;
     private boolean suspended;
     private boolean solverGravityOverride;
     private final Vector3f solverGravity = new Vector3f(0, -9.80665f, 0);
@@ -266,6 +267,18 @@ public final class ClothSimulation {
         requested = TeleportMode.TELEPORT_AND_RESET;
     }
 
+    /**
+     * The body was moved by a teleport rather than by walking there — a {@code /tp}, a pearl, a seat taken: the next
+     * stepped frame is at least a teleport. Unlike {@link #teleport()} it does not stand in for the jump check, which
+     * runs first: a move past the teleport distance resets the cloth as well, when it is to reset after a teleport.
+     *
+     * @implNote Unreal's pending {@code ETeleportType::TeleportPhysics} transform update, merged into
+     *     {@code ClothTeleportMode} after {@code CheckClothTeleport} ({@code SkeletalMeshComponent.cpp:2704-2721}).
+     */
+    public void movedByTeleport() {
+        movedByTeleport = true;
+    }
+
     /** Colliders from this physics asset, or none. Built here, not per frame; they start without a past. */
     public void setPhysicsAsset(@Nullable PhysicsAsset asset) {
         colliderSource = asset == null ? null : new ClothColliderSource(asset);
@@ -366,15 +379,20 @@ public final class ClothSimulation {
             return false;
         }
 
-        // ---- UE's FillTeleportMode + CheckClothTeleport ----
+        // ---- UE's UpdateClothSimulationContext: CheckClothTeleport on what was asked, the pending teleport after it,
+        // then FillTeleportMode's long frame ----
         TeleportMode mode = requested;
         requested = TeleportMode.NONE;
+        if (mode == TeleportMode.NONE && simulated && jumped()) {
+            mode = resetAfterTeleport ? TeleportMode.TELEPORT_AND_RESET : TeleportMode.TELEPORT;
+        }
+        if (movedByTeleport && mode.ordinal() < TeleportMode.TELEPORT.ordinal()) {
+            mode = TeleportMode.TELEPORT;
+        }
+        movedByTeleport = false;
         float clampedDt = Math.min(rawDt, MAX_PHYSICS_DELTA);
         if (mode.ordinal() < TeleportMode.TELEPORT.ordinal() && rawDt > MAX_PHYSICS_DELTA * TELEPORT_DELTA_MULTIPLIER) {
             mode = TeleportMode.TELEPORT;
-        }
-        if (mode == TeleportMode.NONE && simulated && jumped()) {
-            mode = resetAfterTeleport ? TeleportMode.TELEPORT_AND_RESET : TeleportMode.TELEPORT;
         }
         lastMode = mode;
         boolean reset = mode == TeleportMode.TELEPORT_AND_RESET || !simulated;
@@ -1993,14 +2011,6 @@ public final class ClothSimulation {
         return config;
     }
 
-    /** Back to the cloth's authored parameters, with no wind of its own, the air UE's and the backstops on. */
-    public void resetConfig() {
-        config.set(build.config());
-        ownWind.zero();
-        airDensity = FLUID_DENSITY;
-        backstopEnabled = true;
-    }
-
     /** UE's {@code SetAnimDrive}. */
     public void setAnimDrive(float stiffnessLow, float stiffnessHigh, float dampingLow, float dampingHigh) {
         config.animDriveStiffness.set(stiffnessLow, stiffnessHigh);
@@ -2087,15 +2097,6 @@ public final class ClothSimulation {
 
     public float maxDistanceScale() {
         return maxDistanceScale;
-    }
-
-    /** UE's {@code ClothBlendWeight}: how far the drawn mesh goes from skinned to simulated; read by the renderer. */
-    public void setBlendWeight(float weight) {
-        blendWeight = weight;
-    }
-
-    public float blendWeight() {
-        return blendWeight;
     }
 
     /** UE's {@code SuspendClothingSimulation}: no stepping; the last shape is carried with the reference bone. */
@@ -2262,7 +2263,7 @@ public final class ClothSimulation {
 
     /**
      * UE's {@code SetVelocityClamps}: each clamp on or off, and its limit — blocks per second, blocks per second squared,
-     * degrees per second, degrees per second squared.
+     * radians per second, radians per second squared (UE's angular limits are in radians too).
      */
     public void setVelocityClamps(
             boolean linearVelocity,

@@ -16,14 +16,18 @@ import com.lowdragmc.entitystudio.gui.editor.cloth.ClothViewOptions;
 import com.lowdragmc.entitystudio.gui.editor.cloth.NewClothDialog;
 import com.lowdragmc.entitystudio.gui.editor.example.CharacterExample;
 import com.lowdragmc.entitystudio.gui.editor.example.ClothExample;
+import com.lowdragmc.entitystudio.gui.editor.prefab.ESObjectInspector;
 import com.lowdragmc.entitystudio.gui.editor.preview.EditorMeta;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClothResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset;
 import com.lowdragmc.entitystudio.gui.editor.resource.MeshResource;
 import com.lowdragmc.entitystudio.runtime.prefab.ClothInstance;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
@@ -40,6 +44,7 @@ import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.Function;
 import java.util.regex.Pattern;
 import net.minecraft.client.resources.language.I18n;
 import org.jetbrains.annotations.Nullable;
@@ -78,7 +83,6 @@ public class ClothEditorScenario implements UIScenario {
     private static final String FROM = "cloth_editor.from";
     private static final String TO = "cloth_editor.to";
     private static final String GUI_SCALE = "cloth_editor.gui_scale";
-    private static final String PREFS = "cloth_editor.prefs";
     private static final String WIDE = "cloth_editor.wide";
     private static final String MASKS = "cloth_editor.masks";
     private static final String CAPE_MESH = "cloth_editor.cape_mesh";
@@ -86,6 +90,9 @@ public class ClothEditorScenario implements UIScenario {
     private static final String STILL = "cloth_editor.still";
     private static final String DOWNWIND = "cloth_editor.downwind";
     private static final String PICKED = "cloth_editor.picked";
+    private static final String DEBUG_OFF = "cloth_editor.debug_off";
+    private static final String WEARER = "cloth_editor.wearer";
+    private static final String ROW_PATH = "cloth_editor.row_path";
 
     private static final int COLUMNS = ClothExample.CAPE_COLUMNS;
     private static final int ROWS = ClothExample.CAPE_ROWS;
@@ -118,12 +125,14 @@ public class ClothEditorScenario implements UIScenario {
                 }
             }
         });
-        s.teardown("take the cloth this made out of the library", ctx -> {
-            IResourcePath path = ctx.get(PATH);
+        s.teardown("take the cloths this made out of the library", ctx -> {
             IResourceProvider<ClothAsset> provider = EsUiTest.fileProvider(ClothResource.INSTANCE);
-            if (path != null && provider != null && provider.hasResource(path)) {
-                provider.removeResource(path);
-                EditorMeta.forget(path);
+            for (String key : new String[] {PATH, ROW_PATH}) {
+                IResourcePath path = ctx.get(key);
+                if (path != null && provider != null && provider.hasResource(path)) {
+                    provider.removeResource(path);
+                    EditorMeta.forget(path);
+                }
             }
         });
         s.step("the brush as it comes, whatever an earlier run left", ctx -> {
@@ -148,8 +157,10 @@ public class ClothEditorScenario implements UIScenario {
         paint(s);
         layers(s);
         skinBlend(s);
+        parts(s);
         simulate(s);
         picker(s);
+        rendererRow(s);
         example(s);
         // last: it imports the cape's mesh again, changed, which every cloth on it notices
         stale(s);
@@ -190,9 +201,18 @@ public class ClothEditorScenario implements UIScenario {
         s.waitUntil(
                         "the mesh picked; Create can be pressed",
                         ctx -> ctx.el("#es_cloth_new_create").element().isActive())
-                .check("the cloth part found: the cape, the part on bones after the body", ctx -> EsUiTest.textOf(
-                                ctx.el("#es_cloth_new_part").element())
-                        .contains("2"))
+                .check("the cloth part found: the cape, the part on bones after the body", ctx -> {
+                    @SuppressWarnings("unchecked")
+                    SelectorConfigurator<Integer> part = (SelectorConfigurator<Integer>)
+                            ctx.el("#es_cloth_new_part").element();
+                    String ref = ctx.get(MESH);
+                    Mesh mesh = AssetLookup.findByRef(MeshResource.INSTANCE, ref);
+                    String cape = ClothParts.label(ref, mesh, ClothExample.CLOTH_SUBMESH)
+                            .getString();
+                    ctx.log("the part picked: " + part.getValue() + ", shown as " + EsUiTest.textOf(part.selector));
+                    return Integer.valueOf(ClothExample.CLOTH_SUBMESH).equals(part.getValue())
+                            && EsUiTest.textOf(part.selector).contains(cape);
+                })
                 .step("a name no file can have", ctx -> {
                     ctx.put(BEFORE, nameField(ctx).getValue());
                     nameField(ctx).setText("cape/one", true);
@@ -206,7 +226,6 @@ public class ClothEditorScenario implements UIScenario {
                 .waitUntil(
                         "Create can be pressed again",
                         ctx -> ctx.el("#es_cloth_new_create").element().isActive())
-                .waitMs(300)
                 .screenshot("cloth_new_dialog");
         // pressed and let go in one step: the press makes it and closes the dialog
         EsUiTest.clickPoint(s, "Create", EsUiTest.at("#es_cloth_new_create"));
@@ -227,7 +246,10 @@ public class ClothEditorScenario implements UIScenario {
                             && distance != null
                             && ClothEditorState.allPinned(asset);
                 })
-                .check(
+                // where Create was pressed may be over the cloth now, which the bar would read the value under
+                .step("the mouse off the viewport", ClothEditorScenario::parkMouse)
+                .timeoutMs(2_000)
+                .waitUntil(
                         "and the status bar says nothing moves until Max Distance is painted",
                         ctx -> view(ctx).statusText().getString().equals(I18n.get("es.cloth.status.all_pinned")))
                 .check(
@@ -239,8 +261,6 @@ public class ClothEditorScenario implements UIScenario {
                 .step(
                         "pause the preview animation while painting",
                         ctx -> view(ctx).preview().animPreview().transport().pause())
-                .step("the mouse off the viewport", ClothEditorScenario::parkMouse)
-                .waitMs(600)
                 .screenshot("cloth_editor_paint_default");
         narrow(s, "cloth_editor_paint_narrow");
     }
@@ -274,7 +294,6 @@ public class ClothEditorScenario implements UIScenario {
                     return changed >= 5 && now[index(6, 4)] == 1;
                 })
                 .step("keep what it made", ctx -> ctx.put(AFTER, layer(ctx).clone()))
-                .settleMs(300)
                 .screenshot("cloth_editor_painted_stroke")
                 .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
                 .check("undone: the layer exactly as before", ctx -> Arrays.equals(layer(ctx), ctx.get(BEFORE)))
@@ -321,10 +340,11 @@ public class ClothEditorScenario implements UIScenario {
             ctx.input().moveTo(at[0], at[1]);
         });
         s.frames(3)
-                .check(
-                        "the status bar reads the value under the cursor",
-                        ctx -> view(ctx).statusText().getString().contains("1.000"))
-                .settleMs(300)
+                .check("the status bar reads the value under the cursor, and what it is the value of", ctx -> {
+                    String said = view(ctx).statusText().getString();
+                    ctx.log("said: " + said);
+                    return said.equals(I18n.get("es.cloth.status.value", "1.000", layerMask(ctx).name));
+                })
                 .screenshot("cloth_editor_pinned_top");
 
         // Pick stays pressed until the cloth is clicked or it is pressed again; Shift+G off the cloth presses it too
@@ -354,10 +374,45 @@ public class ClothEditorScenario implements UIScenario {
                 .check("and Pick let go", ctx -> !picking(ctx))
                 .step("the value back to 1", ctx -> state(ctx).setValue(1))
                 .step("the mouse off the viewport", ClothEditorScenario::parkMouse);
+
+        // Pick waits for a click on the cloth with the tool it was pressed for: another tool, or simulating, lets go
+        s.click("#es_cloth_pick")
+                .waitUntil("Pick pressed again", ClothEditorScenario::picking)
+                .click("#es_cloth_tool_smooth")
+                .waitUntil("another tool: Smooth", ctx -> state(ctx).tool() == ClothEditorState.Tool.SMOOTH)
+                .timeoutMs(2_000)
+                .waitUntil(
+                        "⭐ another tool let go of Pick, and it is not shown pressed",
+                        ctx -> !picking(ctx) && !pickShownPressed(ctx))
+                .click("#es_cloth_tool_paint")
+                .click("#es_cloth_pick")
+                .waitUntil("Pick pressed once more", ctx -> picking(ctx) && pickShownPressed(ctx))
+                .click("#es_cloth_mode_simulate")
+                .waitUntil("simulating", ctx -> state(ctx).mode() == ClothEditorState.Mode.SIMULATE)
+                .timeoutMs(2_000)
+                .waitUntil("⭐ simulating let go of Pick", ctx -> !picking(ctx))
+                .click("#es_cloth_mode_paint")
+                .waitUntil("painting again", ctx -> state(ctx).mode() == ClothEditorState.Mode.PAINT)
+                .check("and Pick stays let go", ctx -> !picking(ctx))
+                // H swaps painting and simulating, from anywhere in the tab but a field being typed in
+                .key(GLFW.GLFW_KEY_H)
+                .waitUntil("⭐ H: simulating", ctx -> state(ctx).mode() == ClothEditorState.Mode.SIMULATE)
+                .key(GLFW.GLFW_KEY_H)
+                .waitUntil("⭐ H again: painting", ctx -> state(ctx).mode() == ClothEditorState.Mode.PAINT)
+                .timeoutMs(10_000)
+                .waitUntil(
+                        "posed to paint on again",
+                        ctx -> view(ctx).preview().painter().posed());
     }
 
     private static boolean picking(TestContext ctx) {
         return view(ctx).preview().painter().picking();
+    }
+
+    /** Whether Pick is drawn as the button in use. */
+    private static boolean pickShownPressed(TestContext ctx) {
+        UIElement pick = byId(view(ctx), "es_cloth_pick");
+        return pick != null && pick.getClasses().contains("es-cloth-on");
     }
 
     // ------------------------------------------------------------------ layers
@@ -398,7 +453,7 @@ public class ClothEditorScenario implements UIScenario {
             }
             return true;
         });
-        s.settleMs(300).screenshot("cloth_editor_gradient");
+        s.screenshot("cloth_editor_gradient");
         s.step("a sharp edge to smooth: the left half 0, the right 1", ctx -> {
             float[] v = layerMask(ctx).values;
             for (int r = 0; r < ROWS; r++) {
@@ -461,7 +516,6 @@ public class ClothEditorScenario implements UIScenario {
                     return said.equals(expected)
                             && !said.contains(asset(ctx).masks.get(1).name);
                 })
-                .waitMs(300)
                 .screenshot("cloth_editor_layer_turned_off")
                 .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
                 .check(
@@ -472,6 +526,89 @@ public class ClothEditorScenario implements UIScenario {
                         "undo the copy too",
                         ctx -> EsUiTest.editor(ctx).historyView.undo())
                 .check("two layers again", ctx -> asset(ctx).masks.size() == 2);
+
+        // Copy From: another layer's values into the selected one, as one undo step
+        s.step("the second layer selected; the cloth as it is", ctx -> {
+                    state(ctx).selectLayer(1);
+                    ctx.put(BEFORE, asset(ctx).copy());
+                })
+                .check(
+                        "the two layers hold different values, so a copy shows",
+                        ctx -> !Arrays.equals(
+                                asset(ctx).masks.get(0).values, asset(ctx).masks.get(1).values));
+        EsUiTest.clickPoint(s, "Copy From…", EsUiTest.at("#es_cloth_layer_copy_from"));
+        s.waitUntil("its menu", ctx -> ctx.exists(".__menu_branch-node__"));
+        EsUiTest.hoverMenuBranch(s, "open Another Layer", I18n.get("es.cloth.layers.copy_from.layer"));
+        s.frames(2);
+        clickMenuLeaf(s, "the first layer, by its name", ctx -> asset(ctx).masks.get(0).name);
+        s.waitUntil(
+                        "⭐ the second layer holds the first one's values",
+                        ctx -> Arrays.equals(
+                                asset(ctx).masks.get(1).values, asset(ctx).masks.get(0).values))
+                .check("and nothing else of the cloth changed", ctx -> {
+                    ClothAsset expected = ctx.<ClothAsset>get(BEFORE).copy();
+                    expected.masks.get(1).values = expected.masks.get(0).values.clone();
+                    return asset(ctx).equals(expected);
+                })
+                .waitUntil("the menu closed", ctx -> !ctx.exists(".__menu_branch-node__"))
+                .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                .check("undone in one step: the cloth exactly as before", ctx -> asset(ctx)
+                        .equals(ctx.get(BEFORE)));
+
+        // a layer deleted while the gradient has points on it: the points were numbers on that layer, and go with it
+        s.step("the Max Distance layer selected, the gradient tool's small brush; the cloth as it is", ctx -> {
+            state(ctx).selectLayer(0);
+            ClothViewOptions.setRadius(0.02f);
+            ctx.put(BEFORE, asset(ctx).copy());
+        });
+        s.click("#es_cloth_tool_gradient");
+        EsUiTest.clickPoint(s, "a low end on the top row, column 4", ctx -> project(ctx, inside(ctx, 0, 4, 0.15f)));
+        s.waitUntil("a gradient point on it", ctx -> !state(ctx).gradientLows().isEmpty())
+                .check("one end only: nothing painted by it", ctx -> asset(ctx).equals(ctx.get(BEFORE)))
+                .click("#es_cloth_layer_delete")
+                .waitUntil(
+                        "the layer deleted, the other one in its place",
+                        ctx -> asset(ctx).masks.size() == 1 && state(ctx).layerIndex() == 0)
+                .timeoutMs(2_000)
+                .waitUntil(
+                        "⭐ its gradient points gone with it",
+                        ctx -> state(ctx).gradientLows().isEmpty()
+                                && state(ctx).gradientHighs().isEmpty())
+                .timeoutMs(5_000)
+                .waitUntil(
+                        "and the tab goes on: the cloth posed to paint on",
+                        ctx -> view(ctx).preview().painter().posed())
+                .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                .waitUntil(
+                        "the layer back, the cloth exactly as before",
+                        ctx -> asset(ctx).masks.size() == 2 && asset(ctx).equals(ctx.get(BEFORE)));
+    }
+
+    /** Clicks the open menu's entry that says exactly what {@code text} gives, worked out when the step runs. */
+    private static void clickMenuLeaf(ScenarioBuilder s, String label, Function<TestContext, String> text) {
+        float[] at = new float[2];
+        s.step(label + " :aim", ctx -> {
+            String wanted = text.apply(ctx);
+            List<UIElement> hit = new ArrayList<>();
+            List<String> said = new ArrayList<>();
+            for (var ref : ctx.query().select(".__menu_leaf-node__").list()) {
+                String entry = EsUiTest.textOf(ref.element());
+                said.add(entry);
+                if (entry.trim().equals(wanted)) {
+                    hit.add(ref.element());
+                }
+            }
+            ctx.log("menu says " + said);
+            ctx.require("exactly one entry says '" + wanted + "' (menu: " + said + ")", hit.size() == 1);
+            UIElement element = hit.getFirst();
+            at[0] = element.getPositionX() + element.getSizeWidth() / 2f;
+            at[1] = element.getPositionY() + element.getSizeHeight() / 2f;
+            ctx.input().moveTo(at[0], at[1]);
+        });
+        s.step(label, ctx -> {
+            ctx.input().mouseDown(at[0], at[1], Keys.MOUSE_LEFT);
+            ctx.input().mouseUp(at[0], at[1], Keys.MOUSE_LEFT);
+        });
     }
 
     // ------------------------------------------------------------------ the skin blend
@@ -541,7 +678,6 @@ public class ClothEditorScenario implements UIScenario {
                 .check(
                         "and it is the paint there: the third row painted 1",
                         ctx -> view(ctx).preview().painter().valueUnderCursor() > 0.5f)
-                .waitMs(300)
                 .screenshot("cloth_editor_skin_blend")
                 .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
                 .check(
@@ -554,6 +690,94 @@ public class ClothEditorScenario implements UIScenario {
                     state(ctx).selectLayer(asset(ctx).masks.indexOf(asset(ctx).enabledMask(ClothTarget.MAX_DISTANCE)));
                     parkMouse(ctx);
                 });
+    }
+
+    // ------------------------------------------------------------------ the parts
+
+    /**
+     * Another part simulated, picked in the Parts pane: the paint carried over onto its points by where they are, and
+     * the row for hiding a separate simulated part shown, as one undo step.
+     */
+    private static void parts(ScenarioBuilder s) {
+        s.step("the cloth as it is", ctx -> {
+                    ctx.put(BEFORE, asset(ctx).copy());
+                    ctx.require("simulated on the part it is drawn on", asset(ctx).simSubmesh < 0);
+                })
+                .check("the row for hiding a separate simulated part is not shown while there is none", ctx -> {
+                    UIElement hide = partsRow(ctx, "es.cloth.parts.hide_sim");
+                    return hide != null && !shown(hide);
+                })
+                .step("Simulated Part: the body, in the Parts pane", ctx -> {
+                    @SuppressWarnings("unchecked")
+                    SelectorConfigurator<Integer> sim =
+                            (SelectorConfigurator<Integer>) partsRow(ctx, "es.cloth.parts.sim");
+                    ctx.require("the Parts pane has its Simulated Part row", sim != null);
+                    sim.selector.setSelected(0, true);
+                })
+                .waitUntil("simulated on the body now", ctx -> asset(ctx).simSubmesh == 0)
+                .check(
+                        "⭐ every layer carried onto the body's points: each the value of the cape's point nearest it",
+                        ctx -> {
+                            ClothAsset before = ctx.get(BEFORE), now = asset(ctx);
+                            float[] from = before.particlePositions, to = now.particlePositions;
+                            if (now.particleCount() == before.particleCount() || to.length != 3 * now.particleCount()) {
+                                ctx.log(now.particleCount() + " points, " + before.particleCount() + " before");
+                                return false;
+                            }
+                            for (int m = 0; m < now.masks.size(); m++) {
+                                float[] was = before.masks.get(m).values, is = now.masks.get(m).values;
+                                if (is.length != now.particleCount()) {
+                                    ctx.log("layer " + m + " has " + is.length + " values");
+                                    return false;
+                                }
+                                for (int i = 0; i < is.length; i++) {
+                                    float best = Float.MAX_VALUE;
+                                    for (int j = 0; j < was.length; j++) {
+                                        best = Math.min(best, distanceSquared(to, i, from, j));
+                                    }
+                                    // a point as near as the nearest may be the one taken: either value will do
+                                    boolean found = false;
+                                    for (int j = 0; j < was.length && !found; j++) {
+                                        found = distanceSquared(to, i, from, j) <= best + 1e-9f && was[j] == is[i];
+                                    }
+                                    if (!found) {
+                                        ctx.log("layer " + m + ", point " + i + ": " + is[i]
+                                                + ", no nearest point has it");
+                                        return false;
+                                    }
+                                }
+                            }
+                            return true;
+                        })
+                .waitUntil("and the row for hiding it shown", ctx -> shown(partsRow(ctx, "es.cloth.parts.hide_sim")))
+                .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                .waitUntil("undone in one step: the cloth exactly as before", ctx -> asset(ctx)
+                        .equals(ctx.get(BEFORE)))
+                .timeoutMs(5_000)
+                .waitUntil(
+                        "posed on its own part to paint on again",
+                        ctx -> view(ctx).preview().painter().posed());
+    }
+
+    /** The Parts pane's row named by {@code key}, as it is now: the pane builds its rows again on every change. */
+    @Nullable
+    private static UIElement partsRow(TestContext ctx, String key) {
+        UIElement pane = byClass(view(ctx), "es-cloth-parts");
+        if (pane == null) {
+            return null;
+        }
+        String name = I18n.get(key);
+        for (Configurator row : EsUiTest.descendantsOfType(pane, Configurator.class)) {
+            if (row.getLabel() != null && name.equals(row.getLabel().getString())) {
+                return row;
+            }
+        }
+        return null;
+    }
+
+    private static float distanceSquared(float[] a, int i, float[] b, int j) {
+        float x = a[3 * i] - b[3 * j], y = a[3 * i + 1] - b[3 * j + 1], z = a[3 * i + 2] - b[3 * j + 2];
+        return x * x + y * y + z * z;
     }
 
     // ------------------------------------------------------------------ simulating
@@ -622,8 +846,26 @@ public class ClothEditorScenario implements UIScenario {
                     return against[2] < downwind[2] - 0.05f;
                 })
                 .step("the wind behind it again", ctx -> state(ctx).setWindYaw(0))
-                .step("the debug views: the simulated surface and how far each vertex may move", ctx -> {
-                    ClothViewOptions.setDebug(ClothDebugLines.View.SIMULATION_MESH, true);
+                .step(
+                        "how many of the pinned rows' lines are drawn with no debug view on",
+                        ctx -> ctx.put(DEBUG_OFF, EsUiTest.countPixelsOnScreen(ClothDebugLines.PINNED, 12)));
+        // the viewport's Debug menu, as an author turns a view on
+        s.click("#es_cloth_show");
+        EsUiTest.hoverMenuBranch(s, "open Debug Views", I18n.get("es.cloth.show.debug"));
+        s.frames(2);
+        EsUiTest.clickMenuLeaf(s, "Simulated Surface", I18n.get("es.cloth.show.debug.simulation_mesh"));
+        EsUiTest.clickPoint(s, "the status bar, off the menu", EsUiTest.at("#es_cloth_status"));
+        s.waitUntil("the menu is gone", ctx -> !ctx.exists(".__menu_branch-node__"))
+                .check(
+                        "⭐ the menu turned the simulated surface on",
+                        ctx -> ClothViewOptions.debug(ClothDebugLines.View.SIMULATION_MESH))
+                .timeoutMs(5_000)
+                .waitUntil("⭐ and its pinned rows are drawn", ctx -> {
+                    int pinned = EsUiTest.countPixelsOnScreen(ClothDebugLines.PINNED, 12);
+                    ctx.log("pinned rows' pixels " + pinned + ", " + ctx.get(DEBUG_OFF) + " with no view on");
+                    return pinned > ctx.<Integer>get(DEBUG_OFF) + 20;
+                })
+                .step("and how far each vertex may move", ctx -> {
                     ClothViewOptions.setDebug(ClothDebugLines.View.MAX_DISTANCES, true);
                     parkMouse(ctx);
                 })
@@ -849,6 +1091,135 @@ public class ClothEditorScenario implements UIScenario {
                 .waitUntil("closed", ctx -> copyNameField(ctx) == null);
     }
 
+    // ------------------------------------------------------------------ a renderer's cloth, in the Inspector
+
+    /** The rows a skinned renderer has only for its cloth's sake, by the fields they edit. */
+    private static final List<String> CLOTH_ONLY_ROWS =
+            List.of("clothSizeThreshold", "clothCollidesWithBlocks", "allowClothActors", "disableClothSimulation");
+
+    /**
+     * A skinned renderer in the prefab, in the Inspector as an author sees it: wearing no cloth it shows its Cloth row
+     * and none of the rows only a cloth uses; the Cloth row's New Cloth for This Mesh… makes a cloth for the mesh, puts
+     * it on and opens it, and those rows show; taken off again with None, they go.
+     */
+    private static void rendererRow(ScenarioBuilder s) {
+        s.teardown("the renderer this put in the prefab taken out again", ctx -> {
+            ESObject wearer = ctx.get(WEARER);
+            if (wearer != null && wearer.parent() != null) {
+                wearer.setParent(null, false);
+            }
+        });
+        s.step("a renderer of the cape's mesh in the prefab, wearing no cloth, selected", ctx -> {
+            ESObject wearer = new ESObject("ClothEditorRenderer");
+            SkinnedMeshRendererComponent renderer = new SkinnedMeshRendererComponent();
+            renderer.setMeshName(ctx.get(MESH));
+            // its group open, as a click on its bar leaves it
+            ESObjectInspector.unfold(wearer.addComponent(renderer));
+            EsUiTest.editor(ctx).prefabRoot().addChild(wearer);
+            ctx.put(WEARER, wearer);
+            EsUiTest.prefab(ctx).select(wearer);
+            EsUiTest.bringToFront(EsUiTest.editor(ctx).inspectorView);
+        });
+        s.timeoutMs(5_000).waitUntil("the Inspector shows its Cloth row", ctx -> shown(clothRow(ctx)));
+        s.timeoutMs(2_000)
+                .waitUntil(
+                        "⭐ wearing none: none of the rows only a cloth uses is shown",
+                        ctx -> clothOnlyRowsShown(ctx, false));
+        pickerOfClothRow(s);
+        EsUiTest.clickPoint(s, "New Cloth for This Mesh…", EsUiTest.at("#es_cloth_picker_create"));
+        s.waitUntil(
+                        "the New Cloth dialog, ready to make one",
+                        ctx -> NewClothDialog.open() != null
+                                && ctx.el("#es_cloth_new_create").element().isActive())
+                .check("for the renderer's mesh, its cloth part found", ctx -> {
+                    @SuppressWarnings("unchecked")
+                    SelectorConfigurator<Integer> part = (SelectorConfigurator<Integer>)
+                            ctx.el("#es_cloth_new_part").element();
+                    return Integer.valueOf(ClothExample.CLOTH_SUBMESH).equals(part.getValue());
+                });
+        EsUiTest.clickPoint(s, "Create", EsUiTest.at("#es_cloth_new_create"));
+        s.timeoutMs(10_000)
+                .waitUntil("⭐ the renderer wears a new cloth, made for its mesh, open in a tab of its own", ctx -> {
+                    String ref = renderer(ctx).clothRef();
+                    IResourcePath path = ref.isEmpty() ? null : IResourcePath.parse(ref);
+                    if (path == null || path.equals(ctx.get(PATH))) {
+                        return false;
+                    }
+                    ctx.put(ROW_PATH, path);
+                    ClothAsset made = AssetLookup.findByRef(ClothResource.INSTANCE, ref);
+                    return made != null && made.mesh.equals(ctx.get(MESH)) && ClothContainer.openOn(path) != null;
+                })
+                .step("the renderer selected again, the Inspector in front", ctx -> {
+                    EsUiTest.prefab(ctx).select(ctx.get(WEARER));
+                    EsUiTest.bringToFront(EsUiTest.editor(ctx).inspectorView);
+                })
+                .timeoutMs(5_000)
+                .waitUntil("⭐ wearing one, the rows a cloth uses are shown", ctx -> clothOnlyRowsShown(ctx, true));
+        pickerOfClothRow(s);
+        EsUiTest.clickPoint(s, "None", EsUiTest.at("#es_asset_none"));
+        s.waitUntil("the cloth taken off", ctx -> renderer(ctx).clothRef().isEmpty())
+                .timeoutMs(5_000)
+                .waitUntil("⭐ and the rows only a cloth uses gone again", ctx -> clothOnlyRowsShown(ctx, false));
+    }
+
+    /** Opens the Cloth row's picker in the Inspector, the row scrolled into view first as an author would. */
+    private static void pickerOfClothRow(ScenarioBuilder s) {
+        s.step("its Cloth row into view", ctx -> {
+            ClothRefConfigurator row = clothRow(ctx);
+            ctx.require("the Inspector has the Cloth row", row != null);
+            for (UIElement at = row.getParent(); at != null; at = at.getParent()) {
+                if (at instanceof com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView scroller
+                        && scroller.scrollToChild(row)) {
+                    return;
+                }
+            }
+        });
+        s.frames(3);
+        EsUiTest.clickPoint(s, "the Cloth row's picker", ctx -> centreOf(byId(clothRow(ctx), "es_asset_pick")));
+        s.waitUntil("the cloth picker, for this mesh", ctx -> ctx.exists("#es_cloth_picker_create"));
+    }
+
+    private static SkinnedMeshRendererComponent renderer(TestContext ctx) {
+        return ctx.<ESObject>get(WEARER).getComponent(SkinnedMeshRendererComponent.class);
+    }
+
+    /** The Inspector's group for the renderer, as it is now: an edit can build it again. */
+    @Nullable
+    private static ConfiguratorGroup rendererGroup(TestContext ctx) {
+        var shown = EsUiTest.editor(ctx).inspectorView.inspector.getInspectedConfigurable();
+        return shown instanceof ESObjectInspector inspector ? inspector.groupOf(renderer(ctx)) : null;
+    }
+
+    @Nullable
+    private static ClothRefConfigurator clothRow(TestContext ctx) {
+        ConfiguratorGroup group = rendererGroup(ctx);
+        List<ClothRefConfigurator> rows =
+                group == null ? List.of() : EsUiTest.descendantsOfType(group, ClothRefConfigurator.class);
+        return rows.size() == 1 ? rows.getFirst() : null;
+    }
+
+    /** Whether the Cloth row is shown, and each of the rows only a cloth uses is there and shown as {@code shown}. */
+    private static boolean clothOnlyRowsShown(TestContext ctx, boolean expected) {
+        ConfiguratorGroup group = rendererGroup(ctx);
+        if (group == null || !shown(clothRow(ctx))) {
+            ctx.log("the Cloth row is not shown");
+            return false;
+        }
+        List<String> found = new ArrayList<>();
+        for (Configurator row : EsUiTest.descendantsOfType(group, Configurator.class)) {
+            var field = row.getSourceField();
+            if (field != null && CLOTH_ONLY_ROWS.contains(field.getName())) {
+                if (shown(row) != expected) {
+                    ctx.log(field.getName() + (expected ? " is hidden" : " is shown"));
+                    return false;
+                }
+                found.add(field.getName());
+            }
+        }
+        ctx.log("the rows only a cloth uses, " + (expected ? "shown" : "hidden") + ": " + found);
+        return found.size() == CLOTH_ONLY_ROWS.size();
+    }
+
     /** LDLib2's copy dialog's name field, wherever it was put; null when none is open. */
     @Nullable
     private static UIElement copyNameField(TestContext ctx) {
@@ -985,7 +1356,6 @@ public class ClothEditorScenario implements UIScenario {
                             ClothParts.label(asset.mesh, mesh, 0).getString(),
                             "0.030"));
                 })
-                .waitMs(300)
                 .screenshot("cloth_editor_remapped_flag");
     }
 
@@ -1038,7 +1408,7 @@ public class ClothEditorScenario implements UIScenario {
                         ClothResource.INSTANCE,
                         ctx.<ClothExample.Built>get(BUILT).capeCloth()));
         s.timeoutMs(20_000)
-                .waitUntil("it opens simulating — its top row is pinned and the rest is not — and runs", ctx -> {
+                .waitUntil("it opens simulating, and runs", ctx -> {
                     ClothEditorView view = exampleView(ctx);
                     ClothInstance instance =
                             view == null ? null : view.preview().instance();
@@ -1048,13 +1418,31 @@ public class ClothEditorScenario implements UIScenario {
                             && instance.hasResult();
                 })
                 .timeoutMs(5_000)
+                .waitUntil("⭐ its top row is pinned, on the animation, and the rest is not", ctx -> {
+                    ClothInstance instance = exampleView(ctx).preview().instance();
+                    var simulation = instance.simulation();
+                    float[] x = simulation.positions(), anim = simulation.animatedPositions();
+                    float top = 0, rest = 0;
+                    for (int i = 0; i < simulation.particleCount(); i++) {
+                        float d = new Vector3f(x[3 * i], x[3 * i + 1], x[3 * i + 2])
+                                .distance(anim[3 * i], anim[3 * i + 1], anim[3 * i + 2]);
+                        if (i < COLUMNS) {
+                            top = Math.max(top, d);
+                        } else {
+                            rest = Math.max(rest, d);
+                        }
+                    }
+                    int pinned = instance.build().kinematicCount();
+                    ctx.log(pinned + " pinned of " + simulation.particleCount() + "; the top row off the animation by "
+                            + top + ", the rest by up to " + rest);
+                    return pinned == COLUMNS && top < 1e-3f && rest > 1e-3f;
+                })
+                .timeoutMs(5_000)
                 .waitUntil("framed from the side the cape faces, behind the body, all of it in view", ctx -> {
                     var camera = exampleView(ctx).preview().sceneEditor().scene.getRenderer();
                     Vector3f eye = camera.getEyePos(), at = camera.getLookAt();
                     return eye.z - at.z > 0.8f * eye.distance(at) && eye.distance(at) > 2f;
                 })
-                .step("the mouse off the viewport", ClothEditorScenario::parkMouse)
-                .waitMs(800)
                 .screenshot("cloth_editor_example_cape");
     }
 
@@ -1224,10 +1612,7 @@ public class ClothEditorScenario implements UIScenario {
                             }
                             return true;
                         })
-                .screenshot(screenshot);
-        reveal(s, "#es_cloth_param_tether_scale_high");
-        s.waitMs(300)
-                .screenshot(screenshot + "_params")
+                .screenshot(screenshot)
                 .step("the window as it was", ctx -> {
                     ctx.mc().options.guiScale().set(ctx.<Integer>get(GUI_SCALE));
                     ctx.mc().resizeDisplay();

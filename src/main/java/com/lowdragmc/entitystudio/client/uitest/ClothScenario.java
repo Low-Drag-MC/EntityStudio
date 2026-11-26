@@ -27,6 +27,7 @@ import com.lowdragmc.entitystudio.core.cloth.ClothTarget;
 import com.lowdragmc.entitystudio.core.mesh.GridSheet;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.gui.editor.example.ClothExample;
+import com.lowdragmc.entitystudio.gui.editor.resource.ClothResource;
 import com.lowdragmc.entitystudio.runtime.animation.SkinPalette;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
@@ -35,6 +36,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import com.lowdragmc.entitystudio.runtime.wind.WindSourceComponent;
 import com.lowdragmc.entitystudio.runtime.wind.WindSources;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -50,6 +53,9 @@ import java.util.Comparator;
 import java.util.List;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.client.resources.language.I18n;
+import net.minecraft.commands.CommandSource;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.GameType;
 import net.neoforged.neoforge.client.ClientCommandHandler;
@@ -61,19 +67,20 @@ import org.joml.Vector3f;
  * <b>Cloth in the world</b> (doc 72 §8), on {@code /es example cloth}, built from code — no dev assets:
  *
  * <ol>
+ *   <li>{@code /es example cloth}, typed: it says it built both prefabs, and writes their cloths into the library.
  *   <li>The flag falls, its breeze off: its free corner, as drawn — read back out of the deformation pool — hangs well
  *       below where a second flag draws it, the same flag with its cloth blended out (the control), which draws it
- *       where the mesh has it.
- *   <li>The flag's breeze on (a point wind source just upwind of it, doc 72 §4.8): its cloth is given exactly the
- *       breeze where it is, and the flag is blown up and out from how it hung, its corner swinging across it while the
- *       breeze holds.
+ *       where the mesh has it, and is drawn where its simulation has it.
  *   <li>The cape follows the walking body: worn by the player, its pinned row stays exactly where the body's bone
- *       skins it while the body walks, and its free edge, still while the body stands, swings once it goes; a dozen
- *       blocks from the flags it is in still air while their breezes blow, and hangs as it hung.
+ *       skins it while the body walks, and its free edge, still while the body stands, swings once it goes.
+ *   <li>The flag's breeze on (a point wind source just upwind of it, doc 72 §4.8): its cloth is given exactly the
+ *       breeze where it is, and the flag is drawn blown up and out from how it hung; the cape, a dozen blocks back, is
+ *       in still air.
  *   <li>F3+B draws the cloths (doc 72 §5): the three of them, every edge of each surface once and the cape's capsule —
  *       to the line — in their colours on the screen; {@code /es cloth show wind}, run as a typed command, adds three
- *       lines over each cloth; the Colliders view of F3+V draws none of them and lists none. The flags, and the breeze
- *       each brings, are taken away after.
+ *       lines over each cloth, {@code /es cloth show} alone lists every view, and {@code /es cloth hide wind} takes the
+ *       three lines away again; the Colliders view of F3+V draws none of them and lists none. The flags, and the
+ *       breeze each brings, are taken away after.
  *   <li>The GPU blends exactly what a second implementation says: the cape's mesh skinned and blended on the GPU into a
  *       pool of its own — which grows between the two stages, as it can mid-frame — read back and compared vertex by
  *       vertex with {@link ClothDeformReference}; beside it a decoy wearing the flag's particles, and a cloth of five
@@ -106,8 +113,7 @@ public class ClothScenario implements UIScenario {
     private static final String BLOWN_FROM = "es.cloth.blown_from";
     private static final String BLOWN_AT = "es.cloth.blown_at";
     private static final String STILL_CORNER = "es.cloth.still_corner";
-    private static final String BLOWN_RANGE = "es.cloth.blown_range";
-    private static final String CALM = "es.cloth.calm";
+    private static final String GAME_MODE = "es.cloth.game_mode";
     private static final String PINNED_PIXELS = "es.cloth.pinned_pixels";
     private static final String COLLIDER_PIXELS = "es.cloth.collider_pixels";
     private static final String OUTLINE_CLOTHS = "es.cloth.outline_cloths";
@@ -163,8 +169,19 @@ public class ClothScenario implements UIScenario {
                     ctx.log("flag " + built.flag() + ", cape " + built.cape());
                 })
                 .step("close the editor", ctx -> ctx.mc().setScreen(null));
+        example(s);
 
         EsUiTest.clearSubjects(s);
+        EsUiTest.restorePlayerOnTeardown(s);
+        s.server(
+                "remember the game mode",
+                sc -> sc.put(GAME_MODE, sc.player().gameMode.getGameModeForPlayer()));
+        s.teardownServer("the game mode as this scenario found it", sc -> {
+            GameType mode = sc.get(GAME_MODE);
+            if (mode != null) {
+                sc.player().setGameMode(mode);
+            }
+        });
         s.setGameMode(GameType.SURVIVAL).server("stand the player up facing +Z", sc -> {
             var player = sc.player();
             player.connection.teleport(player.getX(), player.getY(), player.getZ(), 0f, 0f);
@@ -173,65 +190,81 @@ public class ClothScenario implements UIScenario {
 
         flag(s);
         cape(s);
-        capeAwayFromTheBreeze(s);
+        breeze(s);
         outlines(s);
         gpu(s);
         paths(s);
     }
 
-    // ---- the cape away from the flags' breeze ----
-
-    /** How far from the flags the player is taken, blocks: four times the breeze's reach. */
-    private static final double AWAY = 12;
+    // ---- the command ----
 
     /**
-     * A flag's breeze is its own: the worn cape, a dozen blocks back from the flags with them in sight, is in still air
-     * while their breezes blow, and hangs as it hung — while the flag is given its breeze all the same.
+     * {@code /es example cloth} as a player types it: it answers that it built both prefabs, and writes the two cloths
+     * it names into the library afresh.
      */
-    private static void capeAwayFromTheBreeze(ScenarioBuilder s) {
-        s.server("the player a dozen blocks back from the flags, still facing them", sc -> {
-            var player = sc.player();
-            player.connection.teleport(player.getX(), player.getY(), player.getZ() - AWAY, 0f, 0f);
-            player.setDeltaMovement(0, 0, 0);
+    private static void example(ScenarioBuilder s) {
+        s.step("/es example cloth, typed as a player types it", ctx -> {
+            IResourceProvider<ClothAsset> library = EsUiTest.fileProvider(ClothResource.INSTANCE);
+            ctx.require("the library has a cloth folder", library != null);
+            IResourcePath flag = library.createSubPath("ClothFlag"), cape = library.createSubPath("ClothCape");
+            ClothAsset flagBefore = library.getResource(flag), capeBefore = library.getResource(cape);
+            List<String> said = run(ctx, "es example cloth");
+            ctx.log("said " + said);
+            ClothAsset flagAfter = library.getResource(flag), capeAfter = library.getResource(cape);
+            ctx.check(
+                    "⭐ it says it built them",
+                    !said.isEmpty() && said.getFirst().startsWith("[es] built "));
+            ctx.check(
+                    "⭐ and both cloths are in the library, written just now",
+                    flagAfter != null && capeAfter != null && flagAfter != flagBefore && capeAfter != capeBefore);
+            ctx.check(
+                    "and the chat names them as the library has them",
+                    said.stream()
+                            .anyMatch(line ->
+                                    line.contains(flag.getPathWithType()) && line.contains(cape.getPathWithType())));
         });
-        s.waitMs(2500);
-        s.step("how the cape hangs in still air, now", ctx -> {
-            Vector3f calm = hang(ctx);
-            ctx.require("the cape has something to draw", calm != null);
-            ctx.put(CALM, calm);
-        });
-        s.step("the flags' breezes on", ctx -> breezes(ctx, true));
-        s.waitMs(2500);
-        s.group("the flags are blown, the cape far off is not", g -> {
-            g.check("the flag is given its breeze", ctx -> {
-                ESAnimParallel.await();
-                Vector3f wind = new Vector3f(
-                        flags(ctx).get(0).clothInstance().simulation().wind());
-                ctx.log("the flag's wind " + wind);
-                return Math.abs(wind.length() - BREEZE_AT_FLAG) < 1e-3f;
-            });
-            g.check("⭐ the cape is in still air", ctx -> {
-                ESAnimParallel.await();
-                Vector3f wind =
-                        new Vector3f(cape(ctx).clothInstance().simulation().wind());
-                ctx.log("the cape's wind " + wind);
-                return wind.length() == 0f;
-            });
-            g.check("⭐ and hangs as it hung", ctx -> {
-                Vector3f now = hang(ctx), calm = ctx.get(CALM);
-                ctx.log("hanging in still air " + calm + ", with the breezes on " + now);
-                return now != null && now.distance(calm) < 0.05f;
-            });
-            g.screenshot("15_cloth_cape_away_from_the_breeze");
-        });
-        s.step("the flags' breezes off again", ctx -> breezes(ctx, false));
-        s.server("the player back by the flags", sc -> {
-            var player = sc.player();
-            player.connection.teleport(player.getX(), player.getY(), player.getZ() + AWAY, 0f, 0f);
-            player.setDeltaMovement(0, 0, 0);
-        });
-        s.waitMs(1500);
     }
+
+    /**
+     * A client command as a player types it, and what it said in the chat, line by line: the lines go to the source
+     * the command was run with, read here instead of off the chat window.
+     */
+    private static List<String> run(TestContext ctx, String command) {
+        List<String> said = new ArrayList<>();
+        CommandSource listener = new CommandSource() {
+            @Override
+            public void sendSystemMessage(Component message) {
+                said.add(message.getString());
+            }
+
+            @Override
+            public boolean acceptsSuccess() {
+                return true;
+            }
+
+            @Override
+            public boolean acceptsFailure() {
+                return true;
+            }
+
+            @Override
+            public boolean shouldInformAdmins() {
+                return false;
+            }
+        };
+        int done;
+        try {
+            done = ClientCommandHandler.getDispatcher()
+                    .execute(command, ClientCommandHandler.getSource().withSource(listener));
+        } catch (CommandSyntaxException e) {
+            throw new IllegalStateException(e.getMessage(), e);
+        }
+        ctx.require("/" + command + " ran: " + said, done == 1);
+        return said;
+    }
+
+    /** How far from the flags the player is taken while their breezes blow, blocks: four times the breeze's reach. */
+    private static final double AWAY = 12;
 
     // ---- F3+B ----
 
@@ -314,6 +347,33 @@ public class ClothScenario implements UIScenario {
                                 return ClothOutlines.lastCloths() == cloths
                                         && ClothOutlines.lastLines() == lines + 3 * cloths;
                             });
+            g.step("⭐ /es cloth show with no view named lists every view, the wind's as on", ctx -> {
+                List<String> said = run(ctx, "es cloth show");
+                ctx.log("said " + said);
+                ClothDebugLines.View[] views = ClothDebugLines.View.values();
+                ctx.check("a line for each view under the heading", said.size() == 1 + views.length);
+                for (ClothDebugLines.View view : views) {
+                    // a view on is offered to be hidden, one off to be shown
+                    String offer = (view == ClothDebugLines.View.WIND || ClothOutlines.shows(view)
+                                    ? "/es cloth hide "
+                                    : "/es cloth show ")
+                            + view.command();
+                    String label = I18n.get(view.labelKey());
+                    ctx.check(
+                            label + " listed, offering " + offer,
+                            said.stream().anyMatch(line -> line.contains(label) && line.contains(offer)));
+                }
+            });
+            g.step("/es cloth hide wind, typed as a player types it", ctx -> {
+                run(ctx, "es cloth hide wind");
+                ctx.check("the wind view is off", !ClothOutlines.shows(ClothDebugLines.View.WIND));
+            });
+            g.timeoutMs(5_000).waitUntil("⭐ the three lines over every cloth gone again", ctx -> {
+                int cloths = ctx.get(OUTLINE_CLOTHS), lines = ctx.get(OUTLINE_LINES);
+                ctx.log(ClothOutlines.lastCloths() + " cloths, " + ClothOutlines.lastLines() + " lines (without the"
+                        + " wind: " + cloths + ", " + lines + ")");
+                return ClothOutlines.lastCloths() == cloths && ClothOutlines.lastLines() == lines;
+            });
             g.step("F3+V to the colliders", ctx -> OutlineView.set(OutlineView.COLLIDERS));
             g.timeoutMs(5_000).waitUntil("⭐ nothing of the cloths drawn there, nor listed", ctx -> {
                 ctx.log(ClothOutlines.lastCloths() + " cloths, "
@@ -421,15 +481,22 @@ public class ClothScenario implements UIScenario {
                 ctx.log("pinned column off by at most " + worst);
                 return worst < 1e-3f;
             });
-            g.check("its free corner as it hangs in still air", ctx -> {
-                float[] corner = simCorner(flags(ctx).get(0));
-                ctx.put(STILL_CORNER, corner);
-                ctx.log("hanging in still air, the free corner at " + Arrays.toString(corner));
-                return true;
+            g.check("its free corner as it hangs in still air: drawn where its simulation has it", ctx -> {
+                float[] drawn = drawnCorner(ctx, flags(ctx).get(0));
+                float[] simulated = simCorner(flags(ctx).get(0));
+                ctx.log("hanging in still air, the free corner drawn at " + Arrays.toString(drawn) + ", simulated at "
+                        + Arrays.toString(simulated));
+                if (drawn == null) {
+                    return false;
+                }
+                ctx.put(STILL_CORNER, drawn);
+                // the pool holds the frame drawn last, the particles the latest step: a hanging flag barely moves
+                // between the two
+                return new Vector3f(drawn[0], drawn[1], drawn[2]).distance(simulated[0], simulated[1], simulated[2])
+                        < 0.05f;
             });
             g.screenshot("10_cloth_flags");
         });
-        breeze(s);
     }
 
     /**
@@ -440,13 +507,19 @@ public class ClothScenario implements UIScenario {
 
     /**
      * The breeze the flag brings (a point wind source just upwind of it): the wind its cloth is given is exactly the
-     * breeze where the flag is, along the flag; the flag is blown out — its free corner well above where it hung in
-     * still air and out along the flag — and goes on moving while the wind holds, as a flag in a breeze does.
+     * breeze where the flag is, along the flag, and the flag is drawn blown out — its free corner well above where it
+     * hung in still air and out along the flag. The breeze is the flag's own: the cape worn a dozen blocks back, the flags
+     * still in sight, is in still air. How the flag flutters is {@code ClothExampleFlagTest}'s.
      */
     private static void breeze(ScenarioBuilder s) {
+        s.server("the player a dozen blocks back from the flags, still facing them", sc -> {
+            var player = sc.player();
+            player.connection.teleport(player.getX(), player.getY(), player.getZ() - AWAY, 0f, 0f);
+            player.setDeltaMovement(0, 0, 0);
+        });
         s.step("the flags' breezes on", ctx -> breezes(ctx, true));
         s.waitMs(3000);
-        s.group("the breeze blows the flag out, and it flutters", g -> {
+        s.group("the breeze blows the flag out, and nothing past its reach", g -> {
             g.check("⭐ the wind its cloth is given is the breeze: along the flag, as fast as it is there", ctx -> {
                 SkinnedMeshRendererComponent flag = flags(ctx).get(0);
                 ESAnimParallel.await();
@@ -460,38 +533,29 @@ public class ClothScenario implements UIScenario {
                 ctx.log("wind " + wind + ", the breeze " + along);
                 return wind.distance(along) < 1e-3f;
             });
-            g.step("watch it", ctx -> {
-                ctx.put(SAMPLES, 0);
-                ctx.put(BLOWN_RANGE, new float[] {Float.MAX_VALUE, -Float.MAX_VALUE, 0, 0});
+            // a frame of the flapping flag at a time: the corner swings across the flag, and is held up and out
+            g.timeoutMs(10_000).waitUntil("⭐ drawn blown out: its free corner held up and out along the flag", ctx -> {
+                float[] drawn = drawnCorner(ctx, flags(ctx).get(0)), still = ctx.get(STILL_CORNER);
+                ctx.log("the free corner drawn at " + Arrays.toString(drawn) + "; in still air "
+                        + Arrays.toString(still));
+                return drawn != null && drawn[1] > still[1] + 0.2f && drawn[0] > still[0] + 0.2f;
             });
-            g.timeoutMs(20_000).waitUntil("for a while, frame by frame", ctx -> {
-                float[] corner = simCorner(flags(ctx).get(0));
-                float[] range = ctx.get(BLOWN_RANGE);
-                range[0] = Math.min(range[0], corner[2]);
-                range[1] = Math.max(range[1], corner[2]);
-                range[2] += corner[1];
-                range[3] += corner[0];
-                int count = ctx.<Integer>get(SAMPLES) + 1;
-                ctx.put(SAMPLES, count);
-                return count >= 120;
-            });
-            g.check("⭐ blown out: its free corner is held up and out along the flag", ctx -> {
-                float[] range = ctx.get(BLOWN_RANGE), still = ctx.get(STILL_CORNER);
-                int count = ctx.get(SAMPLES);
-                float y = range[2] / count, x = range[3] / count;
-                ctx.log("blown, the free corner averages x " + x + " y " + y + "; in still air x " + still[0] + " y "
-                        + still[1]);
-                return y > still[1] + 0.2f && x > still[0] + 0.2f;
-            });
-            // measured -0.41 to 0.37: a flag flapping, where a cloth merely stirring swings a few hundredths
-            g.check("⭐ and it flutters: the corner swings across the flag as the breeze holds", ctx -> {
-                float[] range = ctx.get(BLOWN_RANGE);
-                ctx.log("the free corner swung across the flag between " + range[0] + " and " + range[1]);
-                return range[1] - range[0] > 0.3f;
+            g.check("⭐ the cape a dozen blocks off is in still air, running there", ctx -> {
+                ESAnimParallel.await();
+                ClothInstance cloth = cape(ctx).clothInstance();
+                Vector3f wind = new Vector3f(cloth.simulation().wind());
+                ctx.log("the cape's wind " + wind + (cloth.hasResult() ? "" : ", not running"));
+                return cloth.hasResult() && wind.length() == 0f;
             });
             g.screenshot("14_cloth_flag_in_the_breeze");
         });
         s.step("the flags' breezes off again", ctx -> breezes(ctx, false));
+        s.server("the player back by the flags", sc -> {
+            var player = sc.player();
+            player.connection.teleport(player.getX(), player.getY(), player.getZ() + AWAY, 0f, 0f);
+            player.setDeltaMovement(0, 0, 0);
+        });
+        s.waitMs(1500);
     }
 
     /** Every flag's breeze, on this client — the one its cloths are blown by — switched on or off. */

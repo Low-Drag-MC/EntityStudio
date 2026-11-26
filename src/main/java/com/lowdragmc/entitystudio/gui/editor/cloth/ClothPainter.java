@@ -98,6 +98,10 @@ public final class ClothPainter {
     private final ClothStroke.Dab dab = this::dab;
     /** The eyedropper waits for the next click */
     private boolean picking;
+    /** The tool and the mode it was armed in: another of either lets it go */
+    private ClothEditorState.Tool pickingFor;
+
+    private ClothEditorState.Mode pickingIn;
 
     // ---- drawing, kept from frame to frame ----
     private final float[] faceNormal = new float[3];
@@ -107,6 +111,14 @@ public final class ClothPainter {
     ClothPainter(ClothEditorState state, Edits edits) {
         this.state = state;
         this.edits = edits;
+        state.addListener(this::letGoOfPickOnSwitch);
+    }
+
+    /** Another tool or mode picked while the eyedropper waits: the click it waited for would mean something else now. */
+    private void letGoOfPickOnSwitch() {
+        if (picking && (state.tool() != pickingFor || state.mode() != pickingIn)) {
+            picking = false;
+        }
     }
 
     // ------------------------------------------------------------------ posing
@@ -324,9 +336,14 @@ public final class ClothPainter {
         return picking;
     }
 
-    /** The eyedropper armed — the next click on the cloth takes the value there — or let go. */
+    /**
+     * The eyedropper armed — the next click on the cloth takes the value there — or let go. Picking another tool or
+     * switching to Simulate lets it go too.
+     */
     void setPicking(boolean picking) {
         this.picking = picking;
+        pickingFor = state.tool();
+        pickingIn = state.mode();
     }
 
     /** The eyedropper: the value under the cursor becomes the one painted. False off the cloth. */

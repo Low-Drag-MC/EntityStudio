@@ -175,10 +175,11 @@ public final class MeshDrawing {
         // the cloth blended into one section after its skinning (doc 72 §4.7); the stand-in it is simulated on, when
         // that is another section, left out
         ClothInstance cloth = palette == null ? null : clothFor(renderer, mesh, context);
-        ClothInstance worn = renderer instanceof SkinnedMeshRendererComponent skinnedRenderer
-                ? skinnedRenderer.clothInstance()
-                : null;
-        int simulatedOnly = worn != null ? worn.hiddenSubmesh(mesh) : -1;
+        SkinnedMeshRendererComponent skinnedRenderer =
+                renderer instanceof SkinnedMeshRendererComponent skinned ? skinned : null;
+        ClothInstance worn = skinnedRenderer != null ? skinnedRenderer.clothInstance() : null;
+        // asked of the renderer, not its running cloth: a cloth held still or not built yet leaves its stand-in out too
+        int simulatedOnly = skinnedRenderer != null ? skinnedRenderer.hiddenClothSubmesh(mesh) : -1;
         // a cloth is simulated only while its renderer is drawn: told below once this draw draws anything of it, or
         // leaves a section out only because it is switched off (the cloth editor's All but the Cloth, a script). A body
         // drawn into a screen (the inventory's doll) does not count: it is posed with the screen's angles, not as it

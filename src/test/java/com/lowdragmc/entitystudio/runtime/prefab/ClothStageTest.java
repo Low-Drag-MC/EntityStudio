@@ -17,8 +17,10 @@ import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
 import com.lowdragmc.entitystudio.core.cloth.ClothAsset;
 import com.lowdragmc.entitystudio.core.cloth.ClothBuild;
+import com.lowdragmc.entitystudio.core.cloth.ClothColliders;
 import com.lowdragmc.entitystudio.core.cloth.ClothSimulation;
 import com.lowdragmc.entitystudio.core.cloth.ClothTarget;
+import com.lowdragmc.entitystudio.core.cloth.ClothWeightedValue;
 import com.lowdragmc.entitystudio.core.mesh.GridSheet;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
@@ -43,8 +45,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 /**
  * A renderer's cloth stepped by its pose source on a document tree (doc 72 §4.3): the source finds it, works the frame
  * out, steps it after its pose, and leaves its particles in the tree's space for the drawing; the CPU's blend draws them;
- * a cloth for another mesh is left off; frames nobody saw start it again from rest; what is set on the renderer reaches
- * the simulation. The world's half (a host, its jumps, its gravity) is {@code ClothGameTest}'s.
+ * what is set on the renderer and its interactor reaches the simulation and outlives a rebuild. The world's half (a host,
+ * its jumps, its gravity, a cloth for another mesh, a body nobody looked at) is {@code ClothGameTest}'s.
  */
 class ClothStageTest {
 
@@ -464,27 +466,6 @@ class ClothStageTest {
         rig.cloth().blend(positions, normals);
     }
 
-    @Test
-    void aClothMadeForAnotherMeshIsLeftOff() {
-        Rig rig = rig(true);
-        rig.frames(5);
-        assertFalse(rig.cloth() != null && rig.cloth().hasResult());
-    }
-
-    @Test
-    void framesNobodySawStartItAgainFromRest() {
-        Rig rig = rig(false);
-        rig.frames(60);
-        assertEquals(ClothSimulation.TeleportMode.NONE, rig.cloth().simulation().lastTeleportMode());
-        for (int i = 0; i < 5; i++) {
-            rig.source().afterFrame(DT);
-        }
-        rig.frame();
-        assertEquals(
-                ClothSimulation.TeleportMode.TELEPORT_AND_RESET,
-                rig.cloth().simulation().lastTeleportMode());
-    }
-
     /**
      * A sheet on a bone scaled to twice its size is drawn twice as big, and hangs twice as long: the lengths its shape
      * gives it are the mesh's in the same units the drawing rebuilds its surface by, the skin matrix of the bone it
@@ -627,6 +608,177 @@ class ClothStageTest {
         rig.renderer().forceClothNextUpdateTeleportAndReset();
         rig.frame();
         assertEquals(ClothSimulation.TeleportMode.TELEPORT_AND_RESET, simulation.lastTeleportMode());
+    }
+
+    /**
+     * Each of the interactor's settings, set to something none of them starts at, reaches the running simulation and is
+     * set again on the one Recreate Clothing Actors makes: the anim drive's four, the material and the tethers as their
+     * linear forms turn them ({@code clamp(ln(x) / ln(1000) + 1, 0, 1)}: 0.1 is ⅔, 0.01 is ⅓, 0.5 is 0.8997), the
+     * velocity scales, the cloth's own gravity, collision with its self thickness, and the renderer's velocity scale.
+     * Then Set Anim Drive Spring Stiffness, which replaces the anim drive with its linear form: the pull ⅔ where painted
+     * full, none elsewhere, damping 0 to 1.
+     */
+    @Test
+    void theInteractorsSettingsReachTheClothAndOutliveARecreate() {
+        Rig rig = rig(false);
+        rig.start();
+        ClothInteractor controls = rig.renderer().clothInteractor();
+        controls.setAnimDrive(0.2f, 0.7f, 0.3f, 0.9f);
+        controls.setMaterialLinear(0.1f, 0.01f, 0.5f);
+        controls.setLongRangeAttachmentLinear(0.1f, 1.2f);
+        controls.setVelocityScale(new Vector3f(0.1f, 0.2f, 0.3f), 0.4f, 1.5f);
+        controls.setGravity(0.5f, true, new Vector3f(1, -3, 2));
+        controls.setCollision(0.03f, 0.4f, true, 0.05f);
+        rig.renderer().setClothVelocityScale(0.6f);
+        // ln(0.1) / ln(1000) = -1/3, ln(0.01) / ln(1000) = -2/3, ln(0.5) / ln(1000) = -0.1003433
+        float twoThirds = 2 / 3f, oneThird = 1 / 3f, half = 0.8996567f;
+        ClothSimulation before = null;
+        for (int round = 0; round < 2; round++) {
+            if (round == 1) {
+                rig.renderer().recreateClothingActors();
+            }
+            rig.frame();
+            ClothSimulation simulation = rig.cloth().simulation();
+            String when = round == 0 ? "" : "recreated: ";
+            if (round == 1) {
+                assertNotSame(before, simulation, "a new simulation");
+            }
+            before = simulation;
+            var config = simulation.config();
+            assertWeighted(0.2f, 0.7f, config.animDriveStiffness, when + "the anim drive's pull");
+            assertWeighted(0.3f, 0.9f, config.animDriveDamping, when + "its damping");
+            assertWeighted(twoThirds, 1, config.edgeStiffness, when + "the edges, linear 0.1");
+            assertWeighted(oneThird, 1, config.bendingStiffness, when + "the bending, linear 0.01");
+            assertWeighted(half, 1, config.areaStiffness, when + "the area, linear 0.5");
+            assertWeighted(twoThirds, 1, config.tetherStiffness, when + "the tethers, linear 0.1");
+            assertWeighted(1.2f, 1.2f, config.tetherScale, when + "their scale, flat");
+            assertEquals(new Vector3f(0.1f, 0.2f, 0.3f), config.linearVelocityScale, when + "the linear scales");
+            assertEquals(0.4f, config.angularVelocityScale, when + "the angular one");
+            assertEquals(1.5f, config.fictitiousAngularScale, when + "the fictitious one");
+            assertEquals(0.5f, config.gravityScale, when + "the gravity scale");
+            assertTrue(config.useGravityOverride, when + "its own gravity on");
+            assertEquals(new Vector3f(1, -3, 2), config.gravity, when + "and what it is");
+            assertEquals(0.03f, config.collisionThickness, when + "the collision thickness");
+            assertEquals(0.4f, config.friction, when + "the friction");
+            assertTrue(config.useCcd, when + "swept");
+            assertEquals(0.05f, config.selfCollisionThickness, when + "the self collision thickness");
+            assertEquals(0.6f, simulation.clothVelocityScale(), when + "the renderer's velocity scale");
+        }
+
+        controls.setAnimDriveSpringStiffness(0.1f);
+        for (int round = 0; round < 2; round++) {
+            if (round == 1) {
+                rig.renderer().recreateClothingActors();
+            }
+            rig.frame();
+            var config = rig.cloth().simulation().config();
+            String when = round == 0 ? "the spring stiffness: " : "the spring stiffness, recreated: ";
+            assertWeighted(0, twoThirds, config.animDriveStiffness, when + "pull");
+            assertWeighted(0, 1, config.animDriveDamping, when + "damping");
+        }
+    }
+
+    private static void assertWeighted(float low, float high, ClothWeightedValue value, String what) {
+        assertEquals(low, value.low, 1e-5f, what + ": low");
+        assertEquals(high, value.high, 1e-5f, what + ": high");
+    }
+
+    /**
+     * What the interactor asks of the next frame, each in turn: Reset And Teleport's reset (with or without its
+     * teleport, the reset wins), its teleport alone, neither; the interactor's own Teleport and Teleport And Reset; and
+     * a teleport asked for and taken back by Reset Teleport Mode, which leaves an ordinary frame. Asked for once, each
+     * is gone the frame after. Not across a recreate: a new simulation's first frame is from rest whatever was asked.
+     */
+    @Test
+    void theInteractorsRequestsAreTheNextFramesAndOnlyIts() {
+        Rig rig = rig(false);
+        rig.start();
+        rig.frames(5);
+        ClothInteractor controls = rig.renderer().clothInteractor();
+        ClothSimulation simulation = rig.cloth().simulation();
+        ClothSimulation.TeleportMode none = ClothSimulation.TeleportMode.NONE,
+                teleport = ClothSimulation.TeleportMode.TELEPORT,
+                reset = ClothSimulation.TeleportMode.TELEPORT_AND_RESET;
+        assertNextFrame(rig, simulation, () -> controls.resetAndTeleport(true, false), reset, "reset");
+        assertNextFrame(rig, simulation, () -> controls.resetAndTeleport(true, true), reset, "both");
+        assertNextFrame(rig, simulation, () -> controls.resetAndTeleport(false, true), teleport, "teleport");
+        assertNextFrame(rig, simulation, () -> controls.resetAndTeleport(false, false), none, "neither");
+        assertNextFrame(rig, simulation, controls::teleport, teleport, "Teleport");
+        assertNextFrame(rig, simulation, controls::teleportAndReset, reset, "Teleport And Reset");
+        assertNextFrame(
+                rig,
+                simulation,
+                () -> {
+                    controls.teleport();
+                    assertEquals(
+                            ClothSimulation.TeleportMode.TELEPORT,
+                            controls.requestedTeleportMode(simulation),
+                            "asked for");
+                    controls.resetTeleportMode();
+                    assertEquals(none, controls.requestedTeleportMode(simulation), "and taken back");
+                },
+                none,
+                "taken back");
+    }
+
+    private static void assertNextFrame(
+            Rig rig, ClothSimulation simulation, Runnable ask, ClothSimulation.TeleportMode expected, String what) {
+        ask.run();
+        rig.frame();
+        assertEquals(expected, simulation.lastTeleportMode(), what + ": the next frame");
+        rig.frame();
+        assertEquals(
+                ClothSimulation.TeleportMode.NONE, simulation.lastTeleportMode(), what + ": and not the one after");
+    }
+
+    /**
+     * Suspended, the renderer says so and the simulation is held — and still is on the simulation a recreate makes;
+     * resumed, neither. One of two renderer and physics asset pairs taken away by Remove Cloth Collision Source leaves
+     * the other's shape the only one the cloth meets, on this simulation and on a recreated one.
+     */
+    @Test
+    void suspendingAndOneCollisionSourceRemovedOutliveARecreate() {
+        Rig rig = rig(false);
+        rig.start();
+        SkinnedMeshRendererComponent renderer = rig.renderer();
+        assertFalse(renderer.isClothingSimulationSuspended(), "running to start with");
+        renderer.suspendClothingSimulation();
+        assertTrue(renderer.isClothingSimulationSuspended(), "suspended, it says so");
+        rig.frame();
+        assertTrue(rig.cloth().simulation().isSuspended(), "the simulation is held");
+        ClothSimulation held = rig.cloth().simulation();
+        renderer.recreateClothingActors();
+        rig.frame();
+        assertNotSame(held, rig.cloth().simulation(), "recreated");
+        assertTrue(rig.cloth().simulation().isSuspended(), "the new one held too");
+        assertTrue(renderer.isClothingSimulationSuspended(), "and the renderer still says so");
+        renderer.resumeClothingSimulation();
+        assertFalse(renderer.isClothingSimulationSuspended(), "resumed, it says so");
+        rig.frame();
+        assertFalse(rig.cloth().simulation().isSuspended(), "the simulation runs");
+
+        // another renderer on the same body carrying the shapes
+        ESObject armourObject = new ESObject("armour");
+        rig.source().owner().addChild(armourObject);
+        SkinnedMeshRendererComponent armour = armourObject.addComponent(new SkinnedMeshRendererComponent());
+        armour.setMeshName("mesh");
+        armour.setBones(renderer.boneObjects());
+        renderer.addClothCollisionSource(armour, "pinned_cover");
+        renderer.addClothCollisionSource(armour, "free_cover");
+        assertEquals(2, renderer.clothCollisionSourceCount(), "two pairs");
+        rig.frame();
+        assertEquals(2, rig.cloth().simulation().colliders().count(), "a capsule and a sphere met");
+        renderer.removeClothCollisionSource(armour, "free_cover");
+        assertEquals(1, renderer.clothCollisionSourceCount(), "one pair taken away, the other left");
+        rig.frame();
+        assertEquals(1, rig.cloth().simulation().colliders().count(), "only the capsule met");
+        assertEquals(
+                ClothColliders.Kind.CAPSULE,
+                rig.cloth().simulation().colliders().kind(0),
+                "the one left is the pair kept");
+        renderer.recreateClothingActors();
+        rig.frame();
+        assertEquals(1, rig.cloth().simulation().colliders().count(), "recreated: still only the capsule");
     }
 
     // ---- its own wind (doc 72 §4.8) ----

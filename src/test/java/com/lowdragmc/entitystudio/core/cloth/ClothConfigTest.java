@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
  * apart by {@link ClothConfig#equals}: a field one of them forgets is an edit the editor's undo, the asset's save or the
  * running cloth's "did it change" silently drops. Found by reflection, so a field added later is checked too.
  */
-class ClothConfigTest {
+public class ClothConfigTest {
 
     @Test
     void setCopyAndEqualsCoverEveryField() throws IllegalAccessException {
@@ -34,8 +34,8 @@ class ClothConfigTest {
         assertTrue(checked > 50, "the fields were found: " + checked);
     }
 
-    /** Moves {@code field} of {@code config} off its default, whatever its type. */
-    private static void move(Field field, ClothConfig config) throws IllegalAccessException {
+    /** Moves {@code field} of {@code config} off its default, whatever its type. Shared with the codec's test. */
+    public static void move(Field field, ClothConfig config) throws IllegalAccessException {
         Class<?> type = field.getType();
         Object value = field.get(config);
         if (type == float.class) {

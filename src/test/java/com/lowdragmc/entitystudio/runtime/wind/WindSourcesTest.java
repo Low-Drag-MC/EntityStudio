@@ -157,8 +157,10 @@ class WindSourcesTest {
     }
 
     /**
-     * One of two sources told no number for each of its settings in turn: the wind where both reach is still a number,
-     * the other's.
+     * One of two sources told no number for each of its settings in turn: the wind where both reach is what it is with
+     * that setting at 0 (the largest radius there is, for the radius), worked out here by Unreal's average — the good
+     * one along +X at 4, strength 1, gusts 0.1 / 0.2; the bad one a point wind a block east of the origin, asked about
+     * at {@code (0, 0, 3)}: √10 away, out along {@code (−1, 0, 3) / √10}.
      */
     @Test
     void oneSourceToldNoNumberLeavesTheOthersWind() {
@@ -172,6 +174,16 @@ class WindSourcesTest {
         winds.add(good);
         winds.add(bad);
         WindSample wind = new WindSample();
+        double d = Math.sqrt(10);
+        double outX = -1 / d, outZ = 3 / d;
+        // what the bad one is left with for each: speed, min gust, max gust, strength, radius
+        double[][] left = {
+            {0, 0.1f, 0.2f, 1, 10},
+            {2, 0, 0.2f, 1, 10},
+            {2, 0.1f, 0, 1, 10},
+            {2, 0.1f, 0.2f, 0, 10},
+            {2, 0.1f, 0.2f, 1, Float.MAX_VALUE}
+        };
         for (int setting = 0; setting < 5; setting++) {
             bad.setStrength(1);
             bad.setSpeed(2);
@@ -186,16 +198,21 @@ class WindSourcesTest {
                 default -> bad.setRadius(Float.POSITIVE_INFINITY);
             }
             winds.windAt(0, 0, 3, wind);
-            float sum = wind.directionX
-                    + wind.directionY
-                    + wind.directionZ
-                    + wind.speed
-                    + wind.minGustAmount
-                    + wind.maxGustAmount;
-            assertTrue(
-                    Float.isFinite(sum),
-                    "setting " + setting + ": " + wind.directionX + ", " + wind.directionY + ", " + wind.directionZ
-                            + " at " + wind.speed + ", gusts " + wind.minGustAmount + " / " + wind.maxGustAmount);
+            double[] l = left[setting];
+            double radius = l[4];
+            double falloff = 1 - d * d / (radius * radius);
+            double weight = (radius - d) / radius * l[3];
+            double total = 1 + weight;
+            double x = (1 + outX * weight) / total, z = outZ * weight / total;
+            double length = Math.sqrt(x * x + z * z);
+            String what = "setting " + setting;
+            assertEquals(2, wind.sources(), what + ": both reach it");
+            assertEquals((4 + l[0] * falloff * weight) / total, wind.speed, 1e-4, what + ": speed");
+            assertEquals((0.1f + l[1] * falloff * weight) / total, wind.minGustAmount, 1e-4, what + ": min gust");
+            assertEquals((0.2f + l[2] * falloff * weight) / total, wind.maxGustAmount, 1e-4, what + ": max gust");
+            assertEquals(x / length, wind.directionX, 1e-4, what + ": direction x");
+            assertEquals(0, wind.directionY, 1e-6, what + ": direction y");
+            assertEquals(z / length, wind.directionZ, 1e-4, what + ": direction z");
         }
     }
 

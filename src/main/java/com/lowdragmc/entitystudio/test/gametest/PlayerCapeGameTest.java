@@ -19,6 +19,7 @@ import com.lowdragmc.entitystudio.core.cloth.ClothRenderMapping;
 import com.lowdragmc.entitystudio.core.cloth.ClothSimulation;
 import com.lowdragmc.entitystudio.core.cloth.ClothTarget;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
+import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.core.util.RegistryRefs;
@@ -193,16 +194,9 @@ public final class PlayerCapeGameTest {
                         cloth.simulation().meshScale(),
                         1e-4f);
                 hanging[i] = cloth.positions().clone();
-                // the held row where the animation has it: attached at the back, at both sizes
-                float[] at = cloth.simulation().positions(),
-                        animated = cloth.simulation().animatedPositions();
-                float off = 0;
-                for (int p = 0; p < at.length / 3; p++) {
-                    if (cloth.build().kinematic(p)) {
-                        off = Math.max(off, distance(at, animated, p));
-                    }
-                }
-                pinnedOff = Math.max(pinnedOff, off);
+                // the held row where the cloak's bones, as the renderer draws them, put the sheet: attached at the
+                // back, at both sizes
+                pinnedOff = Math.max(pinnedOff, heldOff(cloth, cloak));
             } finally {
                 tree.destroy();
                 helper.getLevel().getServer().getPlayerList().remove(player);
@@ -224,6 +218,45 @@ public final class PlayerCapeGameTest {
     private static float distance(float[] a, float[] b, int p) {
         float dx = a[3 * p] - b[3 * p], dy = a[3 * p + 1] - b[3 * p + 1], dz = a[3 * p + 2] - b[3 * p + 2];
         return (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+    /**
+     * The furthest a held point of the cape is from where the cloak's bones put it: its vertex of the sheet at rest,
+     * skinned here by the renderer's bone matrices — the tree's space, as the cloth leaves its points — not by the
+     * solver's own animated positions, which the held points are copied from.
+     */
+    private static float heldOff(ClothInstance cloth, SkinnedMeshRendererComponent cloak) {
+        ClothBuild build = cloth.build();
+        Mesh mesh = build.mesh();
+        SubMesh sheet = mesh.submesh(build.asset().simSubmeshIndex());
+        Matrix4f[] bones = cloak.boneMatrices();
+        int[] toParticle = build.vertexToParticle();
+        float[] rest = sheet.positions(), weights = sheet.weights(), at = cloth.positions();
+        byte[] joints = sheet.joints();
+        Matrix4f skin = new Matrix4f();
+        Vector3f one = new Vector3f(), sum = new Vector3f();
+        float worst = 0;
+        int held = 0;
+        for (int v = 0; v < rest.length / 3; v++) {
+            int p = toParticle[v];
+            if (!build.kinematic(p)) {
+                continue;
+            }
+            held++;
+            sum.zero();
+            for (int k = 0; k < 4; k++) {
+                float w = weights[4 * v + k];
+                if (w > 0) {
+                    int j = joints[4 * v + k] & 0xFF;
+                    bones[j].mul(mesh.inverseBind(j), skin)
+                            .transformPosition(rest[3 * v], rest[3 * v + 1], rest[3 * v + 2], one);
+                    sum.fma(w, one);
+                }
+            }
+            worst = Math.max(worst, sum.distance(at[3 * p], at[3 * p + 1], at[3 * p + 2]));
+        }
+        // none held would measure nothing
+        return held == 0 ? Float.POSITIVE_INFINITY : worst;
     }
 
     /** How far a rebuilt vertex ({@code rebuilt}'s position) is from vertex {@code v} of {@code positions}. */
@@ -263,7 +296,9 @@ public final class PlayerCapeGameTest {
             frames.worst = Float.NEGATIVE_INFINITY;
             for (int blocks = 1; blocks <= 3; blocks++) {
                 player.moveTo(player.getX(), player.getY(), player.getZ() + blocks, 0f, 0f);
-                frames.carriedOver(helper, blocks + " blocks forward in one frame");
+                // three is the teleport distance itself: the jump check, which runs first, may find it just past and
+                // reset the cloth as well — at rest where the body is, as safe as carried
+                frames.carriedOver(helper, blocks + " blocks forward in one frame", blocks < 3);
                 frames.run(59);
                 assertTrue(
                         helper,
@@ -333,12 +368,21 @@ public final class PlayerCapeGameTest {
 
         /** The next frame, the one that first shows the body where it was put: the cloth carried over with it. */
         void carriedOver(GameTestHelper helper, String what) {
+            carriedOver(helper, what, true);
+        }
+
+        /** @param exactly carried over and no more; otherwise put back to rest there will do as well */
+        void carriedOver(GameTestHelper helper, String what, boolean exactly) {
             run(1);
-            assertEq(
-                    helper,
-                    what + ": carried over, not left behind",
-                    ClothSimulation.TeleportMode.TELEPORT,
-                    cloth().simulation().lastTeleportMode());
+            ClothSimulation.TeleportMode mode = cloth().simulation().lastTeleportMode();
+            if (exactly) {
+                assertEq(helper, what + ": carried over, not left behind", ClothSimulation.TeleportMode.TELEPORT, mode);
+            } else {
+                assertTrue(
+                        helper,
+                        what + ": carried over or reset there, not left behind (" + mode + ")",
+                        mode != ClothSimulation.TeleportMode.NONE);
+            }
         }
 
         /** The cloth's points against the chest as the pose has it, both in the tree's space. */

@@ -13,7 +13,8 @@ import org.joml.Vector3fc;
  * simulation's ({@code UClothingSimulationInteractor}) and the cloth properties of the component it is on
  * ({@code USkeletalMeshComponent}), in one place, as a renderer runs one cloth. What is set here lasts: it is handed to
  * the simulation on the next frame and again whenever the cloth is built anew (a changed mesh, another cloth, Recreate
- * Clothing Actors). Nothing set here, the cloth runs as its asset says.
+ * Clothing Actors). Nothing set here, the cloth runs as its asset says. A number that is no number, or infinite, is
+ * taken as 0.
  *
  * <p>Render thread or the tick, between frames, as the simulation's own requests are. What it reads back (Get Num
  * Cloths and the rest) is the last frame's, taken as the next one starts.
@@ -106,7 +107,7 @@ public final class ClothInteractor {
 
     /** How far the drawn mesh goes from skinned to simulated: 0 all skinned, 1 all cloth (the default). */
     public void setBlendWeight(float weight) {
-        blendWeight = weight;
+        blendWeight = finite(weight);
         changes++;
     }
 
@@ -116,7 +117,7 @@ public final class ClothInteractor {
 
     /** Every painted max distance times this; 1 as painted. */
     public void setMaxDistanceScale(float scale) {
-        maxDistanceScale = scale;
+        maxDistanceScale = finite(scale);
         changes++;
     }
 
@@ -126,7 +127,7 @@ public final class ClothInteractor {
 
     /** 0 to 1: how much of the body's movement the cloth feels at all; 0 moves it along with the body like a part of it. */
     public void setVelocityScale(float scale) {
-        velocityScale = scale;
+        velocityScale = finite(scale);
         changes++;
     }
 
@@ -155,7 +156,7 @@ public final class ClothInteractor {
      * instead of being thrown by the move; 0 or less never. 3 to start with (Unreal's 300 cm).
      */
     public void setTeleportDistanceThreshold(float threshold) {
-        teleportDistance = threshold;
+        teleportDistance = finite(threshold);
         changes++;
     }
 
@@ -165,7 +166,7 @@ public final class ClothInteractor {
 
     /** How far, in degrees, the bone may turn in one frame before the cloth is carried over; 0 (the default) never. */
     public void setTeleportRotationThreshold(float threshold) {
-        teleportRotation = threshold;
+        teleportRotation = finite(threshold);
         changes++;
     }
 
@@ -419,12 +420,12 @@ public final class ClothInteractor {
             @ScriptPin(defaultValue = "1") float areaLow,
             @ScriptPin(defaultValue = "1") float areaHigh) {
         materialSet = true;
-        this.edgeLow = edgeLow;
-        this.edgeHigh = edgeHigh;
-        this.bendingLow = bendingLow;
-        this.bendingHigh = bendingHigh;
-        this.areaLow = areaLow;
-        this.areaHigh = areaHigh;
+        this.edgeLow = finite(edgeLow);
+        this.edgeHigh = finite(edgeHigh);
+        this.bendingLow = finite(bendingLow);
+        this.bendingHigh = finite(bendingHigh);
+        this.areaLow = finite(areaLow);
+        this.areaHigh = finite(areaHigh);
         changes++;
     }
 
@@ -471,9 +472,9 @@ public final class ClothInteractor {
             @ScriptPin(defaultValue = "1") float stiffnessLow,
             @ScriptPin(defaultValue = "1") float stiffnessHigh) {
         bucklingSet = true;
-        this.bucklingRatio = bucklingRatio;
-        bucklingLow = stiffnessLow;
-        bucklingHigh = stiffnessHigh;
+        this.bucklingRatio = finite(bucklingRatio);
+        bucklingLow = finite(stiffnessLow);
+        bucklingHigh = finite(stiffnessHigh);
         changes++;
     }
 
@@ -496,10 +497,10 @@ public final class ClothInteractor {
             @ScriptPin(defaultValue = "1") float scaleLow,
             @ScriptPin(defaultValue = "1") float scaleHigh) {
         tethersSet = true;
-        tetherStiffnessLow = stiffnessLow;
-        tetherStiffnessHigh = stiffnessHigh;
-        tetherScaleLow = scaleLow;
-        tetherScaleHigh = scaleHigh;
+        tetherStiffnessLow = finite(stiffnessLow);
+        tetherStiffnessHigh = finite(stiffnessHigh);
+        tetherScaleLow = finite(scaleLow);
+        tetherScaleHigh = finite(scaleHigh);
         changes++;
     }
 
@@ -539,8 +540,8 @@ public final class ClothInteractor {
     public void setCollision(float thickness, float friction, boolean useCcd) {
         collisionSet = true;
         selfThicknessSet = false;
-        this.thickness = thickness;
-        this.friction = friction;
+        this.thickness = finite(thickness);
+        this.friction = finite(friction);
         this.useCcd = useCcd;
         changes++;
     }
@@ -564,7 +565,7 @@ public final class ClothInteractor {
             @ScriptPin(defaultValue = "0.02") float selfThickness) {
         setCollision(thickness, friction, useCcd);
         selfThicknessSet = true;
-        this.selfThickness = selfThickness;
+        this.selfThickness = finite(selfThickness);
     }
 
     /**
@@ -584,10 +585,10 @@ public final class ClothInteractor {
             @ScriptPin(defaultValue = "0") float dampingLow,
             @ScriptPin(defaultValue = "1") float dampingHigh) {
         animDriveSet = true;
-        animDriveStiffnessLow = stiffnessLow;
-        animDriveStiffnessHigh = stiffnessHigh;
-        animDriveDampingLow = dampingLow;
-        animDriveDampingHigh = dampingHigh;
+        animDriveStiffnessLow = finite(stiffnessLow);
+        animDriveStiffnessHigh = finite(stiffnessHigh);
+        animDriveDampingLow = finite(dampingLow);
+        animDriveDampingHigh = finite(dampingHigh);
         changes++;
     }
 
@@ -616,8 +617,8 @@ public final class ClothInteractor {
     public void setDamping(
             @ScriptPin(defaultValue = "0.01") float damping, @ScriptPin(defaultValue = "0") float localDamping) {
         dampingSet = true;
-        this.damping = damping;
-        this.localDamping = localDamping;
+        this.damping = finite(damping);
+        this.localDamping = finite(localDamping);
         changes++;
     }
 
@@ -635,9 +636,9 @@ public final class ClothInteractor {
             @ScriptPin(defaultValue = "false") boolean useOwnGravity,
             @ScriptPin(defaultValue = "0, -9.81, 0") Vector3fc ownGravity) {
         gravitySet = true;
-        this.gravityScale = gravityScale;
+        this.gravityScale = finite(gravityScale);
         gravityOverride = useOwnGravity;
-        gravity.set(ownGravity == null ? ZERO : ownGravity);
+        finite(ownGravity, gravity);
         changes++;
     }
 
@@ -652,7 +653,7 @@ public final class ClothInteractor {
     public void enableGravityOverride(Vector3fc gravity) {
         solverGravitySet = true;
         solverGravityOn = true;
-        solverGravity.set(gravity == null ? ZERO : gravity);
+        finite(gravity, solverGravity);
         changes++;
     }
 
@@ -683,9 +684,9 @@ public final class ClothInteractor {
             @ScriptPin(defaultValue = "0.75") float angularVelocityScale,
             @ScriptPin(defaultValue = "1") float fictitiousAngularScale) {
         velocitySet = true;
-        this.linearVelocityScale.set(linearVelocityScale == null ? ZERO : linearVelocityScale);
-        this.angularVelocityScale = angularVelocityScale;
-        this.fictitiousAngularScale = fictitiousAngularScale;
+        finite(linearVelocityScale, this.linearVelocityScale);
+        this.angularVelocityScale = finite(angularVelocityScale);
+        this.fictitiousAngularScale = finite(fictitiousAngularScale);
         changes++;
     }
 
@@ -716,13 +717,13 @@ public final class ClothInteractor {
             @ScriptPin(defaultValue = "12000") float maxAngularAcceleration) {
         clampsSet = true;
         clampLinearVelocity = enableLinearVelocityClamping;
-        this.maxLinearVelocity.set(maxLinearVelocity == null ? ZERO : maxLinearVelocity);
+        finite(maxLinearVelocity, this.maxLinearVelocity);
         clampLinearAcceleration = enableLinearAccelerationClamping;
-        this.maxLinearAcceleration.set(maxLinearAcceleration == null ? ZERO : maxLinearAcceleration);
+        finite(maxLinearAcceleration, this.maxLinearAcceleration);
         clampAngularVelocity = enableAngularVelocityClamping;
-        this.maxAngularVelocity = maxAngularVelocity;
+        this.maxAngularVelocity = finite(maxAngularVelocity);
         clampAngularAcceleration = enableAngularAccelerationClamping;
-        this.maxAngularAcceleration = maxAngularAcceleration;
+        this.maxAngularAcceleration = finite(maxAngularAcceleration);
         changes++;
     }
 
@@ -747,10 +748,10 @@ public final class ClothInteractor {
             @ScriptPin(defaultValue = "0.035") float lift,
             Vector3fc windVelocity) {
         airSet = true;
-        dragLow = dragHigh = drag;
-        liftLow = liftHigh = lift;
+        dragLow = dragHigh = finite(drag);
+        liftLow = liftHigh = finite(lift);
         airDensity = AIR_DENSITY;
-        wind.set(windVelocity == null ? ZERO : windVelocity);
+        finite(windVelocity, wind);
         changes++;
     }
 
@@ -788,16 +789,16 @@ public final class ClothInteractor {
             @ScriptPin(defaultValue = "0.5") float outerLiftHigh) {
         airSet = true;
         outerAirSet = true;
-        this.dragLow = dragLow;
-        this.dragHigh = dragHigh;
-        this.liftLow = liftLow;
-        this.liftHigh = liftHigh;
-        this.airDensity = airDensity;
-        wind.set(windVelocity == null ? ZERO : windVelocity);
-        this.outerDragLow = outerDragLow;
-        this.outerDragHigh = outerDragHigh;
-        this.outerLiftLow = outerLiftLow;
-        this.outerLiftHigh = outerLiftHigh;
+        this.dragLow = finite(dragLow);
+        this.dragHigh = finite(dragHigh);
+        this.liftLow = finite(liftLow);
+        this.liftHigh = finite(liftHigh);
+        this.airDensity = finite(airDensity);
+        finite(windVelocity, wind);
+        this.outerDragLow = finite(outerDragLow);
+        this.outerDragHigh = finite(outerDragHigh);
+        this.outerLiftLow = finite(outerLiftLow);
+        this.outerLiftHigh = finite(outerLiftHigh);
         changes++;
     }
 
@@ -812,8 +813,8 @@ public final class ClothInteractor {
     @ScriptCallable(name = "setPressure")
     public void setPressure(@ScriptPin(defaultValue = "0") float low, @ScriptPin(defaultValue = "1") float high) {
         pressureSet = true;
-        pressureLow = low;
-        pressureHigh = high;
+        pressureLow = finite(low);
+        pressureHigh = finite(high);
         changes++;
     }
 
@@ -836,6 +837,23 @@ public final class ClothInteractor {
 
     private static final Vector3fc ZERO = new Vector3f();
 
+    /**
+     * What a setter keeps of a number: 0 for one that is no number or infinite, as a wind source's setters do — one such
+     * value would turn every point of the cloth into no number, for as long as it runs.
+     */
+    private static float finite(float value) {
+        return Float.isFinite(value) ? value : 0;
+    }
+
+    /** {@link #finite(float)} along each axis, into {@code into}; none for no vector. */
+    private static void finite(@Nullable Vector3fc value, Vector3f into) {
+        if (value == null) {
+            into.zero();
+        } else {
+            into.set(finite(value.x()), finite(value.y()), finite(value.z()));
+        }
+    }
+
     // ---- handing it over ----
 
     /** What has been set since a given count: a cloth applies again when this moves. */
@@ -845,7 +863,6 @@ public final class ClothInteractor {
 
     /** Everything set, onto a simulation; the requests once. */
     void applyTo(ClothSimulation simulation) {
-        simulation.setBlendWeight(blendWeight);
         simulation.setMaxDistanceScale(maxDistanceScale);
         simulation.setClothVelocityScale(velocityScale);
         simulation.setTeleportDistanceThreshold(teleportDistance);

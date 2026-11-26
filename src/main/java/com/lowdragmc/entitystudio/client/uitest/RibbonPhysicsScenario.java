@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.client.render.AnimDynamicsOutlines;
 import com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsChain;
+import com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsSettings;
 import com.lowdragmc.entitystudio.core.animdynamics.AnimDynamicsSim;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.nodes.AnimDynamicsNode;
@@ -102,6 +103,7 @@ public class RibbonPhysicsScenario implements UIScenario {
     private static final String LEAN_MAX = "es.ribbon.lean_max";
     private static final String TRAVEL_X = "es.ribbon.travel_x";
     private static final String TRAVEL_Z = "es.ribbon.travel_z";
+    private static final String GAME_MODE = "es.ribbon.game_mode";
 
     /** The mount the ribbon is worn on. */
     private static final String MOUNT = "body";
@@ -111,13 +113,31 @@ public class RibbonPhysicsScenario implements UIScenario {
     private static final float LENGTH = RibbonExample.SEGMENTS * RibbonExample.SEGMENT_LENGTH;
 
     private static final String PREVIEW_STILL = "es.ribbon.preview_still";
+    private static final String PREVIEW_SETTINGS = "es.ribbon.preview_settings";
+    private static final String PREVIEW_WIND_WAS = "es.ribbon.preview_wind_was";
+    private static final String PREVIEW_CALM = "es.ribbon.preview_calm";
+    private static final String PREVIEW_SAMPLES = "es.ribbon.preview_samples";
+    private static final String PREVIEW_PUSH = "es.ribbon.preview_push";
+    private static final String PREVIEW_PUSHED = "es.ribbon.preview_pushed";
+    private static final String PREVIEW_AGAINST = "es.ribbon.preview_against";
 
     /**
      * The blueprint editor's preview has a wind of its own (doc 72 §4.8), there being no level's: in its Preview
-     * Values, Wind Speed typed in blows the chain once it feels the wind — every body pushed, the tip off where it hung
-     * in still air — and 0 is still air again.
+     * Values, Wind Speed typed in blows the chain once it feels the wind — every body pushed one way, the tip blown off
+     * where it hung that way, further than it wanders in still air (the control, the chain feeling the wind and none
+     * blowing) — and 0 is still air again.
+     *
+     * <p>The way is the push the chain is given, in its own space: which way that is in the preview's depends on how the
+     * preview places the body, and that the level's wind turns into a chain's space right is the GameTests'.
      */
     private static void previewWind(ScenarioBuilder s) {
+        s.teardown("the preview chain's Enable Wind as the blueprint had it", ctx -> {
+            AnimDynamicsSettings settings = ctx.get(PREVIEW_SETTINGS);
+            Boolean was = ctx.get(PREVIEW_WIND_WAS);
+            if (settings != null && was != null) {
+                settings.enableWind = was;
+            }
+        });
         s.group("the blueprint editor's preview has a wind of its own", g -> {
             g.step(
                     "open the ribbon's blueprint",
@@ -132,9 +152,12 @@ public class RibbonPhysicsScenario implements UIScenario {
                 AnimDynamicsChain chain = previewChain(ctx);
                 return chain != null && chain.isBuilt() && chain.bodyCount() == RibbonExample.SEGMENTS;
             });
-            g.step(
-                    "the chain feels the wind: its Enable Wind on",
-                    ctx -> previewNode(ctx).settings().enableWind = true);
+            g.step("the chain feels the wind: its Enable Wind on", ctx -> {
+                AnimDynamicsSettings settings = previewNode(ctx).settings();
+                ctx.put(PREVIEW_SETTINGS, settings);
+                ctx.put(PREVIEW_WIND_WAS, settings.enableWind);
+                settings.enableWind = true;
+            });
             g.waitMs(1500);
             g.step("where its tip hangs in still air", ctx -> {
                 AnimDynamicsChain chain = previewChain(ctx);
@@ -142,6 +165,23 @@ public class RibbonPhysicsScenario implements UIScenario {
                         "still air in the preview to start with",
                         previewWindOf(ctx).speed() == 0);
                 ctx.put(PREVIEW_STILL, new Vector3f(chain.body(chain.bodyCount() - 1).position));
+                ctx.put(PREVIEW_CALM, 0f);
+                ctx.put(PREVIEW_SAMPLES, 0);
+            });
+            // the control: the chain feeling the wind, none blowing — no push, and how far it wanders by itself
+            g.timeoutMs(10_000).waitUntil("still air for a moment, frame by frame: nothing pushes it", ctx -> {
+                AnimDynamicsChain chain = previewChain(ctx);
+                for (int i = 0; i < chain.bodyCount(); i++) {
+                    ctx.require(
+                            "body " + i + " is not pushed in still air",
+                            chain.body(i).wind.lengthSquared() == 0);
+                }
+                Vector3f tip = chain.body(chain.bodyCount() - 1).position, still = ctx.get(PREVIEW_STILL);
+                float wander = (float) Math.hypot(tip.x - still.x, tip.z - still.z);
+                ctx.put(PREVIEW_CALM, Math.max(ctx.<Float>get(PREVIEW_CALM), wander));
+                int count = ctx.<Integer>get(PREVIEW_SAMPLES) + 1;
+                ctx.put(PREVIEW_SAMPLES, count);
+                return count >= 60;
             });
         });
         s.click(EsUiTest.row("preview_values"))
@@ -157,25 +197,66 @@ public class RibbonPhysicsScenario implements UIScenario {
                 .waitUntil("the preview's wind is 8", ctx -> previewWindOf(ctx).speed() == 8f)
                 .waitMs(1500);
         s.group("the preview's wind blows the chain", g -> {
-            g.check("⭐ every body of the chain is pushed", ctx -> {
+            g.step("watch the push on each body", ctx -> {
+                ctx.put(PREVIEW_PUSH, new Vector3f());
+                ctx.put(PREVIEW_PUSHED, new boolean[RibbonExample.SEGMENTS]);
+                ctx.put(PREVIEW_AGAINST, new boolean[1]);
+                ctx.put(PREVIEW_SAMPLES, 0);
+            });
+            // a body's push is the wind times a random share from 0 to 2 each frame: watched for a while, every one is
+            // pushed some frame, and all of them the one way
+            g.timeoutMs(10_000).waitUntil("for a moment, frame by frame", ctx -> {
                 AnimDynamicsChain chain = previewChain(ctx);
-                for (int i = 0; i < chain.bodyCount(); i++) {
-                    if (!chain.body(i).windEnabled) {
-                        ctx.log("body " + i + " is not blown");
+                Vector3f push = ctx.get(PREVIEW_PUSH);
+                boolean[] pushed = ctx.get(PREVIEW_PUSHED), against = ctx.get(PREVIEW_AGAINST);
+                for (int i = 0; i < chain.bodyCount() && i < pushed.length; i++) {
+                    Vector3f wind = chain.body(i).wind;
+                    if (wind.lengthSquared() == 0) {
+                        continue;
+                    }
+                    pushed[i] = true;
+                    if (push.lengthSquared() > 0 && wind.dot(push) <= 0) {
+                        against[0] = true;
+                    }
+                    push.add(wind);
+                }
+                int count = ctx.<Integer>get(PREVIEW_SAMPLES) + 1;
+                ctx.put(PREVIEW_SAMPLES, count);
+                return count >= 60;
+            });
+            g.check("⭐ every body of the chain is pushed, all of them the one way", ctx -> {
+                boolean[] pushed = ctx.get(PREVIEW_PUSHED);
+                for (int i = 0; i < pushed.length; i++) {
+                    if (!pushed[i]) {
+                        ctx.log("body " + i + " was never pushed");
                         return false;
                     }
                 }
-                return true;
+                ctx.log("pushed along " + ctx.<Vector3f>get(PREVIEW_PUSH));
+                return !ctx.<boolean[]>get(PREVIEW_AGAINST)[0];
             });
-            g.check("⭐ and its tip blown off where it hung in still air", ctx -> {
+            g.check("⭐ and its tip blown that way off where it hung, further than it wandered in still air", ctx -> {
                 AnimDynamicsChain chain = previewChain(ctx);
                 Vector3f tip = chain.body(chain.bodyCount() - 1).position, still = ctx.get(PREVIEW_STILL);
-                float across = (float) Math.hypot(tip.x - still.x, tip.z - still.z);
-                ctx.log("the tip at " + tip + ", in still air " + still + ": " + across + " across");
-                return across > 0.1f;
+                Vector3f along = new Vector3f(ctx.<Vector3f>get(PREVIEW_PUSH)).setComponent(1, 0);
+                float calm = ctx.get(PREVIEW_CALM);
+                if (along.lengthSquared() == 0) {
+                    return false;
+                }
+                along.normalize();
+                float dx = tip.x - still.x, dz = tip.z - still.z;
+                float downwind = dx * along.x + dz * along.z;
+                float across = (float) Math.hypot(dx, dz);
+                ctx.log("the tip at " + tip + ", in still air " + still + ": " + downwind + " downwind of " + across
+                        + " across; in still air it wandered " + calm);
+                return downwind > 0.1f && downwind > 3 * calm && downwind > 0.5f * across;
             });
             g.screenshot("05_abp_preview_wind");
-            g.step("still air again", ctx -> previewWindOf(ctx).setSpeed(0));
+            g.step("still air again; the chain's Enable Wind as the blueprint had it", ctx -> {
+                previewWindOf(ctx).setSpeed(0);
+                AnimDynamicsSettings settings = ctx.get(PREVIEW_SETTINGS);
+                settings.enableWind = ctx.<Boolean>get(PREVIEW_WIND_WAS);
+            });
         });
     }
 
@@ -222,6 +303,17 @@ public class RibbonPhysicsScenario implements UIScenario {
         s.step("close the editor", ctx -> ctx.mc().setScreen(null));
 
         EsUiTest.clearSubjects(s);
+        // it walks the player a good way off: put back where it found them, for the scenarios after
+        EsUiTest.restorePlayerOnTeardown(s);
+        s.server(
+                "remember the game mode",
+                sc -> sc.put(GAME_MODE, sc.player().gameMode.getGameModeForPlayer()));
+        s.teardownServer("the game mode as this scenario found it", sc -> {
+            GameType mode = sc.get(GAME_MODE);
+            if (mode != null) {
+                sc.player().setGameMode(mode);
+            }
+        });
         s.setGameMode(GameType.SURVIVAL)
                 .server("stand the player up facing +Z", sc -> {
                     var player = sc.player();

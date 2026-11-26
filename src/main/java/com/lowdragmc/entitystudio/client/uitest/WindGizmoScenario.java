@@ -1,21 +1,27 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.gui.editor.prefab.ESObjectInspector;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.wind.WindSourceComponent;
 import com.lowdragmc.entitystudio.runtime.wind.WindSourceType;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import net.minecraft.client.resources.language.I18n;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * <b>The prefab editor shows where a wind source is and which way it blows</b> (doc 72 §10.10): selected, a directional
  * one has its mark and an arrow down its object's forward — on the other side of the mark once the object is turned
  * round — and a point one its mark and the sphere of its radius; not selected, nothing (the gizmo menu's Show All is
- * off).
+ * off). Its Inspector notes a directional wind once the prefab is a body's (a movement component on it), and not on a
+ * prop's prefab or for a point wind.
  *
  * <p>Read off the frame: the gizmo's own colour, counted over the viewport against how much of it was there before the
  * source was, and where those pixels sit.
@@ -31,6 +37,7 @@ public class WindGizmoScenario implements UIScenario {
     private static final String BASELINE = "es.wind_gizmo.baseline";
     private static final String ARROW = "es.wind_gizmo.arrow";
     private static final String FRAMES = "es.wind_gizmo.frames";
+    private static final String NOTED = "es.wind_gizmo.noted";
 
     /** The selected wind source's colour (WindSourceGizmo's) */
     private static final int SELECTED = 0xFF96C8FF;
@@ -67,6 +74,29 @@ public class WindGizmoScenario implements UIScenario {
             String shown = inspectorText(ctx);
             ctx.log("the wind source's group says: " + shown);
             return shown.contains("Directional") && !shown.contains("DIRECTIONAL");
+        });
+        // ---- the note on a directional wind on a body's prefab: none here, the prefab a prop's ----
+        s.step("watch the note on a prefab that does not move by itself", ctx -> {
+            ctx.require("the note row is there to show", note(ctx) != null);
+            ctx.put(FRAMES, 0);
+            ctx.put(NOTED, false);
+        });
+        s.timeoutMs(5_000).waitUntil("thirty frames of it", ctx -> {
+            if (noteShown(ctx)) {
+                ctx.put(NOTED, true);
+            }
+            return frames(ctx) >= 30;
+        });
+        s.step("⭐ a directional wind on a prop's prefab: no note", ctx -> {
+            ctx.require("never shown in those frames", !ctx.<Boolean>get(NOTED));
+            // the prefab made a body: it moves by itself now
+            EsUiTest.editor(ctx).prefabRoot().addComponent(new CharacterMovementComponent());
+        });
+        s.timeoutMs(5_000).waitUntil("⭐ on a body's prefab, the note says it blows the whole world", ctx -> {
+            String note = I18n.get("es.wind_source.on_a_body");
+            WindSourceComponent wind = ctx.<ESObject>get(WIND).getComponent(WindSourceComponent.class);
+            ctx.log("the note shown: " + noteShown(ctx) + ", on a body: " + wind.isDirectionalOnABody());
+            return noteShown(ctx) && inspectorText(ctx).contains(note);
         });
         s.timeoutMs(10_000).waitUntil("⭐ its mark and its arrow drawn", ctx -> {
             double[] drawn = pixels(ctx);
@@ -111,6 +141,12 @@ public class WindGizmoScenario implements UIScenario {
             ctx.log("the wind source's group says: " + shown);
             return shown.contains("Point") && !shown.contains("POINT");
         });
+        s.timeoutMs(5_000).waitUntil("⭐ a point wind on the body's prefab: no note", ctx -> !noteShown(ctx));
+        s.step("the prefab a prop's again", ctx -> {
+            ESObject root = EsUiTest.editor(ctx).prefabRoot();
+            root.removeComponent(root.getComponent(CharacterMovementComponent.class));
+            ctx.put(FRAMES, 0);
+        });
         s.screenshot("wind_gizmo_point");
         s.step("select the root instead", ctx -> {
             EsUiTest.prefab(ctx).select(EsUiTest.editor(ctx).prefabRoot());
@@ -128,12 +164,51 @@ public class WindGizmoScenario implements UIScenario {
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
     }
 
-    /** Every word the Inspector's group for the wind source shows. */
+    /** Every word the Inspector's group for the wind source holds, shown or not. */
     private static String inspectorText(TestContext ctx) {
+        return EsUiTest.textOf(group(ctx));
+    }
+
+    private static UIElement group(TestContext ctx) {
         var shown = EsUiTest.editor(ctx).inspectorView.inspector.getInspectedConfigurable();
         ctx.require("the Inspector shows the object", shown instanceof ESObjectInspector);
         WindSourceComponent wind = ctx.<ESObject>get(WIND).getComponent(WindSourceComponent.class);
-        return EsUiTest.textOf(((ESObjectInspector) shown).groupOf(wind));
+        return ((ESObjectInspector) shown).groupOf(wind);
+    }
+
+    /** The wind source group's line about a body's prefab, shown or not; null when there is none. */
+    @Nullable
+    private static UIElement note(TestContext ctx) {
+        return find(group(ctx), I18n.get("es.wind_source.on_a_body"));
+    }
+
+    @Nullable
+    private static UIElement find(UIElement element, String text) {
+        if (element instanceof TextElement words && words.getText().getString().equals(text)) {
+            return element;
+        }
+        for (UIElement child : element.getChildren()) {
+            UIElement found = find(child, text);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
+    }
+
+    /** Whether the note is shown: it and everything up to the group displayed, as the last layout had it. */
+    private static boolean noteShown(TestContext ctx) {
+        UIElement group = group(ctx);
+        UIElement note = note(ctx);
+        if (note == null) {
+            return false;
+        }
+        for (UIElement at = note; at != null && at != group; at = at.getParent()) {
+            if (!at.isDisplayed()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static int frames(TestContext ctx) {

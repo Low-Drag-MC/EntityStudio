@@ -49,7 +49,7 @@ import org.lwjgl.glfw.GLFW;
  * The cloth editor (doc 72 §5), a cloth's own tab:
  *
  * <pre>
- * ┌ Save · Make a Copy · [Paint | Simulate] · Reset ···································· saved ┐
+ * ┌ Save · Make a Copy · [Paint | Simulate] · Reset Cloth ······························ saved ┐
  * ├──────────────┬───────────────────────────────────────┬────────────────────┤
  * │ Parts        │  the viewport: the cloth on a body,   │ Parameters         │
  * ├──────────────┤  its values in paint mode, the debug  ├────────────────────┤
@@ -292,7 +292,7 @@ public class ClothEditorView extends View implements ClothEdits, ClothPainter.Ed
         Button remap = new Button();
         remap.setText("es.cloth.remap").setOnClick(e -> remap()).setId("es_cloth_remap");
         remap.style(style -> style.tooltips(Component.translatable("es.cloth.remap.tips")));
-        remap.layout(l -> l.height(12).flexShrink(0));
+        remap.layout(l -> l.height(14).flexShrink(0));
         bar.addEventListener(UIEvents.TICK, e -> remap.setDisplay(state.writable && stale()));
         Label stats = new Label();
         stats.setId("es_cloth_stats");

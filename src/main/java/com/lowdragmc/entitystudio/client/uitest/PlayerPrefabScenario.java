@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.client.prefab.VanillaDrawing;
+import com.lowdragmc.entitystudio.client.runtime.ESAnimParallel;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.cloth.ClothSimulation;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
@@ -55,6 +56,7 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 /**
@@ -207,12 +209,43 @@ public class PlayerPrefabScenario implements UIScenario {
         // skin's material, as a player with a cape has it drawn (this account has none, and giving it one would take
         // vanilla's insides). Under an elytra it is the cape's own material that draws nothing: not covered here
         int[] counted = {0};
-        s.step("draw the cloak with the skin's material", ctx -> cloak(ctx)
-                        .setMaterials(new String[] {PlayerMaterials.materialFor(PlayerMaterials.SKIN)}))
+        float[][] hung = {null};
+        float[] swung = {0};
+        s.step("draw the cloak with the skin's material, its cloth falling sideways by a gravity of its own", ctx -> {
+                    SkinnedMeshRendererComponent cloak = cloak(ctx);
+                    cloak.setMaterials(new String[] {PlayerMaterials.materialFor(PlayerMaterials.SKIN)});
+                    // across the body, whichever way the model faces: a cloth that runs swings out from where it hung
+                    Vector3f side = cloak.owner()
+                            .tree()
+                            .hostToWorld(new Matrix4f(), 1f)
+                            .transformDirection(new Vector3f(1, 0, 0))
+                            .normalize();
+                    cloak.clothInteractor().enableGravityOverride(side.mul(25).add(0, -10, 0));
+                })
                 .timeoutMs(10_000)
-                .waitUntil(
-                        "drawn, its cloth is stepped",
-                        ctx -> steps(ctx) >= 30 && cloak(ctx).clothInstance().hasResult())
+                .waitUntil("⭐ drawn, its cloth is stepped: the cape swings out from where it first hung", ctx -> {
+                    ESAnimParallel.await();
+                    ClothInstance cloth = cloak(ctx).clothInstance();
+                    if (cloth == null || !cloth.hasResult()) {
+                        return false;
+                    }
+                    float[] at = cloth.positions();
+                    if (hung[0] == null || hung[0].length != at.length) {
+                        hung[0] = at.clone();
+                        return false;
+                    }
+                    for (int i = 0; i + 2 < at.length; i += 3) {
+                        swung[0] = Math.max(
+                                swung[0],
+                                new Vector3f(at[i], at[i + 1], at[i + 2])
+                                        .distance(hung[0][i], hung[0][i + 1], hung[0][i + 2]));
+                    }
+                    ctx.log("stepped " + steps(ctx) + ", swung up to " + swung[0]);
+                    return steps(ctx) >= 30 && swung[0] > 0.15f;
+                })
+                .step(
+                        "the cloth falls by the level's gravity again",
+                        ctx -> cloak(ctx).clothInteractor().disableGravityOverride())
                 .step("first person", ctx -> ctx.mc().options.setCameraType(CameraType.FIRST_PERSON))
                 .waitMs(600)
                 .step("count its steps", ctx -> counted[0] = steps(ctx))
