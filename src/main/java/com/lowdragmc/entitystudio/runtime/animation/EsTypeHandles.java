@@ -1,7 +1,9 @@
 package com.lowdragmc.entitystudio.runtime.animation;
 
+import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.kilagraph.graph.type.KGTypeHandles;
+import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
@@ -41,6 +43,14 @@ public final class EsTypeHandles {
      * same three floats would be two pin types that look identical and refuse to connect.
      */
     public static final TypeHandle VECTOR = KGTypeHandles.VEC3;
+
+    static {
+        // KilaGraph gives its JOML types a colour and no icon, so an Axis 2D input action's Value pin was drawn bare
+        // beside pins that had one. On class load, as the paragraph above says of everything else on a handle.
+        TypeHandleHelpers.setCustomIcon(
+                KGTypeHandles.VEC2,
+                Icons.icon(EntityStudio.MODID, "type_vector_2d").copy().setColor(KGTypeHandles.VEC2.getTypeColor()));
+    }
 
     /**
      * The Java binding of a width nothing else claims.

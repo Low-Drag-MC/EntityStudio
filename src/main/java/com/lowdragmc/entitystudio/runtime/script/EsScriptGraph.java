@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.script;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.notify.NotifyPhase;
+import com.lowdragmc.entitystudio.runtime.animation.EsTypeHandles;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes.NotifyEntry;
 import com.lowdragmc.entitystudio.runtime.input.EsInputNodes;
 import com.lowdragmc.entitystudio.runtime.rpc.ESRpc;
@@ -92,6 +93,8 @@ public class EsScriptGraph extends BlueprintGraph implements EnumTypes.Source {
         CollisionFilterPins.init();
         NavigationPins.init();
         PerceptionPins.init();
+        // the icon it gives KilaGraph's Vector 2D, before any pin of the type is drawn
+        EsTypeHandles.init();
     }
 
     /**
