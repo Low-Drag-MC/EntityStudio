@@ -444,6 +444,8 @@ public final class AnimGraphCompiler {
                         settings.linearDamping = node.floatOption("linearDamping", settings.linearDamping);
                         settings.angularDamping = node.floatOption("angularDamping", settings.angularDamping);
                         vectorOption(node, "externalForce", settings.externalForce);
+                        settings.enableWind = node.boolOption("enableWind", settings.enableWind);
+                        settings.windScale = node.floatOption("windScale", settings.windScale);
                         settings.componentLinearAccScale =
                                 node.floatOption("componentLinearAccScale", settings.componentLinearAccScale);
                         settings.componentLinearVelScale =

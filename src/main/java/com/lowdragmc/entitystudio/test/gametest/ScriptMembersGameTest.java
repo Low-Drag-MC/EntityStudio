@@ -511,6 +511,11 @@ public final class ScriptMembersGameTest {
     }
 
     static Run run(GameTestHelper helper, CompoundTag script) {
+        return run(helper, script, root -> {});
+    }
+
+    /** {@link #run(GameTestHelper, CompoundTag)} with more on the tree's root, put there before the script runs. */
+    static Run run(GameTestHelper helper, CompoundTag script, Consumer<ESObject> more) {
         ESComponents.register(Fixture.TYPE, Fixture::new);
         buildFloor(helper);
         Pig pig = pig(helper, new BlockPos(1, 2, 1));
@@ -524,6 +529,7 @@ public final class ScriptMembersGameTest {
                     ESObject arm = new ESObject("arm");
                     arm.addComponent(new Fixture());
                     root.addChild(arm);
+                    more.accept(root);
                     ScriptComponent scripted = new ScriptComponent();
                     scripted.setScriptRef(SCRIPT_REF);
                     root.addComponent(scripted);
@@ -1595,6 +1601,59 @@ public final class ScriptMembersGameTest {
         assertEq(helper, "an object parameter left unwired is the script's own", true, run.read("isOwner"));
         // a container once crossed a wire as its toString(), "[a, b, c]", and came back without its first and last
         assertEq(helper, "a tag container crosses a wire whole", 3, run.read("tagCount"));
+        assertTrue(helper, "and the script never gave up", !run.runner().hasFailed());
+        helper.succeed();
+    }
+
+    /**
+     * A cloth member works end to end, through the script and back: a script sets the renderer's teleport distance
+     * threshold and Reset After Teleport — the target left unwired, so the renderer on its own tree — reads both back
+     * through their getters, and the renderer holds what it set, which is what its cloth is handed.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aClothMemberSetByAScriptReachesTheRenderer(GameTestHelper helper) {
+        CompoundTag script = script(chain -> {
+            NodeModel threshold = chain.then(GraphAuthoring.addFunction(
+                    chain.model,
+                    com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent.class,
+                    "setTeleportDistanceThreshold",
+                    chain.next()));
+            GraphAuthoring.setInputConstant(threshold, "threshold", 7f);
+            NodeModel reset = chain.then(GraphAuthoring.addFunction(
+                    chain.model,
+                    com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent.class,
+                    "setResetAfterTeleport",
+                    chain.next()));
+            GraphAuthoring.setInputConstant(reset, "reset", false);
+            chain.keep(
+                    "threshold",
+                    chain.pure(
+                            com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent.class,
+                            "getTeleportDistanceThreshold"),
+                    MemberNodes.RESULT);
+            chain.keep(
+                    "reset",
+                    chain.pure(
+                            com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent.class,
+                            "getResetAfterTeleport"),
+                    MemberNodes.RESULT);
+        });
+        Run run = run(
+                helper,
+                script,
+                root -> root.addComponent(
+                        new com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent()));
+        var renderer =
+                run.root().getComponent(com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent.class);
+        assertEq(
+                helper,
+                "⭐ Set Teleport Distance Threshold reached the renderer",
+                7f,
+                renderer.teleportDistanceThreshold());
+        assertEq(helper, "and Set Reset After Teleport", false, renderer.resetAfterTeleport());
+        assertEq(helper, "⭐ read back by the script", 7f, run.read("threshold"));
+        assertEq(helper, "both", false, run.read("reset"));
         assertTrue(helper, "and the script never gave up", !run.runner().hasFailed());
         helper.succeed();
     }

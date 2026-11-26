@@ -163,10 +163,11 @@ public final class AnimDynamicsSettings {
     public Vector3f externalForce = new Vector3f();
 
     /**
-     * Whether the level's wind sources blow the chain — Unreal's {@code bEnableWind}, off as there. Each body feels the
-     * wind where it hangs, read once a frame on the render thread ({@code AnimDynamicsSim.measure}): a push of
-     * {@code direction × speed × 2.5 × windScale}, blocks per second squared, times a random 0 to 2 picked per body per
-     * frame (Unreal's {@code WindAdaption}), so the chain flutters rather than leaning.
+     * Whether the wind blows the chain — the level's wind sources, or in the blueprint editor its preview's own —
+     * Unreal's {@code bEnableWind}, off as there. Each body feels the wind where it hangs, read once a frame on the render
+     * thread ({@code AnimDynamicsSim.measure}): a push of {@code direction × speed × 2.5 × windScale}, blocks per second
+     * squared, times a random 0 to 2 picked per body per frame (Unreal's {@code WindAdaption}), so the chain flutters
+     * rather than leaning. The sources' gust amounts play no part, as in Unreal.
      */
     @Configurable(name = "es.anim_dynamics.enable_wind", tips = "es.anim_dynamics.enable_wind.tips")
     public boolean enableWind = false;

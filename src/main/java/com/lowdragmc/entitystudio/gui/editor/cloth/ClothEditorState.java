@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.gui.editor.cloth;
 import com.lowdragmc.entitystudio.core.cloth.ClothAsset;
 import com.lowdragmc.entitystudio.core.cloth.ClothMask;
 import com.lowdragmc.entitystudio.core.cloth.ClothTarget;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewWind;
 import it.unimi.dsi.fastutil.ints.IntLinkedOpenHashSet;
 import java.util.ArrayList;
 import java.util.List;
@@ -66,10 +67,7 @@ public final class ClothEditorState {
     private float viewMin = 0, viewMax = 1;
 
     // ---- the preview ----
-    /** Blocks per second; 0 is still air */
-    private float windSpeed;
-    /** Degrees about the vertical, 0 blowing towards +Z */
-    private float windYaw;
+    private final PreviewWind wind = new PreviewWind();
 
     private float gravityScale = 1;
     private boolean pauseWithAnimation;
@@ -309,25 +307,29 @@ public final class ClothEditorState {
     // ------------------------------------------------------------------ the preview
 
     public float windSpeed() {
-        return windSpeed;
+        return wind.speed();
     }
 
     public void setWindSpeed(float speed) {
-        windSpeed = Math.clamp(speed, 0f, 40f);
+        wind.setSpeed(speed);
     }
 
     public float windYaw() {
-        return windYaw;
+        return wind.yaw();
     }
 
     public void setWindYaw(float degrees) {
-        windYaw = degrees;
+        wind.setYaw(degrees);
     }
 
     /** The preview's wind as a velocity, level axes. */
     public Vector3f wind(Vector3f out) {
-        double yaw = Math.toRadians(windYaw);
-        return out.set((float) Math.sin(yaw) * windSpeed, 0, (float) Math.cos(yaw) * windSpeed);
+        return wind.velocity(out);
+    }
+
+    /** The preview's wind, as the previewed body asks it. */
+    public PreviewWind previewWind() {
+        return wind;
     }
 
     public float gravityScale() {

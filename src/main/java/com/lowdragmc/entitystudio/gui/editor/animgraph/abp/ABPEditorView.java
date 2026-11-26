@@ -15,6 +15,7 @@ import com.lowdragmc.entitystudio.gui.editor.configurator.ConfiguratorLayouts;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ReadOnlyRows;
 import com.lowdragmc.entitystudio.gui.editor.prefab.RigidBodyGizmo;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRows;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewWind;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.runtime.animation.EsVarTypes;
 import com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults;
@@ -25,9 +26,12 @@ import com.lowdragmc.entitystudio.runtime.prefab.VarTypeRows;
 import com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
+import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.NumberConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
@@ -678,6 +682,7 @@ public class ABPEditorView extends View implements AnimDebugSource {
         // declared default while one is being built.
         inspectDocument(
                 IConfigurable.create(group -> {
+                    group.addConfigurator(previewWindRows());
                     for (VariableDeclarationModelBase variable : blueprint.variables()) {
                         VarType type = AnimationBlueprint.typeOf(variable);
                         // An asset reference gets a row too: a Clip variable driving a Sequence Player's pin decides
@@ -714,6 +719,35 @@ public class ABPEditorView extends View implements AnimDebugSource {
                     }
                 }),
                 true);
+    }
+
+    /**
+     * The preview's own wind: what its Anim Dynamics chains that feel the wind — and its cloths — are blown by, as a
+     * level's wind sources blow them in the game. A view setting of this editor, not the blueprint's: no undo, no unsaved
+     * mark, still air again when the editor is opened anew.
+     *
+     * @implNote Unreal's Wind Strength in the animation editor viewport's Clothing menu, which spawns a wind source
+     *     into the preview scene ({@code AnimationEditorMenus.cpp:740-755}, {@code AnimationEditorPreviewScene.cpp:1121-1190});
+     *     a number in the Preview Values here, as the viewport's options menu holds switches only, with the direction
+     *     beside it in place of turning the wind's actor.
+     */
+    private Configurator previewWindRows() {
+        PreviewWind wind = preview.previewWind();
+        ConfiguratorGroup group = new ConfiguratorGroup("es.abp.preview_wind", false);
+        group.setTips("es.abp.preview_wind.tips");
+        group.addConfigurator(windNumber("speed", wind::speed, wind::setSpeed, 0, PreviewWind.MAX_SPEED, 0.5f));
+        group.addConfigurator(windNumber("direction", wind::yaw, wind::setYaw, -180, 180, 15));
+        return group;
+    }
+
+    private static Configurator windNumber(
+            String name, Supplier<Float> get, Consumer<Float> set, float min, float max, float wheel) {
+        NumberConfigurator row = new NumberConfigurator(
+                "es.abp.preview_wind." + name, get::get, value -> set.accept(value.floatValue()), get.get(), true);
+        row.setRange(min, max).setWheel(wheel).setType(ConfigNumber.Type.FLOAT);
+        row.setTips("es.abp.preview_wind." + name + ".tips");
+        row.textField.setId("es_abp_preview_wind_" + name);
+        return ConfiguratorLayouts.shrinkLabel(row);
     }
 
     /**

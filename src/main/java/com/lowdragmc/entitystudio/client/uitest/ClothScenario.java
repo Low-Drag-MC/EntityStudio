@@ -41,6 +41,7 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
@@ -51,6 +52,7 @@ import net.minecraft.client.CameraType;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.GameType;
+import net.neoforged.neoforge.client.ClientCommandHandler;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -67,9 +69,10 @@ import org.joml.Vector3f;
  *   <li>The cape follows the walking body: worn by the player, its pinned row stays exactly where the body's bone
  *       skins it while the body walks, and its free edge, still while the body stands, swings once it goes; the
  *       flags' breeze, blowing the whole level, blows it too.
- *   <li>F3+B draws the cloths (doc 72 §5): the surface — at least every edge of the cape's — and the colliders, in
- *       their colours on the screen; {@code /es cloth show wind} adds three lines over each cloth; the Colliders view
- *       of F3+V draws none of them and lists none.
+ *   <li>F3+B draws the cloths (doc 72 §5): the three of them, every edge of each surface once and the cape's capsule —
+ *       to the line — in their colours on the screen; {@code /es cloth show wind}, run as a typed command, adds three
+ *       lines over each cloth; the Colliders view of F3+V draws none of them and lists none. The flags, and the breeze
+ *       each brings, are taken away after.
  *   <li>The GPU blends exactly what a second implementation says: the cape's mesh skinned and blended on the GPU into a
  *       pool of its own — which grows between the two stages, as it can mid-frame — read back and compared vertex by
  *       vertex with {@link ClothDeformReference}; beside it a decoy wearing the flag's particles, and a cloth of five
@@ -141,6 +144,16 @@ public class ClothScenario implements UIScenario {
                 .performPrefixedCommand(
                         sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput(),
                         "es unmount @s " + MOUNT));
+        // the flags and the breeze each carries, which blows every cloth in the level while it stands
+        s.teardownServer("take the flags away", sc -> {
+            List<Entity> spawned = new ArrayList<>();
+            for (Entity entity : sc.level().getAllEntities()) {
+                if (entity instanceof StudioEntity) {
+                    spawned.add(entity);
+                }
+            }
+            spawned.forEach(Entity::discard);
+        });
         EsUiTest.openEditorWithProject(s);
         s.settleMs(800)
                 .step("build the cloth example: the flag and the cape, from code", ctx -> {
@@ -219,19 +232,32 @@ public class ClothScenario implements UIScenario {
             OutlineView.set(OutlineView.CLOTH);
         });
         s.group("F3+B draws the cloths", g -> {
-            g.timeoutMs(5_000).waitUntil("⭐ every edge of the cape's surface at least, and its colliders", ctx -> {
-                SkinnedMeshRendererComponent cape = cape(ctx);
-                int edges = cape.clothInstance().build().surfaceEdges().length;
-                ctx.log(ClothOutlines.lastCloths() + " cloths, " + ClothOutlines.lastLines() + " lines; the cape has "
-                        + edges + " edges and "
-                        + cape.clothInstance().simulation().colliders().count()
-                        + " colliders, the first "
-                        + cape.clothInstance().simulation().colliders().kind(0) + " of radius "
-                        + cape.clothInstance().simulation().colliders().size(0, 0) + " and half height "
-                        + cape.clothInstance().simulation().colliders().size(0, 1) + "; the cape's mesh scale "
-                        + cape.clothInstance().simulation().meshScale());
-                return ClothOutlines.lastCloths() >= 1 && ClothOutlines.lastLines() > edges;
-            });
+            g.timeoutMs(5_000)
+                    .waitUntil(
+                            "⭐ the three cloths, every edge of each surface once and the cape's capsule, to the line",
+                            ctx -> {
+                                SkinnedMeshRendererComponent cape = cape(ctx);
+                                List<SkinnedMeshRendererComponent> flags = flags(ctx);
+                                int expected = surfaceLines(cape);
+                                for (SkinnedMeshRendererComponent flag : flags) {
+                                    expected += surfaceLines(flag);
+                                }
+                                ctx.log(ClothOutlines.lastCloths() + " cloths, " + ClothOutlines.lastLines()
+                                        + " lines, worked out " + expected + " for the cape and " + flags.size()
+                                        + " flags; the cape has "
+                                        + cape.clothInstance()
+                                                .simulation()
+                                                .colliders()
+                                                .count()
+                                        + " colliders, the first "
+                                        + cape.clothInstance()
+                                                .simulation()
+                                                .colliders()
+                                                .kind(0));
+                                return flags.size() == 2
+                                        && ClothOutlines.lastCloths() == 3
+                                        && ClothOutlines.lastLines() == expected;
+                            });
             g.timeoutMs(5_000).waitUntil("⭐ and they are on the screen: the pinned edges purple, the capsule", ctx -> {
                 int pinned = pinnedPixels(), colliders = colliderPixels();
                 ctx.log("pinned " + pinned + ", colliders " + colliders);
@@ -243,7 +269,17 @@ public class ClothScenario implements UIScenario {
                 ctx.put(OUTLINE_CLOTHS, ClothOutlines.lastCloths());
                 ctx.put(OUTLINE_LINES, ClothOutlines.lastLines());
             });
-            g.step("/es cloth show wind", ctx -> ClothOutlines.show(ClothDebugLines.View.WIND, true));
+            g.step("/es cloth show wind, typed as a player types it", ctx -> {
+                int done;
+                try {
+                    done = ClientCommandHandler.getDispatcher()
+                            .execute("es cloth show wind", ClientCommandHandler.getSource());
+                } catch (CommandSyntaxException e) {
+                    throw new IllegalStateException(e.getMessage(), e);
+                }
+                ctx.require("the command ran", done == 1);
+                ctx.require("and the wind view is on", ClothOutlines.shows(ClothDebugLines.View.WIND));
+            });
             g.timeoutMs(5_000)
                     .waitUntil(
                             "⭐ three lines more over every cloth: its wind's arrow, or a cross in still air", ctx -> {
@@ -266,6 +302,28 @@ public class ClothScenario implements UIScenario {
             OutlineView.set(OutlineView.ALL);
             ClothOutlines.resetViews();
         });
+    }
+
+    /**
+     * What the default views draw over one cloth, worked out from what it is rather than by drawing it: every edge of its
+     * surface once, and for each collider its outline — a sphere three rings of 24, a capsule three at each end and its
+     * four sides.
+     */
+    private static int surfaceLines(SkinnedMeshRendererComponent renderer) {
+        ClothInstance cloth = renderer.clothInstance();
+        int lines = cloth.build().surfaceEdges().length;
+        var colliders = cloth.simulation().colliders();
+        for (int c = 0; c < colliders.count(); c++) {
+            if (!colliders.active(c)) {
+                continue;
+            }
+            lines += switch (colliders.kind(c)) {
+                case SPHERE -> 3 * 24;
+                case CAPSULE -> 2 * 3 * 24 + 4;
+                default -> throw new IllegalStateException("no count for a " + colliders.kind(c));
+            };
+        }
+        return lines;
     }
 
     private static int pinnedPixels() {
@@ -394,10 +452,11 @@ public class ClothScenario implements UIScenario {
                         + still[1]);
                 return y > still[1] + 0.2f && x > still[0] + 0.2f;
             });
+            // measured -0.41 to 0.37: a flag flapping, where a cloth merely stirring swings a few hundredths
             g.check("⭐ and it flutters: the corner swings across the flag as the breeze holds", ctx -> {
                 float[] range = ctx.get(BLOWN_RANGE);
                 ctx.log("the free corner swung across the flag between " + range[0] + " and " + range[1]);
-                return range[1] - range[0] > 0.02f;
+                return range[1] - range[0] > 0.3f;
             });
             g.screenshot("14_cloth_flag_in_the_breeze");
         });

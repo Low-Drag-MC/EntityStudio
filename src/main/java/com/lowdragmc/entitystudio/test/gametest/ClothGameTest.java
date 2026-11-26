@@ -535,45 +535,413 @@ public final class ClothGameTest {
             gust.setSpeed(8);
             int before = WindSources.count(helper.getLevel());
             PrefabInstance placed = LocalPrefabs.spawn(helper.getLevel(), windTree, at, new Quaternionf(), null);
-            assertTrue(helper, "⭐ standing in the level, it is in the level's sources", gust.isRegistered());
-            assertEq(helper, "one more of them", before + 1, WindSources.count(helper.getLevel()));
+            boolean standing = true;
+            try {
+                assertTrue(helper, "⭐ standing in the level, it is in the level's sources", gust.isRegistered());
+                assertEq(helper, "one more of them", before + 1, WindSources.count(helper.getLevel()));
 
-            near.frames(90);
-            far.frames(90);
-            Vector3f wind = new Vector3f(near.cloth().simulation().wind());
-            Vector3f expected = new Vector3f(back).mul(8 * (1 - (1.5f / 6) * (1.5f / 6)));
+                near.frames(90);
+                far.frames(90);
+                Vector3f wind = new Vector3f(near.cloth().simulation().wind());
+                Vector3f expected = new Vector3f(back).mul(8 * (1 - (1.5f / 6) * (1.5f / 6)));
+                assertEq(
+                        helper,
+                        "⭐ the sheet near it is blown outward, as hard as worked out",
+                        0f,
+                        wind.distance(expected),
+                        1e-3f);
+                assertEq(
+                        helper,
+                        "the one far off is in still air",
+                        0f,
+                        far.cloth().simulation().wind().length(),
+                        1e-6f);
+                float nearBack = meanAlong(near.cloth().positions(), 2),
+                        farBack = meanAlong(far.cloth().positions(), 2);
+                assertTrue(
+                        helper,
+                        "⭐ blown back off the body: " + nearBack + " behind it, the still one " + farBack,
+                        nearBack > farBack + 0.05f);
+                assertTrue(
+                        helper,
+                        "every particle is a number",
+                        finite(near.cloth().positions()));
+
+                LocalPrefabs.destroy(placed);
+                standing = false;
+                assertTrue(helper, "⭐ taken down, it is out of the level's sources", !gust.isRegistered());
+                assertEq(helper, "none more than before", before, WindSources.count(helper.getLevel()));
+                near.frame();
+                assertEq(
+                        helper,
+                        "and the sheet is in still air",
+                        0f,
+                        near.cloth().simulation().wind().length(),
+                        1e-6f);
+                log.assertNoErrors(helper);
+            } finally {
+                // taken down whatever failed: a wind left standing would blow the tests after this one
+                if (standing) {
+                    LocalPrefabs.destroy(placed);
+                }
+                farPig.discard();
+            }
+        }
+        helper.succeed();
+    }
+
+    /**
+     * The cloth is blown where its renderer's own object is, not where its tree stands: a sheet whose renderer is on an
+     * object eight blocks up its tree, with a point wind a block and a half from that object and reaching three, is
+     * blown as hard as the wind is there — {@code 8 · (1 − (1.5 / 3)²)} outward — though the tree's root, at the pig's
+     * feet, is far past the wind's reach.
+     */
+    @GameTest(template = "empty", batch = "es_cloth_wind_object")
+    @PrefixGameTestTemplate(false)
+    public static void aClothIsBlownWhereItsRendererIsNotAtTheFeet(GameTestHelper helper) {
+        try (LogWatch log = new LogWatch()) {
+            Fixture fixture = new Fixture(false);
+            Body high = fixture.give(helper, null, null, fixture.cloth, new Vector3f(0, 8, 0));
+            Pig pig = high.pig();
+            Vector3f back = backOf(high);
+            Vec3 at = new Vec3(pig.getX() - back.x * 1.5, pig.getY() + 8 - back.y * 1.5, pig.getZ() - back.z * 1.5);
+            ESObject windTree = new ESObject("wind");
+            WindSourceComponent gust = windTree.addComponent(new WindSourceComponent());
+            gust.setWindType(WindSourceComponent.Type.POINT);
+            gust.setRadius(3);
+            gust.setSpeed(8);
+            PrefabInstance placed = LocalPrefabs.spawn(helper.getLevel(), windTree, at, new Quaternionf(), null);
+            try {
+                high.frames(3);
+                Vector3f expected = new Vector3f(back).mul(8 * (1 - (1.5f / 3) * (1.5f / 3)));
+                Vector3f wind = new Vector3f(high.cloth().simulation().wind());
+                assertEq(
+                        helper,
+                        "⭐ blown where the renderer's object is: " + wind + ", worked out " + expected,
+                        0f,
+                        wind.distance(expected),
+                        1e-3f);
+                log.assertNoErrors(helper);
+            } finally {
+                LocalPrefabs.destroy(placed);
+            }
+        }
+        helper.succeed();
+    }
+
+    /**
+     * A cloth's own wind (Set Aerodynamics' Wind Velocity) is blown on top of the level's: under a directional wind of
+     * 4 along the placed source's forward the sheet with its own (1, 0, 0) is given their sum; the same sheet without
+     * one, the level's alone.
+     */
+    @GameTest(template = "empty", batch = "es_cloth_own_wind")
+    @PrefixGameTestTemplate(false)
+    public static void aClothsOwnWindIsBlownOnTopOfTheLevels(GameTestHelper helper) {
+        try (LogWatch log = new LogWatch()) {
+            Fixture fixture = new Fixture(false);
+            Body own = fixture.give(helper, null, null);
+            Body plain = fixture.give(helper, null, null);
+            ESObject windTree = new ESObject("level wind");
+            windTree.addComponent(new WindSourceComponent()).setSpeed(4);
+            Vec3 at = new Vec3(own.pig().getX(), own.pig().getY(), own.pig().getZ());
+            PrefabInstance placed = LocalPrefabs.spawn(helper.getLevel(), windTree, at, new Quaternionf(), null);
+            try {
+                // the level's: along where the placed tree's +Z ends up in the level, at 4
+                Vector3f level = placed.hostToWorld(new Matrix4f(), 1f)
+                        .transformDirection(new Vector3f(0, 0, 1))
+                        .normalize()
+                        .mul(4);
+                own.renderer().clothInteractor().setAerodynamics(0.07f, 0.035f, new Vector3f(1, 0, 0));
+                own.frames(3);
+                plain.frames(3);
+                Vector3f sum = new Vector3f(level).add(1, 0, 0);
+                assertEq(
+                        helper,
+                        "⭐ the level's " + level + " and its own (1, 0, 0), summed: "
+                                + own.cloth().simulation().wind(),
+                        0f,
+                        own.cloth().simulation().wind().distance(sum),
+                        1e-4f);
+                assertEq(
+                        helper,
+                        "the other has the level's alone",
+                        0f,
+                        plain.cloth().simulation().wind().distance(level),
+                        1e-4f);
+                log.assertNoErrors(helper);
+            } finally {
+                LocalPrefabs.destroy(placed);
+            }
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Everything the cloth's interactor sets on its material and the air reaches the running simulation, and is set
+     * again on a cloth built anew (taken off and put back on): the material's three stiffnesses, buckling, the tethers,
+     * the backstop switch, the wind's drag, lift, air and own wind, pressure, the velocity clamps and the linear pull to
+     * the animation.
+     */
+    @GameTest(template = "empty", batch = "es_cloth")
+    @PrefixGameTestTemplate(false)
+    public static void theInteractorsMaterialAndAirReachTheClothAndOutliveARebuild(GameTestHelper helper) {
+        try (LogWatch log = new LogWatch()) {
+            Fixture fixture = new Fixture(false);
+            Body body = fixture.give(helper, null, null);
+            var controls = body.renderer().clothInteractor();
+            controls.setMaterial(0.5f, 0.6f, 0.4f, 0.45f, 0.3f, 0.35f);
+            controls.setMaterialBuckling(0.3f, 0.2f, 0.25f);
+            controls.setLongRangeAttachment(0.9f, 0.95f, 1.05f, 1.1f);
+            controls.setBackstop(false);
+            controls.setWind(0.2f, 0.6f, 0.1f, 0.4f, 1f, new Vector3f(1, 0, 0), 0.05f, 0.3f, 0.06f, 0.35f);
+            controls.setPressure(0.5f, 1.5f);
+            controls.setVelocityClamps(true, new Vector3f(5), true, new Vector3f(300), true, 10f, true, 500f);
+            controls.setAnimDriveLinear(1f);
+            for (int round = 0; round < 2; round++) {
+                body.frame();
+                ClothSimulation simulation = body.cloth().simulation();
+                String when = round == 0 ? "" : "built anew: ";
+                var config = simulation.config();
+                assertEq(helper, when + "⭐ edge stiffness", 0.6f, config.edgeStiffness.high, 0f);
+                assertEq(helper, when + "bending", 0.4f, config.bendingStiffness.low, 0f);
+                assertEq(helper, when + "area", 0.35f, config.areaStiffness.high, 0f);
+                assertEq(helper, when + "buckling ratio", 0.3f, config.bucklingRatio, 0f);
+                assertEq(helper, when + "buckling stiffness", 0.25f, config.bucklingStiffness.high, 0f);
+                assertEq(helper, when + "tether stiffness", 0.9f, config.tetherStiffness.low, 0f);
+                assertEq(helper, when + "tether scale", 1.1f, config.tetherScale.high, 0f);
+                assertTrue(helper, when + "⭐ the backstop off", !simulation.backstopEnabled());
+                assertEq(helper, when + "⭐ drag", 0.6f, config.drag.high, 0f);
+                assertEq(helper, when + "lift", 0.1f, config.lift.low, 0f);
+                assertEq(helper, when + "outer drag", 0.3f, config.outerDrag.high, 0f);
+                assertEq(helper, when + "outer lift", 0.06f, config.outerLift.low, 0f);
+                assertEq(helper, when + "⭐ the air's density", 1f, simulation.airDensity(), 0f);
+                assertEq(helper, when + "its own wind", 0f, simulation.ownWind().distance(1, 0, 0), 0f);
+                assertEq(helper, when + "pressure", 1.5f, config.pressure.high, 0f);
+                assertTrue(
+                        helper,
+                        when + "⭐ the clamps on",
+                        config.enableLinearVelocityClamping
+                                && config.enableLinearAccelerationClamping
+                                && config.enableAngularVelocityClamping
+                                && config.enableAngularAccelerationClamping);
+                assertEq(helper, when + "their limits", 300f, config.maxLinearAcceleration.y, 0f);
+                assertEq(helper, when + "angular", 10f, config.maxAngularVelocity, 0f);
+                assertEq(helper, when + "⭐ the linear pull: full at 1", 1f, config.animDriveStiffness.high, 0f);
+                assertEq(helper, when + "none where unpainted", 0f, config.animDriveStiffness.low, 0f);
+                // taken off and put back on: a new simulation, built from the asset
+                ClothSimulation before = simulation;
+                body.renderer().setCloth("");
+                body.renderer().setCloth(fixture.cloth);
+                body.started();
+                assertTrue(helper, "a new simulation", body.cloth().simulation() != before);
+            }
+            log.assertNoErrors(helper);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * The solver's counts set through the interactor reach the cloth and outlive a rebuild; what it reads back is the
+     * last frame's — one cloth, its pinned and moving points, its iterations and substeps, a time — and the two
+     * refreshes take an asset changed in place: Cloth Config Updated its settings, Physics Asset Updated its shapes.
+     */
+    @GameTest(template = "empty", batch = "es_cloth")
+    @PrefixGameTestTemplate(false)
+    public static void theSolversCountsReadBacksAndRefreshesWork(GameTestHelper helper) {
+        try (LogWatch log = new LogWatch()) {
+            Fixture fixture = new Fixture(false);
+            Body body = fixture.give(helper, null, fixture.capsule);
+            var controls = body.renderer().clothInteractor();
+            controls.setNumIterations(3);
+            controls.setMaxNumIterations(4);
+            controls.setNumSubsteps(2);
+            body.frames(2);
+            ClothSimulation simulation = body.cloth().simulation();
+            assertEq(helper, "⭐ iterations", 3, simulation.config().iterationCount);
+            assertEq(helper, "the most", 4, simulation.config().maxIterationCount);
+            assertEq(helper, "substeps", 2, simulation.config().subdivisionCount);
+            assertEq(helper, "⭐ one cloth ran", 1, controls.numCloths());
+            assertEq(helper, "its pinned points: the top row", COLUMNS, controls.numKinematicParticles());
+            assertEq(helper, "the rest move", COLUMNS * ROWS - COLUMNS, controls.numDynamicParticles());
+            assertEq(helper, "the iterations it ran", simulation.lastIterations(), controls.numIterations());
+            assertEq(helper, "two substeps", 2, controls.numSubsteps());
+            assertTrue(helper, "and it took some time: " + controls.simulationTime(), controls.simulationTime() > 0);
+
+            ClothAsset asset = fixture.library.get(ESAssetKinds.CLOTH, fixture.cloth);
+            asset.config.damping = 0.3f;
+            body.frame();
+            assertEq(helper, "an asset changed in place is not seen by itself", 0.01f, simulation.config().damping, 0f);
+            controls.clothConfigUpdated();
+            body.frame();
+            assertEq(helper, "⭐ Cloth Config Updated takes it", 0.3f, simulation.config().damping, 0f);
+            assertEq(helper, "what was set on top stays", 3, simulation.config().iterationCount);
+            assertTrue(helper, "without starting over", body.cloth().simulation() == simulation);
+
+            // the asset's own body given a fatter capsule, the asset object the same
+            fixture.library
+                    .get(ESAssetKinds.PHYSICS_ASSET, fixture.capsule)
+                    .bodies
+                    .get(0)
+                    .shapes
+                    .set(0, PhysicsShape.capsule(0.5f, 0.5f));
+            body.frame();
+            assertEq(helper, "a shape changed in place is not seen by itself", 0.3f, colliderRadius(body), 1e-5f);
+            controls.physicsAssetUpdated();
+            body.frame();
+            assertEq(helper, "⭐ Physics Asset Updated takes it", 0.5f, colliderRadius(body), 1e-5f);
+
+            body.renderer().setCloth("");
+            body.renderer().setCloth(fixture.cloth);
+            body.started();
             assertEq(
                     helper,
-                    "⭐ the sheet near it is blown outward, as hard as worked out",
-                    0f,
-                    wind.distance(expected),
-                    1e-3f);
+                    "⭐ built anew, the counts set again",
+                    3,
+                    body.cloth().simulation().config().iterationCount);
+            assertEq(helper, "substeps too", 2, body.cloth().simulation().config().subdivisionCount);
+            log.assertNoErrors(helper);
+        }
+        helper.succeed();
+    }
+
+    private static float colliderRadius(Body body) {
+        return body.cloth().simulation().colliders().size(0, 0);
+    }
+
+    /**
+     * What the renderer itself offers: the teleport thresholds and Reset After Teleport reach the simulation and outlive
+     * a rebuild; a teleport asked for is taken back by Reset Cloth Teleport Mode; Disable Cloth Simulation draws the part
+     * skinned and lets it go from rest again; Allow Cloth Actors off keeps a recreated cloth from being made, and on
+     * again makes it; Recreate Clothing Actors makes a new simulation.
+     */
+    @GameTest(template = "empty", batch = "es_cloth")
+    @PrefixGameTestTemplate(false)
+    public static void theRenderersClothSwitchesReachTheCloth(GameTestHelper helper) {
+        try (LogWatch log = new LogWatch()) {
+            Fixture fixture = new Fixture(false);
+            Body body = fixture.give(helper, null, null);
+            SkinnedMeshRendererComponent renderer = body.renderer();
+            renderer.setTeleportDistanceThreshold(5);
+            renderer.setTeleportRotationThreshold(45);
+            renderer.setResetAfterTeleport(false);
+            renderer.setClothVelocityScale(0.5f);
+            for (int round = 0; round < 2; round++) {
+                body.frame();
+                ClothSimulation simulation = body.cloth().simulation();
+                String when = round == 0 ? "" : "built anew: ";
+                assertEq(helper, when + "⭐ the distance threshold", 5f, simulation.teleportDistanceThreshold(), 0f);
+                assertEq(helper, when + "the rotation threshold", 45f, simulation.teleportRotationThreshold(), 0f);
+                assertTrue(helper, when + "no reset after a teleport", !simulation.resetAfterTeleport());
+                assertEq(helper, when + "the velocity scale", 0.5f, simulation.clothVelocityScale(), 0f);
+                assertEq(helper, when + "and read back", 0.5f, renderer.clothVelocityScale(), 0f);
+                renderer.setCloth("");
+                renderer.setCloth(fixture.cloth);
+                body.started();
+            }
+
+            renderer.forceClothNextUpdateTeleport();
             assertEq(
                     helper,
-                    "the one far off is in still air",
-                    0f,
-                    far.cloth().simulation().wind().length(),
-                    1e-6f);
-            float nearBack = meanAlong(near.cloth().positions(), 2),
-                    farBack = meanAlong(far.cloth().positions(), 2);
+                    "⭐ a teleport asked for",
+                    ClothSimulation.TeleportMode.TELEPORT,
+                    renderer.clothTeleportMode());
+            renderer.resetClothTeleportMode();
+            assertEq(helper, "and taken back", ClothSimulation.TeleportMode.NONE, renderer.clothTeleportMode());
+            body.frame();
+            assertEq(
+                    helper,
+                    "⭐ so the frame is not one",
+                    ClothSimulation.TeleportMode.NONE,
+                    body.cloth().simulation().lastTeleportMode());
+
+            renderer.setDisableClothSimulation(true);
+            body.frame();
             assertTrue(
                     helper,
-                    "⭐ blown back off the body: " + nearBack + " behind it, the still one " + farBack,
-                    nearBack > farBack + 0.05f);
-            assertTrue(helper, "every particle is a number", finite(near.cloth().positions()));
-
-            LocalPrefabs.destroy(placed);
-            assertTrue(helper, "⭐ taken down, it is out of the level's sources", !gust.isRegistered());
-            assertEq(helper, "none more than before", before, WindSources.count(helper.getLevel()));
-            near.frame();
+                    "⭐ held still, its part drawn as skinned",
+                    !body.cloth().hasResult());
+            renderer.setDisableClothSimulation(false);
+            body.frame();
+            assertTrue(helper, "simulated again", body.cloth().hasResult());
             assertEq(
                     helper,
-                    "and the sheet is in still air",
-                    0f,
-                    near.cloth().simulation().wind().length(),
-                    1e-6f);
+                    "from rest",
+                    ClothSimulation.TeleportMode.TELEPORT_AND_RESET,
+                    body.cloth().simulation().lastTeleportMode());
+
+            ClothSimulation first = body.cloth().simulation();
+            renderer.recreateClothingActors();
+            body.frame();
+            ClothSimulation second = body.cloth().simulation();
+            assertTrue(helper, "⭐ recreated: a new simulation", second != null && second != first);
+            assertEq(helper, "with what is set on it", 5f, second.teleportDistanceThreshold(), 0f);
+
+            renderer.setAllowClothActors(false);
+            body.frame();
+            assertTrue(
+                    helper,
+                    "not allowed, one already made goes on",
+                    body.cloth().simulation() == second);
+            renderer.recreateClothingActors();
+            body.frames(2);
+            assertTrue(
+                    helper,
+                    "⭐ recreated while not allowed: none made",
+                    body.cloth().simulation() == null && !body.cloth().hasResult());
+            renderer.setAllowClothActors(true);
+            body.frames(2);
+            assertTrue(helper, "allowed again, it is made", body.cloth().hasResult());
             log.assertNoErrors(helper);
-            farPig.discard();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * Another renderer's physics asset as colliders too: a sheet on a body with none of its own, given a second body's
+     * renderer standing in the same place with the capsule asset, is pushed out of the capsule as the body wearing the
+     * capsule itself is (see {@link #aCapsuleOnTheBodyPushesTheCapeOut}); the source outlives a rebuild, and once
+     * removed there is nothing to push it.
+     */
+    @GameTest(template = "empty", batch = "es_cloth")
+    @PrefixGameTestTemplate(false)
+    public static void anotherRenderersPhysicsAssetPushesTheClothToo(GameTestHelper helper) {
+        try (LogWatch log = new LogWatch()) {
+            Fixture fixture = new Fixture(false);
+            Body worn = fixture.give(helper, null, null);
+            Body armour = fixture.give(helper, null, null);
+            worn.renderer().addClothCollisionSource(armour.renderer(), fixture.capsule);
+            worn.renderer().addClothCollisionSource(armour.renderer(), fixture.capsule);
+            assertEq(helper, "the same pair once", 1, worn.renderer().clothCollisionSourceCount());
+            worn.frames(45);
+            assertEq(
+                    helper,
+                    "⭐ its capsule is one of the cloth's colliders",
+                    1,
+                    worn.cloth().simulation().colliders().count());
+            float pushed = middleZ(worn.cloth().positions(), 3);
+            assertTrue(helper, "⭐ and pushes the sheet out of it (radius 0.3): " + pushed, pushed > 0.29f);
+
+            worn.renderer().setCloth("");
+            worn.renderer().setCloth(fixture.cloth);
+            worn.started();
+            worn.frames(2);
+            assertEq(
+                    helper,
+                    "built anew, it is still there",
+                    1,
+                    worn.cloth().simulation().colliders().count());
+
+            worn.renderer().removeClothCollisionSources(armour.renderer());
+            worn.frame();
+            assertEq(
+                    helper,
+                    "⭐ removed, no colliders",
+                    0,
+                    worn.cloth().simulation().colliders().count());
+            worn.renderer().addClothCollisionSource(armour.renderer(), fixture.capsule);
+            worn.renderer().resetClothCollisionSources();
+            assertEq(helper, "reset: none", 0, worn.renderer().clothCollisionSourceCount());
+            log.assertNoErrors(helper);
         }
         helper.succeed();
     }
@@ -782,6 +1150,16 @@ public final class ClothGameTest {
         }
 
         Body give(GameTestHelper helper, @Nullable String clip, @Nullable String physics, String clothRef) {
+            return give(helper, clip, physics, clothRef, new Vector3f());
+        }
+
+        /** @param drawnAt where the renderer's object stands under the root: the skinned mesh is drawn from the root */
+        Body give(
+                GameTestHelper helper,
+                @Nullable String clip,
+                @Nullable String physics,
+                String clothRef,
+                Vector3f drawnAt) {
             buildFloor(helper);
             Pig pig = pig(helper, new BlockPos(1 + fixtures % 3, 2, 1));
             // facing one way, so two bodies of one fixture are the same body
@@ -789,8 +1167,8 @@ public final class ClothGameTest {
             pig.setYBodyRot(0f);
             pig.yBodyRotO = 0f;
             pig.yRotO = 0f;
-            PrefabInstance tree =
-                    MoverPrefabs.giveBody(pig, ESMountFlags.CONTROL_ONLY, library, () -> tree(clip, physics, clothRef));
+            PrefabInstance tree = MoverPrefabs.giveBody(
+                    pig, ESMountFlags.CONTROL_ONLY, library, () -> tree(clip, physics, clothRef, drawnAt));
             if (tree == null) {
                 throw new IllegalStateException("the pig got no body");
             }
@@ -800,7 +1178,7 @@ public final class ClothGameTest {
             return new Body(pig, source, renderer).started();
         }
 
-        private ESObject tree(@Nullable String clip, @Nullable String physics, String clothRef) {
+        private ESObject tree(@Nullable String clip, @Nullable String physics, String clothRef, Vector3f drawnAt) {
             Skeleton rig = skeleton();
             ESObject root = new ESObject("cloth_body");
             ESObject[] bones = new ESObject[rig.jointCount()];
@@ -813,6 +1191,7 @@ public final class ClothGameTest {
                 (parent < 0 ? root : bones[parent]).addChild(bones[i]);
             }
             ESObject drawn = new ESObject("cape");
+            drawn.transform().localPosition(new Vector3f(drawnAt));
             root.addChild(drawn);
             SkinnedMeshRendererComponent renderer = drawn.addComponent(new SkinnedMeshRendererComponent());
             renderer.setMeshName(mesh);

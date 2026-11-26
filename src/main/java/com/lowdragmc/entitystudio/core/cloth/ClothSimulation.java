@@ -145,6 +145,11 @@ public final class ClothSimulation {
     private float teleportDistance = 3;
     private float teleportRotationDegrees;
     private boolean resetAfterTeleport = true;
+    private boolean backstopEnabled = true;
+    /** kg per cubic block: UE's {@code FluidDensity}, set by {@link #setWind} */
+    private float airDensity = FLUID_DENSITY;
+
+    private final int kinematicCount;
 
     // ---- readbacks ----
     private final float[] bounds = new float[6];
@@ -199,6 +204,11 @@ public final class ClothSimulation {
             skin[j] = new Matrix4f();
         }
         self = build.selfTriangles != null || build.sphereParticles != null ? new ClothSelfCollision(build) : null;
+        int kinematic = 0;
+        for (int i = 0; i < n; i++) {
+            kinematic += build.kinematic[i] ? 1 : 0;
+        }
+        kinematicCount = kinematic;
     }
 
     // =====================================================================================================
@@ -486,13 +496,15 @@ public final class ClothSimulation {
 
     /**
      * UE's {@code CheckClothTeleport} (teleport helpers, {@code :38-63}), on the reference bone rather than UE's bone 0:
-     * our mesh's first joint need not be its root, and the bone the cloth hangs from is the one whose jump flings it.
+     * our mesh's first joint need not be its root, and the bone the cloth hangs from is the one whose jump flings it. A
+     * threshold of 0 or less is no check at all, as UE's ({@code ClothingSimulationTeleportHelpers.h:18-22},
+     * {@code .cpp:40}).
      */
     private boolean jumped() {
         float dx = referencePosition.x + deltaOrigin.x - oldReferencePosition.x;
         float dy = referencePosition.y + deltaOrigin.y - oldReferencePosition.y;
         float dz = referencePosition.z + deltaOrigin.z - oldReferencePosition.z;
-        if (dx * dx + dy * dy + dz * dz > teleportDistance * teleportDistance) {
+        if (teleportDistance > 0 && dx * dx + dy * dy + dz * dz > teleportDistance * teleportDistance) {
             return true;
         }
         if (teleportRotationDegrees > 0) {
@@ -1003,7 +1015,9 @@ public final class ClothSimulation {
                 applyAxialSprings();
             }
             applyMaxDistance();
-            applyBackstop();
+            if (backstopEnabled) {
+                applyBackstop();
+            }
             if (!animDriveStiffness.zero(build.animDriveStiffness) || !animDriveDamping.zero(build.animDriveDamping)) {
                 applyAnimDrive(dt);
             }
@@ -1195,7 +1209,7 @@ public final class ClothSimulation {
     private void aerodynamicForces() {
         java.util.Arrays.fill(a, 0, 3 * n, 0f);
         int[] t = build.triangles;
-        float quarterRho = FLUID_DENSITY * 0.25f;
+        float quarterRho = airDensity * 0.25f;
         float[] dragMask = build.masks.get(ClothTarget.DRAG), liftMask = build.masks.get(ClothTarget.LIFT);
         float[] outerDragMask = config.enableOuterDrag ? build.masks.get(ClothTarget.OUTER_DRAG) : dragMask;
         float[] outerLiftMask = config.enableOuterLift ? build.masks.get(ClothTarget.OUTER_LIFT) : liftMask;
@@ -1871,7 +1885,7 @@ public final class ClothSimulation {
         float radiusLow = Math.max(radiusValue.low, 0), radiusHigh = Math.max(radiusValue.high, 0);
         boolean radiusVaries = radiusMask != null && Math.abs(radiusHigh - radiusLow) > 1.0e-4f;
         float radius = (radiusVaries ? radiusLow + (radiusHigh - radiusLow) * radiusMask[i] : radiusLow) * meshScale;
-        if (invM[i] == 0 || !(radius > 0)) {
+        if (invM[i] == 0 || !(radius > 0) || !backstopEnabled) {
             return false;
         }
         float d = (distanceMask != null && distanceValue.varies()
@@ -1909,10 +1923,12 @@ public final class ClothSimulation {
         return config;
     }
 
-    /** Back to the cloth's authored parameters, and no wind of its own. */
+    /** Back to the cloth's authored parameters, with no wind of its own, the air UE's and the backstops on. */
     public void resetConfig() {
         config.set(build.config());
         ownWind.zero();
+        airDensity = FLUID_DENSITY;
+        backstopEnabled = true;
     }
 
     /** UE's {@code SetAnimDrive}. */
@@ -1974,9 +1990,11 @@ public final class ClothSimulation {
      * of the level's (blocks/s, level axes; UE's cm/s ÷ 100). The air's density stays UE's 1.225 kg/m³.
      */
     public void setAerodynamics(float drag, float lift, Vector3fc wind) {
-        // UE sets FVector2f(Drag): Low and High alike (ChaosClothingSimulationInteractor.cpp:135-146)
+        // UE sets FVector2f(Drag): Low and High alike, and the air's density back to 1.225
+        // (ChaosClothingSimulationInteractor.cpp:135-146)
         config.drag.set(drag, drag);
         config.lift.set(lift, lift);
+        airDensity = FLUID_DENSITY;
         ownWind.set(wind);
     }
 
@@ -2027,12 +2045,15 @@ public final class ClothSimulation {
         return suspended;
     }
 
-    /** UE's {@code TeleportDistanceThreshold}, blocks (UE's 300 cm); the reference bone jumping further teleports. */
+    /**
+     * UE's {@code TeleportDistanceThreshold}, blocks (UE's 300 cm); the reference bone jumping further teleports. 0 or
+     * less never.
+     */
     public void setTeleportDistanceThreshold(float blocks) {
         teleportDistance = blocks;
     }
 
-    /** UE's {@code TeleportRotationThreshold}, degrees; 0 (the default) never. */
+    /** UE's {@code TeleportRotationThreshold}, degrees; 0 (the default) or less never. */
     public void setTeleportRotationThreshold(float degrees) {
         teleportRotationDegrees = degrees;
     }
@@ -2040,5 +2061,224 @@ public final class ClothSimulation {
     /** UE's {@code bResetAfterTeleport}: whether a jump past the thresholds also resets the shape (default true). */
     public void setResetAfterTeleport(boolean reset) {
         resetAfterTeleport = reset;
+    }
+
+    public float teleportDistanceThreshold() {
+        return teleportDistance;
+    }
+
+    public float teleportRotationThreshold() {
+        return teleportRotationDegrees;
+    }
+
+    public boolean resetAfterTeleport() {
+        return resetAfterTeleport;
+    }
+
+    public float clothVelocityScale() {
+        return clothVelocityScale;
+    }
+
+    /** What the next stepped frame is asked to be: a teleport, a reset, or neither. */
+    public TeleportMode requestedTeleportMode() {
+        return requested;
+    }
+
+    /** UE's {@code ResetClothTeleportMode}: a teleport or reset asked for the next frame is not done after all. */
+    public void resetTeleportMode() {
+        requested = TeleportMode.NONE;
+    }
+
+    // ---- UE's interactors' remaining setters ----
+
+    /**
+     * UE's {@code SetMaterial}: the stiffness of the edges, the bending and the area, each a Low and a High (the High
+     * where its layer is painted full), 0 to 1.
+     */
+    public void setMaterial(
+            float edgeLow, float edgeHigh, float bendingLow, float bendingHigh, float areaLow, float areaHigh) {
+        config.edgeStiffness.set(edgeLow, edgeHigh);
+        config.bendingStiffness.set(bendingLow, bendingHigh);
+        config.areaStiffness.set(areaLow, areaHigh);
+    }
+
+    /**
+     * UE's {@code SetMaterialLinear}: the old linear stiffnesses, each turned into the exponential one as UE turns it
+     * ({@link #fromLinearStiffness}) for Low, with High 1.
+     */
+    public void setMaterialLinear(float edge, float bending, float area) {
+        setMaterial(fromLinearStiffness(edge), 1, fromLinearStiffness(bending), 1, fromLinearStiffness(area), 1);
+    }
+
+    /**
+     * UE's linear-to-exponential stiffness of its old setters ({@code ChaosClothingSimulationInteractor.cpp:24,55-57}):
+     * {@code clamp(ln(x) / ln(1000) + 1, 0, 1)}.
+     */
+    public static float fromLinearStiffness(float linear) {
+        float value = (float) (Math.log(linear) / Math.log(1000) + 1);
+        return Float.isNaN(value) ? 0 : Math.clamp(value, 0f, 1f);
+    }
+
+    /**
+     * UE's {@code SetMaterialBuckling}: the fold past which the bending elements soften (only the ratio's first value
+     * counts, as UE's), and how stiff they are once folded, Low and High.
+     */
+    public void setMaterialBuckling(float bucklingRatio, float stiffnessLow, float stiffnessHigh) {
+        config.bucklingRatio = bucklingRatio;
+        config.bucklingStiffness.set(stiffnessLow, stiffnessHigh);
+    }
+
+    /** UE's {@code SetLongRangeAttachment}: the tethers' stiffness and how far past their length they let out. */
+    public void setLongRangeAttachment(float stiffnessLow, float stiffnessHigh, float scaleLow, float scaleHigh) {
+        config.tetherStiffness.set(stiffnessLow, stiffnessHigh);
+        config.tetherScale.set(scaleLow, scaleHigh);
+    }
+
+    /** UE's {@code SetLongRangeAttachmentLinear}: the stiffness as {@link #setMaterialLinear} turns one, the scale flat. */
+    public void setLongRangeAttachmentLinear(float stiffness, float scale) {
+        setLongRangeAttachment(fromLinearStiffness(stiffness), 1, scale, scale);
+    }
+
+    /** UE's {@code SetBackstop}: the backstop spheres on (as painted) or off. */
+    public void setBackstop(boolean enabled) {
+        backstopEnabled = enabled;
+    }
+
+    public boolean backstopEnabled() {
+        return backstopEnabled;
+    }
+
+    /**
+     * UE's {@code SetWind}: drag and lift on each side, Low and High, the air's density (kg per cubic block) and a wind
+     * of the cloth's own blown on top of the level's (blocks/s, level axes). The outer pair is used where the cloth's own
+     * Outer Drag / Outer Lift switches are on, as UE's.
+     */
+    public void setWind(
+            float dragLow,
+            float dragHigh,
+            float liftLow,
+            float liftHigh,
+            float airDensity,
+            Vector3fc wind,
+            float outerDragLow,
+            float outerDragHigh,
+            float outerLiftLow,
+            float outerLiftHigh) {
+        config.drag.set(dragLow, dragHigh);
+        config.lift.set(liftLow, liftHigh);
+        config.outerDrag.set(outerDragLow, outerDragHigh);
+        config.outerLift.set(outerLiftLow, outerLiftHigh);
+        this.airDensity = airDensity;
+        ownWind.set(wind);
+    }
+
+    /** The air's density the drag and lift are worked with, kg per cubic block: UE's 1.225 unless set. */
+    public float airDensity() {
+        return airDensity;
+    }
+
+    /** UE's {@code SetPressure}: the push along the facing, Low and High. */
+    public void setPressure(float low, float high) {
+        config.pressure.set(low, high);
+    }
+
+    /**
+     * UE's {@code SetAnimDriveLinear}: the old linear pull, as High with Low 0 (UE keeps Low 0 for its old painted
+     * masks), the damping 0 to 1.
+     */
+    public void setAnimDriveLinear(float stiffness) {
+        setAnimDrive(0, fromLinearStiffness(stiffness), 0, 1);
+    }
+
+    /**
+     * UE's {@code SetVelocityClamps}: each clamp on or off, and its limit — blocks per second, blocks per second squared,
+     * degrees per second, degrees per second squared.
+     */
+    public void setVelocityClamps(
+            boolean linearVelocity,
+            Vector3fc maxLinearVelocity,
+            boolean linearAcceleration,
+            Vector3fc maxLinearAcceleration,
+            boolean angularVelocity,
+            float maxAngularVelocity,
+            boolean angularAcceleration,
+            float maxAngularAcceleration) {
+        config.enableLinearVelocityClamping = linearVelocity;
+        config.maxLinearVelocity.set(maxLinearVelocity);
+        config.enableLinearAccelerationClamping = linearAcceleration;
+        config.maxLinearAcceleration.set(maxLinearAcceleration);
+        config.enableAngularVelocityClamping = angularVelocity;
+        config.maxAngularVelocity = maxAngularVelocity;
+        config.enableAngularAccelerationClamping = angularAcceleration;
+        config.maxAngularAcceleration = maxAngularAcceleration;
+    }
+
+    /** UE's {@code SetNumIterations}: iterations per sixtieth of a second ({@link #iterations}). */
+    public void setIterations(int iterations) {
+        config.iterationCount = iterations;
+    }
+
+    /** UE's {@code SetMaxNumIterations}. */
+    public void setMaxIterations(int iterations) {
+        config.maxIterationCount = iterations;
+    }
+
+    /** UE's {@code SetNumSubsteps}. */
+    public void setSubsteps(int substeps) {
+        config.subdivisionCount = substeps;
+    }
+
+    /** Particles held by the animation, as built: UE's {@code GetNumKinematicParticles}. */
+    public int kinematicParticleCount() {
+        return kinematicCount;
+    }
+
+    /** Particles the solver moves: UE's {@code GetNumDynamicParticles}. */
+    public int dynamicParticleCount() {
+        return n - kinematicCount;
+    }
+
+    /**
+     * Takes the live parameters of {@code from} — the cloth's asset as it is now — in place of the ones running, without
+     * starting over (UE's {@code RefreshClothConfig}); what a build bakes ({@link ClothConfig}) stays as it was built,
+     * as only a new build changes it. Settings made since through a setter are replaced; apply them again after.
+     */
+    public void refreshConfig(ClothConfig from) {
+        ClothConfig built = build.config();
+        config.set(from);
+        config.maxDistance.set(built.maxDistance);
+        config.useGeodesicTethers = built.useGeodesicTethers;
+        config.flatnessRatio.set(built.flatnessRatio);
+        config.useBendingElements = built.useBendingElements;
+        config.useSelfCollisions = built.useSelfCollisions;
+        config.useSelfIntersections = built.useSelfIntersections;
+        config.useSelfCollisionSpheres = built.useSelfCollisionSpheres;
+        config.selfCollisionSphereRadius = built.selfCollisionSphereRadius;
+        config.selfCollisionSphereRadiusCullMultiplier = built.selfCollisionSphereRadiusCullMultiplier;
+    }
+
+    /**
+     * Whether collider {@code c} touches the cloth as the last step left it: some point the solver collides with it
+     * within its thickness and {@code slack} — a moving one, as a point the animation holds is never pushed (UE's collided
+     * flag skips them too, {@code PerParticlePBDCollisionConstraint.cpp:171-173}). A block's box a point is clear of
+     * along some axis is ruled out without measuring. What a debug view colours a collider by; between steps.
+     */
+    public boolean touches(int c, float slack) {
+        float reach = collisionThickness() + slack;
+        float[] at = positions();
+        boolean still = colliders.still(c);
+        for (int i = 0; i < n; i++) {
+            if (invM[i] == 0) {
+                continue;
+            }
+            float px = at[3 * i], py = at[3 * i + 1], pz = at[3 * i + 2];
+            if (still && colliders.clearOfStill(c, px, py, pz, reach)) {
+                continue;
+            }
+            if (colliders.distance(c, px, py, pz) <= reach) {
+                return true;
+            }
+        }
+        return false;
     }
 }

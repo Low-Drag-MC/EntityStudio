@@ -8,6 +8,9 @@ import com.lowdragmc.entitystudio.core.animgraph.nodes.AnimDynamicsNode;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.example.RibbonExample;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewWind;
+import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -26,6 +29,7 @@ import net.minecraft.world.level.GameType;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
+import org.lwjgl.glfw.GLFW;
 
 /**
  * <b>Does the body's own movement drive a physics chain?</b> — the question a chain on an animated
@@ -106,6 +110,95 @@ public class RibbonPhysicsScenario implements UIScenario {
     /** The chain, in blocks: six segments. */
     private static final float LENGTH = RibbonExample.SEGMENTS * RibbonExample.SEGMENT_LENGTH;
 
+    private static final String PREVIEW_STILL = "es.ribbon.preview_still";
+
+    /**
+     * The blueprint editor's preview has a wind of its own (doc 72 §4.8), there being no level's: in its Preview
+     * Values, Wind Speed typed in blows the chain once it feels the wind — every body pushed, the tip off where it hung
+     * in still air — and 0 is still air again.
+     */
+    private static void previewWind(ScenarioBuilder s) {
+        s.group("the blueprint editor's preview has a wind of its own", g -> {
+            g.step(
+                    "open the ribbon's blueprint",
+                    // RibbonExample names its blueprint after the example, and "Ribbon" again
+                    ctx -> EsUiTest.openByRef(ctx, AnimationBlueprintResource.INSTANCE, "RibbonRibbon"));
+            // its Basic Settings' Preview Subject: the example names none, so the preview starts empty
+            g.step("preview it on the ribbon prefab", ctx -> EsUiTest.blueprintView(ctx)
+                    .blueprint()
+                    .setPreviewSubject(PreviewSubject.prefab(
+                            ctx.<ResourceLocation>get(PREFAB).toString())));
+            g.timeoutMs(30_000).waitUntil("its preview built the chain", ctx -> {
+                AnimDynamicsChain chain = previewChain(ctx);
+                return chain != null && chain.isBuilt() && chain.bodyCount() == RibbonExample.SEGMENTS;
+            });
+            g.step(
+                    "the chain feels the wind: its Enable Wind on",
+                    ctx -> previewNode(ctx).settings().enableWind = true);
+            g.waitMs(1500);
+            g.step("where its tip hangs in still air", ctx -> {
+                AnimDynamicsChain chain = previewChain(ctx);
+                ctx.require(
+                        "still air in the preview to start with",
+                        previewWindOf(ctx).speed() == 0);
+                ctx.put(PREVIEW_STILL, new Vector3f(chain.body(chain.bodyCount() - 1).position));
+            });
+        });
+        s.click(EsUiTest.row("preview_values"))
+                .timeoutMs(5_000)
+                .waitUntil(
+                        "the Preview Values start with the preview's wind",
+                        ctx -> ctx.query("#es_abp_preview_wind_speed").count() > 0)
+                .click("#es_abp_preview_wind_speed")
+                .key(GLFW.GLFW_KEY_A, GLFW.GLFW_MOD_CONTROL)
+                .type("8")
+                .key(GLFW.GLFW_KEY_ENTER)
+                .timeoutMs(5_000)
+                .waitUntil("the preview's wind is 8", ctx -> previewWindOf(ctx).speed() == 8f)
+                .waitMs(1500);
+        s.group("the preview's wind blows the chain", g -> {
+            g.check("⭐ every body of the chain is pushed", ctx -> {
+                AnimDynamicsChain chain = previewChain(ctx);
+                for (int i = 0; i < chain.bodyCount(); i++) {
+                    if (!chain.body(i).windEnabled) {
+                        ctx.log("body " + i + " is not blown");
+                        return false;
+                    }
+                }
+                return true;
+            });
+            g.check("⭐ and its tip blown off where it hung in still air", ctx -> {
+                AnimDynamicsChain chain = previewChain(ctx);
+                Vector3f tip = chain.body(chain.bodyCount() - 1).position, still = ctx.get(PREVIEW_STILL);
+                float across = (float) Math.hypot(tip.x - still.x, tip.z - still.z);
+                ctx.log("the tip at " + tip + ", in still air " + still + ": " + across + " across");
+                return across > 0.1f;
+            });
+            g.screenshot("05_abp_preview_wind");
+            g.step("still air again", ctx -> previewWindOf(ctx).setSpeed(0));
+        });
+    }
+
+    @Nullable
+    private static AnimDynamicsNode previewNode(TestContext ctx) {
+        AnimationBlueprintComponent driver = EsUiTest.previewDriver(ctx);
+        AnimGraphInstance instance = driver == null ? null : driver.instance();
+        return instance == null || instance.animDynamicsNodes().isEmpty()
+                ? null
+                : instance.animDynamicsNodes().get(0);
+    }
+
+    @Nullable
+    private static AnimDynamicsChain previewChain(TestContext ctx) {
+        AnimationBlueprintComponent driver = EsUiTest.previewDriver(ctx);
+        AnimDynamicsNode node = previewNode(ctx);
+        return node == null ? null : node.sim(driver.instance()).chain();
+    }
+
+    private static PreviewWind previewWindOf(TestContext ctx) {
+        return EsUiTest.blueprintView(ctx).previewPanel().previewWind();
+    }
+
     @Override
     public void configure(ScenarioOptions options) {
         options.tags("entitystudio", "world", "animation")
@@ -124,8 +217,9 @@ public class RibbonPhysicsScenario implements UIScenario {
         s.settleMs(800)
                 .step(
                         "author the ribbon: a skeleton, a mesh, a material, a blueprint, a prefab",
-                        ctx -> ctx.log("prefab " + ctx.put(PREFAB, RibbonExample.install("Ribbon"))))
-                .step("close the editor", ctx -> ctx.mc().setScreen(null));
+                        ctx -> ctx.log("prefab " + ctx.put(PREFAB, RibbonExample.install("Ribbon"))));
+        previewWind(s);
+        s.step("close the editor", ctx -> ctx.mc().setScreen(null));
 
         EsUiTest.clearSubjects(s);
         s.setGameMode(GameType.SURVIVAL)

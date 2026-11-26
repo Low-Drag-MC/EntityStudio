@@ -29,21 +29,37 @@ public final class ClothDebugLines {
     /** The views, each a switch: a bit each in the set {@link #draw} is given. */
     public enum View {
         /** The simulated surface, moving points white and pinned ones purple */
-        SIMULATION_MESH,
+        SIMULATION_MESH("simulated_surface"),
         /** Pinned points as red crosses, the others a line along the surface's facing as long as they may move */
-        MAX_DISTANCES,
-        BACKSTOPS,
+        MAX_DISTANCES("max_distances"),
+        BACKSTOPS("backstops"),
         /** The shapes the cloth hits, red while it touches them */
-        COLLIDERS,
+        COLLIDERS("colliders"),
         /** A line from where the animation has each point to where it is, as bright as it is pulled */
-        ANIM_DRIVE,
+        ANIM_DRIVE("animation_pull"),
         /** Each point's tie to the pinned point it hangs from */
-        TETHERS,
-        WIND,
-        NORMALS;
+        TETHERS("tethers"),
+        WIND("wind"),
+        NORMALS("facings");
+
+        private final String command;
+
+        View(String command) {
+            this.command = command;
+        }
 
         public int bit() {
             return 1 << ordinal();
+        }
+
+        /** What {@code /es cloth show} and {@code hide} call it: its name in the cloth editor, in snake case. */
+        public String command() {
+            return command;
+        }
+
+        /** Its name in the cloth editor's Show menu, a lang key. */
+        public String labelKey() {
+            return "es.cloth.show.debug." + name().toLowerCase(java.util.Locale.ROOT);
         }
     }
 
@@ -199,7 +215,7 @@ public final class ClothDebugLines {
             }
         }
         if (on(views, View.COLLIDERS)) {
-            colliders(lines, simulation, x, n);
+            colliders(lines, simulation);
         }
         if (on(views, View.WIND)) {
             wind(lines, simulation, size);
@@ -242,19 +258,17 @@ public final class ClothDebugLines {
         }
     }
 
-    /** Each collider as the solver has it this frame, red while some point of the cloth is on it. */
-    private void colliders(VertexConsumer lines, ClothSimulation simulation, float[] x, int n) {
+    /**
+     * Each collider as the solver has it this frame, red while a point the solver moves is on it: a point the animation
+     * holds is never pushed off one, so one inside a collider says nothing.
+     */
+    private void colliders(VertexConsumer lines, ClothSimulation simulation) {
         ClothColliders colliders = simulation.colliders();
-        float thickness = simulation.collisionThickness() + TOUCHING;
         for (int c = 0; c < colliders.count(); c++) {
             if (!colliders.active(c)) {
                 continue;
             }
-            boolean touched = false;
-            for (int i = 0; i < n && !touched; i++) {
-                touched = colliders.distance(c, x[3 * i], x[3 * i + 1], x[3 * i + 2]) <= thickness;
-            }
-            int colour = touched ? TOUCHED : COLLIDER;
+            int colour = simulation.touches(c, TOUCHING) ? TOUCHED : COLLIDER;
             colliders.frame(c, frame);
             q.set(frame[3], frame[4], frame[5], frame[6]);
             centre.set(frame[0], frame[1], frame[2]);

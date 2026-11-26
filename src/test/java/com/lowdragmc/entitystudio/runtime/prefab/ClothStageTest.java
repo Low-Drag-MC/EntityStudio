@@ -106,6 +106,10 @@ class ClothStageTest {
                 .put(ESAssetKinds.CLOTH, "unskinned_stand_in_cloth", onStandIn("unskinned_stand_in", unskinned))
                 .put(ESAssetKinds.CLOTH, "shaped_cloth", withShapes(pinnedFirstRow("mesh", mesh)))
                 .put(ESAssetKinds.PHYSICS_ASSET, "shapes", shapes())
+                .put(ESAssetKinds.CLOTH, "pinned_covered_cloth", with(pinnedFirstRow("mesh", mesh), "pinned_cover"))
+                .put(ESAssetKinds.PHYSICS_ASSET, "pinned_cover", pinnedCover())
+                .put(ESAssetKinds.CLOTH, "free_covered_cloth", with(pinnedFirstRow("mesh", mesh), "free_cover"))
+                .put(ESAssetKinds.PHYSICS_ASSET, "free_cover", freeCover())
                 .put(ESAssetKinds.CLIP, "sway", sway())
                 .build();
         ESObject root = new ESObject("Root");
@@ -677,7 +681,108 @@ class ClothStageTest {
     }
 
     private static ClothAsset withShapes(ClothAsset asset) {
-        asset.physicsAsset = "shapes";
+        return with(asset, "shapes");
+    }
+
+    private static ClothAsset with(ClothAsset asset, String physicsAsset) {
+        asset.physicsAsset = physicsAsset;
         return asset;
+    }
+
+    /**
+     * A capsule along X round the pinned row alone: its axis 0.05 behind the row (which is at Body + (x, 0, 0.2)),
+     * radius 0.08 — the row inside it, the next row 0.12 on, clear of it.
+     */
+    private static PhysicsAsset pinnedCover() {
+        PhysicsAsset asset = new PhysicsAsset();
+        PhysicsBody body = new PhysicsBody();
+        body.bone = "Body";
+        body.shapes.add(PhysicsShape.capsule(0.08f, 0.3f)
+                .turned(new org.joml.Quaternionf().rotationZ((float) (Math.PI / 2)))
+                .at(0, 0, 0.15f));
+        asset.bodies.add(body);
+        return asset;
+    }
+
+    /**
+     * A sphere just under the middle of the sheet's free part, its top a little above the sheet: the points over it
+     * start inside, are pushed up onto it, and the sheet falls and drapes over it.
+     */
+    private static PhysicsAsset freeCover() {
+        PhysicsAsset asset = new PhysicsAsset();
+        PhysicsBody body = new PhysicsBody();
+        body.bone = "Body";
+        body.shapes.add(PhysicsShape.sphere(0.2f).at(0, -0.15f, 0.5f));
+        asset.bodies.add(body);
+        return asset;
+    }
+
+    /** A lines buffer that counts its vertices by colour. */
+    private static final class ColourLines implements VertexConsumer {
+        final java.util.Map<Integer, Integer> byColour = new java.util.HashMap<>();
+
+        int count(int argb) {
+            return byColour.getOrDefault(argb, 0);
+        }
+
+        @Override
+        public VertexConsumer addVertex(float x, float y, float z) {
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setColor(int red, int green, int blue, int alpha) {
+            byColour.merge(alpha << 24 | red << 16 | green << 8 | blue, 1, Integer::sum);
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setUv(float u, float v) {
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setUv1(int u, int v) {
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setUv2(int u, int v) {
+            return this;
+        }
+
+        @Override
+        public VertexConsumer setNormal(float x, float y, float z) {
+            return this;
+        }
+    }
+
+    /**
+     * The Colliders view turns a collider red only where the solver meets the cloth on it: a capsule round the pinned
+     * row alone — points the animation holds, which the solver never pushes — keeps its own colour; a sphere the moving
+     * part of the sheet is pushed onto goes red.
+     */
+    @Test
+    void aColliderIsRedOnlyWhereAMovingPointMeetsIt() {
+        Rig pinned = rig("mesh", "pinned_covered_cloth");
+        pinned.start();
+        pinned.frames(5);
+        Rig free = rig("mesh", "free_covered_cloth");
+        free.start();
+        free.frames(5);
+        ClothSimulation simulation = pinned.cloth().simulation();
+        float[] x = simulation.positions();
+        int middle = COLUMNS / 2;
+        assertTrue(
+                simulation.colliders().distance(0, x[3 * middle], x[3 * middle + 1], x[3 * middle + 2]) < 0,
+                "a pinned point is inside the capsule");
+        ClothDebugLines drawing = new ClothDebugLines();
+        ColourLines pinnedLines = new ColourLines(), freeLines = new ColourLines();
+        drawing.draw(pinnedLines, pinned.cloth(), new Matrix4f(), ClothDebugLines.View.COLLIDERS.bit());
+        drawing.draw(freeLines, free.cloth(), new Matrix4f(), ClothDebugLines.View.COLLIDERS.bit());
+        assertTrue(pinnedLines.count(ClothDebugLines.COLLIDER) > 0, "the capsule is drawn in its own colour");
+        assertEquals(0, pinnedLines.count(ClothDebugLines.TOUCHED), "and not red: only pinned points are in it");
+        assertTrue(freeLines.count(ClothDebugLines.TOUCHED) > 0, "the sphere the moving part lies on is red");
+        assertEquals(0, freeLines.count(ClothDebugLines.COLLIDER), "all of it");
     }
 }

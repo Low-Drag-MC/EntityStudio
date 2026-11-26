@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.core.wind.WindQuery;
 import com.lowdragmc.entitystudio.core.wind.WindSample;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -129,7 +130,7 @@ public final class AnimDynamicsSim {
      * {@link #measure(Matrix4f, Matrix4f, float, AnimDynamicsSettings)}, and the wind each body is blown by this frame
      * when the chain feels the wind ({@link AnimDynamicsSettings#enableWind}).
      *
-     * @param wind the level's wind; null in no level (an editor's preview), which has none
+     * @param wind the level's wind, or an editor preview's own; null for none
      */
     public void measure(
             Matrix4f rigToWorld,
@@ -223,8 +224,28 @@ public final class AnimDynamicsSim {
     private static final float SMALL_WIND = 1.0e-12f;
 
     private final WindSample windSample = new WindSample();
-    /** Xorshift: Unreal's {@code FMath::FRandRange(0, 2)} for each body each frame, allocating nothing */
-    private int windSeed = 0x2545F491;
+
+    /** Hands each simulation a gusting sequence of its own: the count of those made, mixed. */
+    private static final AtomicInteger WIND_SEEDS = new AtomicInteger();
+
+    /**
+     * Xorshift: Unreal's {@code FMath::FRandRange(0, 2)} for each body each frame, allocating nothing. Seeded once per
+     * simulation, so two chains side by side — two braids, a skirt's strands, a crowd — do not flutter in step, and one
+     * chain's sequence is the same however often it runs.
+     */
+    private int windSeed = windSeedOf(WIND_SEEDS.getAndIncrement());
+
+    /** A count turned into a seed xorshift can start from: spread over the bits, and never 0, where it would stay. */
+    private static int windSeedOf(int count) {
+        int seed = (count + 1) * 0x9E3779B9;
+        seed ^= seed >>> 16;
+        return seed == 0 ? 0x2545F491 : seed;
+    }
+
+    /** Starts the gusting sequence over from {@code seed}: two simulations given one seed gust alike (for a test). */
+    public void seedWind(int seed) {
+        windSeed = windSeedOf(seed);
+    }
 
     private float nextWindAdaption() {
         int x = windSeed;

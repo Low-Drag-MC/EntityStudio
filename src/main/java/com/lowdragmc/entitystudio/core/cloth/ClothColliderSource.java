@@ -31,10 +31,21 @@ public final class ClothColliderSource {
     private final Quaternionf turn = new Quaternionf();
 
     public ClothColliderSource(PhysicsAsset asset) {
+        this(asset, false);
+    }
+
+    /**
+     * @param roundOnly only the spheres, capsules and tapered capsules, as UE takes another component's physics asset
+     *                  for its cloth ({@code FClothCollisionSource::ExtractCollisions},
+     *                  {@code SkeletalMeshComponentPhysics.cpp:173-292}): no boxes, no hulls
+     */
+    public ClothColliderSource(PhysicsAsset asset, boolean roundOnly) {
         this.asset = asset;
         int count = 0;
         for (PhysicsBody body : asset.bodies) {
-            count += body.shapes.size();
+            for (PhysicsShape shape : body.shapes) {
+                count += !roundOnly || round(shape) ? 1 : 0;
+            }
         }
         shapes = new PhysicsShape[count];
         bones = new String[count];
@@ -42,6 +53,9 @@ public final class ClothColliderSource {
         int i = 0;
         for (PhysicsBody body : asset.bodies) {
             for (PhysicsShape shape : body.shapes) {
+                if (roundOnly && !round(shape)) {
+                    continue;
+                }
                 shapes[i] = shape;
                 bones[i] = body.bone;
                 if (shape.kind == PhysicsShape.Kind.CONVEX) {
@@ -52,8 +66,19 @@ public final class ClothColliderSource {
         }
     }
 
+    private static boolean round(PhysicsShape shape) {
+        return shape.kind == PhysicsShape.Kind.SPHERE
+                || shape.kind == PhysicsShape.Kind.CAPSULE
+                || shape.kind == PhysicsShape.Kind.TAPERED_CAPSULE;
+    }
+
     public PhysicsAsset asset() {
         return asset;
+    }
+
+    /** How many places it fills each frame: one a shape. */
+    public int shapeCount() {
+        return shapes.length;
     }
 
     /** Looks the bodies' bones up; again only when the bones themselves are another set. */

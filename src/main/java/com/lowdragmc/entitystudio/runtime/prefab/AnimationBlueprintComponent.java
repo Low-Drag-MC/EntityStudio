@@ -3478,8 +3478,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             return;
         }
         float gravity = gravityOf(tree);
-        // the level's wind, for the chains that feel it; none in an editor's preview, as none in Unreal's
-        WindQuery wind = tree == null || tree.level() == null ? null : WindSources.query(tree.level());
+        // the level's wind, for the chains that feel it; in an editor's preview, the preview's own wind if it has one
+        WindQuery wind = tree == null || tree.level() == null ? previewWind() : WindSources.query(tree.level());
         if (host == null) {
             for (var chain : instance.animDynamicsNodes()) {
                 chain.preUpdate(instance, animDynamicsMatrix, animDynamicsModelToActor, gravity, wind);

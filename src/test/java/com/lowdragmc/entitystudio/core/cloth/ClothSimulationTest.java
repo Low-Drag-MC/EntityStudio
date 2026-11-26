@@ -636,6 +636,45 @@ class ClothSimulationTest {
     }
 
     /**
+     * A threshold of 0 or less is no check (UE's {@code ComputeTeleportDistanceThresholdSquared} and its rotation twin):
+     * at 0 and at -1 neither an ordinary frame nor a jump of six blocks teleports; at 0.001 a step of a centimetre does.
+     */
+    @Test
+    void aTeleportThresholdOfZeroOrLessChecksNothing() {
+        for (float threshold : new float[] {0f, -1f}) {
+            Mesh mesh = ClothFixtures.mesh(ClothFixtures.sheet(4, 4, 1, 1, true, 0));
+            ClothSimulation simulation =
+                    new ClothSimulation(ClothBuild.of(ClothFixtures.pinnedFirstRow(mesh, 4), mesh, null));
+            simulation.setTeleportDistanceThreshold(threshold);
+            simulation.setTeleportRotationThreshold(threshold);
+            ClothFixtures.Rig rig = new ClothFixtures.Rig();
+            rig.step(simulation, FRAME);
+            for (int frame = 0; frame < 5; frame++) {
+                rig.root.translation(0.01f * frame, 0, 0);
+                rig.step(simulation, FRAME);
+                assertEquals(
+                        ClothSimulation.TeleportMode.NONE,
+                        simulation.lastTeleportMode(),
+                        "at " + threshold + ", an ordinary frame is not a teleport");
+            }
+            rig.root.translation(6f, 0, 0).rotateY((float) Math.PI);
+            rig.step(simulation, FRAME);
+            assertEquals(
+                    ClothSimulation.TeleportMode.NONE,
+                    simulation.lastTeleportMode(),
+                    "at " + threshold + ", no jump is looked for at all");
+        }
+        Mesh mesh = ClothFixtures.mesh(ClothFixtures.sheet(4, 4, 1, 1, true, 0));
+        ClothSimulation tight = new ClothSimulation(ClothBuild.of(ClothFixtures.pinnedFirstRow(mesh, 4), mesh, null));
+        tight.setTeleportDistanceThreshold(0.001f);
+        ClothFixtures.Rig rig = new ClothFixtures.Rig();
+        rig.step(tight, FRAME);
+        rig.root.translation(0.01f, 0, 0);
+        rig.step(tight, FRAME);
+        assertEquals(ClothSimulation.TeleportMode.TELEPORT_AND_RESET, tight.lastTeleportMode(), "and above 0 it is");
+    }
+
+    /**
      * The same cloth swings and rests alike at 30, 60 and 144 fps: UE's iterations follow the frame rate and its
      * stiffness is rescaled to the substep.
      *

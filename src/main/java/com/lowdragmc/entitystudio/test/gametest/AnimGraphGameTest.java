@@ -1369,6 +1369,9 @@ public final class AnimGraphGameTest {
         setOption(bone, "angularSpringConstant", 41f);
         setOption(bone, "angularBiasOverride", 0.45f);
         setOption(bone, "externalForce", new Vector3f(0f, 0f, 3f));
+        // ---- Wind ----
+        setOption(bone, "enableWind", true);
+        setOption(bone, "windScale", 2.5f);
         setOption(bone, "componentLinearVelScale", 0.5f);
         setOption(bone, "externalAngularVelocity", new Vector3f(0f, 4f, 0f));
         setOption(bone, "maxAngularVelocity", 12f);
@@ -1435,6 +1438,9 @@ public final class AnimGraphGameTest {
                 settings.angularDamping,
                 EPS);
         assertEq(helper, "the external force arrived as a vector", 3f, settings.externalForce.z, EPS);
+        // ---- Wind ----
+        assertTrue(helper, "bEnableWind arrived", settings.enableWind);
+        assertEq(helper, "the wind scale arrived", 2.5f, settings.windScale, EPS);
         assertEq(helper, "the velocity scale arrived", 0.5f, settings.componentLinearVelScale, EPS);
         assertEq(
                 helper,

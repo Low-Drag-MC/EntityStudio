@@ -49,10 +49,10 @@ import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import java.util.List;
-import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.resources.language.I18n;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.arguments.ResourceLocationArgument;
 import net.minecraft.network.chat.Component;
@@ -83,8 +83,9 @@ public class ClientCommands {
 
     /**
      * {@code /es cloth show <view>} and {@code /es cloth hide <view>}: what F3+B draws over every cloth in the world
-     * besides the simulated surface and what it hits ({@link ClothOutlines}) — the cloth editor's debug views, for this
-     * session; {@code /es cloth show} alone says which are on.
+     * ({@link ClothOutlines}) — the cloth editor's debug views, named as its Show menu names them, for this session;
+     * {@code /es cloth show} alone lists every view and which are on. Said in the player's language, as the editor's
+     * menu is.
      */
     private static LiteralArgumentBuilder<CommandSourceStack> clothCommand() {
         LiteralArgumentBuilder<CommandSourceStack> show = createLiteral("show").executes(context -> {
@@ -93,9 +94,8 @@ public class ClientCommands {
         });
         LiteralArgumentBuilder<CommandSourceStack> hide = createLiteral("hide");
         for (ClothDebugLines.View view : ClothDebugLines.View.values()) {
-            String name = view.name().toLowerCase(Locale.ROOT);
-            show.then(createLiteral(name).executes(context -> clothView(context.getSource(), view, true)));
-            hide.then(createLiteral(name).executes(context -> clothView(context.getSource(), view, false)));
+            show.then(createLiteral(view.command()).executes(context -> clothView(context.getSource(), view, true)));
+            hide.then(createLiteral(view.command()).executes(context -> clothView(context.getSource(), view, false)));
         }
         return createLiteral("cloth").then(show).then(hide);
     }
@@ -105,21 +105,23 @@ public class ClientCommands {
         sayClothViews(source);
         if (!Minecraft.getInstance().getEntityRenderDispatcher().shouldRenderHitBoxes()
                 || !OutlineView.current().cloth()) {
-            point(
-                    source,
-                    "they are drawn with the hitboxes: {k:F3+B}, then {k:F3+V} until it says cloth or everything");
+            point(source, I18n.get("es.command.cloth.hitboxes"));
         }
         return 1;
     }
 
+    /** Every view, its command name, and whether F3+B draws it now. */
     private static void sayClothViews(CommandSourceStack source) {
-        StringBuilder on = new StringBuilder();
+        say(source, I18n.get("es.command.cloth.views"));
         for (ClothDebugLines.View view : ClothDebugLines.View.values()) {
-            if (ClothOutlines.shows(view)) {
-                on.append(on.isEmpty() ? "" : ", ").append(view.name().toLowerCase(Locale.ROOT));
-            }
+            boolean on = ClothOutlines.shows(view);
+            point(
+                    source,
+                    I18n.get(
+                            on ? "es.command.cloth.view_on" : "es.command.cloth.view_off",
+                            I18n.get(view.labelKey()),
+                            view.command()));
         }
-        say(source, "F3+B draws over each cloth: " + (on.isEmpty() ? "nothing" : "{n:" + on + "}"));
     }
 
     /**
@@ -1002,7 +1004,8 @@ public class ClientCommands {
         point(
                 source,
                 "{k:F3+B} draws each cloth's surface and what it hits ({k:F3+V} until it says cloth); "
-                        + "{c:/es cloth show} adds more: how far each point may move, the wind, the tethers…");
+                        + "{c:/es cloth show} lists the other views, and {c:/es cloth show max_distances}, "
+                        + "{c:/es cloth show wind}, {c:/es cloth show tethers}… add them");
         point(
                 source,
                 "the cloths are {n:" + built.flagCloth() + "} and {n:" + built.capeCloth() + "} in the {n:Resources} "

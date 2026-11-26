@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
+import com.lowdragmc.entitystudio.core.wind.WindQuery;
 import com.lowdragmc.entitystudio.core.wind.WindSample;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.wind.WindSources;
@@ -36,17 +37,13 @@ public final class PostPoseFrame {
     /** Blocks per second squared, level axes */
     public final Vector3f gravity = new Vector3f();
     /**
-     * Blocks per second, level axes: the level's wind sources where the tree stands (doc 72 §4.8), once for every cloth
-     * on it — each is drawn from the tree's place. Still in no level.
-     *
-     * @implNote Unreal's {@code GetWindForCloth_GameThread} ({@code SkeletalMeshComponentPhysics.cpp:3240-3264}): the
-     *     scene's wind at the component's origin, direction times speed, a game world's only. A skinned renderer here
-     *     draws from the tree's root, which is where it is measured.
+     * What the wind is asked of this frame (doc 72 §4.8): the level's wind sources, an editor preview's own wind in no
+     * level, or still air. Each cloth asks it once a frame where its own renderer's object is ({@link #windAt}).
      */
-    public final Vector3f wind = new Vector3f();
+    public WindQuery windQuery = WindQuery.NONE;
 
-    /** What the wind is where the tree stands, as its sources make it */
-    public final WindSample windSample = new WindSample();
+    private final WindSample windSample = new WindSample();
+    private final Vector3f windPoint = new Vector3f();
     /** The body jumped since the last tick: its mover said so, or it moved further in a tick than anything walks */
     public boolean teleported;
     /** Frames went by without this source being updated (nobody was looking), so what hangs off it is stale */
@@ -60,13 +57,29 @@ public final class PostPoseFrame {
     private final Tracker tracker = new Tracker();
     private final Quaternionf turn = new Quaternionf();
 
+    /**
+     * The wind at a point of the tree — its root space — in blocks per second along the level's axes, into {@code out}:
+     * the point carried into the level as the tree stands this frame and asked of {@link #windQuery}. Render thread;
+     * allocates nothing.
+     *
+     * @implNote Unreal's {@code GetWindForCloth_GameThread} ({@code SkeletalMeshComponentPhysics.cpp:3240-3264}): the
+     *     scene's wind at the component's origin, direction times speed. The cloth's renderer here asks at its own
+     *     object, the component it is.
+     */
+    public Vector3f windAt(float x, float y, float z, Vector3f out) {
+        treeToSim.transformPosition(x, y, z, windPoint);
+        windQuery.windAt(originX + windPoint.x, originY + windPoint.y, originZ + windPoint.z, windSample);
+        return windSample.velocity(out);
+    }
+
     void capture(
             @Nullable PrefabInstance tree,
             float deltaSeconds,
             float gravityDown,
             boolean resumed,
             int sizeBracket,
-            @Nullable MovementComponent mover) {
+            @Nullable MovementComponent mover,
+            @Nullable WindQuery previewWind) {
         this.deltaSeconds = deltaSeconds;
         this.resumed = resumed;
         this.sizeBracket = sizeBracket;
@@ -90,8 +103,12 @@ public final class PostPoseFrame {
         } else {
             tree.hostToWorld(treeToSim, partialTicks, originX, originY, originZ, turn);
         }
-        WindSources.windAt(tree == null ? null : tree.level(), originX, originY, originZ, windSample);
-        windSample.velocity(wind);
+        // an editor's preview wind stands in for the level's, which a tree with no entity under it in an editor has
+        // none
+        // of
+        windQuery = previewWind != null && host == null
+                ? previewWind
+                : WindSources.query(tree == null ? null : tree.level());
         teleported = tracker.sample(
                 host == null ? Integer.MIN_VALUE : host.tickCount,
                 host == null ? 0 : host.getX(),

@@ -86,7 +86,6 @@ public class ClothPreviewPanel extends UIElement {
 
     private final Map<SkinnedMeshRendererComponent, Object> pushedTo = new IdentityHashMap<>();
     private boolean suspended;
-    private final Vector3f wind = new Vector3f();
 
     public ClothPreviewPanel(ClothEditorState state, ClothPainter.Edits edits) {
         this.state = state;
@@ -108,7 +107,7 @@ public class ClothPreviewPanel extends UIElement {
         preview.setOverlayRenderer(this::drawOverlay);
         preview.setOnDriverBuilt(driver -> {
             driver.setPreviewGravity(() -> 32.0 * state.gravityScale());
-            driver.setPreviewWind(() -> state.wind(wind));
+            driver.setPreviewWind(state.previewWind());
             foundIn = null;
         });
         SceneEditor sceneEditor = preview.sceneEditor();

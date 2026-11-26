@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.gui.editor.prefab.PrefabSceneAdapter;
 import com.lowdragmc.entitystudio.gui.editor.preview.EditorMeta;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRig;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewWind;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.PhysicsAssetResource;
 import com.lowdragmc.entitystudio.gui.editor.view.*;
@@ -111,6 +112,8 @@ public class AnimPreviewPanel extends UIElement {
 
     private float lastPhase = -1f;
     private float playRate = 1f;
+    /** The preview's own wind, kept across rebuilds of its body; still air to start with */
+    private final PreviewWind wind = new PreviewWind();
 
     @Nullable
     private Consumer<AnimationBlueprintComponent> onDriverBuilt;
@@ -220,6 +223,11 @@ public class AnimPreviewPanel extends UIElement {
 
     public RootMotionPreview.Process rootMotionProcess() {
         return rootMotionProcess;
+    }
+
+    /** The wind the previewed body is blown by: its chains that feel the wind, and its cloths. */
+    public PreviewWind previewWind() {
+        return wind;
     }
 
     /** A view setting: what the body does with the graph's root motion. Applied on the next tick. */
@@ -418,6 +426,8 @@ public class AnimPreviewPanel extends UIElement {
         component.setLiveEventGraph(this::serializeLiveEventGraph);
         // the floor under the feet follows the View menu's Floor, frame by frame
         component.setPreviewGround(PreviewFloor::probe);
+        // and what hangs off the body is blown by the preview's wind, there being no level's
+        component.setPreviewWind(wind);
         previewTree = built.tree();
         driver = component;
         framesPending = 3;

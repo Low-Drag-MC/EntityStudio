@@ -605,6 +605,8 @@ class AnimDynamicsSimTest {
             settings.enableWind = true;
             settings.windScale = scales[i];
             AnimDynamicsSim sim = new AnimDynamicsSim();
+            // one gusting sequence for all three, so only the scale differs
+            sim.seedWind(1);
             windyFrames(sim, settings, IDENTITY, breeze, 120);
             tips[i] = tip().z;
         }
@@ -622,11 +624,13 @@ class AnimDynamicsSimTest {
         AnimDynamicsSettings settings = new AnimDynamicsSettings();
         settings.enableWind = true;
         AnimDynamicsSim straight = new AnimDynamicsSim();
+        straight.seedWind(1);
         windyFrames(straight, settings, IDENTITY, steadyWind(0f, 0f, 1f, 2f), 90);
         Vector3f straightTip = tip();
 
         Matrix4f turned = new Matrix4f().rotateY((float) (Math.PI / 2));
         AnimDynamicsSim turnedSim = new AnimDynamicsSim();
+        turnedSim.seedWind(1);
         windyFrames(turnedSim, settings, turned, steadyWind(1f, 0f, 0f, 2f), 90);
         Vector3f turnedTip = tip();
 
@@ -672,11 +676,116 @@ class AnimDynamicsSimTest {
         settings.enableWind = true;
         AnimDynamicsSim sim = new AnimDynamicsSim();
         windyFrames(sim, settings, IDENTITY, steadyWind(0f, 0f, 1f, 2f), 30);
-        assertTrue(sim.chain().body(0).windEnabled, "blown while on");
+        AnimDynamicsChain chain = sim.chain();
+        boolean pushed = false;
+        for (int i = 0; i < chain.bodyCount(); i++) {
+            pushed |= chain.body(i).windEnabled && chain.body(i).wind.lengthSquared() > 0;
+        }
+        assertTrue(pushed, "blown while on: a body has a push");
         settings.enableWind = false;
         sim.measure(IDENTITY, IDENTITY, 9.8f, settings, steadyWind(0f, 0f, 1f, 2f));
-        for (int i = 0; i < sim.chain().bodyCount(); i++) {
-            assertTrue(!sim.chain().body(i).windEnabled, "body " + i + " no longer blown");
+        Vector3f none = new Vector3f();
+        for (int i = 0; i < chain.bodyCount(); i++) {
+            AnimPhysBody blown = chain.body(i);
+            assertTrue(!blown.windEnabled, "body " + i + " no longer blown");
+            // whatever push it last had, a step with no gravity now adds nothing to a body at rest
+            blown.linearMomentum.zero();
+            AnimPhys.initialiseBodyVelocity(1f / 60f, blown, none);
+            assertEquals(0f, blown.linearMomentum.length(), 0f, "body " + i + " pushed by nothing");
         }
+    }
+
+    /**
+     * How hard the wind pushes, worked out apart from the code: each body's push is the wind's direction in the chain's
+     * axes times its speed, 2.5 (Unreal's 250 per centimetre) and the Wind Scale, times a random share in [0, 2) drawn
+     * each frame — so between 0 and twice that, along the wind, about the speed-times-2.5-times-scale on average over
+     * many frames; and one substep turns it into that much momentum times the substep, with no mass in it.
+     */
+    @Test
+    void theWindPushesEachBodyAsHardAsItsSpeedAndScaleSay() {
+        float speed = 2f, scale = 1.5f;
+        float mean = speed * 2.5f * scale;
+        AnimDynamicsSettings settings = new AnimDynamicsSettings();
+        settings.enableWind = true;
+        settings.windScale = scale;
+        AnimDynamicsSim sim = new AnimDynamicsSim();
+        WindQuery breeze = steadyWind(0f, 0f, 1f, speed);
+        windyFrames(sim, settings, IDENTITY, breeze, 1);
+        AnimDynamicsChain chain = sim.chain();
+        double sum = 0;
+        int samples = 0;
+        for (int frame = 0; frame < 2000; frame++) {
+            sim.measure(IDENTITY, IDENTITY, 9.8f, settings, breeze);
+            for (int i = 0; i < chain.bodyCount(); i++) {
+                Vector3f push = chain.body(i).wind;
+                assertEquals(0f, push.x, 1e-6f, "along the wind");
+                assertEquals(0f, push.y, 1e-6f, "along the wind");
+                assertTrue(push.z >= 0 && push.z < 2 * mean, "between 0 and twice its mean: " + push.z);
+                sum += push.z / mean;
+                samples++;
+            }
+        }
+        assertEquals(1.0, sum / samples, 0.05, "the random share averages 1");
+
+        AnimPhysBody body = chain.body(0);
+        Vector3f push = new Vector3f(body.wind);
+        body.linearMomentum.zero();
+        float substep = 1f / 60f;
+        AnimPhys.initialiseBodyVelocity(substep, body, new Vector3f());
+        assertEquals(push.z * substep, body.linearMomentum.z, 1e-6f, "one substep's momentum is the push times it");
+        assertEquals(0f, body.linearMomentum.x, 1e-6f);
+    }
+
+    /**
+     * A chain simulated in World space feels the level's wind along the level's axes, however the body under it is
+     * turned; one simulated in Component space feels it turned into the body's. Unreal turns the wind into component
+     * space for every space, which is wrong for a World-space chain: this pins the deviation.
+     */
+    @Test
+    void aWorldSpaceChainFeelsTheWindAlongTheLevelsAxes() {
+        Matrix4f turned = new Matrix4f().rotateY((float) (Math.PI / 2));
+        WindQuery breeze = steadyWind(1f, 0f, 0f, 2f);
+        AnimDynamicsSettings world = new AnimDynamicsSettings();
+        world.enableWind = true;
+        world.simulationSpace = AnimPhysSimSpaceType.World;
+        AnimDynamicsSim worldSim = new AnimDynamicsSim();
+        windyFrames(worldSim, world, turned, breeze, 3);
+        Vector3f worldPush = new Vector3f(worldSim.chain().body(0).wind).normalize();
+
+        AnimDynamicsSettings component = new AnimDynamicsSettings();
+        component.enableWind = true;
+        AnimDynamicsSim componentSim = new AnimDynamicsSim();
+        windyFrames(componentSim, component, turned, breeze, 3);
+        Vector3f componentPush = new Vector3f(componentSim.chain().body(0).wind).normalize();
+        Vector3f intoBody = new Quaternionf().rotationY((float) (Math.PI / 2)).transformInverse(new Vector3f(1, 0, 0));
+
+        assertEquals(1f, worldPush.x, 1e-4f, "World: along the level's +X, not turned with the body: " + worldPush);
+        assertEquals(intoBody.x, componentPush.x, 1e-4f, "Component: the same wind in the body's axes");
+        assertEquals(intoBody.z, componentPush.z, 1e-4f, "Component: " + componentPush + " against " + intoBody);
+    }
+
+    /**
+     * Two chains side by side gust out of step — each simulation draws its own random shares — while two seeded alike
+     * gust alike, so a test can still compare two to the float.
+     */
+    @Test
+    void twoChainsGustOutOfStep() {
+        AnimDynamicsSettings settings = new AnimDynamicsSettings();
+        settings.enableWind = true;
+        WindQuery breeze = steadyWind(0f, 0f, 1f, 2f);
+        AnimDynamicsSim one = new AnimDynamicsSim(), other = new AnimDynamicsSim();
+        windyFrames(one, settings, IDENTITY, breeze, 3);
+        windyFrames(other, settings, IDENTITY, breeze, 3);
+        assertTrue(
+                one.chain().body(0).wind.z != other.chain().body(0).wind.z,
+                "two chains drew different shares: " + one.chain().body(0).wind + " and "
+                        + other.chain().body(0).wind);
+
+        AnimDynamicsSim twin = new AnimDynamicsSim(), sibling = new AnimDynamicsSim();
+        twin.seedWind(5);
+        sibling.seedWind(5);
+        windyFrames(twin, settings, IDENTITY, breeze, 3);
+        windyFrames(sibling, settings, IDENTITY, breeze, 3);
+        assertEquals(twin.chain().body(0).wind.z, sibling.chain().body(0).wind.z, 0f, "seeded alike, alike");
     }
 }

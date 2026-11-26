@@ -129,13 +129,34 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
         }
         prepared = false;
         preparedBy = source;
+        ClothInteractor controls = renderer.clothInteractor();
+        readBack(controls);
+        if (controls.recreations() != appliedRecreations) {
+            // made again from rest on a simulation of its own, what the interactor holds applied to it afresh
+            appliedRecreations = controls.recreations();
+            if (simulation != null) {
+                simulation = null;
+                hasResult = false;
+                version++;
+            }
+        }
         // the size first: a body too small on screen to simulate its cloth does not ask for one to be built
-        if (!renderer.isActive() || beyondSize(frame) || !ensureBuilt(source)) {
+        if (!renderer.isActive() || renderer.disableClothSimulation() || beyondSize(frame) || !ensureBuilt(source)) {
             sleep();
             return false;
         }
         ClothSimulation running = simulation;
-        ClothInteractor controls = renderer.clothInteractor();
+        if (controls.configRefreshes() != appliedConfigRefreshes) {
+            appliedConfigRefreshes = controls.configRefreshes();
+            running.refreshConfig(asset.config);
+            appliedChanges = Integer.MIN_VALUE; // and what is set on top, again
+        }
+        if (controls.physicsRefreshes() != appliedPhysicsRefreshes) {
+            appliedPhysicsRefreshes = controls.physicsRefreshes();
+            collidersChosen = false;
+            colliders = null;
+            renderer.clothCollisionSources().refresh();
+        }
         if (controls.changes() != appliedChanges) {
             controls.applyTo(running);
             appliedChanges = controls.changes();
@@ -157,15 +178,19 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
             rig = bones = Bones.layOut(mesh, renderer.boneObjects(), source.poseSkeleton());
         }
         rig.capture(source);
+        // the wind where the renderer's own object is, as Unreal's cloth asks at its component's origin: a cape on an
+        // object of its own up a tall body is blown where it hangs, not at the feet
+        ESObject at = renderer.owner();
+        if (at == null) {
+            wind.zero();
+        } else {
+            Matrix4fc place = at.transform().localToWorld();
+            frame.windAt(place.m30(), place.m31(), place.m32(), wind);
+        }
         running.prepare(
-                frame.deltaSeconds,
-                frame.treeToSim,
-                frame.originX,
-                frame.originY,
-                frame.originZ,
-                frame.gravity,
-                frame.wind);
+                frame.deltaSeconds, frame.treeToSim, frame.originX, frame.originY, frame.originZ, frame.gravity, wind);
         gatherBlocks(running, frame);
+        collideWithSources(running, frame);
         prepared = true;
         if (listing && Thread.currentThread() == listingThread) {
             LISTED.add(this);
@@ -240,6 +265,48 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
     }
 
     private final double[] region = new double[6];
+
+    /**
+     * Other renderers' shapes the cloth collides with as well ({@link ClothCollisionSources}): where their bones are now,
+     * read here on the render thread; handed to the simulation again whenever the shapes there are change.
+     */
+    private void collideWithSources(ClothSimulation running, PostPoseFrame frame) {
+        ClothCollisionSources sources = renderer.clothCollisionSources();
+        if (!sources.isEmpty()) {
+            ESObject owner = renderer.owner();
+            sources.capture(frame, owner == null ? null : owner.tree(), renderer.assets());
+        }
+        if (sources.version() != appliedSources) {
+            appliedSources = sources.version();
+            running.setExtraColliders(sources.isEmpty() ? null : sources);
+        }
+    }
+
+    /** What the interactor reads back of the last frame: the cloth's counts, and its time averaged as Unreal's is. */
+    private void readBack(ClothInteractor controls) {
+        ClothSimulation last = simulation;
+        if (last == null || !hasResult) {
+            controls.readBack(null, 0);
+            return;
+        }
+        if (last.framesSimulated() != framesAveraged) {
+            framesAveraged = last.framesSimulated();
+            float millis = lastStepNanos / 1.0e6f;
+            averageMillis = averageMillis == 0 ? millis : averageMillis + (millis - averageMillis) * TIME_DECAY;
+        }
+        controls.readBack(last, averageMillis);
+    }
+
+    /** Unreal's {@code SimulationTimeDecay}: how far each frame moves the average of the time taken toward its own */
+    private static final float TIME_DECAY = 0.03f;
+
+    private int framesAveraged;
+    private float averageMillis;
+    private int appliedRecreations;
+    private int appliedConfigRefreshes;
+    private int appliedPhysicsRefreshes;
+    private int appliedSources = Integer.MIN_VALUE;
+    private final Vector3f wind = new Vector3f();
 
     private void sleep() {
         asleep = true;
@@ -343,15 +410,22 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
             return true;
         }
         ClothBuilds.Pending asked = pending;
-        if (asked == null || !asked.done()) {
+        if (asked != null) {
+            if (!asked.done()) {
+                return false;
+            }
+            pending = null;
+            if (asked.build() == null) {
+                refuse(asked.refusal());
+                return false;
+            }
+            build = asked.build();
+        }
+        // built, and made only while the renderer allows it: a cloth already running goes on until it is made again
+        if (build == null || refused || !renderer.allowClothActors()) {
             return false;
         }
-        pending = null;
-        if (asked.build() == null) {
-            refuse(asked.refusal());
-            return false;
-        }
-        start(asked.build());
+        start(build);
         return true;
     }
 
@@ -375,7 +449,10 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
                 built.mesh().submesh(built.asset().simSubmeshIndex()),
                 built.mesh().skinJointCount());
         appliedChanges = Integer.MIN_VALUE;
+        appliedSources = Integer.MIN_VALUE;
         collidersChosen = false;
+        framesAveraged = 0;
+        averageMillis = 0;
         version++;
     }
 

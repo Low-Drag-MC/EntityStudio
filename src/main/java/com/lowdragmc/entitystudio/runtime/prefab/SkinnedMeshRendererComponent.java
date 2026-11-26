@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.cloth.ClothAsset;
+import com.lowdragmc.entitystudio.core.cloth.ClothSimulation;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
@@ -160,10 +161,35 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
             keywords = {"environment"})
     private boolean clothCollidesWithBlocks;
 
+    /**
+     * Whether the cloth is made at all: off, the cloth's part is drawn as skinned and nothing of it is simulated or
+     * kept. Taken up when the cloth is next made — a cloth already running goes on until Recreate Clothing Actors.
+     *
+     * @implNote Unreal's {@code bAllowClothActors} ({@code SkeletalMeshComponent.h:757-762}), on by default, with
+     *     {@code SetAllowClothActors} / {@code GetAllowClothActors} ({@code :1374-1378}).
+     */
+    @Configurable(name = "es.renderer.allow_cloth_actors", tips = "es.renderer.allow_cloth_actors.tips")
+    @ScriptProperty(getter = "allowClothActors", setter = "setAllowClothActors", category = CLOTH_CATEGORY)
+    private boolean allowClothActors = true;
+
+    /**
+     * Whether the cloth is held still and its part drawn as skinned, the animation alone: on, it is not simulated; off
+     * again, it starts from rest where the body is then.
+     *
+     * @implNote Unreal's {@code bDisableClothSimulation} ({@code SkeletalMeshComponent.h:765-766}). Unreal keeps the
+     *     stale state and carries on from it when switched back; here it starts from rest, as a cloth that was out of
+     *     sight does, so it is not thrown by wherever the body went meanwhile.
+     */
+    @Configurable(name = "es.renderer.disable_cloth_simulation", tips = "es.renderer.disable_cloth_simulation.tips")
+    @ScriptProperty(getter = "disableClothSimulation", setter = "setDisableClothSimulation", category = CLOTH_CATEGORY)
+    private boolean disableClothSimulation;
+
     @Nullable
     private transient ClothInstance clothInstance;
 
     private final transient ClothInteractor clothInteractor = new ClothInteractor();
+
+    private final transient ClothCollisionSources clothCollisionSources = new ClothCollisionSources();
 
     @Nullable
     private transient ClothAsset resolvedCloth;
@@ -439,13 +465,36 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
         clothCollidesWithBlocks = collide;
     }
 
+    /** Whether the cloth is made at all; see the field. */
+    public boolean allowClothActors() {
+        return allowClothActors;
+    }
+
+    /** Whether the cloth is made at all, from when it is next made (Recreate Clothing Actors makes it now). */
+    public void setAllowClothActors(boolean allow) {
+        allowClothActors = allow;
+    }
+
+    /** Whether the cloth is held still, its part drawn as skinned; see the field. */
+    public boolean disableClothSimulation() {
+        return disableClothSimulation;
+    }
+
+    /** Holds the cloth still and draws its part as skinned, or lets it simulate again from rest, from the next frame. */
+    public void setDisableClothSimulation(boolean disable) {
+        disableClothSimulation = disable;
+    }
+
     /**
-     * What changes this renderer's cloth while it runs: its pull toward the animation, damping, gravity, collision, how
-     * much of the body's movement it feels, and the air. Always there, cloth or not: what is set on it waits for a
-     * cloth, and lasts when the cloth is put on again.
+     * What changes this renderer's cloth while it runs: its material, its pull toward the animation, damping, gravity,
+     * collision, how much of the body's movement it feels, the air, and the solver's counts; and what it reads back
+     * of the last frame. Always there, cloth or not: what is set on it waits for a cloth, and lasts when the cloth is
+     * put on again.
      *
-     * @implNote Unreal's {@code GetClothingSimulationInteractor}; what Unreal has on the component itself (blend weight,
-     *     max distance scale, velocity scale, suspend, resume, teleport) is on this renderer, as there.
+     * @implNote Unreal's {@code GetClothingSimulationInteractor}, which also stands for the one cloth's own interactor
+     *     ({@code GetClothingInteractor}: a renderer runs one cloth). What Unreal has on the component itself (blend
+     *     weight, max distance scale, velocity scale, the teleport thresholds, suspend, resume, teleport) is on this
+     *     renderer, as there.
      */
     @ScriptCallable(name = "getClothingSimulationInteractor", pure = true, category = CLOTH_CATEGORY)
     public ClothInteractor clothInteractor() {
@@ -459,7 +508,7 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
      * @implNote Unreal's {@code ClothBlendWeight}.
      */
     @ScriptCallable(name = "setClothBlendWeight", category = CLOTH_CATEGORY)
-    public void setClothBlendWeight(@ScriptPin(defaultValue = "1") float weight) {
+    public void setClothBlendWeight(float weight) {
         clothInteractor.setBlendWeight(weight);
     }
 
@@ -481,7 +530,7 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
      * @implNote Unreal's {@code SetClothMaxDistanceScale}.
      */
     @ScriptCallable(name = "setClothMaxDistanceScale", category = CLOTH_CATEGORY)
-    public void setClothMaxDistanceScale(@ScriptPin(defaultValue = "1") float scale) {
+    public void setClothMaxDistanceScale(float scale) {
         clothInteractor.setMaxDistanceScale(scale);
     }
 
@@ -503,8 +552,187 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
      * @implNote Unreal's {@code ClothVelocityScale}.
      */
     @ScriptCallable(name = "setClothVelocityScale", category = CLOTH_CATEGORY)
-    public void setClothVelocityScale(@ScriptPin(defaultValue = "1") float scale) {
+    public void setClothVelocityScale(float scale) {
         clothInteractor.setVelocityScale(scale);
+    }
+
+    /**
+     * How much of the body's movement the cloth feels at all: 1 all of it, 0 none.
+     *
+     * @implNote Unreal's {@code ClothVelocityScale}.
+     */
+    @ScriptCallable(name = "getClothVelocityScale", pure = true, category = CLOTH_CATEGORY)
+    public float clothVelocityScale() {
+        return clothInteractor.velocityScale();
+    }
+
+    /**
+     * How far, in blocks, the bone the cloth hangs from may move in one frame before the cloth is carried over with it
+     * instead of being thrown by the move; 0 or less never. 3 to start with.
+     *
+     * @param threshold blocks
+     * @implNote Unreal's {@code SetTeleportDistanceThreshold} ({@code SkeletalMeshComponent.h:1611-1619}), 300 cm
+     *     there.
+     */
+    @ScriptCallable(name = "setTeleportDistanceThreshold", category = CLOTH_CATEGORY)
+    public void setTeleportDistanceThreshold(float threshold) {
+        clothInteractor.setTeleportDistanceThreshold(threshold);
+    }
+
+    /**
+     * How far, in blocks, the bone the cloth hangs from may move in one frame before the cloth is carried over; 0 or
+     * less never.
+     *
+     * @implNote Unreal's {@code GetTeleportDistanceThreshold}.
+     */
+    @ScriptCallable(name = "getTeleportDistanceThreshold", pure = true, category = CLOTH_CATEGORY)
+    public float teleportDistanceThreshold() {
+        return clothInteractor.teleportDistanceThreshold();
+    }
+
+    /**
+     * How far, in degrees, the bone the cloth hangs from may turn in one frame before the cloth is carried over with it;
+     * 0 (the default) or less never.
+     *
+     * @param threshold degrees
+     * @implNote Unreal's {@code SetTeleportRotationThreshold} ({@code SkeletalMeshComponent.h:1595-1603}).
+     */
+    @ScriptCallable(name = "setTeleportRotationThreshold", category = CLOTH_CATEGORY)
+    public void setTeleportRotationThreshold(float threshold) {
+        clothInteractor.setTeleportRotationThreshold(threshold);
+    }
+
+    /**
+     * How far, in degrees, the bone the cloth hangs from may turn in one frame before the cloth is carried over; 0 or
+     * less never.
+     *
+     * @implNote Unreal's {@code GetTeleportRotationThreshold}.
+     */
+    @ScriptCallable(name = "getTeleportRotationThreshold", pure = true, category = CLOTH_CATEGORY)
+    public float teleportRotationThreshold() {
+        return clothInteractor.teleportRotationThreshold();
+    }
+
+    /**
+     * Whether a jump past the teleport thresholds also puts the cloth back to how it hangs at rest; on to start with.
+     *
+     * @param reset back to rest after such a jump, or only carried over
+     * @implNote Unreal's {@code bResetAfterTeleport} ({@code SkeletalMeshComponent.h:828-830}).
+     */
+    @ScriptCallable(name = "setResetAfterTeleport", category = CLOTH_CATEGORY)
+    public void setResetAfterTeleport(boolean reset) {
+        clothInteractor.setResetAfterTeleport(reset);
+    }
+
+    /**
+     * Whether a jump past the teleport thresholds also puts the cloth back to how it hangs at rest.
+     *
+     * @implNote Unreal's {@code bResetAfterTeleport}.
+     */
+    @ScriptCallable(name = "getResetAfterTeleport", pure = true, category = CLOTH_CATEGORY)
+    public boolean resetAfterTeleport() {
+        return clothInteractor.resetAfterTeleport();
+    }
+
+    /**
+     * What the cloth's next frame is asked to be: carried over (a teleport), put back to rest as well, or neither —
+     * by Force Cloth Next Update Teleport and its like, or by the cloth itself on resuming.
+     *
+     * @implNote Unreal's {@code ClothTeleportMode} ({@code SkeletalMeshComponent.h:687-689}), read only.
+     */
+    @ScriptCallable(name = "getClothTeleportMode", pure = true, category = CLOTH_CATEGORY)
+    public ClothSimulation.TeleportMode clothTeleportMode() {
+        ClothInstance running = clothInstance;
+        return clothInteractor.requestedTeleportMode(running == null ? null : running.simulation());
+    }
+
+    /**
+     * Takes back a teleport or a reset asked for the cloth's next frame: it goes on as it was.
+     *
+     * @implNote Unreal's {@code ResetClothTeleportMode} ({@code SkeletalMeshComponent.h:1413-1417}).
+     */
+    @ScriptCallable(name = "resetClothTeleportMode", category = CLOTH_CATEGORY)
+    public void resetClothTeleportMode() {
+        clothInteractor.resetTeleportMode();
+    }
+
+    /**
+     * Makes the cloth again on the next frame: a new simulation, from rest, with what is set on the interactor; Allow
+     * Cloth Actors taken up as it is now.
+     *
+     * @implNote Unreal's {@code RecreateClothingActors} ({@code SkeletalMeshComponent.h:2555-2557}).
+     */
+    @ScriptCallable(name = "recreateClothingActors", category = CLOTH_CATEGORY)
+    public void recreateClothingActors() {
+        clothInteractor.recreate();
+    }
+
+    /**
+     * Makes the cloth collide with another renderer's body too: the spheres, capsules and tapered capsules of a physics
+     * asset, each where that renderer's bone of its name is, every frame. A cape worn over armour another renderer
+     * draws, say. The same pair twice is added once.
+     *
+     * @param sourceComponent     the renderer whose bones carry the shapes
+     * @param sourcePhysicsAsset  the shapes; its boxes and convex shapes are left out
+     * @implNote Unreal's {@code AddClothCollisionSource} ({@code SkeletalMeshComponent.h:2598-2599}); the shapes it
+     *     takes are its {@code ExtractCollisions}'. The other renderer's bones are read as it has them when this cloth's
+     *     frame starts, which for a body whose pose runs alongside is the frame before: Unreal orders the two ticks.
+     */
+    @ScriptCallable(name = "addClothCollisionSource", category = CLOTH_CATEGORY)
+    public void addClothCollisionSource(
+            SkinnedMeshRendererComponent sourceComponent,
+            @ScriptPin(kind = "asset:" + ESAssetKinds.PHYSICS_ASSET_ID) String sourcePhysicsAsset) {
+        if (sourceComponent != null && sourcePhysicsAsset != null) {
+            clothCollisionSources.add(sourceComponent, sourcePhysicsAsset);
+        }
+    }
+
+    /**
+     * Stops the cloth colliding with a renderer added by Add Cloth Collision Source, whatever physics assets it was
+     * added with.
+     *
+     * @param sourceComponent the renderer added
+     * @implNote Unreal's {@code RemoveClothCollisionSources}.
+     */
+    @ScriptCallable(name = "removeClothCollisionSources", category = CLOTH_CATEGORY)
+    public void removeClothCollisionSources(SkinnedMeshRendererComponent sourceComponent) {
+        clothCollisionSources.remove(sourceComponent);
+    }
+
+    /**
+     * Stops the cloth colliding with one renderer and physics asset added by Add Cloth Collision Source.
+     *
+     * @param sourceComponent    the renderer added
+     * @param sourcePhysicsAsset the physics asset it was added with
+     * @implNote Unreal's {@code RemoveClothCollisionSource}.
+     */
+    @ScriptCallable(name = "removeClothCollisionSource", category = CLOTH_CATEGORY)
+    public void removeClothCollisionSource(
+            SkinnedMeshRendererComponent sourceComponent,
+            @ScriptPin(kind = "asset:" + ESAssetKinds.PHYSICS_ASSET_ID) String sourcePhysicsAsset) {
+        if (sourcePhysicsAsset != null) {
+            clothCollisionSources.remove(sourceComponent, sourcePhysicsAsset);
+        }
+    }
+
+    /**
+     * Stops the cloth colliding with every renderer added by Add Cloth Collision Source.
+     *
+     * @implNote Unreal's {@code ResetClothCollisionSources}.
+     */
+    @ScriptCallable(name = "resetClothCollisionSources", category = CLOTH_CATEGORY)
+    public void resetClothCollisionSources() {
+        clothCollisionSources.clear();
+    }
+
+    /** The other renderers' shapes the cloth collides with: what the cloth reads each frame. */
+    ClothCollisionSources clothCollisionSources() {
+        return clothCollisionSources;
+    }
+
+    /** How many renderer and physics asset pairs the cloth collides with besides its own (for a test). */
+    public int clothCollisionSourceCount() {
+        return clothCollisionSources.size();
     }
 
     /**

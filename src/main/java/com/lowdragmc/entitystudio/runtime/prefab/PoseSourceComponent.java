@@ -16,6 +16,7 @@ import com.lowdragmc.entitystudio.core.skeleton.PoseSnapshot;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.core.wind.WindQuery;
 import com.lowdragmc.entitystudio.runtime.collision.CanBeCharacterBase;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
@@ -34,7 +35,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
-import java.util.function.Supplier;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
@@ -453,14 +453,8 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
                 frameGravity(tree),
                 away > 1,
                 sizeBracket(tree),
-                host == null ? null : ESEntityRuntime.drivingMover(host));
-        Supplier<? extends Vector3fc> wind = previewWind;
-        if (wind != null && host == null) {
-            Vector3fc blowing = wind.get();
-            if (blowing != null) {
-                postPoseFrame.wind.set(blowing);
-            }
-        }
+                host == null ? null : ESEntityRuntime.drivingMover(host),
+                previewWind);
         if (postPoseRun.length < stages.length) {
             postPoseRun = new PostPoseStage[stages.length];
         }
@@ -476,16 +470,25 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
     }
 
     /**
-     * The wind what hangs off a pose with no entity under it is blown by, blocks per second along the level's axes, read
-     * every frame: an editor's preview wind (the cloth editor's), in place of the level's wind sources, which a preview
-     * in no level has none of (doc 72 §4.8). Null for none.
+     * The wind what hangs off a pose with no entity under it is blown by — its cloths, and a blueprint's Anim Dynamics
+     * chains — asked every frame where each is: an editor preview's own wind, in place of the level's wind sources,
+     * which a preview in no level has none of (doc 72 §4.8). Null for none.
+     *
+     * @implNote Unreal's animation editor spawns a wind source into its preview scene for the same reason
+     *     ({@code AnimationEditorPreviewScene.cpp:1121-1190}).
      */
-    public void setPreviewWind(@Nullable Supplier<? extends Vector3fc> wind) {
+    public void setPreviewWind(@Nullable WindQuery wind) {
         this.previewWind = wind;
     }
 
+    /** What {@link #setPreviewWind} set, or null. */
     @Nullable
-    private transient Supplier<? extends Vector3fc> previewWind;
+    protected WindQuery previewWind() {
+        return previewWind;
+    }
+
+    @Nullable
+    private transient WindQuery previewWind;
 
     /** The worker's half, at the very end of a source's {@code evaluateFrame}: what {@link #preparePostPose} prepared. */
     protected final void runPostPose() {
