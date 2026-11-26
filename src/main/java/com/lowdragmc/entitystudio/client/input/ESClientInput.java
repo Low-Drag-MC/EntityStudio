@@ -10,7 +10,7 @@ import com.lowdragmc.entitystudio.runtime.input.*;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.client.CameraType;
@@ -56,10 +56,14 @@ public final class ESClientInput {
     /** Reused: this runs every tick and the list is almost always empty or of length one. */
     private static final List<InputContextComponent> SCRATCH = new ArrayList<>();
 
-    private static final Map<String, Integer> WANTED = new HashMap<>();
+    /**
+     * In declaration order — the prefab's components, then what graphs added — which is the order new contexts are
+     * pushed in, and so which of two of equal priority keeps a key they share ({@link ESInputRuntime#push}).
+     */
+    private static final Map<String, Integer> WANTED = new LinkedHashMap<>();
 
     /** What the reconciler pushed last tick, so it can pop exactly what it pushed. */
-    private static final Map<String, Integer> HELD = new HashMap<>();
+    private static final Map<String, Integer> HELD = new LinkedHashMap<>();
 
     private ESClientInput() {}
 

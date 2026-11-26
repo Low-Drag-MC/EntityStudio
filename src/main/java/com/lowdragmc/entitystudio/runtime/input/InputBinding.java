@@ -36,13 +36,10 @@ public record InputBinding(KeySpec key, InputMappingDef mapping) {
     static Configurator configurator(Supplier<InputBinding> getter, Consumer<InputBinding> setter) {
         ConfiguratorGroup row = new ConfiguratorGroup("es.input.binding", false);
 
-        // Changing the kind replaces the key too: a value left over from the other kind resolves to nothing and reports
-        // no error.
-        row.addConfigurators(new ConfiguratorSelectorConfigurator<>(
+        ConfiguratorSelectorConfigurator<KeyKind> kinds = new ConfiguratorSelectorConfigurator<>(
                 "es.input.key_kind",
                 () -> getter.get().key().kind(),
-                kind -> setter.accept(
-                        new InputBinding(firstOf(kind), getter.get().mapping())),
+                kind -> setter.accept(withKind(getter.get(), kind)),
                 KeyKind.VANILLA,
                 true,
                 List.of(KeyKind.values()),
@@ -56,15 +53,19 @@ public record InputBinding(KeySpec key, InputMappingDef mapping) {
                                 true)
                         // binding a mouse axis takes the camera from the game; without a script turning it, the
                         // camera stops moving, so the tip says so where the choice is made
-                        .setTips("es.input.key.tip"))));
+                        .setTips("es.input.key.tip")));
+        kinds.setTips("es.input.key_kind.tip");
+        row.addConfigurators(kinds);
 
         // the same asset-reference row as every other asset reference (selector dialog, preview, drag from the
         // Resources panel), not a string list of action ids
-        row.addConfigurators(InspectorFields.assetRef(
+        Configurator action = InspectorFields.assetRef(
                 "es.input.action",
                 ESAssetKinds.INPUT_ACTION,
                 () -> getter.get().actionId(),
-                action -> setter.accept(new InputBinding(getter.get().key(), remap(getter, action)))));
+                picked -> setter.accept(new InputBinding(getter.get().key(), remap(getter, picked))));
+        action.setTips("es.input.action.tip");
+        row.addConfigurators(action);
 
         // and the mapping's own @Configurable fields — its two chains, each a polymorphic list
         ConfiguratorParser.createConfigurators(row, getter.get().mapping());
@@ -122,11 +123,12 @@ public record InputBinding(KeySpec key, InputMappingDef mapping) {
     }
 
     /**
-     * The first key of a kind, which is what switching kinds lands on. Empty (samples as silence) when the machine
-     * offers none — a server, or a client whose catalogue is not installed yet.
+     * The binding with its key source switched, and no key of the new kind yet: one left over from the other kind
+     * resolves to nothing, and a real key filled in for the author would be bound while the row is half made — masking
+     * it in every lower-priority context, and looking deliberate ({@link InputContextDef}'s new row is keyless for the
+     * same reason).
      */
-    private static KeySpec firstOf(KeyKind kind) {
-        List<String> candidates = KeyCatalogue.candidates(kind);
-        return new KeySpec(kind, candidates.isEmpty() ? "" : candidates.get(0));
+    static InputBinding withKind(InputBinding binding, KeyKind kind) {
+        return new InputBinding(new KeySpec(kind, ""), binding.mapping());
     }
 }

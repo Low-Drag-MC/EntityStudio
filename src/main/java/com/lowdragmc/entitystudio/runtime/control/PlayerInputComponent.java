@@ -453,16 +453,22 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
      *
      * <p>Only for the body this client steers ({@link #steeredHere}), asked first: at most one entity on a client
      * answers yes, which keeps this hook off every other entity's asset lookup.
+     *
+     * <p>The controller's turns are spent every such frame, whether or not a script listens: Unreal's
+     * {@code PlayerTick} runs {@code UpdateRotation} unconditionally, and Java asking for a turn with
+     * {@link ControllerComponent#addYawInput} on a body no script steers was once never turned at all.
      */
     @Override
     public void updateFrame(float deltaSeconds) {
-        if (!steeredHere() || steeredFrame.isEmpty()) {
+        if (!steeredHere()) {
             return;
         }
-        inputFrame++;
-        own.beginFrame(controlYaw(), controlPitch());
-        frameDeltaSeconds = deltaSeconds;
-        steeredFrame.broadcast(this);
+        if (!steeredFrame.isEmpty()) {
+            inputFrame++;
+            own.beginFrame(controlYaw(), controlPitch());
+            frameDeltaSeconds = deltaSeconds;
+            steeredFrame.broadcast(this);
+        }
         // after the handlers that asked for turns: one caller fixes the order, as Unreal's TickActor does
         ControllerComponent controller = controller();
         if (controller != null) {

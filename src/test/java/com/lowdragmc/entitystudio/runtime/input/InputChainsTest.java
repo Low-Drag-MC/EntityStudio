@@ -46,6 +46,21 @@ class InputChainsTest {
         assertFalse(press(new ChordTrigger()).fires(TriggerEvent.TRIGGERED), "a Chord naming no action blocks");
     }
 
+    /**
+     * Switching a binding's Key Source leaves it with no key, as a new row has none: it once landed on the first key of
+     * the new kind, so a row left half made bound a real key to its action and took it from every context below.
+     */
+    @Test
+    void switchingTheKeySourceLeavesNoKey() {
+        InputMappingDef mapping = new InputMappingDef("es_jump").trigger(new PressedTrigger());
+        InputBinding switched =
+                InputBinding.withKind(new InputBinding(KeySpec.vanilla("key.jump"), mapping), KeyKind.RAW);
+        assertEquals(KeyKind.RAW, switched.key().kind());
+        assertTrue(switched.key().isEmpty(), "no key picked for the author: " + switched.key());
+        assertEquals("es_jump", switched.actionId(), "the action stays");
+        assertEquals(mapping.triggers(), switched.mapping().triggers(), "and so do the chains");
+    }
+
     /** All three axes, so it negates a key on either side of a Swizzle: a key's value is on X before one, Y after. */
     @Test
     void theModifierThePlusAddsNegatesAKeyEitherSideOfASwizzle() {

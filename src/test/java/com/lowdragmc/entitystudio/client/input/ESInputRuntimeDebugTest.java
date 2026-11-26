@@ -231,6 +231,60 @@ class ESInputRuntimeDebugTest {
         assertEquals("", runtime.actionTriggerDebugState(DISMOUNT), "an action nothing evaluates says nothing");
     }
 
+    /**
+     * A binding to no action swallows its key: taken from the contexts below, feeding nothing — what the Input Context
+     * Window teaches for blocking a key for a while, so said as that rather than as an action that is missing.
+     */
+    @Test
+    void aBindingToNoActionSwallowsItsKey() {
+        library.action(JUMP, new InputActionDef());
+        library.context(
+                ON_FOOT, new InputContextDef().priority(0).bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
+        library.context(
+                MOUNTED, new InputContextDef().priority(10).bind(new InputBinding(SPACE, new InputMappingDef(""))));
+        runtime.push(ON_FOOT);
+        runtime.push(MOUNTED);
+        runtime.advance(TICK);
+
+        assertEquals(BindingStatus.NO_ACTION, binding(MOUNTED, SPACE).status());
+        assertEquals(BindingStatus.MASKED, binding(ON_FOOT, SPACE).status(), "and the key is not the foot's");
+        assertEquals(List.of(), runtime.actionsForDebug(), "nothing is evaluated for it");
+    }
+
+    /**
+     * Two contexts at one priority binding one key: the one pushed first keeps it, whatever they are called — not
+     * whichever a hash happened to put first. Pushed both ways round, with names that sort the other way.
+     */
+    @Test
+    void atEqualPriorityTheContextPushedFirstKeepsTheKey() {
+        library.action(JUMP, new InputActionDef());
+        library.action(DISMOUNT, new InputActionDef());
+        library.context(
+                MOUNTED,
+                new InputContextDef().priority(5).bind(new InputBinding(SPACE, new InputMappingDef(DISMOUNT))));
+        library.context(
+                ON_FOOT, new InputContextDef().priority(5).bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
+
+        runtime.push(MOUNTED);
+        runtime.push(ON_FOOT);
+        runtime.advance(TICK);
+        assertEquals(BindingStatus.LIVE, binding(MOUNTED, SPACE).status(), "pushed first");
+        assertEquals(BindingStatus.MASKED, binding(ON_FOOT, SPACE).status());
+
+        runtime.clear();
+        runtime.push(ON_FOOT);
+        runtime.push(MOUNTED);
+        runtime.advance(TICK);
+        assertEquals(BindingStatus.LIVE, binding(ON_FOOT, SPACE).status(), "pushed first the other way round");
+        assertEquals(BindingStatus.MASKED, binding(MOUNTED, SPACE).status());
+
+        runtime.push(ON_FOOT);
+        runtime.pop(ON_FOOT);
+        runtime.advance(TICK);
+        assertEquals(
+                BindingStatus.LIVE, binding(ON_FOOT, SPACE).status(), "a second claim and its release move nothing");
+    }
+
     @Test
     void clearingForgetsWhatTheDebuggerWasShown() {
         library.action(JUMP, new InputActionDef());

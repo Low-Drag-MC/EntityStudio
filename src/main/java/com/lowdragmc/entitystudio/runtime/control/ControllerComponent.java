@@ -130,7 +130,8 @@ public class ControllerComponent extends ESComponent {
 
     /**
      * Asks the view to turn, in vanilla's mouse units — Unreal's {@code AddYawInput}. Accumulated so handlers
-     * compose, and spent by {@link #updateRotation}.
+     * compose, and spent by {@link #updateRotation}: at the end of every frame on the client steering the body, by its
+     * {@link PlayerInputComponent}; a body steered from nowhere here spends nothing until something calls it.
      *
      * <p>The look lock is checked here, as Unreal's {@code RotationInput.Yaw += !IsLookInputIgnored() ? Val : 0}
      * does. It used to be checked only in {@code MouseHandlerMixin}, which a script reading the mouse itself never

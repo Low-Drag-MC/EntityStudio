@@ -42,28 +42,38 @@ public final class ActionInstance {
         return event.fires(bound);
     }
 
-    /** Seconds the action has spent being evaluated at all — {@code Ongoing} plus {@code Triggered}. */
+    /**
+     * Seconds the action has spent being evaluated at all — {@code Ongoing} plus {@code Triggered}. On the evaluation
+     * it is {@code Canceled} or {@code Completed}, how long the attempt lasted; 0 from the next one.
+     */
     public float elapsedSeconds() {
         return elapsedProcessedSeconds;
     }
 
-    /** Seconds it has spent actually triggering. */
+    /**
+     * Seconds it has spent actually triggering. On the evaluation it is {@code Completed}, how long it triggered; 0
+     * from the next one, and on any evaluation that is not {@code Triggered} or {@code Completed}.
+     */
     public float triggeredSeconds() {
         return elapsedTriggeredSeconds;
     }
 
     void set(InputValue value, TriggerState state, TriggerEvent.Internal event, float deltaSeconds) {
+        // The clocks are per attempt, reset where Unreal resets them: after the evaluation that ended the attempt has
+        // been heard (EvaluateInputDelegates, after its delegates). Reset as it ended, a release handler read 0 for
+        // "how long was it held"; left running, the next attempt would start from the last one's number.
+        TriggerEvent previous = this.event.reported();
+        if (previous == TriggerEvent.NONE || previous == TriggerEvent.CANCELED || previous == TriggerEvent.COMPLETED) {
+            elapsedProcessedSeconds = 0f;
+        }
+        if (previous != TriggerEvent.TRIGGERED) {
+            elapsedTriggeredSeconds = 0f;
+        }
         this.value = value;
         this.state = state;
         this.event = event;
         elapsedProcessedSeconds += state != TriggerState.NONE ? deltaSeconds : 0f;
         elapsedTriggeredSeconds += event.reported() == TriggerEvent.TRIGGERED ? deltaSeconds : 0f;
-        if (state == TriggerState.NONE) {
-            // the clocks are per attempt: left running, "how long has this been held" would answer with a
-            // plausible-looking number from the last hold
-            elapsedProcessedSeconds = 0f;
-            elapsedTriggeredSeconds = 0f;
-        }
     }
 
     void reset() {

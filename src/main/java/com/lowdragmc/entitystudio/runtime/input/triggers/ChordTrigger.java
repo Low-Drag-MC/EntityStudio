@@ -17,6 +17,11 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
  *
  * <p>Reads the other action's state, which may be the previous frame's (see {@link TriggerContext#stateOf}), so a
  * chord can react a frame late, as in Unreal. Chord on a held modifier, not on a one-frame pulse.
+ *
+ * <p>It qualifies its own binding's key and never stands in for it: while that key is neither down nor just let go,
+ * the chord says nothing and refuses nothing. Unreal gets the same by not evaluating such a mapping at all
+ * ({@code ProcessActionMappingEvent} skips {@code EKeyEvent::None}); this runtime evaluates every binding every frame,
+ * where a chord answering for an idle key fired its action, or started it, on the chord's key alone.
  */
 public class ChordTrigger extends InputTrigger {
 
@@ -25,6 +30,9 @@ public class ChordTrigger extends InputTrigger {
     /** The action that must be firing, by id. */
     @Configurable(name = "es.input.chord_action", tips = "es.input.chord_action.tip")
     public String chordAction = "";
+
+    /** Whether the last update found this binding's key idle — see the class note. */
+    private boolean keyIdle = true;
 
     @Override
     public String id() {
@@ -38,12 +46,22 @@ public class ChordTrigger extends InputTrigger {
 
     @Override
     public TriggerState update(TriggerContext context, InputValue value, float deltaSeconds) {
+        keyIdle = !value.isNonZero() && !lastValue.isNonZero();
+        if (keyIdle) {
+            return TriggerState.NONE;
+        }
         return context.stateOf(chordAction) == TriggerState.TRIGGERED ? TriggerState.TRIGGERED : TriggerState.NONE;
     }
 
     @Override
     public boolean blocks(TriggerState state) {
-        return state != TriggerState.TRIGGERED;
+        return !keyIdle && state != TriggerState.TRIGGERED;
+    }
+
+    @Override
+    public void reset() {
+        super.reset();
+        keyIdle = true;
     }
 
     @Override

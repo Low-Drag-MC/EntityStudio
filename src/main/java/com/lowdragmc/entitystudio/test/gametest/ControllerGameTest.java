@@ -6,9 +6,13 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.rpc.RpcKind;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
+import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -198,6 +202,42 @@ public final class ControllerGameTest {
                 "the control walked, or this proves nothing: " + (control.getZ() - controlFrom),
                 control.getZ() - controlFrom > 1.0);
         assertEq(helper, "and the locked one stayed put", lockedFrom, locked.getZ(), 1e-3f);
+        helper.succeed();
+    }
+
+    /**
+     * <b>A turn asked for from Java is spent with no script listening.</b> Unreal's {@code PlayerTick} runs
+     * {@code UpdateRotation} every frame; ours ran it only after a frame of {@code Input Action} entries, so on a body
+     * no script steered {@code addYawInput} piled up and never turned anything.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aTurnAskedFromJavaIsSpentWithNoScriptListening(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity entity = helper.spawn(ESEntities.STUDIO_ENTITY.get(), new BlockPos(1, 2, 1));
+        MoverPrefabs.giveBody(entity, () -> {
+            ESObject root = new ESObject("Steered");
+            root.addComponent(new CharacterMovementComponent());
+            root.addComponent(new PlayerInputComponent());
+            root.addComponent(new ControllerComponent());
+            return root;
+        });
+        PlayerInputComponent input = ESEntityRuntime.find(entity, PlayerInputComponent.class);
+        ControllerComponent controller = MoverPrefabs.controller(entity);
+        if (input == null || controller == null) {
+            helper.fail("the tree did not build a player input and a controller");
+            return;
+        }
+        assertTrue(helper, "the body is steered from here", input.steeredHere());
+        assertTrue(helper, "and nothing listens", input.inputListenerCount() == 0);
+        float before = entity.getYRot();
+
+        controller.addYawInput(100f);
+        input.updateFrame(1f / 60f);
+        assertEq(helper, "the frame spent it", before + 100f * 0.15f, entity.getYRot(), 1e-3f);
+
+        input.updateFrame(1f / 60f);
+        assertEq(helper, "once", before + 100f * 0.15f, entity.getYRot(), 1e-3f);
         helper.succeed();
     }
 

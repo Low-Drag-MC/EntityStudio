@@ -82,29 +82,30 @@ final class InputChains {
         List<String> ids = sorted(registered);
         String fallback = ids.contains(fresh) ? fresh : ids.isEmpty() ? "" : ids.get(0);
         return new ConfiguratorSelectorConfigurator<>(
-                "es.input.kind",
-                () -> {
-                    T current = getter.get();
-                    return current == null ? fallback : idOf.apply(current);
-                },
-                chosen -> {
-                    // a different kind is a different object: its fields have nothing to do with the
-                    // old one's, so it is replaced rather than converted
-                    T made = factory.apply(chosen);
-                    if (made != null) {
-                        setter.accept(made);
-                    }
-                },
-                fallback,
-                true,
-                ids,
-                id -> label(id, labelKey),
-                (chosen, rows) -> {
-                    T current = getter.get();
-                    if (current != null) {
-                        ConfiguratorParser.createConfigurators(rows, current);
-                    }
-                });
+                        "es.input.kind",
+                        () -> {
+                            T current = getter.get();
+                            return current == null ? fallback : idOf.apply(current);
+                        },
+                        chosen -> {
+                            // a different kind is a different object: its fields have nothing to do with the
+                            // old one's, so it is replaced rather than converted
+                            T made = factory.apply(chosen);
+                            if (made != null) {
+                                setter.accept(made);
+                            }
+                        },
+                        fallback,
+                        true,
+                        ids,
+                        id -> label(id, labelKey),
+                        (chosen, rows) -> {
+                            T current = getter.get();
+                            if (current != null) {
+                                ConfiguratorParser.createConfigurators(rows, current);
+                            }
+                        })
+                .setTips("es.input.kind.tip");
     }
 
     /** {@code fresh}, or the first kind by id when nothing claims that one, or nothing if none is registered. */

@@ -219,14 +219,14 @@ class ActionRuntimeTest {
     }
 
     /**
-     * The elapsed clocks, and the reason they reset.
+     * The elapsed clocks, and when they reset.
      *
-     * <p>They answer "how long has this been held", which is what a charged attack reads. Leaving
-     * them running after the action stops would answer with a number from the previous attempt —
-     * worse than zero, because it is plausible.
+     * <p>They answer "how long has this been held", which is what a charged attack reads — on release too, so the
+     * Completed evaluation still holds the hold; the next one starts again from zero. Leaving them running into the
+     * next attempt would answer with a number from the previous one — worse than zero, because it is plausible.
      */
     @Test
-    void theElapsedClocksRunWhileTriggeringAndResetWhenItStops() {
+    void theElapsedClocksRunWhileTriggeringAndResetAfterTheEnd() {
         ActionRuntime runtime = new ActionRuntime(new InputActionDef().valueType(InputValueType.BOOL));
         TestContext context = new TestContext();
 
@@ -236,8 +236,34 @@ class ActionRuntimeTest {
         assertEquals(2 * TICK, after.elapsedSeconds(), 1e-5f);
 
         ActionInstance released = tick(runtime, context, Mapping.key(0f));
-        assertEquals(0f, released.triggeredSeconds(), 0f);
-        assertEquals(0f, released.elapsedSeconds(), 0f);
+        assertEquals(TriggerEvent.COMPLETED, released.event());
+        assertEquals(2 * TICK, released.triggeredSeconds(), 1e-5f, "a release handler reads how long it fired");
+        assertEquals(2 * TICK, released.elapsedSeconds(), 1e-5f, "and how long the attempt was");
+
+        ActionInstance after2 = tick(runtime, context, Mapping.key(0f));
+        assertEquals(0f, after2.triggeredSeconds(), 0f, "then they start again");
+        assertEquals(0f, after2.elapsedSeconds(), 0f);
+
+        tick(runtime, context, Mapping.key(1f));
+        assertEquals(TICK, runtime.instance().elapsedSeconds(), 1e-5f, "from zero, not from the last hold");
+    }
+
+    /** A cancelled attempt — a hold let go too early — still says how long it was held, which is what a fizzle reads. */
+    @Test
+    void aCancelledHoldSaysHowLongItWasHeld() {
+        HoldTrigger hold = new HoldTrigger();
+        hold.holdSeconds = 1f;
+        ActionRuntime runtime = new ActionRuntime(new InputActionDef().valueType(InputValueType.BOOL));
+        TestContext context = new TestContext();
+        List<InputTrigger> held = List.of(hold);
+
+        tick(runtime, context, new Mapping(held, List.of(), InputValue.of(1f)));
+        tick(runtime, context, new Mapping(held, List.of(), InputValue.of(1f)));
+        tick(runtime, context, new Mapping(held, List.of(), InputValue.of(1f)));
+        ActionInstance letGo = tick(runtime, context, new Mapping(held, List.of(), InputValue.of(0f)));
+        assertEquals(TriggerEvent.CANCELED, letGo.event());
+        assertEquals(3 * TICK, letGo.elapsedSeconds(), 1e-5f);
+        assertEquals(0f, letGo.triggeredSeconds(), 0f, "it never fired");
     }
 
     /** The action's modifiers run after the mapping's, on the accumulated value. */
@@ -284,22 +310,32 @@ class ActionRuntimeTest {
     }
 
     /**
-     * A mapping whose only trigger is a chord fires whenever the chord is held — the key it is
-     * bound to does not enter into it. Unreal never meets this because it evaluates a mapping only
-     * on a frame its key produced an event; this runtime evaluates every mapping every frame, so an
-     * author who wants "shift while moving" and writes only the chord gets "moving".
+     * A mapping whose only trigger is a chord is its key, while the chord holds — "Shift + Space" — and never the chord
+     * alone. Unreal gets this by evaluating a mapping only on a frame its key produced an event; this runtime evaluates
+     * every mapping every frame, and the chord once fired the action with its key up.
      */
     @Test
-    void aChordAloneIsSatisfiedByTheChordAlone() {
+    void aChordAloneIsItsKeyWhileTheChordHolds() {
         ChordTrigger whileMoving = new ChordTrigger();
         whileMoving.chordAction = "es_move";
         ActionRuntime runtime = new ActionRuntime(new InputActionDef().valueType(InputValueType.BOOL));
         TestContext moving = new TestContext().state("es_move", TriggerState.TRIGGERED);
-        Mapping shiftUp = new Mapping(List.of(whileMoving), List.of(), InputValue.of(0f));
+        TestContext still = new TestContext();
+        List<InputTrigger> chord = List.of(whileMoving);
+
+        ActionInstance keyUp = tick(runtime, moving, new Mapping(chord, List.of(), InputValue.of(0f)));
+        assertEquals(TriggerState.NONE, keyUp.state(), "the chord held, the key up: nothing");
+        assertEquals(TriggerEvent.NONE, keyUp.event(), "not even a start");
         assertEquals(
                 TriggerState.TRIGGERED,
-                tick(runtime, moving, shiftUp).state(),
-                "the key is up and the action fires anyway — the chord is the only trigger there is");
+                tick(runtime, moving, new Mapping(chord, List.of(), InputValue.of(1f)))
+                        .state(),
+                "the key down while the chord holds: it fires");
+        assertEquals(
+                TriggerState.NONE,
+                tick(runtime, still, new Mapping(chord, List.of(), InputValue.of(1f)))
+                        .state(),
+                "and the key down without the chord does not");
     }
 
     /** Pressed next to the chord is the tap: once, on the frame the key goes down, while moving. */
@@ -332,6 +368,56 @@ class ActionRuntimeTest {
                 tick(runtime, moving, new Mapping(tap, List.of(), InputValue.of(1f)))
                         .state(),
                 "and holding it down does not fire again");
+        tick(runtime, moving, new Mapping(tap, List.of(), InputValue.of(0f)));
+        assertEquals(
+                TriggerState.NONE,
+                tick(runtime, moving, new Mapping(tap, List.of(), InputValue.of(0f)))
+                        .state(),
+                "let go, the chord still held: over");
+    }
+
+    /** The chord's key alone starts nothing: Started is the binding's key going down, not the modifier's. */
+    @Test
+    void holdingOnlyTheChordNeverStartsAPressedChord() {
+        ChordTrigger whileMoving = new ChordTrigger();
+        whileMoving.chordAction = "es_move";
+        List<InputTrigger> tap = List.of(new PressedTrigger(), whileMoving);
+        ActionRuntime runtime = new ActionRuntime(new InputActionDef().valueType(InputValueType.BOOL));
+        TestContext moving = new TestContext().state("es_move", TriggerState.TRIGGERED);
+
+        for (int i = 0; i < 3; i++) {
+            ActionInstance idle = tick(runtime, moving, new Mapping(tap, List.of(), InputValue.of(0f)));
+            assertEquals(TriggerState.NONE, idle.state(), "the chord held, the key up, tick " + i);
+            assertFalse(idle.fires(TriggerEvent.STARTED), "and nothing started, tick " + i);
+        }
+    }
+
+    /** A chord blocker on an idle key forbids nothing — there is nothing to forbid — and forbids its key once down. */
+    @Test
+    void aChordBlockerBlocksItsKeyNotTheIdleFrames() {
+        ChordBlockerTrigger notWhileMoving = new ChordBlockerTrigger();
+        notWhileMoving.chordAction = "es_move";
+        List<InputTrigger> blocked = List.of(new PressedTrigger(), notWhileMoving);
+        ActionRuntime runtime = new ActionRuntime(new InputActionDef().valueType(InputValueType.BOOL));
+        TestContext moving = new TestContext().state("es_move", TriggerState.TRIGGERED);
+        TestContext still = new TestContext();
+
+        assertEquals(
+                TriggerState.NONE,
+                tick(runtime, moving, new Mapping(blocked, List.of(), InputValue.of(0f)))
+                        .state());
+        assertEquals(
+                TriggerState.NONE,
+                tick(runtime, moving, new Mapping(blocked, List.of(), InputValue.of(1f)))
+                        .state(),
+                "pressed while moving: blocked");
+        tick(runtime, still, new Mapping(blocked, List.of(), InputValue.of(0f)));
+        tick(runtime, still, new Mapping(blocked, List.of(), InputValue.of(0f)));
+        assertEquals(
+                TriggerState.TRIGGERED,
+                tick(runtime, still, new Mapping(blocked, List.of(), InputValue.of(1f)))
+                        .state(),
+                "pressed while still: it fires");
     }
 
     private static NegateModifier negate() {

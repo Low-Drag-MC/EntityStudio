@@ -368,6 +368,10 @@ public final class InputContextDebugger implements ComponentDebugger<InputContex
                 line.append("  action not found — and the key is still taken from every context below");
                 colour = BAD;
             }
+            case NO_ACTION -> {
+                line.append("  swallowed — taken from every context below, and does nothing");
+                colour = DIM;
+            }
             case CONTEXT_OFF -> {
                 line.append("  off in this perspective");
                 colour = DIM;

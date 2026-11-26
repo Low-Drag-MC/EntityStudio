@@ -26,6 +26,7 @@ public final class ChordBlockerTrigger extends ChordTrigger {
         return TriggerKind.BLOCKER;
     }
 
+    /** Says nothing for an idle key ({@link ChordTrigger}), so blocks nothing then either. */
     @Override
     public boolean blocks(TriggerState state) {
         return state == TriggerState.TRIGGERED;

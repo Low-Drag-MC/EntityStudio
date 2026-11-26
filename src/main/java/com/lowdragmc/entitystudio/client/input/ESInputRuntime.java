@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.util.RegistryRefs;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.input.ActionInstance;
 import com.lowdragmc.entitystudio.runtime.input.ActionRuntime;
 import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
@@ -52,8 +53,8 @@ import org.jetbrains.annotations.Nullable;
  * <p>An action nobody has pushed a context for is not evaluated at all — the requirement this design was asked for: no
  * listener, no work.
  *
- * <p>When two active contexts bind the same key, the higher-priority one takes it and the lower one does not see it.
- * Decided when the binding list is rebuilt rather than per evaluation, so what an action is worth does not depend on
+ * <p>When two active contexts bind the same key, the higher-priority one takes it and the lower one does not see it;
+ * at equal priority, the one pushed first. Decided when the binding list is rebuilt rather than per evaluation, so what an action is worth does not depend on
  * evaluation order; Unreal draws the line in the same place ({@code RebuildControlMappings}). Masking is per key across
  * contexts, never within one: a context binding Space to both Jump and Dodge (one of them chorded) means both, which is
  * the point of chords.
@@ -376,6 +377,8 @@ public final class ESInputRuntime {
          * here. The key is still taken: a lower-priority context binding it does not see it either.
          */
         UNRESOLVED_ACTION,
+        /** It names no action: the key is taken from every context below and does nothing — a key swallowed. */
+        NO_ACTION,
         /** Its whole context is not live in the perspective the player is looking through. */
         CONTEXT_OFF
     }
@@ -702,7 +705,8 @@ public final class ESInputRuntime {
         // the reference travels with the definition: it is the only name a context has, and the one
         // an author can act on when the warning below names it
         List<Map.Entry<String, Pushed>> ordered = new ArrayList<>(pushed.entrySet());
-        // highest priority first, so the first context to claim a key is the one that keeps it
+        // highest priority first, so the first context to claim a key is the one that keeps it; stable over the push
+        // order, so of two at one priority the one pushed first keeps it (Unreal leaves a tie unordered)
         ordered.sort(Comparator.comparingInt((Map.Entry<String, Pushed> entry) ->
                         entry.getValue().def().priority())
                 .reversed());
@@ -742,10 +746,18 @@ public final class ESInputRuntime {
                     continue;
                 }
                 claimedHere.putIfAbsent(key, new Claim(entry.getKey(), binding.actionId()));
+                if (binding.actionId().isEmpty()) {
+                    // bound to nothing on purpose: how a context swallows a key, which the Input Context Window's
+                    // tip teaches, so no warning
+                    bindingViews.add(new BindingView(
+                            entry.getKey(), key, binding.actionId(), BindingStatus.NO_ACTION, null, null));
+                    continue;
+                }
                 InputActionDef action = actionDef(binding.actionId());
                 if (action == null) {
-                    EntityStudio.LOGGER.warn(
-                            "[es] input context {} binds {} to an action this side " + "cannot resolve: {}",
+                    WarnOnce.warn(
+                            "input_context_action:" + entry.getKey() + ":" + binding.actionId(),
+                            "[es] input context {} binds {} to an action this side cannot resolve: {}",
                             entry.getKey(),
                             key,
                             binding.actionId());

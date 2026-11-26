@@ -210,9 +210,7 @@ public final class InputExample {
         }
         if (dodge != null) {
             // A tap of V while moving: V Pressed, chorded on the built-in Move (Unreal's Chord Action trigger next to
-            // a Pressed one). The chord is implicit and the press is the explicit trigger that makes the key matter:
-            // an implicit alone is satisfied by the chord alone, and every mapping is evaluated every frame, so
-            // walking by itself would dodge.
+            // a Pressed one). The chord only qualifies V; the press makes it a tap rather than every frame V is held.
             ChordTrigger whileMoving = new ChordTrigger();
             whileMoving.chordAction = BuiltinInputs.MOVE;
             context.bind(new InputBinding(
