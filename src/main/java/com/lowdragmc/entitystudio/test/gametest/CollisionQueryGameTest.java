@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.runtime.collision.Body;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.entitystudio.runtime.collision.Collision;
+import com.lowdragmc.entitystudio.runtime.collision.CollisionLibrary;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.collision.OverlapResult;
@@ -18,6 +19,7 @@ import com.lowdragmc.entitystudio.runtime.collision.TraceQuery;
 import com.lowdragmc.entitystudio.runtime.combat.Attacks;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.LocalPrefabs;
+import com.lowdragmc.entitystudio.runtime.script.member.ScriptMembers;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -832,6 +834,38 @@ public final class CollisionQueryGameTest {
                 helper,
                 "and an entity switched off is not there at all",
                 down(pig, 5.0, 0.2).world(false).multi().isEmpty());
+        helper.succeed();
+    }
+
+    /**
+     * <b>A Trace By Channel left on its default meets the mob in front of it</b>: the default is Vanilla Aim, which
+     * creatures block, so "what is in front of me" finds the pig rather than the floor behind it.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aDefaultChannelTraceStopsAtAVanillaMob(GameTestHelper helper) {
+        CollisionProfiles.bootstrap();
+        ESGameTestHelpers.buildFloor(helper);
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 4));
+        for (String function :
+                List.of("lineTraceByChannel", "sphereTraceByChannel", "boxTraceByChannel", "capsuleTraceByChannel")) {
+            String channel = ScriptMembers.of(CollisionLibrary.class).function(function).params().stream()
+                    .filter(p -> p.name().equals("traceChannel"))
+                    .findFirst()
+                    .orElseThrow()
+                    .defaultValue();
+            assertEq(helper, function + " defaults to Vanilla Aim", CollisionChannels.VANILLA_AIM_ID, channel);
+        }
+        List<HitResult> hits = Collision.trace(
+                        pig.level(),
+                        new Vec3(pig.getX(), pig.getY() + 5.0, pig.getZ()),
+                        new Vec3(pig.getX(), pig.getY() - 1.0, pig.getZ()))
+                .byChannel(CollisionChannels.VANILLA_AIM_ID)
+                .multi();
+        assertTrue(helper, "a trace by that default is stopped", !hits.isEmpty());
+        HitResult first = hits.get(0);
+        assertEq(helper, "by the pig, before the floor", pig, first.entity());
+        assertTrue(helper, "which blocks it", first.blocking());
         helper.succeed();
     }
 

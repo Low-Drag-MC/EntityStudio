@@ -8,6 +8,7 @@ import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setInputC
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.setOption;
 import static com.lowdragmc.entitystudio.runtime.script.GraphAuthoring.wire;
 
+import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.movement.instant.TeleportEffect;
 import com.lowdragmc.entitystudio.core.physics.PhysicalAnimationSettings;
@@ -310,6 +311,8 @@ public final class YunlingKeys {
         wire(model, pelvis, MemberNodes.RESULT, below, "a");
         wire(model, down, "out", below, "b");
         NodeModel ground = addFunction(model, CollisionLibrary.class, "lineTraceByChannel", new Vector2f(x + 1040, y));
+        // the ground under her, not a mob lying there: Visibility passes through creatures
+        setInputConstant(ground, "traceChannel", CollisionChannels.VISIBILITY_ID);
         wire(model, lying, "trueExec", ground, "trigger");
         wire(model, pelvis, MemberNodes.RESULT, ground, "start");
         wire(model, below, "out", ground, "end");

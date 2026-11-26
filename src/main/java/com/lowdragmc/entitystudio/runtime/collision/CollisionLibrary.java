@@ -72,7 +72,8 @@ public final class CollisionLibrary {
      *
      * @param start           where it starts, in the level
      * @param end             where it ends, in the level
-     * @param traceChannel    the channel it asks: whoever does not ignore it is met
+     * @param traceChannel    the channel it asks: whoever does not ignore it is met. Vanilla Aim by default, which
+     *                        blocks and creatures both stop; Visibility passes through every creature
      * @param onlyObjectTypes meet only these object types, still asking the channel; none for any
      * @param actorsToIgnore  entities left out entirely
      * @param ignoreSelf      leave this script's own body out
@@ -88,7 +89,7 @@ public final class CollisionLibrary {
             ScriptContext run,
             Vector3fc start,
             Vector3fc end,
-            @ScriptPin(kind = "collision_channel", defaultValue = CollisionChannels.VISIBILITY_ID) String traceChannel,
+            @ScriptPin(kind = "collision_channel", defaultValue = CollisionChannels.VANILLA_AIM_ID) String traceChannel,
             @ScriptPin(kind = "collision_object_types") String onlyObjectTypes,
             @Nullable List<Entity> actorsToIgnore,
             @ScriptPin(defaultValue = "true") boolean ignoreSelf,
@@ -227,7 +228,8 @@ public final class CollisionLibrary {
      * @param start           where its centre starts, in the level
      * @param end             where its centre ends, in the level
      * @param radius          its radius, blocks
-     * @param traceChannel    the channel it asks: whoever does not ignore it is met
+     * @param traceChannel    the channel it asks: whoever does not ignore it is met. Vanilla Aim by default, which
+     *                        blocks and creatures both stop; Visibility passes through every creature
      * @param onlyObjectTypes meet only these object types, still asking the channel; none for any
      * @param actorsToIgnore  entities left out entirely
      * @param ignoreSelf      leave this script's own body out
@@ -244,7 +246,7 @@ public final class CollisionLibrary {
             Vector3fc start,
             Vector3fc end,
             @ScriptPin(defaultValue = "0.5") float radius,
-            @ScriptPin(kind = "collision_channel", defaultValue = CollisionChannels.VISIBILITY_ID) String traceChannel,
+            @ScriptPin(kind = "collision_channel", defaultValue = CollisionChannels.VANILLA_AIM_ID) String traceChannel,
             @ScriptPin(kind = "collision_object_types") String onlyObjectTypes,
             @Nullable List<Entity> actorsToIgnore,
             @ScriptPin(defaultValue = "true") boolean ignoreSelf,
@@ -381,7 +383,8 @@ public final class CollisionLibrary {
      * @param end             where its centre ends, in the level
      * @param halfSize        half its size on each axis, blocks
      * @param orientation     degrees about x (pitch), y (yaw) and z (roll), turned yaw first
-     * @param traceChannel    the channel it asks: whoever does not ignore it is met
+     * @param traceChannel    the channel it asks: whoever does not ignore it is met. Vanilla Aim by default, which
+     *                        blocks and creatures both stop; Visibility passes through every creature
      * @param onlyObjectTypes meet only these object types, still asking the channel; none for any
      * @param actorsToIgnore  entities left out entirely
      * @param ignoreSelf      leave this script's own body out
@@ -399,7 +402,7 @@ public final class CollisionLibrary {
             Vector3fc end,
             @ScriptPin(defaultValue = "0.5, 0.5, 0.5") Vector3fc halfSize,
             Vector3fc orientation,
-            @ScriptPin(kind = "collision_channel", defaultValue = CollisionChannels.VISIBILITY_ID) String traceChannel,
+            @ScriptPin(kind = "collision_channel", defaultValue = CollisionChannels.VANILLA_AIM_ID) String traceChannel,
             @ScriptPin(kind = "collision_object_types") String onlyObjectTypes,
             @Nullable List<Entity> actorsToIgnore,
             @ScriptPin(defaultValue = "true") boolean ignoreSelf,
@@ -541,7 +544,8 @@ public final class CollisionLibrary {
      * @param radius          its radius, blocks
      * @param halfHeight      half its straight section, blocks — the caps sit on top of it
      * @param orientation     degrees about x (pitch), y (yaw) and z (roll), turned yaw first; its axis is its own up
-     * @param traceChannel    the channel it asks: whoever does not ignore it is met
+     * @param traceChannel    the channel it asks: whoever does not ignore it is met. Vanilla Aim by default, which
+     *                        blocks and creatures both stop; Visibility passes through every creature
      * @param onlyObjectTypes meet only these object types, still asking the channel; none for any
      * @param actorsToIgnore  entities left out entirely
      * @param ignoreSelf      leave this script's own body out
@@ -560,7 +564,7 @@ public final class CollisionLibrary {
             @ScriptPin(defaultValue = "0.3") float radius,
             @ScriptPin(defaultValue = "0.5") float halfHeight,
             Vector3fc orientation,
-            @ScriptPin(kind = "collision_channel", defaultValue = CollisionChannels.VISIBILITY_ID) String traceChannel,
+            @ScriptPin(kind = "collision_channel", defaultValue = CollisionChannels.VANILLA_AIM_ID) String traceChannel,
             @ScriptPin(kind = "collision_object_types") String onlyObjectTypes,
             @Nullable List<Entity> actorsToIgnore,
             @ScriptPin(defaultValue = "true") boolean ignoreSelf,
