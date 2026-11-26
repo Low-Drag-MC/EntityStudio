@@ -78,4 +78,8 @@ public interface EntityInvoker {
 
     @Invoker("getBlockJumpFactor")
     float entitystudio$getBlockJumpFactor();
+
+    /** The block whose friction a walk feels: under the block the body stands on, not under its middle. */
+    @Invoker("getBlockPosBelowThatAffectsMyMovement")
+    BlockPos entitystudio$getBlockPosBelowThatAffectsMyMovement();
 }

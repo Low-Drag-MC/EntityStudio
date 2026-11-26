@@ -43,6 +43,16 @@ public final class OrientationPolicy {
      */
     private final Vector3f lastAffirmative = new Vector3f();
 
+    /**
+     * The base {@link #lastAffirmative} turns with, as {@link BaseRef}'s three parts, and how far it was turned when
+     * last seen; {@link BaseRef#NO_KIND} and NaN when the body was carried by none.
+     */
+    private int baseKind = BaseRef.NO_KIND;
+
+    private long baseKey;
+    private int basePart = BaseRef.NO_PART;
+    private float baseYaw = Float.NaN;
+
     private final Vector3f scratch = new Vector3f();
 
     /**
@@ -55,6 +65,26 @@ public final class OrientationPolicy {
      *     the push stops
      */
     public void apply(MoveIntentBuilder out, boolean orientToMovement, boolean maintainLast) {
+        apply(out, orientToMovement, maintainLast, BaseRef.NO_KIND, 0L, BaseRef.NO_PART, Float.NaN);
+    }
+
+    /**
+     * The same, for a body carried by the base named by {@code kind}/{@code key}/{@code part}, turned {@code yaw}
+     * degrees about the body's up ({@link BaseRef#NO_KIND} or NaN: carried by none). The direction kept for
+     * {@code maintainLast} turns with that base: a deck that turns after the key came up takes the body round with
+     * it, where kept in the world it turned the body back to the heading it was pushed to, against the deck.
+     *
+     * @implNote Unreal's example keeps {@code LastAffirmativeOrientationIntent} in world space, and does that.
+     */
+    public void apply(
+            MoveIntentBuilder out,
+            boolean orientToMovement,
+            boolean maintainLast,
+            int kind,
+            long key,
+            int part,
+            float yaw) {
+        followBase(kind, key, part, yaw);
         if (out.orientationDecided()) {
             return;
         }
@@ -84,8 +114,21 @@ public final class OrientationPolicy {
         }
     }
 
+    /** Turns the kept direction by what the same base turned since it was last seen. */
+    private void followBase(int kind, long key, int part, float yaw) {
+        boolean carried = kind != BaseRef.NO_KIND && !Float.isNaN(yaw);
+        if (carried && kind == baseKind && key == baseKey && part == basePart) {
+            MovementUtils.rotateYaw(lastAffirmative, yaw - baseYaw);
+        }
+        baseKind = carried ? kind : BaseRef.NO_KIND;
+        baseKey = key;
+        basePart = part;
+        baseYaw = carried ? yaw : Float.NaN;
+    }
+
     /** Forgets the last direction — a driver let go, or the body was placed somewhere new. */
     public void forget() {
         lastAffirmative.zero();
+        baseKind = BaseRef.NO_KIND;
     }
 }

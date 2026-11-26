@@ -257,7 +257,24 @@ public class PlayerInputComponent extends InputProducerComponent implements Scri
      * {@link #onSteeringInterrupted}, as the default's ({@link OrientationPolicy}) does.
      */
     protected void produceOrientation(MoveIntentBuilder out) {
-        orientation.apply(out, orientsToMovementNow(), maintainLastInputOrientation);
+        MovementComponent mover = steeredMover();
+        var state = mover == null ? null : mover.state();
+        if (state == null || !state.isCarriedByBase()) {
+            orientation.apply(out, orientsToMovementNow(), maintainLastInputOrientation);
+            return;
+        }
+        // the direction kept for Finish Turns turns with the deck, as the body it faces on does
+        int kind = state.movementBaseKind();
+        long key = state.movementBaseKey();
+        int part = state.movementBasePart();
+        orientation.apply(
+                out,
+                orientsToMovementNow(),
+                maintainLastInputOrientation,
+                kind,
+                key,
+                part,
+                mover.movementBaseYaw(kind, key, part));
     }
 
     /**

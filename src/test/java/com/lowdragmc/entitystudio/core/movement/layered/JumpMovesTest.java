@@ -316,6 +316,42 @@ class JumpMovesTest {
         assertEquals(4f, aimed.z, 1e-3f, "its own yaw wins over the body's");
     }
 
+    /**
+     * The facing it starts with, not the one it has: the landing point is decided as the move starts, so a body turned
+     * in the air (a camera swung, a lock-on) lands where it was aimed. Read every tick, the arc bent after the facing
+     * and came down a quarter turn round.
+     */
+    @Test
+    void aJumpToKeepsTheFacingItStartedWith() {
+        state.yaw = 0f;
+        JumpToMove move = JumpToMove.of(4f, 1f, 0.5f);
+        LayeredMoveGroup group = new LayeredMoveGroup();
+        group.add(move);
+        Vector3f travelled = new Vector3f();
+        for (int tick = 0; tick < 200 && generate(group, 0.05f) != null; tick++) {
+            travelled.add(out.velocity.x * 0.05f, out.velocity.y * 0.05f, out.velocity.z * 0.05f);
+            state.yaw = 90f; // turned after the first tick
+        }
+        assertEquals(4f, travelled.z, 1e-3f, "along the facing it took off with");
+        assertEquals(0f, travelled.x, 1e-3f, "and not bent toward the one it turned to");
+    }
+
+    /** Taken into its own fields, which travel: a replay from a snapshot mid-arc keeps the facing it took off with. */
+    @Test
+    void theFacingItStartedWithSurvivesTheWire() {
+        state.yaw = 30f;
+        JumpToMove move = JumpToMove.of(4f, 1f, 0.5f);
+        LayeredMoveGroup group = new LayeredMoveGroup();
+        group.add(move);
+        generate(group, 0.05f);
+        ESStateBytes wire = new ESStateBytes(64);
+        move.write(wire);
+        JumpToMove back = new JumpToMove();
+        back.read(ESStateBytes.reading(wire.toByteArray()));
+        assertFalse(back.useBodyYaw, "resolved, not to be read again");
+        assertEquals(30f, back.jumpYaw, 0f);
+    }
+
     /** It asks to be airborne, which is Unreal's {@code PreferredMode}. */
     @Test
     void aJumpToAsksForTheAirMode() {

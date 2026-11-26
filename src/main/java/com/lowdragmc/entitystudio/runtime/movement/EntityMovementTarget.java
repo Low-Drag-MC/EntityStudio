@@ -624,7 +624,8 @@ public final class EntityMovementTarget implements IMovementTarget {
      * <p>The world's up keeps the mode's contact flags too. {@code Entity.move} sets {@code onGround} from the move's own
      * fall, and a carry across a deck has none: the carry after the level's tick, the last move of the tick, left a body
      * walking on a sailing boat with vanilla's {@code onGround} false, which everything outside the mover reads (the
-     * player model's jump pose, the elytra's start, the server's command checks).
+     * player model's jump pose, the elytra's start, the server's command checks). And the distances it counts walked,
+     * moved and flown, as vanilla counts none for a passenger: the deck's travel bobbed the view and paced the steps.
      */
     @Override
     public void sweepCarry(Vector3f delta, Vector3fc up, @Nullable MovementBase base, SweepResult out) {
@@ -634,12 +635,18 @@ public final class EntityMovementTarget implements IMovementTarget {
             boolean minor = entity.minorHorizontalCollision;
             boolean vertical = entity.verticalCollision;
             boolean below = entity.verticalCollisionBelow;
+            float walked = entity.walkDist;
+            float moved = entity.moveDist;
+            float flown = entity.flyDist;
             sweep(delta, out);
             entity.setOnGround(onGround);
             entity.horizontalCollision = horizontal;
             entity.minorHorizontalCollision = minor;
             entity.verticalCollision = vertical;
             entity.verticalCollisionBelow = below;
+            entity.walkDist = walked;
+            entity.moveDist = moved;
+            entity.flyDist = flown;
             return;
         }
         out.reset();

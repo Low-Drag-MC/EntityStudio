@@ -79,11 +79,14 @@ public final class TemporaryMovers {
      * @return whether the move will run: false only on a client, or on a body that cannot carry a mount
      */
     public static boolean start(Entity entity, LayeredMove move) {
+        if (entity.level().isClientSide()) {
+            return false;
+        }
         MovementComponent existing = DrivenEntities.drivingMover(entity);
         if (existing != null) {
             return existing.queueLayeredMove(move);
         }
-        if (!(entity instanceof IESEntity es) || entity.level().isClientSide()) {
+        if (!(entity instanceof IESEntity es)) {
             return false;
         }
         es.addESMount(new ESMount(MOUNT_ID, PREFAB, ESMountFlags.LOGIC));

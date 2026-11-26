@@ -604,6 +604,31 @@ public final class MovementGameTest {
     }
 
     /**
+     * A body a client steers, moved by something else on a tick with none of that client's requests due (a teleport,
+     * after which the client holds still until the world around it arrives), says it moved. No frame ran to declare it,
+     * and the sync read the new place off the world unannounced: sent only when its audit came round, and logged as a
+     * missing {@code markStateDirty()}.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aSteeredBodyMovedOnATickWithNoFrameSaysSo(GameTestHelper helper) {
+        StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
+        CharacterMovementComponent movement = entity.movement();
+        standing(helper, entity);
+        movement.prediction(); // steered by a client that has sent nothing yet
+        movement.updateTick(0.05f);
+        movement.clearStateDirty();
+        movement.updateTick(0.05f);
+        assertTrue(helper, "standing where it was, a tick with no frame declares nothing", !movement.isStateDirty());
+
+        entity.setPos(entity.getX() + 3.0, entity.getY(), entity.getZ());
+        movement.updateTick(0.05f);
+        assertTrue(helper, "moved, it declares it", movement.isStateDirty());
+        assertEq(helper, "where it was put", entity.getX(), movement.state().locationX(), 1e-9);
+        helper.succeed();
+    }
+
+    /**
      * A copy predicting its own body jumps on the tick it pressed, and once: the jump's effect is queued from the
      * pre-simulation hook, which makes it that tick's. Queued the ordinary way, a predicting copy's own effect rides
      * its next request, so the jump would leave a tick late (behind the server, which runs it on the tick it was

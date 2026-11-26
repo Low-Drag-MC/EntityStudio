@@ -392,6 +392,43 @@ class MovementModifierTest {
                 "and two of them compose");
     }
 
+    /**
+     * The copy that does not stack is told so: no handle, rather than a fresh one naming nothing. It was handed a handle
+     * that cancelled nothing and read "not active" a tick later while the slow it asked for ran on.
+     */
+    @Test
+    void aCopyThatWouldBeDroppedIsRefusedWithNoHandle() {
+        MoveState state = new MoveState();
+        int first = state.modifiers.queue(ScaledSpeedModifier.of(0.5f, -1f).tagged(GameplayTag.of("mud")));
+        assertNotEquals(MovementModifier.NO_HANDLE, first);
+        assertEquals(
+                MovementModifier.NO_HANDLE,
+                state.modifiers.queue(ScaledSpeedModifier.of(0.5f, -1f).tagged(GameplayTag.of("mud"))),
+                "the same one queued beside it");
+        state.modifiers.flush(DT, contextFor(state));
+        assertEquals(
+                MovementModifier.NO_HANDLE,
+                state.modifiers.queue(ScaledSpeedModifier.of(0.25f, 3f).tagged(GameplayTag.of("mud"))),
+                "and while it runs");
+        assertEquals(0, state.modifiers.queuedCount(), "nothing was queued to be dropped");
+        assertTrue(state.modifiers.cancel(first), "the one there still answers to its own handle");
+    }
+
+    /** One running out at the next flush is gone by the time a new one would start, so the new one is taken. */
+    @Test
+    void aCopyQueuedAsTheOneThereRunsOutIsTaken() {
+        MoveState state = new MoveState();
+        state.modifiers.queue(ScaledSpeedModifier.of(0.5f, DT).tagged(GameplayTag.of("mud")));
+        state.modifiers.flush(DT, contextFor(state));
+        assertTrue(state.modifiers.activeAt(0).isFinished(), "the premise: it ends at the next flush");
+
+        int next = state.modifiers.queue(ScaledSpeedModifier.of(0.5f, -1f).tagged(GameplayTag.of("mud")));
+        assertNotEquals(MovementModifier.NO_HANDLE, next);
+        state.modifiers.flush(DT, contextFor(state));
+        assertEquals(1, state.modifiers.activeCount());
+        assertEquals(next, state.modifiers.activeAt(0).handle(), "the new one runs, under the handle given");
+    }
+
     // ---- the other two kinds ----
 
     /**

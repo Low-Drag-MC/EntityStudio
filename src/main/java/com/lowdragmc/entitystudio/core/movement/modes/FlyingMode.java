@@ -95,10 +95,18 @@ public class FlyingMode implements MovementMode {
         return gameplayTags;
     }
 
+    /**
+     * The stance's ceiling, as {@code WalkingMode}'s: an animation dividing its play rate by the sprint's speed played a
+     * plain flight at half its pace.
+     */
     @Override
     public float maxSpeed(MoveState state, SharedSettings settings) {
         FlightSettings flight = settings.get(FlightSettings.TYPE);
-        return flight == null ? 0f : flight.flySpeed * flight.sprintMultiplier;
+        if (flight == null) {
+            return 0f;
+        }
+        CharacterMoveBlock stance = state.peek(CharacterMoveBlock.TYPE);
+        return flight.flySpeed * (stance != null && stance.sprinting ? flight.sprintMultiplier : 1f);
     }
 
     /** Vanilla's {@code resetFallDistance()}, one line below the vertical damping in {@code travel}. */

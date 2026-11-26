@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.EntityMovementTarget;
 import com.lowdragmc.entitystudio.runtime.movement.MoveEnvSampler;
 import com.lowdragmc.entitystudio.runtime.movement.ReplayBackend;
+import java.util.function.Consumer;
 import java.util.function.DoubleSupplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -33,8 +34,11 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LadderBlock;
 import net.minecraft.world.level.block.TrapDoorBlock;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.living.LivingEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.joml.Vector3f;
 
 /**
  * The vanilla behaviours a driven body lost, back, against real blocks and real potions. Cancelling
@@ -451,14 +455,85 @@ public final class VanillaMovementGameTest {
     }
 
     /**
+     * A body at the edge of ice, its middle over the air beside it, slides as on ice: the friction is the block it
+     * stands on's, vanilla's {@code getBlockPosBelowThatAffectsMyMovement}, asked through NeoForge's
+     * {@code getFriction(level, pos, entity)} as vanilla's travel asks it. It was the block under the body's middle —
+     * air, 0.6 — and the block's own number, which a mod's block answering by place or by body never got to change.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBodyAtTheEdgeOfIceHasTheIcesFriction(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(2, 2, 1));
+        helper.setBlock(new BlockPos(1, 1, 1), Blocks.ICE);
+        helper.setBlock(new BlockPos(2, 1, 1), Blocks.AIR);
+        helper.setBlock(new BlockPos(3, 1, 1), Blocks.AIR);
+        // its box from 1.85 to 2.75: on the ice by 0.15, its middle over the air
+        var corner = helper.absolutePos(new BlockPos(2, 2, 1));
+        pig.setPos(corner.getX() + 0.3, corner.getY(), corner.getZ() + 0.5);
+        CharacterMovementComponent mover = MoverPrefabs.give(pig);
+        for (int i = 0; i < 4; i++) {
+            ESGameTestHelpers.tick(pig);
+        }
+        assertTrue(helper, "standing on the ice's edge", mover.isGrounded() && pig.getX() < corner.getX() + 0.45);
+        MoveEnv env = new MoveEnv();
+        MoveEnvSampler.sample(pig, env, mover.settings());
+        assertEq(helper, "the ice's friction", Blocks.ICE.getFriction(), env.groundFriction, 1e-6f);
+        helper.succeed();
+    }
+
+    /**
+     * What navigation is told a body jumps is the jump its jump strength and Jump Boost make, as the jump itself is
+     * ({@code MoveEnv.jumpSpeed}): planned with the authored speed alone, a boosted body was routed round ledges it
+     * could jump. Not the block it stands on as it plans: a route is jumped from wherever it climbs.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void navigationIsToldTheJumpJumpBoostMakes(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        helper.setBlock(new BlockPos(6, 1, 4), Blocks.HONEY_BLOCK);
+        Pig plain = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
+        Pig boosted = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 4));
+        Pig onHoney = ESGameTestHelpers.pig(helper, new BlockPos(6, 2, 4));
+        boosted.addEffect(new MobEffectInstance(MobEffects.JUMP, 400, 1));
+        CharacterMovementComponent plainMover = MoverPrefabs.give(plain);
+        CharacterMovementComponent boostedMover = MoverPrefabs.give(boosted);
+        CharacterMovementComponent honeyMover = MoverPrefabs.give(onHoney);
+        for (int i = 0; i < 4; i++) {
+            ESGameTestHelpers.tick(plain);
+            ESGameTestHelpers.tick(boosted);
+            ESGameTestHelpers.tick(onHoney);
+        }
+        float jump = plainMover.movementForNavigation().jumpHeight();
+        assertEq(helper, "the plain jump, vanilla's 1.32", 1.32f, jump, 0.01f);
+        float higher = boostedMover.movementForNavigation().jumpHeight();
+        assertTrue(helper, "Jump Boost II climbs higher: " + higher, higher > jump + 0.5f);
+        assertEq(
+                helper,
+                "and honey underfoot as it plans changes nothing",
+                jump,
+                honeyMover.movementForNavigation().jumpHeight(),
+                1e-4f);
+        helper.succeed();
+    }
+
+    /**
      * A driven player's jump is a jump to the rest of the game: vanilla's {@code Player.jumpFromGround} counts it and
-     * spends the food, 0.05 or 0.2 sprinting, on the server. Once: a replay of the tick it was in counts nothing.
+     * spends the food, 0.05 or 0.2 sprinting, on the server, and NeoForge's {@code LivingJumpEvent} is posted, which
+     * mods listen for. Once: a replay of the tick it was in counts nothing and posts nothing.
      */
     @GameTest(template = "empty", batch = MOCK_PLAYER_BATCH)
     @PrefixGameTestTemplate(false)
     public static void aDrivenPlayersJumpIsCountedAndCostsFood(GameTestHelper helper) {
         ESGameTestHelpers.buildFloor(helper);
         var player = helper.makeMockServerPlayerInLevel();
+        int[] heard = {0};
+        Consumer<LivingEvent.LivingJumpEvent> listener = event -> {
+            if (event.getEntity() == player) {
+                heard[0]++;
+            }
+        };
+        NeoForge.EVENT_BUS.addListener(listener);
         try {
             player.setPos(helper.absolutePos(new BlockPos(1, 2, 1)).getCenter().add(0, -0.5, 0));
             player.getAbilities().invulnerable = false;
@@ -487,6 +562,7 @@ public final class VanillaMovementGameTest {
                     exhaustion + 0.05f,
                     player.getFoodData().getExhaustionLevel(),
                     1e-5f);
+            assertEq(helper, "and the jump event posted", 1, heard[0]);
 
             assertTrue(helper, "the jump's tick was still in the ring", backend.replayFrom(mover, player, mark));
             assertEq(
@@ -500,9 +576,57 @@ public final class VanillaMovementGameTest {
                     exhaustion + 0.05f,
                     player.getFoodData().getExhaustionLevel(),
                     1e-5f);
+            assertEq(helper, "and posts nothing", 1, heard[0]);
         } finally {
+            NeoForge.EVENT_BUS.unregister(listener);
             helper.getLevel().getServer().getPlayerList().remove(player);
         }
+        helper.succeed();
+    }
+
+    /**
+     * A sprinting jump is pushed along the facing, vanilla's 0.2 a tick from {@code LivingEntity.jumpFromGround}: a
+     * sprint jump goes further than the sprint. A walking jump is not pushed.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aSprintingJumpIsPushedAlongTheFacing(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        Pig jumper = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
+        Pig runner = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 4));
+        Pig walker = ESGameTestHelpers.pig(helper, new BlockPos(5, 2, 1));
+        CharacterMovementComponent jumping = MoverPrefabs.give(jumper);
+        CharacterMovementComponent running = MoverPrefabs.give(runner);
+        CharacterMovementComponent walking = MoverPrefabs.give(walker);
+        jumping.setSprintHeld(true);
+        running.setSprintHeld(true);
+        for (int i = 0; i < TICKS_BEFORE_THE_WALL - 1; i++) {
+            push(jumping, jumper);
+            push(running, runner);
+            push(walking, walker);
+            ESGameTestHelpers.tick(jumper);
+            ESGameTestHelpers.tick(runner);
+            ESGameTestHelpers.tick(walker);
+        }
+        assertTrue(helper, "sprinting on the ground", jumping.isSprinting() && jumping.isGrounded());
+        float walkSpeed = walking.horizontalSpeed();
+
+        jumping.setJumpHeld(true);
+        walking.setJumpHeld(true);
+        push(jumping, jumper);
+        push(running, runner);
+        push(walking, walker);
+        ESGameTestHelpers.tick(jumper);
+        ESGameTestHelpers.tick(runner);
+        ESGameTestHelpers.tick(walker);
+        assertTrue(helper, "both jumped", !jumping.isGrounded() && !walking.isGrounded());
+        float gained = jumping.horizontalSpeed() - running.horizontalSpeed();
+        // 4 a second, less the tick of air control pulling toward the walking speed
+        assertTrue(helper, "the sprint jump is about 4 a second faster than the sprint: " + gained, gained > 3f);
+        Vector3f going = new Vector3f(jumping.state().velocity.x, 0f, jumping.state().velocity.z).normalize();
+        float yaw = jumper.getYRot() * Mth.DEG_TO_RAD;
+        assertTrue(helper, "along the facing: " + going, going.dot(-Mth.sin(yaw), 0f, Mth.cos(yaw)) > 0.99f);
+        assertEq(helper, "and a walking jump keeps its walk", walkSpeed, walking.horizontalSpeed(), 0.3f);
         helper.succeed();
     }
 

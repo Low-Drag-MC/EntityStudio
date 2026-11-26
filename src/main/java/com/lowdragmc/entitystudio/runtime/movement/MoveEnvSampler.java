@@ -237,12 +237,13 @@ public final class MoveEnvSampler {
         env.reset();
         env.position.set(entity.getX(), entity.getY(), entity.getZ());
 
-        // vanilla's getBlockPosBelowThatAffectsMyMovement: half a block under the feet
+        // vanilla's getBlockPosBelowThatAffectsMyMovement: half a block under the feet, under the block the body stands
+        // on (one at the edge of ice slides as on ice). Asked of the state, so a mod's block that answers by place or
+        // by who stands on it is heard, as vanilla's travel asks it
         BlockPos below = MovementUtils.isWorldUp(up)
-                ? BlockPos.containing(entity.getX(), entity.getBoundingBox().minY - 0.5000001, entity.getZ())
+                ? ((EntityInvoker) entity).entitystudio$getBlockPosBelowThatAffectsMyMovement()
                 : alongUp(entity, up, -0.5000001);
-        var state = entity.level().getBlockState(below);
-        env.groundFriction = state.getBlock().getFriction();
+        env.groundFriction = entity.level().getBlockState(below).getFriction(entity.level(), below, entity);
         // the target speed's: what move() does with the factor lands in deltaMovement, which the mover writes over
         sampleBlockFactors(entity, env, up);
 
@@ -319,7 +320,7 @@ public final class MoveEnvSampler {
      * factor, and Jump Boost beside it. The ability system's own modifier on the attribute is taken back out, as in
      * {@link #sampleSpeedFactor}: a body's {@code es:jump_height_scale} reaches the mover as a modifier of its own.
      */
-    private static void sampleJumpPower(LivingEntity living, MoveEnv env) {
+    static void sampleJumpPower(LivingEntity living, MoveEnv env) {
         AttributeInstance strength = living.getAttribute(Attributes.JUMP_STRENGTH);
         if (strength != null && strength.getBaseValue() > 1e-6) {
             double value = withoutScale(strength.getValue(), strength.getModifier(VanillaAttributeBridge.ID));

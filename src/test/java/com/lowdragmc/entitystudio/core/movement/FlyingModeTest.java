@@ -62,6 +62,24 @@ class FlyingModeTest {
     }
 
     /**
+     * The ceiling an animation divides its play rate by is the stance's, as walking's is: the sprint's speed only while
+     * sprinting. It was the sprint's always, and a plain flight played at half its pace.
+     */
+    @Test
+    void theMaxSpeedIsTheStancesOwn() {
+        MoveState cruise = flyingIn();
+        Worlds.run(cruise, forward(), flying(), Worlds.characterTable(), Worlds.NOWHERE, 200);
+        MoveState sprint = flyingIn();
+        Worlds.run(
+                sprint, forward().set(MoveFlags.SPRINT, true), flying(), Worlds.characterTable(), Worlds.NOWHERE, 200);
+
+        MovementMode flight = Worlds.characterTable().get(MovementModes.FLYING);
+        SharedSettings settings = SharedSettings.defaults();
+        assertEquals(cruise.horizontalSpeed(), flight.maxSpeed(cruise, settings), 0.1f, "a plain flight's");
+        assertEquals(sprint.horizontalSpeed(), flight.maxSpeed(sprint, settings), 0.2f, "and a sprint's");
+    }
+
+    /**
      * Jump climbs and shift dives, at 7.5 blocks a second.
      *
      * <p>{@code DESCEND} and not {@code SNEAK}: they come off the same key and they are two

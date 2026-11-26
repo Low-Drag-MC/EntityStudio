@@ -19,6 +19,7 @@ import com.lowdragmc.entitystudio.core.movement.ProposedMove;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.core.movement.transitions.LeaveGlideTransition;
+import com.lowdragmc.entitystudio.core.movement.turn.TurnOverrideIntentBlock;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
@@ -230,9 +231,9 @@ public class GlidingMode implements MovementMode {
 
         // the body is genuinely tilted, which a LivingEntity cannot express and a mover can. Only when something is
         // looking: an unsteered glider has no pitch to adopt, and the solver's default already turns it toward where
-        // it is going.
+        // it is going. Nor under a Turn Window, whose turn the solver has already put here
         CharacterMovementSettings character = settings.characterMovement();
-        if (input.hasLook() && character != null) {
+        if (input.hasLook() && character != null && input.peekIntentBlock(TurnOverrideIntentBlock.TYPE) == null) {
             out.angularYaw = MovementUtils.turnToward(state.yaw, input.controlYaw, character.turningRate, input.dt);
             out.angularPitch =
                     MovementUtils.turnToward(state.pitch, input.controlPitch, character.turningRate, input.dt);

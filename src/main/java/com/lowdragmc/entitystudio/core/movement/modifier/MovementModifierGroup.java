@@ -67,19 +67,50 @@ public final class MovementModifierGroup {
     /**
      * Queues one, to become active next tick.
      *
-     * @return its handle, or {@link MovementModifier#NO_HANDLE} when there was no room
+     * <p>Not when one it {@linkplain MovementModifier#matches matches} is queued, or running and not finishing at the
+     * next {@link #flush}, which would drop this one for it (one of a kind). Told now, the caller holds no handle that
+     * cancels nothing. The one there with no handle (restored from a snapshot or off the wire) takes this one's, as the
+     * flush hands it over.
+     *
+     * @return its handle — or, for one already there with none, that one's new handle — or
+     *         {@link MovementModifier#NO_HANDLE} when there was no room or one already there has a handle of its own
      */
     public int queue(MovementModifier modifier) {
-        if (modifier == null || active.size() + queued.size() >= MAX_MODIFIERS) {
+        if (modifier == null) {
+            return MovementModifier.NO_HANDLE;
+        }
+        MovementModifier there = alreadyThere(modifier);
+        boolean full = there == null && active.size() + queued.size() >= MAX_MODIFIERS;
+        if (full || there != null && there.handle() != MovementModifier.NO_HANDLE) {
             return MovementModifier.NO_HANDLE;
         }
         int handle = nextHandle++;
         if (nextHandle == MovementModifier.NO_HANDLE) {
             nextHandle = 1; // wrapped; 0 is reserved
         }
+        if (there != null) {
+            there.adoptHandleIfUnset(handle);
+            return handle;
+        }
         modifier.assignHandle(handle);
         queued.add(modifier);
         return handle;
+    }
+
+    /** What the next flush would drop {@code candidate} for: a match queued, or running and staying. */
+    @Nullable
+    private MovementModifier alreadyThere(MovementModifier candidate) {
+        for (int i = 0; i < active.size(); i++) {
+            if (!active.get(i).isFinished() && active.get(i).matches(candidate)) {
+                return active.get(i);
+            }
+        }
+        for (int i = 0; i < queued.size(); i++) {
+            if (queued.get(i).matches(candidate)) {
+                return queued.get(i);
+            }
+        }
+        return null;
     }
 
     /** Ends the one with this handle, wherever it is. @return whether it was there */

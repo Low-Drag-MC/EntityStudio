@@ -4,6 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lowdragmc.entitystudio.core.movement.turn.TurnMode;
+import com.lowdragmc.entitystudio.core.movement.turn.TurnOverride;
+import com.lowdragmc.entitystudio.core.movement.turn.TurnOverrideIntentBlock;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.Test;
 
@@ -103,6 +106,33 @@ class GlidingModeTest {
         Worlds.run(state, looking(40f), new MoveEnv(), Worlds.characterTable(), Worlds.NOWHERE, 1);
         assertEquals(MovementModes.FALLING, state.modeId);
         assertEquals(0f, state.pitch, 1e-4f, "and level again once the wing closes");
+    }
+
+    /**
+     * A Turn Window holds a glider as it holds a walker: the turn the solver worked out for the window stands. The
+     * wing's own turn toward the look was written over it, so a Locked window steered nothing while gliding.
+     */
+    @Test
+    void aTurnWindowTurnsAGliderAtItsOwnRate() {
+        MoveState locked = Worlds.in(MovementModes.GLIDING);
+        MoveInput looking = looking(40f);
+        looking.controlYaw = 90f;
+        MoveIntent window = new MoveIntent(0);
+        TurnOverride.of(TurnMode.LOCKED, 0f).writeHow(window.block(TurnOverrideIntentBlock.TYPE));
+        looking.copyIntentBlocksFrom(window);
+        Worlds.run(locked, looking, gliding(), Worlds.characterTable(), Worlds.NOWHERE, 10);
+        assertEquals(0f, locked.yaw, 1e-4f, "a Locked window keeps the heading, got " + locked.yaw);
+        assertEquals(0f, locked.pitch, 1e-4f, "and the pitch, got " + locked.pitch);
+
+        MoveState slow = Worlds.in(MovementModes.GLIDING);
+        MoveInput steered = looking(0f);
+        steered.controlYaw = 90f;
+        steered.orientationIntent.set(-1f, 0f, 0f); // the window's facing, west: yaw 90
+        MoveIntent slowWindow = new MoveIntent(0);
+        TurnOverride.of(TurnMode.CONTROL_ROTATION, 30f).writeHow(slowWindow.block(TurnOverrideIntentBlock.TYPE));
+        steered.copyIntentBlocksFrom(slowWindow);
+        Worlds.run(slow, steered, gliding(), Worlds.characterTable(), Worlds.NOWHERE, 10);
+        assertEquals(15f, slow.yaw, 0.5f, "half a second at the window's 30 a second, got " + slow.yaw);
     }
 
     /** Closing the wing hands back to a fall in the air and to a walk on the ground. */

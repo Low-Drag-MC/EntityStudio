@@ -47,7 +47,13 @@ public final class JumpToMove extends LayeredMove {
      */
     public float jumpHeight;
 
-    /** Whether the arc runs along the body's own facing; otherwise {@link #jumpYaw}. */
+    /**
+     * Whether the arc runs along the body's own facing as the move starts; otherwise {@link #jumpYaw}. Read once
+     * ({@link #onStart}), as the landing point is decided once: a body turning in the air does not bend its arc.
+     *
+     * @implNote Unreal's {@code bUseActorRotation} reads the facing every tick, so there a turn mid-air swings the
+     * rest of the arc round; that contradicts what the move is for (the class note), and is not followed.
+     */
     public boolean useBodyYaw = true;
 
     /** Degrees, in {@link Orientation}'s convention. Read only when {@link #useBodyYaw} is off. */
@@ -99,6 +105,18 @@ public final class JumpToMove extends LayeredMove {
         return TYPE;
     }
 
+    /**
+     * Takes the facing the body starts with as {@link #jumpYaw}, as {@code LinearVelocityMove} resolves a
+     * start-relative velocity: into fields that travel, so a replay from a snapshot mid-arc keeps it.
+     */
+    @Override
+    public void onStart(Context context) {
+        if (useBodyYaw) {
+            jumpYaw = context.state().yaw;
+            useBodyYaw = false;
+        }
+    }
+
     @Override
     public boolean generateMove(
             MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {
@@ -131,6 +149,7 @@ public final class JumpToMove extends LayeredMove {
         relativeAt(to, there);
         relativeAt(from, here);
         there.sub(here).div(input.dt);
+        // the body's own yaw only for a move that was never started (a caller generating it by hand)
         LinearVelocityMove.rotateToWorld(there, useBodyYaw ? state.yaw : jumpYaw);
         out.velocity.set(there);
         out.requestMode(airMode, 0f);

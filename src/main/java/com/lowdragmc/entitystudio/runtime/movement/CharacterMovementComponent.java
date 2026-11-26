@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.movement;
 
 import com.lowdragmc.entitystudio.core.movement.*;
+import com.lowdragmc.entitystudio.core.movement.instant.ApplyVelocityEffect;
 import com.lowdragmc.entitystudio.core.movement.instant.JumpImpulseEffect;
 import com.lowdragmc.entitystudio.core.movement.instant.SetSprintingEffect;
 import com.lowdragmc.entitystudio.core.movement.layered.MultiJumpMove;
@@ -17,6 +18,8 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.Stats;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.neoforged.neoforge.common.CommonHooks;
 import org.joml.Vector3f;
 
 /**
@@ -199,7 +202,8 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
      *
      * <p>The speed is the authored one as Minecraft would have the body jump: scaled by its jump strength and the block
      * it jumps from (honey halves it), with Jump Boost on top ({@link MoveEnv#jumpSpeed}, vanilla's
-     * {@code getJumpPower}).
+     * {@code getJumpPower}). A sprinting body is pushed along its facing as well, as vanilla's is
+     * ({@link #sprintJumpPush}).
      *
      * <p>From a pre-simulation hook the jump is this tick's on every copy that runs it, which is where the jump handler
      * calls it from ({@link #onPreSimulationTick}).
@@ -211,6 +215,7 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
         if (character == null || !queueInstantEffect(JumpImpulseEffect.of(jumpSpeed(character)))) {
             return false;
         }
+        sprintJumpPush();
         jumpedFromGround();
         return true;
     }
@@ -220,17 +225,38 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
         return env.jumpSpeed(character.jumpUpwardsSpeed);
     }
 
+    /** Vanilla's 0.2 a tick, in blocks a second. */
+    private static final float SPRINT_JUMP_PUSH = 4f;
+
     /**
-     * What vanilla's {@code Player.jumpFromGround} does besides the jump: a Jump statistic and the food it costs, 0.05,
-     * or 0.2 for a sprinting jump. The server's, as vanilla's are (the client's stats and food are the server's to
-     * send), and once per jump: not again when a correction replays the tick it was in.
+     * The push a sprinting jump gets along the body's facing, after the jump's own effect: vanilla's
+     * {@code LivingEntity.jumpFromGround} adds 0.2 a tick along {@code getYRot()}. From the state (the stance, the
+     * facing, the up), so every copy that runs the jump pushes alike.
      */
-    private void jumpedFromGround() {
-        if (env.resimulating || !(hostEntity() instanceof ServerPlayer player)) {
+    private void sprintJumpPush() {
+        if (!isSprinting()) {
             return;
         }
-        player.awardStat(Stats.JUMP);
-        player.causeFoodExhaustion(isSprinting() ? 0.2f : 0.05f);
+        Vector3f along = Orientation.forward(state.yaw, 0f, new Vector3f()).mul(SPRINT_JUMP_PUSH);
+        MovementUtils.localToWorld(state.up(new Vector3f()), along);
+        queueInstantEffect(ApplyVelocityEffect.of(along.x, along.y, along.z).additive(true));
+    }
+
+    /**
+     * What vanilla's {@code jumpFromGround} does besides the jump: NeoForge's {@code LivingJumpEvent}, on whichever
+     * side runs the jump as vanilla posts it; and for a player the Jump statistic and the food it costs, 0.05, or 0.2
+     * for a sprinting jump, the server's as vanilla's are (the client's stats and food are the server's to send). Once
+     * per jump: not again when a correction replays the tick it was in.
+     */
+    private void jumpedFromGround() {
+        if (env.resimulating || !(hostEntity() instanceof LivingEntity living)) {
+            return;
+        }
+        CommonHooks.onLivingJump(living);
+        if (living instanceof ServerPlayer player) {
+            player.awardStat(Stats.JUMP);
+            player.causeFoodExhaustion(isSprinting() ? 0.2f : 0.05f);
+        }
     }
 
     /**
@@ -260,6 +286,7 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
             // one that has finished is as good as gone: this tick's solve drops it
             if (running == null || running.isFinished()) {
                 queueLayeredMove(MultiJumpMove.of(maximumInAirJumps, jumpSpeed(character)));
+                sprintJumpPush();
                 jumpedFromGround();
             }
             return;
@@ -518,10 +545,11 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
     private static final float CLIMB_DOWN = 3f;
 
     /**
-     * From its own settings and modes: the walking speed; the jump its falling mode makes of its jump speed; swimming
-     * and the climb out of water with its swimming mode; a ladder's speeds with its climbing mode; flying with its
-     * flying mode. The settings as the running modifiers leave them, as Unreal's navigation reads the shared settings its
-     * modifiers change in place — a slow, a body's {@code es:move_speed} and {@code es:jump_height_scale} among them.
+     * From its own settings and modes: the walking speed; the jump its falling mode makes of its jump speed, as the
+     * body's jump strength and Jump Boost make it; swimming and the climb out of water with its swimming mode; a
+     * ladder's speeds with its climbing mode; flying with its flying mode. The settings as the running modifiers leave
+     * them, as Unreal's navigation reads the shared settings its modifiers change in place — a slow, a body's
+     * {@code es:move_speed} and {@code es:jump_height_scale} among them.
      */
     @Override
     public MovementForNavigation movementForNavigation() {
@@ -533,7 +561,9 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
         }
         MoveEnv env = new MoveEnv();
         MoveEnvSampler.sample(entity, env, settings);
-        float jump = character.jumpUpwardsSpeed <= 0f ? 0f : jumpApex(character.jumpUpwardsSpeed, env.gravity);
+        float jump = character.jumpUpwardsSpeed <= 0f
+                ? 0f
+                : jumpApex(plannedJumpSpeed(entity, character.jumpUpwardsSpeed), env.gravity);
         SwimmingSettings water = settings.get(SwimmingSettings.TYPE);
         boolean swims = water != null && findMode(character.swimmingMovementMode) != null;
         float climbUp = 0f;
@@ -558,6 +588,19 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
                 climbUp,
                 climbDown,
                 fly);
+    }
+
+    /**
+     * {@code speed} as the body's jump strength and Jump Boost make it ({@link MoveEnv#jumpSpeed}), and not the block
+     * it stands on now: a route is jumped from wherever it climbs, and planned from honey it would climb nothing.
+     */
+    private static float plannedJumpSpeed(Entity entity, float speed) {
+        if (!(entity instanceof LivingEntity living)) {
+            return speed;
+        }
+        MoveEnv body = new MoveEnv();
+        MoveEnvSampler.sampleJumpPower(living, body);
+        return body.jumpSpeed(speed);
     }
 
     /**

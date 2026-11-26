@@ -98,6 +98,34 @@ class OrientationPolicyTest {
         assertDirection(wanted.x, wanted.y, wanted.z, intent(released), "the same direction");
     }
 
+    /**
+     * On a deck that turns after the key came up, the direction kept turns with it, so the body turns with the deck it
+     * stands on. Kept in the world, it turned the body back to its old heading against the deck: a boat turned a
+     * quarter round under a rider who had let go of the keys left the rider facing where the boat used to point.
+     */
+    @Test
+    void theDirectionKeptTurnsWithTheDeck() {
+        OrientationPolicy policy = new OrientationPolicy();
+        int boat = 2;
+        long key = 7L;
+
+        MoveIntentBuilder pressed = asking(0f, 1f, 0f);
+        policy.apply(pressed, TO_MOVEMENT, MAINTAIN, boat, key, BaseRef.NO_PART, 0f);
+        assertDirection(0f, 0f, 1f, intent(pressed), "pushed forward on the deck");
+
+        MoveIntentBuilder turned = asking(0f, 0f, 0f);
+        policy.apply(turned, TO_MOVEMENT, MAINTAIN, boat, key, BaseRef.NO_PART, 90f);
+        assertDirection(-1f, 0f, 0f, intent(turned), "the deck turned to face west, and the heading with it");
+
+        MoveIntentBuilder another = asking(0f, 0f, 0f);
+        policy.apply(another, TO_MOVEMENT, MAINTAIN, boat, key + 1, BaseRef.NO_PART, 180f);
+        assertDirection(-1f, 0f, 0f, intent(another), "another deck's turn is not this one's");
+
+        MoveIntentBuilder ashore = asking(0f, 0f, 0f);
+        policy.apply(ashore, TO_MOVEMENT, MAINTAIN);
+        assertDirection(-1f, 0f, 0f, intent(ashore), "and off any deck it is kept where it was left");
+    }
+
     /** And with the flag off — Unreal's default — letting go really does mean "no intent". */
     @Test
     void withoutTheFlagReleasingTheStickDropsTheFacing() {

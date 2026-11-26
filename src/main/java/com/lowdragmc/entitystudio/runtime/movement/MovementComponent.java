@@ -20,7 +20,6 @@ import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
-import com.lowdragmc.entitystudio.core.script.ScriptSide;
 import com.lowdragmc.entitystudio.core.script.ScriptStruct;
 import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
@@ -1298,11 +1297,18 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * {@link com.lowdragmc.entitystudio.core.movement.layered.LayeredMove}.
      *
      * <p>Server side for anything gameplay cares about: a move started only on a predicting client is a guess the
-     * server never made, and the next correction removes it. The server's copy replicates it to everyone.
+     * server never made, and the next correction removes it. The server's copy replicates it to everyone. So a client
+     * refuses one queued between its ticks, and says so once; one queued from inside its simulation (a pre-simulation
+     * hook, a mode change) is the simulation's, on every copy that runs it, and is taken.
      *
-     * @return false when the group was full and the move was refused — see {@code LayeredMoveGroup.MAX_MOVES}
+     * @return false when the group was full and the move was refused — see {@code LayeredMoveGroup.MAX_MOVES} — or
+     *         on a client outside the simulation
      */
     public boolean queueLayeredMove(LayeredMove move) {
+        return !refusedOutsideTheSimulation("queueLayeredMove") && addLayeredMove(move);
+    }
+
+    private boolean addLayeredMove(LayeredMove move) {
         boolean added = state.layered.add(move);
         if (added) {
             markStateDirty();
@@ -1348,12 +1354,21 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * Ends every push the body is under — every layered move, a montage's own travel included: a parry that cancels
      * a knock-up, a cleanse, a landing that cuts a dash short. A cancel that spared some kinds would not be one; to
      * end only some, tag them and Cancel Features With Tag. The server's call, since what it ends is in the state
-     * the server sends.
+     * the server sends. A client's run does nothing and says so once in the log.
      *
      * @return how many were ended
      * @implNote Not in Unreal, where tagging is the only way.
      */
-    @ScriptCallable(side = ScriptSide.AUTHORITY_ONLY)
+    @ScriptCallable(name = "cancelMovementEffects")
+    public int cancelMovementEffectsFrom(ScriptContext run) {
+        return refusedInAClientRun(run, "Cancel Movement Effects") ? 0 : cancelMovementEffects();
+    }
+
+    /**
+     * Ends every push the body is under — see {@link #cancelMovementEffectsFrom}.
+     *
+     * @return how many were ended
+     */
     public int cancelMovementEffects() {
         int ended = state.layered.size();
         clearLayeredMoves();
@@ -1826,11 +1841,16 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * <p>Not kept against a frame, unlike {@link #queueInstantEffect}: an instant effect is an event on one tick, a
      * modifier is state ({@link MoveState#modifiers}), which replicates and rolls back, so a predicting client
      * replays with it because it was in the snapshot. So it is the authority's call; a client's own would be removed
-     * by the next correction, and the server decides who is slowed.
+     * by the next correction, and the server decides who is slowed. A client refuses one queued between its ticks, as
+     * {@link #queueLayeredMove} does.
      *
-     * @return the handle to cancel it with, or {@link MovementModifier#NO_HANDLE} if it was refused
+     * @return the handle to cancel it with, or {@link MovementModifier#NO_HANDLE} if it was refused: no room, one of the
+     *         same kind and tags already on the body (Unreal's one of a kind, which stays as it is), or on a client
      */
     public int queueModifier(MovementModifier modifier) {
+        if (refusedOutsideTheSimulation("queueModifier")) {
+            return MovementModifier.NO_HANDLE;
+        }
         int handle = state.modifiers.queue(modifier);
         if (handle != MovementModifier.NO_HANDLE) {
             markStateDirty();
@@ -1857,7 +1877,8 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      *
      * @param movementModifier the kind and its settings
      * @param duration         seconds; negative lasts until something cancels it, zero applies for exactly one tick
-     * @return the handle to cancel it with; none when no kind was picked or on a client
+     * @return the handle to cancel it with; none when no kind was picked, on a client, or when one of the same kind
+     *         and tags is already on the body, which stays as it is
      */
     @ScriptCallable(name = "queueMovementModifier")
     public int queueMovementModifierFrom(
@@ -1892,9 +1913,29 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         }
         WarnOnce.warn(
                 "movement-node-client-run:" + what,
-                "[es] {} ran in a script on a client and did nothing there: only the server queues one, and the body "
-                        + "gets it from the server. A run only the client has, such as an Input Action entry's, "
+                "[es] {} ran in a script on a client and did nothing there: it is the server's to do, and the body "
+                        + "hears of it from the server. A run only the client has, such as an Input Action entry's, "
                         + "never reaches the server - send the request there first with Call Server RPC.",
+                what);
+        return true;
+    }
+
+    /**
+     * Whether a layered move or a modifier would be queued here as one copy's guess, said once: both live in the
+     * replicated state, and one a client queued between its ticks is a guess the server never made, which the next
+     * correction (on a watched body, the next frame it is shown) takes away. From inside the simulation it follows from
+     * the state and the input on every copy that runs it, the server's included.
+     */
+    private boolean refusedOutsideTheSimulation(String what) {
+        Entity body = simulating ? null : hostEntity();
+        if (body == null || !body.level().isClientSide()) {
+            return false;
+        }
+        WarnOnce.warn(
+                "movement-java-client:" + what,
+                "MovementComponent.{} was called on a client, outside the body's simulation, and did nothing: "
+                        + "what it queues is the server's, and one a client queued on its own would be taken away by "
+                        + "the next correction. Call it on the server, or from a pre-simulation hook to predict it.",
                 what);
         return true;
     }
@@ -1976,14 +2017,20 @@ public abstract class MovementComponent extends ESComponent implements MovementV
 
     /**
      * Ends the modifier with this handle. The server's call, as queueing one is: it decides who is slowed, and a
-     * client's own cancel would be undone by the next correction.
+     * client's own cancel would be undone by the next correction. A client's run does nothing and says so once in the
+     * log.
      *
      * @param modifierHandle what Queue Movement Modifier handed back — on this side: a handle is the machine's that
      *                       made it
      * @return whether one was running or queued; false when it had already ended, which is no mistake
      * @implNote Unreal's {@code CancelModifierFromHandle}.
      */
-    @ScriptCallable(name = "cancelModifierFromHandle", side = ScriptSide.AUTHORITY_ONLY)
+    @ScriptCallable(name = "cancelModifierFromHandle")
+    public boolean cancelModifierFromHandle(int modifierHandle, ScriptContext run) {
+        return !refusedInAClientRun(run, "Cancel Modifier From Handle") && cancelModifier(modifierHandle);
+    }
+
+    /** Ends the modifier with this handle — see {@link #cancelModifierFromHandle}. */
     public boolean cancelModifier(int modifierHandle) {
         boolean cancelled = state.modifiers.cancel(modifierHandle);
         if (cancelled) {
@@ -2169,17 +2216,17 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     /**
      * Writes this body's state once, on the same frame on the server and on the client driving it: a knockback, a
      * launch pad, a teleport the server decided on, without correcting the client predicting the body. The cost is
-     * the delay, which an anticipation animation hides.
+     * the delay, which an anticipation animation hides. A client's run does nothing and says so once in the log.
      *
      * @param instantMovementEffect the kind and its settings
-     * @return whether it was scheduled — false with no kind picked and when the queue is full
+     * @return whether it was scheduled — false with no kind picked, on a client and when the queue is full
      * @implNote Unreal's {@code Schedule Instant Movement Effect (Authority)}.
      */
-    @ScriptCallable(
-            side = ScriptSide.AUTHORITY_ONLY,
-            keywords = {"knockback", "launch pad", "teleport", "instant effect", "same frame"})
-    public boolean scheduleInstantMovementEffectAsAuthority(@Nullable InstantMoveEffect instantMovementEffect) {
-        return pickedEffect(instantMovementEffect, "Schedule Instant Movement Effect (Authority)")
+    @ScriptCallable(keywords = {"knockback", "launch pad", "teleport", "instant effect", "same frame"})
+    public boolean scheduleInstantMovementEffectAsAuthority(
+            ScriptContext run, @Nullable InstantMoveEffect instantMovementEffect) {
+        return !refusedInAClientRun(run, "Schedule Instant Movement Effect (Authority)")
+                && pickedEffect(instantMovementEffect, "Schedule Instant Movement Effect (Authority)")
                 && scheduleInstantEffectAsAuthority(instantMovementEffect);
     }
 
@@ -3454,7 +3501,12 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         // ...inside which the state machine enters the mode the restore put the body in, when that is not the one it
         // was in: out of one, into the other, recorded on the frame run again and announced (Unreal's
         // OnSimulationRollback)
-        activateMode(newPendingFrame);
+        simulating = true;
+        try {
+            activateMode(newPendingFrame);
+        } finally {
+            simulating = false;
+        }
         env.rollbackBlackboard.endRollback();
         if (owner() != null) {
             owner().root().rollbackSubtree();
@@ -3524,11 +3576,29 @@ public abstract class MovementComponent extends ESComponent implements MovementV
                     MoveNetwork.correctIfNeeded(this, hostEntity());
                     // a physics character's state goes every frame instead (doc 61 §3.9.4)
                     MoveNetwork.sendFrameState(this, hostEntity());
+                    declareMovedWithoutAFrame();
                 } else {
                     gatherAndApply();
                     tickMovement();
                 }
             }
+        }
+    }
+
+    /**
+     * A tick in which no request of the driving client was due runs no frame, and so declares nothing, while the body
+     * may have been moved by something else since (a teleport, a command; the client then holds still until the world
+     * around it arrives, so several such ticks follow). The sync reads the location off the world as it sends, so the
+     * move is said here: undeclared, it reached watchers only when the sync's audit came round, and was logged as a
+     * missing {@code markStateDirty()}.
+     */
+    private void declareMovedWithoutAFrame() {
+        double x = state.relativeX();
+        double y = state.relativeY();
+        double z = state.relativeZ();
+        syncLocationFromWorld();
+        if (state.relativeX() != x || state.relativeY() != y || state.relativeZ() != z) {
+            markStateDirty();
         }
     }
 
@@ -4258,7 +4328,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
                 (float) now.y,
                 (float) now.z);
         if (frame == NO_FRAME_YET) {
-            queueLayeredMove(push);
+            addLayeredMove(push);
         }
     }
 
@@ -4361,7 +4431,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         if (push.lengthSqr() < PUSH_EPSILON * PUSH_EPSILON) {
             return;
         }
-        queueLayeredMove(LinearVelocityMove.push(
+        addLayeredMove(LinearVelocityMove.push(
                 new Vector3f((float) push.x * 20f, (float) push.y * 20f, (float) push.z * 20f),
                 0f,
                 MoveMixMode.ADDITIVE_VELOCITY));
@@ -5271,12 +5341,20 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         // last frame's until this one has finished
         env.rollbackBlackboard.beginSimulationFrame(input.tick);
         lastSimFrame = input.tick;
+        simulating = true;
         try {
             solveFrame(input, executor);
         } finally {
+            simulating = false;
             env.rollbackBlackboard.endSimulationFrame();
         }
     }
+
+    /**
+     * Whether this copy is inside its simulation: a frame being solved, or a rollback entering the mode it restored —
+     * see {@link #refusedOutsideTheSimulation}.
+     */
+    private transient boolean simulating;
 
     /**
      * The frame this mover last simulated, which a schedule counts from as Unreal's counts from its current frame. The

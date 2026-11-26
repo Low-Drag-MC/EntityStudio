@@ -324,6 +324,37 @@ public final class BaseCarryGameTest {
         helper.succeed();
     }
 
+    /**
+     * Carried is not walked: the deck's travel adds nothing to the distances the body counts walked and moved, as
+     * vanilla counts none for a passenger. Swept by {@code Entity.move}, both carries did: a body standing on a sailing
+     * deck bobbed its view and paced its footsteps as if it walked.
+     */
+    @GameTest(template = "empty", timeoutTicks = 400)
+    @PrefixGameTestTemplate(false)
+    public static void aBodyCarriedByItsBaseIsNotWalked(GameTestHelper helper) {
+        StudioEntity body = TestPlatforms.standingBody(helper);
+        try {
+            Platform platform = PLATFORMS.standOn(body, body.getX() - 1.0, body.getY(), body.getZ(), 0.0);
+            ESGameTestHelpers.tick(body);
+            BasedRiders.carryRiders(helper.getLevel());
+            double x = body.getX();
+            float walked = body.walkDist;
+            float moved = body.moveDist;
+            for (int i = 0; i < 5; i++) {
+                platform.x += 0.3; // before the body's tick: the carry in it
+                ESGameTestHelpers.tick(body);
+                platform.x += 0.2; // after it: the carry after the level's tick
+                BasedRiders.carryRiders(helper.getLevel());
+            }
+            assertEq(helper, "carried both ways", x + 2.5, body.getX(), 1e-6);
+            assertEq(helper, "and walked nowhere", walked, body.walkDist, 1e-4f);
+            assertEq(helper, "nor moved", moved, body.moveDist, 1e-4f);
+        } finally {
+            PLATFORMS.forget(body);
+        }
+        helper.succeed();
+    }
+
     /** One tick of the boat, as its own tick would take it, and the carry after the level's tick. */
     private static void sail(Boat boat, GameTestHelper helper) {
         boat.setOldPosAndRot();

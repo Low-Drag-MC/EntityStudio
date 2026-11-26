@@ -2,15 +2,23 @@ package com.lowdragmc.entitystudio.test.mptest;
 
 import com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient;
 import com.lowdragmc.entitystudio.core.movement.MoverTags;
+import com.lowdragmc.entitystudio.core.movement.instant.ApplyVelocityEffect;
+import com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove;
+import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
+import com.lowdragmc.entitystudio.core.movement.modifier.MovementModifier;
 import com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.MovementRole;
+import com.lowdragmc.entitystudio.runtime.movement.TemporaryMovers;
+import com.lowdragmc.entitystudio.runtime.script.ScriptContext;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegister;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenario;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
+import org.joml.Vector3f;
 
 /**
  * A slow the server put on a standing player reaches the client predicting it.
@@ -33,6 +41,7 @@ import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
 public class MpModifierScenario implements MPScenario {
 
     private static final GameplayTag TAG = GameplayTag.of("es_mp_slow");
+    private static final GameplayTag CLIENT_TAG = GameplayTag.of("es_mp_client_slow");
     private static final String CORRECTIONS = "es.mp.modifier.corrections";
     private static final String SERVER_SPEED = "es.mp.modifier.server_speed";
 
@@ -65,6 +74,45 @@ public class MpModifierScenario implements MPScenario {
                 .waitUntil("and this copy is the one predicting", ctx -> {
                     MovementComponent mover = EsMpClient.ownMover(ctx);
                     return mover != null && mover.role() == MovementRole.AUTONOMOUS;
+                }));
+
+        // A client's own, between its ticks, is a guess the server never made: refused, and said once — from Java as
+        // from a script's run, which a client-only entry (an Input Action's) is
+        s.client(
+                EsMpStage.DRIVER,
+                "the client's own queue, cancel and schedule are refused, and said",
+                b -> b.step("try them on the predicting copy", ctx -> {
+                    MovementComponent mover = EsMpClient.ownMover(ctx);
+                    ctx.check("there is a copy to try them on", mover != null);
+                    ctx.check(
+                            "a modifier from Java",
+                            mover.queueModifier(
+                                            ScaledSpeedModifier.of(0.5f, -1f).tagged(CLIENT_TAG))
+                                    == MovementModifier.NO_HANDLE);
+                    LinearVelocityMove push =
+                            LinearVelocityMove.push(new Vector3f(0f, 0f, 3f), 1f, MoveMixMode.ADDITIVE_VELOCITY);
+                    ctx.check("a layered move from Java", !mover.queueLayeredMove(push));
+                    ctx.check(
+                            "through the lent-mover door too, as its doc says",
+                            !TemporaryMovers.start(mover.hostEntity(), push));
+                    ctx.check(
+                            "and said once each",
+                            WarnOnce.said("movement-java-client:queueModifier")
+                                    && WarnOnce.said("movement-java-client:queueLayeredMove"));
+                    ScriptContext run = ScriptContext.of(mover.owner(), mover, 0.05f, null);
+                    ctx.check("a script's run here is a client's", !run.isServer());
+                    mover.cancelModifierFromHandle(1, run);
+                    mover.cancelMovementEffectsFrom(run);
+                    mover.scheduleInstantMovementEffectAsAuthority(run, ApplyVelocityEffect.of(0f, 5f, 0f));
+                    ctx.check(
+                            "the three nodes that skipped without a word say so",
+                            WarnOnce.said("movement-node-client-run:Cancel Modifier From Handle")
+                                    && WarnOnce.said("movement-node-client-run:Cancel Movement Effects")
+                                    && WarnOnce.said(
+                                            "movement-node-client-run:Schedule Instant Movement Effect (Authority)"));
+                    ctx.check(
+                            "and nothing of it is on the body",
+                            mover.state().modifiers.isEmpty() && !mover.hasLayeredMoves());
                 }));
 
         // On the server and nowhere else, and on a body standing still: the client cannot guess it, and no position

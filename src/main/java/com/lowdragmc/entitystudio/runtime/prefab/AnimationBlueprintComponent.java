@@ -582,8 +582,13 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             }
             // Only a copy that decides where this body goes. On a simulated proxy the solver never runs, and queueing
             // here would replace the authority's replicated move in state.layered with a locally invented one, and mark
-            // a client-side component dirty every time a record starts a montage.
-            if (mover.role() == MovementRole.SIMULATED) {
+            // a client-side component dirty every time a record starts a montage. A client's copy that has not ticked
+            // yet still says AUTHORITY, and is a proxy all the same (the mover refuses its queue)
+            Entity body = mover.hostEntity();
+            if (mover.role() == MovementRole.SIMULATED
+                    || mover.role() == MovementRole.AUTHORITY
+                            && body != null
+                            && body.level().isClientSide()) {
                 return;
             }
             RootMotionMode mode = rootMotionMode();
