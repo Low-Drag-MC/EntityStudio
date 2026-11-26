@@ -62,6 +62,26 @@ final class ClothFixtures {
         return new SubMesh(0, positions, normals, uv, null, joints, weights, indices);
     }
 
+    /** Triangles laid out by hand: {@code indices} over {@code positions} (xyz each), every vertex wholly on joint 0. */
+    static SubMesh triangles(float[] positions, int... indices) {
+        int count = positions.length / 3;
+        float[] normals = new float[3 * count];
+        float[] weights = new float[4 * count];
+        for (int i = 0; i < count; i++) {
+            normals[3 * i + 1] = 1;
+            weights[4 * i] = 1;
+        }
+        return new SubMesh(
+                0,
+                positions.clone(),
+                normals,
+                new float[2 * count],
+                null,
+                new byte[4 * count],
+                weights,
+                indices.clone());
+    }
+
     /** {@code parts} as one submesh, each part's vertices after the one before's: one cloth, several pieces. */
     static SubMesh join(SubMesh... parts) {
         int vertices = 0, indexCount = 0;

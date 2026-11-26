@@ -69,10 +69,11 @@ final class ClothSelfCollision {
     private int usedLevelCount;
     /** Hash entries the last search looked at, for the cost tests */
     private long visited;
-    // the contacts: point, triangle's three, the three barycentric weights, which side
+    // the contacts: point, triangle's three, the three barycentric weights, which side, and whether the intersection
+    // colours turned it round (UE's EConstraintType::GIAFlipped, which has no friction)
     private final int[] contactPoint, contactA, contactB, contactC;
     private final float[] contactBary;
-    private final boolean[] contactFlip;
+    private final boolean[] contactFlip, contactTurned;
     private int contacts;
     // the nearest few of one point's
     private final int[] nearTriangle = new int[CONTACTS_PER_POINT];
@@ -121,6 +122,7 @@ final class ClothSelfCollision {
         contactC = new int[capacity];
         contactBary = new float[3 * capacity];
         contactFlip = new boolean[capacity];
+        contactTurned = new boolean[capacity];
         neighbourOf = new int[n];
         Arrays.fill(neighbourOf, -1);
         intersections = build.selfIntersectionTopology == null
@@ -278,11 +280,9 @@ final class ClothSelfCollision {
                 float side = (px - nearClosest[3 * j]) * normal[0]
                         + (py - nearClosest[3 * j + 1]) * normal[1]
                         + (pz - nearClosest[3 * j + 2]) * normal[2];
-                boolean flip = side < 0;
                 // on the other side of a contour from the triangle: pulled back through it instead
-                if (analysed != null && analysed.flips(pointIndex, a, b, c, t)) {
-                    flip = !flip;
-                }
+                boolean turned = analysed != null && analysed.flips(pointIndex, a, b, c, t);
+                boolean flip = (side < 0) != turned;
                 int i = contacts++;
                 contactPoint[i] = pointIndex;
                 contactA[i] = a;
@@ -292,6 +292,7 @@ final class ClothSelfCollision {
                 contactBary[3 * i + 1] = b1;
                 contactBary[3 * i + 2] = b2;
                 contactFlip[i] = flip;
+                contactTurned[i] = turned;
             }
         }
     }
@@ -508,7 +509,9 @@ final class ClothSelfCollision {
      * UE's {@code ApplyDynamicConstraints} ({@code PBDCollisionSpringConstraintsBase.cpp:503-576}): each contact's point
      * closer to its triangle than twice the thickness, along the triangle's normal turned to the point's side, pushed
      * apart by half (the stiffness) of what is missing, shared by inverse mass and barycentric weight; the friction
-     * takes off their relative sliding this substep up to the push times the coefficient.
+     * takes off their relative sliding this substep up to the push times the coefficient — except on a contact the
+     * intersection colours turned round, which UE gives none ({@code GetConstraintFrictionCoefficient},
+     * {@code PBDCollisionSpringConstraintsBase.h:161-171}, read at {@code .cpp:555}).
      */
     void applyContacts(float[] p, float[] x, float[] invM, float thickness, float friction) {
         float height = 2 * thickness;
@@ -539,7 +542,8 @@ final class ClothSelfCollision {
             float missing = height - along;
             float push = STIFFNESS * missing / combined;
             float dx = push * nx, dy = push * ny, dz = push * nz;
-            if (friction > 0) {
+            float contactFriction = contactTurned[i] ? 0 : friction;
+            if (contactFriction > 0) {
                 float xqx = b0 * x[k2] + b1 * x[k3] + b2 * x[k4];
                 float xqy = b0 * x[k2 + 1] + b1 * x[k3 + 1] + b2 * x[k4 + 1];
                 float xqz = b0 * x[k2 + 2] + b1 * x[k3 + 2] + b2 * x[k4 + 2];
@@ -551,7 +555,7 @@ final class ClothSelfCollision {
                 float tx = rx - normalPart * nx, ty = ry - normalPart * ny, tz = rz - normalPart * nz;
                 float tangent = (float) Math.sqrt(tx * tx + ty * ty + tz * tz);
                 // UE_SMALL_NUMBER in cm: 1e-10 blocks
-                float ratio = tangent < 1.0e-10f ? 0 : Math.min(missing * friction, tangent) / tangent;
+                float ratio = tangent < 1.0e-10f ? 0 : Math.min(missing * contactFriction, tangent) / tangent;
                 dx -= ratio * tx / combined;
                 dy -= ratio * ty / combined;
                 dz -= ratio * tz / combined;

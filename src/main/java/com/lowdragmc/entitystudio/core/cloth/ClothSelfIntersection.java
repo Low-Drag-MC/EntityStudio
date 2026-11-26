@@ -23,19 +23,27 @@ import java.util.Arrays;
  * </ol>
  *
  * <p>Everything is sized when the cloth is built. UE preallocates three crossings an edge and grows past them; here
- * three an edge is the cap, and a substep that finds more leaves the rest for the next. Each edge's search looks at no
- * more than {@link ClothSelfCollision#VISITS_PER_POINT} cells and entries, as a point's does. The flood fills share a
- * budget of {@link #FLOOD_STEPS_PER_PARTICLE} steps a particle a substep; a contour that would need more is left open,
- * which shrinks it rather than colouring it. UE has none of these three caps: they bound a cloth crumpled through
- * itself everywhere, which nothing real does but a bad frame can.
+ * the crossings share one pool of three an edge, filled in the edges' order, and once it is full the edges after it go
+ * unsearched — the same last edges every substep for as long as the cloth stays that tangled. Kept in that order, not
+ * started at another edge each substep, so that the contours found are the same ones from one substep to the next:
+ * their colours hold, they go on being repaired, and the pool frees up from the first edges on. Each edge's search
+ * looks at no more than {@link ClothSelfCollision#VISITS_PER_POINT} cells and entries, as a point's does. The flood
+ * fills share a budget of {@link #FLOOD_STEPS_PER_PARTICLE} steps a particle a substep; a contour that would need more
+ * is left open, which shrinks it rather than colouring it. UE has none of these three caps: they bound a cloth crumpled
+ * through itself everywhere, which nothing real does but a bad frame can.
  *
  * <p>UE walks the crossings in the order its parallel search happened to find them; here in the order of their edges,
  * so a substep is the same every time.
  *
  * <p>A fold through itself within five edges of the face it crosses is found and coloured like any other, but the
- * springs it would turn round are the ones UE never makes between neighbours, so only the shrinking works on it. A
- * small, coarse cloth crumples like that all the time (the cost test's walking cape: about 80 such crossings every
- * frame), and pays for the analysis without the springs' help — as in UE.
+ * springs its colours would turn round are ones UE never makes between neighbours, so they do not repair it, and what
+ * does depends on how its contour closed. Closed simply, nothing: a simple closed contour is left to the colours and
+ * not shrunk ({@code PBDTriangleMeshCollisions.cpp:1232}). Open or closed by loops, the shrinking alone. Closed on the
+ * cloth's edge, the shrinking — and its smaller side is marked past the edge, so those points lose every self collision
+ * spring, not only the ones against the fold, for as long as it lasts ({@code PBDCollisionSpringConstraintsBase.cpp:
+ * 199-206}). All as in UE. A cape hanging down a walking body does not fold like that (the cost test's: no crossing in
+ * a thousand frames); there the analysis costs its edge search alone, one and a half to two times what the springs
+ * cost.
  *
  * @implNote UE 5.8 {@code PBDTriangleMeshCollisions.cpp:25-1269,1380-1466}; wired at
  *     {@code ChaosClothConstraints.cpp:1850-1922} (its {@code NumContourMinimizationPostSteps} is 0 on the legacy
@@ -43,7 +51,7 @@ import java.util.Arrays;
  */
 final class ClothSelfIntersection {
 
-    /** UE's {@code PreallocatedIntersectionsPerEdge}, here the cap */
+    /** UE's {@code PreallocatedIntersectionsPerEdge}; here the cap, on one pool all the edges share */
     static final int INTERSECTIONS_PER_EDGE = 3;
     /** UE's {@code p.Chaos.TriangleIntersections.MaxDelta}, 0.01 cm: the most a crossing moves a point a substep */
     static final float MAX_DELTA = 1.0e-4f;
@@ -177,10 +185,14 @@ final class ClothSelfIntersection {
     // ---- one flood fill's scratch ----
     private final int[] segments;
     private int segmentCount;
-    /** Which flood fill last saw triangle t, and then its first section in the contour and its simplified one */
+    /**
+     * Which flood fill last saw triangle t, and then its first segment (a place in {@link #segments}) and its simplified
+     * section
+     */
     private final int[] faceStamp, faceHead, faceSimplified;
+    /** The next segment on the same triangle, by place in {@link #segments} */
+    private final int[] segmentNext;
 
-    private final int[] sectionNext;
     private int stamp;
     private final int[] uniqueFaces;
     private int uniqueCount;
@@ -226,7 +238,10 @@ final class ClothSelfIntersection {
         hitUsed = new boolean[capacity];
         edgeHitStart = new int[edgeCount + 1];
 
-        // a pair consumes one crossing at least, and adds one section a crossing plus three at most
+        // The bounds, so that nothing grows. A pair consumes its first crossing and each crossing its walk steps to,
+        // every crossing once in all: pairs <= crossings <= capacity. Its sections are the two it starts with, one for
+        // each crossing it steps to without ending there, and one to walk back from (once at most: the next end met is
+        // its last), so at most its crossings + 2; over all pairs, crossings + 2 pairs <= 3 capacity.
         pairStatus = new byte[capacity];
         pairLoops = new int[capacity];
         pairBoundary0 = new int[capacity];
@@ -235,7 +250,7 @@ final class ClothSelfIntersection {
         pairSectionEnd = new int[capacity];
         pairConsumedStart = new int[capacity];
         pairConsumedEnd = new int[capacity];
-        int sections = 4 * capacity;
+        int sections = 3 * capacity;
         sectionTriangle = new int[sections];
         sectionLoop = new byte[sections];
         sectionCross0 = new byte[sections];
@@ -245,18 +260,23 @@ final class ClothSelfIntersection {
         consumed = new int[capacity];
         consumedFlip = new boolean[capacity];
 
-        segments = new int[sections];
-        sectionNext = new int[sections];
+        // One flood fill's segments are one pair's sections: its crossings + 2 at most. Their distinct triangles are no
+        // more than those and no more than the cloth's; each gives one simplified section or one thin triangle, and the
+        // seeds are simplified sections (those a thin part was pinched off at, or failing any, the one picked).
+        int segmentBound = capacity + 2;
+        int faceBound = Math.min(faceCount, segmentBound);
+        segments = new int[segmentBound];
+        segmentNext = new int[segmentBound];
         faceStamp = new int[faceCount];
         faceHead = new int[faceCount];
         faceSimplified = new int[faceCount];
-        uniqueFaces = new int[sections];
-        simplifiedFace = new int[sections];
-        simplifiedLoop = new byte[sections];
-        simplifiedCross0 = new byte[sections];
-        simplifiedCross1 = new byte[sections];
-        thinFaces = new int[sections];
-        seeds = new int[sections];
+        uniqueFaces = new int[faceBound];
+        simplifiedFace = new int[faceBound];
+        simplifiedLoop = new byte[faceBound];
+        simplifiedCross0 = new byte[faceBound];
+        simplifiedCross1 = new byte[faceBound];
+        thinFaces = new int[faceBound];
+        seeds = new int[faceBound];
         region = new byte[n];
         touched = new int[n];
         queue0 = new int[n + 2];
@@ -834,14 +854,15 @@ final class ClothSelfIntersection {
                 faceSimplified[f] = -1;
                 uniqueFaces[uniqueCount++] = f;
             }
-            sectionNext[s] = faceHead[f];
-            faceHead[f] = s;
+            segmentNext[k] = faceHead[f];
+            faceHead[f] = k;
         }
         int loopsFound = 0;
         for (int u = 0; u < uniqueCount; u++) {
             int f = uniqueFaces[u];
             int c0 = 0, c1 = 0, c2 = 0, l0 = 0, l1 = 0, l2 = 0;
-            for (int s = faceHead[f]; s >= 0; s = sectionNext[s]) {
+            for (int k = faceHead[f]; k >= 0; k = segmentNext[k]) {
+                int s = segments[k];
                 l0 += count(sectionLoop[s], 0);
                 l1 += count(sectionLoop[s], 1);
                 l2 += count(sectionLoop[s], 2);

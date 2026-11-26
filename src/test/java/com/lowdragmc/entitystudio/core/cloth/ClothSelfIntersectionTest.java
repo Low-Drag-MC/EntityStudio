@@ -19,9 +19,11 @@ import org.junit.jupiter.api.Test;
 /**
  * Self intersection repair against what UE's promises: two sheets one of which has been pushed through the other come
  * apart with it on and stay tangled without it, and so does a folded sheet whose end has gone through its other half;
- * the analysis's regions on cases laid out here, where the answer can be worked out by eye — a spike through a face,
- * a dent through a sheet, a strip through a sheet's middle; nothing allocated over a thousand frames of it; and what it
- * costs on top of self collision.
+ * the analysis's regions on cases laid out here, where the answer can be worked out by hand — a spike through a face,
+ * a dent through a sheet, a strip through a sheet's middle (walked from its edge and from inside), a triangle through
+ * a quad (walked from either), a pinch between two shared points, and two contours the flood fill reopens; no friction
+ * on the springs the colours turn round; nothing allocated over a thousand frames of it, and its scratch no bigger than
+ * a substep can fill; and what it costs on top of self collision.
  *
  * <p>The sheets in the hand-built cases are offset by odd amounts so no edge of one passes exactly through an edge or a
  * point of the other: the analysis has nothing defined to say about such a touch, and neither does UE's.
@@ -187,8 +189,24 @@ class ClothSelfIntersectionTest {
      */
     @Test
     void aStripThroughASheetMarksItsShorterEndAsPastTheEdge() {
+        assertStripMarksItsLastTwoRows(ClothFixtures.sheet(2, 5, 0.2f, 0.8f, true, 0));
+    }
+
+    /**
+     * The strip as above with every triangle's corners turned round one (the same triangles, winding and edges, numbered
+     * in another order) so that each quad's diagonal is its first edge: the lowest-numbered crossing is now the
+     * diagonal's, inside the strip, not a long side's on its edge. The walk goes from it to one long side, the cloth's
+     * edge — the first end — then back from the diagonal the other way to the other side (UE's 2b boundary, reversing).
+     * Which crossing comes first does not change the answer.
+     */
+    @Test
+    void aStripCrossedFirstInsideWalksBackFromItsEdge() {
+        assertStripMarksItsLastTwoRows(turned(ClothFixtures.sheet(2, 5, 0.2f, 0.8f, true, 0)));
+    }
+
+    private static void assertStripMarksItsLastTwoRows(SubMesh strip) {
         SubMesh w = ClothFixtures.moved(ClothFixtures.sheet(6, 6, 1.5f, 1.5f, true, 0), 0.5f, 0, -0.25f);
-        SubMesh s = ClothFixtures.moved(ClothFixtures.sheet(2, 5, 0.2f, 0.8f, true, 0), 0.5123f, 0, 0.2f);
+        SubMesh s = ClothFixtures.moved(strip, 0.5123f, 0, 0.2f);
         ClothBuild build = build(ClothFixtures.mesh(ClothFixtures.join(w, s)), true);
         float[] x = build.positions().clone();
         for (int k = 0; k < 10; k++) {
@@ -202,11 +220,221 @@ class ClothSelfIntersectionTest {
         assertEquals(ClothSelfIntersection.BOUNDARY_CLOSED, analysis.contourStatus(0));
         int[] shorter = {A_COUNT + 6, A_COUNT + 7, A_COUNT + 8, A_COUNT + 9};
         assertArrayEquals(shorter, colouredWith(analysis, build.particleCount, 0));
+        for (int i = 0; i < build.particleCount; i++) {
+            assertEquals(Arrays.binarySearch(shorter, i) >= 0 ? 1 : 0, analysis.vertexContours(i), "particle " + i);
+        }
         for (int i : shorter) {
             assertTrue(ClothSelfIntersection.isBoundary(analysis.vertexContours(i), analysis.vertexColours(i)));
             assertFalse(ClothSelfIntersection.isLoop(analysis.vertexContours(i), analysis.vertexColours(i)));
         }
         assertEquals(3, analysis.minimizationCount(), "a contour ending on an edge is shrunk: each of its crossings");
+    }
+
+    /** {@code part} with each triangle's corners {@code i j k} renumbered {@code k i j}: the same triangle. */
+    private static SubMesh turned(SubMesh part) {
+        int[] indices = part.indices().clone();
+        for (int t = 0; t < indices.length; t += 3) {
+            int last = indices[t + 2];
+            indices[t + 2] = indices[t + 1];
+            indices[t + 1] = indices[t];
+            indices[t] = last;
+        }
+        return new SubMesh(
+                0, part.positions(), part.normals(), part.uv0(), null, part.joints(), part.weights(), indices);
+    }
+
+    // ---- a triangle through a quad, cut off at a corner ---------------------------------------------------
+
+    /**
+     * A lone triangle p q r flat at y = 0.05 (p, q at x -0.5, z ∓0.2; r at x 0.5, z 0) through a quad standing in the
+     * plane x = 0.0123 (corners at y, z = ±1), whose diagonal b0 b3 runs along z = y. Where the triangle meets that
+     * plane, z from -0.0975 to 0.0975, its sides r p and q r go through the quad's two halves (z below y, then above), and
+     * the quad's diagonal goes through the triangle at z 0.05. The contour runs from the triangle's edge to its edge: it
+     * cuts off corner r, which is past the edge; p, q and the quad are not coloured.
+     *
+     * <p>Built quad first, the walk starts at the diagonal through the triangle and finds each end as an edge of the
+     * face it is crossing — the triangle's r p, then, walking back, its q r (UE's 3b ending on a boundary, the first
+     * time with the walk still to go back, the second closing it). Built triangle first, it starts at q r through the
+     * quad, an edge with no second triangle, crosses over at the diagonal and finds r p the same way, with nowhere to go
+     * back to.
+     */
+    @Test
+    void aTriangleThroughAQuadMarksItsCutCornerPastTheEdgeWhicheverCrossingIsFirst() {
+        float[] positions = {
+            0.0123f, -1, -1, // 0 b0
+            0.0123f, 1, -1, // 1 b1
+            0.0123f, -1, 1, // 2 b2
+            0.0123f, 1, 1, // 3 b3
+            -0.5f, 0.05f, -0.2f, // 4 p
+            -0.5f, 0.05f, 0.2f, // 5 q
+            0.5f, 0.05f, 0 // 6 r
+        };
+        int[] quad = {0, 1, 3, 0, 3, 2}, triangle = {4, 5, 6};
+        for (boolean quadFirst : new boolean[] {true, false}) {
+            int[] indices = quadFirst
+                    ? java.util.stream.IntStream.concat(Arrays.stream(quad), Arrays.stream(triangle))
+                            .toArray()
+                    : java.util.stream.IntStream.concat(Arrays.stream(triangle), Arrays.stream(quad))
+                            .toArray();
+            ClothBuild build = build(ClothFixtures.mesh(ClothFixtures.triangles(positions, indices)), true);
+            assertEquals(7, build.particleCount);
+            ClothSelfIntersection analysis = analyse(build, build.positions().clone());
+            String order = quadFirst ? "quad first" : "triangle first";
+            assertEquals(3, analysis.intersectionCount(), order);
+            assertEquals(1, analysis.contourCount(), order);
+            assertEquals(ClothSelfIntersection.BOUNDARY_CLOSED, analysis.contourStatus(0), order);
+            for (int i = 0; i < 7; i++) {
+                assertEquals(i == 6 ? 1 : 0, analysis.vertexContours(i), order + ", particle " + i);
+            }
+            assertTrue(ClothSelfIntersection.isBoundary(analysis.vertexContours(6), analysis.vertexColours(6)), order);
+            assertEquals(3, analysis.minimizationCount(), order);
+        }
+    }
+
+    // ---- a pinch: two layers sharing two points -----------------------------------------------------------
+
+    /**
+     * Two layers of one cloth that share only two points, V (0, 0, -1) and W (0, 0, 1), and cross each other along the
+     * line between them: a contour that runs from one shared point to the other — a pinch, UE's loop. Layer L, in the
+     * plane y = 0: a1, b1 at x ∓1, z -0.3 and a2, b2 at x ∓1, z 0.3, triangles V b1 a1, a1 b1 b2, a1 b2 a2, a2 b2 W;
+     * and three no crossing touches — a1 a2 e (e at x -1.5) and, at V on either side, V a1 h and V g b1 (h, g at x
+     * ∓0.5, z -1.2). Layer M, in the plane x = 0: c, d at y ∓1, z 0.1, triangles c d V and d c W.
+     *
+     * <p>The crossings: L's rung a1 b1, diagonal a1 b2 and rung a2 b2 through M at z -0.3, 0 and 0.3; M's diagonal c d
+     * through L's a1 b2 a2 at z 0.1. The walk starts at the lowest edge's, a1 b1 through c d V: the point of V b1 a1
+     * opposite a1 b1 is V, a point of c d V — one loop end. Back the other way: a1 b2 through c d V, then c d through
+     * a1 b2 a2 (the layers swap roles), then a2 b2 through d c W, where the point of a2 b2 W opposite it, W, is a point
+     * of d c W — the other loop end. Closed by two loops, both layers' sections are flooded as one, V and W walls. The
+     * first section without a loop point is a1 b1 b2's, so the flood starts there, a1 against b1: a1's side is a1, a2,
+     * e and h (four), b1's is b1, b2 and g (three) — the smaller, so the loop, coloured with V and W. h and g each share
+     * a triangle with V that no crossing touches: without V as a wall the two sides would meet through it and the
+     * contour be reopened.
+     */
+    @Test
+    void aPinchBetweenTwoSharedPointsColoursItsSmallerSideAsTheLoop() {
+        float[] positions = {
+            0,
+            0,
+            -1, // 0 V
+            0,
+            0,
+            1, // 1 W
+            -1,
+            0,
+            -0.3f, // 2 a1
+            1,
+            0,
+            -0.3f, // 3 b1
+            -1,
+            0,
+            0.3f, // 4 a2
+            1,
+            0,
+            0.3f, // 5 b2
+            0,
+            -1,
+            0.1f, // 6 c
+            0,
+            1,
+            0.1f, // 7 d
+            -1.5f,
+            0,
+            0, // 8 e
+            -0.5f,
+            0,
+            -1.2f, // 9 h
+            0.5f,
+            0,
+            -1.2f // 10 g
+        };
+        int[] triangles = {
+            0, 3, 2, // V b1 a1
+            2, 3, 5, // a1 b1 b2
+            2, 5, 4, // a1 b2 a2
+            4, 5, 1, // a2 b2 W
+            2, 4, 8, // a1 a2 e
+            0, 2, 9, // V a1 h
+            0, 10, 3, // V g b1
+            6, 7, 0, // c d V
+            7, 6, 1 // d c W
+        };
+        ClothBuild build = build(ClothFixtures.mesh(ClothFixtures.triangles(positions, triangles)), true);
+        assertEquals(11, build.particleCount);
+        ClothSelfIntersection analysis = analyse(build, build.positions().clone());
+        assertEquals(4, analysis.intersectionCount());
+        assertEquals(1, analysis.contourCount());
+        assertEquals(ClothSelfIntersection.LOOP_CLOSED, analysis.contourStatus(0));
+        int[] loop = {0, 1, 3, 5, 10};
+        for (int i = 0; i < 11; i++) {
+            boolean inLoop = Arrays.binarySearch(loop, i) >= 0;
+            assertEquals(inLoop ? 1 : 0, analysis.vertexContours(i), "particle " + i + ": the loop's bit, no other");
+            assertEquals(
+                    inLoop,
+                    ClothSelfIntersection.isLoop(analysis.vertexContours(i), analysis.vertexColours(i)),
+                    "particle " + i);
+        }
+        for (int t = 0; t < 9; t++) {
+            assertEquals(0, analysis.faceContours(t), "triangle " + t);
+        }
+        // a point of the loop is kept off a triangle with a point of the loop, a point outside it is not
+        assertTrue(analysis.excludes(3, 4, 5, 1, 3), "b1 against a2 b2 W");
+        assertFalse(analysis.excludes(2, 4, 5, 1, 3), "a1 against a2 b2 W");
+        assertEquals(4, analysis.minimizationCount(), "only a simple closed contour goes without shrinking");
+    }
+
+    // ---- closed by the walk, reopened by the flood fill ----------------------------------------------------
+
+    /**
+     * A strip two points by four through the sheet between its rows 1 and 2: closed on the strip's edge both ways, as
+     * the five-row one is, but its two sides are four points each, so which is past the edge cannot be told (UE's "both
+     * regions are the same size"). Reopened: nothing coloured, and its three crossings shrunk instead.
+     */
+    @Test
+    void aStripCutIntoEqualHalvesIsLeftOpen() {
+        SubMesh w = ClothFixtures.moved(ClothFixtures.sheet(6, 6, 1.5f, 1.5f, true, 0), 0.5f, 0, -0.25f);
+        SubMesh s = ClothFixtures.moved(ClothFixtures.sheet(2, 4, 0.2f, 0.6f, true, 0), 0.5123f, 0, 0.4f);
+        ClothBuild build = build(ClothFixtures.mesh(ClothFixtures.join(w, s)), true);
+        float[] x = build.positions().clone();
+        for (int k = 0; k < 8; k++) {
+            x[3 * (A_COUNT + k) + 1] = 0.06f - 0.04f * (k / 2);
+        }
+        ClothSelfIntersection analysis = analyse(build, x);
+        assertEquals(3, analysis.intersectionCount());
+        assertEquals(1, analysis.contourCount());
+        assertEquals(ClothSelfIntersection.OPEN, analysis.contourStatus(0));
+        for (int i = 0; i < build.particleCount; i++) {
+            assertEquals(0, analysis.vertexContours(i), "particle " + i);
+        }
+        assertEquals(3, analysis.minimizationCount());
+    }
+
+    /**
+     * One edge u v, shared by triangles u v P and v u Q, through a triangle P Q R that has both those opposite points:
+     * P (-1, 0, 0), Q (1, 0, 0), R (0, 1, 0) in the plane z = 0, u v from (0, 0.3, -1) to (0, 0.1, 1) through it at
+     * (0, 0.2, 0). The walk finds a loop end each way, P and then Q, closed by two loops — but both are written onto
+     * the face's one section, Q over P, as UE's are: P Q R is left one loop end and no crossing, an odd count, not
+     * closed. Reopened: nothing coloured, the crossing shrunk.
+     */
+    @Test
+    void aCrossingBetweenTwoPointsOfTheFaceItCrossesIsLeftOpen() {
+        float[] positions = {
+            -1, 0, 0, // 0 P
+            1, 0, 0, // 1 Q
+            0, 0.3f, -1, // 2 u
+            0, 0.1f, 1, // 3 v
+            0, 1, 0 // 4 R
+        };
+        ClothBuild build =
+                build(ClothFixtures.mesh(ClothFixtures.triangles(positions, 2, 3, 0, 3, 2, 1, 0, 1, 4)), true);
+        assertEquals(5, build.particleCount);
+        ClothSelfIntersection analysis = analyse(build, build.positions().clone());
+        assertEquals(1, analysis.intersectionCount());
+        assertEquals(1, analysis.contourCount());
+        assertEquals(ClothSelfIntersection.OPEN, analysis.contourStatus(0));
+        for (int i = 0; i < 5; i++) {
+            assertEquals(0, analysis.vertexContours(i), "particle " + i);
+        }
+        assertEquals(1, analysis.minimizationCount());
     }
 
     // ---- a fold, nothing through it -----------------------------------------------------------------------
@@ -393,6 +621,53 @@ class ClothSelfIntersectionTest {
         }
     }
 
+    /**
+     * UE gives a spring the colours turned round no friction ({@code GetConstraintFrictionCoefficient} is 0 for {@code
+     * GIAFlipped}, {@code PBDCollisionSpringConstraintsBase.h:161-171}). The dent through A, the animation holding B
+     * well above A so every spring is kept; then one point slid 0.01 along x this substep, everything else held (inverse
+     * mass 0 for this call, so the point's own springs are all that move it), and the springs applied with Self
+     * Friction 0.5 and with none. B's middle point is over the A square whose four corners are all inside the loop:
+     * every spring it has is turned round (its own, and A's inside points' against the triangles it is a corner of), and
+     * it comes out exactly where it does without friction. A point of B's rim lies on A the right way round: friction
+     * takes much of its slide back.
+     *
+     * <p>The repair itself does not show it: the dent comes back through within one frame, and with friction on the
+     * turned springs or off, B's lowest point over A is the same to 0.1 mm every frame.
+     */
+    @Test
+    void springsTheColoursTurnRoundHaveNoFriction() {
+        ClothBuild build = build(ClothFixtures.mesh(ClothFixtures.join(dentSheets(0))), true);
+        int n = build.particleCount;
+        float[] x = build.positions().clone();
+        dent(x, 0.015f, -0.015f);
+        float[] apart = x.clone();
+        for (int i = A_COUNT; i < n; i++) {
+            apart[3 * i + 1] += 0.5f;
+        }
+        ClothSelfCollision self = new ClothSelfCollision(build);
+        self.findContacts(x, ones(n), apart, 0.02f, true);
+        int middle = A_COUNT + 2 * 5 + 2, rim = A_COUNT + 2;
+        // [point][without friction, with], how far along x each ends from where it started the substep
+        float[][] slide = new float[2][2];
+        for (int k = 0; k < 2; k++) {
+            int point = k == 0 ? middle : rim;
+            float[] invM = new float[n];
+            invM[point] = 1;
+            for (int f = 0; f < 2; f++) {
+                float[] p = x.clone();
+                p[3 * point] += 0.01f;
+                self.applyContacts(p, x, invM, 0.02f, f == 0 ? 0 : 0.5f);
+                assertTrue(Math.abs(p[3 * point + 1] - x[3 * point + 1]) > 0.005f, "its springs pushed it");
+                slide[k][f] = p[3 * point] - x[3 * point];
+            }
+        }
+        System.out.printf(
+                "[cloth] slid 0.01, Self Friction 0 / 0.5: turned-round point %.4f / %.4f, rim point %.4f / %.4f%n",
+                slide[0][0], slide[0][1], slide[1][0], slide[1][1]);
+        assertEquals(slide[0][0], slide[0][1], 1e-6f, "every spring of the middle point is turned round: no friction");
+        assertTrue(slide[1][1] < slide[1][0] - 0.003f, "the rim's springs are not: friction takes the slide back");
+    }
+
     /** Off, the build makes nothing for it and a step reads no colours. */
     @Test
     void offBuildsNothingForIt() {
@@ -446,6 +721,36 @@ class ClothSelfIntersectionTest {
     }
 
     private static final int WIDE = 41, LONG = 61;
+
+    /**
+     * What one cloth's analysis holds, measured as what making it allocates: on the 41 × 61 sheet about 5 MB while the
+     * sections' scratch was four times the crossing pool and the flood fill's as big as the sections; with each sized to
+     * what a substep can fill, under 3 MB.
+     */
+    @Test
+    void itsScratchIsSizedToWhatASubstepCanFill() {
+        ThreadMXBean threads = threadBean();
+        Assumptions.assumeTrue(
+                threads != null && threads.isThreadAllocatedMemoryEnabled(),
+                "this JVM cannot measure per-thread allocation");
+        long id = Thread.currentThread().threadId();
+        int[][] sizes = {{WIDE, LONG}, {11, 17}};
+        long[] bytes = new long[sizes.length];
+        for (int k = 0; k < sizes.length; k++) {
+            ClothBuild build =
+                    build(ClothFixtures.mesh(ClothFixtures.sheet(sizes[k][0], sizes[k][1], 2, 3, true, 0)), true);
+            ClothSelfIntersection.Topology topology = build.selfIntersectionTopology;
+            new ClothSelfIntersection(topology, build.selfTriangles, build.particleCount);
+            long before = threads.getThreadAllocatedBytes(id);
+            ClothSelfIntersection made = new ClothSelfIntersection(topology, build.selfTriangles, build.particleCount);
+            bytes[k] = threads.getThreadAllocatedBytes(id) - before;
+            assertEquals(0, made.intersectionCount());
+        }
+        System.out.printf(
+                "[cloth] self intersection scratch: %d bytes on the 41x61 sheet, %d on the 11x17 cape%n",
+                bytes[0], bytes[1]);
+        assertTrue(bytes[0] < 3_000_000, "41x61: " + bytes[0] + " bytes");
+    }
 
     /** A 41 × 61 sheet two blocks by three hanging from its top row, in the wind: what a frame costs. */
     private static final class Hanging {
@@ -547,6 +852,47 @@ class ClothSelfIntersectionTest {
         assertEquals(0, pointHits, "no edge of a point crosses anything");
         assertTrue(pointNs < 3 * flatNs + 200_000, "crushed " + pointNs + " ns against " + flatNs + " flat");
         assertTrue(ballNs < 50_000_000L, "crumpled: " + ballNs / 1000 + " us");
+    }
+
+    /**
+     * A 9 × 9 sheet crumpled at random four hundred times — into balls of three sizes, and shaken about its flat shape —
+     * every walk, flood fill and shrinking staying inside the arrays sized for them, the crossing pool full in most. Not
+     * a proof of the bounds (random crumples come nowhere near the worst, every crossing a walk of its own between two
+     * loop ends); that is in the constructor.
+     */
+    @Test
+    void randomCrumplesStayWithinTheScratch() {
+        ClothBuild build = build(ClothFixtures.mesh(ClothFixtures.sheet(9, 9, 1, 1, true, 0)), true);
+        int n = build.particleCount;
+        float[] invM = ones(n);
+        float[] flat = build.positions().clone();
+        float[] x = new float[3 * n];
+        float[] p = new float[3 * n];
+        ClothSelfCollision self = new ClothSelfCollision(build);
+        ClothSelfIntersection analysis = self.intersections();
+        Random random = new Random(72);
+        float[] spreads = {0.05f, 0.2f, 0.5f, 0};
+        long crossings = 0, contours = 0;
+        int full = 0;
+        for (int round = 0; round < 400; round++) {
+            float spread = spreads[round % spreads.length];
+            for (int i = 0; i < x.length; i++) {
+                x[i] = spread > 0 ? spread * random.nextFloat() : flat[i] + 0.3f * (random.nextFloat() - 0.5f);
+            }
+            System.arraycopy(x, 0, p, 0, x.length);
+            self.findContacts(x, invM, flat, 0.02f, true);
+            self.applyIntersections(p, invM);
+            assertTrue(analysis.contourCount() <= analysis.intersectionCount());
+            crossings += analysis.intersectionCount();
+            contours += analysis.contourCount();
+            if (analysis.intersectionCount() == 3 * build.selfIntersectionTopology.edgeCount()) {
+                full++;
+            }
+        }
+        System.out.printf(
+                "[cloth] 400 random crumples of a 9x9 sheet: %d crossings, %d contours, the pool full %d times%n",
+                crossings, contours, full);
+        assertTrue(full > 0 && full < 400, "the pool filled " + full + " times");
     }
 
     private static long analysisTime(ClothSelfCollision self, float[] x, float[] invM, float[] animation) {
