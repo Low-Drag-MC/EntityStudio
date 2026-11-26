@@ -169,7 +169,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     private transient long builtFrom;
     /** The locks its body was last given, as {@link #locks} reads them */
     private transient int lockedWith;
-    /** The static body its locks hold it to, where it was when they were put on; null with no lock joint */
+    /** The static body its lock joint holds it to; null with none */
     @Nullable
     private transient Body lockAnchor;
     /** Its mass as Unreal weighs it: what it weighs not simulating too */
@@ -463,7 +463,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
             return false;
         }
         if (body != null && body.isValid() && scene == now && from == builtFrom) {
-            // the locks are rows inside rows, which no setter of this component hears change
+            // the Inspector writes the lock rows' axes straight into them, which no setter hears
             refreshLocks();
             return true;
         }
@@ -510,23 +510,24 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
             return false;
         }
         builtFrom = from;
+        BodyType was = body.type();
         // Box3D weighs only a moving body's shapes, and weighs them afresh whenever it turns moving: what they weigh
         // at a density of 1 — their volume — is read once here, and what Unreal makes of it put on after the last turn
         body.setType(BodyType.DYNAMIC);
         body.massData(shapeMass);
         body.setType(simulatePhysics && !livingRoot() ? BodyType.DYNAMIC : BodyType.KINEMATIC);
         weigh();
-        if (fresh) {
-            lockedWith = locks();
-            applyLocks();
-        } else {
-            // the joint outlives its shapes, and a type it already had is no change: put on again where the body is,
-            // a bone's collider remaking them every tick let a held body sink a tick's sag at a time
-            refreshLocks();
-        }
         if (fresh && saved != null && isRoot()) {
             restore(saved);
             saved = null;
+        }
+        if (fresh || body.type() != was) {
+            lockedWith = locks();
+            applyLocks();
+        } else {
+            // the joint outlives the shapes: put on again where the body sagged to, a collider on a bone, remaking them
+            // every tick, sank it a tick at a time
+            refreshLocks();
         }
         return true;
     }
@@ -690,7 +691,6 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
                 | (lockRotation.z ? 32 : 0);
     }
 
-    /** The locks put on again if they changed since they last were. */
     private void refreshLocks() {
         int locks = locks();
         if (locks != lockedWith && body != null && body.isValid()) {
@@ -703,8 +703,9 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
     /**
      * Unreal's Lock Position / Lock Rotation ({@code FBodyInstance::CreateDOFLock}), only while it simulates: a body
      * following its object follows it whole, and Box3D turns no fixed-rotation body to its target. All three turns
-     * locked is Box3D's fixed rotation — exact, and still predicted on a client. Anything else is Unreal's constraint to
-     * the level: the level's axes where the body is now, X its twist, Y swing 2, Z swing 1.
+     * locked is Box3D's fixed rotation: exact, and a client still predicts it. The rest — positions, fewer turns — is
+     * Unreal's constraint to the level, on the level's axes from where the body is now: X its twist, Y swing 2, Z
+     * swing 1.
      *
      * @implNote A joint is a solver row: pushed hard, a locked axis gives a little; and a client's copy has no joint, so
      *     it only follows the server's.
@@ -752,7 +753,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         }
     }
 
-    /** The lock joint gone, with its anchor. */
+    /** The anchor destroyed, which takes the joint with it. */
     private void releaseLocks() {
         if (lockAnchor != null && lockAnchor.isValid()) {
             lockAnchor.destroy();
@@ -891,6 +892,8 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         }
         Vector3d at = new Vector3d(state.position).add(host.getX(), host.getY(), host.getZ());
         body.setTransform(at.x, at.y, at.z, state.rotation.normalize(), false);
+        // before its sleep is put back: the old anchor going wakes it
+        relock();
         if (body.type() == BodyType.DYNAMIC) {
             body.setLinearVelocity(state.velocity.x, state.velocity.y, state.velocity.z);
             body.setAngularVelocity(state.spin.x, state.spin.y, state.spin.z);
@@ -898,7 +901,6 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         }
         drivenAt.set(at);
         placedHost.set(host.getX(), host.getY(), host.getZ());
-        relock();
     }
 
     // ---- from a script: Unreal's primitive's ----
@@ -937,13 +939,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         }
     }
 
-    /**
-     * Locks its movement along the level's axes, or frees it: the Inspector's Lock Position.
-     *
-     * @param x along X
-     * @param y along Y
-     * @param z along Z
-     */
+    /** The Inspector's Lock Position: which of the level's axes it does not move along. */
     public void setLockPosition(boolean x, boolean y, boolean z) {
         lockPosition.x = x;
         lockPosition.y = y;
@@ -951,13 +947,7 @@ public class RigidBodyComponent extends ESComponent implements PhysicsScene.Part
         refreshLocks();
     }
 
-    /**
-     * Locks its turning about the level's axes, or frees it: the Inspector's Lock Rotation.
-     *
-     * @param x about X
-     * @param y about Y
-     * @param z about Z
-     */
+    /** The Inspector's Lock Rotation: which of the level's axes it does not turn about. */
     public void setLockRotation(boolean x, boolean y, boolean z) {
         lockRotation.x = x;
         lockRotation.y = y;

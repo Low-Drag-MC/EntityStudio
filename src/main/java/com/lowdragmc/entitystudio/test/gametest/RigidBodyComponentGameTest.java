@@ -55,6 +55,14 @@ public final class RigidBodyComponentGameTest {
         return root;
     }
 
+    /** The crate with its box on the body's origin, which a position lock pins: gravity does not swing it about the pin. */
+    private static ESObject centredCrate() {
+        ESObject root = new ESObject("Crate");
+        root.addComponent(box(0.5f, 0f));
+        root.addComponent(new RigidBodyComponent());
+        return root;
+    }
+
     private static ColliderComponent box(float half, float up) {
         ColliderComponent box = new ColliderComponent();
         box.shape().kind = EsShape.Kind.BOX;
@@ -423,7 +431,7 @@ public final class RigidBodyComponentGameTest {
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
-        StudioEntity crate = carrying(helper, new BlockPos(3, 8, 3), RigidBodyComponentGameTest::crate);
+        StudioEntity crate = carrying(helper, new BlockPos(3, 8, 3), RigidBodyComponentGameTest::centredCrate);
         double[] held = new double[2];
         double[] fromX = new double[1];
         Quaternionf[] start = new Quaternionf[1];
@@ -457,11 +465,14 @@ public final class RigidBodyComponentGameTest {
             Body running = rigidBody(crate).currentBody();
             Vector3d at = running.position(new Vector3d());
             assertTrue(helper, "held at its height: " + held[0] + " → " + at.y, Math.abs(at.y - held[0]) < 0.02);
-            assertTrue(helper, "and slid on sideways: " + fromX[0] + " → " + at.x, at.x > fromX[0] + 1);
+            // a second at 1.5 a second, give or take the tick the push landed in
+            assertTrue(
+                    helper, "and slid on sideways: " + fromX[0] + " → " + at.x, Math.abs(at.x - fromX[0] - 1.5) < 0.15);
             // the lock's own measure: the turn since it was put on, its X part the twist it holds
             Quaternionf turned = running.rotation(new Quaternionf()).mul(new Quaternionf(start[0]).conjugate());
             assertTrue(helper, "not turned about X: " + turned, Math.abs(turned.x) < 0.02f);
-            assertTrue(helper, "turned about Y: " + turned, Math.abs(turned.y) > 0.3f);
+            // about two radians: sin 1
+            assertTrue(helper, "turned about Y: " + turned, Math.abs(turned.y) > 0.7f);
             assertTrue(
                     helper,
                     "its shapes made again, the same lock holds it",
@@ -506,8 +517,8 @@ public final class RigidBodyComponentGameTest {
     }
 
     /**
-     * All three turns locked is Box3D's fixed rotation: spun, it does not turn. Not simulating it follows its object
-     * whole, turns too; simulating again, fixed again.
+     * All three turns locked is Box3D's fixed rotation: spun, it does not turn. Not simulating, its locks come off: its
+     * object turned, it turns with it, and its lock joint is gone; simulating again, both are back.
      */
     @GameTest(template = "empty", batch = BATCH + "_fixed_rotation", timeoutTicks = 60)
     @PrefixGameTestTemplate(false)
@@ -516,13 +527,20 @@ public final class RigidBodyComponentGameTest {
             return;
         }
         ESGameTestHelpers.buildFloor(helper);
-        StudioEntity crate = carrying(helper, new BlockPos(3, 6, 3), RigidBodyComponentGameTest::crate);
+        StudioEntity crate = carrying(helper, new BlockPos(3, 6, 3), RigidBodyComponentGameTest::centredCrate);
         Quaternionf[] start = new Quaternionf[1];
+        Vector3d[] near = new Vector3d[1];
         helper.runAfterDelay(2, () -> {
             RigidBodyComponent body = rigidBody(crate);
             body.setLockRotation(true, true, true);
+            body.setLockPosition(false, true, false);
             Body running = body.currentBody();
+            near[0] = running.position(new Vector3d());
             assertTrue(helper, "a fixed rotation", running.isFixedRotation());
+            assertTrue(
+                    helper,
+                    "and a joint for the height",
+                    lockAnchors(helper, near[0]).size() == 1);
             start[0] = running.rotation(new Quaternionf());
             running.setAngularVelocity(3, 3, 3);
         });
@@ -536,10 +554,96 @@ public final class RigidBodyComponentGameTest {
             body.setSimulatePhysics(false);
             assertTrue(
                     helper,
-                    "following its object it turns with it",
+                    "following its object, no fixed rotation",
                     !body.currentBody().isFixedRotation());
+            assertTrue(helper, "and no joint", lockAnchors(helper, near[0]).isEmpty());
+            body.owner().transform().localRotation(new Quaternionf().rotationY((float) Math.toRadians(90)));
+        });
+        helper.runAfterDelay(18, () -> {
+            RigidBodyComponent body = rigidBody(crate);
+            Quaternionf now = body.currentBody().rotation(new Quaternionf());
+            // a quarter turn about Y away: cos 45°
+            assertTrue(
+                    helper,
+                    "it turned with its object: " + start[0] + " → " + now,
+                    Math.abs(Math.abs(now.dot(start[0])) - Math.sqrt(0.5)) < 0.02);
             body.setSimulatePhysics(true);
             assertTrue(helper, "simulating, fixed again", body.currentBody().isFixedRotation());
+            assertTrue(
+                    helper,
+                    "and held by a joint again",
+                    lockAnchors(helper, near[0]).size() == 1);
+            helper.succeed();
+        });
+    }
+
+    /**
+     * Locked along Y and about X in its prefab, it hangs where it is made. Turned 30° about X while it follows its
+     * object, then simulating again, it keeps that turn; teleported up, the locks are put on again there, not pulling
+     * it back down; saved and read back into another entity, it hangs where it was saved, turned as it was — locked
+     * from where it was read back to, not from where it was made — under that entity's locks alone.
+     */
+    @GameTest(template = "empty", batch = BATCH + "_locks_moved", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void lockedItIsHeldWhereItIsTeleportedOrReadBack(GameTestHelper helper) {
+        if (!available(helper)) {
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity crate = carrying(helper, new BlockPos(3, 6, 3), () -> {
+            ESObject root = centredCrate();
+            root.getComponent(RigidBodyComponent.class).setLockPosition(false, true, false);
+            root.getComponent(RigidBodyComponent.class).setLockRotation(true, false, false);
+            return root;
+        });
+        double[] made = new double[1];
+        Quaternionf[] flat = new Quaternionf[1];
+        Quaternionf[] turn = new Quaternionf[1];
+        StudioEntity[] loaded = new StudioEntity[1];
+        helper.runAfterDelay(3, () -> {
+            RigidBodyComponent body = rigidBody(crate);
+            made[0] = body.currentBody().position(new Vector3d()).y;
+            flat[0] = body.currentBody().rotation(new Quaternionf());
+            body.setSimulatePhysics(false);
+            body.owner().transform().localRotation(new Quaternionf().rotationX((float) Math.toRadians(30)));
+        });
+        helper.runAfterDelay(7, () -> rigidBody(crate).setSimulatePhysics(true));
+        helper.runAfterDelay(10, () -> crate.teleportTo(crate.getX(), crate.getY() + 3, crate.getZ()));
+        helper.runAfterDelay(18, () -> {
+            Body running = rigidBody(crate).currentBody();
+            double y = running.position(new Vector3d()).y;
+            assertTrue(helper, "held three blocks up: " + made[0] + " → " + y, Math.abs(y - made[0] - 3) < 0.05);
+            turn[0] = running.rotation(new Quaternionf());
+            // 30° from flat: cos 15°
+            assertTrue(
+                    helper,
+                    "keeping the turn it was locked at: " + flat[0] + " → " + turn[0],
+                    Math.abs(Math.abs(turn[0].dot(flat[0])) - Math.cos(Math.toRadians(15))) < 0.005);
+            CompoundTag saved = crate.saveWithoutId(new CompoundTag());
+            crate.discard();
+            StudioEntity copy = ESEntities.STUDIO_ENTITY.get().create(helper.getLevel());
+            copy.load(saved);
+            copy.setPos(copy.getX() + 2, copy.getY(), copy.getZ());
+            helper.getLevel().addFreshEntity(copy);
+            loaded[0] = copy;
+        });
+        helper.runAfterDelay(28, () -> {
+            RigidBodyComponent body = rigidBody(loaded[0]);
+            assertTrue(helper, "read back, it has a body", body != null && body.currentBody() != null);
+            Vector3d at = body.currentBody().position(new Vector3d());
+            assertTrue(
+                    helper,
+                    "held where it was saved: " + (made[0] + 3) + " → " + at.y,
+                    Math.abs(at.y - made[0] - 3) < 0.05);
+            Quaternionf now = body.currentBody().rotation(new Quaternionf());
+            assertTrue(
+                    helper,
+                    "turned as it was saved: " + turn[0] + " → " + now,
+                    Math.abs(Math.abs(now.dot(turn[0])) - 1) < 1e-4);
+            assertTrue(
+                    helper,
+                    "by one lock, the first one gone",
+                    lockAnchors(helper, at).size() == 1);
             helper.succeed();
         });
     }

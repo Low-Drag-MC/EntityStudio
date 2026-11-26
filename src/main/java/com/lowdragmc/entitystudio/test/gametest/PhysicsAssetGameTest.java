@@ -577,9 +577,9 @@ public final class PhysicsAssetGameTest {
     }
 
     /**
-     * A kinematic body destroyed by other code — {@link PhysicsAssetInstance#body} hands them out — is terminated, its
-     * joints with it, and the others are still driven to their bones: a batch holding it threw, and a step after it
-     * read its gone joints, each taking the level's physics tick with it.
+     * Bodies destroyed by other code — {@link PhysicsAssetInstance#body} hands them out — are terminated, their joints
+     * with them: one between the targets and the step by the step's end (which read its gone joints and threw), a
+     * kinematic one by the next targets, the others still driven to their bones (a batch holding it threw).
      */
     @GameTest(template = "empty", batch = "es_kinematic_destroyed")
     @PrefixGameTestTemplate(false)
@@ -604,16 +604,19 @@ public final class PhysicsAssetGameTest {
                 new PhysicsAssetInstance.Settings());
         try {
             braid.setKinematicTargets(pose, new Matrix4d().translation(at.x, at.y, at.z), 1 / 20f);
+            int midway = braid.indexOf("braid_3");
+            braid.body(midway).destroy();
             physics.tick();
             braid.afterStep();
+            assertTerminated(helper, braid, midway, "destroyed before the step");
             Body head = braid.body(braid.indexOf("head"));
             double from = head.position(new Vector3d()).x;
             int gone = braid.indexOf("braid_1");
             braid.body(gone).destroy();
             braid.setKinematicTargets(pose, new Matrix4d().translation(at.x + 0.5, at.y, at.z), 1 / 20f);
+            assertTerminated(helper, braid, gone, "destroyed before the targets");
             physics.tick();
             braid.afterStep();
-            assertTrue(helper, "the destroyed one is terminated", !braid.isLive(gone));
             double to = head.position(new Vector3d()).x;
             assertTrue(
                     helper,
@@ -624,6 +627,18 @@ public final class PhysicsAssetGameTest {
             physics.close();
         }
         helper.succeed();
+    }
+
+    /** Terminated, not only gone: every joint that held it let go, as {@link PhysicsAssetInstance#terminateBody} does. */
+    private static void assertTerminated(GameTestHelper helper, PhysicsAssetInstance braid, int body, String what) {
+        int held = 0;
+        for (int j = 0; j < braid.jointCount(); j++) {
+            if (braid.jointParent(j) == body || braid.jointChild(j) == body) {
+                assertTrue(helper, what + ": its joint " + j + " let go", braid.joint(j) == null);
+                held++;
+            }
+        }
+        assertTrue(helper, what + ": it was held by joints", held > 0);
     }
 
     /**

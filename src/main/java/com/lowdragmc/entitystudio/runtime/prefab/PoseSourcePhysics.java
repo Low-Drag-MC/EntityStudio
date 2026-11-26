@@ -347,6 +347,9 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         if (instance != null && builtOn != skeleton) {
             term();
         }
+        if (instance != null) {
+            noticeDestroyed(instance);
+        }
         ModelPose pose = host.modelPose();
         if (instance != null
                 || scene == null
@@ -632,18 +635,34 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
             return;
         }
         forEachBodyBelow(running, parentBone, true, false, i -> {
-            pulls.removeIf(pull -> {
-                if (pull.body != i) {
-                    return false;
-                }
-                if (pull.joint.isValid()) {
-                    pull.joint.destroy(true);
-                }
-                return true;
-            });
+            letGo(i);
             running.terminateBody(i);
-            blendWeights[i] = 0;
         });
+    }
+
+    /** Bodies destroyed by other code terminated, as {@link #termBodiesBelow} terminates them. */
+    private void noticeDestroyed(PhysicsAssetInstance running) {
+        if (running.terminateDestroyed()) {
+            for (int i = 0; i < running.bodyCount(); i++) {
+                if (!running.isLive(i)) {
+                    letGo(i);
+                }
+            }
+        }
+    }
+
+    /** A terminated body's pulls let go, its bone the animation's. */
+    private void letGo(int body) {
+        pulls.removeIf(pull -> {
+            if (pull.body != body) {
+                return false;
+            }
+            if (pull.joint.isValid()) {
+                pull.joint.destroy(true);
+            }
+            return true;
+        });
+        blendWeights[body] = 0;
     }
 
     /** A body put where its bone is drawn now, as UE puts one switched back on ({@code ETeleportType::TeleportPhysics}). */
@@ -944,6 +963,7 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         if (running == null) {
             return;
         }
+        noticeDestroyed(running);
         host.modelToWorld(modelToWorld, 1f);
         Matrix4d move = new Matrix4d(modelToWorld).mul(AffineInverse.of(before, new Matrix4d()));
         Quaternionf by = new Matrix4f(move).getNormalizedRotation(new Quaternionf());
@@ -1958,6 +1978,10 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
     @Override
     public PhysicsScene.Ragdoll ragdoll() {
         PhysicsAssetInstance running = instance;
+        // the scene asks this first each tick, before any body is held, let go or stepped
+        if (running != null) {
+            noticeDestroyed(running);
+        }
         int root = running == null || !pulls.isEmpty() ? -1 : bodyOf(running, null);
         if (root < 0
                 || !running.isSimulating(root)
@@ -2054,6 +2078,7 @@ public final class PoseSourcePhysics implements PhysicsScene.Participant {
         if (running == null || skeleton == null) {
             return;
         }
+        noticeDestroyed(running);
         noticeTeleport();
         for (Push push : forces) {
             if (!pushed(running, push.body)) {

@@ -41,7 +41,7 @@ public final class PhysicsCategories {
      * this side's own: a server and its client may hand them out in another order, and MineBox3D sends a synced body's
      * filter by id.
      */
-    public static final long PHYSICS_BODY = CollisionCategories.register(PHYSICS_BODY_KEY);
+    public static final long PHYSICS_BODY = register(PHYSICS_BODY_KEY, CollisionChannels.PHYSICS_BODY_ID);
 
     /** Per object channel: what a shape of it is, and what blocking it meets. */
     private record Channel(long category, long met) {}
@@ -82,7 +82,7 @@ public final class PhysicsCategories {
         List<String> ids = CollisionChannels.ids(CollisionChannels.Kind.OBJECT);
         Map<String, Channel> byChannel = new HashMap<>();
         for (String id : ids) {
-            long category = id.equals(CollisionChannels.PHYSICS_BODY_ID) ? PHYSICS_BODY : register(id);
+            long category = id.equals(CollisionChannels.PHYSICS_BODY_ID) ? PHYSICS_BODY : register(physicsKey(id), id);
             if (category == 0L) {
                 continue;
             }
@@ -107,9 +107,10 @@ public final class PhysicsCategories {
                         EntityStudio.MODID, "physics/channel_" + Integer.toHexString(id.hashCode()));
     }
 
-    private static long register(String id) {
+    /** 0 with MineBox3D's bits all taken — and not a throw, which in the class's initialiser lost every body. */
+    private static long register(ResourceLocation key, String id) {
         try {
-            return CollisionCategories.register(physicsKey(id));
+            return CollisionCategories.register(key);
         } catch (IllegalStateException full) {
             WarnOnce.warn(
                     "physics-category-" + id,

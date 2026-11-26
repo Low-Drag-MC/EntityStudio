@@ -506,6 +506,51 @@ public final class WorldRagdollGameTest {
         return running.body(running.indexOf(bone)).position(new Vector3d());
     }
 
+    /**
+     * Its root body destroyed by other code, a push queued on it: the tick leaves it out — terminated, its push
+     * dropped — and a teleport takes the others along. Touched, by the scene's ragdoll count first, it threw and took
+     * the whole ragdoll out.
+     */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aBodyDestroyedElsewhereIsLeftOutOfTheTick(GameTestHelper helper) {
+        PoseSourcePhysicsGameTest.Rig rig = ragdoll(helper, 3.5, 6, 3.5, 0);
+        List<PoseSourcePhysicsGameTest.Rig> rigs = List.of(rig);
+        rig.physics.setSimulatePhysics(true);
+        drawEachTick(helper, rigs);
+        Vector3d[] before = new Vector3d[1];
+        int[] gone = new int[1];
+        helper.runAfterDelay(5, () -> {
+            PhysicsAssetInstance running = rig.physics.instance();
+            // the lowest bone with a body: the one the scene reads to count moving ragdolls
+            gone[0] = running.indexOf("body");
+            rig.physics.addForceAtLocation(new Vector3f(0, 1000, 0), bodyAt(rig, "body"), "body");
+            running.body(gone[0]).destroy();
+            before[0] = bodyAt(rig, "head");
+            rig.place.setTranslation(rig.place.m30() + 20, rig.place.m31(), rig.place.m32());
+        });
+        helper.runAfterDelay(7, () -> {
+            try {
+                PhysicsAssetInstance running = rig.physics.instance();
+                assertTrue(helper, "the ragdoll is still there", running != null);
+                for (int j = 0; j < running.jointCount(); j++) {
+                    if (running.jointParent(j) == gone[0] || running.jointChild(j) == gone[0]) {
+                        assertTrue(
+                                helper, "the destroyed one is terminated, its joints let go", running.joint(j) == null);
+                    }
+                }
+                Vector3d head = bodyAt(rig, "head");
+                assertTrue(
+                        helper,
+                        "and the others went 20 blocks along: " + before[0] + " to " + head,
+                        Math.abs(head.x - before[0].x - 20) < 1.5);
+            } finally {
+                end(rigs);
+            }
+            helper.succeed();
+        });
+    }
+
     /** A teleport — further than a move goes in a tick — takes every body along, not dragged there and flung. */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = 200)
     @PrefixGameTestTemplate(false)

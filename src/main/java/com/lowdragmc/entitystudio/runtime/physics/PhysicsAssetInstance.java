@@ -333,7 +333,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
      */
     public MassData restMass(int index, MassData out) {
         // not a held one's: static, Box3D weighs it nothing and centres it on its origin
-        if (simulating[index] && !terminated[index] && !held[index]) {
+        if (simulating[index] && isLive(index) && !held[index]) {
             return bodies.get(index).massData(out);
         }
         MassData shapes = shapeMass.get(index);
@@ -842,7 +842,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
     /** Body {@code index}'s mass worked out again from its shapes, if it simulates, and its inertia conditioned. */
     private void reweigh(int index) {
         // a held body is static and weighs nothing to Box3D: weighed when it is let go
-        if (index < 0 || !simulating[index] || terminated[index] || held[index]) {
+        if (index < 0 || !simulating[index] || !isLive(index) || held[index]) {
             return;
         }
         Body body = bodies.get(index);
@@ -970,7 +970,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
      * again; one that stops is held still until its bone moves it.
      */
     public void setSimulating(int index, boolean simulate) {
-        if (simulating[index] == simulate || terminated[index]) {
+        if (simulating[index] == simulate || !isLive(index)) {
             return;
         }
         // a change: the ragdoll moves again, the whole of it. Not on a call that changes nothing — a script that
@@ -1206,23 +1206,24 @@ public final class PhysicsAssetInstance implements AutoCloseable {
     // ---- what gameplay changes as it runs (UE's body and constraint instances) --------------------------------------
 
     /**
-     * A body destroyed by other code ({@link #body} hands them out) terminated as {@link #terminateBody} would: Box3D
-     * took its joints with it, and a batch holding it throws — and the level's whole physics tick with it.
+     * Bodies destroyed by other code ({@link #body} hands them out) terminated as {@link #terminateBody} would: Box3D
+     * took their joints with them, and touching one throws, which takes the whole ragdoll out of its scene. Whether any
+     * was.
      */
-    private void terminateDestroyed() {
-        if (!world.isOpen()) {
-            return;
-        }
-        for (int i = 0; i < bodies.size(); i++) {
+    public boolean terminateDestroyed() {
+        boolean any = false;
+        for (int i = 0; world.isOpen() && i < bodies.size(); i++) {
             if (!terminated[i] && !bodies.get(i).isValid()) {
                 terminateBody(i);
+                any = true;
             }
         }
+        return any;
     }
 
-    /** Whether body {@code index} is still there — not gone by {@link #terminateBody}. */
+    /** Whether body {@code index} is still there: not gone by {@link #terminateBody}, nor destroyed by other code. */
     public boolean isLive(int index) {
-        return !terminated[index];
+        return !terminated[index] && bodies.get(index).isValid();
     }
 
     /**
@@ -1280,7 +1281,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
      */
     public void hold() {
         for (int i = 0; i < bodies.size(); i++) {
-            if (simulating[i] && !terminated[i] && !held[i]) {
+            if (simulating[i] && isLive(i) && !held[i]) {
                 held[i] = true;
                 anyHeld = true;
                 bodies.get(i).setType(BodyType.STATIC);
@@ -1300,6 +1301,9 @@ public final class PhysicsAssetInstance implements AutoCloseable {
         for (int i = 0; i < bodies.size(); i++) {
             if (held[i]) {
                 held[i] = false;
+                if (!isLive(i)) {
+                    continue;
+                }
                 Body body = bodies.get(i);
                 body.setType(BodyType.DYNAMIC);
                 reweigh(i);
@@ -1375,7 +1379,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
     public void setStepUpOn(StepUpOn stepUpOn) {
         settings.stepUpOn = stepUpOn;
         for (int i = 0; i < bodies.size(); i++) {
-            if (!terminated[i]) {
+            if (isLive(i)) {
                 for (Shape shape : bodies.get(i).shapes()) {
                     EntityCollisions.setStepUpOn(shape, stepUpOn);
                 }
@@ -1385,7 +1389,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
 
     private void remakeShapes() {
         for (int i = 0; i < bodies.size(); i++) {
-            if (terminated[i]) {
+            if (!isLive(i)) {
                 continue;
             }
             Body body = bodies.get(i);
