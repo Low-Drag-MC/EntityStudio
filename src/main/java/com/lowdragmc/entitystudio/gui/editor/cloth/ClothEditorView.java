@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.gui.editor.DocumentFocus;
 import com.lowdragmc.entitystudio.gui.editor.DocumentPanes;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClothResource;
+import com.lowdragmc.entitystudio.gui.editor.statetree.StateTreeWidgets;
 import com.lowdragmc.entitystudio.runtime.prefab.ClothInstance;
 import com.lowdragmc.lowdraglib2.configurator.EditAction;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
@@ -264,23 +265,22 @@ public class ClothEditorView extends View implements ClothEdits, ClothPainter.Ed
     private UIElement buildStatusBar() {
         UIElement bar = new UIElement();
         bar.addClass("es-cloth-status-bar");
-        // as tall as the message: in a narrow window a long one goes onto a second line rather than being cut
+        // One line, always the same height: the message changes as the cursor crosses the cloth, and a message that
+        // wrapped onto a second line resized the viewport above it, which shook under the cursor. A long one is cut
+        // and rolls on hover instead.
         bar.layout(l -> l.widthPercent(100)
-                .minHeight(14)
+                .height(14)
                 .flexDirection(FlexDirection.ROW)
                 .alignItems(AlignItems.CENTER)
                 .gapAll(4)
                 .paddingHorizontal(3)
-                .paddingVertical(1)
                 .flexShrink(0));
         Label message = new Label();
         message.setId("es_cloth_status");
         message.bindDataSource(SupplierDataSource.of(this::statusText));
-        message.textStyle(style -> style.adaptiveWidth(false)
-                .adaptiveHeight(true)
-                .textWrap(TextWrap.WRAP)
-                .textAlignVertical(Vertical.CENTER));
-        message.layout(l -> l.flexGrow(1).flexShrink(1).minWidth(0));
+        StateTreeWidgets.fit(message);
+        message.textStyle(style -> style.textAlignVertical(Vertical.CENTER));
+        message.layout(l -> l.height(12));
         int[] colour = {0};
         message.addEventListener(UIEvents.TICK, e -> {
             int wanted = statusIsWarning() ? WARNING : ColorPattern.LIGHT_GRAY.color;
@@ -297,10 +297,13 @@ public class ClothEditorView extends View implements ClothEdits, ClothPainter.Ed
         Label stats = new Label();
         stats.setId("es_cloth_stats");
         stats.bindDataSource(SupplierDataSource.of(this::statsText));
+        // never more than part of the line: in a narrow window the message on the left is the one that says what to do
         stats.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color)
                 .textAlignVertical(Vertical.CENTER)
-                .adaptiveWidth(true));
-        stats.layout(l -> l.height(12).flexShrink(0));
+                .adaptiveWidth(true)
+                .textWrap(TextWrap.HOVER_ROLL));
+        stats.setOverflowVisible(false);
+        stats.layout(l -> l.height(12).flexShrink(0).maxWidthPercent(45));
         bar.addChildren(message, remap, stats);
         return bar;
     }
