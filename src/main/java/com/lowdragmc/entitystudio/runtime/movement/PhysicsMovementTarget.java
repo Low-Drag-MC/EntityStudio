@@ -204,8 +204,8 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
                 .type(BodyType.DYNAMIC)
                 .position(entity.getX(), entity.getY() + hover, entity.getZ())
                 .enableSleep(false)
+                .fixedRotation(true)
                 .name(BODY_NAME);
-        def.lockAngularX = def.lockAngularY = def.lockAngularZ = true;
         body = physics.createBody(def);
         // what the entity's proxy was: bodies that never meet the entity (its own ragdoll's) never meet this either
         body.setTag(EntityShapes.tagOf(entity));

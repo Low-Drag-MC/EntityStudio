@@ -125,7 +125,6 @@ public final class MineBox3DBackend implements CollisionBackend {
         if (categories.version == version) {
             return categories;
         }
-        PhysicsCategories.registerInOrder();
         List<String> ids = CollisionChannels.ids();
         long[] byBit = new long[ids.size()];
         for (int i = 0; i < ids.size(); i++) {

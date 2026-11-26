@@ -3,12 +3,10 @@ package com.lowdragmc.entitystudio.test.gametest;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 import com.lowdragmc.entitystudio.EntityStudio;
-import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.physics.ConstraintProfile;
 import com.lowdragmc.entitystudio.core.physics.SpringSetting;
 import com.lowdragmc.entitystudio.gui.editor.example.PhysicsAssetExample;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionWorld;
-import com.lowdragmc.entitystudio.runtime.collision.PhysicsCategories;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
@@ -17,7 +15,6 @@ import com.lowdragmc.entitystudio.runtime.physics.PhysicsConstraintComponent;
 import com.lowdragmc.entitystudio.runtime.physics.RigidBodyComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
-import com.lowdragmc.minebox3d.mc.CollisionCategories;
 import com.lowdragmc.minebox3d.physics.Body;
 import com.lowdragmc.minebox3d.physics.BodyType;
 import com.lowdragmc.minebox3d.physics.ConstraintJoint;
@@ -28,7 +25,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.animal.Pig;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -38,8 +34,7 @@ import org.joml.Vector3f;
 
 /**
  * What rigid bodies and constraints leave behind, and what they keep (doc 56 §21.11.4): removed, their native
- * bodies and joints go; saved, a constraint comes back as it ran; on a living host a root body follows; and the collision
- * categories are the same on every side.
+ * bodies and joints go; saved, a constraint comes back as it ran; and on a living host a root body follows.
  */
 @GameTestHolder(EntityStudio.MODID)
 public final class PhysicsLifecycleGameTest {
@@ -195,34 +190,5 @@ public final class PhysicsLifecycleGameTest {
                     pig.position().distanceToSqr(at.x, at.y, at.z) < 0.01);
             helper.succeed();
         });
-    }
-
-    /**
-     * Our collision categories in one order, whichever is asked for first: the asset bodies', then each query
-     * channel's, then each object channel's physics, by sorted id — so a dedicated server and its clients hand out the
-     * same bits.
-     */
-    @GameTest(template = "empty", batch = BATCH + "_categories", timeoutTicks = 20)
-    @PrefixGameTestTemplate(false)
-    public static void ourCategoriesAreRegisteredInOneOrder(GameTestHelper helper) {
-        assertTrue(helper, "the asset bodies' first of ours", PhysicsCategories.PHYSICS_BODY == 1L << 8);
-        long last = PhysicsCategories.PHYSICS_BODY;
-        // the built-in channels, there from the start; any a test adds come after them
-        for (String id : CollisionChannels.ids()) {
-            if (id.startsWith("es:")) {
-                long bit = CollisionCategories.register(ResourceLocation.parse(id));
-                assertTrue(helper, "query channel " + id + " after the one before it", bit > last);
-                last = bit;
-            }
-        }
-        for (String id : CollisionChannels.ids(CollisionChannels.Kind.OBJECT)) {
-            if (id.startsWith("es:") && !id.equals(CollisionChannels.PHYSICS_BODY_ID)) {
-                long bit = CollisionCategories.register(
-                        ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "physics/" + id.replace(':', '/')));
-                assertTrue(helper, "object channel " + id + "'s physics after every query channel", bit > last);
-                last = bit;
-            }
-        }
-        helper.succeed();
     }
 }

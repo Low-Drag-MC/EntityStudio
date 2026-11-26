@@ -35,42 +35,13 @@ public final class PhysicsCategories {
     // and the two would be one bit. Paths under physics/ are ours; a query channel's key is its id.
     private static final ResourceLocation PHYSICS_BODY_KEY =
             ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "physics/asset_body");
-    private static int ordered = Integer.MIN_VALUE;
-
-    /** A ragdoll's body, and what blocking {@code es:physics_body} meets — the physics-asset bodies' category */
-    public static final long PHYSICS_BODY;
-
-    static {
-        registerInOrder();
-        PHYSICS_BODY = CollisionCategories.register(PHYSICS_BODY_KEY);
-    }
 
     /**
-     * Every category of ours registered in one order, whichever is asked for first: the asset bodies', the query
-     * channels', the object channels' — each by sorted id. MineBox3D hands bits out in the order they are first asked
-     * for, and a client's own bodies meet its copies of the server's by the server's bits: a dedicated server and its
-     * clients would otherwise ask in different orders, and a client's lid fall through the crate it is hinged to.
+     * A ragdoll's body, and what blocking {@code es:physics_body} meets — the physics-asset bodies' category. A bit is
+     * this side's own: a server and its client may hand them out in another order, and MineBox3D sends a synced body's
+     * filter by id.
      */
-    static synchronized void registerInOrder() {
-        int version = CollisionChannels.version();
-        if (ordered == version) {
-            return;
-        }
-        try {
-            CollisionCategories.register(PHYSICS_BODY_KEY);
-            for (String id : CollisionChannels.ids()) {
-                CollisionCategories.register(MineBox3DBackend.queryKey(id));
-            }
-            for (String id : CollisionChannels.ids(CollisionChannels.Kind.OBJECT)) {
-                if (!id.equals(CollisionChannels.PHYSICS_BODY_ID)) {
-                    CollisionCategories.register(physicsKey(id));
-                }
-            }
-        } catch (IllegalStateException full) {
-            // all taken: what is asked for after is said where it is asked for
-        }
-        ordered = version;
-    }
+    public static final long PHYSICS_BODY = CollisionCategories.register(PHYSICS_BODY_KEY);
 
     /** Per object channel: what a shape of it is, and what blocking it meets. */
     private record Channel(long category, long met) {}
@@ -108,7 +79,6 @@ public final class PhysicsCategories {
         if (built.version == version) {
             return built;
         }
-        registerInOrder();
         List<String> ids = CollisionChannels.ids(CollisionChannels.Kind.OBJECT);
         Map<String, Channel> byChannel = new HashMap<>();
         for (String id : ids) {

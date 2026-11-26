@@ -18,6 +18,8 @@ import com.lowdragmc.minebox3d.mc.LevelBodies;
 import com.lowdragmc.minebox3d.physics.Body;
 import com.lowdragmc.minebox3d.physics.BodyType;
 import com.lowdragmc.minebox3d.physics.MassData;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Supplier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -404,6 +406,140 @@ public final class RigidBodyComponentGameTest {
                     helper,
                     "and the entity stayed there: " + crate.position(),
                     crate.position().distanceToSqr(to[0]) < 0.01);
+            helper.succeed();
+        });
+    }
+
+    /**
+     * Turned, then locked along Y and about X — one turn, which only a constraint to the level holds: it hangs in the
+     * air and slides on sideways, turning about the level's Y and not about its X, from the turn it was locked at rather
+     * than snapped to its own axes. Its shapes made again as it runs, it is held by the same lock. Unlocked it falls;
+     * locked again lower, it is held there, not pulled back up to where the first lock was put on. Gone, its lock goes.
+     */
+    @GameTest(template = "empty", batch = BATCH + "_locks", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void lockedItHoldsThoseAxesAndMovesOnTheOthers(GameTestHelper helper) {
+        if (!available(helper)) {
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity crate = carrying(helper, new BlockPos(3, 8, 3), RigidBodyComponentGameTest::crate);
+        double[] held = new double[2];
+        double[] fromX = new double[1];
+        Quaternionf[] start = new Quaternionf[1];
+        Body[] anchor = new Body[1];
+        Vector3d[] near = new Vector3d[1];
+        helper.runAfterDelay(2, () -> {
+            RigidBodyComponent body = rigidBody(crate);
+            Body running = body.currentBody();
+            Vector3d at = running.position(new Vector3d());
+            start[0] = new Quaternionf().rotationZ((float) Math.toRadians(30)).rotateX((float) Math.toRadians(20));
+            running.setTransform(at.x, at.y, at.z, start[0], false);
+            body.setLockPosition(false, true, false);
+            body.setLockRotation(true, false, false);
+            assertTrue(helper, "one turn locked is no fixed rotation", !running.isFixedRotation());
+            near[0] = at;
+            List<Body> anchors = lockAnchors(helper, at);
+            assertTrue(helper, "held by one lock: " + anchors.size(), anchors.size() == 1);
+            anchor[0] = anchors.getFirst();
+            held[0] = at.y;
+            fromX[0] = at.x;
+            running.setLinearVelocity(1.5f, 0, 0);
+            running.setAngularVelocity(2, 2, 0);
+        });
+        helper.runAfterDelay(12, () -> rigidBody(crate)
+                .owner()
+                .getComponent(ColliderComponent.class)
+                .shape()
+                .halfExtents
+                .set(0.45f, 0.45f, 0.45f));
+        helper.runAfterDelay(22, () -> {
+            Body running = rigidBody(crate).currentBody();
+            Vector3d at = running.position(new Vector3d());
+            assertTrue(helper, "held at its height: " + held[0] + " → " + at.y, Math.abs(at.y - held[0]) < 0.02);
+            assertTrue(helper, "and slid on sideways: " + fromX[0] + " → " + at.x, at.x > fromX[0] + 1);
+            // the lock's own measure: the turn since it was put on, its X part the twist it holds
+            Quaternionf turned = running.rotation(new Quaternionf()).mul(new Quaternionf(start[0]).conjugate());
+            assertTrue(helper, "not turned about X: " + turned, Math.abs(turned.x) < 0.02f);
+            assertTrue(helper, "turned about Y: " + turned, Math.abs(turned.y) > 0.3f);
+            assertTrue(
+                    helper,
+                    "its shapes made again, the same lock holds it",
+                    anchor[0].isValid() && lockAnchors(helper, near[0]).equals(List.of(anchor[0])));
+            rigidBody(crate).setLockPosition(false, false, false);
+            running.setLinearVelocity(0, 0, 0);
+        });
+        helper.runAfterDelay(26, () -> {
+            Body running = rigidBody(crate).currentBody();
+            double y = running.position(new Vector3d()).y;
+            assertTrue(helper, "unlocked it falls: " + held[0] + " → " + y, y < held[0] - 0.05);
+            rigidBody(crate).setLockPosition(false, true, false);
+            held[1] = running.position(new Vector3d()).y;
+        });
+        helper.runAfterDelay(46, () -> {
+            double y = rigidBody(crate).currentBody().position(new Vector3d()).y;
+            assertTrue(
+                    helper,
+                    "locked again, held where it was then: " + held[1] + " → " + y,
+                    Math.abs(y - held[1]) < 0.02);
+            crate.discard();
+        });
+        helper.runAfterDelay(49, () -> {
+            assertTrue(
+                    helper,
+                    "gone, its lock went with it",
+                    lockAnchors(helper, near[0]).isEmpty());
+            helper.succeed();
+        });
+    }
+
+    /** The static bodies a rigid body's locks hold it to, within four blocks of {@code at}. */
+    private static List<Body> lockAnchors(GameTestHelper helper, Vector3d at) {
+        List<Body> found = new ArrayList<>();
+        for (Body body : LevelPhysicsScene.of(helper.getLevel()).world().bodies()) {
+            if ((RigidBodyComponent.BODY_NAME + "_lock").equals(body.name())
+                    && body.position(new Vector3d()).distanceSquared(at) < 16) {
+                found.add(body);
+            }
+        }
+        return found;
+    }
+
+    /**
+     * All three turns locked is Box3D's fixed rotation: spun, it does not turn. Not simulating it follows its object
+     * whole, turns too; simulating again, fixed again.
+     */
+    @GameTest(template = "empty", batch = BATCH + "_fixed_rotation", timeoutTicks = 60)
+    @PrefixGameTestTemplate(false)
+    public static void allTurnsLockedItsRotationIsFixed(GameTestHelper helper) {
+        if (!available(helper)) {
+            return;
+        }
+        ESGameTestHelpers.buildFloor(helper);
+        StudioEntity crate = carrying(helper, new BlockPos(3, 6, 3), RigidBodyComponentGameTest::crate);
+        Quaternionf[] start = new Quaternionf[1];
+        helper.runAfterDelay(2, () -> {
+            RigidBodyComponent body = rigidBody(crate);
+            body.setLockRotation(true, true, true);
+            Body running = body.currentBody();
+            assertTrue(helper, "a fixed rotation", running.isFixedRotation());
+            start[0] = running.rotation(new Quaternionf());
+            running.setAngularVelocity(3, 3, 3);
+        });
+        helper.runAfterDelay(12, () -> {
+            RigidBodyComponent body = rigidBody(crate);
+            Quaternionf now = body.currentBody().rotation(new Quaternionf());
+            assertTrue(
+                    helper,
+                    "spun, it did not turn: " + start[0] + " → " + now,
+                    Math.abs(Math.abs(now.dot(start[0])) - 1) < 1e-4);
+            body.setSimulatePhysics(false);
+            assertTrue(
+                    helper,
+                    "following its object it turns with it",
+                    !body.currentBody().isFixedRotation());
+            body.setSimulatePhysics(true);
+            assertTrue(helper, "simulating, fixed again", body.currentBody().isFixedRotation());
             helper.succeed();
         });
     }
