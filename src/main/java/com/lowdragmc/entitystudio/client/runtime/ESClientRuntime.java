@@ -57,6 +57,7 @@ import com.lowdragmc.entitystudio.runtime.notify.ScriptNotifyRunner;
 import com.lowdragmc.entitystudio.runtime.physics.RigidBodySimulation;
 import com.lowdragmc.entitystudio.runtime.player.PlayerSkinComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ClothBlocks;
+import com.lowdragmc.entitystudio.runtime.prefab.ClothInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
 import com.lowdragmc.entitystudio.runtime.prefab.HUDWidgets;
 import com.lowdragmc.entitystudio.runtime.prefab.WorldUIWidgets;
@@ -209,6 +210,8 @@ public final class ESClientRuntime {
                 SoundPlaybacks.install(ClientSoundPlayback.INSTANCE);
                 // and the blocks a cloth collides with: read off the level on the render thread (doc 72 §4.8)
                 ClothBlocks.install(ClothBlockGatherer.INSTANCE);
+                // and that a cloth here is simulated only while its part is drawn, which the drawing says (doc 72 §4.9)
+                ClothInstance.trackDraws(true);
                 // and a sequence's client half: the clock its playbacks run on, and its camera cuts (doc 69)
                 ClientSequences.install();
                 // and what draws a light component: Photon's dynamic lights

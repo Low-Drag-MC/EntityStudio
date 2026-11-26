@@ -2,16 +2,20 @@ package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.client.prefab.VanillaDrawing;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import com.lowdragmc.entitystudio.core.cloth.ClothSimulation;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.player.PlayerModelAssets;
 import com.lowdragmc.entitystudio.runtime.player.VanillaPlayerAnimUpdate;
 import com.lowdragmc.entitystudio.runtime.player.VanillaPlayerAnimUpdate.BaseState;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ClothInstance;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -162,6 +166,19 @@ public class PlayerPrefabScenario implements UIScenario {
                                     .equals(blueprint
                                             .getList(ESAssetKinds.BLUEPRINT_JAVA_UPDATES_SEGMENT, Tag.TAG_STRING)
                                             .getString(0));
+                })
+                // doc 72 §9: the cape is cloth, simulated only while it is drawn; a player with no cape costs nothing
+                .check("the cape is cloth, and with no cape to draw it is never stepped", ctx -> {
+                    SkinnedMeshRendererComponent cloak =
+                            object(ctx, PlayerModelAssets.CLOAK).getComponent(SkinnedMeshRendererComponent.class);
+                    ClothInstance cloth = cloak.clothInstance();
+                    ClothSimulation simulation = cloth == null ? null : cloth.simulation();
+                    int stepped = simulation == null ? 0 : simulation.framesSimulated();
+                    boolean caped = ctx.mc().player.getSkin().capeTexture() != null;
+                    ctx.log("cape " + (caped ? "worn" : "none") + ", cloth frames stepped " + stepped);
+                    return PlayerModelAssets.CLOAK_CLOTH.equals(cloak.clothRef())
+                            && cloth != null
+                            && (caped || (stepped == 0 && !cloth.hasResult()));
                 })
                 .check("the wide arms are shown, the slim ones are not, for a wide skin", ctx -> {
                     boolean slim =
@@ -738,13 +755,18 @@ public class PlayerPrefabScenario implements UIScenario {
     }
 
     private static boolean visible(TestContext ctx, String name) {
+        ESObject object = object(ctx, name);
+        return object != null && object.isVisible();
+    }
+
+    @Nullable
+    private static ESObject object(TestContext ctx, String name) {
         Map<String, ESObject> byName = new LinkedHashMap<>();
         ESObject root = tree(ctx);
         if (root == null) {
-            return false;
+            return null;
         }
         ESObject.collectByName(root, byName);
-        ESObject object = byName.get(name);
-        return object != null && object.isVisible();
+        return byName.get(name);
     }
 }

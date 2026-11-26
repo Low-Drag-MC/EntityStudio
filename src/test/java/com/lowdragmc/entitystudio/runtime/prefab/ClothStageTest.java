@@ -483,6 +483,94 @@ class ClothStageTest {
                 rig.cloth().simulation().lastTeleportMode());
     }
 
+    /**
+     * A sheet on a bone scaled to twice its size is drawn twice as big, and hangs twice as long: the solver's lengths are
+     * the mesh's in the same units the drawing rebuilds its surface by, the skin matrix of the bone it hangs from, not
+     * only the host's scale (doc 72 §10.3). Unscaled, the same sheet for comparison.
+     */
+    @ParameterizedTest
+    @ValueSource(floats = {1f, 2f})
+    void aClothOnAScaledBoneHangsAsLongAsItIsDrawn(float scale) {
+        Rig rig = rig(false);
+        ESObject body =
+                rig.source().owner().childObjects().get(0).childObjects().get(0);
+        body.transform().localScale(new Vector3f(scale));
+        rig.start();
+        rig.frames(180);
+        ClothInstance cloth = rig.cloth();
+        assertEquals(scale, cloth.scale(), 1e-5f, "a mesh unit in the tree");
+        assertEquals(scale, cloth.simulation().meshScale(), 1e-5f, "and in the simulation, which has no host here");
+        float[] rest = rig.mesh().submesh(0).positions();
+        float[] at = cloth.positions();
+        int top = 3 * GridSheet.vertex(COLUMNS, 0, 2), far = 3 * GridSheet.vertex(COLUMNS, ROWS - 1, 2);
+        float drawn = scale * distance(rest, top, far);
+        float hanging = distance(at, top, far);
+        assertTrue(
+                hanging > 0.97f * drawn && hanging < 1.1f * drawn,
+                "hangs " + hanging + " from its pinned row, drawn " + drawn + " long");
+    }
+
+    /**
+     * Where the drawing says what it drew (a client), a cloth whose part nothing draws — its material drawing nothing
+     * there, its object hidden, its view leaving it out — is not simulated, and drawn again it starts from rest. Counted
+     * in frames: a frame drawn without it, or a long one, does not stop it; a body back from being away waits to be drawn.
+     */
+    @Test
+    void aClothNothingDrawsIsNotSimulatedAndDrawnAgainStartsFromRest() throws InterruptedException {
+        ClothInstance.trackDraws(true);
+        try {
+            Rig rig = rig(false);
+            rig.frames(10);
+            assertFalse(rig.cloth().hasResult(), "never drawn: never simulated");
+            ClothSimulation built = rig.cloth().simulation();
+            assertTrue(built == null || built.framesSimulated() == 0, "not one step");
+            drawnFrames(rig, 30);
+            assertTrue(rig.cloth().hasResult(), "drawn, it runs");
+
+            Thread.sleep(300); // a hitch: still one frame
+            rig.frame();
+            assertTrue(rig.cloth().hasResult(), "a long frame, or one drawn without it, does not stop it");
+            drawnFrames(rig, 2);
+
+            int stepped = rig.cloth().simulation().framesSimulated();
+            rig.frames(ClothInstance.UNDRAWN_FRAMES + 5);
+            assertFalse(rig.cloth().hasResult(), "not drawn for a few frames: stopped");
+            assertEquals(
+                    stepped + ClothInstance.UNDRAWN_FRAMES - 1,
+                    rig.cloth().simulation().framesSimulated(),
+                    "and stepped no further than those few");
+            drawnFrames(rig, 1);
+            assertTrue(rig.cloth().hasResult(), "drawn again, it runs again");
+            assertEquals(
+                    ClothSimulation.TeleportMode.TELEPORT_AND_RESET,
+                    rig.cloth().simulation().lastTeleportMode(),
+                    "from rest");
+
+            drawnFrames(rig, 5);
+            for (int i = 0; i < 5; i++) {
+                rig.source().afterFrame(DT); // away: frames went by without the body
+            }
+            rig.frame();
+            assertFalse(rig.cloth().hasResult(), "back from being away, it waits until it is drawn");
+            drawnFrames(rig, 1);
+            assertTrue(rig.cloth().hasResult(), "and then runs");
+        } finally {
+            ClothInstance.trackDraws(false);
+        }
+    }
+
+    /** Frames in which the drawing drew the cloth: it says so after each, as a frame draws after its step. */
+    private static void drawnFrames(Rig rig, int count) {
+        for (int i = 0; i < count; i++) {
+            rig.cloth().noteDrawn();
+            rig.frame();
+        }
+    }
+
+    private static float distance(float[] at, int a, int b) {
+        return new Vector3f(at[a] - at[b], at[a + 1] - at[b + 1], at[a + 2] - at[b + 2]).length();
+    }
+
     @Test
     void whatIsSetOnTheRendererReachesTheSimulation() {
         Rig rig = rig(false);

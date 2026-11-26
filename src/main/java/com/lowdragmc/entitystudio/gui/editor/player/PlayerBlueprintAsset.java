@@ -149,10 +149,11 @@ public final class PlayerBlueprintAsset {
                 VanillaPlayerAnimUpdate.LEFT_ARM_AIM,
                 VanillaPlayerAnimUpdate.LEFT_ARM_AIM_WEIGHT,
                 550f);
-        NodeModel caped = hung(
-                model, aimed, "cape", VanillaPlayerAnimUpdate.CAPE_TURN, VanillaPlayerAnimUpdate.CAPE_OFFSET, 850f);
-        NodeModel winged = hung(model, caped, "wing_l", VanillaPlayerAnimUpdate.LEFT_WING_TURN, null, 1150f);
-        NodeModel bothWings = hung(model, winged, "wing_r", VanillaPlayerAnimUpdate.RIGHT_WING_TURN, null, 1450f);
+        // the cape is cloth and turns with the body by itself (doc 72 §9): only where it hangs from moves, off a
+        // chestplate
+        NodeModel caped = moved(model, aimed, "cape", VanillaPlayerAnimUpdate.CAPE_OFFSET, 850f);
+        NodeModel winged = hung(model, caped, "wing_l", VanillaPlayerAnimUpdate.LEFT_WING_TURN, 1150f);
+        NodeModel bothWings = hung(model, winged, "wing_r", VanillaPlayerAnimUpdate.RIGHT_WING_TURN, 1450f);
         // the body tips about the hips (the middle of a lying body). The head's pitch and yaw are two nodes: one Modify
         // Bone turns X, Y, Z about the body's axes, which would roll a head turned aside
         NodeModel tilted = turn(model, bothWings, "hips", VanillaPlayerAnimUpdate.BODY_TILT, null, 1750f);
@@ -359,14 +360,18 @@ public final class PlayerBlueprintAsset {
     }
 
     /** Replaces the bone's rotation against its parent; {@code offset}, when given, moves it in the parent's space. */
-    private static NodeModel hung(
-            CustomGraphModelImpl model, NodeModel input, String bone, String angles, @Nullable String offset, float x) {
-        NodeModel modify = modify(model, input, bone, "Replace", "ParentBoneSpace", angles, null, x);
-        if (offset != null) {
-            setOption(modify, "translationMode", "Additive");
-            setOption(modify, "translationSpace", "ParentBoneSpace");
-            wire(model, readVector(model, offset, x - 60f, 300f), "out", modify, "translation");
-        }
+    private static NodeModel hung(CustomGraphModelImpl model, NodeModel input, String bone, String angles, float x) {
+        return modify(model, input, bone, "Replace", "ParentBoneSpace", angles, null, x);
+    }
+
+    /** A Modify Bone that only moves {@code bone} by {@code offset} against its parent; its turn is left as it is. */
+    private static NodeModel moved(CustomGraphModelImpl model, NodeModel input, String bone, String offset, float x) {
+        NodeModel modify = addNode(model, ModifyBoneEditorNode.class, new Vector2f(x, 0f));
+        setOption(modify, "bone", BoneName.of(bone));
+        setOption(modify, "translationMode", "Additive");
+        setOption(modify, "translationSpace", "ParentBoneSpace");
+        wire(model, input, "pose", modify, "source");
+        wire(model, readVector(model, offset, x - 60f, 300f), "out", modify, "translation");
         return modify;
     }
 

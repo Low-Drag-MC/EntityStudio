@@ -3,9 +3,11 @@ package com.lowdragmc.entitystudio.runtime.player;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.cloth.ClothAsset;
 import com.lowdragmc.entitystudio.core.material.Material;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
+import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.core.util.RegistryRefs;
 import com.lowdragmc.entitystudio.runtime.asset.ClipCodec;
@@ -35,7 +37,8 @@ import org.jetbrains.annotations.Nullable;
  * ({@code PlayerBundleBakeTest}): the importer is editor code, and jglTF stays out of the runtime.
  *
  * <p>Served to every library first, on both sides, by name: {@value #SKELETON} for the skeleton,
- * {@code es_player_<name>} for a mesh, a clip or a blend space, {@value #LAYER_MATERIAL} for the skin's second layer.
+ * {@code es_player_<name>} for a mesh, a clip or a blend space, {@value #LAYER_MATERIAL} for the skin's second layer,
+ * {@value #CLOAK_CLOTH} and {@value #CLOAK_COLLISION} for the cape's cloth and the body it meets ({@link PlayerCape}).
  * The editor lists the same objects in each kind's registered folder, and a picker's spelling
  * ({@code built-in(registered:es_player_idle)}) resolves here too. No colon in a name: a registered asset copied into a
  * project becomes a file of that name.
@@ -60,6 +63,17 @@ public final class PlayerModelAssets implements AssetSource {
     public static final String LAYER_MATERIAL = MaterialData.PLAYER + "_layer";
 
     public static final String PREFIX = SKELETON + "_";
+
+    /** The cape's mesh, named as vanilla names its model part ({@code cape} is the bone it hangs from). */
+    public static final String CLOAK = "cloak";
+    /** The cloak's parts: the box that is drawn, cut to bend, and the sheet under it the cloth is simulated on. */
+    public static final int CLOAK_DRAWN = 0;
+
+    public static final int CLOAK_SHEET = 1;
+    /** The cape's cloth, on the cloak ({@link PlayerCape}). */
+    public static final String CLOAK_CLOTH = PREFIX + CLOAK;
+    /** The body the cape meets, for its cloth: boxes on the torso and the thighs. */
+    public static final String CLOAK_COLLISION = PREFIX + CLOAK + "_collision";
 
     public static final PlayerModelAssets INSTANCE = new PlayerModelAssets();
 
@@ -136,6 +150,12 @@ public final class PlayerModelAssets implements AssetSource {
         if (kind == ESAssetKinds.BLEND_SPACE) {
             return kind.cast(blendSpace(name));
         }
+        if (kind == ESAssetKinds.CLOTH) {
+            return id.equals(CLOAK_CLOTH) ? kind.cast(cloakCloth()) : null;
+        }
+        if (kind == ESAssetKinds.PHYSICS_ASSET) {
+            return id.equals(CLOAK_COLLISION) ? kind.cast(cloakCollision()) : null;
+        }
         return null;
     }
 
@@ -167,7 +187,39 @@ public final class PlayerModelAssets implements AssetSource {
         if (kind == ESAssetKinds.MATERIAL) {
             return List.of(LAYER_MATERIAL);
         }
+        if (kind == ESAssetKinds.CLOTH) {
+            return List.of(CLOAK_CLOTH);
+        }
+        if (kind == ESAssetKinds.PHYSICS_ASSET) {
+            return List.of(CLOAK_COLLISION);
+        }
         return List.of();
+    }
+
+    @Nullable
+    private ClothAsset cloakCloth;
+
+    @Nullable
+    private PhysicsAsset cloakCollision;
+
+    /** Made the first time it is asked for, off the decoded cloak: a client wearing the cape, or a tool. */
+    @Nullable
+    private synchronized ClothAsset cloakCloth() {
+        if (cloakCloth == null) {
+            Mesh cloak = mesh(CLOAK);
+            if (cloak == null) {
+                return null;
+            }
+            cloakCloth = PlayerCape.cloth(meshRef(CLOAK), cloak, CLOAK_COLLISION);
+        }
+        return cloakCloth;
+    }
+
+    private synchronized PhysicsAsset cloakCollision() {
+        if (cloakCollision == null) {
+            cloakCollision = PlayerCape.collision();
+        }
+        return cloakCollision;
     }
 
     @Nullable

@@ -22,6 +22,7 @@ import com.lowdragmc.entitystudio.client.render.mesh.SortedMeshes;
 import com.lowdragmc.entitystudio.core.material.Material;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
+import com.lowdragmc.entitystudio.mixin.client.EntityRenderDispatcherAccessor;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.lowdragmc.entitystudio.runtime.animation.CpuSkinner;
 import com.lowdragmc.entitystudio.runtime.animation.SkinPalette;
@@ -38,6 +39,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
@@ -173,9 +175,15 @@ public final class MeshDrawing {
         // the cloth blended into one section after its skinning (doc 72 §4.7); the stand-in it is simulated on, when
         // that is another section, left out
         ClothInstance cloth = palette == null ? null : clothFor(renderer, mesh, context);
-        int simulatedOnly = renderer instanceof SkinnedMeshRendererComponent skinnedRenderer
-                        && skinnedRenderer.clothInstance() != null
-                ? skinnedRenderer.clothInstance().hiddenSubmesh(mesh)
+        ClothInstance worn = renderer instanceof SkinnedMeshRendererComponent skinnedRenderer
+                ? skinnedRenderer.clothInstance()
+                : null;
+        int simulatedOnly = worn != null ? worn.hiddenSubmesh(mesh) : -1;
+        // the section a cloth is simulated for only while something draws it: told below when this draw does. A body
+        // drawn into a screen (the inventory's doll) does not count: it is posed with the screen's angles, not as it
+        // stands in the level, and stepping its cloth there flings it; the doll shows the cloth as the level left it
+        int clothDrawn = worn != null && !intoScreen() && !(context.firstPerson() && worn.collapsedInFirstPerson())
+                ? worn.clothSubmesh()
                 : -1;
         // once for the whole mesh, not per section: a subject's stretch of the pool covers all of its vertices, and
         // asking per section would hand the same subject several
@@ -233,6 +241,9 @@ public final class MeshDrawing {
             }
             if (passes.isEmpty()) {
                 continue; // a material that draws nothing this frame — no armor in that slot
+            }
+            if (s == clothDrawn) {
+                worn.noteDrawn();
             }
 
             // Per section, not per mesh: a rigged model routinely carries a submesh with no weights (a prop, a blade,
@@ -409,6 +420,15 @@ public final class MeshDrawing {
             RenderPaths.count(RenderPath.CPU);
         }
         poseStack.popPose();
+    }
+
+    /**
+     * Whether this draw is a body drawn into a screen: vanilla turns the entity dispatcher's shadows off around a doll's
+     * draw ({@code InventoryScreen.renderEntityInInventory}), as {@code FirstPersonBody} also reads it.
+     */
+    private static boolean intoScreen() {
+        return !((EntityRenderDispatcherAccessor) Minecraft.getInstance().getEntityRenderDispatcher())
+                .entitystudio$shouldRenderShadow();
     }
 
     /**

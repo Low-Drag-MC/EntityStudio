@@ -94,12 +94,12 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     public static final String LEFT_ARM_AIM = "LeftArmAim";
     public static final String LEFT_ARM_AIM_WEIGHT = "LeftArmAimWeight";
     /**
-     * The cape and the elytra's wings as vanilla turns them ({@link #back}): angles a Modify Bone sets each bone to
-     * against the chest it hangs from, and the cape's move back off a chestplate, in blocks.
+     * The cape's move back off a chestplate, in blocks, and the elytra's wings as vanilla turns them ({@link #back}):
+     * angles a Modify Bone sets each wing's bone to against the chest. The cape itself is cloth (doc 72 §9), swung by
+     * the body's own motion, not turned here.
      */
-    public static final String CAPE_TURN = "CapeTurn";
-
     public static final String CAPE_OFFSET = "CapeOffset";
+
     public static final String LEFT_WING_TURN = "LeftWingTurn";
     public static final String RIGHT_WING_TURN = "RightWingTurn";
 
@@ -140,7 +140,6 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
             new Variable(RIGHT_ARM_AIM_WEIGHT, VarType.FLOAT),
             new Variable(LEFT_ARM_AIM, VarType.VECTOR),
             new Variable(LEFT_ARM_AIM_WEIGHT, VarType.FLOAT),
-            new Variable(CAPE_TURN, VarType.VECTOR),
             new Variable(CAPE_OFFSET, VarType.VECTOR),
             new Variable(LEFT_WING_TURN, VarType.VECTOR),
             new Variable(RIGHT_WING_TURN, VarType.VECTOR));
@@ -291,8 +290,8 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     private static final float WING_Z = -Mth.PI / 12f;
     /**
      * How far vanilla leans a crouching body forward ({@code HumanoidModel}'s {@code body.xRot}), radians. Vanilla's
-     * cape and wings hang from the model, not the body, and turn this much further when crouching to follow it; ours
-     * hang from the chest, which leans already, so it comes off.
+     * wings hang from the model, not the body, and turn this much further when crouching to follow it; ours hang from
+     * the chest, which leans already, so it comes off.
      */
     private static final float CROUCH_LEAN = 0.5f;
 
@@ -326,7 +325,6 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     private int rightArmAimWeight;
     private int leftArmAim;
     private int leftArmAimWeight;
-    private int capeTurn;
     private int capeOffset;
     private int leftWingTurn;
     private int rightWingTurn;
@@ -494,7 +492,7 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         hands(instance, body, dt, pt);
         head(instance, body, state, dt, pt, bodyRot);
         tilt(instance, body, state, dt, vx, vz);
-        back(instance, body, dt, pt, bodyRot, vx, vy, vz);
+        back(instance, body, dt, vx, vy, vz);
     }
 
     /**
@@ -547,7 +545,6 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         rightArmAimWeight = slot(instance, RIGHT_ARM_AIM_WEIGHT);
         leftArmAim = slot(instance, LEFT_ARM_AIM);
         leftArmAimWeight = slot(instance, LEFT_ARM_AIM_WEIGHT);
-        capeTurn = slot(instance, CAPE_TURN);
         capeOffset = slot(instance, CAPE_OFFSET);
         leftWingTurn = slot(instance, LEFT_WING_TURN);
         rightWingTurn = slot(instance, RIGHT_WING_TURN);
@@ -1329,53 +1326,19 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     // ---- the cape and the elytra ----
 
     /**
-     * The cape as vanilla's {@code CapeLayer} swings it and the elytra's wings as {@code ElytraModel} spreads them, as
-     * turns of their bones against the chest. The cape trails the point vanilla moves after the player every tick
-     * ({@code Player.moveCloak}).
+     * The cape's place off a chestplate, and the elytra's wings as {@code ElytraModel} spreads them, as turns of their
+     * bones against the chest. The cape is cloth (doc 72 §9): the body's own motion swings it, and what vanilla's
+     * {@code CapeLayer} computes for its rigid cape is not wanted here; only where it hangs from is.
      *
      * <p>Vanilla's angles are against its model, ours against the chest, which leans already in a crouch: the crouch's
-     * lean comes off, inside the cape's pitch and outside the wings' whole turn (a wing droops about its own hinge
-     * before it spreads). A wing's fall is read from the move over the last tick, as every speed here is.
-     *
-     * @param bodyRot the body's facing as drawn, degrees
+     * lean comes off, outside the wings' whole turn (a wing droops about its own hinge before it spreads). A wing's
+     * fall is read from the move over the last tick, as every speed here is.
      */
-    private void back(
-            AnimGraphInstance instance,
-            LivingEntity body,
-            float dt,
-            float pt,
-            float bodyRot,
-            float vx,
-            float vy,
-            float vz) {
+    private void back(AnimGraphInstance instance, LivingEntity body, float dt, float vx, float vy, float vz) {
         boolean crouching = body.isCrouching();
-        float lean = crouching ? CROUCH_LEAN * Mth.RAD_TO_DEG : 0f;
-
-        float lift = 0f;
-        float behind = 0f;
-        float aside = 0f;
-        if (body instanceof Player player) {
-            double dx = Mth.lerp(pt, player.xCloakO, player.xCloak) - Mth.lerp(pt, player.xo, player.getX());
-            double dy = Mth.lerp(pt, player.yCloakO, player.yCloak) - Mth.lerp(pt, player.yo, player.getY());
-            double dz = Mth.lerp(pt, player.zCloakO, player.zCloak) - Mth.lerp(pt, player.zo, player.getZ());
-            float sin = Mth.sin(bodyRot * Mth.DEG_TO_RAD);
-            float cos = -Mth.cos(bodyRot * Mth.DEG_TO_RAD);
-            lift = Mth.clamp((float) dy * 10f, -6f, 32f);
-            behind = Mth.clamp((float) (dx * sin + dz * cos) * 100f, 0f, 150f);
-            aside = Mth.clamp((float) (dx * cos - dz * sin) * 100f, -20f, 20f);
-            float bob = Mth.lerp(pt, player.oBob, player.bob);
-            lift += Mth.sin(Mth.lerp(pt, player.walkDistO, player.walkDist) * 6f) * 32f * bob;
-        }
-        if (crouching) {
-            lift += 25f;
-        }
-        // Vanilla's XP(6 + behind / 2 + lift), ZP(aside / 2), YP(180 - aside / 2); the half turn is the mesh's own. Our
-        // model is vanilla's turned half round about X (+Y up, +Z ahead), which turns Y and Z the other way.
-        armTurn.rotationX((6f + behind / 2f + lift - lean) * Mth.DEG_TO_RAD)
-                .rotateZ(-aside / 2f * Mth.DEG_TO_RAD)
-                .rotateY(aside / 2f * Mth.DEG_TO_RAD);
-        putAngles(instance, capeTurn, armTurn);
-        // off a chestplate as vanilla moves it (PlayerModel.setupAnim's cloak.y and z): up and back, in blocks
+        // off a chestplate as vanilla moves it (PlayerModel.setupAnim's cloak.y and z): up and back, in blocks; the
+        // cape's
+        // top row is held to that bone, so its cloth hangs clear of the chestplate as vanilla's cape does
         boolean chestplate = !body.getItemBySlot(EquipmentSlot.CHEST).isEmpty();
         float pixel = PlayerPrefab.HEIGHT / 32f;
         put(instance, capeOffset, 0f, chestplate ? 0.85f * pixel : 0f, chestplate ? -1.1f * pixel : 0f);

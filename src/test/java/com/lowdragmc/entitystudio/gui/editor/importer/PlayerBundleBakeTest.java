@@ -113,6 +113,14 @@ class PlayerBundleBakeTest {
         for (PlayerModelAssets.MeshEntry entry : assets.meshEntries()) {
             assertEquals(1, entry.materialSlots().size(), entry.name());
         }
+        // the cloak is cloth: the box drawn, cut to bend, and the sheet it is simulated on, both in its one slot
+        Mesh cloak = assets.find(
+                com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds.MESH, PlayerModelAssets.meshRef("cloak"));
+        assertNotNull(cloak);
+        assertEquals(2, cloak.submeshCount(), "the cloak and its sheet");
+        assertEquals(168, cloak.submesh(PlayerModelAssets.CLOAK_DRAWN).vertexCount(), "every face cut into the grid");
+        assertEquals(54, cloak.submesh(PlayerModelAssets.CLOAK_SHEET).vertexCount(), "a 6 x 9 sheet");
+        assertEquals(0, cloak.submesh(PlayerModelAssets.CLOAK_SHEET).materialSlot());
         assertEquals(104, assets.clips().size());
         // a turn on the spot carries how far it turns, for the update that turns the body under it
         for (String turn : List.of("turn_left", "turn_right", "sneak_turn_left", "sneak_turn_right")) {

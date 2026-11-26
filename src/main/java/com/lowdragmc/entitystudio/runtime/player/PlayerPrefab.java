@@ -80,6 +80,10 @@ public final class PlayerPrefab {
             renderer.setRootBone(bones[0]);
             // every mesh is skinned to the whole skeleton, in its order (the model file has one skin)
             renderer.setBones(bones);
+            if (entry.name().equals(PlayerModelAssets.CLOAK)) {
+                // the cape is cloth (doc 72 §9), simulated only while it is drawn: a player with no cape costs nothing
+                renderer.setCloth(PlayerModelAssets.CLOAK_CLOTH);
+            }
             root.addChild(object);
             meshes.put(entry.name(), object);
         }

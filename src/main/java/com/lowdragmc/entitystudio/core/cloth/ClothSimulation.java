@@ -129,7 +129,10 @@ public final class ClothSimulation {
     private final Quaternionf carryRotation = new Quaternionf();
     private final Vector3f carryTranslation = new Vector3f();
     private final Vector3f deltaOrigin = new Vector3f();
+    /** A mesh unit in simulation space: {@link #skinScale} times the bones' space's own scale (the host's) */
     private float meshScale = 1;
+    /** A mesh unit in the bones' space, off the reference joint's skin matrix ({@link #skinScale()}) */
+    private float skinScale = 1;
     /** What the masses were last worked out from */
     private ClothConfig.MassMode massMode;
 
@@ -339,7 +342,7 @@ public final class ClothSimulation {
             return false; // nothing to carry yet
         }
         bind(bones);
-        meshScale = uniformScale(modelToSim);
+        meshScale = uniformScale(modelToSim) * skinScale(bones);
         referenceTransform(bones);
         deltaOrigin.set((float) (originX - oldOriginX), (float) (originY - oldOriginY), (float) (originZ - oldOriginZ));
 
@@ -473,6 +476,29 @@ public final class ClothSimulation {
         }
         String reference = build.referenceBone();
         referenceBone = reference.isEmpty() ? -1 : bones.indexOf(reference);
+    }
+
+    /**
+     * How far a mesh unit reaches in the bones' space: the skin matrix of the joint the cloth hangs from, which carries
+     * the drawn mesh's own scale — a bone scaled up, a rig built in other units — as the host's scale is the tree's. Every
+     * length the solver keeps (rest lengths, distances, thickness) is in mesh units times this and the host's, and the
+     * drawing rebuilds its surface off the particles by this same number, so what is simulated and what is drawn are
+     * one size. A joint scaled away keeps the last it had, as {@link #referenceTransform} keeps its turn.
+     */
+    private float skinScale(ClothBones bones) {
+        int joint = build.referenceJoint();
+        if (joint < 0 || joint >= jointBone.length || jointBone[joint] < 0) {
+            skinScale = 1f;
+            return skinScale;
+        }
+        bones.matrix(jointBone[joint]).mul(build.mesh().inverseBind(joint), scratchMatrix);
+        float scale = (float) Math.sqrt(scratchMatrix.m00() * scratchMatrix.m00()
+                + scratchMatrix.m01() * scratchMatrix.m01()
+                + scratchMatrix.m02() * scratchMatrix.m02());
+        if (Float.isFinite(scale) && scale > 1.0e-5f) {
+            skinScale = scale;
+        }
+        return skinScale;
     }
 
     /**
@@ -1813,9 +1839,17 @@ public final class ClothSimulation {
         return AffineInverse.of(modelToSim, simToModel);
     }
 
-    /** The rig's scale in simulation space, as the last step saw it — the render mapping's distance scale. */
+    /** A mesh unit in simulation space, as the last step saw it: what every length the solver keeps is scaled by. */
     public float meshScale() {
         return meshScale;
+    }
+
+    /**
+     * A mesh unit in the bones' space, as the last step saw it: the reference joint's skin matrix's scale, what the
+     * drawing rebuilds the surface in that space by. {@link #meshScale()} is this times the host's.
+     */
+    public float skinScale() {
+        return skinScale;
     }
 
     public ClothColliders colliders() {

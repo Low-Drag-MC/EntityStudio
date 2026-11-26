@@ -110,7 +110,6 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
 
     private final Matrix4f rigWorld = new Matrix4f();
     private final Matrix4f rigLocal = new Matrix4f();
-    private final Matrix4f scratch = new Matrix4f();
     private final Vector3f point = new Vector3f();
     private final float[] rebuilt = new float[6];
 
@@ -141,7 +140,11 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
             }
         }
         // the size first: a body too small on screen to simulate its cloth does not ask for one to be built
-        if (!renderer.isActive() || renderer.disableClothSimulation() || beyondSize(frame) || !ensureBuilt(source)) {
+        if (!renderer.isActive()
+                || renderer.disableClothSimulation()
+                || beyondSize(frame)
+                || !ensureBuilt(source)
+                || undrawn(frame.resumed)) {
             sleep();
             return false;
         }
@@ -311,6 +314,76 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
     private void sleep() {
         asleep = true;
         hasResult = false;
+    }
+
+    // ---- drawn or not: a cloth whose part nothing drew is not simulated (doc 72 §4.9) ----
+
+    /** Whether this process draws the cloths it steps and says so ({@link #noteDrawn}): a client. */
+    private static volatile boolean drawsTracked;
+
+    /**
+     * Frames running a cloth may go undrawn before it stops: one a screen or a hitch drew without it does not send it
+     * back to rest. Counted in frames, not time, so a long frame is one frame.
+     */
+    static final int UNDRAWN_FRAMES = 3;
+
+    private volatile boolean drawnSincePrepare;
+    /** Frames prepared since it was last drawn; a cloth starts as one never drawn */
+    private int undrawnFrames = UNDRAWN_FRAMES;
+
+    /**
+     * From now on a cloth on a client's tree is simulated only while its part is drawn: switched on by the client, whose
+     * drawing calls {@link #noteDrawn}. Nowhere else does anything draw a cloth, so nothing there waits for it — a
+     * server, a test stepping a cloth by hand.
+     */
+    public static void trackDraws(boolean on) {
+        drawsTracked = on;
+    }
+
+    /**
+     * The drawing drew this cloth's part ({@link #clothSubmesh}) with something, in the level or an editor's view: its
+     * material made a pass, its object and its perspective let it be drawn, and its bones were not collapsed for a view
+     * from inside the body. A doll in a screen does not say so: it is posed with the screen's angles. Any thread that
+     * draws.
+     */
+    public void noteDrawn() {
+        drawnSincePrepare = true;
+    }
+
+    /**
+     * Whether nothing drew the cloth's part lately, on a client's tree: its object hidden, its material drawing nothing
+     * there (a cape under an elytra, a player with no cape), its perspective leaving it out, out of view. Then it is not
+     * simulated, and starts again from rest when it is drawn again. Lately is the last {@link #UNDRAWN_FRAMES} frames;
+     * a body back in view after a while ({@code resumed}) waits until it is drawn, as one never drawn does. Called once a
+     * prepared frame, as it counts them.
+     *
+     * @implNote Unreal's {@code TickClothing} simulates a component's cloth only while it was rendered lately when its
+     *     tick option is to tick the pose only when rendered, and otherwise forces the next update to teleport and reset
+     *     ({@code SkeletalMeshComponentPhysics.cpp:3818-3846}); a pose source here is posed only when its body is drawn,
+     *     the same option, and its renderers are the components.
+     */
+    private boolean undrawn(boolean resumed) {
+        boolean drawn = drawnSincePrepare;
+        drawnSincePrepare = false;
+        if (!drawsTracked) {
+            return false;
+        }
+        Level level = level();
+        if (level != null && !level.isClientSide()) {
+            return false; // a server's tree, which nothing draws
+        }
+        if (resumed) {
+            undrawnFrames = UNDRAWN_FRAMES;
+        } else {
+            undrawnFrames = drawn ? 0 : Math.min(undrawnFrames + 1, UNDRAWN_FRAMES);
+        }
+        return undrawnFrames >= UNDRAWN_FRAMES;
+    }
+
+    /** The part of the renderer's mesh its cloth is drawn on, once the cloth is known; -1 before. */
+    public int clothSubmesh() {
+        ClothAsset wearing = asset;
+        return wearing == null || refused ? -1 : wearing.renderSubmesh;
     }
 
     /**
@@ -574,25 +647,14 @@ public final class ClothInstance implements PoseSourceComponent.PostPoseStage {
         bounds[3] = maxX;
         bounds[4] = maxY;
         bounds[5] = maxZ;
-        scale = meshScale();
+        // the drawn surface's offsets from the simulated one are baked in mesh units: rebuilt by the scale the solver
+        // kept its own lengths by, so the two are one size
+        float meshUnit = running.skinScale();
+        moved |= meshUnit != scale;
+        scale = meshUnit;
         if (moved) {
             version++;
         }
-    }
-
-    /**
-     * The mesh's scale in the tree's space — how far a mesh unit reaches there — off the skin matrix of the bone the
-     * cloth hangs from: the drawn surface's offsets from the simulated one are baked in mesh units.
-     */
-    private float meshScale() {
-        int joint = build.referenceJoint();
-        if (joint < 0 || joint >= bones.meshJoints) {
-            return 1f;
-        }
-        bones.matrices[joint].mul(mesh.inverseBind(joint), scratch);
-        float length = (float) Math.sqrt(
-                scratch.m00() * scratch.m00() + scratch.m01() * scratch.m01() + scratch.m02() * scratch.m02());
-        return Float.isFinite(length) && length > 1.0e-6f ? length : 1f;
     }
 
     // =====================================================================================================
