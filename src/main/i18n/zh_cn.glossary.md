@@ -8,7 +8,8 @@ Minecraft 官方中文。宁可一致，不要每处各想一个词。
 
 - 简洁、自然的中文，意思对就行，不要逐词硬译；英文原文句式很"书面"（破折号、倒装），译成顺的中文。
 - 中文标点（，。：；（）！？），但代码、键名、数字、单位、文件路径保持 ASCII。英文破折号 `—` / ` - ` 译成 `——` 或改写成逗号/冒号。
-- **原样保留**：`%s` `%1$s` 这类占位符（个数、编号必须和英文一致，顺序可以调）、`§` 颜色码、`\n` 换行、⚠️ ⭐ 等符号、
+- 不用 emoji（⚠️ ⭐ ⏸ 之类）：英文的警告写成文字 `Note:` / `Important:`，译成「注意：」/「重要：」；英文原文里还有 emoji 的，报给维护者改英文。
+- **原样保留**：`%s` `%1$s` 这类占位符（个数、编号必须和英文一致，顺序可以调）、`§` 颜色码、`\n` 换行、
   代码标识符（`QueueNextMode`、`SetMorphTarget`、`bRemoveZeroWeight`）、源码位置（`SkeletalMeshComponent.cpp:4042-4054`）、
   按键名（`Shift`、`Alt`）、命令（`/es mount …`）、产品名（Unreal、Unity、Minecraft、LDLib2、KilaGraph、Photon、Iris、GAS、Mover）。
 - 说明里不提别的引擎（Unreal / Unity 等）：用户 2026-11-14「我们应该是自己把功能说明清楚，而不是让用户自己去看 unreal unity 的实现」。
