@@ -1,8 +1,10 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
+import com.lowdragmc.entitystudio.runtime.script.member.MemberDocs;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
+import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -265,6 +267,14 @@ public final class ESComponentType {
 
     public String displayName() {
         return displayName;
+    }
+
+    /**
+     * The name to show: {@link #displayName()}'s text, or where no language file has that key, the id's path in words
+     * ({@code mymod:my_turret} reads My Turret) rather than the id itself.
+     */
+    public Component label() {
+        return Component.translatableWithFallback(displayName, MemberDocs.words(id.substring(id.indexOf(':') + 1)));
     }
 
     public String category() {

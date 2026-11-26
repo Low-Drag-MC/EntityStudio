@@ -155,7 +155,7 @@ public final class AddComponentLibrary extends ItemLibraryPanel<AddComponentLibr
                     null,
                     () -> ESComponents.create(type.id()),
                     ComponentIcons.of(type),
-                    Component.translatable(type.displayName()),
+                    type.label(),
                     type.id(),
                     type.id());
         }
@@ -178,14 +178,7 @@ public final class AddComponentLibrary extends ItemLibraryPanel<AddComponentLibr
         /** A kind with presets: its own folder, drawn with its icon, which is not itself a pick. */
         static Entry folderOf(ESComponentType type) {
             // the type so the folder shows its kind's description; still not a pick, having no factory
-            return new Entry(
-                    type,
-                    null,
-                    null,
-                    ComponentIcons.of(type),
-                    Component.translatable(type.displayName()),
-                    type.id(),
-                    type.id());
+            return new Entry(type, null, null, ComponentIcons.of(type), type.label(), type.id(), type.id());
         }
 
         static Entry category(String key) {

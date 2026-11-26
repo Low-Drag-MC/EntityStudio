@@ -127,7 +127,7 @@ public final class ComponentDescriptions {
                     layout.height(10);
                 })
                 .style(style -> style.backgroundTexture(ComponentIcons.of(type)));
-        MutableComponent name = Component.translatable(type.displayName()).copy();
+        MutableComponent name = type.label().copy();
         if (preset != null) {
             name.append(Component.literal(" · ")).append(Component.translatable(preset.displayName()));
         }
@@ -161,7 +161,7 @@ public final class ComponentDescriptions {
         }
         for (String companion : type.companions()) {
             ESComponentType other = ESComponents.of(companion);
-            Component otherName = Component.translatable(other != null ? other.displayName() : companion);
+            Component otherName = other != null ? other.label() : Component.translatable(companion);
             row.addChild(chip(Component.translatable("es.component_description.brings", otherName), CHIP_NEEDS));
         }
         if (!type.presets().isEmpty()) {

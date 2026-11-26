@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.lowdragmc.entitystudio.testsupport.EsEnglish;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.nbt.CompoundTag;
@@ -250,6 +251,32 @@ class ESComponentTypeTest {
         var found = object.getComponentsInChildren(Twin.class, new ArrayList<Twin>());
 
         assertEquals(2, found.size(), "the plural search sees both, or allowing two would be a lie");
+    }
+
+    // ---- label ----
+
+    /** A mod's kind with no language entry reads as its id's path in words, not as the id. */
+    @Test
+    void aKindNoLanguageFileNamesIsLabelledByItsIdInWords() {
+        EsEnglish.speak();
+        try {
+            assertEquals(
+                    "My Turret",
+                    ESComponentType.of("mymod:my_turret", Probe::new).label().getString());
+            assertEquals(
+                    "My Turret",
+                    ESComponentType.of("mymod:my_turret", Probe::new)
+                            .displayName("mymod.component.my_turret")
+                            .label()
+                            .getString(),
+                    "a key with no entry falls back the same way");
+            assertEquals(
+                    "Motion Warping",
+                    ESComponents.of("motion_warping").label().getString(),
+                    "one the language file names reads as it says");
+        } finally {
+            EsEnglish.restore();
+        }
     }
 
     // ---- companions ----
