@@ -577,6 +577,56 @@ public final class PhysicsAssetGameTest {
     }
 
     /**
+     * A kinematic body destroyed by other code — {@link PhysicsAssetInstance#body} hands them out — is terminated, its
+     * joints with it, and the others are still driven to their bones: a batch holding it threw, and a step after it
+     * read its gone joints, each taking the level's physics tick with it.
+     */
+    @GameTest(template = "empty", batch = "es_kinematic_destroyed")
+    @PrefixGameTestTemplate(false)
+    public static void aKinematicBodyDestroyedElsewhereLeavesTheOthersDriven(GameTestHelper helper) {
+        LevelPhysics physics = physics(helper);
+        PhysicsTestModels.Model model = PhysicsTestModels.braid();
+        GeneratorSettings settings = new GeneratorSettings();
+        settings.minBoneSize = 0.05f;
+        PhysicsAsset asset = PhysicsAssetGenerator.generate(model.skeleton(), model.meshes(), settings);
+        for (PhysicsBody body : asset.bodies) {
+            boolean driven = body.bone.equals("head") || body.bone.equals("braid_1");
+            body.physicsType = driven ? PhysicsType.KINEMATIC : PhysicsType.SIMULATED;
+        }
+        ModelPose pose = bindPose(model);
+        Vec3 at = helper.absoluteVec(new Vec3(2.5, 3, 2.5));
+        PhysicsAssetInstance braid = PhysicsAssetInstance.create(
+                physics.world(),
+                asset,
+                model.skeleton(),
+                pose,
+                new Matrix4d().translation(at.x, at.y, at.z),
+                new PhysicsAssetInstance.Settings());
+        try {
+            braid.setKinematicTargets(pose, new Matrix4d().translation(at.x, at.y, at.z), 1 / 20f);
+            physics.tick();
+            braid.afterStep();
+            Body head = braid.body(braid.indexOf("head"));
+            double from = head.position(new Vector3d()).x;
+            int gone = braid.indexOf("braid_1");
+            braid.body(gone).destroy();
+            braid.setKinematicTargets(pose, new Matrix4d().translation(at.x + 0.5, at.y, at.z), 1 / 20f);
+            physics.tick();
+            braid.afterStep();
+            assertTrue(helper, "the destroyed one is terminated", !braid.isLive(gone));
+            double to = head.position(new Vector3d()).x;
+            assertTrue(
+                    helper,
+                    "the head still went to its bone, half a block on: " + from + " → " + to,
+                    Math.abs(to - from - 0.5) < 1e-3);
+        } finally {
+            braid.close();
+            physics.close();
+        }
+        helper.succeed();
+    }
+
+    /**
      * Gravity Falloff in numbers, on what every simulation shares: a body where its bone is keeps none of its gravity at
      * 1 and half of it at 0.5; turned 60° away from its bone, half of it at 1; past a right angle, all of it.
      */

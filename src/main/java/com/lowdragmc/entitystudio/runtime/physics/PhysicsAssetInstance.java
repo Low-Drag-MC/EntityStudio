@@ -1001,6 +1001,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
 
     /** The kinematic bodies to where {@code pose} puts their bones this step, reached over {@code timeStep} by velocity. */
     public void setKinematicTargets(ModelPose pose, Matrix4dc modelToWorld, float timeStep) {
+        terminateDestroyed();
         if (kinematicChanged) {
             kinematicChanged = false;
             List<Integer> following = new ArrayList<>();
@@ -1127,6 +1128,7 @@ public final class PhysicsAssetInstance implements AutoCloseable {
     }
 
     private int afterStep(float stepSeconds, @Nullable IntConsumer onBroken, @Nullable IntConsumer onDeformed) {
+        terminateDestroyed();
         int broken = 0;
         for (WorldEvents.JointEvent event : world.events().jointEvents()) {
             int i = joints.indexOf(event.joint());
@@ -1202,6 +1204,21 @@ public final class PhysicsAssetInstance implements AutoCloseable {
     }
 
     // ---- what gameplay changes as it runs (UE's body and constraint instances) --------------------------------------
+
+    /**
+     * A body destroyed by other code ({@link #body} hands them out) terminated as {@link #terminateBody} would: Box3D
+     * took its joints with it, and a batch holding it throws — and the level's whole physics tick with it.
+     */
+    private void terminateDestroyed() {
+        if (!world.isOpen()) {
+            return;
+        }
+        for (int i = 0; i < bodies.size(); i++) {
+            if (!terminated[i] && !bodies.get(i).isValid()) {
+                terminateBody(i);
+            }
+        }
+    }
 
     /** Whether body {@code index} is still there — not gone by {@link #terminateBody}. */
     public boolean isLive(int index) {
