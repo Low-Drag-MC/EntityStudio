@@ -2083,6 +2083,7 @@ public final class SnowSwordExample {
         arm.targetArmLength = AresWitherQueenExample.CAMERA_DISTANCE;
         arm.socketOffset.set(AresWitherQueenExample.CAMERA_SIDE, AresWitherQueenExample.CAMERA_HEIGHT, 0f);
         arm.positionLagSpeed = AresWitherQueenExample.CAMERA_POSITION_LAG;
+        arm.lagMaxDistance = AresWitherQueenExample.CAMERA_LAG_MAX_DISTANCE;
         boom.addComponent(arm);
         ESObject lens = new ESObject("FollowCamera");
         CameraComponent camera = new CameraComponent();

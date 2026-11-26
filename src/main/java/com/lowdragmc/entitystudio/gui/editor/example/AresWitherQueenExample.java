@@ -312,6 +312,11 @@ public final class AresWitherQueenExample {
      * lagging the rotation puts the crosshair somewhere the camera is not.
      */
     static final float CAMERA_POSITION_LAG = 14f;
+    /**
+     * How far the lagging pivot may fall behind, blocks: the lag trails by speed / {@link #CAMERA_POSITION_LAG}, and a
+     * fall at its terminal 78 blocks a second left the camera 5.6 blocks above the body.
+     */
+    static final float CAMERA_LAG_MAX_DISTANCE = 1f;
     /** The joint her weapon's attack volume hangs on — the scythe's, which travels with every swing. */
     static final String WEAPON_JOINT = "Weapon";
     /** How long she stands before she plays the long idle once. */
@@ -3059,6 +3064,7 @@ public final class AresWitherQueenExample {
         arm.targetArmLength = CAMERA_DISTANCE;
         arm.socketOffset.set(CAMERA_SIDE, CAMERA_HEIGHT, 0f);
         arm.positionLagSpeed = CAMERA_POSITION_LAG;
+        arm.lagMaxDistance = CAMERA_LAG_MAX_DISTANCE;
         boom.addComponent(arm);
         ESObject lens = new ESObject("FollowCamera");
         lens.addComponent(new CameraComponent());
