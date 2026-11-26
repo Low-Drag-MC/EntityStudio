@@ -166,6 +166,13 @@ public class ESObjectInspector implements IConfigurable {
         for (ESComponent component : object.components()) {
             var group = new ConfiguratorGroup(component.type());
             component.buildConfigurator(group);
+            if (group.getConfigurators().isEmpty()) {
+                Configurator note = ComponentDescriptions.noRowsNote(component.componentType());
+                if (note != null) {
+                    note.setId("es_component_note_" + componentIdKey(component));
+                    group.addConfigurators(note);
+                }
+            }
             decorateComponentBar(group, component);
             // a group the user opened stays open across a rebuild — a refresh (a script saved over,
             // a component switched) would otherwise fold every component away again

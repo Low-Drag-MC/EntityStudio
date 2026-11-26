@@ -6,6 +6,8 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponentType;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.kilagraph.graph.util.NodeDescriptionUI;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
+import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
@@ -29,7 +31,8 @@ import org.jetbrains.annotations.Nullable;
  * <p>Written in the lang files under {@code es.component.<type id>}, every part optional:
  *
  * <ul>
- *   <li>{@code .tooltip}: one sentence; the header's tooltip and the first line here.
+ *   <li>{@code .tooltip}: one sentence; the header's tooltip and the first line here. For a kind with no Inspector rows
+ *       it is also the row shown in their place ({@link #noRowsNote}), so a second sentence says where it is set up.
  *   <li>{@code .desc.1} … {@code .N}: paragraphs.
  *   <li>{@code .tags}: extra chips, comma separated.
  *   <li>{@code .example.1} … {@code .N}: a worked use.
@@ -67,6 +70,28 @@ public final class ComponentDescriptions {
     public static Component summary(ESComponentType type) {
         String key = key(type) + ".tooltip";
         return LocalizationUtils.exist(key) ? Component.translatable(key) : null;
+    }
+
+    /**
+     * The summary as a row, for a component the Inspector has no rows of its own for: an empty group reads as a broken
+     * one. Null when the type has no summary written.
+     */
+    @Nullable
+    public static Configurator noRowsNote(ESComponentType type) {
+        Component summary = summary(type);
+        if (summary == null) {
+            return null;
+        }
+        var note = new Configurator();
+        note.setLabel(summary);
+        // a row's label is one line by default
+        note.label.textStyle(style -> style.textWrap(TextWrap.WRAP)
+                .adaptiveWidth(false)
+                .adaptiveHeight(true)
+                .textColor(ColorPattern.LIGHT_GRAY.color));
+        note.label.layout(layout -> layout.heightAuto().flex(1));
+        note.inlineContainer.setDisplay(false);
+        return note;
     }
 
     /** The whole description panel for a type, as the Add Component menu shows it beside the list. */
