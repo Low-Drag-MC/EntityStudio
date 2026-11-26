@@ -135,6 +135,14 @@ public class CameraPreviewScenario implements UIScenario {
                 return caption.contains("80");
             });
             g.screenshot("cp_03_first_person_camera");
+            // 35 mm on the default 14 mm film is about 23 degrees, which is what the picture renders at
+            g.step("give it a lens", ctx -> camera(ctx, HEAD).focalLength = 35f);
+            g.timeoutMs(3_000).waitUntil("the caption gives the lens's angle, not Field Of View's", ctx -> {
+                String caption = text(ctx, CameraOverlay.FOV_ID);
+                ctx.log("caption: " + caption);
+                return caption.contains("23") && caption.contains("80");
+            });
+            g.step("and no lens again", ctx -> camera(ctx, HEAD).focalLength = 0f);
         });
 
         // narrowed by its left edge to about the least it can be, the way an author makes room in the viewport
@@ -213,6 +221,10 @@ public class CameraPreviewScenario implements UIScenario {
 
     private static ESObject object(TestContext ctx, String name) {
         return EsUiTest.editor(ctx).prefabRoot().findByName(name);
+    }
+
+    private static CameraComponent camera(TestContext ctx, String name) {
+        return object(ctx, name).getComponent(CameraComponent.class);
     }
 
     @Nullable

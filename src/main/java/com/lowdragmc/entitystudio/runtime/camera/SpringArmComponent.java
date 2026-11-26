@@ -247,8 +247,9 @@ public class SpringArmComponent extends ESComponent implements IChildSpace {
             }
             return dest;
         }
-        // back along the aim and across by the socket offset, in the arm's own space: +Z is behind a lens
-        Vector3f local = new Vector3f(socketOffset).add(0f, 0f, targetArmLength * viewer.armScale);
+        // back along the aim and across by the socket offset, in the arm's own space: +Z is behind a lens. Both scale
+        // with the body, or a grown body's over-the-shoulder view would close in on the back of its head
+        Vector3f local = new Vector3f(socketOffset).add(0f, 0f, targetArmLength).mul(viewer.armScale);
         CameraViewer.Sweep sweep = doCollisionTest ? viewer.sweep : null;
         float full = viewer.live ? local.length() : 0f;
         reachBack(dest, local, sweep);

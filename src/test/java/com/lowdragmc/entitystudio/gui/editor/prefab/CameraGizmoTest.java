@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.CameraView;
 import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
+import com.lowdragmc.entitystudio.runtime.input.PerspectiveFilter;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
@@ -150,6 +151,36 @@ class CameraGizmoTest {
                 (float) (bounds.maxX - bounds.minX),
                 1e-4f,
                 "the marker's width, over the object's scale of two");
+    }
+
+    /**
+     * A first-person camera is drawn where first person puts it — at the eyes — and its pick box with it: it was once
+     * drawn four blocks back, where third person would put a camera it is never used for. One for either perspective
+     * is drawn in third person, as the camera preview first shows it.
+     */
+    @Test
+    void aFirstPersonCameraIsDrawnAtTheEyes() {
+        ESObject root = new ESObject("Root");
+        ESObject head = new ESObject("Head");
+        CameraComponent firstPerson = head.addComponent(new CameraComponent());
+        firstPerson.perspective = PerspectiveFilter.FIRST_PERSON;
+        root.addChild(head);
+        ESObject behind = new ESObject("Any");
+        CameraComponent either = behind.addComponent(new CameraComponent());
+        root.addChild(behind);
+        PrefabInstance.in(ESAssets.NONE).editor(true).adopt(root);
+
+        float eyes = Player.DEFAULT_EYE_HEIGHT;
+        CameraView first = CameraGizmo.restView(firstPerson);
+        assertClose(new Vector3f(0f, eyes, 0f), first.position.get(new Vector3f()), "the first-person lens");
+        assertEquals(eyes, new CameraGizmo().pickShape(firstPerson).bounds().getCenter().y, 1e-4, "and its pick box");
+        assertEquals(0.0, new CameraGizmo().pickShape(firstPerson).bounds().getCenter().z, 1e-4);
+
+        CameraView any = CameraGizmo.restView(either);
+        assertClose(
+                new Vector3f(0f, eyes, CameraComponent.VANILLA_ARM_LENGTH),
+                any.position.get(new Vector3f()),
+                "the one for either perspective, in third person");
     }
 
     /** An arm's pick box is on its pivot — the eyes its object offsets — in the same terms. */

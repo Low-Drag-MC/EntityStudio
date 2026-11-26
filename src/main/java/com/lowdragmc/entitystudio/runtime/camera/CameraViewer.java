@@ -37,7 +37,7 @@ public final class CameraViewer {
     public boolean detached = true;
     /** Third person from the front: arms turn round, as vanilla turns its own camera round. */
     public boolean reversed;
-    /** What an arm's length is multiplied by — the body's scale, as vanilla scales its own arm. */
+    /** What an arm's length and socket offset are multiplied by — the body's scale, as vanilla scales its own arm. */
     public float armScale = 1f;
     /**
      * The frame the angles are measured in, when the body's up is not the level's (doc 43) — or null

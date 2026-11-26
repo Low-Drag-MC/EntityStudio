@@ -273,11 +273,12 @@ public class CameraOverlay implements IComponentOverlay<CameraComponent> {
         return wide <= fov.getContentWidth();
     }
 
-    /** "FOV 70°", and whose it is. */
+    /** "FOV 70°", and whose it is: the angle the lens renders at, which a Focal Length sets over Field Of View. */
     private static String caption(CameraComponent camera, boolean firstPerson) {
-        String degrees = String.format(Locale.ROOT, "%.0f", ScenePreview.lensFov(camera.fov));
+        float lens = camera.lensFov();
+        String degrees = String.format(Locale.ROOT, "%.0f", ScenePreview.lensFov(lens));
         Component world = Component.translatable(
-                camera.fov > 0f ? "es.overlay.camera_preview.fov" : "es.overlay.camera_preview.fov_player", degrees);
+                lens > 0f ? "es.overlay.camera_preview.fov" : "es.overlay.camera_preview.fov_player", degrees);
         if (!firstPerson) {
             return world.getString();
         }

@@ -77,8 +77,8 @@ class CameraViewTest {
 
     /**
      * The arm ends where {@code Camera.setup} would put a lens: on the pivot, then back along the aim and across by
-     * the socket offset ({@code move(-arm, dy, dx)}, the call vanilla makes for its own arm), scaled by the body as
-     * vanilla scales it.
+     * the socket offset ({@code move(-arm, dy, dx)}, the call vanilla makes for its own arm), the whole reach scaled
+     * by the body as vanilla scales its arm — the offset too, or a grown body's shoulder view would close in.
      */
     @Test
     void theArmEndsWhereMinecraftMovesALens() {
@@ -95,7 +95,7 @@ class CameraViewTest {
             // the arm follows the view, which has no roll
             vanilla.aim(a[0], a[1], 0f);
             vanilla.place(1, 2, 3);
-            vanilla.arm(-arm.targetArmLength * 1.5f, arm.socketOffset.y, arm.socketOffset.x);
+            vanilla.arm(-arm.targetArmLength * 1.5f, arm.socketOffset.y * 1.5f, arm.socketOffset.x * 1.5f);
 
             String at = "yaw " + a[0] + ", pitch " + a[1];
             assertClose(vanilla.getPosition().toVector3f(), placed.position, "end at " + at);

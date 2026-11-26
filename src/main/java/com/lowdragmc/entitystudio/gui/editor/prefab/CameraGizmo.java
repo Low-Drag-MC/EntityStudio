@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.gui.editor.view.ScenePreview;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.CameraView;
 import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
+import com.lowdragmc.entitystudio.runtime.input.PerspectiveFilter;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.client.utils.RenderBufferUtils;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -50,7 +51,7 @@ public class CameraGizmo implements IComponentGizmo<CameraComponent> {
         if (!toObject.isFinite()) {
             return; // a zero scale has no space to draw in
         }
-        CameraView view = camera.restView(true, new CameraView());
+        CameraView view = restView(camera);
         PoseStack pose = context.poseStack();
         var buffer = context.lines();
         int colour = context.selected() ? SELECTED : IDLE;
@@ -137,8 +138,15 @@ public class CameraGizmo implements IComponentGizmo<CameraComponent> {
     @Override
     public VoxelShape pickShape(CameraComponent camera) {
         ESObject owner = camera.owner();
-        return owner == null
-                ? Shapes.empty()
-                : SpringArmGizmo.pickBox(owner, camera.restView(true, new CameraView()).position, MARKER);
+        return owner == null ? Shapes.empty() : SpringArmGizmo.pickBox(owner, restView(camera).position, MARKER);
+    }
+
+    /**
+     * Where the lens is drawn: in the perspective it is for — at the eyes for a first-person camera, which was once
+     * drawn four blocks back where third person would put it; in third person for one used in either, as the camera
+     * preview first shows it.
+     */
+    static CameraView restView(CameraComponent camera) {
+        return camera.restView(camera.perspective != PerspectiveFilter.FIRST_PERSON, new CameraView());
     }
 }
