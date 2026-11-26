@@ -2,7 +2,6 @@ package com.lowdragmc.entitystudio.runtime.entity;
 
 import com.lowdragmc.entitystudio.core.effects.EffectDuration;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
-import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.warp.MotionWarping;
 import com.lowdragmc.entitystudio.core.warp.WarpListing;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityCheatCommands;
@@ -43,7 +42,6 @@ import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.commands.arguments.ResourceLocationArgument;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -677,46 +675,41 @@ public final class ESCommands {
         }
         for (ESMount mount : mounts) {
             var instance = ESEntityRuntime.instance(entity, mount.id());
-            MutableComponent line = Component.literal(
+            StringBuilder line = new StringBuilder(
                     "  '" + mount.id() + "' " + ESMountFlags.describe(mount.flags()) + " -> " + mount.prefab());
             if (instance == null) {
                 line.append("\n      NO TREE — the server could not read that prefab, or it has " + "not ticked yet");
             } else {
-                line.append("\n      tree: " + countObjects(instance.root()) + " objects, "
-                        + countComponents(instance.root()) + " components");
+                line.append("\n      tree: ")
+                        .append(countObjects(instance.root()))
+                        .append(" objects, ")
+                        .append(countComponents(instance.root()))
+                        .append(" components");
                 var mover = instance.root().getComponentInChildren(MovementComponent.class);
                 line.append("\n      mover: ")
                         .append(
                                 mover == null
-                                        ? Component.literal("none")
-                                        : moverLine(mover.type(), mover.modeId(), mover.horizontalSpeed()));
+                                        ? "none"
+                                        : mover.type() + " (" + mover.modeId() + ", "
+                                                + String.format("%.2f", mover.horizontalSpeed()) + " b/s)");
                 var input = instance.root().getComponentInChildren(InputProducerComponent.class);
-                line.append(", producer: " + (input == null ? "none" : input.type()));
+                line.append(", producer: ").append(input == null ? "none" : input.type());
                 if (mover != null) {
                     // side by side, so they come from one tick: where the body points, where the steering looks, and
                     // which of the two the body follows
-                    line.append("\n      facing: "
-                            + String.format(
+                    line.append("\n      facing: ")
+                            .append(String.format(
                                     "body %.1f, look %.1f, facing %s",
                                     mover.yaw(), mover.controlYaw(), facingRule(input)));
                 }
                 if (mount.controls() && mover != null) {
-                    line.append("\n      driving this entity: " + DrivenEntities.isDriven(entity));
+                    line.append("\n      driving this entity: ").append(DrivenEntities.isDriven(entity));
                 }
             }
-            source.sendSuccess(() -> line, false);
+            String text = line.toString();
+            source.sendSuccess(() -> Component.literal(text), false);
         }
         return mounts.size();
-    }
-
-    /**
-     * The mover, as {@code /es status} says it: its kind, the mode it is in by name and how fast it goes. The name is
-     * read on the player's client, in their language; a mode no language names reads as its id.
-     */
-    static Component moverLine(String type, String modeId, float speed) {
-        return Component.literal(type + " (")
-                .append(Component.translatableWithFallback(MovementModes.labelKey(modeId), modeId))
-                .append(String.format(", %.2f b/s)", speed));
     }
 
     /**
