@@ -1,8 +1,11 @@
 package com.lowdragmc.entitystudio.runtime.entity;
 
+import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * What a mounted prefab is allowed to do to the entity carrying it. Independent bits, each an opt-in departure from
@@ -98,6 +101,18 @@ public final class ESMountFlags {
     public static final int SKIN = HIDE_HOST_RENDER;
     /** Logic: drive the body from a prefab that is never drawn; the host keeps its own look. */
     public static final int LOGIC = CONTROL | HIDE_SELF_RENDER;
+
+    /**
+     * How a prefab is worn when it is put on without saying how — {@code /es mount} with no flags, Play as Player left
+     * on Auto: as its root says (Worn As), else Replace for one the player steers (it has a Player Input; worn as
+     * Additive, nothing would feed the body it draws over), else Additive, over a body vanilla moves.
+     */
+    public static int unasked(@Nullable ESObject root) {
+        if (root != null && root.wornAs() != ESObject.WORN_AS_AUTO) {
+            return root.wornAs();
+        }
+        return root != null && root.getComponentInChildren(PlayerInputComponent.class) != null ? REPLACE : ADDITIVE;
+    }
 
     private record Named(String name, int flags) {}
 

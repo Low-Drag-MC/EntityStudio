@@ -28,6 +28,7 @@ import com.lowdragmc.entitystudio.runtime.input.triggers.HoldTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.PressedTrigger;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptNodes;
 import com.lowdragmc.entitystudio.runtime.script.EventParams;
@@ -212,7 +213,7 @@ public final class InputExample {
             // A tap of V while moving: V Pressed, chorded on the built-in Move (Unreal's Chord Action trigger next to
             // a Pressed one). The chord only qualifies V; the press makes it a tap rather than every frame V is held.
             ChordTrigger whileMoving = new ChordTrigger();
-            whileMoving.chordAction = BuiltinInputs.MOVE;
+            whileMoving.chordAction = AssetRef.of(BuiltinInputs.MOVE);
             context.bind(new InputBinding(
                     KeySpec.raw(DODGE_KEY),
                     new InputMappingDef(dodge).trigger(new PressedTrigger()).trigger(whileMoving)));

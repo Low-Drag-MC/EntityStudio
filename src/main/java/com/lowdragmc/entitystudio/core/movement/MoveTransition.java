@@ -64,10 +64,11 @@ public abstract class MoveTransition {
 
     /**
      * A rule's name in the lang file: {@code es:leave_ground} → {@code es.movement_transition.es_leave_ground}. Built
-     * from the id, as a mode's is ({@link MovementModes#labelKey}), so another mod's rule gets a key of its own.
+     * from the id, as a mode's is ({@link MovementModes#labelKey}), so another mod's rule gets a key of its own under
+     * its own namespace: {@code mymod:enter_vent} → {@code mymod.movement_transition.enter_vent}.
      */
     public static String labelKey(String id) {
-        return "es.movement_transition." + id.replace(':', '_');
+        return MovementModes.langKey("movement_transition", id);
     }
 
     /**

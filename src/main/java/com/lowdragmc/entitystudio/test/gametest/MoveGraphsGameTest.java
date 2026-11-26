@@ -235,6 +235,18 @@ public final class MoveGraphsGameTest {
                 "a finish keeps the last velocity",
                 FinishVelocity.Mode.MAINTAIN,
                 pin(MoveGraphs.LAUNCH, MoveGraphs.FINISH_VELOCITY_MODE).declaredDefault());
+        // left alone, a pin must queue something that shows: a velocity held for one tick, or a push of nothing, did
+        // not
+        assertEq(
+                helper,
+                "Linear Velocity lasts a second, as Jump To does",
+                1f,
+                pin(MoveGraphs.LINEAR_VELOCITY, MoveGraphs.DURATION).declaredDefault());
+        assertEq(
+                helper,
+                "Radial Impulse pushes at a jump's speed",
+                8.4f,
+                pin(MoveGraphs.RADIAL_IMPULSE, "Magnitude").declaredDefault());
         assertTrue(
                 helper,
                 "an asset reference is not taken for one",

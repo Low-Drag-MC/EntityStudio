@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.runtime.input.modifiers.NegateModifier;
 import com.lowdragmc.entitystudio.runtime.input.modifiers.ScalarModifier;
 import com.lowdragmc.entitystudio.runtime.input.modifiers.SwizzleModifier;
 import com.lowdragmc.entitystudio.runtime.input.triggers.*;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -317,7 +318,7 @@ class ActionRuntimeTest {
     @Test
     void aChordAloneIsItsKeyWhileTheChordHolds() {
         ChordTrigger whileMoving = new ChordTrigger();
-        whileMoving.chordAction = "es_move";
+        whileMoving.chordAction = AssetRef.of("es_move");
         ActionRuntime runtime = new ActionRuntime(new InputActionDef().valueType(InputValueType.BOOL));
         TestContext moving = new TestContext().state("es_move", TriggerState.TRIGGERED);
         TestContext still = new TestContext();
@@ -342,7 +343,7 @@ class ActionRuntimeTest {
     @Test
     void pressedWithAChordFiresOnceOnThePressWhileTheChordHolds() {
         ChordTrigger whileMoving = new ChordTrigger();
-        whileMoving.chordAction = "es_move";
+        whileMoving.chordAction = AssetRef.of("es_move");
         PressedTrigger pressed = new PressedTrigger();
         List<InputTrigger> tap = List.of(pressed, whileMoving);
         ActionRuntime runtime = new ActionRuntime(new InputActionDef().valueType(InputValueType.BOOL));
@@ -380,7 +381,7 @@ class ActionRuntimeTest {
     @Test
     void holdingOnlyTheChordNeverStartsAPressedChord() {
         ChordTrigger whileMoving = new ChordTrigger();
-        whileMoving.chordAction = "es_move";
+        whileMoving.chordAction = AssetRef.of("es_move");
         List<InputTrigger> tap = List.of(new PressedTrigger(), whileMoving);
         ActionRuntime runtime = new ActionRuntime(new InputActionDef().valueType(InputValueType.BOOL));
         TestContext moving = new TestContext().state("es_move", TriggerState.TRIGGERED);
@@ -396,7 +397,7 @@ class ActionRuntimeTest {
     @Test
     void aChordBlockerBlocksItsKeyNotTheIdleFrames() {
         ChordBlockerTrigger notWhileMoving = new ChordBlockerTrigger();
-        notWhileMoving.chordAction = "es_move";
+        notWhileMoving.chordAction = AssetRef.of("es_move");
         List<InputTrigger> blocked = List.of(new PressedTrigger(), notWhileMoving);
         ActionRuntime runtime = new ActionRuntime(new InputActionDef().valueType(InputValueType.BOOL));
         TestContext moving = new TestContext().state("es_move", TriggerState.TRIGGERED);

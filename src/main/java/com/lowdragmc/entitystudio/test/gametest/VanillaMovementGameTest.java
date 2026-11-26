@@ -5,6 +5,8 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.*;
+import com.lowdragmc.entitystudio.core.movement.modifier.ScaledSpeedModifier;
+import com.lowdragmc.entitystudio.core.movement.settings.StanceSettings;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
@@ -720,6 +722,46 @@ public final class VanillaMovementGameTest {
         plain.setSprinting(true);
         assertTrue(
                 helper, "a body with nothing of ours: vanilla's flag, standing still", plain.canSpawnSprintParticle());
+        helper.succeed();
+    }
+
+    /**
+     * The share is of the sprint the body could do now, not of the authored one: a walk under Swiftness II is past the
+     * authored sprint's share and still a walk, so no dust; a sprint slowed to half by a modifier is short of it and
+     * still a sprint, so dust.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void runDustIsMeasuredAgainstTheSprintTheBodyCanDoNow(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        Pig hasted = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
+        CharacterMovementComponent walking = MoverPrefabs.give(hasted);
+        hasted.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 200, 1));
+        Pig slowed = ESGameTestHelpers.pig(helper, new BlockPos(4, 2, 1));
+        CharacterMovementComponent running = MoverPrefabs.give(slowed);
+        running.setSprintHeld(true);
+        running.queueModifier(ScaledSpeedModifier.of(0.5f, -1f));
+        for (int i = 0; i < TICKS_BEFORE_THE_WALL; i++) {
+            push(walking, hasted);
+            push(running, slowed);
+            ESGameTestHelpers.tick(hasted);
+            ESGameTestHelpers.tick(slowed);
+        }
+
+        var authored = walking.settings();
+        float authoredSprint =
+                authored.characterMovement().maxSpeed * authored.get(StanceSettings.TYPE).sprintMultiplier;
+        float share = walking.runParticleSpeed();
+        assertTrue(
+                helper,
+                "the hasted body walks past the authored sprint's share, at " + walking.horizontalSpeed(),
+                !hasted.isSprinting() && walking.horizontalSpeed() > share * authoredSprint);
+        assertTrue(helper, "⭐ a walk, however hasted, raises no dust", !hasted.canSpawnSprintParticle());
+        assertTrue(
+                helper,
+                "the slowed body sprints short of the authored sprint's share, at " + running.horizontalSpeed(),
+                slowed.isSprinting() && running.horizontalSpeed() < share * authoredSprint);
+        assertTrue(helper, "⭐ a sprint, however slowed, raises it", slowed.canSpawnSprintParticle());
         helper.succeed();
     }
 

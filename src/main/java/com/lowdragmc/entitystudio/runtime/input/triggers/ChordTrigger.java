@@ -5,6 +5,9 @@ import com.lowdragmc.entitystudio.runtime.input.InputValue;
 import com.lowdragmc.entitystudio.runtime.input.TriggerContext;
 import com.lowdragmc.entitystudio.runtime.input.TriggerKind;
 import com.lowdragmc.entitystudio.runtime.input.TriggerState;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetRef;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 
 /**
@@ -27,9 +30,13 @@ public class ChordTrigger extends InputTrigger {
 
     public static final String ID = "es:chord";
 
-    /** The action that must be firing, by id. */
+    /**
+     * The action that must be firing. Picked as every other action row picks one: typed, an id spelled wrong matched
+     * nothing and said nothing.
+     */
     @Configurable(name = "es.input.chord_action", tips = "es.input.chord_action.tip")
-    public String chordAction = "";
+    @ESAssetRef(ESAssetKinds.INPUT_ACTION_ID)
+    public AssetRef chordAction = AssetRef.EMPTY;
 
     /** Whether the last update found this binding's key idle — see the class note. */
     private boolean keyIdle = true;
@@ -50,7 +57,9 @@ public class ChordTrigger extends InputTrigger {
         if (keyIdle) {
             return TriggerState.NONE;
         }
-        return context.stateOf(chordAction) == TriggerState.TRIGGERED ? TriggerState.TRIGGERED : TriggerState.NONE;
+        return context.stateOf(chordAction.ref()) == TriggerState.TRIGGERED
+                ? TriggerState.TRIGGERED
+                : TriggerState.NONE;
     }
 
     @Override

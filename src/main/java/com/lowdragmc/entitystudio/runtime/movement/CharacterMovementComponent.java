@@ -138,7 +138,7 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
 
     /**
      * How fast the body has to go for the dust, as a share of its sprint speed (the walk speed times the sprint
-     * multiplier). Vanilla asks only whether the body is sprinting, and a sprint is a held key with a push forward, into
+     * multiplier, as its modifiers, its speed effects and the block under it leave it now). Vanilla asks only whether the body is sprinting, and a sprint is a held key with a push forward, into
      * a wall too, or through a move that holds the body where it stands. This asks how fast it is going: a dash a move
      * carries it on kicks the dust up, a walk does not.
      */
@@ -173,13 +173,20 @@ public class CharacterMovementComponent extends MovementComponent implements Cha
         if (!runParticles) {
             return false;
         }
-        SharedSettings settings = settings();
+        // the sprint the body could do now: under its running modifiers, its speed effects and the block it is on, as
+        // the walk moves it — a body under Swiftness does not raise dust walking, a slowed one does at its slower
+        // sprint
+        SharedSettings settings = preSimulationSettings();
         CharacterMovementSettings character = settings.characterMovement();
         if (character == null) {
             return false;
         }
         StanceSettings stances = settings.get(StanceSettings.TYPE);
-        float sprint = character.maxSpeed * (stances == null ? 1f : stances.sprintMultiplier);
+        MoveEnv env = sampledEnv();
+        float sprint = character.maxSpeed
+                * (stances == null ? 1f : stances.sprintMultiplier)
+                * env.blockSpeedFactor
+                * Math.max(0f, env.speedFactor);
         float speed = horizontalSpeed();
         // a body standing still never kicks anything up, whatever the share says
         return speed > STILL_SPEED && speed >= runParticleSpeed * sprint;

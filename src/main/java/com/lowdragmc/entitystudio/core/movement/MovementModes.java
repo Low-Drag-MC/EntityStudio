@@ -35,11 +35,25 @@ public final class MovementModes {
     }
 
     /**
-     * A mode's name in the lang file: {@code es:walking} → {@code es.movement_mode.es_walking}. Built from the id,
-     * so another mod's mode gets a key of its own.
+     * A mode's name in the lang file: {@code es:walking} → {@code es.movement_mode.es_walking}, and another mod's under
+     * its own namespace, {@code mymod:hover} → {@code mymod.movement_mode.hover} — see {@link #langKey}.
      */
     public static String labelKey(String id) {
-        return "es.movement_mode." + id.replace(':', '_');
+        return langKey("movement_mode", id);
+    }
+
+    /**
+     * A movement thing's lang key, built from its id under the id's own namespace, so another mod names its modes,
+     * rules and input blocks in its own lang file without knowing ours: {@code mymod:hover} →
+     * {@code mymod.<kind>.hover}. Ours, and an id with no namespace, keep the keys they always had:
+     * {@code es:walking} → {@code es.<kind>.es_walking}.
+     */
+    static String langKey(String kind, String id) {
+        int colon = id.indexOf(':');
+        if (colon < 0 || id.startsWith("es:")) {
+            return "es." + kind + "." + id.replace(':', '_');
+        }
+        return id.substring(0, colon) + "." + kind + "." + id.substring(colon + 1);
     }
 
     /**

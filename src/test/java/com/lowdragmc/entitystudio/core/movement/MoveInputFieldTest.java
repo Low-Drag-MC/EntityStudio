@@ -379,6 +379,21 @@ class MoveInputFieldTest {
      * them, and a missing one renders as {@code es.move_input.es_character.jump} in the checklist. Every block this
      * mod ships, not a list of them: the next one added is covered without anybody remembering to add it here.
      */
+    /**
+     * Another mod names its blocks, fields, modes and rules under its own namespace, in its own lang file; ours keep
+     * the keys they have always had.
+     */
+    @Test
+    void anotherModsNamesAreUnderItsOwnNamespace() {
+        assertEquals("estest.move_input.field_ability", AbilityBlock.TYPE.labelKey());
+        assertEquals("estest.move_input.field_ability.dash", AbilityBlock.DASH.labelKey());
+        assertEquals("mymod.movement_mode.hover", MovementModes.labelKey("mymod:hover"));
+        assertEquals("mymod.movement_transition.enter_vent", MoveTransition.labelKey("mymod:enter_vent"));
+        assertEquals("es.movement_mode.es_walking", MovementModes.labelKey(MovementModes.WALKING));
+        assertEquals("es.movement_transition.es_leave_ground", MoveTransition.labelKey("es:leave_ground"));
+        assertEquals("es.move_input.es_character", CharacterIntentBlock.TYPE.labelKey());
+    }
+
     @Test
     void everyShippedFieldAndModeHasAName() throws Exception {
         JsonObject lang;

@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.runtime.simulation;
 
-import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
@@ -335,22 +334,11 @@ public final class Simulations {
     }
 
     /**
-     * How Play as Player wears {@code prefab}: as the editor asked for this run, else as the prefab itself says (its
-     * Worn As), else by what it has.
+     * How Play as Player wears {@code prefab}: as the editor asked for this run, else as {@code /es mount} without
+     * flags would ({@link ESMountFlags#unasked}).
      */
     private static int playFlags(ResourceLocation prefab, int asked) {
-        if (asked != ESObject.WORN_AS_AUTO) {
-            return asked;
-        }
-        ESObject root = read(prefab);
-        if (root != null && root.wornAs() != ESObject.WORN_AS_AUTO) {
-            return root.wornAs();
-        }
-        // CONTROL with nothing feeding it would hold the player still; without controls it is worn over a body vanilla
-        // moves
-        return root != null && root.getComponentInChildren(PlayerInputComponent.class) != null
-                ? ESMountFlags.REPLACE
-                : ESMountFlags.ADDITIVE;
+        return asked != ESObject.WORN_AS_AUTO ? asked : ESMountFlags.unasked(read(prefab));
     }
 
     static Entity place(SandboxLevel sandbox, ResourceLocation prefab, boolean alive) {

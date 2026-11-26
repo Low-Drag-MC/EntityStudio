@@ -32,6 +32,7 @@ import com.lowdragmc.entitystudio.runtime.input.triggers.ChordTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.HoldTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.PressedTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.TapTrigger;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
@@ -250,13 +251,13 @@ public final class AresWitherQueenInput {
             for (String chord : earlierChords) {
                 if (!chord.equals(mapping.chord())) {
                     ChordBlockerTrigger blocker = new ChordBlockerTrigger();
-                    blocker.chordAction = chord;
+                    blocker.chordAction = AssetRef.of(chord);
                     def.trigger(blocker);
                 }
             }
             if (mapping.chord() != null) {
                 ChordTrigger chord = new ChordTrigger();
-                chord.chordAction = mapping.chord();
+                chord.chordAction = AssetRef.of(mapping.chord());
                 def.trigger(chord);
                 if (!earlierChords.contains(mapping.chord())) {
                     earlierChords.add(mapping.chord());

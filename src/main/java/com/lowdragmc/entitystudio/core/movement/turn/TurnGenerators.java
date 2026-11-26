@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.movement.turn;
 
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -30,9 +31,13 @@ public final class TurnGenerators {
 
     private TurnGenerators() {}
 
+    /** Registering twice under one id keeps the first, as the other movement registries do, and says so once. */
     public static synchronized void register(String id, Supplier<? extends TurnGenerator> factory) {
         if (TYPES.putIfAbsent(id, factory) != null) {
-            throw new IllegalStateException("a turn generator is already registered as '" + id + "'");
+            WarnOnce.warn(
+                    "turn-generator-id-" + id,
+                    "a turn generator is already registered as '{}'; the second registration was ignored",
+                    id);
         }
     }
 

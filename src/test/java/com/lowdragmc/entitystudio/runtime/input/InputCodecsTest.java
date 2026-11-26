@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.runtime.input.modifiers.NegateModifier;
 import com.lowdragmc.entitystudio.runtime.input.modifiers.SwizzleModifier;
 import com.lowdragmc.entitystudio.runtime.input.triggers.ChordTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.HoldTrigger;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.testsupport.HeadlessAccessors;
 import java.util.EnumSet;
 import net.minecraft.nbt.CompoundTag;
@@ -208,7 +209,7 @@ class InputCodecsTest {
     @Test
     void aMappingsOwnTriggerRoundTripsWithItsReference() {
         ChordTrigger chord = new ChordTrigger();
-        chord.chordAction = "estest:sneak";
+        chord.chordAction = AssetRef.of("estest:sneak");
 
         InputContextDef written = new InputContextDef();
         written.bind(new InputBinding(KeySpec.vanilla("key.jump"), new InputMappingDef("estest:dodge").trigger(chord)));
@@ -216,7 +217,7 @@ class InputCodecsTest {
         InputContextDef read = InputCodecs.readContext(InputCodecs.writeContext(written));
         ChordTrigger readChord = assertInstanceOf(
                 ChordTrigger.class, read.bindings().get(0).mapping().triggers().get(0));
-        assertEquals("estest:sneak", readChord.chordAction);
+        assertEquals("estest:sneak", readChord.chordAction.ref());
     }
 
     /**

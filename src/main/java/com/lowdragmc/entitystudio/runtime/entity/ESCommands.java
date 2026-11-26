@@ -87,7 +87,8 @@ public final class ESCommands {
      * {@code StudioEntity}, because through {@link IESEntity} the host need not be ours. The server resolves no asset
      * here; it stores an id, a prefab name and flags.
      *
-     * @param asked the flags given, or {@link ESObject#WORN_AS_AUTO}: as the prefab says (its Worn As), else Additive
+     * @param asked the flags given, or {@link ESObject#WORN_AS_AUTO}: as Play as Player wears it
+     *              ({@link ESMountFlags#unasked})
      */
     private static int mount(CommandContext<CommandSourceStack> context, int asked) throws CommandSyntaxException {
         String id = StringArgumentType.getString(context, "id");
@@ -102,7 +103,7 @@ public final class ESCommands {
             ESObject root = Prefabs.has(prefab)
                     ? Prefabs.instantiate(prefab)
                     : ESAssets.server().get(ESAssetKinds.PREFAB, prefab.toString());
-            flags = root != null && root.wornAs() != ESObject.WORN_AS_AUTO ? root.wornAs() : ESMountFlags.ADDITIVE;
+            flags = ESMountFlags.unasked(root);
         } else {
             flags = asked;
         }

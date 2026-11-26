@@ -23,6 +23,19 @@ public final class KeyCatalogue {
 
         /** Every physical key {@code InputConstants} can name. */
         List<String> rawKeys();
+
+        /**
+         * The physical key a {@code KeyMapping} is on now, by {@code InputConstants} name ({@code key.keyboard.space});
+         * empty when it is unbound or there is no such mapping.
+         */
+        default String currentKey(String vanillaKey) {
+            return "";
+        }
+
+        /** What the player calls a physical key ("Space", "W"); the name itself when this side cannot say. */
+        default String keyName(String rawKey) {
+            return rawKey;
+        }
     }
 
     /** Answers nothing — a server, or a client before setup. */
@@ -84,6 +97,51 @@ public final class KeyCatalogue {
     public static final String VIEW_TURNED_PITCH = "view.turned_pitch";
 
     private static final List<String> AXES = List.of(MOUSE_X, MOUSE_Y, VIEW_TURNED_YAW, VIEW_TURNED_PITCH);
+
+    /** See {@link Source#currentKey}. */
+    public static String currentKey(String vanillaKey) {
+        return current.currentKey(vanillaKey);
+    }
+
+    /**
+     * The key {@code key} is pressed by: a key binding's is the physical key it is on now, as a raw key; a raw key and
+     * an axis are themselves, and so is a key binding that is on no key this side can name. What two contexts compare
+     * to know they bind the same key — Raw Key Space and the Key Binding {@code key.jump} on Space are one key.
+     */
+    public static KeySpec physicalKey(KeySpec key) {
+        if (key.kind() != KeyKind.VANILLA || key.isEmpty()) {
+            return key;
+        }
+        String now = current.currentKey(key.id());
+        return now.isEmpty() ? key : KeySpec.raw(now);
+    }
+
+    /**
+     * What a binding's title calls its key: the key a key binding is on now ("Space"), a raw key's name, an axis's
+     * name; a key binding on no key by its own name ("Jump").
+     */
+    public static String shortName(KeySpec key) {
+        if (key.isEmpty()) {
+            return "";
+        }
+        return switch (key.kind()) {
+            case VANILLA -> {
+                String now = current.currentKey(key.id());
+                yield now.isEmpty() ? translatedOr(key.id()) : current.keyName(now);
+            }
+            case RAW -> current.keyName(key.id());
+            case AXIS -> translatedOr(axisLabelKey(key.id()), key.id());
+        };
+    }
+
+    private static String translatedOr(String key) {
+        return translatedOr(key, key);
+    }
+
+    private static String translatedOr(String key, String otherwise) {
+        String translated = Component.translatable(key).getString();
+        return translated.equals(key) ? otherwise : translated;
+    }
 
     /** Whether this axis is one the mouse feeds, which is what decides who gets to turn the player. */
     public static boolean isMouseAxis(KeySpec key) {

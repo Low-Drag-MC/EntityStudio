@@ -33,6 +33,16 @@ final class ClientKeyCatalogue implements KeyCatalogue.Source {
         return RAW_KEYS;
     }
 
+    @Override
+    public String currentKey(String vanillaKey) {
+        return ClientKeys.currentKey(vanillaKey);
+    }
+
+    @Override
+    public String keyName(String rawKey) {
+        return ClientKeys.keyName(rawKey);
+    }
+
     /**
      * Every physical key, built once by asking {@code InputConstants} rather than listing them, so every name offered
      * is one {@code InputConstants.getKey(name)} accepts — one that did not round-trip would be a binding that never

@@ -156,6 +156,11 @@ public final class EditorAssetBridge {
         }
 
         @Override
+        public String assetName(ESAssetKind<?> kind, String ref) {
+            return AssetPickers.nameOf(kind, ref);
+        }
+
+        @Override
         public Configurator objectRef(
                 String name, Supplier<ESObjectRef> getter, Consumer<ESObject> setter, Supplier<ESObject> root) {
             return new ObjectRefConfigurator(name, () -> getter.get().resolve(root.get()), setter, root);

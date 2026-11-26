@@ -32,9 +32,11 @@ public final class JumpImpulseEffect extends InstantMoveEffect {
      * Blocks per second along the body's up. It replaces the speed the body had that way rather than adding to it, so
      * a body already falling gets the same jump as one standing still; for "add to what it is doing", Apply Velocity
      * with Additive Velocity.
+     *
+     * @implNote Starts at vanilla's jump; Unreal's starts at 0, a jump that does nothing.
      */
     @ScriptProperty
-    public float upwardsSpeed;
+    public float upwardsSpeed = 8.4f;
 
     /**
      * Which mode the jumping body goes into; blank, the mover's own air mode — so a mover whose air mode is not the

@@ -15,6 +15,7 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
 import com.lowdragmc.entitystudio.runtime.asset.MaterialCodec;
+import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESMount;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
@@ -498,6 +499,8 @@ public final class PlayerPrefabDataGameTest {
             ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "test_worn_as_logic");
     private static final ResourceLocation WORN_AS_NOTHING =
             ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "test_worn_as_nothing");
+    private static final ResourceLocation WORN_AS_STEERED =
+            ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "test_worn_as_steered");
 
     /**
      * The players are given the attachment channel (as {@code SimulationGameTest} does): a mock player negotiated none,
@@ -513,6 +516,11 @@ public final class PlayerPrefabDataGameTest {
             return root;
         });
         Prefabs.register(WORN_AS_NOTHING, () -> new ESObject("Plain"));
+        Prefabs.register(WORN_AS_STEERED, () -> {
+            ESObject root = new ESObject("Steered");
+            root.addComponent(new PlayerInputComponent());
+            return root;
+        });
         ServerPlayer player = helper.makeMockServerPlayerInLevel();
         // the mount is sent to every player tracking this one: mock players other tests left at the login spot too
         for (ServerPlayer each : helper.getLevel().getServer().getPlayerList().getPlayers()) {
@@ -542,6 +550,11 @@ public final class PlayerPrefabDataGameTest {
                     "and one saying nothing is added",
                     ESMountFlags.ADDITIVE,
                     mountedAs(helper, source, player, WORN_AS_NOTHING.toString()));
+            assertEq(
+                    helper,
+                    "unless the player steers it: replaced, as Play as Player wears it",
+                    ESMountFlags.REPLACE,
+                    mountedAs(helper, source, player, WORN_AS_STEERED.toString()));
         } finally {
             IESEntity.of(player).removeESMount(SLOT);
             helper.getLevel().getServer().getPlayerList().remove(player);

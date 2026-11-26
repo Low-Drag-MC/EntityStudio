@@ -43,9 +43,10 @@ import org.joml.Vector3f;
  * draws it.
  *
  * <p>Pin defaults differ from Unreal's struct defaults where those queue a move that does nothing: Jump Impulse's
- * speed is 0 there (vanilla's jump here), and Jump To's distance and height are −1 over one millisecond. The durations
- * of Linear Velocity and Jump Impulse are our classes' one tick, where Unreal's are "until ended" and a tenth of a
- * second.
+ * speed is 0 there (vanilla's jump here), Jump To's distance and height are −1 over one millisecond, and Radial
+ * Impulse's magnitude is 0 (vanilla's jump speed here). Linear Velocity lasts a second, as Jump To and Move To do,
+ * where Unreal's runs until ended; a velocity added for one tick barely shows. Jump Impulse's duration is our class's
+ * one tick, where Unreal's is a tenth of a second.
  *
  * <p>Registered eagerly on both dists ({@link #bootstrap()}, from common setup): a script names one of these on the
  * client while it is being drawn and on the server when it runs.
@@ -128,7 +129,7 @@ public final class MoveGraphs {
                 LINEAR_VELOCITY,
                 entry(
                         List.of(
-                                vector("Velocity"), number("Duration", 0f),
+                                vector("Velocity"), number("Duration", 1f),
                                 flag("Velocity Start Relative", false), flag("Velocity Always Relative", false)),
                         args -> {
                             LinearVelocityMove move = new LinearVelocityMove();
@@ -204,7 +205,7 @@ public final class MoveGraphs {
                                 vector("Location"),
                                 entity("Location Actor"),
                                 number("Radius", 1f),
-                                number("Magnitude", 0f),
+                                number("Magnitude", 8.4f),
                                 flag("Is Push", true),
                                 flag("No Vertical Velocity", false),
                                 flag("Use Fixed World Direction", false),

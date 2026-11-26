@@ -30,6 +30,11 @@ public final class InspectorFields {
     public interface Factory {
         Configurator assetRef(String name, ESAssetKind<?> kind, Supplier<String> getter, Consumer<String> setter);
 
+        /** What {@link #assetRef}'s row shows for {@code ref}: the asset's name. Without an editor, the reference. */
+        default String assetName(ESAssetKind<?> kind, String ref) {
+            return ref;
+        }
+
         /**
          * A reference to another object of the same prefab, set by dragging a Hierarchy row.
          *
@@ -212,6 +217,11 @@ public final class InspectorFields {
     public static Configurator assetRef(
             String name, ESAssetKind<?> kind, Supplier<String> getter, Consumer<String> setter) {
         return factory.assetRef(name, kind, getter, setter);
+    }
+
+    /** See {@link Factory#assetName}. */
+    public static String assetName(ESAssetKind<?> kind, String ref) {
+        return factory.assetName(kind, ref);
     }
 
     public static Configurator objectRef(

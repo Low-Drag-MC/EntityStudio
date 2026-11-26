@@ -237,6 +237,13 @@ public final class InstantEffectNodesGameTest {
         var constant = node.getInputConstantsById().get(pin("useActorRotation"));
         Object keep = constant == null ? null : constant.getValue();
         assertEq(helper, "Use Actor Rotation opens on the effect's own true", true, keep);
+        NodeModel jump = effectNode(model, "queueInstantMovementEffect", JumpImpulseEffect.TYPE.id(), new Vector2f());
+        var speed = jump.getInputConstantsById().get(pin("upwardsSpeed"));
+        assertEq(
+                helper,
+                "Jump Impulse's speed opens on a vanilla jump, not a jump that does nothing",
+                8.4f,
+                speed == null ? null : speed.getValue());
 
         StudioEntity entity = body(helper);
         MovementComponent mover = entity.movement();

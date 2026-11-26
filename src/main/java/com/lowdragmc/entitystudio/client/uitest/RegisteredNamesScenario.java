@@ -13,13 +13,24 @@ import com.lowdragmc.entitystudio.gui.editor.resource.MoveGraphResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.RegisteredFolders;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.SpawnActorTask;
 import com.lowdragmc.entitystudio.runtime.input.BuiltinInputs;
+import com.lowdragmc.entitystudio.runtime.input.InputBinding;
+import com.lowdragmc.entitystudio.runtime.input.InputContextDef;
+import com.lowdragmc.entitystudio.runtime.input.InputMappingDef;
+import com.lowdragmc.entitystudio.runtime.input.InputModifiers;
+import com.lowdragmc.entitystudio.runtime.input.InputTriggers;
+import com.lowdragmc.entitystudio.runtime.input.KeySpec;
+import com.lowdragmc.entitystudio.runtime.input.modifiers.NegateModifier;
+import com.lowdragmc.entitystudio.runtime.input.triggers.ChordTrigger;
+import com.lowdragmc.entitystudio.runtime.input.triggers.PressedTrigger;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptGraph;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.entitystudio.runtime.script.MoveGraphs;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.Graph;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
@@ -35,6 +46,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Consumer;
 import net.minecraft.network.chat.Component;
 import org.joml.Vector2f;
 
@@ -125,6 +137,65 @@ public class RegisteredNamesScenario implements UIScenario {
             String falling = Component.translatable(MovementModes.labelKey(MovementModes.FALLING))
                     .getString();
             return text.contains(falling) && !text.contains(MovementModes.FALLING);
+        });
+
+        // a context's rows as its Inspector builds them: a binding titled by its key and its action (they all said
+        // "Binding"), a chord picking its action from the library (it was a text box), the kind menus by name
+        s.check("an input binding row says its key and its action, and its chord picks an action", ctx -> {
+            ChordTrigger chord = new ChordTrigger();
+            chord.chordAction = AssetRef.of(BuiltinInputs.SPRINT);
+            InputMappingDef mapping = new InputMappingDef(BuiltinInputs.JUMP).trigger(chord);
+            mapping.modifiers().add(new NegateModifier());
+            InputContextDef context =
+                    new InputContextDef().bind(new InputBinding(KeySpec.vanilla("key.jump"), mapping));
+            ConfiguratorGroup rows = new ConfiguratorGroup("", false);
+            context.buildConfigurator(rows);
+            openAll(rows);
+
+            String title = ctx.mc().options.keyJump.getTranslatedKeyMessage().getString() + " → "
+                    + Component.translatable("es.registered." + BuiltinInputs.JUMP)
+                            .getString();
+            List<String> groups = new ArrayList<>();
+            List<String> chordRows = new ArrayList<>();
+            List<List<String>> menus = new ArrayList<>();
+            walk(rows, element -> {
+                if (element instanceof ConfiguratorGroup group) {
+                    groups.add(group.getLabel().getString());
+                }
+                if (element instanceof AssetRefConfigurator<?> picker
+                        && picker.getLabel()
+                                .getString()
+                                .equals(Component.translatable("es.input.chord_action")
+                                        .getString())) {
+                    picker.selectId("es_asset_pick")
+                            .findFirst()
+                            .ifPresent(
+                                    pick -> chordRows.add(EsUiTest.textOf(pick).trim()));
+                }
+                if (element instanceof ConfiguratorSelectorConfigurator<?> menu
+                        && (menu.selector.getCandidates().contains(PressedTrigger.ID)
+                                || menu.selector.getCandidates().contains(NegateModifier.ID))) {
+                    List<String> shown = new ArrayList<>();
+                    for (Object id : menu.selector.getCandidates()) {
+                        String key = menu.selector.getCandidates().contains(PressedTrigger.ID)
+                                ? InputTriggers.labelKey((String) id)
+                                : InputModifiers.labelKey((String) id);
+                        shown.add(Component.translatable(key).getString());
+                    }
+                    menus.add(shown);
+                }
+            });
+            ctx.log("groups: " + groups + "; chord rows: " + chordRows + "; kind menus: " + menus);
+            boolean byName = menus.size() == 2
+                    && menus.stream().allMatch(shown -> {
+                        List<String> sorted = new ArrayList<>(shown);
+                        sorted.sort(String.CASE_INSENSITIVE_ORDER);
+                        return sorted.equals(shown);
+                    });
+            return groups.contains(title)
+                    && chordRows.equals(List.of(Component.translatable("es.registered." + BuiltinInputs.SPRINT)
+                            .getString()))
+                    && byName;
         });
 
         s.check("a move graph of the author's reads by its name", ctx -> {
@@ -249,6 +320,13 @@ public class RegisteredNamesScenario implements UIScenario {
             }
         }
         return false;
+    }
+
+    private static void walk(UIElement element, Consumer<UIElement> visit) {
+        visit.accept(element);
+        for (UIElement child : element.getChildren()) {
+            walk(child, visit);
+        }
     }
 
     private static void openAll(UIElement element) {

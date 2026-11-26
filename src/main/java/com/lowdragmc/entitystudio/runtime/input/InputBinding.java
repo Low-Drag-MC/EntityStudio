@@ -7,6 +7,7 @@ import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.utils.search.IResultHandler;
 import java.util.List;
 import java.util.Locale;
@@ -35,6 +36,16 @@ public record InputBinding(KeySpec key, InputMappingDef mapping) {
      */
     static Configurator configurator(Supplier<InputBinding> getter, Consumer<InputBinding> setter) {
         ConfiguratorGroup row = new ConfiguratorGroup("es.input.binding", false);
+        // titled by its key and its action, so a folded list says which row is which; again when either changes
+        InputBinding[] titled = {getter.get()};
+        row.setLabel(title(titled[0]));
+        row.addEventListener(UIEvents.TICK, event -> {
+            InputBinding now = getter.get();
+            if (!now.key().equals(titled[0].key()) || !now.actionId().equals(titled[0].actionId())) {
+                titled[0] = now;
+                row.setLabel(title(now));
+            }
+        });
 
         ConfiguratorSelectorConfigurator<KeyKind> kinds = new ConfiguratorSelectorConfigurator<>(
                 "es.input.key_kind",
@@ -70,6 +81,19 @@ public record InputBinding(KeySpec key, InputMappingDef mapping) {
         // and the mapping's own @Configurable fields — its two chains, each a polymorphic list
         ConfiguratorParser.createConfigurators(row, getter.get().mapping());
         return row;
+    }
+
+    /** "Space → Jump": the key as the player knows it and the action by the name its row shows; a dash for either unset. */
+    static Component title(InputBinding binding) {
+        String key = KeyCatalogue.shortName(binding.key());
+        String action = binding.actionId().isEmpty()
+                ? ""
+                : InspectorFields.assetName(ESAssetKinds.INPUT_ACTION, binding.actionId());
+        if (key.isEmpty() && action.isEmpty()) {
+            return Component.translatable("es.input.binding");
+        }
+        return Component.translatable(
+                "es.input.binding.title", key.isEmpty() ? "—" : key, action.isEmpty() ? "—" : action);
     }
 
     /**

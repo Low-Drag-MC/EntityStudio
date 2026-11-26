@@ -353,6 +353,71 @@ class ESInputRuntimeTest {
         assertEquals(TriggerState.NONE, runtime.state(DISMOUNT).state(), "and the overlay's action stops answering");
     }
 
+    /**
+     * The same key is the same physical key, whatever the binding calls it: a Raw Key Space over the Key Binding
+     * {@code key.jump}, which is on Space, takes it, as two raw Spaces would — and gives it back once the player moves
+     * Jump to another key in Controls. Masked by kind and name, both fired.
+     */
+    @Test
+    void aRawKeyMasksAKeyBindingOnTheSameKey() {
+        Map<String, String> boundTo = new HashMap<>(Map.of("key.jump", "key.keyboard.space"));
+        KeyCatalogue.install(new KeyCatalogue.Source() {
+            @Override
+            public List<String> vanillaKeys() {
+                return List.copyOf(boundTo.keySet());
+            }
+
+            @Override
+            public List<String> rawKeys() {
+                return List.of("key.keyboard.space", "key.keyboard.j");
+            }
+
+            @Override
+            public String currentKey(String vanillaKey) {
+                return boundTo.getOrDefault(vanillaKey, "");
+            }
+        });
+        try {
+            KeySpec rawSpace = KeySpec.raw("key.keyboard.space");
+            library.action(JUMP, new InputActionDef());
+            library.action(DISMOUNT, new InputActionDef());
+            library.context(
+                    ON_FOOT,
+                    new InputContextDef().priority(0).bind(new InputBinding(SPACE, new InputMappingDef(JUMP))));
+            library.context(
+                    MOUNTED,
+                    new InputContextDef().priority(10).bind(new InputBinding(rawSpace, new InputMappingDef(DISMOUNT))));
+            ClientKeys.hold(SPACE, 0f);
+            ClientKeys.hold(rawSpace, 0f);
+            runtime.push(ON_FOOT);
+            runtime.push(MOUNTED);
+            runtime.advance(TICK);
+            ClientKeys.hold(SPACE, 1f);
+            ClientKeys.hold(rawSpace, 1f);
+            runtime.advance(TICK);
+
+            assertEquals(TriggerState.TRIGGERED, runtime.state(DISMOUNT).state(), "the raw Space above takes it");
+            assertEquals(TriggerState.NONE, runtime.state(JUMP).state(), "and Jump on Space below does not see it");
+            assertEquals(ESInputRuntime.BindingStatus.MASKED, statusOf(JUMP), "masked, as the debugger says");
+
+            boundTo.put("key.jump", "key.keyboard.j");
+            ClientKeys.hold(SPACE, 0f);
+            runtime.advance(TICK);
+            assertEquals(ESInputRuntime.BindingStatus.LIVE, statusOf(JUMP), "moved to J in Controls, it is its own");
+        } finally {
+            KeyCatalogue.install(null);
+        }
+    }
+
+    private ESInputRuntime.BindingStatus statusOf(String action) {
+        for (ESInputRuntime.BindingView view : runtime.bindingsForDebug()) {
+            if (view.actionId().equals(action)) {
+                return view.status();
+            }
+        }
+        throw new AssertionError("no binding feeds " + action);
+    }
+
     // ---- a key already down as the bindings change ----
 
     /**

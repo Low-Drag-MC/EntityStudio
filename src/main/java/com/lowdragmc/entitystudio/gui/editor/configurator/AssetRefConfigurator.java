@@ -282,18 +282,25 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> implement
 
     /** What the row says for {@code ref}: the asset's name, or a dash for none. */
     protected Component shown(String ref) {
-        String named = names.apply(ref);
+        return Component.literal(nameOf(ref, names.apply(ref), assetResource));
+    }
+
+    /**
+     * What a row of {@code resource} says for {@code ref}: {@code named} when its picker names it (a registered entry),
+     * else the file's name, or a dash for none.
+     */
+    public static String nameOf(String ref, @Nullable String named, Resource<?> resource) {
         if (named != null) {
-            return Component.literal(named);
+            return named;
         }
         String display = AssetLookup.displayName(ref);
         // a file is <name>.<resource>.nbt. AssetLookup drops the resource's part for the es_ ones; a move graph's is
         // move_graph, and the row said my_hop.move_graph where the panel says my_hop
-        String type = "." + assetResource.getName();
+        String type = "." + resource.getName();
         if (display.length() > type.length() && display.endsWith(type)) {
             display = display.substring(0, display.length() - type.length());
         }
-        return Component.literal(display.isEmpty() ? "—" : display);
+        return display.isEmpty() ? "—" : display;
     }
 
     /**

@@ -246,9 +246,12 @@ public final class MoveIntentBlockType<T extends MoveIntentBlock> {
         }
     }
 
-    /** {@code es.move_input.es_character} — the block's name. */
+    /**
+     * {@code es.move_input.es_character} — the block's name; another mod's under its own namespace,
+     * {@code mymod:parachute} → {@code mymod.move_input.parachute} ({@link MovementModes#langKey}).
+     */
     public String labelKey() {
-        return "es.move_input." + id.replace(':', '_');
+        return MovementModes.langKey("move_input", id);
     }
 
     /** What the block is for, in the author's terms. */

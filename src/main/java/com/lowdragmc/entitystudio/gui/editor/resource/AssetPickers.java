@@ -212,6 +212,15 @@ public final class AssetPickers {
         return resources;
     }
 
+    /** What the kind's picker row shows for {@code ref}; the reference itself for a kind with no picker. */
+    public static String nameOf(ESAssetKind<?> kind, String ref) {
+        Picker<?, ?> picker = PICKERS.get(kind);
+        if (picker == null) {
+            return ref;
+        }
+        return AssetRefConfigurator.nameOf(ref, RegisteredFolders.nameOfRef(kind, ref), picker.resource());
+    }
+
     /** The kind's picker row, or a text box for a kind nobody registered a picker for. */
     public static Configurator row(
             String name, @Nullable ESAssetKind<?> kind, Supplier<String> getter, Consumer<String> setter) {

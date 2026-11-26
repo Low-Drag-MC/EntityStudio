@@ -132,7 +132,8 @@ public class DebuggerScenario implements UIScenario {
             var source =
                     sc.player().createCommandSourceStack().withPermission(4).withSuppressedOutput();
             commands.performPrefixedCommand(source, "es mount @s " + BODY + " " + sc.get(PREFAB) + " replace");
-            commands.performPrefixedCommand(source, "es mount @s " + WINGS + " " + sc.get(PREFAB));
+            // additive said: worn without flags, a prefab with player controls is worn as Replace
+            commands.performPrefixedCommand(source, "es mount @s " + WINGS + " " + sc.get(PREFAB) + " additive");
         });
         // ⚠️ A teardown as well as the last step: a scenario that fails half way must not leave the
         // next one a player wearing two prefabs and a pig standing in the shot.

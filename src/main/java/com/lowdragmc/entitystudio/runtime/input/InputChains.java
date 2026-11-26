@@ -4,6 +4,7 @@ import com.lowdragmc.lowdraglib2.configurator.ConfiguratorParser;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator;
 import com.lowdragmc.lowdraglib2.utils.LocalizationUtils;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -79,7 +80,7 @@ final class InputChains {
             Function<String, T> factory,
             Function<T, String> idOf,
             Function<String, String> labelKey) {
-        List<String> ids = sorted(registered);
+        List<String> ids = byName(registered, id -> label(id, labelKey));
         String fallback = ids.contains(fresh) ? fresh : ids.isEmpty() ? "" : ids.get(0);
         return new ConfiguratorSelectorConfigurator<>(
                         "es.input.kind",
@@ -127,5 +128,16 @@ final class InputChains {
     /** Ordered, so a menu does not reshuffle between sessions. */
     private static List<String> sorted(Set<String> ids) {
         return ids.stream().sorted().toList();
+    }
+
+    /**
+     * The kind menu's order: by the name it shows, so another mod's kinds sit among ours rather than in a block of their
+     * namespace; by id between two of one name.
+     */
+    static List<String> byName(Set<String> ids, Function<String, String> name) {
+        return ids.stream()
+                .sorted(Comparator.comparing(name, String.CASE_INSENSITIVE_ORDER)
+                        .thenComparing(Comparator.naturalOrder()))
+                .toList();
     }
 }

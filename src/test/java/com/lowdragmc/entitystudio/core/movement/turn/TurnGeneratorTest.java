@@ -474,4 +474,11 @@ class TurnGeneratorTest {
                 TurnGenerators.create("nosuchmod:whatever"),
                 "an unknown kind is null, so the mode falls back to its default rule");
     }
+
+    /** A second registration under a taken id keeps the first, as the other registries do, rather than throwing. */
+    @Test
+    void registeringATakenIdKeepsTheFirst() {
+        assertDoesNotThrow(() -> TurnGenerators.register(LinearTurnGenerator.ID, ExactDampedTurnGenerator::new));
+        assertInstanceOf(LinearTurnGenerator.class, TurnGenerators.create(LinearTurnGenerator.ID));
+    }
 }

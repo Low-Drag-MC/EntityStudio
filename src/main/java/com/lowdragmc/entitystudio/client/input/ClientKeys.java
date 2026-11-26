@@ -76,6 +76,22 @@ public final class ClientKeys {
                 InputValue.of(mapping.isDown() ? 1f : 0f), ClientKeyEdges.presses(key), ClientKeyEdges.releases(key));
     }
 
+    /** The physical key a mapping is on now, by {@code InputConstants} name; empty when unbound or unknown. */
+    static String currentKey(String name) {
+        KeyMapping mapping = findVanilla(name);
+        return mapping == null || mapping.isUnbound() ? "" : mapping.getKey().getName();
+    }
+
+    /** A physical key as the controls screen names it; {@code name} for one {@code InputConstants} does not know. */
+    static String keyName(String name) {
+        try {
+            InputConstants.Key key = InputConstants.getKey(name);
+            return key == InputConstants.UNKNOWN ? name : key.getDisplayName().getString();
+        } catch (IllegalArgumentException e) {
+            return name;
+        }
+    }
+
     @Nullable
     private static KeyMapping findVanilla(String name) {
         KeyMapping cached = VANILLA_BY_NAME.get(name);

@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.runtime.input.InputModifier;
 import com.lowdragmc.entitystudio.runtime.input.InputTrigger;
 import com.lowdragmc.entitystudio.runtime.input.InputValueType;
 import com.lowdragmc.entitystudio.runtime.input.KeyCatalogue;
+import com.lowdragmc.entitystudio.runtime.input.KeyKind;
 import com.lowdragmc.entitystudio.runtime.input.KeySpec;
 import com.lowdragmc.entitystudio.runtime.input.PerspectiveFilter;
 import com.lowdragmc.entitystudio.runtime.input.TriggerContext;
@@ -55,7 +56,9 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>When two active contexts bind the same key, the higher-priority one takes it and the lower one does not see it;
  * at equal priority, the one pushed first. Decided when the binding list is rebuilt rather than per evaluation, so what an action is worth does not depend on
- * evaluation order; Unreal draws the line in the same place ({@code RebuildControlMappings}). Masking is per key across
+ * evaluation order; Unreal draws the line in the same place ({@code RebuildControlMappings}). The same key is the same
+ * physical key: a Key Binding counts as the key it is on now, so a Raw Key Space masks {@code key.jump} on Space and
+ * the other way round ({@code KeyCatalogue.physicalKey}). Masking is per key across
  * contexts, never within one: a context binding Space to both Jump and Dodge (one of them chorded) means both, which is
  * the point of chords.
  *
@@ -119,6 +122,12 @@ public final class ESInputRuntime {
 
     private boolean dirty;
     private float now;
+
+    /**
+     * The key each key binding of a live context was on at the last rebuild, by its name: masking is by the key a
+     * binding is pressed by, so rebinding one in Controls has to rebuild ({@link #keysMoved}).
+     */
+    private Map<String, String> keysAtRebuild = Map.of();
 
     /**
      * Which perspective the player is looking through, as {@code ESClientInput} last measured it. Pushed in rather
@@ -283,6 +292,7 @@ public final class ESInputRuntime {
         suppressed.clear();
         perspective = ViewPerspective.NONE;
         dirty = false;
+        keysAtRebuild = Map.of();
         debugContexts = List.of();
         debugBindings = List.of();
         debugActions = List.of();
@@ -532,7 +542,7 @@ public final class ESInputRuntime {
             }
             retired.clear();
         }
-        if (dirty) {
+        if (dirty || keysMoved()) {
             rebuild();
         }
         now += deltaSeconds;
@@ -575,6 +585,16 @@ public final class ESInputRuntime {
         retired.addAll(unmapped);
         unmapped.clear();
         ClientKeyEdges.drain();
+    }
+
+    /** Whether a key binding has been moved to another key since the last rebuild. */
+    private boolean keysMoved() {
+        for (Map.Entry<String, String> bound : keysAtRebuild.entrySet()) {
+            if (!bound.getValue().equals(KeyCatalogue.currentKey(bound.getKey()))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -711,10 +731,11 @@ public final class ESInputRuntime {
                         entry.getValue().def().priority())
                 .reversed());
 
-        // Keyed by the whole spec, not its id: a key mapping named key.jump and a raw key named key.jump are two
-        // devices, and masking one with the other would silently disable a binding that shares no device with it.
-        // Valued by who took it, which only the debugger reads.
+        // Keyed by the key each binding is pressed by (KeyCatalogue.physicalKey), not its spec: a raw Space and the key
+        // binding key.jump on Space are one key, and a raw key named key.jump is no key binding's. Valued by who took
+        // it, which only the debugger reads.
         Map<KeySpec, Claim> claimedKeys = new HashMap<>();
+        Map<String, String> resolved = new HashMap<>();
         Set<String> wantedActions = new HashSet<>();
         List<Live> built = new ArrayList<>();
         List<ContextView> contextViews = new ArrayList<>(ordered.size());
@@ -738,14 +759,18 @@ public final class ESInputRuntime {
             Map<KeySpec, Claim> claimedHere = new HashMap<>();
             for (InputBinding binding : context.bindings()) {
                 KeySpec key = binding.key();
-                Claim owner = claimedKeys.get(key);
-                if (owner != null && !claimedHere.containsKey(key)) {
+                KeySpec pressedBy = KeyCatalogue.physicalKey(key);
+                if (key.kind() == KeyKind.VANILLA && !key.isEmpty()) {
+                    resolved.put(key.id(), KeyCatalogue.currentKey(key.id()));
+                }
+                Claim owner = claimedKeys.get(pressedBy);
+                if (owner != null && !claimedHere.containsKey(pressedBy)) {
                     // a higher-priority context owns this key
                     bindingViews.add(new BindingView(
                             entry.getKey(), key, binding.actionId(), BindingStatus.MASKED, owner, null));
                     continue;
                 }
-                claimedHere.putIfAbsent(key, new Claim(entry.getKey(), binding.actionId()));
+                claimedHere.putIfAbsent(pressedBy, new Claim(entry.getKey(), binding.actionId()));
                 if (binding.actionId().isEmpty()) {
                     // bound to nothing on purpose: how a context swallows a key, which the Input Context Window's
                     // tip teaches, so no warning
@@ -785,6 +810,7 @@ public final class ESInputRuntime {
             claimedKeys.putAll(claimedHere);
         }
         ignoreHeldOnRebuild = true;
+        keysAtRebuild = Map.copyOf(resolved);
         Set<Live> isLive = Collections.newSetFromMap(new IdentityHashMap<>());
         isLive.addAll(built);
         heldOver.retainAll(isLive);

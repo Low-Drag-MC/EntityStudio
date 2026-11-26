@@ -6906,7 +6906,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         ModeTable table = modes();
         // a group per settings bundle, before the modes since several share them; only what the modes declared, so a
         // mover with no swim has no swimming group
-        for (MovementSettings bundle : settings.all()) {
+        for (MovementSettings bundle : settingsByReader()) {
             addGroup(father, Component.translatable(bundle.displayName()), bundle, false);
         }
         for (MovementMode mode : table.all()) {
@@ -6934,6 +6934,49 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         if (!rules.getConfigurators().isEmpty()) {
             father.addConfigurators(rules);
         }
+    }
+
+    /**
+     * The settings bundles in the order the Inspector lists them: the component's own first, then each as the first
+     * mode that reads it comes in the mode table, then what only a rule reads — so Stance sits by the walk it scales,
+     * not at its place in the alphabet.
+     */
+    List<MovementSettings> settingsByReader() {
+        ModeTable table = modes();
+        List<MovementSettings> ordered = new ArrayList<>();
+        addBundles(ordered, sharedSettingsClasses());
+        for (MovementMode mode : table.all()) {
+            addBundles(ordered, mode.sharedSettingsClasses());
+        }
+        for (MoveTransition transition : table.allTransitions()) {
+            addBundles(ordered, transition.sharedSettingsClasses());
+        }
+        // and anything else the mover carries, so nothing it has goes missing from the Inspector
+        for (MovementSettings bundle : settings.all()) {
+            if (!containsSame(ordered, bundle)) {
+                ordered.add(bundle);
+            }
+        }
+        return ordered;
+    }
+
+    private void addBundles(List<MovementSettings> into, List<MovementSettingsType<?>> types) {
+        for (MovementSettingsType<?> type : types) {
+            MovementSettings bundle = settings.get(type.root());
+            if (bundle != null && !containsSame(into, bundle)) {
+                into.add(bundle);
+            }
+        }
+    }
+
+    /** By identity: a bundle's own equals may compare its numbers. */
+    private static boolean containsSame(List<MovementSettings> list, MovementSettings bundle) {
+        for (MovementSettings each : list) {
+            if (each == bundle) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** A mode's or a rule's name, or its id for one another mod left unnamed. */

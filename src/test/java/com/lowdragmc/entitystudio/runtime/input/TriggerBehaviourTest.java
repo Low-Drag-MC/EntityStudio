@@ -16,6 +16,7 @@ import com.lowdragmc.entitystudio.runtime.input.triggers.ReleasedTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.RepeatedPressTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.RepeatedTapTrigger;
 import com.lowdragmc.entitystudio.runtime.input.triggers.TapTrigger;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -279,7 +280,7 @@ class TriggerBehaviourTest {
     @Test
     void aChordRequiresTheOtherAction() {
         ChordTrigger chord = new ChordTrigger();
-        chord.chordAction = "es:sneak";
+        chord.chordAction = AssetRef.of("es:sneak");
 
         TestContext without = new TestContext();
         assertEquals(TriggerState.NONE, run(chord, without, true)[0], "no chord, no action");
@@ -296,7 +297,7 @@ class TriggerBehaviourTest {
     @Test
     void aChordBlockerSilencesTheUnchordedAction() {
         ChordBlockerTrigger blocker = new ChordBlockerTrigger();
-        blocker.chordAction = "es:sneak";
+        blocker.chordAction = AssetRef.of("es:sneak");
 
         TriggerGroup group = new TriggerGroup();
         group.reset();

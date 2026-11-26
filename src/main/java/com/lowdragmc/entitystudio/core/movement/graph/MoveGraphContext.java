@@ -58,8 +58,11 @@ public final class MoveGraphContext {
     public static final int ELAPSED = 0;
     /** Seconds it lasts; 0 means one tick and negative means until cancelled. Zero for a mode. */
     public static final int DURATION = 1;
-    /** How much of this tick is left before it expires — {@code LayeredMove.remaining}. */
-    public static final int REMAINING = 2;
+    /**
+     * How much of this slice the source still runs for — {@code LayeredMove.remaining}: {@link #DT}, cut short on the
+     * slice it ends in. Not the time it has left; that is {@link #TIME_LEFT}.
+     */
+    public static final int SLICE_REMAINING = 2;
 
     /** Seconds this slice covers. A slice, not a tick: a mode change splits one. */
     public static final int DT = 3;
@@ -136,13 +139,16 @@ public final class MoveGraphContext {
      */
     public static final int MOVE_INPUT_TYPE = 31;
 
+    /** Seconds until the source ends: its duration less what has run, never below 0; -1 for one that runs until cancelled. */
+    public static final int TIME_LEFT = 32;
+
     // No `yaw` / `pitch` / `roll` here: they are MoveState fields, so the schema walk below already puts them in the
     // frame under their own names, and a head entry of the same name is silently overwritten by it (one was, and did
     // nothing). The head is only for values with no schema to be read off: a derived one (horizontal_speed), an
     // argument from the caller (target_yaw), something off MoveInput or MoveEnv.
 
     /** Where the derived half starts. Everything below is hand-written; everything above is walked. */
-    private static final int HEAD_SIZE = 32;
+    private static final int HEAD_SIZE = 33;
 
     /** What tells an intent block's reading from a state block's — see where it is applied. */
     private static final String INTENT_PREFIX = "intent.";
@@ -154,7 +160,8 @@ public final class MoveGraphContext {
         Map<String, int[]> head = new LinkedHashMap<>();
         head.put("elapsed", new int[] {ELAPSED, 1});
         head.put("duration", new int[] {DURATION, 1});
-        head.put("remaining", new int[] {REMAINING, 1});
+        head.put("slice_remaining", new int[] {SLICE_REMAINING, 1});
+        head.put("time_left", new int[] {TIME_LEFT, 1});
         head.put("delta_seconds", new int[] {DT, 1});
         head.put("horizontal_speed", new int[] {HORIZONTAL_SPEED, 1});
         head.put("forward", new int[] {FORWARD_X, 3});
@@ -402,11 +409,12 @@ public final class MoveGraphContext {
         }
     }
 
-    /** The three slots that belong to one source, written just before it runs. */
-    public static void patchMove(float[] ctx, float elapsed, float duration, float remaining) {
+    /** The slots that belong to one source, written just before it runs. */
+    public static void patchMove(float[] ctx, float elapsed, float duration, float sliceRemaining) {
         ctx[ELAPSED] = elapsed;
         ctx[DURATION] = duration;
-        ctx[REMAINING] = remaining;
+        ctx[SLICE_REMAINING] = sliceRemaining;
+        ctx[TIME_LEFT] = duration < 0f ? -1f : Math.max(0f, duration - elapsed);
     }
 
     /** The three that belong to a turn generator — see {@link #TARGET_YAW}. */

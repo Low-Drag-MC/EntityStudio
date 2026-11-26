@@ -17,6 +17,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -59,6 +60,22 @@ class InputChainsTest {
         assertTrue(switched.key().isEmpty(), "no key picked for the author: " + switched.key());
         assertEquals("es_jump", switched.actionId(), "the action stays");
         assertEquals(mapping.triggers(), switched.mapping().triggers(), "and so do the chains");
+    }
+
+    /**
+     * The Type menu goes by the names it shows, so another mod's kinds sit among ours rather than in a block of their
+     * namespace; two of one name by id.
+     */
+    @Test
+    void theKindMenuIsInTheOrderOfItsNames() {
+        Map<String, String> names = Map.of(
+                "es:hold", "Hold",
+                "aa:zebra", "Zebra",
+                "zz:apple", "apple",
+                "mymod:hold", "Hold");
+        assertEquals(
+                List.of("zz:apple", "es:hold", "mymod:hold", "aa:zebra"),
+                InputChains.byName(names.keySet(), names::get));
     }
 
     /** All three axes, so it negates a key on either side of a Swizzle: a key's value is on X before one, Y after. */

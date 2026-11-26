@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.lowdragmc.entitystudio.core.movement.*;
+import com.lowdragmc.entitystudio.core.movement.layered.LinearVelocityMove;
+import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import java.util.Set;
 import org.joml.Vector3f;
 import org.junit.jupiter.api.BeforeAll;
@@ -103,6 +105,31 @@ class MoveGraphContextTest {
                     slot >= 0 && slot + MoveGraphContext.widthOf(reading) <= MoveGraphContext.size(),
                     () -> reading + " is outside the frame");
         }
+    }
+
+    /**
+     * A move's clock: how long it has left, and how much of this slice it still runs for — two readings, since the
+     * second (once called "remaining") is a slice's length, not the seconds left.
+     */
+    @Test
+    void aMoveReadsTheTimeItHasLeftAndTheSliceItStillRuns() {
+        float[] ctx = MoveGraphContext.newBlock();
+        patch(ctx, 0.3f, 1f, 0.05f);
+        assertEquals(0.7f, ctx[MoveGraphContext.slotOf("time_left")], 1e-6f, "a second's move 0.3 in");
+        assertEquals(0.05f, ctx[MoveGraphContext.slotOf("slice_remaining")], 1e-6f, "the whole slice");
+        patch(ctx, 0.98f, 1f, 0.05f);
+        assertEquals(0.02f, ctx[MoveGraphContext.slotOf("time_left")], 1e-6f, "near its end");
+        assertEquals(0.02f, ctx[MoveGraphContext.slotOf("slice_remaining")], 1e-6f, "the slice cut short");
+        patch(ctx, 5f, -1f, 0.05f);
+        assertEquals(-1f, ctx[MoveGraphContext.slotOf("time_left")], "until cancelled");
+        assertEquals(-1, MoveGraphContext.slotOf("remaining"), "the old name is gone");
+    }
+
+    /** A move of {@code duration} seconds, {@code elapsed} in, patching its slots as a graph's move does. */
+    private static void patch(float[] ctx, float elapsed, float duration, float dt) {
+        LinearVelocityMove move = LinearVelocityMove.push(new Vector3f(), duration, MoveMixMode.ADDITIVE_VELOCITY);
+        move.elapsed = elapsed;
+        MoveGraphContext.patchMove(ctx, move.elapsed, move.duration, move.remaining(dt));
     }
 
     /** No two readings may overlap, whatever the registries hold: the layout is packed by hand. */
