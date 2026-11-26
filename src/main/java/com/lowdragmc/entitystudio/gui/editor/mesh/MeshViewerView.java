@@ -3,10 +3,12 @@ package com.lowdragmc.entitystudio.gui.editor.mesh;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.gui.editor.DetailsRows;
 import com.lowdragmc.entitystudio.gui.editor.DocumentPanes;
+import com.lowdragmc.entitystudio.gui.editor.EditorPrefs;
 import com.lowdragmc.entitystudio.gui.editor.importer.PrefabBuilder;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetPickers;
 import com.lowdragmc.entitystudio.gui.editor.view.PreviewCamera;
+import com.lowdragmc.entitystudio.gui.editor.view.PreviewOptionsMenu;
 import com.lowdragmc.entitystudio.gui.editor.view.PreviewSceneView;
 import com.lowdragmc.entitystudio.runtime.player.PlayerMaterials;
 import com.lowdragmc.entitystudio.runtime.player.PlayerModelAssets;
@@ -30,10 +32,12 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
@@ -43,8 +47,9 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 /**
- * A mesh, looked at: Unreal's Static Mesh editor without the editing. The viewport every preview has, and beside it
- * what the mesh is (its vertices, triangles, slots, bounds) and a material for each slot to see it in.
+ * A mesh, looked at: Unreal's Static Mesh editor without the editing. The viewport every preview has, the mesh in it
+ * shaded, as a wireframe or both (its Show menu), and beside it what the mesh is (its vertices, triangles, slots,
+ * bounds) and a material for each slot to see it in.
  *
  * <p>The materials are the viewer's, never written anywhere: a mesh is geometry and keeps none (a renderer assigns
  * them). They start as what the mesh is drawn with where it came from: the built-in player's, or what its import gave
@@ -61,6 +66,36 @@ import org.joml.Vector3f;
  */
 public class MeshViewerView extends View {
 
+    /** The Show menu's button, for a test. */
+    public static final String SHOW_ID = "es_mesh_viewer_show";
+    /** The wireframe's colour, shaded under it or not. */
+    public static final int WIRE_COLOR = 0xFF5FD3F3;
+
+    /** How the mesh is drawn: kept per user, so every viewer and the next session agree. */
+    public enum Display {
+        SHADED,
+        WIREFRAME,
+        SHADED_AND_WIREFRAME;
+
+        private static final String KEY = "mesh_viewer.display";
+
+        public static Display current() {
+            return EditorPrefs.choice(KEY, SHADED);
+        }
+
+        public static void set(Display display) {
+            EditorPrefs.setChoice(KEY, display);
+        }
+
+        public boolean shaded() {
+            return this != WIREFRAME;
+        }
+
+        public boolean wire() {
+            return this != SHADED;
+        }
+    }
+
     /** Open viewers by the mesh they show: a second double-click raises the first. */
     private static final Map<IResourcePath, MeshViewerView> OPEN = new HashMap<>();
 
@@ -70,6 +105,7 @@ public class MeshViewerView extends View {
     private final PrefabInstance tree;
     private final MeshRendererComponent renderer;
     private final String[] materials;
+    private final MeshWireframe wireframe;
     private final Inspector inspector = new Inspector();
     private final Set<View> panes = Collections.newSetFromMap(new IdentityHashMap<>());
 
@@ -87,6 +123,17 @@ public class MeshViewerView extends View {
         renderer.setMeshName(ref);
         renderer.setMaterials(materials.clone());
         viewport.showPrefab(tree);
+        wireframe = new MeshWireframe(mesh);
+        viewport.adapter.setOverlay((poseStack, buffers) -> {
+            if (Display.current().wire()) {
+                wireframe.draw(poseStack, buffers, WIRE_COLOR);
+            }
+        });
+        viewport.sceneEditor.topBar.addChild(showMenu());
+        // the setting is every viewer's: one changed in another tab is taken here too
+        addEventListener(
+                UIEvents.TICK, e -> renderer.setEnabled(Display.current().shaded()));
+        renderer.setEnabled(Display.current().shaded());
         PreviewCamera.Framing framing = framing(mesh);
         viewport.setFocus(() -> framing);
         viewport.sceneEditor.scene.setCenter(new Vector3f(framing.center()));
@@ -153,6 +200,18 @@ public class MeshViewerView extends View {
 
     public Mesh mesh() {
         return mesh;
+    }
+
+    /** Shaded, wireframe, or both: one ticked at a time. */
+    private static UIElement showMenu() {
+        List<PreviewOptionsMenu.Option> options = new ArrayList<>();
+        for (Display display : Display.values()) {
+            options.add(new PreviewOptionsMenu.Option(
+                    "es.mesh_viewer.show." + display.name().toLowerCase(Locale.ROOT),
+                    () -> Display.current() == display,
+                    on -> Display.set(display)));
+        }
+        return PreviewOptionsMenu.button(SHOW_ID, "es.mesh_viewer.show", options);
     }
 
     private static void bringToFront(MeshViewerView view) {

@@ -1439,21 +1439,40 @@ public final class EsUiTest {
      * carries the handler.
      */
     public static void clickMenuLeaf(ScenarioBuilder s, String label, String text) {
-        clickMenuLeaf(s, label, text, entry -> entry.contains(text));
+        clickMenuLeaf(s, label, text, EsUiTest::textOf, entry -> entry.contains(text));
     }
 
-    /** {@link #clickMenuLeaf} on the entry that says exactly {@code text}, where it is part of another's. */
+    /**
+     * {@link #clickMenuLeaf} on the entry one of whose texts is exactly {@code text}, where it is part of another's: a
+     * toggle entry's tick says something of its own beside the label.
+     */
     public static void clickMenuLeafExactly(ScenarioBuilder s, String label, String text) {
-        clickMenuLeaf(s, label, text, entry -> entry.strip().equals(text));
+        clickMenuLeaf(
+                s, label, text, element -> String.join("|", textsOf(element)), entry -> List.of(entry.split("\\|"))
+                        .contains(text));
     }
 
-    private static void clickMenuLeaf(ScenarioBuilder s, String label, String text, Predicate<String> says) {
+    private static List<String> textsOf(UIElement element) {
+        List<String> out = new ArrayList<>();
+        ArrayDeque<UIElement> left = new ArrayDeque<>(List.of(element));
+        while (!left.isEmpty()) {
+            UIElement at = left.pop();
+            if (at instanceof TextElement text) {
+                out.add(text.getText().getString());
+            }
+            left.addAll(at.getChildren());
+        }
+        return out;
+    }
+
+    private static void clickMenuLeaf(
+            ScenarioBuilder s, String label, String text, Function<UIElement, String> read, Predicate<String> says) {
         float[] at = new float[2];
         s.step(label + " :aim", ctx -> {
             List<UIElement> hit = new ArrayList<>();
             List<String> said = new ArrayList<>();
             for (var ref : ctx.query().select(".__menu_leaf-node__").list()) {
-                String entry = textOf(ref.element());
+                String entry = read.apply(ref.element());
                 said.add(entry);
                 if (says.test(entry)) {
                     hit.add(ref.element());
