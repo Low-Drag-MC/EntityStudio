@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend;
 import com.lowdragmc.entitystudio.gui.editor.movegraph.MoveGraph;
+import com.lowdragmc.entitystudio.gui.editor.movegraph.MoveGraphView;
 import com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
@@ -18,9 +19,11 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.editor.GraphEditorView;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.editor.GraphResource;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.editor.GraphResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.editor.IGraphReferenceResolver;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.GraphView;
 import java.lang.reflect.Type;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.function.Supplier;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.FloatTag;
 import net.minecraft.nbt.ListTag;
@@ -74,6 +77,12 @@ public class MoveGraphResource extends GraphResource<MoveGraph> {
     @Override
     public MoveGraph createGraph() {
         return new MoveGraph();
+    }
+
+    /** The canvas marks the nodes the graph's last check complained about. */
+    @Override
+    public Supplier<? extends GraphView> getGraphViewFactory() {
+        return MoveGraphView::new;
     }
 
     /**
@@ -162,7 +171,7 @@ public class MoveGraphResource extends GraphResource<MoveGraph> {
     }
 
     /** What the graph declares, flattened for the runtime. */
-    private static ListTag variablesOf(MoveGraph graph, IRGraph ir) {
+    public static ListTag variablesOf(MoveGraph graph, IRGraph ir) {
         Set<String> written = stateVariablesOf(ir);
         ListTag declared = new ListTag();
         for (var variable : graph.getVariables()) {

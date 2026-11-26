@@ -1,9 +1,16 @@
 package com.lowdragmc.entitystudio.gui.editor.movegraph;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.animgraph.compile.CompileMessage;
+import com.lowdragmc.entitystudio.core.animgraph.compile.CompileReport;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
 import com.lowdragmc.entitystudio.gui.editor.movegraph.nodes.MoveResultEditorNodes;
+import com.lowdragmc.entitystudio.gui.editor.resource.MoveGraphResource;
+import com.lowdragmc.entitystudio.runtime.asset.MoveGraphAssetCompiler;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.Graph;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.GraphLogger;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.GraphNodeRegistry;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
@@ -16,8 +23,13 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.GraphElementModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 /**
@@ -55,6 +67,52 @@ public class MoveGraph extends Graph {
         if (initialize) {
             ensureFixedProposal();
         }
+    }
+
+    /** What the last check said of each node, the worse of what it said where it said two things. */
+    private Map<UUID, CompileMessage> problems = Map.of();
+
+    /** What the last check said of a node, for the canvas to mark ({@link MoveGraphView}); null when nothing. */
+    @Nullable
+    public CompileMessage problemAt(UUID node) {
+        return problems.get(node);
+    }
+
+    /**
+     * Compiles the graph as the game will on every edit, and says what is wrong in the editor's diagnostics bar, as an
+     * Animation Blueprint's graphs do; otherwise a graph that does not compile was only a line in the log the first
+     * time a move was queued with it.
+     */
+    @Override
+    public void onGraphChanged(GraphLogger logger) {
+        super.onGraphChanged(logger);
+        CompileReport report = new CompileReport();
+        try {
+            IRGraph ir = AnimGraphFrontend.translateStandalone(graphModel, IR_TYPE);
+            MoveGraphAssetCompiler.compile("", ir, MoveGraphResource.variablesOf(this, ir), report);
+        } catch (RuntimeException e) {
+            problems = Map.of();
+            logger.error(Component.literal("front-end translation failed: " + e));
+            return;
+        }
+        Map<UUID, CompileMessage> marked = new HashMap<>();
+        for (CompileMessage message : report.messages()) {
+            boolean error = message.severity() == CompileMessage.Severity.ERROR;
+            Object context = message.node() == null ? null : graphModel.getModel(message.node());
+            if (context != null) {
+                marked.merge(
+                        message.node(),
+                        message,
+                        (was, now) -> was.severity() == CompileMessage.Severity.ERROR ? was : now);
+            }
+            Component text = Component.literal(message.text());
+            if (error) {
+                logger.error(text, context);
+            } else {
+                logger.warning(text, context);
+            }
+        }
+        problems = marked;
     }
 
     @Override

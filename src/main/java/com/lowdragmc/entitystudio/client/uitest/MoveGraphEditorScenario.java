@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.core.animgraph.compile.CompileMessage;
 import com.lowdragmc.entitystudio.core.movement.graph.CompiledMoveGraph;
 import com.lowdragmc.entitystudio.core.movement.graph.MoveGraphContext;
 import com.lowdragmc.entitystudio.core.movement.graph.MoveGraphResult;
@@ -12,7 +13,10 @@ import com.lowdragmc.entitystudio.gui.editor.resource.MoveGraphResource;
 import com.lowdragmc.entitystudio.runtime.asset.MoveGraphAssetCompiler;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.editor.GraphEditorView;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.ModelElement;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.command.GraphCommands;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
@@ -62,6 +66,8 @@ public class MoveGraphEditorScenario implements UIScenario {
     private static final String BEFORE = "es.movegraph.before";
     /** The worked example's library reference, so teardown can take it away again. */
     private static final String EXAMPLE = "es.movegraph.example";
+    /** The node placed to make the graph fail to compile. */
+    private static final String FAULTY = "es.movegraph.faulty";
 
     private static final String EXAMPLE_ASSET = "UiTestKnockUp";
     /** The duration the edit sets, in seconds — arbitrary, and nothing else uses it. */
@@ -211,6 +217,50 @@ public class MoveGraphEditorScenario implements UIScenario {
                             && Math.abs(out[MoveGraphResult.VELOCITY_Z] - 5f) < 1e-4f;
                 }));
 
+        // ---- a graph that does not compile says so where it is drawn, not only in the log ----
+        s.group("a graph that does not compile says so in the editor, on the node at fault", g -> g.step(
+                        "write a state variable the graph does not declare",
+                        ctx -> ctx.put(
+                                FAULTY,
+                                GraphAuthoring.addNode(
+                                        model(ctx), MoveResultEditorNodes.SetState.class, new Vector2f(-140, 80))))
+                .step("frame the whole graph", ctx -> view(ctx).getCurrentView().fitGraphChildren())
+                .timeoutMs(5_000)
+                .waitUntil("the diagnostics bar says what is wrong", ctx -> {
+                    String said = logSummary(ctx);
+                    ctx.log("the bar says: " + said);
+                    return said.contains("does not declare");
+                })
+                .settleMs(300)
+                .check("and the node is marked", ctx -> {
+                    NodeModel faulty = ctx.get(FAULTY);
+                    CompileMessage problem = graph(ctx).problemAt(faulty.getUid());
+                    var elements = view(ctx).getCurrentView().getModelElementsByID();
+                    ModelElement element = elements.get(faulty.getUid());
+                    ModelElement fine = elements.get(proposed(ctx).getUid());
+                    int marked = element == null ? 0 : EsUiTest.countPixels(element, 0xE5484D, 24);
+                    // the same colour on a node nothing is wrong with, so the count is the mark and not the node
+                    int unmarked = fine == null ? -1 : EsUiTest.countPixels(fine, 0xE5484D, 24);
+                    ctx.log("problem: " + problem + "; " + marked + " pixels of the mark, " + unmarked
+                            + " on the Proposed Move");
+                    return problem != null
+                            && problem.severity() == CompileMessage.Severity.ERROR
+                            && unmarked >= 0
+                            && marked > unmarked + 20;
+                })
+                .screenshot("83_move_graph_error")
+                .step("take the node away again", ctx -> view(ctx)
+                        .getCurrentView()
+                        .dispatchCommand(new GraphCommands.DeleteElementsCommand(List.of(ctx.<NodeModel>get(FAULTY)))))
+                .timeoutMs(5_000)
+                .waitUntil(
+                        "and the bar and the mark are gone",
+                        ctx -> logSummary(ctx).isEmpty()
+                                && graph(ctx)
+                                                .problemAt(ctx.<NodeModel>get(FAULTY)
+                                                        .getUid())
+                                        == null));
+
         // ---- and the worked example, opened the way a person opens it ----
         //
         // ⚠️ A separate document rather than more checks on the one above: this is the thing a
@@ -297,6 +347,16 @@ public class MoveGraphEditorScenario implements UIScenario {
             }
         }
         return null;
+    }
+
+    /** The first line of the diagnostics bar under the canvas; empty when it has nothing to say. */
+    private static String logSummary(TestContext ctx) {
+        return view(ctx)
+                .getCurrentView()
+                .select(".__node-graph-view_log-summary__")
+                .findFirst()
+                .map(summary -> summary instanceof Label label ? label.getText().getString() : "")
+                .orElse("");
     }
 
     private static MoveGraph graph(TestContext ctx) {

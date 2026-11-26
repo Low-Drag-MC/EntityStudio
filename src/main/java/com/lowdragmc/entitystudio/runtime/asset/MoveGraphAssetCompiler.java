@@ -42,26 +42,36 @@ public final class MoveGraphAssetCompiler {
                     ref);
             return null;
         }
-        IRGraph ir = AnimGraphIRCodec.read(irTag);
-        List<String> names = new ArrayList<>();
-        List<VarType> types = new ArrayList<>();
-        List<Float> defaults = new ArrayList<>();
-        int stateVariables = readVariables(asset, names, types, defaults);
-
-        float[] flat = new float[defaults.size()];
-        for (int i = 0; i < flat.length; i++) {
-            flat[i] = defaults.get(i);
-        }
-        ParameterTable table = new ParameterTable(names.toArray(new String[0]), types.toArray(new VarType[0]), flat);
-
         CompileReport report = new CompileReport();
-        CompiledMoveGraph graph = MoveGraphCompiler.compile(ref, ir, table, stateVariables, report);
+        CompiledMoveGraph graph =
+                compile(ref, AnimGraphIRCodec.read(irTag), asset.getList("variables", Tag.TAG_COMPOUND), report);
         if (graph == null) {
             // logged with the reasons: a move that resolves to nothing is inert, and an inert move looks on
             // screen exactly like one that was never queued
             EntityStudio.LOGGER.warn("[es] the movement graph '{}' did not compile: {}", ref, report.errors());
         }
         return graph;
+    }
+
+    /**
+     * Compiles the asset's two segments: its translated form and the variables it declares. Also how the editor checks
+     * the graph it is drawing, so what the editor says is what the game will.
+     *
+     * @return the compiled graph, or null with the reasons in {@code report}
+     */
+    @Nullable
+    public static CompiledMoveGraph compile(String ref, IRGraph ir, ListTag variables, CompileReport report) {
+        List<String> names = new ArrayList<>();
+        List<VarType> types = new ArrayList<>();
+        List<Float> defaults = new ArrayList<>();
+        int stateVariables = readVariables(variables, names, types, defaults);
+
+        float[] flat = new float[defaults.size()];
+        for (int i = 0; i < flat.length; i++) {
+            flat[i] = defaults.get(i);
+        }
+        ParameterTable table = new ParameterTable(names.toArray(new String[0]), types.toArray(new VarType[0]), flat);
+        return MoveGraphCompiler.compile(ref, ir, table, stateVariables, report);
     }
 
     /**
@@ -72,8 +82,7 @@ public final class MoveGraphAssetCompiler {
      *
      * @return how many of them are state
      */
-    private static int readVariables(CompoundTag asset, List<String> names, List<VarType> types, List<Float> defaults) {
-        ListTag declared = asset.getList("variables", Tag.TAG_COMPOUND);
+    private static int readVariables(ListTag declared, List<String> names, List<VarType> types, List<Float> defaults) {
         List<CompoundTag> parameters = new ArrayList<>();
         List<CompoundTag> state = new ArrayList<>();
         for (int i = 0; i < declared.size(); i++) {
