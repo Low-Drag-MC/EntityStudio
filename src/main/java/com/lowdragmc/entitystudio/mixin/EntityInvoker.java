@@ -27,6 +27,10 @@ public interface EntityInvoker {
     @Invoker("tryCheckInsideBlocks")
     void entitystudio$tryCheckInsideBlocks();
 
+    /** A driven body's fall-flying flag (7), written from its mover's state ({@code publishVanillaFlags}). */
+    @Invoker("setSharedFlag")
+    void entitystudio$setSharedFlag(int flag, boolean set);
+
     @Accessor("stuckSpeedMultiplier")
     Vec3 entitystudio$stuckSpeedMultiplier();
 

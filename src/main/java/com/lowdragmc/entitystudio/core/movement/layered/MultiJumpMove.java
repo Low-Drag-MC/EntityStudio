@@ -60,6 +60,21 @@ public final class MultiJumpMove extends LayeredMove {
         return TYPE;
     }
 
+    /**
+     * Whether a jump pressed on frame {@code tick} is an air jump's: a move of this kind running or queued with one
+     * left, or one that already jumped on that frame (a tick cut in two by a mode change asks twice). An open wing waits
+     * for this: the air jumps are spent first, and the press after the last one is the wing's.
+     */
+    public static boolean takesThePress(MoveState state, int tick) {
+        for (LayeredMove move : state.layered.moves()) {
+            if (move instanceof MultiJumpMove jumps
+                    && (jumps.lastJumpFrame == tick || !jumps.isFinished() && jumps.jumpsInAirRemaining != 0)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     @Override
     public boolean generateMove(
             MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {

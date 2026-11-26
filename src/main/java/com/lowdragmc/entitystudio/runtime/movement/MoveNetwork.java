@@ -217,6 +217,21 @@ public final class MoveNetwork {
         ESPackets.sendTo(player, new MovePayloads.Correction(buffer.toByteArray()));
     }
 
+    /** Tells the client driving a body that the server has just put it somewhere — {@link ServerPrediction#teleported}. */
+    static void sendTeleported(MovementComponent mover, @Nullable Entity entity) {
+        ServerPrediction prediction = mover.peekPrediction();
+        if (prediction == null || !(entity instanceof ServerPlayer player)) {
+            return;
+        }
+        MoveCorrection teleport = prediction.teleported(mover);
+        if (teleport == null) {
+            return;
+        }
+        ESStateBytes buffer = new ESStateBytes(64);
+        teleport.write(buffer);
+        ESPackets.sendTo(player, new MovePayloads.Correction(buffer.toByteArray()));
+    }
+
     /**
      * The mover that drives this entity. Not {@code ESEntityRuntime.mover}, which falls back to an observing mover:
      * right for "what is this entity's movement like", wrong here — wings on a player must not be what a keyboard

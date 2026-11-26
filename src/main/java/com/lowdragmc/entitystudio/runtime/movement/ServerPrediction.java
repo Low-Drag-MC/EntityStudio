@@ -478,6 +478,27 @@ public final class ServerPrediction {
     }
 
     /**
+     * The body was put somewhere by the server after the move last run: what the client is told, so it runs the moves
+     * since again from there ({@link MoveCorrection#teleport}). Null before any move has run, when there is nothing to
+     * run again.
+     *
+     * <p>Every claim already heard for a later move was measured before the client knew, and goes; ones still on their
+     * way wait out the cooldown a correction would, as a correction's own echo does.
+     */
+    @Nullable
+    public MoveCorrection teleported(MovementComponent mover) {
+        synchronized (this) {
+            if (lastAppliedSeq < 0 || mover.movesInThePhysics()) {
+                return null;
+            }
+            claims.clear();
+            everCorrected = true;
+            lastCorrectionSeq = lastAppliedSeq;
+            return MoveCorrection.teleportOf(lastAppliedSeq, mover);
+        }
+    }
+
+    /**
      * Whether the server and the client disagree about where {@code entity} ended up, and the correction to send if they
      * do. Called after the entity has simulated. Compares only the client's claim for the move just applied: any other
      * describes a different moment, and the difference would be the network, not an error.

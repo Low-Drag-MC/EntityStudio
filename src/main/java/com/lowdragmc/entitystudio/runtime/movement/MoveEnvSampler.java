@@ -12,6 +12,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
@@ -259,9 +260,10 @@ public final class MoveEnvSampler {
             sampleJumpPower(living, env);
             sampleEffects(living, env);
             sampleSwimFactor(living, env);
-            // vanilla's shared flag 7, which vanilla starts, sustains and clears; cancelling travel does not touch
-            // that, so it is read, not owned
-            env.gliding = living.isFallFlying();
+            // the wing and the seat only; whether it is open is CharacterMoveBlock.gliding, which the mover writes
+            // back into vanilla's flag (see MoveEnv.mayGlide)
+            env.mayGlide = !living.isPassenger()
+                    && living.getItemBySlot(EquipmentSlot.CHEST).canElytraFly(living);
             // what vanilla's sprint rules ask of the body (LocalPlayer.aiStep, canStartSprinting)
             env.underWater = living.isUnderWater();
             env.usingItem = living.isUsingItem();

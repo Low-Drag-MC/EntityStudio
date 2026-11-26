@@ -29,10 +29,8 @@ import java.util.List;
  * Trading height for speed on a wing — the elytra.
  *
  * <p>Nothing here decides that the body is gliding, for the reason {@link FlyingMode} does not decide that it is
- * flying: vanilla owns the flag. Starting a glide is {@code LocalPlayer.aiStep} plus
- * {@code ServerboundPlayerCommandPacket}, keeping it going is {@code LivingEntity.updateFallFlying} (which also spends
- * the elytra's durability), and the flag is shared flag 7, replicated to everybody. None of that lives in
- * {@code travel}, so cancelling {@code travel} took away exactly one thing, the flight model, and this is it.
+ * flying: the legs do ({@link CharacterMoveBlock#gliding}, vanilla's rules for opening and keeping a wing), and vanilla's
+ * flag is written from them. This is the flight model, the part {@code travel} did.
  *
  * <p>The flight model is {@code LivingEntity.travel}'s {@code isFallFlying()} branch, term for term, with only the
  * units changed: transcribed rather than reinvented because players have thousands of hours of muscle memory in the
@@ -273,10 +271,10 @@ public class GlidingMode implements MovementMode {
             legs.groundNormal.zero();
         }
 
-        // Vanilla clears the flag itself on touchdown (travel's own tail), so this only reacts to it.
+        // The legs close the wing on touchdown, next tick, as vanilla's updateFallFlying does before its travel.
         // LeaveGlideTransition asks the same before the move; this is for a body a layered move's preferred mode put
         // here mid-slice, whose transitions wait for the next.
-        if (!env.gliding) {
+        if (!legs.gliding) {
             proposed.requestMode(settings.groundOrAirMode(scratch.onGround), 0f);
         }
     }

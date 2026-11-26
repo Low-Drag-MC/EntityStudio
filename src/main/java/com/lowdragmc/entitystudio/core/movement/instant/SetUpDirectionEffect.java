@@ -47,7 +47,7 @@ public final class SetUpDirectionEffect extends InstantMoveEffect {
     /** Turning the body with its up — see {@link MoveState#turningWithUp}. */
     @Override
     public boolean apply(MoveState state, Context context) {
-        return state.turningWithUp(() -> state.gravity.setUp(override, up));
+        return state.turningWithUp(() -> state.gravity.setUp(override, up), was -> fitAfterTurn(context, was));
     }
 
     @Override

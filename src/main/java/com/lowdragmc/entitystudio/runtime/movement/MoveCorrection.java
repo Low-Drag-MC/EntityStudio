@@ -16,8 +16,17 @@ import net.minecraft.world.entity.Entity;
  *
  * <p>The position is in the state ({@link MoveState}), together with what the body stands on. When it was a world
  * coordinate beside the state, a correction on a moving platform put the body where the boat no longer was.
+ *
+ * <p>{@code teleport}: the server put the body somewhere itself, after {@code seq} (a command, a pearl, vanilla's
+ * {@code ServerGamePacketListenerImpl.teleport}). Taken the same way, since the frames since have to run again from
+ * there, but it is not a disagreement: the client could not have known, so it is neither counted nor dropped as
+ * already agreed with (what changed may be the velocity alone).
  */
-public record MoveCorrection(int seq, byte[] state) {
+public record MoveCorrection(int seq, byte[] state, boolean teleport) {
+
+    public MoveCorrection(int seq, byte[] state) {
+        this(seq, state, false);
+    }
 
     /**
      * How far apart the two ends may be before the server corrects, in blocks. Unreal's fraction of a character's
@@ -36,14 +45,20 @@ public record MoveCorrection(int seq, byte[] state) {
         return new MoveCorrection(seq, MoveStateCodec.write(mover));
     }
 
+    /** The body put somewhere by the server after {@code seq} — see the class. */
+    public static MoveCorrection teleportOf(int seq, MovementComponent mover) {
+        return new MoveCorrection(seq, MoveStateCodec.write(mover), true);
+    }
+
     /** Positional bytes, for the reason {@link MoveBatch#write} gives. */
     public void write(ESStateOut out) {
         out.i32(seq);
         out.bytes(state, 0, state.length);
+        out.bool(teleport);
     }
 
     public static MoveCorrection read(ESStateIn in) {
-        return new MoveCorrection(in.i32(), in.bytes());
+        return new MoveCorrection(in.i32(), in.bytes(), in.bool());
     }
 
     /**

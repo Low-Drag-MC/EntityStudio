@@ -81,6 +81,18 @@ public abstract class LocalPlayerMixin {
     }
 
     /**
+     * The elytra is not vanilla's to open either: a driven body's wing is its mover's ({@code CharacterMoveBlock.gliding},
+     * opened by the same press in the simulation, on both ends at the same frame). Vanilla's would set the flag here
+     * and send {@code START_FALL_FLYING}, opening it a second time on the server when the packet came.
+     */
+    @WrapOperation(
+            method = "aiStep",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/player/LocalPlayer;tryToStartFallFlying()Z"))
+    private boolean entitystudio$glidingIsOpenedByTheMover(LocalPlayer self, Operation<Boolean> original) {
+        return DrivenEntities.drivingMover(self) == null && original.call(self);
+    }
+
+    /**
      * A turned body is not nudged out of blocks by vanilla's upright rule (doc 43, R9.4). {@code LocalPlayer.aiStep}
      * pushes a player whose feet are inside a block toward the nearest open side, measured at the feet, round the
      * world's up, from the corners of an upright box. A body standing on a wall has one of those corners in the wall

@@ -628,6 +628,32 @@ public final class WallWalkGameTest {
     }
 
     /**
+     * Given the world's gravity back on a wall, a body stands up beside it, not in it: its box turns about its feet, at
+     * the wall's face, and is put where it fits, as vanilla pushes a body out of blocks when its pose changes size. Stood
+     * up where it was, half its width was in the wall.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void givenGravityBackABodyOnAWallStandsBesideIt(GameTestHelper helper) {
+        StudioEntity entity = pulledWestAtAWallOf(helper, 3, Blocks.STONE);
+        tick(entity, 40);
+        MovementComponent mover = entity.movement();
+        double face = helper.absoluteVec(new Vec3(1.0, 0.0, 0.0)).x;
+        assertEq(helper, "on the wall's face", face, entity.getX(), 1e-4);
+        double feetY = entity.getY();
+
+        mover.setGravityOverride(false, new Vector3f());
+        tick(entity, 1);
+
+        AABB box = entity.getBoundingBox();
+        assertEq(helper, "upright", entity.getBbHeight(), box.getYsize(), 1e-4);
+        assertEq(helper, "its side against the face, not in the wall", face, box.minX, 1e-4);
+        assertTrue(helper, "touching no block", entity.level().noCollision(entity, box.deflate(1.0E-7)));
+        assertTrue(helper, "and no higher than it stood, got " + entity.getY(), entity.getY() <= feetY + 1e-4);
+        helper.succeed();
+    }
+
+    /**
      * A pig walking up a wall swings its legs as it would on a floor: its vanilla stride is measured
      * across its up, and up the wall is no way at all the world's horizontal way. Real ticks, as
      * {@code VanillaMovementGameTest.aDrivenBodysLegsSwingAsItWalks} explains.

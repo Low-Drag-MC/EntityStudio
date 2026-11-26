@@ -372,6 +372,30 @@ public final class ScheduledMovementGameTest {
     }
 
     /**
+     * The server putting the body somewhere ({@code MoveCorrection.teleport}) is run on from as a correction is, but it
+     * is not one: taken where this copy already is (what changed may be only that the body stopped), and not counted.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aTeleportIsTakenButNotCountedAsACorrection(GameTestHelper helper) {
+        StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
+        CharacterMovementComponent mover = predictingOwner(entity);
+        for (int i = 0; i < 9; i++) { // frames 0..8
+            ESGameTestHelpers.tick(entity);
+        }
+        var word = MoveCorrection.of(8, mover);
+        ESGameTestHelpers.tick(entity); // frame 9
+        int teleports = mover.teleports();
+
+        mover.receiveCorrection(new MoveCorrection(8, word.state(), true));
+        ESGameTestHelpers.tick(entity);
+
+        assertEq(helper, "taken, though this copy agreed", teleports + 1, mover.teleports());
+        assertEq(helper, "and not counted as a correction", 0, mover.correctionsApplied());
+        helper.succeed();
+    }
+
+    /**
      * A copy predicting its own body: something producing input — at a speed of nothing — is what
      * makes it one, and the role is the rest.
      */

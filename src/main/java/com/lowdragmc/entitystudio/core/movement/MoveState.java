@@ -8,11 +8,13 @@ import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaterniond;
 import org.joml.Quaternionf;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
+import org.joml.Vector3fc;
 
 /**
  * Everything about a mover that survives from one tick to the next — Unreal's {@code FMoverSyncState}: a small
@@ -932,15 +934,20 @@ public final class MoveState {
      * picks an axis of its own. The arc never runs out of direction. A flip onto the ceiling turns about the body's
      * own level forward, which is what Unreal's projection does there too.
      *
+     * <p>The box stands along the up, so it turns too, about the feet, and may now be in what the body stood on: stood
+     * up off a wall, its feet at the wall's face, half its width was in the wall. {@code turned} is handed the old up
+     * when the up changed, to put the box where it fits ({@code InstantMoveEffect.Context.fitAfterTurn}).
+     *
      * @return what {@code change} returned — whether anything changed
      */
-    public boolean turningWithUp(BooleanSupplier change) {
+    public boolean turningWithUp(BooleanSupplier change, Consumer<Vector3fc> turned) {
         Vector3f before = up(new Vector3f());
         boolean changed = change.getAsBoolean();
         if (changed) {
             Vector3f after = up(new Vector3f());
             if (!after.equals(before)) {
                 yaw = MovementUtils.wrapDegrees(yaw + MovementUtils.twistDegrees(before, after, yaw));
+                turned.accept(before);
             }
         }
         return changed;

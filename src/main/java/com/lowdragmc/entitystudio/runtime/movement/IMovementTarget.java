@@ -77,4 +77,14 @@ public interface IMovementTarget extends MoveExecutor {
     default boolean teleportResolved(double x, double y, double z, Vector3fc up) {
         return teleportResolved(x, y, z);
     }
+
+    /**
+     * Puts a body whose up just turned from {@code was} to {@code up} where its box fits — see
+     * {@code InstantMoveEffect.Context.fitAfterTurn}. The default leaves it, for a target with no world to ask.
+     *
+     * @return whether the body was moved
+     */
+    default boolean fitAfterTurn(Vector3fc was, Vector3fc up) {
+        return false;
+    }
 }

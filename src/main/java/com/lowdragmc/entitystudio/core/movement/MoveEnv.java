@@ -116,13 +116,14 @@ public final class MoveEnv {
     public boolean mayFly;
 
     /**
-     * The world says this body is gliding — vanilla's fall-flying flag, an open elytra.
+     * The world lets this body open a wing: it wears one that can fly ({@code canElytraFly} on the chest slot) and
+     * rides nothing, which vanilla asks both to open one and to keep it open.
      *
-     * <p>Divided as {@link #mayFly} is: starting a glide, the durability tick and the flag's replication stay
-     * vanilla's ({@code LivingEntity.updateFallFlying}, shared flag 7), since cancelling {@code travel} stops none of
-     * them. Ours is the physics, the part {@code travel} was doing.
+     * <p>Permission, not state, as {@link #mayFly} is. Whether the body glides is {@code CharacterMoveBlock.gliding},
+     * opened and kept by the simulation from the request; vanilla's fall-flying flag is written from it. Sampling the
+     * flag instead had the client and the server set it at different frames of the same body.
      */
-    public boolean gliding;
+    public boolean mayGlide;
 
     /**
      * The world says this body's eyes are under water — vanilla's {@code isUnderWater()}, which its
@@ -415,7 +416,7 @@ public final class MoveEnv {
         climbable = false;
         scaffolding = false;
         mayFly = false;
-        gliding = false;
+        mayGlide = false;
         underWater = false;
         usingItem = false;
         blind = false;
@@ -479,7 +480,7 @@ public final class MoveEnv {
         climbable = other.climbable;
         scaffolding = other.scaffolding;
         mayFly = other.mayFly;
-        gliding = other.gliding;
+        mayGlide = other.mayGlide;
         underWater = other.underWater;
         usingItem = other.usingItem;
         blind = other.blind;

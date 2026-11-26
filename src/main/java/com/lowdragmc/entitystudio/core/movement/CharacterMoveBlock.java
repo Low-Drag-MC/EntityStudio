@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import com.lowdragmc.entitystudio.core.movement.layered.MultiJumpMove;
 import com.lowdragmc.entitystudio.core.state.ESStateField;
 import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import org.joml.Vector3f;
@@ -47,6 +48,8 @@ public final class CharacterMoveBlock implements MoveStateBlock {
             // saves Abilities.flying, and a player who logs out flying must come back flying, not fall out of the sky
             .bool("flying", ESStateField.NET | ESStateField.SAVE, b -> b.flying, (b, v) -> b.flying = v)
             .bool("flyToggleWasHeld", 0, b -> b.flyToggleWasHeld, (b, v) -> b.flyToggleWasHeld = v)
+            // as flying: a watcher draws the open wing, and vanilla saves FallFlying
+            .bool("gliding", ESStateField.NET | ESStateField.SAVE, b -> b.gliding, (b, v) -> b.gliding = v)
             // the sprint's edges and its double tap: requests a watcher does not have, as jumpWasHeld is
             .bool("sneakWasHeld", 0, b -> b.sneakWasHeld, (b, v) -> b.sneakWasHeld = v)
             .bool("forwardWasEnough", 0, b -> b.forwardWasEnough, (b, v) -> b.forwardWasEnough = v)
@@ -176,6 +179,18 @@ public final class CharacterMoveBlock implements MoveStateBlock {
      */
     public boolean flyToggleWasHeld;
 
+    /**
+     * Gliding on an open wing — vanilla's fall-flying flag, as a decision this mover made rather than one read off the
+     * entity. Read off it, the flag was set on the client before its own frame and on the server when the packet came,
+     * so a frame the server still had queued ran as a glide on one end and a fall on the other (and a replay, and a
+     * landing, the same).
+     *
+     * <p>Vanilla's rules ({@link #openWing}, {@link #observeInput}), and {@code MoveEnv.mayGlide} for what the
+     * simulation cannot know: that a wing that can fly is worn. Vanilla's flag is written from here for what reads it
+     * outside the mover (the pose, the sound, the durability vanilla still spends).
+     */
+    public boolean gliding;
+
     /** Turns this tick's request into a stance. Called by the solver before any mode runs. */
     @Override
     public void observeInput(MoveState state, MoveInput input, MoveEnv env) {
@@ -187,6 +202,9 @@ public final class CharacterMoveBlock implements MoveStateBlock {
             flying = !flying;
         }
         flyToggleWasHeld = asked;
+        // kept as LivingEntity.updateFallFlying keeps it, closed in flight as Player.travel closes it; opened in
+        // beginTick
+        gliding = gliding && !grounded && !flying && !env.levitating && env.mayGlide;
 
         // prone beats crouch; neither in flight, asked of the mode so flight a game put the body in counts too
         Stance wanted = inFlight(state, env)
@@ -205,9 +223,39 @@ public final class CharacterMoveBlock implements MoveStateBlock {
     }
 
     /**
+     * Opens the wing, rule for rule vanilla's (21.1): the jump going down ({@code LocalPlayer.aiStep}:
+     * {@code input.jumping && !flag}), not the tap that flips flight ({@code !flag9}), not flying, not climbing
+     * ({@code onClimbable}), then {@code Player.tryToStartFallFlying}: off the ground, not already gliding, not in
+     * water, not levitating, a wing that can fly on ({@code canElytraFly}). Riding is {@code MoveEnv.mayGlide}'s.
+     * Keeping it is {@link #observeInput}'s.
+     *
+     * <p>Once a tick, as vanilla's is, ahead of the toggle: asked again on a later slice of the same tick, the press
+     * that ended flight opened the wing after all.
+     *
+     * <p>With air jumps left the press is the jump's ({@link MultiJumpMove#takesThePress}): the air jumps are spent
+     * first and the next press opens the wing — the user's rule. Without a wing it is a press that does nothing more.
+     */
+    private void openWing(MoveState state, MoveInput input, MoveEnv env) {
+        boolean toggling = env.mayFly && input.has(MoveFlags.TOGGLE_FLY) && !flyToggleWasHeld;
+        boolean inWater = env.fluidHeight > 0f && !env.inLava;
+        if (!gliding
+                && input.jumpJustPressed
+                && !toggling
+                && !(flying && env.mayFly)
+                && !grounded
+                && !env.climbable
+                && !inWater
+                && !env.levitating
+                && env.mayGlide
+                && !MultiJumpMove.takesThePress(state, input.tick)) {
+            gliding = true;
+        }
+    }
+
+    /**
      * The top of vanilla's {@code aiStep}: {@code if (sprintTriggerTime > 0) sprintTriggerTime--}. And the swimming
      * pose's latch, {@code Entity.updateSwimming} in {@code baseTick}, which vanilla runs before {@code aiStep}: from
-     * last tick's sprint, for the sprint rules this tick to read.
+     * last tick's sprint, for the sprint rules this tick to read. And the wing ({@link #openWing}).
      */
     @Override
     public void beginTick(MoveState state, MoveInput input, MoveEnv env) {
@@ -216,6 +264,7 @@ public final class CharacterMoveBlock implements MoveStateBlock {
         }
         boolean inWater = env.fluidHeight > 0f && !env.inLava;
         swimming = sprinting && !inFlight(state, env) && (swimming ? inWater : inWater && env.underWater);
+        openWing(state, input, env);
     }
 
     /**
@@ -243,8 +292,7 @@ public final class CharacterMoveBlock implements MoveStateBlock {
         }
         boolean inWater = env.fluidHeight > 0f && !env.inLava;
         boolean key = input.has(MoveFlags.SPRINT);
-        boolean canStart =
-                !sprinting && enough && env.fedEnoughToSprint && !env.usingItem && !env.blind && !env.gliding;
+        boolean canStart = !sprinting && enough && env.fedEnoughToSprint && !env.usingItem && !env.blind && !gliding;
         // the double tap: the push rising on the ground (or under water) while it was not a tick ago — from keys a
         // person taps only, as vanilla's is the local player's alone; a steering producer stops and goes as a matter
         // of course (MoveFlags.TAPPED)
@@ -335,6 +383,7 @@ public final class CharacterMoveBlock implements MoveStateBlock {
         sprinting = source.sprinting;
         flying = source.flying;
         flyToggleWasHeld = source.flyToggleWasHeld;
+        gliding = source.gliding;
         sneakWasHeld = source.sneakWasHeld;
         forwardWasEnough = source.forwardWasEnough;
         sprintTriggerTime = source.sprintTriggerTime;
@@ -354,6 +403,7 @@ public final class CharacterMoveBlock implements MoveStateBlock {
                 && sprinting == source.sprinting
                 && flying == source.flying
                 && flyToggleWasHeld == source.flyToggleWasHeld
+                && gliding == source.gliding
                 && sneakWasHeld == source.sneakWasHeld
                 && forwardWasEnough == source.forwardWasEnough
                 && sprintTriggerTime == source.sprintTriggerTime
@@ -372,6 +422,7 @@ public final class CharacterMoveBlock implements MoveStateBlock {
         sprinting = false;
         flying = false;
         flyToggleWasHeld = false;
+        gliding = false;
         sneakWasHeld = false;
         forwardWasEnough = false;
         sprintTriggerTime = 0;

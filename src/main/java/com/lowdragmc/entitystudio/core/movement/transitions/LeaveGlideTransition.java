@@ -12,8 +12,8 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * Out of the glide before it glides, when the body is not fall-flying: vanilla's flag, which only the server sets and
- * only for a body wearing a wing.
+ * Out of the glide before it glides, when the wing is not open: {@code CharacterMoveBlock.gliding}, which the legs
+ * close on the ground, in flight, under levitation and without a wing that can fly.
  *
  * <p>Brought by {@link com.lowdragmc.entitystudio.core.movement.modes.GlidingMode} itself, first among its rules, for
  * the reason {@link LeaveFlightTransition} gives: a suggested mode is obeyed, and a mode that finds out it should not
@@ -39,10 +39,10 @@ public class LeaveGlideTransition extends MoveTransition {
     @Nullable
     @Override
     public String evaluate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings) {
-        if (env.gliding) {
+        CharacterMoveBlock legs = state.peek(CharacterMoveBlock.TYPE);
+        if (legs != null && legs.gliding) {
             return null;
         }
-        CharacterMoveBlock legs = state.peek(CharacterMoveBlock.TYPE);
         return settings.groundOrAirMode(legs != null && legs.grounded);
     }
 }

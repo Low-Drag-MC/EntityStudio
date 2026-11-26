@@ -308,8 +308,8 @@ public final class MoverReading implements ComponentReading<MovementComponent, M
         if (env.mayFly) {
             conditions.add("may fly");
         }
-        if (env.gliding) {
-            conditions.add("gliding");
+        if (env.mayGlide) {
+            conditions.add("may glide");
         }
         if (env.levitating) {
             conditions.add("levitating " + number(env.levitationSpeed));

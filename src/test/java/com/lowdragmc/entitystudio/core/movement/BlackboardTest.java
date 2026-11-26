@@ -159,7 +159,7 @@ class BlackboardTest {
             env.mayFly = true;
             env.fluidHeight = 1.5f;
             env.climbable = true;
-            env.gliding = true;
+            env.mayGlide = true;
             env.blackboard
                     .getOrAdd(CommonBlackboard.LAST_FLOOR_RESULT, FloorCheckResult.class, FloorCheckResult::new)
                     .standingOn(new Vector3f(0f, 1f, 0f), 0, 0, 0);

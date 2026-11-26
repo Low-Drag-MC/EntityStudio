@@ -313,43 +313,109 @@ public final class VanillaMovementGameTest {
     }
 
     /**
-     * An open elytra flies the body forward instead of dropping it. {@code Player.startFallFlying} sets vanilla's
-     * shared flag 7, and everything that keeps it set — the durability tick, the replication, the landing that clears
-     * it — is vanilla's and outside {@code travel}; what was missing was the flight model, the part {@code travel} did.
+     * Space in the air with an elytra on opens it, and the open elytra flies the body forward instead of dropping it.
+     * The wing is the mover's ({@code CharacterMoveBlock.gliding}) and vanilla's flag is written from it, for what reads
+     * it outside the mover: here the Aviate One Cm statistic, which the server's bookkeeping counts from it.
      *
      * <p>Measured as "goes further forward than it drops": that is what a glide is, and it is false for every other
      * mode a body can be in.
      */
     @GameTest(template = "empty", batch = MOCK_PLAYER_BATCH)
     @PrefixGameTestTemplate(false)
-    public static void anOpenElytraGlidesRatherThanFalls(GameTestHelper helper) {
+    public static void spaceInTheAirOpensAnElytraThatGlides(GameTestHelper helper) {
         var player = helper.makeMockServerPlayerInLevel();
         try {
-            player.setPos(helper.absolutePos(new BlockPos(1, 8, 1)).getCenter());
+            // high enough that two seconds of it do not reach the ground, which shuts the wing
+            player.setPos(helper.absolutePos(new BlockPos(1, 24, 1)).getCenter());
             player.setYRot(0f); // looking along +Z, level
             player.setXRot(0f);
             player.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.ELYTRA));
-            player.startFallFlying();
             CharacterMovementComponent mover = new CharacterMovementComponent();
             mover.setTarget(new EntityMovementTarget(player));
+            for (int i = 0; i < 3; i++) {
+                mover.setControlRotation(0f, 0f);
+                mover.tickMovement();
+            }
+            assertTrue(helper, "falling, the elytra shut", !mover.isGliding() && !player.isFallFlying());
+
+            mover.setJumpHeld(true);
             mover.setControlRotation(0f, 0f);
+            mover.tickMovement();
+            mover.setJumpHeld(false);
+            assertEq(helper, "space opens it", MovementModes.GLIDING, mover.modeId());
+            assertTrue(helper, "and vanilla's flag is written from the mover", player.isFallFlying());
 
             double startY = player.getY();
             double startZ = player.getZ();
+            int aviated = player.getStats().getValue(Stats.CUSTOM.get(Stats.AVIATE_ONE_CM));
             for (int i = 0; i < 40; i++) {
                 mover.setControlRotation(0f, 0f);
                 mover.tickMovement();
             }
 
-            assertEq(helper, "the flag is the whole trigger", MovementModes.GLIDING, mover.modeId());
-            assertTrue(helper, "and the mover says so", mover.isGliding());
+            assertTrue(
+                    helper,
+                    "kept open in the air (" + mover.modeId() + ", sank " + (startY - player.getY()) + ")",
+                    mover.isGliding() && player.isFallFlying());
             double sank = startY - player.getY();
             double flew = player.getZ() - startZ;
             assertTrue(helper, "it should have gone somewhere, got " + flew, flew > 1.0);
             assertTrue(helper, "further forward than down: " + flew + " vs " + sank, flew > sank);
+            int now = player.getStats().getValue(Stats.CUSTOM.get(Stats.AVIATE_ONE_CM));
+            assertTrue(helper, "and counted as flown, " + aviated + " -> " + now, now > aviated);
         } finally {
             helper.getLevel().getServer().getPlayerList().remove(player);
         }
+        helper.succeed();
+    }
+
+    /**
+     * A driven body's open wing is vanilla's flag, and vanilla still spends the elytra on it: once every twenty ticks
+     * of a glide, on the server ({@code LivingEntity.updateFallFlying} → {@code elytraFlightTick}), the flag it reads
+     * written by the mover and its own write of it stopped. Landed, the wing shuts and the flag with it.
+     *
+     * <p>A pig, not a mock player: the durability is spent in the entity's own tick, which a mock player never gets. A
+     * shaft a block wide keeps the glide from carrying it into the next test.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aDrivenBodysElytraIsVanillasFlagAndWearsDown(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        for (int y = 2; y <= 16; y++) {
+            for (int x = 0; x <= 2; x++) {
+                for (int z = 0; z <= 2; z++) {
+                    if (x != 1 || z != 1) {
+                        helper.setBlock(new BlockPos(x, y, z), Blocks.STONE);
+                    }
+                }
+            }
+        }
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 15, 1));
+        // the stone the helper stands it on: this one is in the air
+        helper.setBlock(new BlockPos(1, 14, 1), Blocks.AIR);
+        ItemStack elytra = new ItemStack(Items.ELYTRA);
+        pig.setItemSlot(EquipmentSlot.CHEST, elytra);
+        CharacterMovementComponent mover = MoverPrefabs.give(pig);
+        for (int i = 0; i < 3; i++) {
+            ESGameTestHelpers.tick(pig);
+        }
+        mover.setJumpHeld(true);
+        ESGameTestHelpers.tick(pig);
+        mover.setJumpHeld(false);
+        assertTrue(helper, "opened, got " + mover.modeId(), mover.isGliding() && pig.isFallFlying());
+
+        for (int i = 0; i < 30; i++) {
+            ESGameTestHelpers.tick(pig);
+        }
+        assertTrue(helper, "still open", mover.isGliding() && pig.isFallFlying());
+        assertTrue(helper, "worn down, damage " + elytra.getDamageValue(), elytra.getDamageValue() >= 1);
+
+        for (int i = 0; i < 200 && !mover.isGrounded(); i++) {
+            ESGameTestHelpers.tick(pig);
+        }
+        ESGameTestHelpers.tick(pig);
+        assertTrue(helper, "down", mover.isGrounded());
+        assertTrue(helper, "and the wing shut, the flag with it", !mover.isGliding() && !pig.isFallFlying());
         helper.succeed();
     }
 
@@ -410,6 +476,38 @@ public final class VanillaMovementGameTest {
         assertEq(helper, "the control jumps at vanilla's 0.42 a tick", 0.42f, plainRise, 1e-3f);
         assertEq(helper, "Jump Boost V adds vanilla's 0.5", 0.92f, boostedRise, 1e-3f);
         assertEq(helper, "honey halves it", 0.21f, honeyRise, 1e-3f);
+        helper.succeed();
+    }
+
+    /**
+     * Put back on the ground by the server mid-jump, a driven body stays there: the velocity goes with the teleport, as
+     * vanilla's client drops it for every axis not given relative. It carried on, and a body teleported just after a
+     * glide slid five blocks past where it was put.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBodyTheServerPutsSomewhereStopsThere(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        Pig pig = ESGameTestHelpers.pig(helper, new BlockPos(1, 2, 1));
+        CharacterMovementComponent mover = MoverPrefabs.give(pig);
+        for (int i = 0; i < 10 && !mover.isGrounded(); i++) {
+            ESGameTestHelpers.tick(pig);
+        }
+        double x = pig.getX();
+        double ground = pig.getY();
+        double z = pig.getZ();
+        mover.setJumpHeld(true);
+        ESGameTestHelpers.tick(pig);
+        mover.setJumpHeld(false);
+        assertTrue(helper, "off the ground and rising", pig.getY() > ground && mover.velocity(new Vector3f()).y > 1f);
+
+        pig.setPos(x, ground, z);
+        mover.teleportedByTheServer(false, false, false);
+        for (int i = 0; i < 5; i++) {
+            ESGameTestHelpers.tick(pig);
+        }
+
+        assertEq(helper, "still where it was put, not jumping on from there", ground, pig.getY(), 1e-3);
         helper.succeed();
     }
 

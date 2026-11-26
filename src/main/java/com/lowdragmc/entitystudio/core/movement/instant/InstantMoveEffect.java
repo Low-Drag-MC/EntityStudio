@@ -5,6 +5,8 @@ import com.lowdragmc.entitystudio.core.movement.MoveState;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.state.ESStateIn;
 import com.lowdragmc.entitystudio.core.state.ESStateOut;
+import org.jetbrains.annotations.Nullable;
+import org.joml.Vector3fc;
 
 /**
  * Something done to a body's movement once, on one tick, and then gone — Unreal's {@code FInstantMovementEffect}.
@@ -44,6 +46,13 @@ public abstract class InstantMoveEffect {
     /** A fresh copy with the same settings — what a queue hands to a second body. */
     public abstract InstantMoveEffect copy();
 
+    /** {@link Context#fitAfterTurn}, for an effect applied with no context: a state with no world to fit it in. */
+    protected static void fitAfterTurn(@Nullable Context context, Vector3fc was) {
+        if (context != null) {
+            context.fitAfterTurn(was);
+        }
+    }
+
     /**
      * What an effect may reach outside the state. Narrow on purpose: handed the whole mover, an effect somebody writes
      * later would reach into it and the replay would stop matching (the argument {@code MoveEnv} makes). Everything
@@ -62,6 +71,15 @@ public abstract class InstantMoveEffect {
          * @return whether a spot was found and the body moved
          */
         boolean teleportTo(double x, double y, double z);
+
+        /**
+         * Puts the body where its box, stood along its up now, fits, the nearest place between where it stands on the
+         * same feet and where the box stood along {@code was}, which was free: vanilla's push out of blocks when a
+         * pose changes a body's size ({@code Entity.fudgePositionAfterSizeChange}). For an effect that turned the up
+         * ({@link MoveState#turningWithUp}). Left where it is when it fits, or when nothing near does, as vanilla
+         * leaves it.
+         */
+        default void fitAfterTurn(Vector3fc was) {}
 
         /**
          * Asks for the movement mode's {@code onExit}/{@code onEnter} to run even though the id did not change —

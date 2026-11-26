@@ -32,6 +32,7 @@
     "ServerLevelPreviewMixin",
     "ServerLevelEntitiesAccessor",
     "ServerLevelPartsAccessor",
+    "ServerTeleportMixin",
     "ServerTickRateManagerMixin",
     "StructureTemplateAccessor",
     "TamableAnimalMixin",
@@ -44,6 +45,7 @@
   "client": [
     "client.CameraAccessor",
     "client.CameraMixin",
+    "client.ClientPacketListenerMixin",
     "client.EntityRenderDispatcherAccessor",
     "client.EntityRenderDispatcherMixin",
     "client.EntityRendererInvoker",

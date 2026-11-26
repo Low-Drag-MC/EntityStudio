@@ -24,6 +24,7 @@ import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
@@ -847,6 +848,55 @@ public final class EntityMovementTarget implements IMovementTarget {
             }
         }
         return false;
+    }
+
+    /**
+     * {@inheritDoc}
+     *
+     * <p>Vanilla's {@code findFreePosition}, which its pose change uses: the nearest centre at which the box, as it now
+     * stands, touches no block, between its centre on the same feet and its centre as it stood along {@code was}. On a
+     * wall given its gravity back that is upright against the wall's face; on a ceiling, hanging where it hung.
+     */
+    @Override
+    public boolean fitAfterTurn(Vector3fc was, Vector3fc up) {
+        double halfWidth = entity.getBbWidth() * 0.5;
+        double halfHeight = entity.getBbHeight() * 0.5;
+        OrientedBox before = new OrientedBox()
+                .standing(
+                        entity.getX(),
+                        entity.getY(),
+                        entity.getZ(),
+                        MovementUtils.worldToGravity(was, new Quaternionf()),
+                        halfWidth,
+                        halfHeight);
+        OrientedBox after = new OrientedBox()
+                .standing(
+                        entity.getX(),
+                        entity.getY(),
+                        entity.getZ(),
+                        MovementUtils.worldToGravity(up, new Quaternionf()),
+                        halfWidth,
+                        halfHeight);
+        Vec3 standing = new Vec3(after.x, after.y, after.z);
+        // a hair thick, as vanilla's: a box flat along an axis is no shape at all
+        AABB between = new AABB(standing, new Vec3(before.x, before.y, before.z)).inflate(1.0E-6);
+        Vec3 free = entity.level()
+                .findFreePosition(
+                        entity,
+                        Shapes.create(between),
+                        standing,
+                        after.reach(0) * 2,
+                        after.reach(1) * 2,
+                        after.reach(2) * 2)
+                .orElse(null);
+        if (free == null || free.distanceToSqr(standing) < 1.0E-12) {
+            return false;
+        }
+        entity.setPos(
+                entity.getX() + free.x - standing.x,
+                entity.getY() + free.y - standing.y,
+                entity.getZ() + free.z - standing.z);
+        return true;
     }
 
     /**

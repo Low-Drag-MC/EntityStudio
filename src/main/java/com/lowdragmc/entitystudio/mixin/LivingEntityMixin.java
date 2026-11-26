@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.lowdragmc.entitystudio.core.ability.VanillaRule;
 import com.lowdragmc.entitystudio.runtime.ability.VanillaDamageBridge;
 import com.lowdragmc.entitystudio.runtime.ai.perception.Teams;
@@ -66,6 +68,21 @@ public abstract class LivingEntityMixin {
             index = 1)
     private float entitystudio$hurtSoundAsTheBodySays(float volume) {
         return volume * VanillaDamageBridge.factor((LivingEntity) (Object) this, VanillaRule.HURT_SOUND);
+    }
+
+    /**
+     * A driven body's wing is its mover's to keep open ({@code CharacterMoveBlock.gliding}), published as this flag
+     * every tick ({@code MovementComponent.publishVanillaFlags}). The rest of {@code updateFallFlying} still runs on
+     * the flag it reads: the elytra's durability and its glide event, the server's alone, once a lived tick and never
+     * on a replay, which runs no vanilla tick.
+     */
+    @WrapOperation(
+            method = "updateFallFlying",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/world/entity/LivingEntity;setSharedFlag(IZ)V"))
+    private void entitystudio$theWingIsTheMovers(LivingEntity self, int flag, boolean set, Operation<Void> original) {
+        if (!DrivenEntities.isDriven(self)) {
+            original.call(self, flag, set);
+        }
     }
 
     @Inject(method = "travel", at = @At("HEAD"), cancellable = true)

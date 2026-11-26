@@ -31,6 +31,7 @@ import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.core.warp.MotionWarpingIntentBlock;
 import com.lowdragmc.entitystudio.core.warp.WarpTarget;
 import com.lowdragmc.entitystudio.core.warp.WarpTargetSet;
+import com.lowdragmc.entitystudio.mixin.EntityInvoker;
 import com.lowdragmc.entitystudio.mixin.LivingEntityInvoker;
 import com.lowdragmc.entitystudio.runtime.body.BodyShapeComponent;
 import com.lowdragmc.entitystudio.runtime.body.BodyShapes;
@@ -2401,6 +2402,30 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         applyOrientation();
     }
 
+    /**
+     * Put somewhere by the server outside the simulation — vanilla's {@code ServerGamePacketListenerImpl.teleport}, what
+     * a command, a pearl and a bed put a player through ({@code ServerTeleportMixin}).
+     *
+     * <p>Stopped along every axis not given relative to where it was: vanilla's own client keeps only those
+     * ({@code ClientPacketListener.handleMovePlayer}), and the mover's velocity carried on past the spot it was put on
+     * (a body teleported just after a glide slid five blocks on and stopped there). On nothing, as a teleport leaves a
+     * body. A client predicting it is told to run its frames since from here ({@link MoveCorrection#teleport}): a
+     * reset, not a correction, since nothing it could have known was wrong.
+     */
+    public void teleportedByTheServer(boolean keepX, boolean keepY, boolean keepZ) {
+        Entity entity = hostEntity();
+        if (entity == null) {
+            return;
+        }
+        state.velocity.set(keepX ? state.velocity.x : 0f, keepY ? state.velocity.y : 0f, keepZ ? state.velocity.z : 0f);
+        env.blackboard.invalidate(CommonBlackboard.LAST_FLOOR_RESULT);
+        state.setMovementBase(null);
+        syncLocationFromWorld();
+        teleports++;
+        markStateDirty();
+        MoveNetwork.sendTeleported(this, entity);
+    }
+
     private final InstantEffectQueue scratchInstantEffects = new InstantEffectQueue();
 
     /** Reused for the request's suggested mode — see {@link #applyInstantEffects}. */
@@ -2422,6 +2447,14 @@ public abstract class MovementComponent extends ESComponent implements MovementV
                     teleported = true;
                     teleports++;
                     return true;
+                }
+
+                @Override
+                public void fitAfterTurn(Vector3fc was) {
+                    if (aimed != null && aimed.fitAfterTurn(was, state.up(new Vector3f()))) {
+                        // where the solver starts from, as after a teleport
+                        teleported = true;
+                    }
                 }
 
                 @Override
@@ -3732,6 +3765,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         MoveCorrection correction = pendingCorrection;
         Entity entity = hostEntity();
         if (correction == null
+                || correction.teleport() // the place may agree and the velocity not: a teleport stops the body
                 || entity == null
                 || !(backend instanceof ReplayBackend replay)
                 || target instanceof PhysicsMovementTarget) {
@@ -3827,6 +3861,11 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         carryToBase(entity);
         leftAt(entity);
         noteVisualDisplacement(entity, wasX, wasY, wasZ);
+        if (correction.teleport()) {
+            // the server put it there: nothing this copy got wrong, so not counted as a correction
+            teleports++;
+            return;
+        }
         correctionsApplied++;
         double jumped = Math.sqrt((entity.getX() - wasX) * (entity.getX() - wasX)
                 + (entity.getY() - wasY) * (entity.getY() - wasY)
@@ -6856,11 +6895,14 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         if (this instanceof CharacterMovementView legs) {
             living.setSprinting(legs.isSprinting());
         }
+        var legs = state.peek(CharacterMoveBlock.TYPE);
+        // fall flying: the pose, the elytra's sound and the durability vanilla's updateFallFlying spends read it. Both
+        // mixins stop vanilla deciding it (LocalPlayerMixin, LivingEntityMixin)
+        ((EntityInvoker) living).entitystudio$setSharedFlag(7, legs != null && legs.gliding);
         if (entity instanceof Player player) {
             // written every tick from our state, which in practice switches vanilla's toggle off: LocalPlayer.aiStep's
             // double tap and clear-on-landing both write this field and are overwritten here. The mixin stops the
             // toggle from being sent; this makes the value right on both sides.
-            var legs = state.peek(CharacterMoveBlock.TYPE);
             player.getAbilities().flying = legs != null && legs.flying && player.getAbilities().mayfly;
         }
     }

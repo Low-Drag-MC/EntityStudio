@@ -1009,4 +1009,13 @@ public final class PhysicsMovementTarget implements IMovementTarget, LevelPhysic
         teleportTo(entity.getX(), entity.getY(), entity.getZ());
         return true;
     }
+
+    @Override
+    public boolean fitAfterTurn(Vector3fc was, Vector3fc up) {
+        if (!looks.fitAfterTurn(was, up)) {
+            return false;
+        }
+        teleportTo(entity.getX(), entity.getY(), entity.getZ());
+        return true;
+    }
 }

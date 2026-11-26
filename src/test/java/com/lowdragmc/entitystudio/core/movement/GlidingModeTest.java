@@ -22,7 +22,7 @@ class GlidingModeTest {
 
     private static MoveEnv gliding() {
         MoveEnv env = new MoveEnv();
-        env.gliding = true;
+        env.mayGlide = true;
         return env;
     }
 

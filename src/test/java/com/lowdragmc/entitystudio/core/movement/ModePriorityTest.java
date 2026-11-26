@@ -31,7 +31,7 @@ class ModePriorityTest {
         MoveEnv env = new MoveEnv();
         env.mayFly = flying;
         env.fluidHeight = water ? 1.5f : 0f;
-        env.gliding = gliding;
+        env.mayGlide = gliding;
         env.climbable = ladder;
         return env;
     }
@@ -39,11 +39,13 @@ class ModePriorityTest {
     /**
      * The flying body has to have decided to, as well as be allowed to: the permission and the decision have two
      * owners (vanilla's game mode, and this mover's own state). The {@code flying} argument above stands for both,
-     * because every case here is about priority between modes rather than about how flight is switched on.
+     * because every case here is about priority between modes rather than about how flight is switched on; and
+     * {@code gliding} for a wing worn and open.
      */
     private static String settleIn(String start, MoveEnv env, int ticks) {
         MoveState state = Worlds.in(start);
         state.block(CharacterMoveBlock.TYPE).flying = env.mayFly;
+        state.block(CharacterMoveBlock.TYPE).gliding = env.mayGlide;
         Worlds.run(
                 state, new MoveInput().set(MoveFlags.LOOK, true), env, Worlds.characterTable(), Worlds.NOWHERE, ticks);
         return state.modeId;
@@ -127,10 +129,13 @@ class ModePriorityTest {
         assertEquals(MovementModes.SWIMMING, settleIn(MovementModes.GLIDING, world(false, true, true, false), 20));
     }
 
-    /** And an open wing beats a ladder, because the climbable clamp is in the branch below it. */
+    /**
+     * And an open wing beats a ladder, because the climbable clamp is in the branch below it. In the air: a wing does not
+     * stay open on the ground.
+     */
     @Test
     void anOpenWingBeatsALadder() {
-        assertEquals(MovementModes.GLIDING, settleIn(MovementModes.WALKING, world(false, false, true, true), 20));
+        assertEquals(MovementModes.GLIDING, settleIn(MovementModes.FALLING, world(false, false, true, true), 20));
     }
 
     /**
@@ -152,22 +157,21 @@ class ModePriorityTest {
     }
 
     /**
-     * And water and an open wing beat levitation: it is not put on either mode, as {@code travel}
-     * tests both branches before the one levitation is in.
+     * And water beats levitation: it is not put on swimming, as {@code travel} tests the fluid branches before the one
+     * levitation is in.
      *
-     * <p>The wing half rarely reaches a world — vanilla's {@code updateFallFlying} closes an elytra
-     * on a levitating body, so {@code env.gliding} goes false by itself — but a body something else
-     * holds a wing open for is decided here, and here says what {@code travel} says.
+     * <p>The wing never meets it: levitation closes a wing, as vanilla's {@code updateFallFlying} does
+     * ({@code CharacterMoveBlock.gliding}), so a levitating glider is in the branch levitation is in.
      */
     @Test
-    void waterAndAnOpenWingBeatLevitation() {
+    void waterBeatsLevitationAndLevitationClosesTheWing() {
         MoveEnv water = world(false, true, false, false);
         water.levitating = true;
         assertEquals(MovementModes.SWIMMING, settleIn(MovementModes.WALKING, water, 20));
 
         MoveEnv wing = world(false, false, true, false);
         wing.levitating = true;
-        assertEquals(MovementModes.GLIDING, settleIn(MovementModes.WALKING, wing, 20));
+        assertEquals(MovementModes.FALLING, settleIn(MovementModes.GLIDING, wing, 20));
     }
 
     /** With nothing else true, a ladder wins — it is last, not ignored. */

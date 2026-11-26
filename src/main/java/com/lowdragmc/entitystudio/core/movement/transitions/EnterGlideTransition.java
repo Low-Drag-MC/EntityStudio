@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.movement.transitions;
 
+import com.lowdragmc.entitystudio.core.movement.CharacterMoveBlock;
 import com.lowdragmc.entitystudio.core.movement.MoveEnv;
 import com.lowdragmc.entitystudio.core.movement.MoveInput;
 import com.lowdragmc.entitystudio.core.movement.MoveState;
@@ -13,11 +14,11 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>Ordered after {@link EnterFluidTransition} on purpose, following vanilla's {@code travel}, whose branches are
  * water, then lava, then {@code isFallFlying()}, then everything else. A body that glides into the ocean swims though
- * the flag is still set, and because it is still set, surfacing puts it straight back into a glide, exactly as in
+ * the wing is still open, and because it is still open, surfacing puts it straight back into a glide, exactly as in
  * Minecraft.
  *
- * <p>Leaving is {@link com.lowdragmc.entitystudio.core.movement.modes.GlidingMode}'s own rule,
- * {@link LeaveGlideTransition}.
+ * <p>The wing is {@code CharacterMoveBlock.gliding}, which the legs open and keep. Leaving is
+ * {@link com.lowdragmc.entitystudio.core.movement.modes.GlidingMode}'s own rule, {@link LeaveGlideTransition}.
  */
 public class EnterGlideTransition extends MoveTransition {
 
@@ -31,6 +32,7 @@ public class EnterGlideTransition extends MoveTransition {
     @Nullable
     @Override
     public String evaluate(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings) {
-        return env.gliding ? MovementModes.GLIDING : null;
+        CharacterMoveBlock legs = state.peek(CharacterMoveBlock.TYPE);
+        return legs != null && legs.gliding ? MovementModes.GLIDING : null;
     }
 }

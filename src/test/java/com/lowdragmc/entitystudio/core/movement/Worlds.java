@@ -118,6 +118,9 @@ final class Worlds {
      * <p>And a walker is standing: walking hands the body to the air mode the tick it finds nothing underfoot, so no
      * walker starts a tick ungrounded — one that does is put in the air before it moves
      * ({@code LeaveGroundTransition}).
+     *
+     * <p>A glider's wing is open, which is what put it there ({@code CharacterMoveBlock.gliding}); it stays open while
+     * the env lets it ({@code MoveEnv.mayGlide}).
      */
     static MoveState in(String mode) {
         MoveState state = new MoveState();
@@ -125,6 +128,9 @@ final class Worlds {
         CharacterMoveBlock legs = state.block(CharacterMoveBlock.TYPE);
         if (MovementModes.WALKING.equals(mode)) {
             legs.land(1f);
+        }
+        if (MovementModes.GLIDING.equals(mode)) {
+            legs.gliding = true;
         }
         return state;
     }
