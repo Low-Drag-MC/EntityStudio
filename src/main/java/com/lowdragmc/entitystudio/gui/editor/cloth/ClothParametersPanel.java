@@ -129,6 +129,13 @@ final class ClothParametersPanel extends UIElement {
                 () -> config().useSelfCollisions));
         collision.addConfigurator(when(
                 bool(
+                        "self_intersections",
+                        () -> config().useSelfIntersections,
+                        v -> config().useSelfIntersections = v,
+                        true),
+                () -> config().useSelfCollisions));
+        collision.addConfigurator(when(
+                bool(
                         "self_collision_spheres",
                         () -> config().useSelfCollisionSpheres,
                         v -> config().useSelfCollisionSpheres = v,

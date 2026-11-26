@@ -8425,6 +8425,8 @@
   "es.cloth.param.self_collision_thickness.tips": "布料自己的层之间保持多远（格）：每一侧这么多，合起来是两倍",
   "es.cloth.param.self_collision_friction": "自碰撞摩擦",
   "es.cloth.param.self_collision_friction.tips": "布料的一层压在另一层上时拖得多紧：0 随意滑，1 最紧",
+  "es.cloth.param.self_intersections": "修复自相交",
+  "es.cloth.param.self_intersections.tips": "把已经穿过自己的布料解开：找出布料穿过自身三角形的地方，把穿过去的那部分一步一点地拉回原来那一侧。只在打开自碰撞时可用，在它之上开销还要再大一些。改它布料会从静止重新开始。",
   "es.cloth.param.self_collision_spheres": "自碰撞球",
   "es.cloth.param.self_collision_spheres.tips": "防止布料穿过自己的更省的办法：在一部分会动的顶点上放小球，两个球碰到就互相推开。比自碰撞粗糙，只在自碰撞关闭时出现。改它布料会从静止重新开始。",
   "es.cloth.param.self_collision_sphere_radius": "球半径",

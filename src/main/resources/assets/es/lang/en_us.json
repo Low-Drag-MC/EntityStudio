@@ -8441,6 +8441,8 @@
   "es.cloth.param.self_collision_thickness.tips": "How far apart, in blocks, the cloth keeps its own layers: this much on each side, so twice this in all",
   "es.cloth.param.self_collision_friction": "Self Friction",
   "es.cloth.param.self_collision_friction.tips": "How much one layer of the cloth drags on another it rests on: 0 slides freely, 1 the most",
+  "es.cloth.param.self_intersections": "Fix Self Intersections",
+  "es.cloth.param.self_intersections.tips": "Untangles cloth that has already passed through itself: finds where it crosses its own triangles and pulls the part that went through back to its side, a little each step. Only with Self Collision on, and costs more again on top of it. Changing it starts the cloth again from rest.",
   "es.cloth.param.self_collision_spheres": "Self Collision Spheres",
   "es.cloth.param.self_collision_spheres.tips": "A cheaper way to keep the cloth out of itself: a small sphere on some of its moving vertices, two pushed apart wherever they meet. Coarser than Self Collision, and only there while that is off. Changing it starts the cloth again from rest.",
   "es.cloth.param.self_collision_sphere_radius": "Sphere Radius",

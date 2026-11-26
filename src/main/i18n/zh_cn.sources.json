@@ -8425,6 +8425,8 @@
   "es.cloth.param.self_collision_thickness.tips": "36a2276bd807/6e77e3449438",
   "es.cloth.param.self_collision_friction": "361b79610b4d/463b830ca999",
   "es.cloth.param.self_collision_friction.tips": "303f38c09786/490dffcc0910",
+  "es.cloth.param.self_intersections": "4b3f6a20acb8/ef9db31c3489",
+  "es.cloth.param.self_intersections.tips": "98ae6896151b/19d7224aab10",
   "es.cloth.param.self_collision_spheres": "178d749b603c/a3fe6b056f86",
   "es.cloth.param.self_collision_spheres.tips": "25177366cd1c/c06137c44f7e",
   "es.cloth.param.self_collision_sphere_radius": "d1856bb2964d/a16695e60b81",

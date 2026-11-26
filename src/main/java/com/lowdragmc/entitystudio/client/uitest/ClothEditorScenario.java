@@ -659,19 +659,21 @@ public class ClothEditorScenario implements UIScenario {
         // self collision: its own rows only while it is on, the spheres' switch only while it is off
         reveal(s, "#es_cloth_param_self_collision");
         s.check(
-                        "off as it comes: its thickness and friction hidden, the spheres' switch there",
+                        "off as it comes: its thickness, friction and intersections hidden, the spheres' switch there",
                         ctx -> !asset(ctx).config.useSelfCollisions
                                 && !shown(byId(view(ctx), "es_cloth_param_self_collision_thickness"))
                                 && !shown(byId(view(ctx), "es_cloth_param_self_collision_friction"))
+                                && !shown(byId(view(ctx), "es_cloth_param_self_intersections"))
                                 && shown(byId(view(ctx), "es_cloth_param_self_collision_spheres")))
                 .click("#es_cloth_param_self_collision")
                 .waitUntil("on", ctx -> asset(ctx).config.useSelfCollisions)
                 .step("click off the switch", ClothEditorScenario::parkMouseAndBlur)
                 .frames(3)
                 .check(
-                        "its thickness and friction shown, the spheres' switch gone",
+                        "its thickness, friction and intersections shown, the spheres' switch gone",
                         ctx -> shown(byId(view(ctx), "es_cloth_param_self_collision_thickness"))
                                 && shown(byId(view(ctx), "es_cloth_param_self_collision_friction"))
+                                && shown(byId(view(ctx), "es_cloth_param_self_intersections"))
                                 && !shown(byId(view(ctx), "es_cloth_param_self_collision_spheres")))
                 .timeoutMs(20_000)
                 .waitUntil("the cloth built again, colliding with itself", ctx -> {
@@ -691,7 +693,40 @@ public class ClothEditorScenario implements UIScenario {
                     }
                     return at.length > 0;
                 })
-                .screenshot("cloth_editor_self_collision")
+                .screenshot("cloth_editor_self_collision");
+        // its intersection repair: a switch under it, which builds the cloth again with the analysis
+        reveal(s, "#es_cloth_param_self_intersections");
+        s.check("the intersection repair off as it comes", ctx -> !asset(ctx).config.useSelfIntersections)
+                .click("#es_cloth_param_self_intersections")
+                .waitUntil("on", ctx -> asset(ctx).config.useSelfIntersections)
+                .step("click off the switch", ClothEditorScenario::parkMouseAndBlur)
+                .timeoutMs(20_000)
+                .waitUntil("the cloth built again, repairing its intersections", ctx -> {
+                    ClothInstance instance = view(ctx).preview().instance();
+                    return instance != null
+                            && instance.hasResult()
+                            && instance.simulation() != null
+                            && instance.simulation().build().selfIntersections();
+                })
+                .waitMs(500)
+                .check("and running, every vertex a number", ctx -> {
+                    float[] at = view(ctx).preview().instance().positions();
+                    for (float value : at) {
+                        if (!Float.isFinite(value)) {
+                            return false;
+                        }
+                    }
+                    return at.length > 0;
+                })
+                .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
+                .waitUntil("the repair off again", ctx -> !asset(ctx).config.useSelfIntersections)
+                .waitUntil("and built again without it", ctx -> {
+                    ClothInstance instance = view(ctx).preview().instance();
+                    return instance != null
+                            && instance.simulation() != null
+                            && !instance.simulation().build().selfIntersections()
+                            && instance.simulation().build().selfCollisionPoints() != null;
+                })
                 .step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo())
                 .waitUntil("off again", ctx -> !asset(ctx).config.useSelfCollisions)
                 .step("the wind still", ctx -> state(ctx).setWindSpeed(0))

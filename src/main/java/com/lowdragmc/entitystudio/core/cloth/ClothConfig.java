@@ -9,12 +9,11 @@ import org.joml.Vector3f;
  * blocks (UE's centimetres / 100), seconds and kilograms; a block is a metre, so densities and air need no conversion.
  *
  * <p>Left out on purpose: UE's dead fields ({@code bUseXPBDConstraints}, {@code ShapeTargetStiffness},
- * {@code VolumeStiffness}, {@code bUseLocalSpaceSimulation}), the deprecated point-based wind model, and
- * {@code bUseSelfIntersections} (its global intersection analysis and contour minimisation, design doc 72 §10).
+ * {@code VolumeStiffness}, {@code bUseLocalSpaceSimulation}) and the deprecated point-based wind model.
  *
  * <p>Two kinds of field. Those a {@link ClothBuild} bakes — {@link #maxDistance} (which particles are pinned, which
  * anchor the tethers), {@link #useGeodesicTethers}, {@link #flatnessRatio}, {@link #useBendingElements} and the self
- * collision's two switches and its spheres' size and spacing — take a rebuild to change, as UE's
+ * collision's three switches and its spheres' size and spacing — take a rebuild to change, as UE's
  * {@code ClothConfigUpdated} recreates the cloth. Everything else is read each frame.
  */
 public final class ClothConfig {
@@ -90,6 +89,12 @@ public final class ClothConfig {
     public float selfCollisionThickness = 0.02f;
     /** 0..1 (UE clamps it so) */
     public float selfCollisionFriction;
+    /**
+     * UE's {@code bUseSelfIntersections}, only with {@link #useSelfCollisions}: where the cloth has already passed
+     * through itself, the springs of the part that went through are turned round to pull it back, and the crossing is
+     * shrunk a little each substep
+     */
+    public boolean useSelfIntersections;
     /** UE's {@code bUseSelfCollisionSpheres}: spheres on a thinned set of the free points; only without the above */
     public boolean useSelfCollisionSpheres;
     /** Blocks (UE's 0.5 cm) */
@@ -202,6 +207,7 @@ public final class ClothConfig {
         useSelfCollisions = o.useSelfCollisions;
         selfCollisionThickness = o.selfCollisionThickness;
         selfCollisionFriction = o.selfCollisionFriction;
+        useSelfIntersections = o.useSelfIntersections;
         useSelfCollisionSpheres = o.useSelfCollisionSpheres;
         selfCollisionSphereRadius = o.selfCollisionSphereRadius;
         selfCollisionSphereStiffness = o.selfCollisionSphereStiffness;
@@ -267,6 +273,7 @@ public final class ClothConfig {
                 && useSelfCollisions == c.useSelfCollisions
                 && selfCollisionThickness == c.selfCollisionThickness
                 && selfCollisionFriction == c.selfCollisionFriction
+                && useSelfIntersections == c.useSelfIntersections
                 && useSelfCollisionSpheres == c.useSelfCollisionSpheres
                 && selfCollisionSphereRadius == c.selfCollisionSphereRadius
                 && selfCollisionSphereStiffness == c.selfCollisionSphereStiffness

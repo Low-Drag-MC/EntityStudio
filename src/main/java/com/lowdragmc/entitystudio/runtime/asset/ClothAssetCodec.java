@@ -104,6 +104,7 @@ public final class ClothAssetCodec {
         tag.putBoolean("useSelfCollisions", c.useSelfCollisions);
         tag.putFloat("selfCollisionThickness", c.selfCollisionThickness);
         tag.putFloat("selfCollisionFriction", c.selfCollisionFriction);
+        tag.putBoolean("useSelfIntersections", c.useSelfIntersections);
         tag.putBoolean("useSelfCollisionSpheres", c.useSelfCollisionSpheres);
         tag.putFloat("selfCollisionSphereRadius", c.selfCollisionSphereRadius);
         tag.putFloat("selfCollisionSphereStiffness", c.selfCollisionSphereStiffness);
@@ -161,6 +162,7 @@ public final class ClothAssetCodec {
         c.useSelfCollisions = booleanOr(tag, "useSelfCollisions", c.useSelfCollisions);
         c.selfCollisionThickness = floatOr(tag, "selfCollisionThickness", c.selfCollisionThickness);
         c.selfCollisionFriction = floatOr(tag, "selfCollisionFriction", c.selfCollisionFriction);
+        c.useSelfIntersections = booleanOr(tag, "useSelfIntersections", c.useSelfIntersections);
         c.useSelfCollisionSpheres = booleanOr(tag, "useSelfCollisionSpheres", c.useSelfCollisionSpheres);
         c.selfCollisionSphereRadius = floatOr(tag, "selfCollisionSphereRadius", c.selfCollisionSphereRadius);
         c.selfCollisionSphereStiffness = floatOr(tag, "selfCollisionSphereStiffness", c.selfCollisionSphereStiffness);

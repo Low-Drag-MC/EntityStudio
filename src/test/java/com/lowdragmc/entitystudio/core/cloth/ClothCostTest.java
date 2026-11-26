@@ -84,12 +84,12 @@ class ClothCostTest {
     }
 
     /**
-     * Self collision of each kind on the same cape, and the cape among blocks (a floor and a wall of boxes handed over
-     * each frame, as the render thread does), with and without continuous collision: still nothing allocated, and what
-     * each costs printed against the same cape without it.
+     * Self collision of each kind on the same cape (the triangles' with its intersection repair too), and the cape among
+     * blocks (a floor and a wall of boxes handed over each frame, as the render thread does), with and without
+     * continuous collision: still nothing allocated, and what each costs printed against the same cape without it.
      */
     @ParameterizedTest
-    @ValueSource(strings = {"self", "spheres", "blocks", "blocksCcd"})
+    @ValueSource(strings = {"self", "intersections", "spheres", "blocks", "blocksCcd"})
     void selfCollisionAndBlocksAllocateNothing(String what) {
         ThreadMXBean threads = threadBean();
         Assumptions.assumeTrue(
@@ -99,7 +99,8 @@ class ClothCostTest {
         Cape cape = new Cape(
                 false,
                 config -> {
-                    config.useSelfCollisions = what.equals("self");
+                    config.useSelfCollisions = what.equals("self") || what.equals("intersections");
+                    config.useSelfIntersections = what.equals("intersections");
                     config.useSelfCollisionSpheres = what.equals("spheres");
                     // a sphere on every few points of the cape, not one a point: UE's 0.5 cm would find no pair
                     config.selfCollisionSphereRadius = 0.04f;

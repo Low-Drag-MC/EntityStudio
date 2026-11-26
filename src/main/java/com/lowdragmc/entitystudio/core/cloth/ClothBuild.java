@@ -94,6 +94,9 @@ public final class ClothBuild {
     /** UE's {@code BuildSelfCollisionData}: the free particles given a sphere, thinned to two culling radii apart */
     @Nullable
     final int[] sphereParticles;
+    /** {@link #selfTriangles}' edges and adjacency for the intersection analysis; null unless it is on */
+    @Nullable
+    final ClothSelfIntersection.Topology selfIntersectionTopology;
 
     /** UE's {@code DefaultSelfCollisionDisableNeighborDistance}: points this few edges apart never collide */
     static final int SELF_COLLISION_RINGS = 5;
@@ -275,8 +278,12 @@ public final class ClothBuild {
             }
             selfPoints = points.toIntArray();
             sphereParticles = null;
+            // UE's EditCondition: only with self collision, whose dynamic submesh it walks
+            selfIntersectionTopology =
+                    config.useSelfIntersections ? ClothSelfIntersection.Topology.of(selfTriangles, n) : null;
         } else {
             ringStart = ringNeighbours = selfTriangles = selfPoints = null;
+            selfIntersectionTopology = null;
             if (config.useSelfCollisionSpheres) {
                 // UE's IsBelowThreshold: a max distance at or under 0.1 cm gets no sphere
                 boolean[] free = new boolean[n];
@@ -429,6 +436,16 @@ public final class ClothBuild {
     @Nullable
     public int[] selfCollisionSpheres() {
         return sphereParticles;
+    }
+
+    /** Whether the cloth was built to repair its own intersections (self collision and self intersections both on). */
+    public boolean selfIntersections() {
+        return selfIntersectionTopology != null;
+    }
+
+    /** The triangles self collision keeps points off: those with a free particle. */
+    int selfCollisionTriangleCount() {
+        return selfTriangles == null ? 0 : selfTriangles.length / 3;
     }
 
     // ---- construction helpers ----

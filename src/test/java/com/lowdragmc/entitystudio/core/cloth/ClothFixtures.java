@@ -62,6 +62,45 @@ final class ClothFixtures {
         return new SubMesh(0, positions, normals, uv, null, joints, weights, indices);
     }
 
+    /** {@code parts} as one submesh, each part's vertices after the one before's: one cloth, several pieces. */
+    static SubMesh join(SubMesh... parts) {
+        int vertices = 0, indexCount = 0;
+        for (SubMesh part : parts) {
+            vertices += part.vertexCount();
+            indexCount += part.indices().length;
+        }
+        float[] positions = new float[3 * vertices], normals = new float[3 * vertices], uv = new float[2 * vertices];
+        byte[] joints = new byte[4 * vertices];
+        float[] weights = new float[4 * vertices];
+        int[] indices = new int[indexCount];
+        int v = 0, k = 0;
+        for (SubMesh part : parts) {
+            int count = part.vertexCount();
+            System.arraycopy(part.positions(), 0, positions, 3 * v, 3 * count);
+            System.arraycopy(part.normals(), 0, normals, 3 * v, 3 * count);
+            System.arraycopy(part.uv0(), 0, uv, 2 * v, 2 * count);
+            System.arraycopy(part.joints(), 0, joints, 4 * v, 4 * count);
+            System.arraycopy(part.weights(), 0, weights, 4 * v, 4 * count);
+            for (int index : part.indices()) {
+                indices[k++] = index + v;
+            }
+            v += count;
+        }
+        return new SubMesh(0, positions, normals, uv, null, joints, weights, indices);
+    }
+
+    /** {@code part} moved by {@code (dx, dy, dz)}. */
+    static SubMesh moved(SubMesh part, float dx, float dy, float dz) {
+        float[] positions = part.positions().clone();
+        for (int i = 0; i < positions.length; i += 3) {
+            positions[i] += dx;
+            positions[i + 1] += dy;
+            positions[i + 2] += dz;
+        }
+        return new SubMesh(
+                0, positions, part.normals(), part.uv0(), null, part.joints(), part.weights(), part.indices());
+    }
+
     static Mesh mesh(SubMesh... submeshes) {
         return new Mesh("cloth", new String[] {"root"}, new Matrix4f[] {new Matrix4f()}, submeshes);
     }

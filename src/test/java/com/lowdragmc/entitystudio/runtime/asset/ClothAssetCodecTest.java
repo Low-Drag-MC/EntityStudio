@@ -62,6 +62,7 @@ class ClothAssetCodecTest {
         c.useSelfCollisions = true;
         c.selfCollisionThickness = 0.035f;
         c.selfCollisionFriction = 0.45f;
+        c.useSelfIntersections = true;
         c.useSelfCollisionSpheres = true;
         c.selfCollisionSphereRadius = 0.012f;
         c.selfCollisionSphereStiffness = 0.65f;

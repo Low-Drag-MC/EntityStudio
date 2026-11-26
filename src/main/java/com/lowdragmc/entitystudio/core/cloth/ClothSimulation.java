@@ -950,9 +950,9 @@ public final class ClothSimulation {
         integrate(dt, aerodynamics, localDamping);
         colliders.substep(alpha, dt);
 
-        // the inits: buckling decided once on the substep's start, then self collision found, then the attachments,
-        // once
-        // (UE's order of ConstraintInits, ChaosClothConstraints.cpp:1742-1940)
+        // the inits: buckling decided once on the substep's start, then self collision found (its intersections
+        // analysed first), then the intersections' shrinking, then the attachments, once (UE's order of
+        // ConstraintInits, ChaosClothConstraints.cpp:1742-1940)
         if (config.useBendingElements && build.elements.length > 0) {
             for (int c = 0; c < buckled.length; c++) {
                 float angle = dihedral(x, build.elements, 4 * c);
@@ -969,7 +969,11 @@ public final class ClothSimulation {
         boolean selfSpheres =
                 self != null && !config.useSelfCollisions && config.useSelfCollisionSpheres && self.hasSpheres();
         if (selfContacts) {
-            self.findContacts(x, invM, interp, selfThickness);
+            boolean intersections = config.useSelfIntersections;
+            self.findContacts(x, invM, interp, selfThickness, intersections);
+            if (intersections) {
+                self.applyIntersections(p, invM);
+            }
         } else if (selfSpheres) {
             self.findPairs(x, invM, interp, sphereRadius, sphereStiffness);
         }
@@ -1796,6 +1800,12 @@ public final class ClothSimulation {
 
     public ClothColliders colliders() {
         return colliders;
+    }
+
+    /** Edges through the cloth's own triangles the last substep's intersection analysis found; 0 when it is off. */
+    int selfIntersectionCount() {
+        ClothSelfIntersection analysis = self == null ? null : self.intersections();
+        return analysis == null ? 0 : analysis.intersectionCount();
     }
 
     public int lastIterations() {

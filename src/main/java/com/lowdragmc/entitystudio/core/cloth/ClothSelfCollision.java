@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.cloth;
 
 import java.util.Arrays;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * A cloth's collisions with itself, UE's two kinds on the legacy path ({@code ChaosClothConstraints.cpp:505-557,
@@ -25,8 +26,9 @@ import java.util.Arrays;
  * leaves a hidden cloth's points where they are rather than pushing them apart), a point looks at no more than
  * {@link #VISITS_PER_POINT} triangles, and the pairs stop at their cap.
  *
- * <p>Not done: UE's {@code bUseSelfIntersections} — the global intersection analysis that recolours tangled regions so
- * the springs pull them back through, and the contour minimisation it feeds (design doc 72 §10).
+ * <p>With UE's {@code bUseSelfIntersections} on, {@link ClothSelfIntersection} analyses the substep first, on the same
+ * hash: its colours keep some pairs out of the search and turn others round, so a part that has gone through is pulled
+ * back, and it shrinks what it cannot colour ({@link #applyIntersections}).
  */
 final class ClothSelfCollision {
 
@@ -81,6 +83,12 @@ final class ClothSelfCollision {
     private final float[] closest = new float[3];
     /** Which point's neighbours each particle was last marked for: a lookup a candidate, not a search */
     private final int[] neighbourOf;
+    /** Null unless the cloth was built with self intersections */
+    @Nullable
+    private final ClothSelfIntersection intersections;
+    /** {@link #intersections} when this substep's search ran it, else null */
+    @Nullable
+    private ClothSelfIntersection analysed;
 
     // ---- spheres ----
     private final int[] spheres;
@@ -115,6 +123,9 @@ final class ClothSelfCollision {
         contactFlip = new boolean[capacity];
         neighbourOf = new int[n];
         Arrays.fill(neighbourOf, -1);
+        intersections = build.selfIntersectionTopology == null
+                ? null
+                : new ClothSelfIntersection(build.selfIntersectionTopology, triangles, n);
 
         spheres = build.sphereParticles;
         int sphereCount = spheres == null ? 0 : spheres.length;
@@ -163,6 +174,12 @@ final class ClothSelfCollision {
         return visited;
     }
 
+    /** The intersection analysis, null unless the cloth was built with it. */
+    @Nullable
+    ClothSelfIntersection intersections() {
+        return intersections;
+    }
+
     /**
      * Whether the animation has every particle within {@code reach} of each other this substep — the cloth collapsed to
      * a point: its box's diagonal is under it.
@@ -196,19 +213,39 @@ final class ClothSelfCollision {
      * @param animation where the animation has every particle this substep (UE's interpolated animation positions)
      */
     void findContacts(float[] x, float[] invM, float[] animation, float thickness) {
+        findContacts(x, invM, animation, thickness, false);
+    }
+
+    /**
+     * As above, and with {@code intersections} (and a build that made it) the intersection analysis first, on the same
+     * hash, as UE's {@code Init} runs it before handing its colours to the springs' ({@code ChaosClothConstraints.cpp:
+     * 1860-1861}). The analysis runs whatever the thickness and the animation: it looks for edges through triangles,
+     * not for anything near.
+     */
+    void findContacts(float[] x, float[] invM, float[] animation, float thickness, boolean intersections) {
         contacts = 0;
         visited = 0;
-        if (!hasTriangles() || !(thickness > 0)) {
+        analysed = null;
+        if (!hasTriangles()) {
             return;
         }
+        ClothSelfIntersection analysis = intersections ? this.intersections : null;
         float doubleThickness = 2 * thickness;
         // every contact would be dropped below as one the animation already has that close
-        if (animationWithin(animation, doubleThickness)) {
+        boolean springs = thickness > 0 && !animationWithin(animation, doubleThickness);
+        if (!springs && analysis == null) {
+            return;
+        }
+        hashTriangles(x, thickness);
+        if (analysis != null) {
+            analysis.analyse(x, invM, this);
+            analysed = analysis;
+        }
+        if (!springs) {
             return;
         }
         // one and a half on the point's side and on the triangle's: UE's PointProximityQuery's TotalThickness
         float reach = EXTRA_THICKNESS * thickness + EXTRA_THICKNESS * thickness;
-        hashTriangles(x, thickness);
         for (int pointIndex : points) {
             if (invM[pointIndex] == 0) {
                 continue;
@@ -218,7 +255,7 @@ final class ClothSelfCollision {
             for (int r = ringStart[pointIndex]; r < ringStart[pointIndex + 1]; r++) {
                 neighbourOf[ringNeighbours[r]] = pointIndex;
             }
-            int near = nearest(x, pointIndex, px, py, pz, reach);
+            int near = nearest(x, pointIndex, px, py, pz, reach, analysed);
             for (int j = 0; j < near; j++) {
                 int t = nearTriangle[j];
                 int a = triangles[3 * t], b = triangles[3 * t + 1], c = triangles[3 * t + 2];
@@ -241,6 +278,11 @@ final class ClothSelfCollision {
                 float side = (px - nearClosest[3 * j]) * normal[0]
                         + (py - nearClosest[3 * j + 1]) * normal[1]
                         + (pz - nearClosest[3 * j + 2]) * normal[2];
+                boolean flip = side < 0;
+                // on the other side of a contour from the triangle: pulled back through it instead
+                if (analysed != null && analysed.flips(pointIndex, a, b, c, t)) {
+                    flip = !flip;
+                }
                 int i = contacts++;
                 contactPoint[i] = pointIndex;
                 contactA[i] = a;
@@ -249,8 +291,19 @@ final class ClothSelfCollision {
                 contactBary[3 * i] = b0;
                 contactBary[3 * i + 1] = b1;
                 contactBary[3 * i + 2] = b2;
-                contactFlip[i] = side < 0;
+                contactFlip[i] = flip;
             }
+        }
+    }
+
+    /**
+     * UE's {@code FPBDTriangleMeshIntersections::Apply} on the prediction, the contours this substep's analysis could
+     * not colour shrunk: after the springs are found and before the tethers ({@code ChaosClothConstraints.cpp:
+     * 1893-1906}). Nothing when the search did not run the analysis.
+     */
+    void applyIntersections(float[] p, float[] invM) {
+        if (analysed != null) {
+            analysed.applyMinimization(p, invM);
         }
     }
 
@@ -303,11 +356,12 @@ final class ClothSelfCollision {
     }
 
     /**
-     * The point's nearest few triangles within {@code reach}, its neighbours (marked in {@link #neighbourOf}) left out:
-     * at each level in use, the cells from one back of the point's reach to its top. At most
-     * {@link #VISITS_PER_POINT} entries looked at.
+     * The point's nearest few triangles within {@code reach}, its neighbours (marked in {@link #neighbourOf}) and those
+     * the intersection analysis keeps it from left out: at each level in use, the cells from one back of the point's
+     * reach to its top. At most {@link #VISITS_PER_POINT} entries looked at.
      */
-    private int nearest(float[] x, int pointIndex, float px, float py, float pz, float reach) {
+    private int nearest(
+            float[] x, int pointIndex, float px, float py, float pz, float reach, @Nullable ClothSelfIntersection gia) {
         float loX = px - reach, loY = py - reach, loZ = pz - reach;
         float hiX = px + reach, hiY = py + reach, hiZ = pz + reach;
         int near = 0;
@@ -346,6 +400,9 @@ final class ClothSelfCollision {
                                     || neighbourOf[c] == pointIndex) {
                                 continue; // UE's DisabledCollisionElements: within five rings
                             }
+                            if (gia != null && gia.excludes(pointIndex, a, b, c, t)) {
+                                continue;
+                            }
                             closestOnTriangle(x, a, b, c, px, py, pz, bary, closest);
                             float dx = px - closest[0], dy = py - closest[1], dz = pz - closest[2];
                             float distanceSquared = dx * dx + dy * dy + dz * dz;
@@ -359,6 +416,55 @@ final class ClothSelfCollision {
             }
         }
         return near;
+    }
+
+    /**
+     * The hashed triangles whose boxes meet the box {@code lo .. hi}, each once, into {@code out} — UE's {@code
+     * FindAllIntersections} on the hash the springs search, which its edge search shares ({@code
+     * PBDTriangleMeshCollisions.cpp:1438}). At most {@code out.length} cells and entries looked at between them: a long
+     * edge in small cells is many empty cells, and a cloth crumpled into a ball is every triangle in a few.
+     *
+     * @return how many were put in {@code out}
+     */
+    int trianglesInBox(float loX, float loY, float loZ, float hiX, float hiY, float hiZ, int[] out) {
+        int found = 0;
+        int budget = out.length;
+        for (int i = 0; i < usedLevelCount; i++) {
+            int l = usedLevels[i];
+            float cell = Math.scalb(1f, l), inverse = Math.scalb(1f, -l);
+            // a triangle's box is no wider than its cell: one starting a cell before the box can still reach in
+            int x0 = floor((loX - cell) * inverse), x1 = floor(hiX * inverse);
+            int y0 = floor((loY - cell) * inverse), y1 = floor(hiY * inverse);
+            int z0 = floor((loZ - cell) * inverse), z1 = floor(hiZ * inverse);
+            for (long cx = x0; cx <= x1; cx++) {
+                for (long cy = y0; cy <= y1; cy++) {
+                    for (long cz = z0; cz <= z1; cz++) {
+                        if (--budget < 0) {
+                            return found;
+                        }
+                        int slot = hash((int) cx, (int) cy, (int) cz, l) & tableMask;
+                        for (int t = head[slot]; t >= 0; t = next[t]) {
+                            if (--budget < 0) {
+                                return found;
+                            }
+                            if (level[t] != l || cellX[t] != cx || cellY[t] != cy || cellZ[t] != cz) {
+                                continue;
+                            }
+                            if (box[6 * t] > hiX
+                                    || box[6 * t + 3] < loX
+                                    || box[6 * t + 1] > hiY
+                                    || box[6 * t + 4] < loY
+                                    || box[6 * t + 2] > hiZ
+                                    || box[6 * t + 5] < loZ) {
+                                continue;
+                            }
+                            out[found++] = t;
+                        }
+                    }
+                }
+            }
+        }
+        return found;
     }
 
     /** UE's {@code LodForCellSize}: the least power of two at least {@code size} wide, as its exponent. */
@@ -469,7 +575,7 @@ final class ClothSelfCollision {
      * Chaos's {@code TTriangle::GetNormal}: {@code (B - A) × (C - A)} made unit, the zero vector below {@code
      * UE_SMALL_NUMBER} on its squared length (cm⁴, here blocks⁴).
      */
-    private static float[] triangleNormal(float[] q, int a, int b, int c, float[] out) {
+    static float[] triangleNormal(float[] q, int a, int b, int c, float[] out) {
         int ka = 3 * a, kb = 3 * b, kc = 3 * c;
         float ux = q[kb] - q[ka], uy = q[kb + 1] - q[ka + 1], uz = q[kb + 2] - q[ka + 2];
         float vx = q[kc] - q[ka], vy = q[kc + 1] - q[ka + 1], vz = q[kc + 2] - q[ka + 2];
