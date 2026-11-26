@@ -110,7 +110,7 @@ public final class WarpEvents implements MotionWarping.Listener, RootMotionProce
          * The answer to On Root Motion: this tick's travel and turn, replaced. The last answer stands; a run that
          * never answers leaves them as they were.
          *
-         * @param travel the tick's travel, in model space and the animation's units
+         * @param travel the tick's travel, in model space and the animation's units: -Z forward, +X right, +Y up
          * @param yaw    the tick's turn, in body degrees
          * @implNote What a Java listener on {@link #ON_ROOT_MOTION} calls too.
          */

@@ -22,7 +22,7 @@ public final class StanceShape {
             wheel = 0.05)
     public float width = 0.6f;
 
-    @Configurable(name = "es.body.height")
+    @Configurable(name = "es.body.height", tips = "es.body.height.tips")
     @ConfigNumber(
             range = {0.05, 16},
             wheel = 0.05)

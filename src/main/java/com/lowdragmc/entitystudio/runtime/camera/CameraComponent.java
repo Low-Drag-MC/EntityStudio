@@ -131,7 +131,9 @@ public class CameraComponent extends ESComponent {
     @ConfigNumber(
             range = {1f, 100f},
             wheel = 1f)
-    @ScriptProperty(keywords = {"filmback", "film", "aspect"})
+    @ScriptProperty(
+            displayName = "Film Width",
+            keywords = {"filmback", "film", "aspect"})
     public float sensorWidth = 24.89f;
 
     /**
@@ -142,7 +144,9 @@ public class CameraComponent extends ESComponent {
     @ConfigNumber(
             range = {1f, 100f},
             wheel = 1f)
-    @ScriptProperty(keywords = {"filmback", "film", "aspect"})
+    @ScriptProperty(
+            displayName = "Film Height",
+            keywords = {"filmback", "film", "aspect"})
     public float sensorHeight = 14f;
 
     /**
@@ -224,7 +228,9 @@ public class CameraComponent extends ESComponent {
      * eating, drawing a bow or blocking.
      */
     @Configurable(name = "es.camera.vanilla_hands", tips = "es.camera.vanilla_hands.tip")
-    @ScriptProperty(keywords = {"hands", "view model", "arms"})
+    @ScriptProperty(
+            displayName = "Minecraft's Hands",
+            keywords = {"hands", "view model", "arms"})
     public VanillaHands vanillaHands = VanillaHands.HANDS_AND_ITEMS;
 
     /**

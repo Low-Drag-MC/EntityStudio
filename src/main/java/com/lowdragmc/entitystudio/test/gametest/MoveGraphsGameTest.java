@@ -453,19 +453,25 @@ public final class MoveGraphsGameTest {
                 "picked from the movers' modes, as every other mode pin is, not typed in",
                 EsMovementTypeHandles.MOVEMENT_MODE,
                 mode.getDataTypeHandle());
+        // what every layered move has, under the names a movement graph's Proposed Move gives the same settings: the
+        // pins' ids stay Unreal's (FINISH_VELOCITY_MODE…), which saved graphs are wired by
         assertEq(
                 helper,
                 "and then what every layered move has, Duration included since Launch has none",
                 List.of(
                         "Launch Velocity",
                         "Force Movement Mode",
-                        MoveGraphs.MIX_MODE,
-                        MoveGraphs.PRIORITY,
-                        MoveGraphs.DURATION,
-                        MoveGraphs.FINISH_VELOCITY_MODE,
-                        MoveGraphs.FINISH_SET_VELOCITY,
-                        MoveGraphs.FINISH_CLAMP_VELOCITY),
+                        "Mix Mode",
+                        "Priority",
+                        "Duration",
+                        "Finish Velocity",
+                        "Settle Velocity",
+                        "Settle Clamp"),
                 parameterPins(queue));
+        assertTrue(
+                helper,
+                "a pin keeps its id",
+                queue.getInputsById().get(PinExpansions.pinId(MOVE, MoveGraphs.FINISH_SET_VELOCITY)) != null);
         assertEq(
                 helper,
                 "the mix mode a dropdown of Unreal's four",
@@ -485,11 +491,11 @@ public final class MoveGraphsGameTest {
                         "Duration",
                         "Use Actor Rotation",
                         "Jump Rotation",
-                        MoveGraphs.MIX_MODE,
-                        MoveGraphs.PRIORITY,
-                        MoveGraphs.FINISH_VELOCITY_MODE,
-                        MoveGraphs.FINISH_SET_VELOCITY,
-                        MoveGraphs.FINISH_CLAMP_VELOCITY),
+                        "Mix Mode",
+                        "Priority",
+                        "Finish Velocity",
+                        "Settle Velocity",
+                        "Settle Clamp"),
                 parameterPins(queue));
         helper.succeed();
     }

@@ -4,8 +4,10 @@ import com.lowdragmc.entitystudio.core.movement.MoveInputField;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBlockType;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBlocks;
 import com.lowdragmc.entitystudio.core.movement.MoveIntentBuilder;
+import com.lowdragmc.entitystudio.core.util.RegistryRefs;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
+import com.lowdragmc.entitystudio.runtime.debug.DebugText;
 import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
@@ -37,9 +39,11 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDe
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BiConsumer;
+import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
@@ -255,6 +259,23 @@ public final class EsInputNodes {
             ctx.addOutputPort("value", valuePinFor(actionId()))
                     .withDisplayName(Component.translatable("kg.pin.value"))
                     .build();
+            // the model takes a node's name once, before any option is set — hand it over again
+            var model = getNodeModel();
+            if (model != null) {
+                model.setTitle(getDisplayName());
+            }
+        }
+
+        /**
+         * "Input Action: Jump" — the action in the title, as Unreal titles this entry by its asset. The option row
+         * below it is as narrow as the node, and cut a short name like {@code my_dash} to {@code my_d…}.
+         */
+        @Override
+        public Component getDisplayName() {
+            String ref = actionId();
+            return ref.isEmpty()
+                    ? super.getDisplayName()
+                    : Component.translatable("es.node.input_action.title", actionName(ref));
         }
 
         @Override
@@ -336,18 +357,34 @@ public final class EsInputNodes {
      *
      * <p>Defined in code because an annotation cannot carry a custom configurator — KilaGraph's convention
      * ("annotations are sugar, code is the API"), and the hook {@code CastNode} uses for its type picker.
+     *
+     * <p>The name on the option and none on the picker: the node draws the option's name beside the row, and the
+     * graph's Inspector panel labels the row with it — with the name on the picker instead, the panel showed a bare
+     * value.
      */
     static void defineActionOption(IOptionDefinitionContext ctx) {
         ctx.addOption(ACTION_OPTION, TypeHandles.STRING)
-                .withDisplayName(Component.empty())
+                .withDisplayName(Component.translatable("es.node.option.action"))
                 .withDefaultValue("")
                 .withConfigurable(
                         (value, type) -> IConfigurable.create(group -> group.addConfigurator(InspectorFields.assetRef(
-                                "es.node.option.action",
+                                "",
                                 ESAssetKinds.INPUT_ACTION,
                                 () -> value.getValue() instanceof String ref ? ref : "",
                                 value::setValue))))
                 .build();
+    }
+
+    /**
+     * An action as a title names it: a registered one by its name in the language ({@code es_jump} reads "Jump"),
+     * a file by its name without the folders and extension.
+     */
+    static Component actionName(String ref) {
+        String key = "es.registered."
+                + RegistryRefs.bareId(ref).toLowerCase(Locale.ROOT).replace(':', '.');
+        return Language.getInstance().has(key)
+                ? Component.translatable(key)
+                : Component.literal(DebugText.shortId(RegistryRefs.bareId(ref)));
     }
 
     /**
@@ -578,7 +615,10 @@ public final class EsInputNodes {
             }
         }
 
-        /** "Set Character Input (Jump, Crouch)" — the block, and what this node sets of it. */
+        /**
+         * "Set Movement Input (Character Input: Jump, Crouch)" — the node's own name, as Add Node lists it, then the
+         * block and what this node sets of it.
+         */
         @Override
         public Component getDisplayName() {
             MoveIntentBlockType<?> type = block();

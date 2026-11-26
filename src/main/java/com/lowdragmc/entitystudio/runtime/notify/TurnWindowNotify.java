@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
 import com.lowdragmc.lowdraglib2.configurator.annotation.ConfigNumber;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import java.util.Locale;
+import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -110,10 +111,14 @@ public final class TurnWindowNotify extends ConfiguredStateNotify<TurnWindowNoti
         return TYPE;
     }
 
-    /** The bar reads the mode and, where it turns, how fast: {@code control_rotation 45°/s}, {@code locked}. */
+    /**
+     * The bar reads the mode, by the name its dropdown gives it, and, where it turns, how fast: {@code Control Rotation
+     * 45°/s}, {@code Locked}.
+     */
     @Override
     public String label() {
-        String name = mode.name().toLowerCase(Locale.ROOT);
+        String name = Component.translatable(TurnMode.class.getName() + "." + mode.name())
+                .getString();
         if (mode == TurnMode.DEFAULT || mode == TurnMode.LOCKED) {
             return name;
         }

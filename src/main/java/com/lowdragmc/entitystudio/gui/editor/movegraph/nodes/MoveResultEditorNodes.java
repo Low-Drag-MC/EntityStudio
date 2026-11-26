@@ -176,28 +176,25 @@ public final class MoveResultEditorNodes {
             // one this build never heard of, and a dropdown would make the shipped six the only ones an author could
             // name.
             //
-            // Blank display name on the three picker rows: the row draws the option's own label AND the configurator
-            // draws its name, so a display name here would show the label twice ("mixMode Mix Mode"). The
-            // configurator's label reads "Preferred Mode", Unreal's name for it, not "Mode": it does not say what mode
-            // the move runs in, it puts the body in one when the move starts.
+            // The name on the option, the three picker rows unlabelled: the node draws the option's name beside its
+            // row, and the Inspector panel puts the option's name on the row — blank there, the panel showed a bare
+            // value. "Preferred Mode", Unreal's name for it, not "Mode": it does not say what mode the move runs in,
+            // it puts the body in one when the move starts.
             context.addOption("mode", TypeHandles.STRING)
-                    .withDisplayName(Component.empty())
+                    .withDisplayName(Component.translatable("es.move.setting.mode"))
                     .withTooltips(Tooltips.of("es.move.setting.mode.tips"))
                     .withDefaultValue("")
-                    .withConfigurable((value, type) -> IConfigurable.create(
-                            group -> group.addConfigurator(search("es.move.setting.mode", value, MovementModes::ids))))
+                    .withConfigurable((value, type) ->
+                            IConfigurable.create(group -> group.addConfigurator(search("", value, MovementModes::ids))))
                     .build();
             // Stored by NAME, like the transition's blend mode: an enum ordinal moves the day the list grows, and this
             // one is persisted. A closed set, so a dropdown (see choice).
             context.addOption("mixMode", TypeHandles.STRING)
-                    .withDisplayName(Component.empty())
+                    .withDisplayName(Component.translatable("es.move.setting.mix_mode"))
                     .withTooltips(Tooltips.of("es.move.setting.mix_mode.tips"))
                     .withDefaultValue(MoveMixMode.ADDITIVE_VELOCITY.name())
-                    .withConfigurable((value, type) -> IConfigurable.create(group -> group.addConfigurator(choice(
-                            "es.move.setting.mix_mode",
-                            value,
-                            MoveMixMode.values(),
-                            MoveMixMode.ADDITIVE_VELOCITY.name()))))
+                    .withConfigurable((value, type) -> IConfigurable.create(group -> group.addConfigurator(
+                            choice("", value, MoveMixMode.values(), MoveMixMode.ADDITIVE_VELOCITY.name()))))
                     .build();
             context.addOption("priority", TypeHandles.INT)
                     .withDisplayName(Component.translatable("es.move.setting.priority"))
@@ -211,14 +208,11 @@ public final class MoveResultEditorNodes {
                     .withDefaultValue(0f)
                     .build();
             context.addOption("finishMode", TypeHandles.STRING)
-                    .withDisplayName(Component.empty())
+                    .withDisplayName(Component.translatable("es.move.setting.finish_mode"))
                     .withTooltips(Tooltips.of("es.move.setting.finish_mode.tips"))
                     .withDefaultValue(FinishVelocity.Mode.MAINTAIN.name())
-                    .withConfigurable((value, type) -> IConfigurable.create(group -> group.addConfigurator(choice(
-                            "es.move.setting.finish_mode",
-                            value,
-                            FinishVelocity.Mode.values(),
-                            FinishVelocity.Mode.MAINTAIN.name()))))
+                    .withConfigurable((value, type) -> IConfigurable.create(group -> group.addConfigurator(
+                            choice("", value, FinishVelocity.Mode.values(), FinishVelocity.Mode.MAINTAIN.name()))))
                     .build();
             // Which of these four are read depends on the mode above: Set uses the three, Clamp the fourth, Maintain
             // none (FinishVelocity).

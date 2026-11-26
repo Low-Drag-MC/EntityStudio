@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.gui.editor.movegraph.nodes;
 
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
+import com.lowdragmc.entitystudio.core.movement.MoveIntentBlockType;
+import com.lowdragmc.entitystudio.core.movement.MoveIntentBlocks;
 import com.lowdragmc.entitystudio.core.movement.graph.MoveGraphContext;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimTypeHandles;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode;
@@ -64,16 +66,34 @@ public final class MoveReadingEditorNodes {
         if (I18n.exists(key)) {
             return I18n.get(key);
         }
-        int dot = reading.lastIndexOf('.');
-        return dot < 0
-                ? humanise(reading)
-                : blockName(reading.substring(0, dot)) + " · " + humanise(reading.substring(dot + 1));
+        // a block's request and its state are both readable, under one block id: the request's are marked, or the
+        // character's Jump pressed and its jumping state would both read "Character · …"
+        boolean intent = reading.startsWith(INTENT);
+        String field = intent ? reading.substring(INTENT.length()) : reading;
+        int dot = field.lastIndexOf('.');
+        if (dot < 0) {
+            return humanise(reading);
+        }
+        String block = field.substring(0, dot);
+        return (intent ? intentBlockName(block) : blockName(block)) + " · " + humanise(field.substring(dot + 1));
     }
+
+    /** How {@code MoveGraphContext} marks a reading of a block's request rather than its state. */
+    private static final String INTENT = "intent.";
 
     /** {@code es:character} reads as "Character" — the namespace is noise in a palette. */
     private static String blockName(String blockId) {
         int colon = blockId.indexOf(':');
         return humanise(colon < 0 ? blockId : blockId.substring(colon + 1));
+    }
+
+    /** A request block by the name its input fields go under ("Character Input"), or its id's words and "Input". */
+    private static String intentBlockName(String blockId) {
+        MoveIntentBlockType<?> type = MoveIntentBlocks.byId(blockId);
+        if (type != null && I18n.exists(type.labelKey())) {
+            return I18n.get(type.labelKey());
+        }
+        return I18n.get("es.move.reading.intent_block", blockName(blockId));
     }
 
     /** {@code groundNormal} and {@code ground_normal} both read as "Ground Normal". */

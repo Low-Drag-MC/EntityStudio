@@ -90,6 +90,11 @@ public class MoveGraphResource extends GraphResource<MoveGraph> {
             IResourceProvider<CompoundTag> provider) {
         return RegisteredFolders.decorate(
                 new GraphResourceProviderContainer<MoveGraph>(this, provider) {
+                    {
+                        // the built-in moves by their names (Jump To), in the panel and the picker, not es:jump_to
+                        nameSupplier = RegisteredFolders.names(provider, nameSupplier);
+                    }
+
                     @Override
                     protected GraphEditorView createEditorView() {
                         return new GraphEditorView(getGraphViewFactory()) {

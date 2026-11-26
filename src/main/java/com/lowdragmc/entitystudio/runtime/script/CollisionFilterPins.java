@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.script;
 
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
+import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
@@ -9,12 +10,16 @@ import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.IFieldValueConfigurable;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
+import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
@@ -48,15 +53,19 @@ public final class CollisionFilterPins {
             TypeHandleHelpers.setCustomColor(handle, 0xFF8FD16F);
             TypeHandleHelpers.setCustomDefaultValue(handle, () -> "");
         }
-        // Unlabelled, as every inline editor here is: the pin draws its own name beside it
+        // Unlabelled, as every inline editor here is: the pin draws its own name beside it. Channels by their names,
+        // as the Collider's response grid shows them, not es:vanilla_aim
         TypeHandleHelpers.setCustomConfigurable(
                 CHANNEL,
-                (value, type) ->
-                        IConfigurable.create(group -> group.addConfigurator(search(value, CollisionChannels::ids))));
+                (value, type) -> IConfigurable.create(group -> group.addConfigurator(
+                        search(value, CollisionChannels::ids, null, CollisionFilterPins::channelName))));
         TypeHandleHelpers.setCustomConfigurable(
                 OBJECT_TYPE,
-                (value, type) -> IConfigurable.create(group -> group.addConfigurator(
-                        search(value, () -> CollisionChannels.ids(CollisionChannels.Kind.OBJECT)))));
+                (value, type) -> IConfigurable.create(group -> group.addConfigurator(search(
+                        value,
+                        () -> CollisionChannels.ids(CollisionChannels.Kind.OBJECT),
+                        null,
+                        CollisionFilterPins::channelName))));
         TypeHandleHelpers.setCustomConfigurable(
                 PROFILE,
                 (value, type) ->
@@ -66,7 +75,7 @@ public final class CollisionFilterPins {
                 (value, type) -> IConfigurable.create(group -> {
                     for (String id : CollisionChannels.ids(CollisionChannels.Kind.OBJECT)) {
                         group.addConfigurator(new BooleanConfigurator(
-                                id,
+                                channelName(id),
                                 () -> typesOf(value).contains(id),
                                 on -> {
                                     Set<String> types = typesOf(value);
@@ -102,8 +111,21 @@ public final class CollisionFilterPins {
      */
     static SearchComponentConfigurator<String> search(
             IFieldValueConfigurable value, Supplier<List<String>> ids, @Nullable String blankKey) {
+        return search(value, ids, blankKey, id -> id);
+    }
+
+    /** The same, showing each id as {@code names} calls it and finding it by that name as well as by its id. */
+    static SearchComponentConfigurator<String> search(
+            IFieldValueConfigurable value,
+            Supplier<List<String>> ids,
+            @Nullable String blankKey,
+            Function<String, String> names) {
         // asked here, on the render thread, before the search asks on a thread of its own
         List<String> known = List.copyOf(ids.get());
+        Map<String, String> named = new HashMap<>();
+        for (String id : known) {
+            named.put(id, names.apply(id));
+        }
         String blank =
                 blankKey == null ? "---" : Component.translatable(blankKey).getString();
         Consumer<String> set = value::setValue;
@@ -128,13 +150,22 @@ public final class CollisionFilterPins {
                         if (Thread.currentThread().isInterrupted()) {
                             return;
                         }
-                        if (needle.isEmpty() || id.toLowerCase(Locale.ROOT).contains(needle)) {
+                        if (needle.isEmpty()
+                                || id.toLowerCase(Locale.ROOT).contains(needle)
+                                || named.get(id).toLowerCase(Locale.ROOT).contains(needle)) {
                             results.accept(id);
                         }
                     }
                 },
-                id -> id,
-                UIElementProvider.text(id -> Component.literal(id == null || id.isEmpty() ? blank : id)));
+                id -> id == null || id.isEmpty() ? id : named.getOrDefault(id, id),
+                UIElementProvider.text(
+                        id -> Component.literal(id == null || id.isEmpty() ? blank : named.getOrDefault(id, id))));
+    }
+
+    /** A channel by its name in the language, or its id for one the language does not name. */
+    private static String channelName(String id) {
+        String key = ColliderComponent.channelLabel(id);
+        return Language.getInstance().has(key) ? Language.getInstance().getOrDefault(key) : id;
     }
 
     private static Set<String> typesOf(IFieldValueConfigurable value) {

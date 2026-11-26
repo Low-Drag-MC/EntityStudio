@@ -58,6 +58,8 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> implement
     private String locatedFor;
     /** See {@link #setNames}. */
     private Function<String, @Nullable String> names = ref -> null;
+    /** What the row says ({@link #shown}); refreshed by its tick, which an inactive (read-only) row does not get. */
+    private final Label label;
 
     public AssetRefConfigurator(
             String name,
@@ -103,7 +105,7 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> implement
                 })
                 .addClass("configurator_preview_bg");
 
-        Label label = new Label();
+        label = new Label();
         label.bindDataSource(SupplierDataSource.of(() -> shown(getValue())));
         // a Label draws its text at natural width, outside its own rect, by default: a long asset name painted over
         // the neighbouring widgets. Clipped, and rolled on hover so it is still readable (as the Source Model drawer
@@ -294,6 +296,9 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> implement
      */
     public AssetRefConfigurator<T> setNames(Function<String, @Nullable String> names) {
         this.names = names;
+        // said now: the label was first written before there were names, and a read-only row's never ticks again,
+        // so a registered entry written by its bare id (Default Controls' es_move) kept showing the id
+        label.setText(shown(getValue()));
         return this;
     }
 

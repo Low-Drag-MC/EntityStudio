@@ -122,11 +122,11 @@ public final class ClientKeys {
     }
 
     /**
-     * An analogue axis. Two pairs, answering different questions: {@code look.*} is how far the camera actually
+     * An analogue axis. Two pairs, answering different questions: {@code view.turned_*} is how far the camera actually
      * turned, for a script reacting to the view without owning it; {@code mouse.*} is what the mouse asked for, taken
      * from {@code MouseHandler.turnPlayer} after vanilla's filtering and before anything turned anybody
-     * ({@code ClientMouse}), so a script binding it decides. Reading {@code look.*} while also driving the camera is
-     * reading your own output.
+     * ({@code ClientMouse}), so a script binding it decides. Reading {@code view.turned_*} while also driving the
+     * camera is reading your own output.
      */
     private static Sample axis(String name) {
         return switch (name) {

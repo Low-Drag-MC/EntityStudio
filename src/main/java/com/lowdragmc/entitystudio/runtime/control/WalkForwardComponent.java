@@ -23,7 +23,7 @@ public class WalkForwardComponent extends InputProducerComponent {
     public static final String TYPE = "walk_forward";
 
     /** Blocks per second. 0, the default, asks for nothing, so an unset component behaves as no component. */
-    @Configurable(name = "es.walk_forward.speed")
+    @Configurable(name = "es.walk_forward.speed", tips = "es.walk_forward.speed.tips")
     @ConfigNumber(range = {0f, 64f})
     private float speed;
 

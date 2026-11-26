@@ -19,7 +19,9 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Function;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
@@ -332,6 +334,39 @@ public final class MoveGraphs {
     @Nullable
     public static Entry get(@Nullable String ref) {
         return REGISTRY.get(ref);
+    }
+
+    /**
+     * What the node calls a pin of the move under {@code ref}: a built-in's in the player's language, the settings every
+     * layered move has by the names a movement graph's Proposed Move gives them; a graph's parameter by the name its
+     * author gave it.
+     */
+    public static Component pinLabel(@Nullable String ref, String pin) {
+        String key = pinKey(ref, pin);
+        return key == null ? Component.literal(pin) : Component.translatable(key);
+    }
+
+    /** What a built-in's pin does, or null for a graph's parameter, which has nothing written about it. */
+    @Nullable
+    public static Component pinTips(@Nullable String ref, String pin) {
+        String key = pinKey(ref, pin);
+        return key == null ? null : Component.translatable(key + ".tips");
+    }
+
+    @Nullable
+    private static String pinKey(@Nullable String ref, String pin) {
+        if (get(ref) == null) {
+            return null;
+        }
+        return switch (pin) {
+            case MIX_MODE -> "es.move.setting.mix_mode";
+            case PRIORITY -> "es.move.setting.priority";
+            case DURATION -> "es.move.setting.duration";
+            case FINISH_VELOCITY_MODE -> "es.move.setting.finish_mode";
+            case FINISH_SET_VELOCITY -> "es.move.setting.finish_velocity";
+            case FINISH_CLAMP_VELOCITY -> "es.move.setting.finish_clamp";
+            default -> "es.layered_move.pin." + pin.toLowerCase(Locale.ROOT).replace(' ', '_');
+        };
     }
 
     public static List<String> ids() {

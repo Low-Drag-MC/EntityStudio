@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.gui.editor.input.InputAssetContainer;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
+import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import java.util.Collections;
@@ -180,6 +181,18 @@ public final class RegisteredFolders {
         }
         // a bare name is any asset's name too: only a registered one is named so
         return picked || ESAssets.registeredRefs(kind).contains(id) ? name : null;
+    }
+
+    /**
+     * What a cell of {@code provider} is called: a registered entry by its name in the language
+     * ({@link RegisteredAssetDialog#nameOf}), and anything else as {@code otherwise} calls it. For a container that
+     * names its cells itself, which {@link #decorate} cannot reach.
+     */
+    public static Function<IResourcePath, String> names(
+            IResourceProvider<?> provider, Function<IResourcePath, String> otherwise) {
+        return provider instanceof Folder<?> folder
+                ? path -> RegisteredAssetDialog.nameOf(folder.kind(), folder.idOf(path))
+                : otherwise;
     }
 
     /** The id a stand-in tag names, or null for a tag that is an asset. */

@@ -156,12 +156,12 @@ public record LayeredMoveClass(String move, Map<String, Object> parameters) {
 
         @Override
         public void defineOption(IOptionBuilder<?> option, MemberParam param, Component label) {
-            String name = label.getString();
-            option.withDisplayName(Component.empty())
+            // the name on the option, which the graph's Inspector panel labels the row with; none on the picker
+            option.withDisplayName(label)
                     .withDefaultValue("")
                     .withConfigurable((value, type) ->
                             IConfigurable.create(group -> group.addConfigurator(InspectorFields.assetRef(
-                                    name,
+                                    "",
                                     ESAssetKinds.MOVE_GRAPH,
                                     () -> value.getValue() instanceof String ref ? ref : "",
                                     value::setValue))));
@@ -182,8 +182,8 @@ public record LayeredMoveClass(String move, Map<String, Object> parameters) {
                 pins.add(new Pin(
                         declared.name(),
                         declared.type(),
-                        Component.literal(declared.name()),
-                        null,
+                        MoveGraphs.pinLabel(ref, declared.name()),
+                        MoveGraphs.pinTips(ref, declared.name()),
                         declared.declaredDefault()));
             }
             return pins;
