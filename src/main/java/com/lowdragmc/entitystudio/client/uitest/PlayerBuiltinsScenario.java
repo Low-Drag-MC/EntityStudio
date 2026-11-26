@@ -36,6 +36,7 @@ import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.editor.resource.ResourceInstance;
 import com.lowdragmc.lowdraglib2.editor.ui.View;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
@@ -319,6 +320,14 @@ public class PlayerBuiltinsScenario implements UIScenario {
                         .one()
                         .element()
                         .isDisplayed())
+                // the open component runs below the Inspector's fold, where a click lands on nothing
+                .step(
+                        "scroll the Inspector to it",
+                        ctx -> reveal(ctx.query()
+                                .withId("es_player_skin_detect")
+                                .one()
+                                .element()))
+                .settleMs(300)
                 .screenshot("03_player_skin_inspector")
                 .step(
                         "press Auto Detect",
@@ -340,6 +349,11 @@ public class PlayerBuiltinsScenario implements UIScenario {
                 .waitUntil("and back", ctx -> skinLists(skin(ctx)).equals(ctx.get(SKIN_BY_HAND)));
 
         s.step(
+                        "scroll the Inspector to Add Component",
+                        ctx -> reveal(
+                                ctx.query().withId("es_add_component").one().element()))
+                .settleMs(300)
+                .step(
                         "Add Component",
                         ctx -> clickCenter(
                                 ctx,
@@ -423,6 +437,15 @@ public class PlayerBuiltinsScenario implements UIScenario {
     private static void unfold(com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup group) {
         if (group != null && group.isCollapse()) {
             group.setCollapse(false);
+        }
+    }
+
+    private static void reveal(UIElement target) {
+        for (UIElement at = target.getParent(); at != null; at = at.getParent()) {
+            if (at instanceof ScrollerView scroller) {
+                scroller.scrollToChild(target);
+                return;
+            }
         }
     }
 
