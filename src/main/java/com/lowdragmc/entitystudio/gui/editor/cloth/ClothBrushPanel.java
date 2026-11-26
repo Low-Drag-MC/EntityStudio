@@ -199,12 +199,23 @@ final class ClothBrushPanel extends UIElement {
         return row;
     }
 
-    /** The eyedropper beside the value: the next click on the cloth takes the value there. */
+    /**
+     * The eyedropper beside the value, a toggle: pressed, the next click on the cloth takes the value there and lets it
+     * go; pressed again, it stops. In the tools' look for the one in use.
+     */
     private Button picker() {
         Button pick = new Button();
-        pick.setText("es.cloth.brush.pick").setOnClick(e -> painter.armPicking());
+        pick.setText("es.cloth.brush.pick").setOnClick(e -> painter.setPicking(!painter.picking()));
         pick.style(style -> style.tooltips(Component.translatable("es.cloth.brush.pick.tips")));
         pick.setId("es_cloth_pick");
+        // followed from the pane, which ticks while the Value row is hidden: Shift+G arms and lets go of it there too
+        Boolean[] shown = {null};
+        conditions.add(() -> {
+            if (!Boolean.valueOf(painter.picking()).equals(shown[0])) {
+                shown[0] = painter.picking();
+                ClothEditorView.showOn(pick, shown[0]);
+            }
+        });
         return wholeWords(pick, "es.cloth.brush.pick");
     }
 

@@ -85,6 +85,7 @@ public class ClothEditorScenario implements UIScenario {
     private static final String FLAG_MESH = "cloth_editor.flag_mesh";
     private static final String STILL = "cloth_editor.still";
     private static final String DOWNWIND = "cloth_editor.downwind";
+    private static final String PICKED = "cloth_editor.picked";
 
     private static final int COLUMNS = ClothExample.CAPE_COLUMNS;
     private static final int ROWS = ClothExample.CAPE_ROWS;
@@ -325,6 +326,38 @@ public class ClothEditorScenario implements UIScenario {
                         ctx -> view(ctx).statusText().getString().contains("1.000"))
                 .settleMs(300)
                 .screenshot("cloth_editor_pinned_top");
+
+        // Pick stays pressed until the cloth is clicked or it is pressed again; Shift+G off the cloth presses it too
+        s.click("#es_cloth_pick")
+                .waitUntil("Pick pressed", ClothEditorScenario::picking)
+                .check(
+                        "and the status bar asks for a click on the cloth",
+                        ctx -> view(ctx).statusText().getString().equals(I18n.get("es.cloth.status.picking")))
+                .click("#es_cloth_pick")
+                .waitUntil("pressed again, let go", ctx -> !picking(ctx))
+                .key(GLFW.GLFW_KEY_G, GLFW.GLFW_MOD_SHIFT)
+                .waitUntil("Shift+G off the cloth pressed it", ClothEditorScenario::picking)
+                .step("the mouse on the erased top row", ctx -> {
+                    float[] at = project(ctx, inside(ctx, 0, 4, 0.15f));
+                    ctx.input().moveTo(at[0], at[1]);
+                })
+                .frames(3)
+                .step(
+                        "what is there",
+                        ctx -> ctx.put(PICKED, view(ctx).preview().painter().valueUnderCursor()));
+        EsUiTest.clickPoint(s, "click it", ctx -> project(ctx, inside(ctx, 0, 4, 0.15f)));
+        s.waitUntil("the value taken from there", ctx -> {
+                    float taken = state(ctx).value(), there = ctx.<Float>get(PICKED);
+                    ctx.log("took " + taken + " where the cursor read " + there);
+                    return taken < 0.5f && Math.abs(taken - there) < 1e-3f;
+                })
+                .check("and Pick let go", ctx -> !picking(ctx))
+                .step("the value back to 1", ctx -> state(ctx).setValue(1))
+                .step("the mouse off the viewport", ClothEditorScenario::parkMouse);
+    }
+
+    private static boolean picking(TestContext ctx) {
+        return view(ctx).preview().painter().picking();
     }
 
     // ------------------------------------------------------------------ layers

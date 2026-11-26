@@ -174,21 +174,24 @@ final class ClothLayersPanel extends UIElement {
         element.style(style -> style.tooltips(Component.translatable("es.cloth.layers.skin_blend.tips")));
         // in the toggle's place, so the names line up
         UIElement spacer = new UIElement();
-        spacer.layout(l -> l.width(12).height(12).flexShrink(0));
+        spacer.layout(l -> l.width(FIELD_HEIGHT).height(FIELD_HEIGHT).flexShrink(0));
         UIElement swatch = new UIElement();
-        swatch.layout(l -> l.width(4).height(12).flexShrink(0));
+        swatch.layout(l -> l.width(4).height(FIELD_HEIGHT).flexShrink(0));
         swatch.style(style -> style.backgroundTexture(new ColorRectTexture(SKIN_BLEND_COLOUR)));
         Label name = new Label();
         name.setText("es.cloth.layers.skin_blend");
         name.textStyle(style -> style.textAlignVertical(Vertical.CENTER).textWrap(TextWrap.HOVER_ROLL));
         StateTreeWidgets.fit(name);
-        name.layout(l -> l.height(12));
+        name.layout(l -> l.height(FIELD_HEIGHT));
         element.addChildren(spacer, swatch, name);
         return element;
     }
 
     /** The skin blend's swatch: a colour no use has */
     static final int SKIN_BLEND_COLOUR = 0xFFD8A070;
+
+    /** A row's field, dropdown and tick box: as tall as every field row's in the editor, LDLib2's own 14 */
+    private static final float FIELD_HEIGHT = 14;
 
     /** A swatch a use: the same colour for a use wherever it is shown */
     static int colourOf(ClothTarget target) {
@@ -235,11 +238,11 @@ final class ClothLayersPanel extends UIElement {
             enabled.setOn(mask.enabled, false);
             enabled.setOnToggleChanged(this::turn);
             enabled.style(style -> style.tooltips(Component.translatable("es.cloth.layers.enabled.tips")));
-            enabled.layout(l -> l.width(12).height(12).flexShrink(0));
+            enabled.layout(l -> l.width(FIELD_HEIGHT).height(FIELD_HEIGHT).flexShrink(0));
             enabled.setId("es_cloth_layer_enabled_" + index);
 
             UIElement swatch = new UIElement();
-            swatch.layout(l -> l.width(4).height(12).flexShrink(0));
+            swatch.layout(l -> l.width(4).height(FIELD_HEIGHT).flexShrink(0));
             ColorRectTexture[] swatches = new ColorRectTexture[ClothTarget.values().length];
             swatch.style(style -> style.backgroundTexture(DynamicTexture.of(() -> {
                 int t = mask.target.ordinal();
@@ -253,7 +256,7 @@ final class ClothLayersPanel extends UIElement {
             name.setAnyString();
             name.setText(mask.name, false);
             name.setTextResponder(this::rename);
-            name.layout(l -> l.flex(1).minWidth(20).height(12));
+            name.layout(l -> l.flex(1).minWidth(20).height(FIELD_HEIGHT));
             name.style(style -> style.tooltips(Component.translatable("es.cloth.layers.name.tips")));
             name.addEventListener(UIEvents.FOCUS, e -> state.selectLayer(indexOf(mask)));
             name.setId("es_cloth_layer_name_" + index);
@@ -276,7 +279,7 @@ final class ClothLayersPanel extends UIElement {
             use.setOnValueChanged(this::retarget);
             // the name and the use share the row half and half, so a narrow pane cuts both rather than squeezing the
             // name away, and a wide one shows both whole
-            use.layout(l -> l.flex(1).minWidth(30).height(12));
+            use.layout(l -> l.flex(1).minWidth(30).height(FIELD_HEIGHT));
             tipUse(mask.target);
             use.setId("es_cloth_layer_use_" + index);
 

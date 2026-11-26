@@ -443,8 +443,8 @@ public class ClothEditorView extends View implements ClothEdits, ClothPainter.Ed
 
     /**
      * Ctrl+S saves; H switches between painting and simulating; F frames the body; while painting {@code [} and
-     * {@code ]} size the brush, with Ctrl its strength, and Shift+G takes the value under the cursor. A text field
-     * being typed in keeps its keys.
+     * {@code ]} size the brush, with Ctrl its strength, and Shift+G takes the value under the cursor (off the cloth it
+     * presses or lets go of Pick). A text field being typed in keeps its keys.
      */
     private void onKeyDown(UIEvent event) {
         boolean ctrl = event.isCtrlDown(), shift = event.isShiftDown();
@@ -465,7 +465,13 @@ public class ClothEditorView extends View implements ClothEdits, ClothPainter.Ed
                 ClothViewOptions.setRadius(ClothViewOptions.radius() * (up ? 1.1f : 1 / 1.1f));
             }
         } else if (state.painting() && event.keyCode == GLFW.GLFW_KEY_G && shift && !ctrl) {
-            preview.painter().pickValue();
+            ClothPainter painter = preview.painter();
+            // on the cloth it takes the value there at once; off it, it presses or lets go of Pick
+            if (Float.isNaN(painter.valueUnderCursor())) {
+                painter.setPicking(!painter.picking());
+            } else {
+                painter.pickValue();
+            }
         } else {
             return;
         }

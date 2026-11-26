@@ -319,12 +319,14 @@ public final class ClothPainter {
         return stroking;
     }
 
-    boolean picking() {
+    /** Whether the eyedropper is armed: Pick pressed, the next click on the cloth takes the value there. */
+    public boolean picking() {
         return picking;
     }
 
-    void armPicking() {
-        picking = true;
+    /** The eyedropper armed — the next click on the cloth takes the value there — or let go. */
+    void setPicking(boolean picking) {
+        this.picking = picking;
     }
 
     /** The eyedropper: the value under the cursor becomes the one painted. False off the cloth. */

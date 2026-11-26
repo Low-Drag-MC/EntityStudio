@@ -8592,7 +8592,7 @@
   "es.cloth.brush.value": "Value",
   "es.cloth.brush.value.tips": "What Paint, Fill and Fill All set, 0 to 1. On the Max Distance layer 0 pins a vertex and 1 lets it move the whole Max Distance High.",
   "es.cloth.brush.pick": "Pick",
-  "es.cloth.brush.pick.tips": "Take the value from the cloth: press this, then click the cloth (Shift+G takes it under the cursor at once)",
+  "es.cloth.brush.pick.tips": "Take the value from the cloth: press this, then click the cloth — it stays pressed until then, or until pressed again. Shift+G takes the value under the cursor at once; off the cloth it presses or lets go of this",
   "es.cloth.brush.radius": "Radius",
   "es.cloth.brush.radius.tips": "The brush's size as a share of the cloth's size (the diagonal of its box), so one setting suits a small cape and a big banner alike. [ and ] change it.",
   "es.cloth.brush.strength": "Strength",

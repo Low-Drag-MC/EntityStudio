@@ -8576,7 +8576,7 @@
   "es.cloth.brush.value": "值",
   "es.cloth.brush.value.tips": "绘制、填充和填满设的值，0 到 1。在最大距离层上，0 钉住顶点，1 让它能动满最大距离的「高」。",
   "es.cloth.brush.pick": "吸取",
-  "es.cloth.brush.pick.tips": "从布料上取值：按下这个再点布料（Shift+G 直接取光标处的值）",
+  "es.cloth.brush.pick.tips": "从布料上取值：按下这个再点布料——在那之前或再按一次之前它一直保持按下。Shift+G 直接取光标处的值；光标不在布料上时按下或弹起这个按钮",
   "es.cloth.brush.radius": "半径",
   "es.cloth.brush.radius.tips": "笔刷大小，按布料大小（包围盒对角线）的比例算，所以同一个值适合小披风也适合大旗子。[ 和 ] 调整。",
   "es.cloth.brush.strength": "强度",

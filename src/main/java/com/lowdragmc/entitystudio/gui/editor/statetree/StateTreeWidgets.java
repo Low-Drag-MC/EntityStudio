@@ -152,16 +152,20 @@ public final class StateTreeWidgets {
      * A button whose words can be long — a name, a path, a type — takes what its row has left, its words clipped there and
      * rolling on hover.
      *
+     * <p>The words clip, not the button: an element that hides its overflow is drawn inside a scissor of its content box,
+     * and a button draws its face inside that scissor too — a button hiding its own overflow lost its bevel to its padding
+     * and its words were cut top and bottom. The words take all of the button's inner width instead and clip themselves.
+     *
      * @return {@code button}
      */
     public static Button fit(Button button) {
         button.textStyle(style -> style.adaptiveWidth(false).textWrap(TextWrap.HOVER_ROLL));
         button.text.setOverflowVisible(false);
+        // all the inner width an icon beside the words leaves, which widthPercent(100) would squeeze along with them
         button.text.layout(l -> {
             l.flex(1);
             l.minWidth(0);
         });
-        button.setOverflowVisible(false);
         button.layout(l -> {
             l.flex(1);
             l.minWidth(0);

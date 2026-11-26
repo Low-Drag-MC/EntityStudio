@@ -101,7 +101,7 @@ final class StateTreeBindingRows {
             l.paddingHorizontal(2);
             l.minWidth(0);
         });
-        button.setOverflowVisible(false);
+        // the words clip, not the button, whose face a hidden overflow cuts to its padding (StateTreeWidgets.fit)
         button.text.setOverflowVisible(false);
         button.text.layout(l -> {
             l.flex(1);
