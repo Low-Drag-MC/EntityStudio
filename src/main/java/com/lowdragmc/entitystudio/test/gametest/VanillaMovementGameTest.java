@@ -621,7 +621,7 @@ public final class VanillaMovementGameTest {
         ESGameTestHelpers.tick(walker);
         assertTrue(helper, "both jumped", !jumping.isGrounded() && !walking.isGrounded());
         float gained = jumping.horizontalSpeed() - running.horizontalSpeed();
-        // 4 a second, less the tick of air control pulling toward the walking speed
+        // 4 a second, less the tick of air control pulling toward the sprint's speed
         assertTrue(helper, "the sprint jump is about 4 a second faster than the sprint: " + gained, gained > 3f);
         Vector3f going = new Vector3f(jumping.state().velocity.x, 0f, jumping.state().velocity.z).normalize();
         float yaw = jumper.getYRot() * Mth.DEG_TO_RAD;

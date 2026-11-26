@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.core.movement;
 
+import com.lowdragmc.entitystudio.core.movement.settings.StanceSettings;
 import org.joml.Quaterniond;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -64,6 +65,26 @@ public final class MovementUtils {
         clampIntent(intent, out.directionIntent);
         Vector3f d = out.directionIntent;
         out.hasDirectionIntent = Math.abs(d.x) > 1e-4f || Math.abs(d.y) > 1e-4f || Math.abs(d.z) > 1e-4f;
+    }
+
+    /**
+     * What the walk speed is scaled by in the stance the body is in: prone or crouching (prone first, at most one),
+     * times sprinting. Multiplied, as vanilla's are: the sprint is x1.3 on the speed attribute and a crouch a third of
+     * the push, and a sprint does not end when the body crouches ({@link CharacterMoveBlock}).
+     *
+     * <p>In the air as on the ground: vanilla scales the keys by the crouch before it asks where the body is, and steers
+     * an airborne sprinter toward the sprint ({@code Player.getFlyingSpeed}, 0.026 against 0.02).
+     *
+     * @return 1 for a mover whose author took the stance numbers away, which has one speed
+     */
+    public static float stanceMultiplier(MoveState state, SharedSettings settings) {
+        StanceSettings stances = settings.get(StanceSettings.TYPE);
+        if (stances == null) {
+            return 1f;
+        }
+        CharacterMoveBlock stance = state.block(CharacterMoveBlock.TYPE);
+        float lowered = stance.prone ? stances.proneMultiplier : stance.crouching ? stances.crouchMultiplier : 1f;
+        return stance.sprinting ? lowered * stances.sprintMultiplier : lowered;
     }
 
     /**

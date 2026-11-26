@@ -19,6 +19,7 @@ import com.lowdragmc.entitystudio.core.movement.ProposedMove;
 import com.lowdragmc.entitystudio.core.movement.SharedSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.CharacterMovementSettings;
 import com.lowdragmc.entitystudio.core.movement.settings.FallingSettings;
+import com.lowdragmc.entitystudio.core.movement.settings.StanceSettings;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import java.util.List;
@@ -52,10 +53,13 @@ public class FallingMode implements MovementMode {
         return List.of(CharacterIntentBlock.TYPE);
     }
 
-    /** Unreal's falling declares the first; the second holds what Unreal keeps on the mode (class note). */
+    /**
+     * Unreal's falling declares the first; the second holds what Unreal keeps on the mode (class note); the third is
+     * the stance, which steers in the air as on the ground ({@link #generateMove}).
+     */
     @Override
     public List<MovementSettingsType<?>> sharedSettingsClasses() {
-        return List.of(CharacterMovementSettings.TYPE, FallingSettings.TYPE);
+        return List.of(CharacterMovementSettings.TYPE, FallingSettings.TYPE, StanceSettings.TYPE);
     }
 
     @Override
@@ -77,19 +81,30 @@ public class FallingMode implements MovementMode {
         return gameplayTags;
     }
 
+    /** The speed it steers toward, as walking's is, so the two cannot disagree — see {@link WalkingMode#maxSpeed}. */
+    @Override
+    public float maxSpeed(MoveState state, SharedSettings settings) {
+        CharacterMovementSettings character = settings.characterMovement();
+        return character == null ? 0f : character.maxSpeed * MovementUtils.stanceMultiplier(state, settings);
+    }
+
     @Override
     public void generateMove(MoveState state, MoveInput input, MoveEnv env, SharedSettings settings, ProposedMove out) {
         out.velocity.set(state.velocity);
 
         // Air control is a fraction of ground acceleration, and braking in the air the same fraction: at full ground
         // braking a mover would stop dead mid-jump, as if hitting an invisible wall. Toward the ceiling walking steers
-        // toward, attribute included, or a body under Swiftness decelerates the moment it leaves the ground.
+        // toward, stance and attribute included: toward the walk, a sprint jump slowed to walking pace mid-air, where
+        // vanilla keeps the sprint, and a body under Swiftness decelerated the moment it left the ground.
         CharacterMovementSettings character = settings.characterMovement();
         FallingSettings air = settings.get(FallingSettings.TYPE);
         if (character == null || air == null) {
             return; // declared and not there: nothing shared says how this steers and falls
         }
-        float speed = character.maxSpeed * env.blockSpeedFactor * Math.max(0f, env.speedFactor);
+        float speed = character.maxSpeed
+                * MovementUtils.stanceMultiplier(state, settings)
+                * env.blockSpeedFactor
+                * Math.max(0f, env.speedFactor);
         // out.delta is scratch until the last line — see WalkingMode.generateMove
         MovementUtils.directionIntent(input, speed, out.delta);
         // the body's decision, for the replicated state: Unreal's air modes propose one as walking does, so a body

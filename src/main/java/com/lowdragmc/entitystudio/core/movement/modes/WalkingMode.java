@@ -134,18 +134,11 @@ public class WalkingMode implements MovementMode {
      * applied the sprint multiplier unconditionally). A ceiling a mode can never reach is worse than none, because
      * everything that divides by it is quietly scaled by the gap: an animation play rate normalised against it sat at
      * 1.3 at full walk, and a speed request inverted through it could never ask for full speed. Unreal's
-     * {@code GetMaxSpeed()} answers for the current state for the same reason.
+     * {@code GetMaxSpeed()} answers for the current state for the same reason. The rule itself is
+     * {@link MovementUtils#stanceMultiplier}, which the air mode steers by too.
      */
     protected float stanceMultiplier(MoveState state, SharedSettings settings) {
-        StanceSettings stances = settings.get(StanceSettings.TYPE);
-        if (stances == null) {
-            return 1f; // a mover whose author took the stance numbers away has one speed
-        }
-        CharacterMoveBlock stance = state.block(CharacterMoveBlock.TYPE);
-        // Multiplied, as vanilla's are: the sprint is x1.3 on the speed attribute and a crouch a third of the push,
-        // and a sprint does not end when the body crouches (CharacterMoveBlock)
-        float lowered = stance.prone ? stances.proneMultiplier : stance.crouching ? stances.crouchMultiplier : 1f;
-        return stance.sprinting ? lowered * stances.sprintMultiplier : lowered;
+        return MovementUtils.stanceMultiplier(state, settings);
     }
 
     @Override

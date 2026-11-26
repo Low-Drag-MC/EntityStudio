@@ -171,6 +171,30 @@ class StanceTest {
     }
 
     /**
+     * And in the air. A sprint holds off the ground, and vanilla steers an airborne sprinter toward the sprint
+     * ({@code Player.getFlyingSpeed}, 0.026 against 0.02) and scales a crouch's keys wherever the body is. Steered toward
+     * the walk, a sprint jump was pulled back to walking pace mid-air.
+     */
+    @Test
+    void inTheAirTheStanceStillScalesTheSpeed() {
+        float walk = airborne(input(1f, MoveFlags.NONE));
+        float crouched = airborne(input(1f, MoveFlags.SNEAK));
+        float sprinted = airborne(input(1f, MoveFlags.SPRINT));
+
+        assertEquals(1.3f, sprinted / walk, 0.02f, "sprinting: " + sprinted + " vs " + walk);
+        assertEquals(0.3f, crouched / walk, 0.02f, "crouching: " + crouched + " vs " + walk);
+        assertEquals(sprinted, run(input(1f, MoveFlags.SPRINT), 40).horizontalSpeed(), 0.05f, "the sprint's own speed");
+    }
+
+    /** Two seconds in the air, long enough for air control to reach its target from standing. */
+    private static float airborne(MoveInput in) {
+        MoveState state = Worlds.in(MovementModes.FALLING);
+        Worlds.run(state, in, new MoveEnv(), humanoid(), Worlds.NOWHERE, 40);
+        assertEquals(MovementModes.FALLING, state.modeId, "still in the air");
+        return state.horizontalSpeed();
+    }
+
+    /**
      * It survives a rollback, which is the whole reason it is in the block rather than on the
      * component.
      *

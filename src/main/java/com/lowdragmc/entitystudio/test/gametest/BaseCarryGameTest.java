@@ -30,6 +30,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.vehicle.Boat;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -352,6 +353,48 @@ public final class BaseCarryGameTest {
         } finally {
             PLATFORMS.forget(body);
         }
+        helper.succeed();
+    }
+
+    /**
+     * A body standing on a sailing boat stands, its legs still: vanilla's limb swing is stepped by the body's own
+     * stride across its base, not by the base's travel. Measured from where the entity was a tick ago, a boat that moved
+     * before its rider's tick walked the rider in place.
+     */
+    @GameTest(template = "empty", timeoutTicks = 400)
+    @PrefixGameTestTemplate(false)
+    public static void aBodyStandingOnASailingBoatDoesNotWalkInPlace(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        Boat boat = helper.spawn(EntityType.BOAT, new BlockPos(3, 3, 2));
+        boat.setNoGravity(true);
+        Pig rider = ESGameTestHelpers.pig(helper, new BlockPos(6, 2, 2));
+        CharacterMovementComponent mover = MoverPrefabs.give(rider);
+        rider.setPos(boat.getX(), boat.getY() + 1.0, boat.getZ());
+        for (int i = 0; i < 20; i++) {
+            rider.setOldPosAndRot(); // as the level does before each entity's tick: what the stride is measured from
+            ESGameTestHelpers.tick(rider);
+        }
+        assertEq(helper, "on the boat", (long) boat.getId(), mover.state().movementBaseKey());
+        double x = rider.getX();
+
+        for (int i = 0; i < 10; i++) {
+            boat.setOldPosAndRot();
+            boat.setPos(boat.getX() + 0.2, boat.getY(), boat.getZ()); // the boat's tick, ahead of its rider's
+            rider.setOldPosAndRot();
+            ESGameTestHelpers.tick(rider);
+            BasedRiders.carryRiders(helper.getLevel());
+        }
+        assertEq(helper, "carried along", x + 2.0, rider.getX(), 1e-3);
+        float carried = rider.walkAnimation.speed();
+        assertTrue(helper, "standing, its legs still: " + carried, carried < 0.05f);
+
+        for (int i = 0; i < 3; i++) {
+            mover.addInputVector(0f, 0f, 1f);
+            rider.setOldPosAndRot();
+            ESGameTestHelpers.tick(rider);
+        }
+        float walking = rider.walkAnimation.speed();
+        assertTrue(helper, "and its own walk across the deck strides: " + walking, walking > 0.2f);
         helper.succeed();
     }
 

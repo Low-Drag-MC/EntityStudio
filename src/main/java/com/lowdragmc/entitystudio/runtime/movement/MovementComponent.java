@@ -1316,8 +1316,14 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         return added;
     }
 
-    /** Ends every layered move of a kind. */
+    /**
+     * Ends every layered move of a kind. The server's call, as queueing one is: a client refuses one between its ticks
+     * ({@link #queueLayeredMove}), as it does each cancel below.
+     */
     public boolean cancelLayeredMoves(LayeredMoveType<?> type) {
+        if (refusedOutsideTheSimulation("cancelLayeredMoves")) {
+            return false;
+        }
         boolean removed = state.layered.cancel(type);
         if (removed) {
             markStateDirty();
@@ -1330,6 +1336,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * {@link com.lowdragmc.entitystudio.core.movement.layered.LayeredMoveGroup#cancel(com.lowdragmc.entitystudio.core.movement.layered.LayeredMove)}.
      */
     public boolean cancelLayeredMove(@Nullable LayeredMove move) {
+        if (refusedOutsideTheSimulation("cancelLayeredMove")) {
+            return false;
+        }
         boolean removed = state.layered.cancel(move);
         if (removed) {
             markStateDirty();
@@ -1343,6 +1352,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      * end one kind use {@link #cancelLayeredMoves}; to end the exact move started, {@link #cancelLayeredMove}.
      */
     public boolean clearLayeredMoves() {
+        if (refusedOutsideTheSimulation("clearLayeredMoves")) {
+            return false;
+        }
         boolean cleared = state.layered.cancelAll();
         if (cleared) {
             markStateDirty();
@@ -1365,11 +1377,15 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Ends every push the body is under — see {@link #cancelMovementEffectsFrom}.
+     * Ends every push the body is under — see {@link #cancelMovementEffectsFrom}. A client refuses it between its
+     * ticks, as {@link #clearLayeredMoves} does.
      *
      * @return how many were ended
      */
     public int cancelMovementEffects() {
+        if (refusedOutsideTheSimulation("cancelMovementEffects")) {
+            return 0;
+        }
         int ended = state.layered.size();
         clearLayeredMoves();
         return ended;
@@ -1891,7 +1907,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         if (movementModifier == null) {
             WarnOnce.warn(
                     "queue-modifier-kind",
-                    "[es] Queue Movement Modifier has no kind picked, or names one nothing "
+                    "Queue Movement Modifier has no kind picked, or names one nothing "
                             + "here registered, so it did nothing.");
             return MovementModifier.NO_HANDLE;
         }
@@ -1913,7 +1929,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         }
         WarnOnce.warn(
                 "movement-node-client-run:" + what,
-                "[es] {} ran in a script on a client and did nothing there: it is the server's to do, and the body "
+                "{} ran in a script on a client and did nothing there: it is the server's to do, and the body "
                         + "hears of it from the server. A run only the client has, such as an Input Action entry's, "
                         + "never reaches the server - send the request there first with Call Server RPC.",
                 what);
@@ -1921,10 +1937,10 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     }
 
     /**
-     * Whether a layered move or a modifier would be queued here as one copy's guess, said once: both live in the
-     * replicated state, and one a client queued between its ticks is a guess the server never made, which the next
-     * correction (on a watched body, the next frame it is shown) takes away. From inside the simulation it follows from
-     * the state and the input on every copy that runs it, the server's included.
+     * Whether a layered move or a modifier would be queued or ended here as one copy's guess, said once: both live in
+     * the replicated state, and what a client queued or ended between its ticks is a guess the server never made, which
+     * the next correction (on a watched body, the next frame it is shown) undoes. From inside the simulation it follows
+     * from the state and the input on every copy that runs it, the server's included.
      */
     private boolean refusedOutsideTheSimulation(String what) {
         Entity body = simulating ? null : hostEntity();
@@ -1934,8 +1950,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         WarnOnce.warn(
                 "movement-java-client:" + what,
                 "MovementComponent.{} was called on a client, outside the body's simulation, and did nothing: "
-                        + "what it queues is the server's, and one a client queued on its own would be taken away by "
-                        + "the next correction. Call it on the server, or from a pre-simulation hook to predict it.",
+                        + "the moves and modifiers a body is under are the server's, and a client's own change to them "
+                        + "would be undone by the next correction. Call it on the server, or from a pre-simulation hook "
+                        + "to predict it.",
                 what);
         return true;
     }
@@ -1950,7 +1967,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         }
         WarnOnce.warn(
                 "movement-node-client:" + what,
-                "[es] {} ran on a client and did nothing: what it queues is the "
+                "{} ran on a client and did nothing: what it queues is the "
                         + "server's, and the next correction would remove one a client queued on its own.",
                 what);
         return true;
@@ -1990,7 +2007,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
             return false;
         }
         if (move == null) {
-            WarnOnce.warn("queue-layered-move-none", "[es] Queue Layered Move has no move picked, so it did nothing.");
+            WarnOnce.warn("queue-layered-move-none", "Queue Layered Move has no move picked, so it did nothing.");
             return false;
         }
         Entity moved = body != null ? body : ScriptTargets.bodyOf(run);
@@ -2008,8 +2025,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         if (!started) {
             WarnOnce.warn(
                     "movement-node-no-mover:Queue Layered Move",
-                    "[es] Queue Layered Move did nothing to {}: it "
-                            + "has no EntityStudio mover and cannot be lent one.",
+                    "Queue Layered Move did nothing to {}: it " + "has no EntityStudio mover and cannot be lent one.",
                     moved.getType().getDescriptionId());
         }
         return started;
@@ -2030,8 +2046,14 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         return !refusedInAClientRun(run, "Cancel Modifier From Handle") && cancelModifier(modifierHandle);
     }
 
-    /** Ends the modifier with this handle — see {@link #cancelModifierFromHandle}. */
+    /**
+     * Ends the modifier with this handle — see {@link #cancelModifierFromHandle}. A client refuses it between its
+     * ticks, as {@link #queueModifier} does.
+     */
     public boolean cancelModifier(int modifierHandle) {
+        if (refusedOutsideTheSimulation("cancelModifier")) {
+            return false;
+        }
         boolean cancelled = state.modifiers.cancel(modifierHandle);
         if (cancelled) {
             markStateDirty();
@@ -2041,6 +2063,9 @@ public abstract class MovementComponent extends ESComponent implements MovementV
 
     /** Ends every modifier of {@code type}, running or queued. The server's call, as {@link #cancelModifier} is. */
     public boolean cancelModifiers(MovementModifierType<?> type) {
+        if (refusedOutsideTheSimulation("cancelModifiers")) {
+            return false;
+        }
         boolean cancelled = state.modifiers.cancel(type);
         if (cancelled) {
             markStateDirty();
@@ -2235,7 +2260,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         if (effect == null) {
             WarnOnce.warn(
                     "instant-effect-kind:" + what,
-                    "[es] {} has no kind picked, or names one nothing here " + "registered, so it did nothing.",
+                    "{} has no kind picked, or names one nothing here " + "registered, so it did nothing.",
                     what);
             return false;
         }
@@ -4119,13 +4144,19 @@ public abstract class MovementComponent extends ESComponent implements MovementV
      *
      * <p>The stride is measured across the body's up (doc 43): a body walking up a wall has come no way along the
      * world's horizontal. A flying animal counts its climb too, as in vanilla.
+     *
+     * <p>On a base, the stride is the body's own across it: its velocity, which leaves the base out. How far it came
+     * holds the base's travel whenever the base moved before the body's tick, and a body standing on a sailing boat
+     * walked in place.
      */
     private void strideVanillaLimbs(Entity entity) {
         if (!(entity instanceof LivingEntity living) || DrivenEntities.drivingMover(entity) != this) {
             return;
         }
-        Vector3f came = new Vector3f((float) (entity.getX() - entity.xo), (float) (entity.getY() - entity.yo), (float)
-                (entity.getZ() - entity.zo));
+        Vector3f came = getMovementBase() != null
+                ? velocity(new Vector3f()).div(20f) // per second → per tick
+                : new Vector3f((float) (entity.getX() - entity.xo), (float) (entity.getY() - entity.yo), (float)
+                        (entity.getZ() - entity.zo));
         MovementUtils.worldToLocal(upDirection(new Vector3f()), came);
         float stride =
                 entity instanceof FlyingAnimal ? came.length() : (float) Math.sqrt(came.x * came.x + came.z * came.z);

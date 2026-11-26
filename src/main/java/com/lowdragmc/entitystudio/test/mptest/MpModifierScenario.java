@@ -99,6 +99,18 @@ public class MpModifierScenario implements MPScenario {
                             "and said once each",
                             WarnOnce.said("movement-java-client:queueModifier")
                                     && WarnOnce.said("movement-java-client:queueLayeredMove"));
+                    ctx.check(
+                            "the layered moves' cancels from Java",
+                            !mover.cancelLayeredMoves(LinearVelocityMove.TYPE)
+                                    && !mover.cancelLayeredMove(push)
+                                    && !mover.clearLayeredMoves()
+                                    && mover.cancelMovementEffects() == 0);
+                    ctx.check(
+                            "said once each too",
+                            WarnOnce.said("movement-java-client:cancelLayeredMoves")
+                                    && WarnOnce.said("movement-java-client:cancelLayeredMove")
+                                    && WarnOnce.said("movement-java-client:clearLayeredMoves")
+                                    && WarnOnce.said("movement-java-client:cancelMovementEffects"));
                     ScriptContext run = ScriptContext.of(mover.owner(), mover, 0.05f, null);
                     ctx.check("a script's run here is a client's", !run.isServer());
                     mover.cancelModifierFromHandle(1, run);
@@ -127,6 +139,18 @@ public class MpModifierScenario implements MPScenario {
                 .waitUntil("its own copy is running the slow", ctx -> {
                     MovementComponent mover = EsMpClient.ownMover(ctx);
                     return mover != null && mover.state().modifiers.activeCount() == 1;
+                })
+                // the server's slow, which this copy may not end on its own: the next correction would put it back
+                .step("its own cancels of it are refused", ctx -> {
+                    MovementComponent mover = EsMpClient.ownMover(ctx);
+                    int handle = mover.state().modifiers.activeAt(0).handle();
+                    ctx.check("by its handle", !mover.cancelModifier(handle));
+                    ctx.check("by its kind", !mover.cancelModifiers(ScaledSpeedModifier.TYPE));
+                    ctx.check(
+                            "said once each",
+                            WarnOnce.said("movement-java-client:cancelModifier")
+                                    && WarnOnce.said("movement-java-client:cancelModifiers"));
+                    ctx.check("and still running it", mover.state().modifiers.activeCount() == 1);
                 })
                 .settleMs(500)
                 .step("count the corrections so far", ctx -> {
