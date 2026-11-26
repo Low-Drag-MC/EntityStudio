@@ -6641,6 +6641,8 @@
   "es.wind_source.radius.tips": "How far a point wind reaches, in blocks: it weakens and slows to nothing there.",
   "com.lowdragmc.entitystudio.runtime.wind.WindSourceType.DIRECTIONAL": "Directional",
   "com.lowdragmc.entitystudio.runtime.wind.WindSourceType.POINT": "Point",
+  "com.lowdragmc.entitystudio.runtime.light.LightComponent$Type.POINT": "Point",
+  "com.lowdragmc.entitystudio.runtime.light.LightComponent$Type.SPOT": "Spot",
   "spring_arm": "Spring Arm",
   "es.spring_arm.length": "Target Arm Length",
   "es.spring_arm.length.tip": "How far back the arm reaches in third person, in blocks, for a body at its normal size: a scaled body scales it, as vanilla scales its own camera's distance. Vanilla is 4. The arm folds away in first person. It still pulls in on its own when something is in the way — see Do Collision Test. Put a Camera on a child of this object: it hangs off the end of the arm, and so does anything else under it.",

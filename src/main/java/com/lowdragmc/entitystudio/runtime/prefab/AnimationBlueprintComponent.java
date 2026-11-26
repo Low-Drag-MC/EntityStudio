@@ -3466,7 +3466,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         } else {
             // on an entity, or where a tree put in the level by itself stands — which, with no entity to
             // move per tick, is moved when it is moved: its frame is its motion sample, as a preview's is
-            tree.hostToWorld(animDynamicsMatrix, FrameTime.partialTicks());
+            tree.hostToWorld(animDynamicsMatrix, FrameTime.partialTicks(), 0.0, 0.0, 0.0, hostTurn);
             animDynamicsMatrix.mul(animDynamicsModelToActor);
         }
         // every skeletal control that reads or writes in World space reads this — Unreal's
@@ -3508,7 +3508,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         if (elapsed <= 0) {
             return; // the first sight of this host, or a host that went backwards: nothing to differentiate
         }
-        tree.hostToWorld(animDynamicsTickMatrix, 1f);
+        tree.hostToWorld(animDynamicsTickMatrix, 1f, 0.0, 0.0, 0.0, hostTurn);
         animDynamicsTickMatrix.mul(animDynamicsModelToActor);
         for (var chain : instance.animDynamicsNodes()) {
             chain.sampleMotion(instance, animDynamicsTickMatrix, animDynamicsModelToActor, elapsed * TICK_SECONDS);
@@ -3599,7 +3599,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                             FrameTime.partialTicks(),
                             rigidBodyAnchor.x,
                             rigidBodyAnchor.y,
-                            rigidBodyAnchor.z)
+                            rigidBodyAnchor.z,
+                            hostTurn)
                     .mul(animDynamicsModelToActor);
             rigidBodyTime = FrameTime.worldSeconds();
             // an entity moves per tick: its place at the tick, once; a tree standing by itself moves when moved
@@ -3622,7 +3623,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                             1f,
                             rigidBodySampleAnchor.x,
                             rigidBodySampleAnchor.y,
-                            rigidBodySampleAnchor.z)
+                            rigidBodySampleAnchor.z,
+                            hostTurn)
                     .mul(animDynamicsModelToActor);
             // Unreal's ResetDynamics(TeleportPhysics) comes with the teleport; Minecraft's say nothing, so a tick's
             // move further than a dash is one
@@ -3900,6 +3902,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
 
     private final transient Matrix4f animDynamicsTickMatrix = new Matrix4f();
     private final transient Matrix4f animDynamicsModelToActor = new Matrix4f();
+    /** Scratch for the host's turn in {@code hostToWorld}, so the per-frame placements allocate nothing. */
+    private final transient Quaternionf hostTurn = new Quaternionf();
     /** The host tick the chains last sampled their motion at; −1 until they have. */
     private transient int animDynamicsSampledTick = -1;
 
