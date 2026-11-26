@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.debug.builtin;
 
 import com.lowdragmc.entitystudio.client.debug.DebugLine;
+import com.lowdragmc.entitystudio.client.debug.DebugNames;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.Entity;
@@ -66,8 +67,9 @@ public enum InputMadeOn {
      */
     public DebugLine elsewhere(String owner) {
         return switch (this) {
-            case THEIR_CLIENT -> new DebugLine("  input is made on " + owner + "'s client", DebugLine.DIM);
-            case SERVER -> new DebugLine("  input is made on the server, where no key is read", DebugLine.DIM);
+            case THEIR_CLIENT ->
+                new DebugLine("  " + DebugNames.say("es.debugger.input.made_on_their_client", owner), DebugLine.DIM);
+            case SERVER -> new DebugLine("  " + DebugNames.say("es.debugger.input.made_on_server"), DebugLine.DIM);
             case THIS_CLIENT, NOT_STEERED ->
                 throw new IllegalStateException("input made on this client is not " + "made elsewhere");
         };

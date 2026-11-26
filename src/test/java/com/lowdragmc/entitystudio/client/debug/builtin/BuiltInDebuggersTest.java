@@ -14,8 +14,11 @@ import com.lowdragmc.entitystudio.core.debug.MoverDebugSnapshot.Block;
 import com.lowdragmc.entitystudio.core.debug.MoverDebugSnapshot.Field;
 import com.lowdragmc.entitystudio.core.debug.MoverDebugSnapshot.Vec;
 import com.lowdragmc.entitystudio.core.movement.MoveFlags;
+import com.lowdragmc.entitystudio.testsupport.EsEnglish;
 import java.util.ArrayList;
 import java.util.List;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -26,6 +29,17 @@ import org.junit.jupiter.api.Test;
 class BuiltInDebuggersTest {
 
     private static final Vec ZERO = new Vec(0f, 0f, 0f);
+
+    /** The mover sections speak the player's language: read here in the English the game carries. */
+    @BeforeAll
+    static void english() {
+        EsEnglish.speak();
+    }
+
+    @AfterAll
+    static void languageBack() {
+        EsEnglish.restore();
+    }
 
     private static MoverDebugSnapshot mover(
             boolean driving, List<MoverDebugSnapshot.Move> layered, List<MoverDebugSnapshot.Modifier> modifiers) {
@@ -71,10 +85,11 @@ class BuiltInDebuggersTest {
                 null,
                 lines);
         String text = text(lines);
-        assertTrue(text.contains("Mode  es:walking"), text);
-        assertTrue(text.contains("from es:falling, 12 ticks ago"), text);
-        assertTrue(text.contains("leaves by: es:enter_fluid"), text);
-        assertTrue(text.contains("held: jump, sprint"), text);
+        // modes, rules and buttons by the names the editor gives them, not their ids
+        assertTrue(text.contains("Mode  Walking"), text);
+        assertTrue(text.contains("from Falling, 12 ticks ago"), text);
+        assertTrue(text.contains("leaves by: Enter Fluid"), text);
+        assertTrue(text.contains("held: Jump, Sprint"), text);
         assertTrue(text.contains("es:linear_velocity  additive velocity  1 / 5s  [estest.debug_push]"), text);
         assertTrue(text.contains("es:scaled_speed #7  2s, until cancelled"), text);
         assertTrue(text.contains("grounded=true  airTicks=0"), "two fields to a line:\n" + text);
@@ -83,6 +98,32 @@ class BuiltInDebuggersTest {
         assertTrue(text.contains("  facing 0.0  pitch 0.0  roll 0.0\n"), text);
         // faster than its mode lets it go is worth a colour — something else is carrying it
         assertEquals(DebugLine.MODIFIED, line(lines, "speed 6.00").colour());
+    }
+
+    /**
+     * The turn rate in the facing line's order — yaw, then pitch, then roll — though it arrives as (pitch, yaw, roll):
+     * the two lines once named the same three angles in two orders.
+     */
+    @Test
+    void theTurnRateIsSaidInTheFacingLinesOrder() {
+        MoverDebugSnapshot base = mover(true, List.of(), List.of());
+        MoverDebugSnapshot turning = new MoverDebugSnapshot(
+                base.header(),
+                base.mode(),
+                new MoverDebugSnapshot.Motion(ZERO, 0f, 0f, 4.3f, ZERO, new Vec(90f, 10f, 0f), new Vec(5f, 180f, 0f)),
+                base.input(),
+                base.layered(),
+                base.modifiers(),
+                base.tags(),
+                base.state(),
+                base.world());
+        List<DebugLine> lines = new ArrayList<>();
+        MoverDebugger.lines(turning, null, lines);
+        assertEquals(
+                "  facing 90.0  pitch 10.0  roll 0.0", line(lines, "facing").text());
+        assertEquals(
+                "  turning 180.0  pitch 5.0  roll 0.0 °/s",
+                line(lines, "turning").text());
     }
 
     @Test

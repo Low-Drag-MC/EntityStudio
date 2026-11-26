@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.debug;
 
+import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.runtime.entity.StudioBodied;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
@@ -14,6 +15,8 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.WeakHashMap;
 import net.minecraft.client.resources.language.I18n;
+import net.minecraft.locale.Language;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import org.jetbrains.annotations.Nullable;
@@ -29,6 +32,22 @@ public final class DebugNames {
     public static final String STEP = " › ";
 
     private DebugNames() {}
+
+    /** A debugger line's words, in the player's language. */
+    public static String say(String key, Object... args) {
+        return Component.translatable(key, args).getString();
+    }
+
+    /** What the language calls something by {@code key}, or {@code otherwise} when it has no name for it. */
+    public static String nameOr(String key, String otherwise) {
+        Language language = Language.getInstance();
+        return language.has(key) ? language.getOrDefault(key) : otherwise;
+    }
+
+    /** A movement mode by its name, or its id for one the language does not name. */
+    public static String mode(String id) {
+        return id.isEmpty() ? id : nameOr(MovementModes.labelKey(id), id);
+    }
 
     /**
      * A body: one the studio spawned by the prefab it is, named as the editor names that prefab (the entity type would

@@ -700,11 +700,7 @@ public final class ESCommands {
                     line.append("\n      facing: ")
                             .append(String.format(
                                     "body %.1f, look %.1f, facing %s",
-                                    mover.yaw(),
-                                    mover.controlYaw(),
-                                    !(input instanceof PlayerInputComponent player)
-                                            ? "whatever its producer asks for"
-                                            : player.orientRotationToMovement() ? "the travel" : "the camera"));
+                                    mover.yaw(), mover.controlYaw(), facingRule(input)));
                 }
                 if (mount.controls() && mover != null) {
                     line.append("\n      driving this entity: ").append(DrivenEntities.isDriven(entity));
@@ -714,6 +710,20 @@ public final class ESCommands {
             source.sendSuccess(() -> Component.literal(text), false);
         }
         return mounts.size();
+    }
+
+    /**
+     * Which of the two the body follows, as {@code /es status} says it. Both rules when they differ: this runs on the
+     * server, which never knows the perspective its player looks through — the request carries the facing it chose —
+     * so naming one rule was naming third person's, wrong for a player in first.
+     */
+    static String facingRule(@Nullable InputProducerComponent input) {
+        if (!(input instanceof PlayerInputComponent player)) {
+            return "whatever its producer asks for";
+        }
+        String third = player.orientRotationToMovement() ? "the travel" : "the camera";
+        String first = player.orientRotationToMovementFirstPerson() ? "the travel" : "the camera";
+        return third.equals(first) ? third : third + " in third person, " + first + " in first";
     }
 
     private static int countObjects(ESObject root) {

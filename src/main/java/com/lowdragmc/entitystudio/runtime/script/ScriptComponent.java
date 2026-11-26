@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.core.state.ESStateSchema;
 import com.lowdragmc.entitystudio.core.util.MulticastDelegate;
 import com.lowdragmc.entitystudio.core.util.Subscription;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
+import com.lowdragmc.entitystudio.runtime.event.ESEvent;
 import com.lowdragmc.entitystudio.runtime.event.ESEventCall;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetRef;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
@@ -1270,6 +1271,11 @@ public class ScriptComponent extends ESComponent implements LatentHost, ScriptTa
     /** How many of the tasks its graph started still run on this copy — a {@code Play Montage}'s. */
     public int runningTaskCount() {
         return tasks.size();
+    }
+
+    /** How many of its event entries listen to {@code event} on {@code source} now — for a debugger. */
+    public int entriesListening(ESEvent<?, ?> event, Object source) {
+        return events.entriesOn(event, source);
     }
 
     /** The {@code Custom Script Event} names as the runner was last indexed — {@link #customScriptEventNames()} without resolving. */

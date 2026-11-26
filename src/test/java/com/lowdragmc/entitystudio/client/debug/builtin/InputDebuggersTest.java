@@ -23,9 +23,12 @@ import com.lowdragmc.entitystudio.runtime.input.PerspectiveFilter;
 import com.lowdragmc.entitystudio.runtime.input.TriggerEvent;
 import com.lowdragmc.entitystudio.runtime.input.VanillaInteraction;
 import com.lowdragmc.entitystudio.runtime.input.ViewPerspective;
+import com.lowdragmc.entitystudio.testsupport.EsEnglish;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -44,7 +47,18 @@ class InputDebuggersTest {
     // ------------------------------------------------------------------------------------------- player input
 
     private static final PlayerInputDebugger.Steering LISTENING =
-            new PlayerInputDebugger.Steering(2, 1234, false, true, true, false);
+            new PlayerInputDebugger.Steering(2, 2, 1234, false, true, true, false);
+
+    /** The player input section speaks the player's language: read here in the English the game carries. */
+    @BeforeAll
+    static void english() {
+        EsEnglish.speak();
+    }
+
+    @AfterAll
+    static void languageBack() {
+        EsEnglish.restore();
+    }
 
     private static Stack stack() {
         return new Stack(
@@ -78,18 +92,21 @@ class InputDebuggersTest {
         String text = text(lines);
         assertTrue(text.contains("steered from this client · 2 Input Action entries listen"), text);
         assertTrue(text.contains("last request #1234"), text);
-        assertTrue(text.contains("third person back · mouse taken"), text);
-        assertTrue(text.contains("vanilla off: break block"), text);
+        assertTrue(text.contains("This Client's Input"), "headed in our own words:\n" + text);
+        assertTrue(text.contains("Third Person (Back) · mouse taken"), text);
+        assertTrue(text.contains("vanilla off: Break Block (left click a block)"), text);
         // Unreal's "Context: <name> | Priority: <n> | … Registration Count: <n>", with where the pushes came from
         assertTrue(text.contains("aim  p=10  ×1  graph"), text);
-        assertTrue(text.contains("es_default_controls  p=0  ×3  component, graph, code ×1"), text);
+        assertTrue(
+                text.contains("Default Controls  p=0  ×3  component, graph, code ×1"),
+                "a built-in by its name:\n" + text);
         assertEquals(DebugLine.DIM, line(lines, "scope").colour(), "a context off in this perspective is quiet");
-        assertTrue(line(lines, "scope").text().contains("off in this perspective (first person only)"), text);
+        assertTrue(line(lines, "scope").text().contains("off in this perspective (First Person only)"), text);
         // Unreal's "Action: <name> - <event> - <seconds> (<value>)  Triggers: …"
-        DebugLine jump = line(lines, "es_jump");
-        assertEquals("  es_jump  triggered  0.250s  (true)  Triggers: Hold:0.10/0.40", jump.text());
+        DebugLine jump = line(lines, "Jump  ");
+        assertEquals("  Jump  Triggered  0.250s  (true)  Triggers: Hold:0.10/0.40", jump.text());
         assertEquals(PlayerInputDebugger.colour(TriggerEvent.TRIGGERED), jump.colour(), "Unreal's green");
-        assertEquals(DebugLine.DIM, line(lines, "es_move").colour(), "an action doing nothing is quiet");
+        assertEquals(DebugLine.DIM, line(lines, "Move  ").colour(), "an action doing nothing is quiet");
     }
 
     /** The silent failure: steered, and nothing listening — so nothing is asked of the mover. */
@@ -97,7 +114,7 @@ class InputDebuggersTest {
     void aPlayerInputNothingListensToSaysNoRequestIsMade() {
         List<DebugLine> lines = playerInput(
                 InputMadeOn.THIS_CLIENT,
-                new PlayerInputDebugger.Steering(0, Integer.MIN_VALUE, false, true, true, true));
+                new PlayerInputDebugger.Steering(0, 0, Integer.MIN_VALUE, false, true, true, true));
         DebugLine silent = line(lines, "no Input Action entry listens");
         assertEquals(DebugLine.BAD, silent.colour());
         assertTrue(text(lines).contains("no request made yet"), text(lines));
@@ -105,11 +122,29 @@ class InputDebuggersTest {
 
     @Test
     void anInterruptedSteeringSaysSo() {
-        List<DebugLine> lines =
-                playerInput(InputMadeOn.THIS_CLIENT, new PlayerInputDebugger.Steering(1, 50, true, true, true, true));
+        List<DebugLine> lines = playerInput(
+                InputMadeOn.THIS_CLIENT, new PlayerInputDebugger.Steering(1, 1, 50, true, true, true, true));
         assertEquals(
                 DebugLine.MODIFIED,
                 line(lines, "steering interrupted after #50").colour());
+    }
+
+    /**
+     * The count is of entries, not of what listens: one script with eight Input Action entries is one listener, and
+     * once read "1 Input Action entry listens". Something listening that is not a script's entry is said as that.
+     */
+    @Test
+    void theListenerCountIsOfEntriesNotScripts() {
+        List<DebugLine> eight = playerInput(
+                InputMadeOn.THIS_CLIENT, new PlayerInputDebugger.Steering(1, 8, 9, false, true, true, true));
+        assertTrue(text(eight).contains("steered from this client · 8 Input Action entries listen"), text(eight));
+        List<DebugLine> one = playerInput(
+                InputMadeOn.THIS_CLIENT, new PlayerInputDebugger.Steering(1, 1, 9, false, true, true, true));
+        assertTrue(text(one).contains("· 1 Input Action entry listens"), text(one));
+        List<DebugLine> code = playerInput(
+                InputMadeOn.THIS_CLIENT, new PlayerInputDebugger.Steering(2, 0, 9, false, true, true, true));
+        DebugLine byCode = line(code, "none of them a script's Input Action entry");
+        assertEquals(DebugLine.WHITE, byCode.colour(), "listened to, so a request is made: not a fault");
     }
 
     /**
@@ -122,7 +157,7 @@ class InputDebuggersTest {
                 List.of(
                         new DebugLine("  2 listening · last request #1234", DebugLine.WHITE),
                         new DebugLine(
-                                "  es_jump  triggered  0.250s  (true)  Triggers: Hold:0.10/0.40",
+                                "  Jump  Triggered  0.250s  (true)  Triggers: Hold:0.10/0.40",
                                 PlayerInputDebugger.colour(TriggerEvent.TRIGGERED))),
                 playerInputBrief(InputMadeOn.THIS_CLIENT, LISTENING));
 
@@ -130,7 +165,7 @@ class InputDebuggersTest {
                 new DebugLine("  no Input Action entry listens — no request is made", DebugLine.BAD),
                 playerInputBrief(
                                 InputMadeOn.THIS_CLIENT,
-                                new PlayerInputDebugger.Steering(0, 7, false, true, true, false))
+                                new PlayerInputDebugger.Steering(0, 0, 7, false, true, true, false))
                         .getFirst(),
                 "the silent failure is on the overlay too");
     }
@@ -252,6 +287,18 @@ class InputDebuggersTest {
         DebugLine unresolved = line(lines, "C → prone");
         assertTrue(unresolved.text().contains("the key is still taken from every context below"), unresolved.text());
         assertEquals(DebugLine.BAD, unresolved.colour());
+    }
+
+    /** A key bound to no action on purpose is a swallowed key, not a fault: dim, and said as what it does. */
+    @Test
+    void aBindingToNoActionSaysItSwallowsItsKey() {
+        List<DebugLine> lines = context(
+                header(Standing.PUSHED, true, 1, 1, 0, true),
+                List.of(new BindingRow("Jump", "", BindingStatus.NO_ACTION, "", "", false, "")));
+        DebugLine swallowed = line(lines, "Jump →");
+        assertEquals(
+                "  Jump → (no action)  swallowed — taken from every context below, and does nothing", swallowed.text());
+        assertEquals(DebugLine.DIM, swallowed.colour());
     }
 
     @Test

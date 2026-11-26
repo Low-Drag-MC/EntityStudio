@@ -159,6 +159,20 @@ public final class ScriptEventBindings {
         owed = nowOwed.isEmpty() ? List.of() : nowOwed;
     }
 
+    /**
+     * How many entries are subscribed to {@code event} on {@code source} — a debugger's count: one subscription serves
+     * every entry of a group, so the source's own listener count is the scripts', not the entries'.
+     */
+    public int entriesOn(ESEvent<?, ?> event, Object source) {
+        int count = 0;
+        for (Bound one : bound) {
+            if (one.group().event() == event && one.source() == source && one.held().on) {
+                count += one.group().entries().size();
+            }
+        }
+        return count;
+    }
+
     /** Takes the subscription of {@code group} on {@code source} out of {@link #bound}, if there is one. */
     @Nullable
     private Bound take(Group group, Object source) {
