@@ -81,6 +81,11 @@ public final class IrisCompat {
         return BRIDGE.entityShadowDistanceMul();
     }
 
+    /** See {@link IrisBridge#disablesVanillaEntityShadows}. */
+    public static boolean disablesVanillaEntityShadows() {
+        return BRIDGE.disablesVanillaEntityShadows();
+    }
+
     public static String packName() {
         return BRIDGE.packName();
     }

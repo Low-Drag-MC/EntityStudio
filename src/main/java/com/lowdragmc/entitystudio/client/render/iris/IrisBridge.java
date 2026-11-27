@@ -53,6 +53,14 @@ public interface IrisBridge {
         return false;
     }
 
+    /**
+     * Whether the pack turns vanilla's round entity shadows off (it casts its own), as Iris does inside
+     * {@code EntityRenderDispatcher.renderShadow} — which a shadow drawn our own way never reaches.
+     */
+    default boolean disablesVanillaEntityShadows() {
+        return false;
+    }
+
     /** The pack's entity shadow distance multiplier; 0 culls every entity out of the shadow map. */
     default float entityShadowDistanceMul() {
         return 0f;
@@ -87,7 +95,8 @@ public interface IrisBridge {
      * <p>Picks the shadow variant itself when the shadow pass is running: a caller that had to remember would
      * eventually forget, and geometry that lights correctly but casts no shadow reads as a pack bug rather than ours.
      *
-     * @return null when there is no pack, or the pack shipped no usable program
+     * @return null when there is no pack, the pack shipped no usable program, or what is being drawn is not the level
+     *     into the main target (an editor's viewport), which the pack does not draw either
      */
     @Nullable
     default ShaderInstance entityShader(boolean translucent) {

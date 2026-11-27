@@ -103,9 +103,9 @@ public final class ColliderOutlines {
      * for. The editor's viewport has the same rule ({@code PrefabSceneAdapter.drawGizmos}), and a debug overlay showing
      * two different pictures of one volume is worse than either.
      *
-     * <p>Through a render type that has no depth test ({@link ESRenderTypes#xrayLines}), not by switching the test off
-     * around a flush of {@code lines()}: that type's own depth shard switches it back on as it draws, which once left
-     * the outlines hidden inside every body.
+     * <p>Through a render type whose depth test always passes ({@link ESRenderTypes#levelXrayLines}), not by switching
+     * the test off around a flush of {@code lines()}: that type's own depth shard switches it back on as it draws, which
+     * once left the outlines hidden inside every body. It writes depth, or a shader pack loses them.
      */
     public static void render(PoseStack poseStack, MultiBufferSource.BufferSource bufferSource, Vec3 camera) {
         Minecraft minecraft = Minecraft.getInstance();
@@ -125,7 +125,7 @@ public final class ColliderOutlines {
         ESAnimParallel.await();
         bufferSource.endBatch(RenderType.lines());
         drawOutlines(poseStack, bufferSource, camera, minecraft);
-        bufferSource.endBatch(ESRenderTypes.xrayLines());
+        bufferSource.endBatch(ESRenderTypes.levelXrayLines());
     }
 
     /** This frame's outlines kept on the GPU — volumes and assets' bodies */
@@ -162,7 +162,7 @@ public final class ColliderOutlines {
                 RenderSystem.recordRenderCall(() -> dropped.forEach(ColliderOutlines::close));
             }
             List<float[]> lines = ShapeOutline.edges(shape);
-            mesh = ModelPass.upload(ESRenderTypes.xrayLines(), out -> {
+            mesh = ModelPass.upload(ESRenderTypes.levelXrayLines(), out -> {
                 Vector3f a = new Vector3f(), b = new Vector3f();
                 for (float[] line : lines) {
                     segment(out, IDENTITY, a.set(line[0], line[1], line[2]), b.set(line[3], line[4], line[5]), -1);
@@ -190,7 +190,7 @@ public final class ColliderOutlines {
 
     private static void drawOutlines(
             PoseStack poseStack, MultiBufferSource.BufferSource bufferSource, Vec3 camera, Minecraft minecraft) {
-        VertexConsumer buffer = bufferSource.getBuffer(ESRenderTypes.xrayLines());
+        VertexConsumer buffer = bufferSource.getBuffer(ESRenderTypes.levelXrayLines());
         OutlineView view = OutlineView.current();
         if (view.colliders()) {
             List<ColliderComponent> colliders = new ArrayList<>();
@@ -224,9 +224,9 @@ public final class ColliderOutlines {
         }
         // in this order: what is written so far, the outlines kept on the GPU over it, then the
         // physics' joints and the rest over those
-        bufferSource.endBatch(ESRenderTypes.xrayLines());
-        KEPT.flush(ESRenderTypes.xrayLines());
-        buffer = bufferSource.getBuffer(ESRenderTypes.xrayLines());
+        bufferSource.endBatch(ESRenderTypes.levelXrayLines());
+        KEPT.flush(ESRenderTypes.levelXrayLines());
+        buffer = bufferSource.getBuffer(ESRenderTypes.levelXrayLines());
         PhysicsBodyOutlines.drawHeldBack(buffer, poseStack.last().pose());
         if (view.animation()) {
             // where a montage is being bent toward, and what the feet are doing: the other half of "the

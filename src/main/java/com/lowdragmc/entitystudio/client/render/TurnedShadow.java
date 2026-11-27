@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.render;
 
+import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.LightTexture;
@@ -36,7 +37,8 @@ public final class TurnedShadow {
     /**
      * Vanilla's arguments, and the frame the body is drawn in.
      *
-     * @return whether a shadow was cast; false for an up off the world's axes
+     * @return whether a shadow was cast; false for an up off the world's axes, and under a shader pack that casts its
+     *     own (Iris turns vanilla's off inside {@code renderShadow}, which this takes the place of)
      */
     public static boolean render(
             PoseStack stack,
@@ -47,6 +49,9 @@ public final class TurnedShadow {
             LevelReader level,
             float size,
             Quaternionfc frame) {
+        if (IrisCompat.disablesVanillaEntityShadows()) {
+            return false;
+        }
         Vector3f up = gridAxis(frame.transform(new Vector3f(0f, 1f, 0f)));
         if (up == null) {
             return false;

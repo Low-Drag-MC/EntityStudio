@@ -285,6 +285,48 @@ public final class ESRenderTypes extends RenderType {
     }
 
     /**
+     * Lines through everything, drawn into the level: {@link #xrayLines} that writes depth ({@link
+     * #DEPTH_ALWAYS_WRITTEN}), as a see-through world UI does and for the same reason. A shader pack draws the level,
+     * and the Kappa, Derivative, Solas and photon packs lose lines that write no depth altogether, over sky and over
+     * blocks alike ({@code es_iris_helpers}: under 200 pixels changed with the outlines on, against BSL's 34 000). The
+     * editor's viewports, which no pack draws, keep {@link #xrayLines}: what they draw after their lines tests against
+     * depth.
+     */
+    private static final RenderType LEVEL_XRAY_LINES = levelXrayLines("es_level_xray_lines", OptionalDouble.empty());
+
+    /** {@link #LEVEL_XRAY_LINES} at {@link #thickNoDepthLines}'s width. */
+    private static final RenderType LEVEL_THICK_XRAY_LINES =
+            levelXrayLines("es_level_thick_xray_lines", OptionalDouble.of(6f));
+
+    private static RenderType levelXrayLines(String name, OptionalDouble width) {
+        return create(
+                name,
+                DefaultVertexFormat.POSITION_COLOR_NORMAL,
+                VertexFormat.Mode.LINES,
+                1536,
+                false,
+                false,
+                RenderType.CompositeState.builder()
+                        .setShaderState(RENDERTYPE_LINES_SHADER)
+                        .setLineState(new RenderStateShard.LineStateShard(width))
+                        .setLayeringState(DEPTH_ALWAYS_WRITTEN)
+                        .setTransparencyState(TRANSLUCENT_TRANSPARENCY)
+                        .setOutputState(ITEM_ENTITY_TARGET)
+                        .setDepthTestState(LEQUAL_DEPTH_TEST)
+                        .setWriteMaskState(COLOR_DEPTH_WRITE)
+                        .setCullState(NO_CULL)
+                        .createCompositeState(false));
+    }
+
+    public static RenderType levelXrayLines() {
+        return LEVEL_XRAY_LINES;
+    }
+
+    public static RenderType levelThickXrayLines() {
+        return LEVEL_THICK_XRAY_LINES;
+    }
+
+    /**
      * A physics body in the physics asset editor: coloured triangles, shaded before they are sent (a body looks the
      * same under any scene light), blended, writing no depth (the editor sorts its bodies far to near instead), and
      * with back faces culled, which leaves one layer a shape because every physics shape is convex.

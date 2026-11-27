@@ -92,7 +92,7 @@ public final class ControlRigDebugRenderer {
             List<ControlRigComponent> asked) {
         long now = System.nanoTime();
         Vec3 eye = camera.getPosition();
-        VertexConsumer lines = bufferSource.getBuffer(ESRenderTypes.xrayLines());
+        VertexConsumer lines = bufferSource.getBuffer(ESRenderTypes.levelXrayLines());
         Vector3f a = new Vector3f();
         Vector3f b = new Vector3f();
         Minecraft minecraft = Minecraft.getInstance();
@@ -186,6 +186,6 @@ public final class ControlRigDebugRenderer {
                 RigDrawing.drawn(rig, sink);
             }
         }
-        bufferSource.endBatch(ESRenderTypes.xrayLines());
+        bufferSource.endBatch(ESRenderTypes.levelXrayLines());
     }
 }

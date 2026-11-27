@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.prefab;
 
+import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.FrameTime;
@@ -70,6 +71,14 @@ public final class VanillaDrawing {
     }
 
     /**
+     * Not in a shader pack's shadow pass, which draws the body again, held items and all, for the shadow it casts: what
+     * is recorded is what was drawn into the picture.
+     */
+    private static boolean recording() {
+        return recorded != null && !IrisCompat.isShadowPass();
+    }
+
+    /**
      * The entity a renderer should read from and be drawn as: the host, or the local player while previewing. The
      * substitution is gated on the tree being a preview ({@link ESComponent#isEditorTree()}): a tree in the world with
      * no host draws the empty slot it really has, not whatever the person at the keyboard is holding.
@@ -121,7 +130,7 @@ public final class VanillaDrawing {
                         (host == null ? 0 : host.getId()) + displayContext.ordinal());
         StudioProfiler.endSubmit();
         poseStack.popPose();
-        if (recorded != null) {
+        if (recording()) {
             recorded.add("item " + BuiltInRegistries.ITEM.getKey(stack.getItem()) + " x" + stack.getCount() + " @"
                     + displayContext.getSerializedName());
         }
@@ -182,7 +191,7 @@ public final class VanillaDrawing {
         }
         StudioProfiler.endSubmit();
         poseStack.popPose();
-        if (recorded != null) {
+        if (recording()) {
             recorded.add("item " + BuiltInRegistries.ITEM.getKey(item) + " x" + stack.getCount() + " @worn_on_head");
         }
     }
@@ -226,7 +235,7 @@ public final class VanillaDrawing {
                         null);
         StudioProfiler.endSubmit();
         poseStack.popPose();
-        if (recorded != null) {
+        if (recording()) {
             recorded.add("block " + BuiltInRegistries.BLOCK.getKey(state.getBlock()) + " " + state);
         }
     }

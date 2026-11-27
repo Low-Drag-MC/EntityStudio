@@ -41,10 +41,15 @@ public final class IrisBridgeImpl implements IrisBridge {
         return ShadowRenderer.ACTIVE;
     }
 
+    /**
+     * Whether Iris made the pipeline a shadow renderer, which {@code shouldDisableVanillaEntityShadows} is the public
+     * answer to ({@code shadowRenderer != null}). Not {@code hasShadowRenderTargets}: a pack with no shadow program
+     * (Potato) has the targets and never runs a shadow pass.
+     */
     @Override
     public boolean hasShadowPass() {
         return Iris.getPipelineManager().getPipelineNullable() instanceof IrisRenderingPipeline pipeline
-                && pipeline.hasShadowRenderTargets();
+                && pipeline.shouldDisableVanillaEntityShadows();
     }
 
     @Override
@@ -93,30 +98,49 @@ public final class IrisBridgeImpl implements IrisBridge {
      * What Iris's own {@code ShaderAccess} does to hand Immersive Engineering a program for its VBO. The entity keys
      * of the {@link ShaderKey}-keyed {@code ShaderMap} are all compiled against {@code IrisVertexFormats.ENTITY}, the
      * format {@code IrisMeshData} arranges our meshes in.
+     *
+     * <p>When, as Iris answers for vanilla's own entity shaders ({@code MixinGameRenderer.override}): the shadow
+     * variant in the shadow pass; otherwise only while it draws the level into the main target. A pack's program binds
+     * the pack's own framebuffer as it is applied, so used anywhere else (an editor's viewport, drawn into a target of
+     * its own) the mesh went into the level's buffers and the viewport showed nothing.
      */
     @Override
     @Nullable
     public ShaderInstance entityShader(boolean translucent) {
-        WorldRenderingPipeline pipeline = Iris.getPipelineManager().getPipelineNullable();
-        if (!(pipeline instanceof ShaderRenderingPipeline shaderPipeline)) {
+        ShaderRenderingPipeline pipeline = overridingPipeline();
+        if (pipeline == null) {
             return null;
         }
         ShaderKey key = ShadowRenderer.ACTIVE
                 ? ShaderKey.SHADOW_ENTITIES_CUTOUT
                 : translucent ? ShaderKey.ENTITIES_TRANSLUCENT : ShaderKey.ENTITIES_CUTOUT;
-        return shaderPipeline.getShaderMap().getShader(key);
+        return pipeline.getShaderMap().getShader(key);
     }
 
     /** The key Iris's own {@code iris$overrideGlintShader} returns for every vanilla glint render type. */
     @Override
     @Nullable
     public ShaderInstance glintShader() {
-        if (ShadowRenderer.ACTIVE
-                || !(Iris.getPipelineManager().getPipelineNullable()
-                        instanceof ShaderRenderingPipeline shaderPipeline)) {
+        ShaderRenderingPipeline pipeline = overridingPipeline();
+        if (ShadowRenderer.ACTIVE || pipeline == null) {
             return null;
         }
-        return shaderPipeline.getShaderMap().getShader(ShaderKey.GLINT);
+        return pipeline.getShaderMap().getShader(ShaderKey.GLINT);
+    }
+
+    /** The pack's pipeline while it puts its programs in place of vanilla's ({@link #entityShader}); null otherwise. */
+    @Nullable
+    private static ShaderRenderingPipeline overridingPipeline() {
+        return Iris.getPipelineManager().getPipelineNullable() instanceof ShaderRenderingPipeline pipeline
+                        && (ShadowRenderer.ACTIVE || pipeline.shouldOverrideShaders())
+                ? pipeline
+                : null;
+    }
+
+    @Override
+    public boolean disablesVanillaEntityShadows() {
+        WorldRenderingPipeline pipeline = Iris.getPipelineManager().getPipelineNullable();
+        return pipeline != null && pipeline.shouldDisableVanillaEntityShadows();
     }
 
     /**

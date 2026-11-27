@@ -3,6 +3,7 @@
 # scenario of the entitystudio_iris group, named by SCENARIO:
 #
 #   SCENARIO=es_iris_world_ui tools/iris_pack_sweep.sh
+#   SCENARIO=es_iris_helpers tools/iris_pack_sweep.sh   # lines drawn through everything, query lines, the editor
 #
 # The acceptance question for doc 37 is not "does it work under Complementary" but "does it work
 # under the packs people actually have", and packs disagree with each other about far more than
@@ -53,7 +54,7 @@ EOF
 
     echo "=== $name"
     log="$OUT/${name%.zip}.log"
-    ./gradlew runClientIris -PesIris -PldTest="$SCENARIO" -PldTestWindow=1920x1080 \
+    ./gradlew runClientIris -PesIris -PldTest="$SCENARIO" -PldTestHeadless -PldTestWindow=1920x1080 \
         --console=plain > "$log" 2>&1
 
     verdict="NO REPORT"

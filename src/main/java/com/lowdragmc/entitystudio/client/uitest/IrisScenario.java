@@ -235,12 +235,14 @@ public class IrisScenario implements UIScenario {
                 .step("give its renderer the enchantment glint as an overlay", ctx -> propRenderer(ctx)
                         .setOverlayMaterial(RuntimeMaterials.ENCHANT_GLINT, false, 0))
                 .settleMs(900);
+        // Not "the pack has one" first: the program is handed out only while the level is drawn
+        // (IrisBridge.entityShader), and every pack has one, as Iris compiles each of its keys from
+        // fallback sources when a pack does not
         s.group("the glint goes through the pack's glint program", g -> g.check(
-                                "the pack has one", ctx -> IrisCompat.glintShader() != null)
-                        .check("and the overlay was drawn with it", ctx -> {
-                            ctx.log("glint draws last frame = " + IrisDrawCall.glintDrawsLastFrame());
-                            return IrisDrawCall.glintDrawsLastFrame() > 0;
-                        })
+                                "the overlay was drawn with it", ctx -> {
+                                    ctx.log("glint draws last frame = " + IrisDrawCall.glintDrawsLastFrame());
+                                    return IrisDrawCall.glintDrawsLastFrame() > 0;
+                                })
                         .check("over a base the pack drew", ctx -> RenderPaths.lastFrame(RenderPath.SHADER_PACK) > 0))
                 .screenshot("15_glint_under_pack");
 
@@ -420,8 +422,10 @@ public class IrisScenario implements UIScenario {
                     // measured: rethinking-voxels reports the program present and the directive off,
                     // because Iris compiles every ShaderKey from fallback sources. The first version
                     // of this branched on the program and would have failed exactly as before.
-                    if (!IrisCompat.shadowRendersEntities()) {
-                        ctx.log("this pack asks for no entities in its shadow map — a zero here is "
+                    // And a pack with no shadow program at all (Potato) runs no shadow pass, whatever the
+                    // directive says.
+                    if (!IrisCompat.hasShadowPass() || !IrisCompat.shadowRendersEntities()) {
+                        ctx.log("this pack draws no entities into a shadow map — a zero here is "
                                 + "its answer, not ours");
                         return reached == 0 && shadow == 0;
                     }

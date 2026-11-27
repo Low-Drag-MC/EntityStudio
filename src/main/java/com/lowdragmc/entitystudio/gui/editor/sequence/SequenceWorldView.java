@@ -1738,7 +1738,8 @@ final class SequenceWorldView {
         if (view == null) {
             return;
         }
-        RenderType heavy = ESRenderTypes.thickNoDepthLines();
+        // drawn into the level, which a shader pack may be drawing: lines through walls there have to write depth
+        RenderType heavy = ESRenderTypes.levelThickXrayLines();
         // the origin, always: the sequence's keys are measured from it (doc 69 §32). Away from its scene the preview
         // is laid out in front of the player, and the scene's numbers are no place here
         boolean scene = view.preview.inScene() && view.preview.atScene();
