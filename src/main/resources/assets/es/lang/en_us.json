@@ -862,7 +862,7 @@
   "es.simulation.quick.game_mode.tips": "The game mode — put back when the simulation stops",
   "es.simulation.quick.heal.tips": "Heal: full health, and fed",
   "es.simulation.quick.time.tips": "The sandbox's time of day",
-  "es.simulation.quick.weather.tips": "The sandbox's weather",
+  "es.simulation.quick.weather.tips": "The sandbox's weather: %s",
   "es.simulation.copy.client": "This Client",
   "es.simulation.copy.server": "Server",
   "es.simulation.copy.tips": "Which copy of the running world the Inspector shows: this client's, which it draws and predicts, or the server's, the world's own. An edit changes the copy shown; only the server's stays.",

@@ -90,6 +90,11 @@ public final class ESIcons {
     public static SpriteTexture TRANSPORT_LOOP = Icons.icon(EntityStudio.MODID, "transport_loop");
     public static SpriteTexture TRANSPORT_STOP = Icons.icon(EntityStudio.MODID, "transport_stop");
 
+    // the simulation's weather buttons, in colour; drawn by tools/make_weather_icons.py
+    public static SpriteTexture WEATHER_CLEAR = Icons.icon(EntityStudio.MODID, "weather_clear");
+    public static SpriteTexture WEATHER_RAIN = Icons.icon(EntityStudio.MODID, "weather_rain");
+    public static SpriteTexture WEATHER_THUNDER = Icons.icon(EntityStudio.MODID, "weather_thunder");
+
     // a viewport overlay's pin; drawn by tools/make_overlay_icons.py
     public static SpriteTexture OVERLAY_PIN = Icons.icon(EntityStudio.MODID, "overlay_pin");
 

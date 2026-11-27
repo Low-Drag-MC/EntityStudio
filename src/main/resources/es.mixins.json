@@ -16,7 +16,6 @@
     "EntityStorageAccessor",
     "EntityStorageSandboxMixin",
     "EntityTypeAccessor",
-    "GameTestInfoMixin",
     "LivingEntityDamageContainerMixin",
     "LivingEntityInvoker",
     "LevelChunkNavMixin",
@@ -38,9 +37,7 @@
     "TamableAnimalMixin",
     "ThrowableProjectileMixin",
     "TickRateManagerMixin",
-    "TimeCommandMixin",
-    "TrapDoorBlockAccessor",
-    "WeatherCommandMixin"
+    "TrapDoorBlockAccessor"
   ],
   "client": [
     "client.CameraAccessor",

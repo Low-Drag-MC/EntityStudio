@@ -57,6 +57,9 @@ runs {
 
         modSource project.sourceSets.main
 
+        // The mixins only the tests need (test/mixin): left out of the jar with them, so not in neoforge.mods.toml
+        programArguments.addAll '--fml.mixinConfig', "${project.mod_id}.test.mixins.json".toString()
+
         // Plain libraries (non-mods) are not on the game classpath in dev runs unless declared
         // here — jarJar only covers the production jar. Without this, importing a glb crashes
         // with NoClassDefFoundError: de/javagl/jgltf/model/io/GltfModelReader.
@@ -645,6 +648,8 @@ tasks.withType(Jar).configureEach {
     if (name == 'jar' || name == 'jarJar') {
         exclude 'com/lowdragmc/entitystudio/test/**'
         exclude 'com/lowdragmc/entitystudio/client/uitest/**'
+        // the tests' mixin config, whose classes are in test/** (the dev runs pass it as --fml.mixinConfig)
+        exclude "${mod_id}.test.mixins.json"
         // the script members' lang manifests: nothing reads them at run time, the en_us.json they are merged into
         // carries their English (gradle/lang.gradle)
         exclude 'META-INF/es-script-members/**'

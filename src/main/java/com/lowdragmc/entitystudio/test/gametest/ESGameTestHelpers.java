@@ -779,12 +779,11 @@ public final class ESGameTestHelpers {
      * How far round its structure a test's scene reaches, in blocks: its floor and the entities on and off it.
      *
      * <p>Every chunk that far out is forced, and ticking entities, before one of this mod's tests starts
-     * ({@code GameTestInfoMixin}, which ships and so keeps its own copy of the number — {@code TestSceneGameTest}
-     * fails when it covers less than this). Vanilla waits only for the chunks under the structure, and {@code empty}
-     * is one block, while {@link #buildFloor} and the bodies on it reach a dozen blocks out. A body in the next chunk
-     * over was in no lookup or scan, never ticked, or never tracked (so no {@code EntityLeaveLevelEvent} when it was
-     * discarded), in whichever test the batch's layout put near a chunk's edge. Ticking, not merely loaded: waiting
-     * only for full chunks brought the misses straight back. A scene that reaches further needs both numbers raised.
+     * ({@code GameTestInfoMixin}; {@code TestSceneGameTest} checks it). Vanilla waits only for the chunks under the
+     * structure, and {@code empty} is one block, while {@link #buildFloor} and the bodies on it reach a dozen blocks
+     * out. A body in the next chunk over was in no lookup or scan, never ticked, or never tracked (so no
+     * {@code EntityLeaveLevelEvent} when it was discarded), in whichever test the batch's layout put near a chunk's
+     * edge. Ticking, not merely loaded: waiting only for full chunks brought the misses straight back.
      */
     public static final int SCENE_REACH = 12;
 

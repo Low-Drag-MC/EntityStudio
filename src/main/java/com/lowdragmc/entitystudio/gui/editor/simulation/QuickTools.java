@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.gui.editor.simulation;
 
+import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationTweaks;
+import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.texture.SpriteTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
@@ -8,10 +10,14 @@ import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import java.lang.ref.WeakReference;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -33,7 +39,7 @@ final class QuickTools extends UIElement {
 
     private final Selector<GameType> gameMode;
     private final Selector<SimulationTweaks.TimeOfDay> time;
-    private final Selector<SimulationTweaks.Weather> weather;
+    private final Map<SimulationTweaks.Weather, Toggle> weather = new EnumMap<>(SimulationTweaks.Weather.class);
 
     @Nullable
     private SimulationSettings.Context context;
@@ -74,13 +80,53 @@ final class QuickTools extends UIElement {
                 each -> Component.translatable(each.translationKey()),
                 50,
                 (context, each) -> SimulationTweaks.setTimeOfDay(context.sandbox(), each.time));
-        weather = selector(
-                "weather",
-                List.of(SimulationTweaks.Weather.values()),
-                each -> Component.translatable(each.translationKey()),
-                50,
-                (context, each) -> SimulationTweaks.setWeather(context.sandbox(), each));
-        addChildren(gameMode, heal, time, weather);
+        UIElement weathers = new UIElement();
+        weathers.layout(l -> {
+            l.flexDirection(FlexDirection.ROW);
+            l.gapAll(1);
+            l.flexShrink(0);
+        });
+        weathers.setId("es_quick_weather");
+        var group = new Toggle.ToggleGroup();
+        weathers.addChildren(
+                weatherToggle(group, SimulationTweaks.Weather.CLEAR, ESIcons.WEATHER_CLEAR),
+                weatherToggle(group, SimulationTweaks.Weather.RAIN, ESIcons.WEATHER_RAIN),
+                weatherToggle(group, SimulationTweaks.Weather.THUNDER, ESIcons.WEATHER_THUNDER));
+        addChildren(gameMode, heal, time, weathers);
+    }
+
+    /** The sandbox's weather in colour, the other two grey, as the select tool on the same bar shows its cursor. */
+    private Toggle weatherToggle(Toggle.ToggleGroup group, SimulationTweaks.Weather each, SpriteTexture icon) {
+        Toggle toggle = (Toggle) new Toggle()
+                .setToggleGroup(group)
+                .setText("")
+                .toggleButton(button -> button.layout(l -> {
+                    l.widthPercent(100);
+                    l.heightPercent(100);
+                }))
+                .setOnToggleChanged(on -> {
+                    // the one the group turns off as another comes on says so too
+                    if (on) {
+                        write(context -> SimulationTweaks.setWeather(context.sandbox(), each));
+                    }
+                })
+                .layout(l -> {
+                    l.paddingAll(0);
+                    l.width(PlayButton.SIZE);
+                    l.height(PlayButton.SIZE);
+                })
+                .style(style -> style.tooltips(
+                        Component.translatable(KEY + "weather.tips", Component.translatable(each.translationKey()))))
+                .moveInlineAsDefault();
+        toggle.toggleLabel.setDisplay(false);
+        // after, and left inline: as a default the theme's tick would be drawn over it
+        toggle.toggleStyle(style -> {
+            style.unmarkTexture(icon.copy().setColor(ColorPattern.GRAY.color));
+            style.markTexture(icon.copy());
+        });
+        toggle.setId("es_quick_weather_" + each.name().toLowerCase(Locale.ROOT));
+        weather.put(each, toggle);
+        return toggle;
     }
 
     private <T> Selector<T> selector(
@@ -136,7 +182,10 @@ final class QuickTools extends UIElement {
         }
         setQuietly(gameMode, on.player().gameMode.getGameModeForPlayer());
         setQuietly(time, SimulationTweaks.TimeOfDay.nearest(SimulationTweaks.timeOfDay(on.sandbox())));
-        setQuietly(weather, SimulationTweaks.weather(on.sandbox()));
+        Toggle current = weather.get(SimulationTweaks.weather(on.sandbox()));
+        if (!current.isOn()) {
+            current.setValue(true, false);
+        }
     }
 
     private static <T> void setQuietly(Selector<T> selector, T value) {

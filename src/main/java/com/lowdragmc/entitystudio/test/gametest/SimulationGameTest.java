@@ -930,47 +930,6 @@ public final class SimulationGameTest {
         succeedWhenGone(helper, sandbox.dimension());
     }
 
-    /**
-     * {@code /time} and {@code /weather} typed in a sandbox are the sandbox's (vanilla: every level's clock, the
-     * overworld's weather); typed elsewhere they leave the sandbox's clock be.
-     */
-    @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
-    @PrefixGameTestTemplate(false)
-    public static void timeAndWeatherTypedInASandboxStayThere(GameTestHelper helper) {
-        register();
-        ServerPlayer player = player(helper);
-        ServerPlayer outsider = player(helper);
-        ServerLevel overworld = helper.getLevel().getServer().overworld();
-        SandboxLevel sandbox = Simulations.start(player, EMPTY, SimulationMode.PLACE_PROP, SimulationStage.FLAT);
-        try {
-            long realTime = overworld.getDayTime();
-            boolean realRain = overworld.getLevelData().isRaining();
-            command(player, "time set 18000");
-            assertEq(helper, "the sandbox's clock is set", 18000L, sandbox.getDayTime());
-            assertEq(helper, "the world's is not", realTime, overworld.getDayTime());
-            command(player, "weather thunder");
-            assertTrue(
-                    helper,
-                    "the sandbox storms",
-                    sandbox.getLevelData().isRaining() && sandbox.getLevelData().isThundering());
-            assertEq(
-                    helper,
-                    "the world's weather is untouched",
-                    realRain,
-                    overworld.getLevelData().isRaining());
-            command(outsider, "time add 1");
-            assertEq(helper, "time moved outside leaves the sandbox's clock", 18000L, sandbox.getDayTime());
-            assertEq(helper, "and moves the world's", realTime + 1, overworld.getDayTime());
-            sandbox.setDayTimePerTick(4f);
-            assertTrue(helper, "a day length of its own", overworld.getDayTimePerTick() != 4f);
-            Simulations.stop(player);
-        } finally {
-            leave(helper, player);
-            leave(helper, outsider);
-        }
-        succeedWhenGone(helper, sandbox.dimension());
-    }
-
     /** Only the simulating player passes the wall on their trip — not what another mod moves along with them. */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = CLOSE_TICKS)
     @PrefixGameTestTemplate(false)
@@ -1602,6 +1561,8 @@ public final class SimulationGameTest {
             assertEq(helper, "the overworld's time as it was", time, overworld.getDayTime());
             assertEq(
                     helper, "and its weather", raining, overworld.getLevelData().isRaining());
+            sandbox.setDayTimePerTick(4f);
+            assertTrue(helper, "a day length of its own", overworld.getDayTimePerTick() != 4f);
             Simulations.stop(player);
         } finally {
             leave(helper, player);

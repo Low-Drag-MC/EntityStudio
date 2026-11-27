@@ -850,7 +850,7 @@
   "es.simulation.quick.game_mode.tips": "游戏模式——停止仿真时还原",
   "es.simulation.quick.heal.tips": "回血：生命值回满，并喂饱",
   "es.simulation.quick.time.tips": "沙盒里的时间",
-  "es.simulation.quick.weather.tips": "沙盒里的天气",
+  "es.simulation.quick.weather.tips": "沙盒里的天气：%s",
   "es.simulation.copy.client": "本客户端",
   "es.simulation.copy.server": "服务端",
   "es.simulation.copy.tips": "检视面板显示运行中世界的哪一份：本客户端的（它画出来、预测的那份），还是服务端的（世界本身那份）。改动只改显示的那一份；只有服务端那份的改动会留下来。",

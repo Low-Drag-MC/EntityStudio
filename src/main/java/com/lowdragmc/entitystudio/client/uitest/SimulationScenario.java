@@ -3347,7 +3347,7 @@ public class SimulationScenario implements UIScenario {
                             long time = SimulationTweaks.timeOfDay(Simulations.ownSandbox(serverPlayer(ctx)));
                             return time >= 6000 && time < 6200;
                         }))
-                .step("rain, from the bar", ctx -> quick(ctx, "weather").setValue(SimulationTweaks.Weather.RAIN, true))
+                .step("rain, from the bar", ctx -> press(ctx, "#es_quick_weather_rain"))
                 .step("ask the server", ctx -> ctx.state().remove(ANSWER))
                 .waitUntil(
                         "raining in the sandbox",
@@ -3355,6 +3355,11 @@ public class SimulationScenario implements UIScenario {
                                 ctx,
                                 () -> SimulationTweaks.weather(Simulations.ownSandbox(serverPlayer(ctx)))
                                         == SimulationTweaks.Weather.RAIN))
+                .waitUntil(
+                        "the bar lights rain alone",
+                        ctx -> ((Toggle) element(ctx, "#es_quick_weather_rain")).isOn()
+                                && !((Toggle) element(ctx, "#es_quick_weather_clear")).isOn()
+                                && !((Toggle) element(ctx, "#es_quick_weather_thunder")).isOn())
                 .step(
                         "the Runtime Settings view in front",
                         ctx -> ESEditor.bringForward(EsUiTest.editor(ctx).runtimeSettingsView))
