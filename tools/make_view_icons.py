@@ -10,7 +10,7 @@ python tools/make_view_icons.py
 from PIL import Image
 import os
 
-OUT = os.path.join("src", "main", "resources", "assets", "entitystudio", "textures", "gui", "icon")
+OUT = os.path.join("src", "main", "resources", "assets", "es", "textures", "gui", "icon")
 N = 24
 INK = (33, 33, 40, 255)
 HI = (200, 200, 200, 255)

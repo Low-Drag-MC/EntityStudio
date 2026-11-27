@@ -11,7 +11,7 @@ python tools/make_overlay_icons.py
 from PIL import Image, ImageDraw
 import os
 
-OUT = os.path.join("src", "main", "resources", "assets", "entitystudio", "textures", "gui", "icon")
+OUT = os.path.join("src", "main", "resources", "assets", "es", "textures", "gui", "icon")
 SIZE = 32
 SS = 8  # supersample
 W = SIZE * SS
