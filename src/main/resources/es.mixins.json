@@ -22,6 +22,7 @@
     "LevelChunkSandboxMixin",
     "LivingEntityMixin",
     "MinecraftServerAccessor",
+    "MobMixin",
     "PersistentEntitySectionManagerAccessor",
     "PlayerInvoker",
     "PlayerMixin",

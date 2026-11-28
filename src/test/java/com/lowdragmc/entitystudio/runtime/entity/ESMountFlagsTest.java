@@ -27,6 +27,7 @@ class ESMountFlagsTest {
         assertEquals(0, ESMountFlags.NONE);
         assertEquals(ESMountFlags.NONE, ESMountFlags.ADDITIVE);
         assertFalse(ESMountFlags.has(ESMountFlags.ADDITIVE, ESMountFlags.CONTROL));
+        assertFalse(ESMountFlags.has(ESMountFlags.ADDITIVE, ESMountFlags.SUPPRESS_HOST_AI));
         assertFalse(ESMountFlags.has(ESMountFlags.ADDITIVE, ESMountFlags.HIDE_HOST_RENDER));
         // and it draws, which is the half a "HIDE" naming makes true by default
         assertFalse(ESMountFlags.has(ESMountFlags.ADDITIVE, ESMountFlags.HIDE_SELF_RENDER));
@@ -40,14 +41,18 @@ class ESMountFlagsTest {
                 ESMountFlags.has(ESMountFlags.SKIN, ESMountFlags.CONTROL),
                 "skin replaces the look and leaves the behaviour alone — the cell the old enum "
                         + "could not express at all");
+        assertFalse(ESMountFlags.has(ESMountFlags.SKIN, ESMountFlags.SUPPRESS_HOST_AI));
 
         assertTrue(ESMountFlags.has(ESMountFlags.LOGIC, ESMountFlags.CONTROL));
         assertTrue(ESMountFlags.has(ESMountFlags.LOGIC, ESMountFlags.HIDE_SELF_RENDER));
         assertFalse(
                 ESMountFlags.has(ESMountFlags.LOGIC, ESMountFlags.HIDE_HOST_RENDER),
                 "logic drives the body from a prefab nobody sees, and the host keeps its own look");
+        assertFalse(ESMountFlags.has(ESMountFlags.LOGIC, ESMountFlags.SUPPRESS_HOST_AI));
 
-        assertEquals(ESMountFlags.CONTROL | ESMountFlags.HIDE_HOST_RENDER, ESMountFlags.REPLACE);
+        assertEquals(
+                ESMountFlags.CONTROL | ESMountFlags.HIDE_HOST_RENDER | ESMountFlags.SUPPRESS_HOST_AI,
+                ESMountFlags.REPLACE);
     }
 
     @Test
@@ -61,11 +66,15 @@ class ESMountFlagsTest {
     @Test
     void bitsCombineWithPlus() {
         assertEquals(ESMountFlags.LOGIC, ESMountFlags.parse("control+hide_self_render"));
-        assertEquals(ESMountFlags.REPLACE, ESMountFlags.parse("hide_host_render+control"));
+        assertEquals(ESMountFlags.REPLACE, ESMountFlags.parse("hide_host_render+control+suppress_host_ai"));
+        assertEquals(ESMountFlags.SUPPRESS_HOST_AI, ESMountFlags.parse("suppress_host_ai"));
         // a combination nobody named still prints, as its bits
         int odd = ESMountFlags.HIDE_HOST_RENDER | ESMountFlags.HIDE_SELF_RENDER;
         assertEquals("hide_host_render+hide_self_render", ESMountFlags.describe(odd));
         assertEquals(odd, ESMountFlags.parse(ESMountFlags.describe(odd)));
+        int withoutAi = ESMountFlags.CONTROL | ESMountFlags.HIDE_HOST_RENDER;
+        assertEquals("control+hide_host_render", ESMountFlags.describe(withoutAi));
+        assertEquals(withoutAi, ESMountFlags.parse(ESMountFlags.describe(withoutAi)));
     }
 
     /**
@@ -91,15 +100,18 @@ class ESMountFlagsTest {
      */
     @Test
     void theSavedFormIsBitsSoAddingAPresetCannotRewriteHistory() {
-        assertEquals(List.of("control", "hide_host_render"), ESMountFlags.toNames(ESMountFlags.REPLACE));
+        assertEquals(
+                List.of("control", "hide_host_render", "suppress_host_ai"), ESMountFlags.toNames(ESMountFlags.REPLACE));
         assertEquals(List.of(), ESMountFlags.toNames(ESMountFlags.ADDITIVE));
+        assertEquals(List.of("suppress_host_ai"), ESMountFlags.toNames(ESMountFlags.SUPPRESS_HOST_AI));
 
         for (int flags : new int[] {
             ESMountFlags.ADDITIVE,
             ESMountFlags.CONTROL_ONLY,
             ESMountFlags.SKIN,
             ESMountFlags.LOGIC,
-            ESMountFlags.REPLACE
+            ESMountFlags.REPLACE,
+            ESMountFlags.SUPPRESS_HOST_AI
         }) {
             assertEquals(flags, ESMountFlags.fromNames(ESMountFlags.toNames(flags)));
         }
@@ -115,7 +127,11 @@ class ESMountFlagsTest {
      */
     @Test
     void aThirdPartyBitDoesNotFitAByteWhichIsWhyTheWireIsAVarint() {
-        int ours = ESMountFlags.CONTROL | ESMountFlags.HIDE_HOST_RENDER | ESMountFlags.HIDE_SELF_RENDER;
+        int ours = ESMountFlags.CONTROL
+                | ESMountFlags.HIDE_HOST_RENDER
+                | ESMountFlags.HIDE_SELF_RENDER
+                | ESMountFlags.FIT_HOST
+                | ESMountFlags.SUPPRESS_HOST_AI;
         assertTrue(ESMountFlags.CUSTOM_0 > ours, "third-party bits start above ours");
         assertEquals(
                 0,

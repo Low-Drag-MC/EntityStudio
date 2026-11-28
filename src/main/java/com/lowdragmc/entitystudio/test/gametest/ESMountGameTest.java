@@ -4,6 +4,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertE
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.runtime.ai.AIControllerComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
@@ -13,8 +14,12 @@ import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.entity.ESMounts;
 import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.movement.SimulatedBackend;
+import com.lowdragmc.entitystudio.runtime.navigation.MoveRequest;
+import com.lowdragmc.entitystudio.runtime.navigation.NavMoverComponent;
+import com.lowdragmc.entitystudio.runtime.navigation.PathFollowingComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKind;
@@ -26,6 +31,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.SkinnedMeshRendererComponent;
 import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -35,7 +41,9 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Matrix4f;
@@ -537,6 +545,127 @@ public final class ESMountGameTest {
         assertTrue(helper, "the prefab is not drawn", mount.hidesSelfRender());
         assertTrue(helper, "the host keeps its own model", !mount.hidesHostRender());
         assertTrue(helper, "and it still drives the body", mover.ownsTarget());
+        helper.succeed();
+    }
+
+    /**
+     * <b>{@code suppress_host_ai}: suppresses vanilla {@code Mob.serverAiStep()} without touching {@code NoAI} NBT,
+     * and restores it on unmount.</b>
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void suppressHostAiStopsVanillaMobGoalsAndRestoresOnUnmount(GameTestHelper helper) {
+        Pig pig = spawnPig(helper);
+        AtomicInteger vanillaTicks = new AtomicInteger();
+        pig.goalSelector.addGoal(0, new Goal() {
+            @Override
+            public boolean canUse() {
+                return true;
+            }
+
+            @Override
+            public void tick() {
+                vanillaTicks.incrementAndGet();
+            }
+        });
+
+        for (int i = 0; i < 4; i++) {
+            ESGameTestHelpers.tick(pig);
+        }
+        int beforeSkin = vanillaTicks.get();
+        assertTrue(helper, "vanilla goal ticks before mount: " + beforeSkin, beforeSkin > 0);
+
+        IESEntity.of(pig).addESMount(new ESMount("skin", id("skin"), ESMountFlags.SKIN));
+        for (int i = 0; i < 4; i++) {
+            ESGameTestHelpers.tick(pig);
+        }
+        int afterSkin = vanillaTicks.get();
+        assertTrue(helper, "skin leaves vanilla AI running: " + afterSkin + " > " + beforeSkin, afterSkin > beforeSkin);
+
+        pig.setZza(1.0F);
+        pig.setXxa(0.5F);
+        pig.setYya(0.25F);
+        pig.setJumping(true);
+        IESEntity.of(pig).addESMount(new ESMount("freeze_a", id("freeze"), ESMountFlags.SUPPRESS_HOST_AI));
+        IESEntity.of(pig).addESMount(new ESMount("freeze_b", id("freeze"), ESMountFlags.SUPPRESS_HOST_AI));
+        for (int i = 0; i < 6; i++) {
+            ESGameTestHelpers.tick(pig);
+        }
+        assertEq(helper, "vanilla goal did not tick while suppressed", afterSkin, vanillaTicks.get());
+        assertEq(helper, "zza cleared on suppression", 0.0F, pig.zza);
+        assertEq(helper, "xxa cleared on suppression", 0.0F, pig.xxa);
+        assertEq(helper, "yya cleared on suppression", 0.0F, pig.yya);
+        assertTrue(helper, "vanilla navigation stopped", pig.getNavigation().isDone());
+        assertTrue(helper, "vanilla NoAI NBT flag stays false", !pig.isNoAi());
+
+        IESEntity.of(pig).removeESMount("freeze_a");
+        for (int i = 0; i < 4; i++) {
+            ESGameTestHelpers.tick(pig);
+        }
+        assertEq(helper, "second suppressing mount still holds vanilla AI", afterSkin, vanillaTicks.get());
+
+        IESEntity.of(pig).removeESMount("freeze_b");
+        for (int i = 0; i < 4; i++) {
+            ESGameTestHelpers.tick(pig);
+        }
+        assertTrue(
+                helper,
+                "vanilla goal resumed after last suppressing mount removed: " + vanillaTicks.get() + " > " + afterSkin,
+                vanillaTicks.get() > afterSkin);
+        helper.succeed();
+    }
+
+    /**
+     * <b>{@code replace} on a vanilla mob: EntityStudio AI drives the mob while vanilla AI stays silent.</b>
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void replaceMountDrivesVanillaMobWithEsAiWhileSuppressingVanillaAi(GameTestHelper helper) {
+        Pig pig = spawnPig(helper);
+        AtomicInteger vanillaTicks = new AtomicInteger();
+        pig.goalSelector.addGoal(0, new Goal() {
+            @Override
+            public boolean canUse() {
+                return true;
+            }
+
+            @Override
+            public void tick() {
+                vanillaTicks.incrementAndGet();
+            }
+        });
+
+        PrefabInstance tree = MoverPrefabs.giveBody(pig, ESMountFlags.REPLACE, () -> {
+            ESObject root = new ESObject("Body");
+            root.addComponent(new CharacterMovementComponent());
+            root.addComponent(new NavMoverComponent());
+            root.addComponent(new PathFollowingComponent());
+            root.addComponent(new AIControllerComponent());
+            return root;
+        });
+        assertTrue(helper, "AI prefab built on pig", tree != null);
+        assertTrue(helper, "pig is driven by ES mover", DrivenEntities.isDriven(pig));
+        assertTrue(helper, "vanilla NoAI stays false", !pig.isNoAi());
+
+        AIControllerComponent ai = tree.root().getComponent(AIControllerComponent.class);
+        assertTrue(helper, "AI controller present", ai != null);
+
+        Vec3 start = pig.position();
+        Vec3 target = start.add(3.0, 0.0, 0.0);
+        ai.moveTo(MoveRequest.toLocation(target)
+                .setUsePathfinding(false)
+                .setProjectGoalOnNavigation(false)
+                .setAcceptanceRadius(0.25f));
+
+        for (int i = 0; i < 20; i++) {
+            ESGameTestHelpers.tick(pig);
+        }
+
+        assertEq(helper, "vanilla goal never ticked under replace mount", 0, vanillaTicks.get());
+        assertTrue(
+                helper,
+                "ES AI moved the vanilla pig toward the target: x=" + pig.getX() + " from " + start.x,
+                pig.getX() > start.x + 0.5);
         helper.succeed();
     }
 

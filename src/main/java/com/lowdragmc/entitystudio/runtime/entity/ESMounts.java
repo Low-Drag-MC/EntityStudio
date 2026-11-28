@@ -44,6 +44,16 @@ public record ESMounts(List<ESMount> mounts) {
         return mounts.isEmpty();
     }
 
+    /** Whether any mount in this set asks for the host mob's vanilla AI to be suppressed. */
+    public boolean suppressesHostAi() {
+        for (int i = 0; i < mounts.size(); i++) {
+            if (mounts.get(i).suppressesHostAi()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** By index, so no iterator: asked several times a tick for every body (who drives it). */
     @Nullable
     public ESMount find(String id) {

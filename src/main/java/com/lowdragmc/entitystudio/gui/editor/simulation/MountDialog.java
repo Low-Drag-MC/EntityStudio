@@ -35,7 +35,7 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Asked of every prefab dropped into a running simulation (doc 63 §11.24): which id it is worn under and how — a
- * preset, or the four switches one by one — and, when the id is one the body already wears, that it will be replaced.
+ * preset, or the switches one by one — and, when the id is one the body already wears, that it will be replaced.
  * Put into the world it is the new body's own ({@link ESMount#BODY}, replacing, as dropping put it before); put on a body,
  * a mount of its own name drawn over it.
  */
@@ -184,8 +184,8 @@ public final class MountDialog {
     }
 
     /**
-     * How a prefab is worn, as rows: the preset, then the four switches it stands for — a switch changed by hand makes
-     * it Custom unless the four then match another. For the dialog, and the running mount's Inspector.
+     * How a prefab is worn, as rows: the preset, then the switches it stands for — a switch changed by hand makes
+     * it Custom unless they then match another. For the dialog, and the running mount's Inspector.
      */
     static List<Configurator> wornRows(IntSupplier flags, IntConsumer set, BooleanSupplier editable, String idPrefix) {
         List<Configurator> rows = new ArrayList<>();
@@ -205,6 +205,7 @@ public final class MountDialog {
         preset.setId(idPrefix + "preset");
         rows.add(preset);
         rows.add(flag("control", ESMountFlags.CONTROL, flags, set, editable, idPrefix));
+        rows.add(flag("suppress_host_ai", ESMountFlags.SUPPRESS_HOST_AI, flags, set, editable, idPrefix));
         rows.add(flag("hide_host_render", ESMountFlags.HIDE_HOST_RENDER, flags, set, editable, idPrefix));
         rows.add(flag("hide_self_render", ESMountFlags.HIDE_SELF_RENDER, flags, set, editable, idPrefix));
         rows.add(flag("fit_host", ESMountFlags.FIT_HOST, flags, set, editable, idPrefix));

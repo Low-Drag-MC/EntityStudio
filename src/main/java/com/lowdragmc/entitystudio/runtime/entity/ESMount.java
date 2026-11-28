@@ -67,6 +67,11 @@ public record ESMount(String id, ResourceLocation prefab, int flags, MountOverri
         return ESMountFlags.has(flags, ESMountFlags.FIT_HOST);
     }
 
+    /** Whether this prefab asks for the host mob's own vanilla AI to be suppressed — see {@link ESMountFlags#SUPPRESS_HOST_AI}. */
+    public boolean suppressesHostAi() {
+        return ESMountFlags.has(flags, ESMountFlags.SUPPRESS_HOST_AI);
+    }
+
     /**
      * Persisted by name, one bit per entry: {@code ["control", "hide_host_render"]} rather than {@code 3}, because saves
      * and hand-edited NBT are read by people. Absent means {@link ESMountFlags#NONE}. Bits, never preset names
@@ -150,6 +155,7 @@ public record ESMount(String id, ResourceLocation prefab, int flags, MountOverri
      * @param control        it moves and turns the body — a mover or a controller on it drives what wears it
      * @param hideHostRender the body's own model is not drawn under it — a skin rather than something worn over one
      * @param fitHost        scaled to the body's size, as a skin fitted to whoever wears it
+     * @param suppressHostAi the host mob's own vanilla AI is suppressed while this mount is worn
      * @return whether it was put on — false on a client, or with no body, prefab or id
      * @implNote Unreal has no one function for it; its nearest is spawning an actor and attaching it, and a mount is
      *           both at once.
@@ -161,7 +167,8 @@ public record ESMount(String id, ResourceLocation prefab, int flags, MountOverri
             @ScriptPin(kind = "asset:" + ESAssetKinds.PREFAB_ID) String prefab,
             boolean control,
             boolean hideHostRender,
-            boolean fitHost) {
+            boolean fitHost,
+            boolean suppressHostAi) {
         ResourceLocation id = prefab == null || prefab.isEmpty() ? null : ResourceLocation.tryParse(prefab);
         if (wearer == null || id == null || mountId == null || mountId.isEmpty()) {
             WarnOnce.warn(
@@ -182,11 +189,14 @@ public record ESMount(String id, ResourceLocation prefab, int flags, MountOverri
         }
         int flags = ESMountFlags.with(
                 ESMountFlags.with(
-                        ESMountFlags.with(ESMountFlags.NONE, ESMountFlags.CONTROL, control),
-                        ESMountFlags.HIDE_HOST_RENDER,
-                        hideHostRender),
-                ESMountFlags.FIT_HOST,
-                fitHost);
+                        ESMountFlags.with(
+                                ESMountFlags.with(ESMountFlags.NONE, ESMountFlags.CONTROL, control),
+                                ESMountFlags.HIDE_HOST_RENDER,
+                                hideHostRender),
+                        ESMountFlags.FIT_HOST,
+                        fitHost),
+                ESMountFlags.SUPPRESS_HOST_AI,
+                suppressHostAi);
         IESEntity.of(wearer).addESMount(new ESMount(mountId, id, flags));
         return true;
     }

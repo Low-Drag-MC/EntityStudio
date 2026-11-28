@@ -15,6 +15,7 @@ import org.jetbrains.annotations.Nullable;
  *   <caption>The bits</caption>
  *   <tr><th></th><th>bit</th><th>subject</th></tr>
  *   <tr><td>behaviour</td><td>{@link #CONTROL}</td><td>may this prefab write to the host</td></tr>
+ *   <tr><td>behaviour</td><td>{@link #SUPPRESS_HOST_AI}</td><td>the host mob's own vanilla AI</td></tr>
  *   <tr><td>rendering</td><td>{@link #HIDE_HOST_RENDER}</td><td>the host's own model</td></tr>
  *   <tr><td>rendering</td><td>{@link #HIDE_SELF_RENDER}</td><td>this mount's own tree</td></tr>
  *   <tr><td>size</td><td>{@link #FIT_HOST}</td><td>scale this tree to the host's height</td></tr>
@@ -76,6 +77,14 @@ public final class ESMountFlags {
      */
     public static final int FIT_HOST = 1 << 3;
 
+    /**
+     * Suppress the host mob's own vanilla AI ({@code Mob.serverAiStep}: goals, targets, navigation, brain and
+     * move/look/jump controls). Any mount asking for it suppresses the host's AI, just as any mount asking for
+     * {@link #HIDE_HOST_RENDER} hides the host's model. Does not touch vanilla's {@code NoAI} NBT flag, so unmounting
+     * restores the mob's AI cleanly; has no effect on non-{@code Mob} entities.
+     */
+    public static final int SUPPRESS_HOST_AI = 1 << 4;
+
     /** First bit a third party may claim. Everything below is reserved. */
     public static final int CUSTOM_0 = 1 << 8;
 
@@ -95,8 +104,8 @@ public final class ESMountFlags {
     public static final int ADDITIVE = NONE;
     /** Drives the body, and both models are drawn. */
     public static final int CONTROL_ONLY = CONTROL;
-    /** The prefab is the entity: it draws it and it moves it. */
-    public static final int REPLACE = CONTROL | HIDE_HOST_RENDER;
+    /** The prefab is the entity: it draws it, moves it, and replaces its AI. */
+    public static final int REPLACE = CONTROL | HIDE_HOST_RENDER | SUPPRESS_HOST_AI;
     /** Skin: draw the entity with our rig; leave its behaviour alone. */
     public static final int SKIN = HIDE_HOST_RENDER;
     /** Logic: drive the body from a prefab that is never drawn; the host keeps its own look. */
@@ -132,7 +141,8 @@ public final class ESMountFlags {
             new Named("control", CONTROL),
             new Named("hide_host_render", HIDE_HOST_RENDER),
             new Named("hide_self_render", HIDE_SELF_RENDER),
-            new Named("fit_host", FIT_HOST));
+            new Named("fit_host", FIT_HOST),
+            new Named("suppress_host_ai", SUPPRESS_HOST_AI));
 
     /** Every name {@code /es mount} suggests, presets first. */
     public static List<String> names() {
