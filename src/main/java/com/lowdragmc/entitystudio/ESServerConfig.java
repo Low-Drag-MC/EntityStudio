@@ -25,6 +25,7 @@ public final class ESServerConfig {
     private static final ModConfigSpec.BooleanValue PERCEPTION_VANILLA_ALLIES;
     private static final ModConfigSpec.IntValue MAX_MOVING_RAGDOLLS;
     private static final ModConfigSpec.BooleanValue PRELOAD_ON_SPAWN;
+    private static final ModConfigSpec.BooleanValue WEAR_BUILT_IN_PLAYER;
 
     static final String[] PRELOAD_ON_SPAWN_COMMENT = {
         "When a prefab is first spawned, load in the background what it will only use later: the animations its",
@@ -116,6 +117,14 @@ public final class ESServerConfig {
         builder.comment("Preloading").push("preload");
         PRELOAD_ON_SPAWN = builder.comment(PRELOAD_ON_SPAWN_COMMENT).define("preloadOnSpawn", true);
         builder.pop();
+        builder.comment("Players").push("players");
+        WEAR_BUILT_IN_PLAYER = builder.comment(
+                        "Put EntityStudio's own player model (es:player) on a player the first time they join this"
+                                + " world, as the mount 'body' (/es unmount <player> body takes it off).",
+                        "Once per player: taken off or replaced later, it is not put back. A player already wearing"
+                                + " something when they first join is left as they are.")
+                .define("wearBuiltInPlayerOnFirstJoin", true);
+        builder.pop();
         SPEC = builder.build();
     }
 
@@ -123,6 +132,15 @@ public final class ESServerConfig {
     public static boolean preloadOnSpawn() {
         try {
             return PRELOAD_ON_SPAWN.get();
+        } catch (IllegalStateException | NullPointerException ignored) {
+            return true; // not loaded yet
+        }
+    }
+
+    /** Whether a player joining for the first time is put in the built-in player ({@code DefaultPlayerBody}). */
+    public static boolean wearBuiltInPlayerOnFirstJoin() {
+        try {
+            return WEAR_BUILT_IN_PLAYER.get();
         } catch (IllegalStateException | NullPointerException ignored) {
             return true; // not loaded yet
         }

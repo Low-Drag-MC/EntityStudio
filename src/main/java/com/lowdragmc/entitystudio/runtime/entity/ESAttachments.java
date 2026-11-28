@@ -100,6 +100,17 @@ public final class ESAttachments {
                     .build());
 
     /**
+     * Whether a player has been through their first join ({@code DefaultPlayerBody}): set then, whatever it decided, so
+     * the built-in player is put on once and never again. Saved; {@code copyOnDeath}, or every respawn would be a first
+     * join. Not sent.
+     */
+    public static final Supplier<AttachmentType<Boolean>> FIRST_JOIN_DONE =
+            TYPES.register("first_join_done", () -> AttachmentType.builder(() -> Boolean.FALSE)
+                    .serialize(Codec.BOOL, done -> done)
+                    .copyOnDeath()
+                    .build());
+
+    /**
      * The team of an entity with no team agent of its own to answer for it (a vanilla mob, a player;
      * {@code Teams.setTeam}), as the team's tag. Saved, so a summoned mob is on its summoner's side after a reload too;
      * {@code copyOnDeath}, which also carries it across a mob's conversion and a player's respawn. Sent, so a client's
