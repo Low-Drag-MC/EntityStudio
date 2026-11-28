@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.client.render.RenderPaths;
 import com.lowdragmc.entitystudio.client.render.deform.DeformPolicy;
 import com.lowdragmc.entitystudio.client.render.deform.DeformPool;
 import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
+import com.lowdragmc.entitystudio.client.render.iris.IrisBatch;
 import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
 import com.lowdragmc.entitystudio.client.render.iris.IrisDrawCall;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderCache;
@@ -276,6 +277,26 @@ public final class MeshDrawing {
             // would silently win. Morphed subjects keep the old path: their vertices are CPU-deformed into a private
             // buffer, the one case where the mesh's own stream is not shared (doc 35 Q3 is about removing it).
             if (gpuMesh != null && !morphed && !cpuOnly && IrisCompat.isUsingShaderPack()) {
+                // drawn with the rest of the pass's when it can be, many subjects to a draw (doc 37 §8)
+                StudioProfiler.beginSubmit();
+                boolean batched = sortedIndices < 0
+                        && IrisBatch.queue(
+                                renderer,
+                                mesh,
+                                gpuMesh,
+                                section,
+                                deformSlot,
+                                palette != null && mesh.isSkinned(),
+                                pose,
+                                passes,
+                                context.packedLight(),
+                                MeshDrawCall.defaultOverlay(),
+                                context.bufferSource());
+                StudioProfiler.endSubmit();
+                if (batched) {
+                    RenderPaths.count(RenderPath.SHADER_PACK);
+                    continue;
+                }
                 StudioProfiler.beginSubmit();
                 if (sectionSlot != null) {
                     // the pack draws from the pool, so the dispatch has to have happened (a latency fix, as below)

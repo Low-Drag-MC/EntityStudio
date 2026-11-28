@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.client.render.deform;
 
 import com.lowdragmc.entitystudio.client.render.ESShaders;
 import com.lowdragmc.entitystudio.client.render.GlCaps;
+import com.lowdragmc.entitystudio.client.render.StorageBindings;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
 import com.lowdragmc.entitystudio.runtime.animation.SkinPalette;
 import com.lowdragmc.entitystudio.runtime.prefab.ClothInstance;
@@ -147,23 +148,28 @@ public final class DeformScheduler {
             }
         }
         SKINNING.uploadPalettes();
-        for (int g = 0; g < groups; g++) {
-            List<Queued> subjects = GROUP_SUBJECTS.get(g);
-            if (!SKINNING.dispatchGroup(GROUP_MESHES.get(g), POOL, groupBases[g], subjects.size())) {
-                continue;
+        int[] bindings = StorageBindings.save(SkinDeform.STORAGE_BINDINGS);
+        try {
+            for (int g = 0; g < groups; g++) {
+                List<Queued> subjects = GROUP_SUBJECTS.get(g);
+                if (!SKINNING.dispatchGroup(GROUP_MESHES.get(g), POOL, groupBases[g], subjects.size())) {
+                    continue;
+                }
+                for (Queued queued : subjects) {
+                    queued.slot.markWritten(queued.version);
+                }
+                dispatchedThisFrame += subjects.size();
+                dispatchCallsThisFrame++;
             }
-            for (Queued queued : subjects) {
-                queued.slot.markWritten(queued.version);
+            QUEUE.clear();
+            if (CLOTH.hasWork()) {
+                // the cloth reads what the skinning just wrote
+                ComputeProgram.barrierBetweenStages();
+                CLOTH.run(POOL);
+                CLOTH.beginFrame();
             }
-            dispatchedThisFrame += subjects.size();
-            dispatchCallsThisFrame++;
-        }
-        QUEUE.clear();
-        if (CLOTH.hasWork()) {
-            // the cloth reads what the skinning just wrote
-            ComputeProgram.barrierBetweenStages();
-            CLOTH.run(POOL);
-            CLOTH.beginFrame();
+        } finally {
+            StorageBindings.restore(bindings);
         }
         // one barrier for the whole batch, not one per group
         ComputeProgram.barrierBeforeDrawing();

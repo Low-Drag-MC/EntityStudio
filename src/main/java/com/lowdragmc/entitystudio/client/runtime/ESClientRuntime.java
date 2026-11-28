@@ -23,6 +23,7 @@ import com.lowdragmc.entitystudio.client.prefab.WorldUIs;
 import com.lowdragmc.entitystudio.client.preload.ClientPreloads;
 import com.lowdragmc.entitystudio.client.render.*;
 import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
+import com.lowdragmc.entitystudio.client.render.iris.IrisBatch;
 import com.lowdragmc.entitystudio.client.render.iris.IrisDrawCall;
 import com.lowdragmc.entitystudio.client.render.iris.IrisMeshData;
 import com.lowdragmc.entitystudio.client.render.mesh.MorphedMeshes;
@@ -292,6 +293,8 @@ public final class ESClientRuntime {
         // visible by a memory barrier before a draw reads it. One batch, one barrier.
         DeformScheduler.runQueuedWork();
         InstanceBatcher.flush();
+        // and under a shader pack, what the entity pass queued to draw many to a draw (doc 37 §8)
+        IrisBatch.flushLevel();
 
         // The upkeep belongs here and not on the components' teardown: these buffers are
         // client-side and a renderer component is not, so "whose side is this" stays a question the
@@ -306,6 +309,7 @@ public final class ESClientRuntime {
         // counted where they happen, so they can be rolled from here (doc 37 §2.3).
         IrisDrawCall.endFrame();
         IrisMeshData.endFrame();
+        IrisBatch.endFrame();
 
         // and the collider outlines, on the same switch as vanilla's hitboxes. They own their own
         // flush and depth state, because they own the switch they only make sense under.

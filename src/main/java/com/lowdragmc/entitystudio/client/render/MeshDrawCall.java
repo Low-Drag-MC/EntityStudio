@@ -162,12 +162,17 @@ public final class MeshDrawCall {
         if (deformInShader) {
             uploadPalette(shader, palette);
         }
+        int borrowed = 0;
         if (fromPool) {
             // the pool is bound as a storage buffer for the draw, the same buffer the compute pass
             // wrote through: a buffer object is untyped, so no copy happens anywhere
+            borrowed = StorageBindings.at(POOL_BINDING);
             GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, POOL_BINDING, DeformScheduler.poolBufferId());
         }
         mesh.draw(section, binding, 1, sortedIndices);
+        if (fromPool) {
+            GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, POOL_BINDING, borrowed);
+        }
         shader.clear();
 
         // symmetric teardown: leaving these on is what corrupted the terrain behind the entities

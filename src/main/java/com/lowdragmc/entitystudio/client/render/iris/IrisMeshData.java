@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.client.render.mesh.MeshStreams;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.blaze3d.vertex.VertexFormatElement;
 import java.nio.ByteBuffer;
 import java.util.HashMap;
@@ -72,24 +73,24 @@ public final class IrisMeshData implements AutoCloseable {
      * per draw: that was driver round trips for every section of every subject, for values that cannot change while
      * the program does not.
      */
-    private static final class Locations {
+    static final class Locations {
         private static final Locations NONE = new Locations();
 
-        private final int position;
-        private final int normal;
-        private final int uv0;
-        private final int color;
-        private final int uv1;
-        private final int uv2;
-        private final int entityId;
-        private final int midTex;
-        private final int tangent;
+        final int position;
+        final int normal;
+        final int uv0;
+        final int color;
+        final int uv1;
+        final int uv2;
+        final int entityId;
+        final int midTex;
+        final int tangent;
 
         private Locations() {
             position = normal = uv0 = color = uv1 = uv2 = entityId = midTex = tangent = -1;
         }
 
-        private Locations(int program) {
+        Locations(int program) {
             position = IrisProgramAttributes.locate(program, "iris_Position", "Position", "vaPosition");
             normal = IrisProgramAttributes.locate(program, "iris_Normal", "Normal", "vaNormal");
             uv0 = IrisProgramAttributes.locate(program, "iris_UV0", "UV0", "vaUV0");
@@ -130,6 +131,11 @@ public final class IrisMeshData implements AutoCloseable {
     /** Bytes of VRAM the compatibility path adds on top of the mesh's own. */
     public int gpuBytes() {
         return IrisExtraStream.bytesFor(vertexCount);
+    }
+
+    /** The {@link IrisExtraStream} of this mesh, which a batched subject's stretch takes a copy of. */
+    int extraBuffer() {
+        return extraBuffer;
     }
 
     /**
@@ -191,6 +197,9 @@ public final class IrisMeshData implements AutoCloseable {
                 section.indexByteOffset(),
                 section.baseVertex());
         GlStateManager._glBindVertexArray(0);
+        // or vanilla's next immediate draw in the format it bound last is issued against no array
+        // (MeshRenderData.unbind)
+        BufferUploader.invalidate();
         return true;
     }
 
@@ -277,7 +286,7 @@ public final class IrisMeshData implements AutoCloseable {
      * normalised and a non-float UV is an integer attribute, decisions that are invisible when wrong (as in
      * {@code MeshRenderData#buildVertexArray}).
      */
-    private static void pointer(int location, VertexFormatElement element, long offset, int stride) {
+    static void pointer(int location, VertexFormatElement element, long offset, int stride) {
         if (location < 0) {
             return;
         }
@@ -292,7 +301,7 @@ public final class IrisMeshData implements AutoCloseable {
      * per-subject copy of the mesh, the cost this renderer exists to avoid; vanilla pays it because it rebuilds its
      * entity vertices every frame anyway.
      */
-    private static void constant(int location, int x, int y, int z) {
+    static void constant(int location, int x, int y, int z) {
         if (location < 0) {
             return;
         }

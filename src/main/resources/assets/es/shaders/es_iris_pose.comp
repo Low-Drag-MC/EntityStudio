@@ -1,0 +1,103 @@
+#version 430
+
+// Under a shader pack: every subject's vertices put where they stand, camera-relative, the way vanilla's entity
+// renderers write theirs on the CPU (doc 37 §8). Then the subjects of one mesh and one material are one draw with one
+// ModelViewMat, the level's, instead of one draw each with their own; a pack's program has no gl_InstanceID to tell
+// them apart by.
+//
+// x is the vertex, y the subject, as in es_skin.comp: one dispatch per mesh.
+
+layout(local_size_x = 64) in;
+
+// ---- input: the mesh's own geometry stream, 16 bytes a vertex (es_skin.comp's layout) -----------------------------
+layout(std430, binding = 0) readonly buffer GeometryIn {
+    uvec4 bindPose[];
+};
+
+// ---- input: the deformation pool, the same layout: a skinned subject's vertices, in its own space -----------------
+layout(std430, binding = 1) readonly buffer DeformedIn {
+    uvec4 deformed[];
+};
+
+// ---- input: the subject's copy of the extra stream, 12 bytes a vertex: mid UV (2 floats), tangent (4 bytes) -------
+layout(std430, binding = 2) readonly buffer ExtraIn {
+    uint extra[];
+};
+
+// ---- output: position and normal, the geometry layout --------------------------------------------------------------
+layout(std430, binding = 3) writeonly buffer PosedOut {
+    uvec4 posed[];
+};
+
+// ---- output: overlay (UV1), light (UV2), tangent — 12 bytes a vertex -----------------------------------------------
+layout(std430, binding = 4) writeonly buffer FrameOut {
+    uint frame[];
+};
+
+// ---- input: per subject (deformedBase or -1 for one drawn as authored, outputBase, packed overlay, packed light) ----
+layout(std430, binding = 5) readonly buffer SubjectsIn {
+    ivec4 subjects[];
+};
+
+// ---- input: per subject, the pose's three rows then the normal matrix's three, as vec4s ----------------------------
+layout(std430, binding = 6) readonly buffer PosesIn {
+    vec4 poses[];
+};
+
+uniform int VertexCount;
+uniform int SubjectBase;
+/** The sections of a skinned mesh drawn as authored (a blade on a hand): read from the bind pose, not the pool. */
+uniform int RigidRangeCount;
+uniform int RigidStarts[8];
+uniform int RigidCounts[8];
+
+bool inRigidRange(int vertex) {
+    for (int i = 0; i < RigidRangeCount; i++) {
+        if (vertex >= RigidStarts[i] && vertex < RigidStarts[i] + RigidCounts[i]) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void main() {
+    int vertex = int(gl_GlobalInvocationID.x);
+    if (vertex >= VertexCount) {
+        return;
+    }
+    int index = SubjectBase + int(gl_GlobalInvocationID.y);
+    ivec4 subject = subjects[index];
+    int deformedBase = subject.x;
+    uint outputBase = uint(subject.y);
+
+    uvec4 src = deformedBase >= 0 && !inRigidRange(vertex) ? deformed[uint(deformedBase + vertex)] : bindPose[uint(vertex)];
+    vec4 position = vec4(uintBitsToFloat(src.x), uintBitsToFloat(src.y), uintBitsToFloat(src.z), 1.0);
+    vec3 normal = unpackSnorm4x8(src.w).xyz;
+
+    uint pose = uint(index) * 6u;
+    vec4 r0 = poses[pose];
+    vec4 r1 = poses[pose + 1u];
+    vec4 r2 = poses[pose + 2u];
+    vec3 n0 = poses[pose + 3u].xyz;
+    vec3 n1 = poses[pose + 4u].xyz;
+    vec3 n2 = poses[pose + 5u].xyz;
+
+    vec3 placed = vec3(dot(r0, position), dot(r1, position), dot(r2, position));
+    vec3 turnedNormal = vec3(dot(n0, normal), dot(n1, normal), dot(n2, normal));
+    float length2 = dot(turnedNormal, turnedNormal);
+    turnedNormal = length2 > 0.0 ? turnedNormal * inversesqrt(length2) : turnedNormal;
+
+    uint at = outputBase + uint(vertex);
+    posed[at] = uvec4(floatBitsToUint(placed.x), floatBitsToUint(placed.y), floatBitsToUint(placed.z),
+                      packSnorm4x8(vec4(turnedNormal, 0.0)));
+
+    // the tangent goes with the surface, so by the pose itself; its w (handedness) is kept
+    vec4 tangent = unpackSnorm4x8(extra[at * 3u + 2u]);
+    vec3 turnedTangent = vec3(dot(r0.xyz, tangent.xyz), dot(r1.xyz, tangent.xyz), dot(r2.xyz, tangent.xyz));
+    float tangentLength2 = dot(turnedTangent, turnedTangent);
+    turnedTangent = tangentLength2 > 0.0 ? turnedTangent * inversesqrt(tangentLength2) : turnedTangent;
+
+    frame[at * 3u] = uint(subject.z);
+    frame[at * 3u + 1u] = uint(subject.w);
+    frame[at * 3u + 2u] = packSnorm4x8(vec4(turnedTangent, tangent.w));
+}

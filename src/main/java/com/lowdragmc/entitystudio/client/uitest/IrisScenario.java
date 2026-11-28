@@ -246,6 +246,44 @@ public class IrisScenario implements UIScenario {
                         .check("over a base the pack drew", ctx -> RenderPaths.lastFrame(RenderPath.SHADER_PACK) > 0))
                 .screenshot("15_glint_under_pack");
 
+        // ----------------------------------------------------------------- a see-through prop
+        //
+        // Blended, so it goes out with the pack's translucent program, and after everything opaque in the batch
+        // (IrisBatch, doc 37 §8). A/B as the prop above.
+        EsUiTest.clearSubjects(s);
+        s.step(
+                        "author a see-through prop",
+                        ctx -> ctx.put(EsFixtures.GLASS_PROP_PREFAB, EsFixtures.createGlassPropPrefab()))
+                .server("spawn it", sc -> {
+                    var source = sc.player()
+                            .createCommandSourceStack()
+                            .withPermission(4)
+                            .withSuppressedOutput();
+                    sc.server()
+                            .getCommands()
+                            .performPrefixedCommand(source, "es spawn " + sc.get(EsFixtures.GLASS_PROP_PREFAB));
+                    sc.server().getCommands().performPrefixedCommand(source, "es gravity false");
+                })
+                .waitUntil("it reaches the client", ctx -> EsUiTest.studioEntity(ctx) != null)
+                .settleMs(900)
+                .server("back off so it is in shot", sc -> {
+                    var player = sc.player();
+                    var facing = player.getLookAngle();
+                    player.connection.teleport(
+                            player.getX() - facing.x * 6,
+                            player.getY() + 1,
+                            player.getZ() - facing.z * 6,
+                            player.getYRot(),
+                            player.getXRot());
+                })
+                .step("remember the frame with it", ctx -> ctx.put(WITH_SUBJECT, EsUiTest.screenSnapshot()))
+                .screenshot("17_see_through_under_pack");
+        EsUiTest.clearSubjects(s);
+        s.step("and the frame without it", IrisScenario::captureWithout);
+        s.group(
+                "a see-through prop is drawn too",
+                g -> g.check("the frame changed where it was", IrisScenario::visiblePixels));
+
         // ----------------------------------------------------------------- a skinned character
         //
         // ⚠️⚠️ The interesting half. A pack's vertex shader has no palette and no joints, so a

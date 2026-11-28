@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.prefab.HUDs;
 import com.lowdragmc.entitystudio.client.prefab.WorldUIs;
+import com.lowdragmc.entitystudio.client.render.iris.IrisBatch;
 import com.lowdragmc.entitystudio.gui.editor.resource.MeshThumbnails;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
@@ -29,6 +30,7 @@ public class EntityStudioClientListeners {
      */
     @SubscribeEvent
     public static void onRenderFramePre(RenderFrameEvent.Pre event) {
+        IrisBatch.beginFrame();
         MeshThumbnails.onFrame();
         if (Minecraft.getInstance().level == null) {
             WorldUIs.releaseAll();

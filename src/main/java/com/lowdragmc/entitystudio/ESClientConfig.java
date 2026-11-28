@@ -35,6 +35,9 @@ public final class ESClientConfig {
                         "This matters most with a shader pack, where caching is not optional — the"
                                 + " pack's own entity program cannot skin, so a character that does"
                                 + " not fit is drawn without the pack's shading.",
+                        "With a shader pack the same amount again holds the characters drawn together"
+                                + " (52 bytes per vertex); one that does not fit is drawn on its own,"
+                                + " which looks identical and costs a draw call.",
                         "Takes effect on the next world load.")
                 .defineInRange("deformPoolBudgetMiB", DEFAULT_BUDGET_MIB, 16, 4096);
         builder.pop();
@@ -97,6 +100,7 @@ public final class ESClientConfig {
         } catch (IllegalStateException | NullPointerException ignored) {
             // not loaded yet — the default is the same number the file would have said
         }
-        return mib << 20;
+        // 2048 and up do not fit an int: shifted as one they came out negative or zero, and nothing was cached
+        return (int) Math.min((long) mib << 20, Integer.MAX_VALUE);
     }
 }

@@ -79,6 +79,22 @@ public final class IrisDrawCall {
         return glintDrawsLastFrame;
     }
 
+    /** The same counters for what {@link IrisBatch} takes: entered when queued, drawn when it goes out. */
+    static void countBatchedEntry(boolean shadowPass) {
+        if (shadowPass) {
+            shadowEntries++;
+        }
+    }
+
+    static void countBatchedDraws(boolean shadowPass, boolean glint, int subjects) {
+        if (shadowPass) {
+            shadowDraws += subjects;
+        }
+        if (glint) {
+            glintDraws += subjects;
+        }
+    }
+
     /** Rolls the counters, from the same place {@code RenderPaths} rolls its own. */
     public static void endFrame() {
         shadowDrawsLastFrame = shadowDraws;

@@ -361,12 +361,18 @@ public final class InstanceBatcher {
         shader.apply();
 
         bindInstanceData(shader, strideTexels);
-        if (key.binding() == MeshRenderData.Binding.DEFORMED) {
+        boolean fromPool = key.binding() == MeshRenderData.Binding.DEFORMED;
+        int borrowed = 0;
+        if (fromPool) {
             // the pool, bound as a storage buffer for the draw: the same buffer the compute pass
             // wrote through, with no copy in between
+            borrowed = StorageBindings.at(POOL_BINDING);
             GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, POOL_BINDING, DeformScheduler.poolBufferId());
         }
         mesh.draw(mesh.streams().section(key.section()), key.binding(), group.instanceCount());
+        if (fromPool) {
+            GL30.glBindBufferBase(GL43.GL_SHADER_STORAGE_BUFFER, POOL_BINDING, borrowed);
+        }
         StudioProfiler.countDraw(); // one draw call for the whole group, which is the point
         // and the always-on counter, so a scenario can prove the batching happened by comparing
         // this against the submeshes that queued (RenderPaths.count)

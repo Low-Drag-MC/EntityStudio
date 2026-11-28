@@ -7,6 +7,7 @@ import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.fml.ModList;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
 
 /**
  * EntityStudio's single entry point to Iris.
@@ -84,6 +85,25 @@ public final class IrisCompat {
     /** See {@link IrisBridge#disablesVanillaEntityShadows}. */
     public static boolean disablesVanillaEntityShadows() {
         return BRIDGE.disablesVanillaEntityShadows();
+    }
+
+    /** See {@link IrisBridge#drawsLevel}. */
+    public static boolean drawsLevel() {
+        return BRIDGE.drawsLevel();
+    }
+
+    /** See {@link IrisBridge#currentEntityId}. */
+    public static int currentEntityId() {
+        return BRIDGE.currentEntityId();
+    }
+
+    public static void setCurrentEntityId(int id) {
+        BRIDGE.setCurrentEntityId(id);
+    }
+
+    /** See {@link IrisBridge#shadowModelView}. */
+    public static Matrix4f shadowModelView(Matrix4f dest) {
+        return BRIDGE.shadowModelView(dest);
     }
 
     public static String packName() {

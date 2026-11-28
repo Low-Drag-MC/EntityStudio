@@ -322,6 +322,26 @@ public final class ESRenderTypes extends RenderType {
         return LEVEL_XRAY_LINES;
     }
 
+    /**
+     * A type whose own vertices draw nothing (one degenerate triangle) and which runs {@code onSubmit} as a buffer
+     * source submits it: a way to be called back at the moment a pass's buffers go out, where the pass has no event of
+     * its own (a shader pack's shadow pass, doc 37 §8). The callback runs while the type's state is being set, after its
+     * shader is chosen; whatever it binds, it puts back.
+     */
+    public static RenderType submitHook(String name, Runnable onSubmit) {
+        return create(
+                name,
+                DefaultVertexFormat.POSITION_COLOR,
+                VertexFormat.Mode.TRIANGLES,
+                256,
+                false,
+                false,
+                RenderType.CompositeState.builder()
+                        .setShaderState(POSITION_COLOR_SHADER)
+                        .setTexturingState(new RenderStateShard.TexturingStateShard(name, onSubmit, () -> {}))
+                        .createCompositeState(false));
+    }
+
     public static RenderType levelThickXrayLines() {
         return LEVEL_THICK_XRAY_LINES;
     }

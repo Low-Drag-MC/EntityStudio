@@ -8,15 +8,18 @@ import net.irisshaders.iris.api.v0.IrisApi;
 import net.irisshaders.iris.gl.blending.DepthColorStorage;
 import net.irisshaders.iris.pipeline.IrisRenderingPipeline;
 import net.irisshaders.iris.pipeline.ShaderRenderingPipeline;
+import net.irisshaders.iris.pipeline.WorldRenderingPhase;
 import net.irisshaders.iris.pipeline.WorldRenderingPipeline;
 import net.irisshaders.iris.pipeline.programs.ShaderKey;
 import net.irisshaders.iris.shaderpack.materialmap.NamespacedId;
 import net.irisshaders.iris.shaderpack.materialmap.WorldRenderingSettings;
 import net.irisshaders.iris.shaderpack.properties.PackShadowDirectives;
 import net.irisshaders.iris.shadows.ShadowRenderer;
+import net.irisshaders.iris.uniforms.CapturedRenderingState;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
 
 /**
  * The only EntityStudio class allowed to import {@code net.irisshaders.**}. Instantiated reflectively
@@ -135,6 +138,35 @@ public final class IrisBridgeImpl implements IrisBridge {
                         && (ShadowRenderer.ACTIVE || pipeline.shouldOverrideShaders())
                 ? pipeline
                 : null;
+    }
+
+    @Override
+    public boolean drawsLevel() {
+        if (ShadowRenderer.ACTIVE) {
+            return true;
+        }
+        ShaderRenderingPipeline pipeline = overridingPipeline();
+        if (pipeline == null) {
+            return false;
+        }
+        WorldRenderingPhase phase = pipeline.getPhase();
+        return phase != WorldRenderingPhase.HAND_SOLID && phase != WorldRenderingPhase.HAND_TRANSLUCENT;
+    }
+
+    @Override
+    public int currentEntityId() {
+        return CapturedRenderingState.INSTANCE.getCurrentRenderedEntity();
+    }
+
+    @Override
+    public void setCurrentEntityId(int id) {
+        CapturedRenderingState.INSTANCE.setCurrentEntity(id);
+    }
+
+    @Override
+    public Matrix4f shadowModelView(Matrix4f dest) {
+        Matrix4f view = ShadowRenderer.MODELVIEW;
+        return ShadowRenderer.ACTIVE && view != null ? dest.set(view) : dest.identity();
     }
 
     @Override

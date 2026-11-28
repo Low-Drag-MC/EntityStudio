@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client.render.iris;
 import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Matrix4f;
 
 /**
  * The class-loading firewall between EntityStudio and Iris.
@@ -51,6 +52,37 @@ public interface IrisBridge {
      */
     default boolean shadowRendersEntities() {
         return false;
+    }
+
+    /**
+     * Whether the pack is drawing the level right now: the shadow pass, or the level into the main target and not the
+     * hands. Not "the entities": Iris sets no phase while entities are drawn ({@code WorldRenderingPhase.ENTITIES} is
+     * only read, never set, measured on 1.8.12), so {@link IrisBatch} brackets the level's entities itself.
+     */
+    default boolean drawsLevel() {
+        return false;
+    }
+
+    /**
+     * The id a pack's programs read as the entity being drawn ({@code entityId}): what Iris captured for the entity whose
+     * renderer is running, from the pack's {@code entity.properties}. Packs choose materials by it, so a batched draw,
+     * made after that renderer, puts it back for the program.
+     */
+    default int currentEntityId() {
+        return 0;
+    }
+
+    /** Puts {@link #currentEntityId} back to a value captured earlier, for a draw made after that entity's renderer. */
+    default void setCurrentEntityId(int id) {}
+
+    /**
+     * The shadow pass's view, which Iris puts on the pose stack an entity renderer is handed ({@code
+     * ShadowRenderer.MODELVIEW}) where the level's entity pass leaves it to {@code ModelViewMat}.
+     *
+     * @return {@code dest}, set to it; identity outside the shadow pass
+     */
+    default Matrix4f shadowModelView(Matrix4f dest) {
+        return dest.identity();
     }
 
     /**

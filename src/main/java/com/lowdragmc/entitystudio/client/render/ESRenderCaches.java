@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.client.render;
 import com.lowdragmc.entitystudio.client.prefab.RenderBounds;
 import com.lowdragmc.entitystudio.client.prefab.SkinPalettePool;
 import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
+import com.lowdragmc.entitystudio.client.render.iris.IrisBatch;
 import com.lowdragmc.entitystudio.client.render.iris.IrisMeshCache;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderCache;
 import com.lowdragmc.entitystudio.client.render.mesh.MorphedMeshes;
@@ -56,6 +57,8 @@ public final class ESRenderCaches {
         IrisMeshCache.releaseAll();
         // the deformation pool, the largest single thing this mod holds on the GPU
         DeformScheduler.releaseAll();
+        // and the shader pack's batch pool beside it (doc 37 §8)
+        IrisBatch.releaseAll();
         // the cloth builds kept for sharing, each holding its cloth, mesh and rig, and so the mesh's buffers above
         ClothBuilds.clear();
         // the two draw paths' own scratch

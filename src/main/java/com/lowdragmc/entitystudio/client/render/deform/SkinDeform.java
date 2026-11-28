@@ -40,6 +40,9 @@ public final class SkinDeform implements AutoCloseable {
     private static final int BINDING_GEOMETRY_OUT = 3;
     private static final int BINDING_SUBJECTS = 4;
 
+    /** How many points from 0 the skinning and the cloth after it use, put back by the scheduler around them. */
+    static final int STORAGE_BINDINGS = BINDING_SUBJECTS + 1;
+
     /** Three vec4 rows per bone: an affine transform without its constant fourth row. */
     private static final int FLOATS_PER_BONE = 12;
 
