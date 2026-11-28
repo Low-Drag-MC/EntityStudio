@@ -1,0 +1,24 @@
+EntityStudio
+Copyright (c) 2026 KilaBash
+
+EntityStudio is free software: you can redistribute it and/or modify it under the terms of the GNU Lesser General
+Public License, version 3, as published by the Free Software Foundation (see LICENSE).
+
+
+Photon 2
+--------
+
+EntityStudio requires Photon 2 (https://github.com/Low-Drag-MC/Photon). Photon 2 is not part of EntityStudio and is
+licensed separately, under the Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International License with
+additional terms (https://github.com/Low-Drag-MC/Photon/blob/1.21/LICENSE).
+
+Anyone who uses, distributes, or builds on EntityStudio must also comply with Photon 2's license, including its
+non-commercial terms, for the Photon 2 that EntityStudio runs with. The GNU Lesser General Public License grants no
+rights to Photon 2.
+
+
+Built-in player assets
+----------------------
+
+The built-in player model, skeleton and animations (src/main/resources/assets/es/player/, and the es_player.glb they
+are made from) are licensed under the MIT License: see src/main/resources/assets/es/player/LICENSE.

@@ -58,7 +58,10 @@ JDK 21.
 
 ## License
 
-- EntityStudio is licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), with the
-  additional terms in [LICENSE](LICENSE).
+- EntityStudio is licensed under the [GNU LGPL v3.0](LICENSE).
+- It requires [Photon 2](https://github.com/Low-Drag-MC/Photon), which is licensed separately
+  ([CC BY-NC-SA 4.0 with additional terms](https://github.com/Low-Drag-MC/Photon/blob/1.21/LICENSE)). Anyone who uses,
+  distributes or builds on EntityStudio must also comply with Photon 2's license, including its non-commercial terms;
+  see [NOTICE](NOTICE).
 - The built-in player model and animations are licensed under MIT: see
   [assets/es/player/LICENSE](src/main/resources/assets/es/player/LICENSE).
