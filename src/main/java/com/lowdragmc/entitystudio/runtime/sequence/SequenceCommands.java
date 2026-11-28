@@ -1,10 +1,8 @@
 package com.lowdragmc.entitystudio.runtime.sequence;
 
 import com.mojang.brigadier.arguments.FloatArgumentType;
-import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
-import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -19,9 +17,9 @@ import net.minecraft.world.entity.Entity;
 
 /**
  * {@code /es sequence …}: playing a sequence by hand. {@code play <sequence> [targets]} fills the roles with the
- * targets in the order the sequence lists them and lays it out from the first target (or the sender); {@code demo} and
- * {@code clip} play {@link SequenceDemo}; {@code pause}, {@code resume}, {@code seek}, {@code rate} and {@code stop}
- * act on everything playing in the level.
+ * targets in the order the sequence lists them and lays it out from the first target (or the sender); {@code pause},
+ * {@code resume}, {@code seek}, {@code rate} and {@code stop} act on everything playing in the level. A development run
+ * adds {@code demo} and {@code clip} ({@code dev.DevCommands}).
  */
 public final class SequenceCommands {
 
@@ -36,31 +34,6 @@ public final class SequenceCommands {
                                 .then(Commands.argument("targets", EntityArgument.entities())
                                         .executes(context -> play(
                                                 context, ordered(EntityArgument.getEntities(context, "targets")))))))
-                .then(Commands.literal("demo")
-                        .executes(context -> demo(context, List.of(), "", ""))
-                        .then(Commands.argument("targets", EntityArgument.entities())
-                                .executes(context ->
-                                        demo(context, ordered(EntityArgument.getEntities(context, "targets")), "", ""))
-                                .then(Commands.argument("attackerAnimation", StringArgumentType.string())
-                                        .executes(context -> demo(
-                                                context,
-                                                ordered(EntityArgument.getEntities(context, "targets")),
-                                                StringArgumentType.getString(context, "attackerAnimation"),
-                                                ""))
-                                        .then(Commands.argument("victimAnimation", StringArgumentType.string())
-                                                .executes(context -> demo(
-                                                        context,
-                                                        ordered(EntityArgument.getEntities(context, "targets")),
-                                                        StringArgumentType.getString(context, "attackerAnimation"),
-                                                        StringArgumentType.getString(context, "victimAnimation")))))))
-                .then(Commands.literal("clip").executes(context -> {
-                    ServerPlayer player = context.getSource().getPlayerOrException();
-                    if (SequenceDemo.playClip(player) == null) {
-                        context.getSource().sendFailure(Component.literal("the clip could not be played here"));
-                        return 0;
-                    }
-                    return 1;
-                }))
                 .then(Commands.literal("pause").executes(context -> each(context, "paused", SequencePlayer::pause)))
                 .then(Commands.literal("resume").executes(context -> each(context, "resumed", SequencePlayer::resume)))
                 .then(Commands.literal("stop").executes(context -> each(context, "stopped", SequencePlayer::stop)))
@@ -122,25 +95,6 @@ public final class SequenceCommands {
                 () -> Component.literal("playing '" + ref + "' (" + sequence.duration() + " s)"
                         + (filled.isEmpty() ? "" : ": " + String.join(", ", filled))),
                 true);
-        return 1;
-    }
-
-    private static int demo(
-            CommandContext<CommandSourceStack> context, List<Entity> targets, String attacker, String victim)
-            throws CommandSyntaxException {
-        CommandSourceStack source = context.getSource();
-        ServerPlayer player = source.getPlayerOrException();
-        if (!targets.isEmpty() && targets.size() < 2) {
-            source.sendFailure(Component.literal("the demo wants two bodies: the first attacks the second"));
-            return 0;
-        }
-        SequencePlayer playing = SequenceDemo.play(player, targets, attacker, victim);
-        if (playing == null) {
-            source.sendFailure(Component.literal("the demo could not be played here"));
-            return 0;
-        }
-        source.sendSuccess(
-                () -> Component.literal("playing the demo finisher (" + SequenceDemo.DURATION + " s)"), true);
         return 1;
     }
 

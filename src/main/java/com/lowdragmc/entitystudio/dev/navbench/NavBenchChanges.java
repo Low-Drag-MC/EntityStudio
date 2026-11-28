@@ -1,4 +1,4 @@
-package com.lowdragmc.entitystudio.runtime.navigation.bench;
+package com.lowdragmc.entitystudio.dev.navbench;
 
 import com.lowdragmc.entitystudio.core.navigation.NavSection;
 import com.lowdragmc.entitystudio.runtime.navigation.NavigationSystem;

@@ -5,6 +5,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.util.RegistryRefs;
+import com.lowdragmc.entitystudio.dev.SequenceDemo;
 import com.lowdragmc.entitystudio.gui.editor.example.SequenceExample;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
@@ -25,7 +26,6 @@ import com.lowdragmc.entitystudio.runtime.script.ScriptTargets;
 import com.lowdragmc.entitystudio.runtime.script.member.MemberNodes;
 import com.lowdragmc.entitystudio.runtime.sequence.PlaySequenceTask;
 import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
-import com.lowdragmc.entitystudio.runtime.sequence.SequenceDemo;
 import com.lowdragmc.entitystudio.runtime.sequence.SequenceOrigin;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayback;
 import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer;

@@ -1,6 +1,9 @@
-package com.lowdragmc.entitystudio.runtime.sequence;
+package com.lowdragmc.entitystudio.dev;
 
 import com.lowdragmc.entitystudio.runtime.camera.CameraShake;
+import com.lowdragmc.entitystudio.runtime.sequence.Sequence;
+import com.lowdragmc.entitystudio.runtime.sequence.SequencePlayer;
+import com.lowdragmc.entitystudio.runtime.sequence.Sequences;
 import com.lowdragmc.entitystudio.runtime.sequence.track.AnimationTrack;
 import com.lowdragmc.entitystudio.runtime.sequence.track.FxTrack;
 import java.util.List;
@@ -17,6 +20,8 @@ import org.jetbrains.annotations.Nullable;
  * A finisher built entirely in Java for {@code /es sequence demo}, and the shortest thing that uses every kind of
  * track: two bodies face to face, one lunging; a sequence camera blended in from the player's, held on the victim
  * between black bars and shaken at the blow; a {@code kill} event at the blow that the caller uses to kill the victim.
+ *
+ * <p>Development only, as everything in this package: the jar leaves it out ({@link DevCommands}).
  */
 public final class SequenceDemo {
 

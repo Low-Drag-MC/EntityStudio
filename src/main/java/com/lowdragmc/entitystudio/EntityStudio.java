@@ -25,9 +25,6 @@ import com.lowdragmc.entitystudio.runtime.material.RuntimeMaterials;
 import com.lowdragmc.entitystudio.runtime.movement.LayeredMoveClass;
 import com.lowdragmc.entitystudio.runtime.movement.MoverKinds;
 import com.lowdragmc.entitystudio.runtime.movement.base.MovementBaseKinds;
-import com.lowdragmc.entitystudio.runtime.navigation.bench.NavBench;
-import com.lowdragmc.entitystudio.runtime.navigation.bench.NavBenchHooks;
-import com.lowdragmc.entitystudio.runtime.navigation.bench.NavBenchWalker;
 import com.lowdragmc.entitystudio.runtime.notify.RuntimeNotifyTypes;
 import com.lowdragmc.entitystudio.runtime.player.PlayerModelAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.*;
@@ -71,10 +68,7 @@ public class EntityStudio {
                 FMLCommonSetupEvent.class,
                 event -> event.enqueueWork(() -> {
                     ESCommonComponents.register();
-                    if (NavBench.enabled()) {
-                        NavBenchWalker.register();
-                        NavBenchHooks.register();
-                    }
+                    // (a development run's navigation bench registers itself here: dev.DevCommands.Setup)
                     // the events a script can hear, before a graph naming one is read — see ESEvents
                     ESEvents.init();
                     // and what their script members are called on — see MemberTargets

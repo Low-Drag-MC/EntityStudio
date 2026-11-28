@@ -4,8 +4,6 @@ import com.lowdragmc.entitystudio.core.navigation.NavAreas;
 import com.lowdragmc.entitystudio.core.navigation.NavCell;
 import com.lowdragmc.entitystudio.core.navigation.NavRegionHierarchy;
 import com.lowdragmc.entitystudio.core.navigation.NavSection;
-import com.lowdragmc.entitystudio.runtime.navigation.bench.NavBench;
-import com.lowdragmc.entitystudio.runtime.navigation.bench.NavBenchCommands;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -29,24 +27,15 @@ import net.minecraft.server.level.ServerPlayer;
  *   <li>{@code cell} — the cell your feet are in, every field of it;</li>
  *   <li>{@code stats} — the block table, the workers, and this level's sections: how many, how long a build
  *       takes, how much memory;</li>
- *   <li>{@code rebuild} — every tracked section of this level built again;</li>
- *   <li>{@code bench ...} — {@link NavBenchCommands}, only where the bench is there at all
- *       ({@link NavBench#enabled}).</li>
+ *   <li>{@code rebuild} — every tracked section of this level built again.</li>
  * </ul>
+ * A development run adds {@code bench ...} ({@code dev.navbench.NavBenchCommands}).
  */
 public final class NavDebugCommands {
 
     private NavDebugCommands() {}
 
     public static LiteralArgumentBuilder<CommandSourceStack> create() {
-        LiteralArgumentBuilder<CommandSourceStack> nav = navCommands();
-        if (NavBench.enabled()) {
-            nav.then(NavBenchCommands.create());
-        }
-        return nav;
-    }
-
-    private static LiteralArgumentBuilder<CommandSourceStack> navCommands() {
         return Commands.literal("nav")
                 .then(Commands.literal("show")
                         .executes(context -> show(context.getSource(), NavDebug.DEFAULT_RADIUS, 0))

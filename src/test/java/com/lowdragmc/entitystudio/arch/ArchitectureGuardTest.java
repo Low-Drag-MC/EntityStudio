@@ -156,6 +156,43 @@ class ArchitectureGuardTest {
         assertTrue(violations.isEmpty(), "scale-unsafe calls:\n" + String.join("\n", violations));
     }
 
+    /** What the jar leaves out (build.gradle): the tests, the uitest scenarios, the examples and {@code dev}. */
+    private static final List<String> DEVELOPMENT_ONLY =
+            List.of("test/", "client/uitest/", "gui/editor/example/", "dev/");
+
+    /**
+     * Nothing that ships names a class that does not: in a game as it ships the class is not there, and the first
+     * time the code runs it throws. A development run has every class, so nothing else would notice.
+     */
+    @Test
+    void productionDoesNotReachDevelopmentCode() throws Exception {
+        Path root = Path.of(Skeleton.class
+                        .getProtectionDomain()
+                        .getCodeSource()
+                        .getLocation()
+                        .toURI())
+                .resolve("com/lowdragmc/entitystudio");
+        List<String> violations = new ArrayList<>();
+        int scanned = 0;
+        try (Stream<Path> files = Files.walk(root)) {
+            for (Path file : files.filter(p -> p.toString().endsWith(".class")).toList()) {
+                String relative = root.relativize(file).toString().replace('\\', '/');
+                if (DEVELOPMENT_ONLY.stream().anyMatch(relative::startsWith)) {
+                    continue;
+                }
+                scanned++;
+                String content = new String(Files.readAllBytes(file), StandardCharsets.ISO_8859_1);
+                for (String dev : DEVELOPMENT_ONLY) {
+                    if (content.contains("com/lowdragmc/entitystudio/" + dev)) {
+                        violations.add(relative + " references " + dev);
+                    }
+                }
+            }
+        }
+        assertTrue(scanned > 0, "no production classes under " + root);
+        assertTrue(violations.isEmpty(), "shipped code reaching development code:\n" + String.join("\n", violations));
+    }
+
     private static List<String> scan(String subPackage, String... forbidden) throws IOException, URISyntaxException {
         return scan(subPackage, List.of(), forbidden);
     }

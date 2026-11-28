@@ -1,4 +1,4 @@
-package com.lowdragmc.entitystudio.runtime.navigation.bench;
+package com.lowdragmc.entitystudio.dev.navbench;
 
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;

@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.sequence;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import com.lowdragmc.entitystudio.dev.SequenceDemo;
 import io.netty.buffer.Unpooled;
 import java.util.HashMap;
 import java.util.List;

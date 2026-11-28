@@ -1,4 +1,4 @@
-package com.lowdragmc.entitystudio.runtime.navigation.bench;
+package com.lowdragmc.entitystudio.dev.navbench;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;

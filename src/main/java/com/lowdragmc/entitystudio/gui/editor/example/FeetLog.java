@@ -1,4 +1,4 @@
-package com.lowdragmc.entitystudio.client;
+package com.lowdragmc.entitystudio.gui.editor.example;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
@@ -19,7 +19,7 @@ import org.joml.Vector3f;
  * {@code /es feetlog <seconds>}: writes the worn character's Foot Placement, every sixth frame, to the
  * client log — what the body does, what the node saw, what the node put out, where the pose says the bones are. For
  * reading a "the legs are in the ground" report off the machine it happened on, when the scenarios cannot reproduce
- * it.
+ * it. Its bone names are the examples' models', so it is a development run's ({@link ExampleCommands}).
  */
 @OnlyIn(Dist.CLIENT)
 public final class FeetLog {

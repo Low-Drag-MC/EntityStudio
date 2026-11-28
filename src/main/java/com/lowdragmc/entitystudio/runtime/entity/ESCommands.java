@@ -1,7 +1,6 @@
 package com.lowdragmc.entitystudio.runtime.entity;
 
 import com.lowdragmc.entitystudio.core.effects.EffectDuration;
-import com.lowdragmc.entitystudio.core.movement.MoveFlags;
 import com.lowdragmc.entitystudio.core.warp.MotionWarping;
 import com.lowdragmc.entitystudio.core.warp.WarpListing;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityCheatCommands;
@@ -12,7 +11,6 @@ import com.lowdragmc.entitystudio.runtime.collision.CollisionDebugCommands;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.control.InputProducerComponent;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
-import com.lowdragmc.entitystudio.runtime.control.WalkForwardComponent;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.movement.MoveDebug;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
@@ -25,7 +23,6 @@ import com.lowdragmc.entitystudio.runtime.simulation.SimulationCommands;
 import com.lowdragmc.entitystudio.runtime.warp.MotionWarpings;
 import com.mojang.brigadier.arguments.BoolArgumentType;
 import com.mojang.brigadier.arguments.FloatArgumentType;
-import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
@@ -54,9 +51,11 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The {@code /es} debug commands: spawn and mount prefabs, poke a subject's mover and variables, and read back what
- * EntityStudio built. Started as the vertical slice's driver (design doc 16 §7), deliberately commands rather than the
- * real player, so a runtime failure was not tangled with input, prediction and camera.
+ * The {@code /es} commands the server answers: spawn and mount prefabs, poke a subject's variables, and read back
+ * what EntityStudio built. All of them at operator level 2, as vanilla's {@code /summon} and {@code /effect}.
+ *
+ * <p>The ones that only drive tests and examples ({@code bench}, {@code jump}, {@code walk}, {@code hold},
+ * {@code sequence demo}) are a development run's own, added by {@code dev.DevCommands}.
  */
 public final class ESCommands {
 
@@ -150,26 +149,6 @@ public final class ESCommands {
         context.getSource()
                 .sendSuccess(() -> Component.literal("removed '" + id + "' from " + removed + " entities"), true);
         return count;
-    }
-
-    /**
-     * Walks the nearest subject forward at a fixed speed, through the {@code walk_forward} component on its prefab:
-     * a component is the only way anything drives a mover.
-     */
-    private static int walk(CommandContext<CommandSourceStack> context) {
-        StudioEntity entity = nearest(context.getSource());
-        var walker = entity == null ? null : ESEntityRuntime.find(entity, WalkForwardComponent.class);
-        if (walker == null) {
-            context.getSource()
-                    .sendFailure(Component.literal(
-                            "nothing nearby carries a walk_forward component — it goes on the prefab"));
-            return 0;
-        }
-        float speed = FloatArgumentType.getFloat(context, "speed");
-        walker.setSpeed(speed);
-        context.getSource()
-                .sendSuccess(() -> Component.literal("walking at " + speed + " on #" + entity.getId()), false);
-        return 1;
     }
 
     /**
@@ -290,21 +269,6 @@ public final class ESCommands {
         return shown;
     }
 
-    /** One jump. Edge-triggered by the solver, so this is a press and a release. */
-    private static int jump(CommandContext<CommandSourceStack> context) {
-        StudioEntity entity = nearest(context.getSource());
-        var movement = entity == null ? null : entity.movement();
-        if (movement == null) {
-            context.getSource()
-                    .sendFailure(Component.literal("no movement component — attach a prefab "
-                            + "that has one: /es mount @e[type=es:studio_entity,limit=1] body <prefab> replace"));
-            return 0;
-        }
-        movement.pulseIntentFlag(MoveFlags.JUMP);
-        context.getSource().sendSuccess(() -> Component.literal("jump"), true);
-        return 1;
-    }
-
     /**
      * Every entity drops the trees it built and builds them again — the authoring loop's reload, for "I changed the
      * prefab in the editor, show me".
@@ -390,7 +354,6 @@ public final class ESCommands {
                         .then(Commands.argument("targets", EntityArgument.entities())
                                 .then(Commands.argument("id", StringArgumentType.string())
                                         .executes(ESCommands::unmount))))
-                .then(Commands.literal("jump").executes(ESCommands::jump))
                 .then(Commands.literal("tags")
                         .then(Commands.argument("targets", EntityArgument.entities())
                                 .executes(ESCommands::tags)))
@@ -400,9 +363,6 @@ public final class ESCommands {
                 .then(Commands.literal("warp")
                         .then(Commands.argument("targets", EntityArgument.entities())
                                 .executes(ESCommands::warp)))
-                .then(Commands.literal("walk")
-                        .then(Commands.argument("speed", FloatArgumentType.floatArg(0f, 20f))
-                                .executes(ESCommands::walk)))
                 .then(Commands.literal("param")
                         .then(Commands.argument("name", StringArgumentType.string())
                                 .then(Commands.argument("value", FloatArgumentType.floatArg())
@@ -414,18 +374,6 @@ public final class ESCommands {
                         .then(Commands.argument("name", StringArgumentType.string())
                                 .then(Commands.argument("value", BoolArgumentType.bool())
                                         .executes(ESCommands::setFlag))))
-                .then(Commands.literal("bench")
-                        .then(Commands.argument("prefab", ResourceLocationArgument.id())
-                                .suggests(ESCommands::suggestPrefabs)
-                                .then(Commands.argument("blueprint", StringArgumentType.string())
-                                        .then(Commands.argument("count", IntegerArgumentType.integer(1, 4096))
-                                                .executes(ESCommands::bench)))))
-                .then(Commands.literal("hold")
-                        .then(Commands.argument("flag", StringArgumentType.word())
-                                .suggests((c, b) -> SharedSuggestionProvider.suggest(
-                                        List.of("jump", "sneak", "sprint", "descend"), b))
-                                .then(Commands.argument("down", BoolArgumentType.bool())
-                                        .executes(ESCommands::hold))))
                 .then(Commands.literal("status")
                         .executes(context -> status(context, context.getSource().getEntity()))
                         .then(Commands.argument("target", EntityArgument.entity())
@@ -488,46 +436,6 @@ public final class ESCommands {
         entity.setPrefabRef(ResourceLocationArgument.getId(context, "prefab"));
         source.sendSuccess(() -> Component.literal("spawned " + what + " #" + self.getId()), false);
         return 1;
-    }
-
-    /**
-     * Spawns a grid of subjects for the performance bench (doc 08 §6.1). A grid, not a pile: overlapping entities let
-     * culling or the depth buffer hide the cost, and the number wanted is what N visible animated characters cost.
-     */
-    private static int bench(CommandContext<CommandSourceStack> context) {
-        CommandSourceStack source = context.getSource();
-        int count = IntegerArgumentType.getInteger(context, "count");
-        ResourceLocation prefabRef = ResourceLocationArgument.getId(context, "prefab");
-        String blueprintRef = StringArgumentType.getString(context, "blueprint");
-        var at = source.getPosition();
-        var facing = Vec3.directionFromRotation(0f, source.getRotation().y);
-        int side = (int) Math.ceil(Math.sqrt(count));
-        int spawned = 0;
-        for (int i = 0; i < count; i++) {
-            StudioEntity entity = ESEntities.STUDIO_ENTITY.get().create(source.getLevel());
-            if (entity == null) {
-                continue;
-            }
-            // laid out in front of the viewer so they are all on screen at once
-            double offsetX = (i % side - side / 2.0) * 1.5;
-            double offsetZ = (i / side) * 1.5 + 4.0;
-            entity.moveTo(
-                    at.x + facing.x * offsetZ - facing.z * offsetX,
-                    at.y,
-                    at.z + facing.z * offsetZ + facing.x * offsetX,
-                    source.getRotation().y,
-                    0f);
-            entity.setPrefabRef(prefabRef);
-            entity.setBlueprintOverride(blueprintRef);
-            // held in place: subjects falling into whatever terrain is there are culled differently every run, which
-            // reads as a performance change
-            entity.setNoGravity(true);
-            source.getLevel().addFreshEntity(entity);
-            spawned++;
-        }
-        int total = spawned;
-        source.sendSuccess(() -> Component.literal("bench: spawned " + total), false);
-        return spawned;
     }
 
     private static int setFloat(CommandContext<CommandSourceStack> context, String name, float value) {
@@ -598,48 +506,6 @@ public final class ESCommands {
         }
         context.getSource()
                 .sendSuccess(() -> Component.literal(name + " = " + value + " on #" + entity.getId()), false);
-        return 1;
-    }
-
-    /**
-     * Holds a movement flag down on the nearest subject, over whatever is steering it. Not {@code /es flag}, which sets
-     * an animation variable: this is an input to the mover, whose modes react to it.
-     *
-     * <p>Through {@code commandIntentFlag}, not {@code setIntentFlag}: the per-tick gather overwrites the ordinary
-     * intent, so on a mover with a producer (most of them) the flag would vanish the next tick.
-     */
-    private static int hold(CommandContext<CommandSourceStack> context) {
-        StudioEntity entity = nearest(context.getSource());
-        if (entity == null) {
-            context.getSource().sendFailure(Component.literal("no studio_entity nearby"));
-            return 0;
-        }
-        var mover = ESEntityRuntime.mover(entity);
-        if (mover == null) {
-            context.getSource()
-                    .sendFailure(Component.literal("no movement component — attach a " + "prefab that carries one"));
-            return 0;
-        }
-        String name = StringArgumentType.getString(context, "flag");
-        int flag =
-                switch (name.toLowerCase(Locale.ROOT)) {
-                    case "jump" -> MoveFlags.JUMP;
-                    case "sneak" -> MoveFlags.SNEAK;
-                    case "sprint" -> MoveFlags.SPRINT;
-                    case "descend" -> MoveFlags.DESCEND;
-                    default -> 0;
-                };
-        if (flag == 0) {
-            context.getSource()
-                    .sendFailure(Component.literal("unknown flag '" + name + "' (jump, sneak, sprint, descend)"));
-            return 0;
-        }
-        boolean down = BoolArgumentType.getBool(context, "down");
-        mover.commandIntentFlag(flag, down);
-        context.getSource()
-                .sendSuccess(
-                        () -> Component.literal(name + (down ? " held" : " released") + " on #" + entity.getId()),
-                        true);
         return 1;
     }
 
@@ -836,7 +702,7 @@ public final class ESCommands {
      * away stops being found, which reads as "the entity is broken".
      */
     @Nullable
-    private static StudioEntity nearest(CommandSourceStack source) {
+    public static StudioEntity nearest(CommandSourceStack source) {
         var at = source.getPosition();
         return allNearby(source, 256).stream()
                 .min(Comparator.comparingDouble(entity -> entity.distanceToSqr(at)))

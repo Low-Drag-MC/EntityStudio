@@ -1,4 +1,4 @@
-package com.lowdragmc.entitystudio.runtime.navigation.bench;
+package com.lowdragmc.entitystudio.dev.navbench;
 
 import com.lowdragmc.entitystudio.ESServerConfig;
 import com.lowdragmc.entitystudio.EntityStudio;
@@ -309,13 +309,11 @@ public final class NavBench {
     }
 
     /**
-     * Whether the bench is there at all — its walker, its hooks, its command: in a development run, or a server started
-     * to run it ({@code -Dentitystudio.navBench}); never in a game as it ships, where its command could fill a world
-     * with thousands of bodies.
+     * Whether the bench is there at all — its walker, its hooks, its command: in a development run (the jar leaves
+     * {@code dev} out), where its command could otherwise fill a world with thousands of bodies.
      */
     public static boolean enabled() {
-        return !net.neoforged.fml.loading.FMLEnvironment.production
-                || System.getProperty("entitystudio.navBench") != null;
+        return !net.neoforged.fml.loading.FMLEnvironment.production;
     }
 
     // ---- the server's ticks, timed from outside everything that runs in them ----
