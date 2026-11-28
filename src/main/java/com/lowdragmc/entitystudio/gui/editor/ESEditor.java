@@ -59,6 +59,7 @@ import com.lowdragmc.lowdraglib2.editor.ui.ViewContainer;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.TransformGizmo;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
+import com.lowdragmc.lowdraglib2.gui.texture.SpriteTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
@@ -102,6 +103,7 @@ import org.lwjgl.glfw.GLFW;
 public class ESEditor extends Editor {
     public static final ResourceLocation WINDOW_ID =
             ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "editor");
+    public static final SpriteTexture ICON = SpriteTexture.of("es:textures/gui/icon.png");
 
     /**
      * The gizmo tool and space while no prefab is open: the Game view's. Its space goes to a prefab's Scene when one
@@ -851,6 +853,7 @@ public class ESEditor extends Editor {
     }
 
     public ESEditor() {
+        this.icon.style(style -> style.backgroundTexture(ICON));
         OPEN.add(new java.lang.ref.WeakReference<>(this));
         // Configurators that change the inspector's shape (mesh slots, component add/remove) ask for a rebuild instead
         // of waiting for a re-select, and the editor on screen answers. Installed once, not per editor: setHandler

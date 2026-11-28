@@ -10,6 +10,7 @@ displayName = "${mod_name}"
 displayURL = "${mod_url}"
 authors = "${mod_authors}"
 description = '''${mod_description}'''
+logoFile = "logo.png"
 
 [[mixins]]
 config = "${mod_id}.mixins.json"
@@ -49,10 +50,10 @@ versionRange = "${minebox3d_version_range}"
 ordering = "AFTER"
 side = "BOTH"
 
-# Photon is a reference/companion mod, not a hard runtime dependency.
+# Photon draws the effects, and the client's classes name its types without a guard: not bundled, so required.
 [[dependencies."${mod_id}"]]
 modId = "photon"
-type = "optional"
+type = "required"
 versionRange = "${photon_version_range}"
 ordering = "AFTER"
 side = "BOTH"

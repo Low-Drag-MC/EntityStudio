@@ -10,8 +10,6 @@ plugins {
 version = mod_version
 group = mod_group_id
 
-ext.minebox3d_version = '0.4.0'
-
 // Enable the Jar-in-Jar system for your mod
 jarJar.enable()
 
@@ -495,18 +493,19 @@ dependencies {
     // the processor's own tests compile snippets through it in-process
     testImplementation project(':script-processor')
 
-    // LDLib2, KilaGraph and Photon — compiled against AND bundled into the published jar with
-    // JarJar, so that installing EntityStudio installs what it needs (NeoForge picks the highest
-    // copy when something else ships one too).
+    // LDLib2 and Photon are compiled against but NOT bundled: players install them as mods of their
+    // own, and neoforge.mods.toml requires both. KilaGraph and MineBox3D (below) are bundled with
+    // JarJar, so installing EntityStudio installs them (NeoForge picks the highest copy when something
+    // else ships one too).
     //
-    // ⚠️⚠️⚠️ <b>LDLib2 and Photon are embedded at the {@code all} classifier and that is not
+    // ⚠️⚠️⚠️ <b>LDLib2 and Photon are taken at the {@code all} classifier and that is not
     // cosmetic.</b> Both publish two jars: the plain one is the mod's own classes and nothing else,
     // and the `all` one is that plus its own JarJar'd dependencies — measured on the versions pinned
     // here, the plain LDLib2 jar contains 0 embedded jars and the `all` one contains 3; Photon, 0
-    // and 1. Bundling the plain jar therefore ships a mod whose own libraries are missing, which is
-    // a runtime failure in a build that compiled perfectly. KilaGraph publishes no `all` jar at all
-    // — its plain jar is the whole of it — which is why it alone has no classifier here, and is what
-    // Photon's own build script does.
+    // and 1. The dev runs load the jar named here, so the plain one would start a mod whose own
+    // libraries are missing, which is a runtime failure in a build that compiled perfectly.
+    // KilaGraph publishes no `all` jar at all — its plain jar is the whole of it — which is why it
+    // alone has no classifier here, and is what Photon's own build script does.
     //
     // ⚠️⚠️⚠️ <b>{@code require}, not the {@code prefer} Photon's script uses, and the difference is
     // a build that compiles and then fails at runtime.</b> `prefer` is Gradle's weakest constraint:
@@ -514,22 +513,22 @@ dependencies {
     // other — Photon and KilaGraph both require LDLib2 — so on any configuration that resolves their
     // transitives, a `prefer` here simply loses. Measured: with `prefer`, `compileClasspath`
     // resolved LDLib2 2.2.40.10 while `testRuntimeClasspath` resolved 2.2.40.4, so the code compiled
-    // against a class (`EditorOsWindow`) that was absent when the tests ran — and JarJar bundled
-    // 2.2.40.10 regardless, shipping a jar built against one version and carrying another.
+    // against a class (`EditorOsWindow`) that was absent when the tests ran.
     // `require` takes part in conflict resolution and the highest wins, which is exactly what the
     // plain `"group:name:version"` notation this replaced was doing.
     //
     // ⚠️ The version here is what this workspace compiles, runs and bundles. The `*_version_range`
     // properties in gradle.properties are a different statement — what `neoforge.mods.toml` will
-    // *accept* — and are not set from here.
+    // *accept* — and are not set from here. For LDLib2 and Photon, which the player installs, the
+    // range's lower end is the oldest version a player can start EntityStudio with: keep it at what
+    // this compiles against.
     //
     // `api`, not `implementation`, for all three: this mod's public types are built on them
     // (`ESComponent` implements LDLib2's `IConfigurable`, a script node is a KilaGraph node), so a mod
     // compiling against EntityStudio needs them on its compile classpath too. As `implementation`
     // the published POM listed them `runtime` only, and depending on EntityStudio took a second line
     // per library (README).
-    jarJar(api(group: 'com.lowdragmc.ldlib2',
-            name: "ldlib2-neoforge-${minecraft_version}", classifier: 'all')) {
+    api(group: 'com.lowdragmc.ldlib2', name: "ldlib2-neoforge-${minecraft_version}", classifier: 'all') {
         version {
             require "${ldlib2_version}"
         }
@@ -567,19 +566,17 @@ dependencies {
             require "${kilagraph_version}"
         }
     }
-    // Photon
-    jarJar(api(group: 'com.lowdragmc.photon',
-            name: "photon-neoforge-${minecraft_version}", classifier: 'all')) {
+    // Photon — not bundled, see the LDLib2 note above
+    api(group: 'com.lowdragmc.photon', name: "photon-neoforge-${minecraft_version}", classifier: 'all') {
         version {
             require "${photon_version}"
         }
     }
     // MineBox3D — the rigid-body physics and the collision queries (doc 56 §16, §19), its native library inside its own
-    // jar. The version lives here, not in gradle.properties, which by project rule is a local file that is never
-    // committed: a build-breaking version pin has to travel with the build script.
+    // jar. Bundled, as KilaGraph; its version in gradle.properties beside the others.
     jarJar(api(group: 'com.lowdragmc.minebox3d', name: "minebox3d-${minecraft_version}")) {
         version {
-            require minebox3d_version
+            require "${minebox3d_version}"
         }
     }
 
@@ -640,14 +637,21 @@ spotless {
 // scenarios are @LDLRegisterClient types that the same scanner has to see in a dev run. Neither is
 // any use to a player, and together they were 4.6 MB of a jar people download.
 //
-// ⚠️ Safe because both are reachable only from themselves: nothing outside these packages imports
-// them, and every registration in them is RegistrationEnvironment.DEV_ONLY, so a shipped jar that
-// does not contain them registers exactly what it did before. The dev runs are unaffected — a
-// GameTest run and a uitest run both load classes from build/classes, not from the jar.
+// The examples (gui/editor/example: `/es example`, `/es feetlog`, their rigs) and dev/ (the commands
+// that drive tests and examples, the sequence demo, the navigation bench) do not ship either: a
+// development run's, as the tests.
+//
+// ⚠️ Safe because all of them are reachable only from themselves: nothing outside these packages imports
+// them (ArchitectureGuardTest.productionDoesNotReachDevelopmentCode), and every registration in them is
+// RegistrationEnvironment.DEV_ONLY or an event subscriber of their own, so a shipped jar that does not
+// contain them registers exactly what it did before. The dev runs are unaffected — a GameTest run and a
+// uitest run both load classes from build/classes, not from the jar.
 tasks.withType(Jar).configureEach {
     if (name == 'jar' || name == 'jarJar') {
         exclude 'com/lowdragmc/entitystudio/test/**'
         exclude 'com/lowdragmc/entitystudio/client/uitest/**'
+        exclude 'com/lowdragmc/entitystudio/gui/editor/example/**'
+        exclude 'com/lowdragmc/entitystudio/dev/**'
         // the tests' mixin config, whose classes are in test/** (the dev runs pass it as --fml.mixinConfig)
         exclude "${mod_id}.test.mixins.json"
         // the script members' lang manifests: nothing reads them at run time, the en_us.json they are merged into
@@ -681,7 +685,7 @@ tasks.withType(ProcessResources).configureEach {
             "ldlib2_version_range": ldlib2_version_range,
             "kilagraph_version_range": kilagraph_version_range,
             "photon_version_range": photon_version_range,
-            "minebox3d_version_range": "[${minebox3d_version},)",
+            "minebox3d_version_range": minebox3d_version_range,
     ]
     inputs.properties replaceProperties
 
