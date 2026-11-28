@@ -10,10 +10,12 @@ import com.lowdragmc.entitystudio.gui.editor.view.PreviewSceneView;
 import com.lowdragmc.entitystudio.gui.editor.view.ViewportNavigation;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorRefresh;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabFile;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.entitystudio.runtime.simulation.SimulationState;
+import com.lowdragmc.lowdraglib2.configurator.EditAction;
 import com.lowdragmc.lowdraglib2.editor.ui.browser.AssetBrowser;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.TransformGizmo;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
@@ -22,8 +24,11 @@ import java.io.File;
 import java.util.Set;
 import java.util.UUID;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 /**
  * A prefab open in an editor (doc 65 §10.2): its Hierarchy and Scene, the tree being edited, nested-prefab editing,
@@ -75,6 +80,17 @@ public final class PrefabSession {
     private boolean askingReload;
     private boolean closed;
 
+    /** Snapshot captured when a transform gizmo drag starts, turned into one History step on release. */
+    @Nullable
+    private ESObject gizmoDragObject;
+
+    @Nullable
+    private TransformGizmo.Mode gizmoDragMode;
+
+    private final Vector3f gizmoBeforePos = new Vector3f();
+    private final Quaternionf gizmoBeforeRot = new Quaternionf();
+    private final Vector3f gizmoBeforeScale = new Vector3f(1, 1, 1);
+
     PrefabSession(ESEditor editor, ESPrefabProject project) {
         this.editor = editor;
         this.project = project;
@@ -111,7 +127,10 @@ public final class PrefabSession {
                         : null);
         // the gizmo space from the Game view or an earlier document carries over; the tool stays none until something
         // is selected (showing the tree clears the gizmo's target)
-        editor.handToolsTo(sceneView.sceneEditor.getTransformGizmo());
+        TransformGizmo gizmo = sceneView.sceneEditor.getTransformGizmo();
+        gizmo.setOnDragStart(this::onGizmoDragStart);
+        gizmo.setOnDragEnd(this::onGizmoDragEnd);
+        editor.handToolsTo(gizmo);
         editor.leftWindow.getLeftTop().addViewAt(hierarchyView, 0);
         editor.centerWindow.getLeftTop().addViewAt(sceneView, 0);
         if (!SimulationState.active()) {
@@ -138,10 +157,15 @@ public final class PrefabSession {
             editor.inspectorView.clear();
         }
         editor.resourceView.getAssetBrowser().removeDropHandler(createPrefab);
+        TransformGizmo gizmo = sceneView.sceneEditor.getTransformGizmo();
+        gizmo.setOnDragStart(null);
+        gizmo.setOnDragEnd(null);
+        gizmoDragObject = null;
+        gizmoDragMode = null;
         sceneView.showPrefab(null);
         hierarchyView.showPrefab(null);
         // after the target is cleared, which sets the tool to none; the space goes back to the editor
-        editor.takeToolsBack(sceneView.sceneEditor.getTransformGizmo());
+        editor.takeToolsBack(gizmo);
         // the Scene's renderer lets its buffers go as it leaves the tree (Scene#onRemoved)
         hierarchyView.removeSelf();
         sceneView.removeSelf();
@@ -331,5 +355,76 @@ public final class PrefabSession {
     /** The gizmo of this session's Scene, whose tool and space the Game view uses while the document is open. */
     TransformGizmo tools() {
         return sceneView.sceneEditor.getTransformGizmo();
+    }
+
+    private void onGizmoDragStart() {
+        if (closed || selected == null) {
+            gizmoDragObject = null;
+            gizmoDragMode = null;
+            return;
+        }
+        TransformGizmo gizmo = sceneView.sceneEditor.getTransformGizmo();
+        if (gizmo.getTargetTransform() != selected.transform()) {
+            gizmoDragObject = null;
+            gizmoDragMode = null;
+            return;
+        }
+        gizmoDragObject = selected;
+        gizmoDragMode = gizmo.getMode();
+        ESTransform t = selected.transform();
+        gizmoBeforePos.set(t.localPosition());
+        gizmoBeforeRot.set(t.localRotation());
+        gizmoBeforeScale.set(t.localScale());
+    }
+
+    private void onGizmoDragEnd(boolean cancelled) {
+        ESObject object = gizmoDragObject;
+        TransformGizmo.Mode mode = gizmoDragMode;
+        gizmoDragObject = null;
+        gizmoDragMode = null;
+        if (cancelled || closed || object == null) {
+            return;
+        }
+        ESTransform t = object.transform();
+        Vector3f beforePos = new Vector3f(gizmoBeforePos);
+        Quaternionf beforeRot = new Quaternionf(gizmoBeforeRot);
+        Vector3f beforeScale = new Vector3f(gizmoBeforeScale);
+        Vector3f afterPos = new Vector3f(t.localPosition());
+        Quaternionf afterRot = new Quaternionf(t.localRotation());
+        Vector3f afterScale = new Vector3f(t.localScale());
+        if (beforePos.equals(afterPos) && beforeRot.equals(afterRot) && beforeScale.equals(afterScale)) {
+            return;
+        }
+        String nameKey =
+                switch (mode == null ? TransformGizmo.Mode.TRANSLATE : mode) {
+                    case ROTATE -> "transform.rotation";
+                    case SCALE -> "transform.scale";
+                    case TRANSLATE, NONE -> "transform.position";
+                };
+        Runnable applyAfter = () -> {
+            ESTransform target = object.transform();
+            target.localPosition(afterPos);
+            target.localRotation(afterRot);
+            target.localScale(afterScale);
+            onTransformEdited(object);
+        };
+        Runnable applyBefore = () -> {
+            ESTransform target = object.transform();
+            target.localPosition(beforePos);
+            target.localRotation(beforeRot);
+            target.localScale(beforeScale);
+            onTransformEdited(object);
+        };
+        editor.historyView.pushHistory(
+                Component.translatable(nameKey), EditAction.of(applyAfter, applyBefore), null, false);
+        onTransformEdited(object);
+    }
+
+    private void onTransformEdited(ESObject object) {
+        prefabs.overridesChanged();
+        if (editor.inspectorView.inspector.getInspectedConfigurable() instanceof ESObjectInspector shown
+                && shown.object() == object) {
+            shown.syncKnownState();
+        }
     }
 }

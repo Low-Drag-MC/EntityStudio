@@ -2,20 +2,16 @@ package com.lowdragmc.entitystudio.gui.editor.view;
 
 import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineHost;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
-import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.TransformGizmo;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The begin and end a gizmo drag does not have.
+ * Turns a {@link TransformGizmo} drag into one {@link TimelineHost.GizmoDrag} bracket (begin on handle grab, end on
+ * release, cancel, or target/mode change).
  *
- * <p>LDLib2's transform gizmo writes its target many times a frame while the mouse is down and says nothing at either
- * end, so "that drag was one thing" (one undo step, a snapshot before and after) has to be bracketed from outside: by
- * the viewport's own mouse down and up, listened for in the capture phase so nothing in between can swallow them, as
- * {@code ClipRecorder} does for a bone. Reusable by every viewport that hands the gizmo a timeline's handle.
- *
- * <p>A press that moves nothing still opens and closes a bracket; the listener compares before with after and records
- * nothing. A release the viewport never saw (the cursor left it) is closed by the next press, or by the target
- * changing.
+ * <p>Uses {@link TransformGizmo#setOnDragStart} and {@link TransformGizmo#setOnDragEnd} directly rather than raw
+ * viewport mouse events, so releasing outside the viewport still commits the drag and right-click cancelling restores
+ * the target before {@code ended()} compares before with after.
  */
 public final class GizmoDragBracket {
 
@@ -25,8 +21,9 @@ public final class GizmoDragBracket {
     private boolean open;
 
     public GizmoDragBracket(SceneEditor sceneEditor) {
-        sceneEditor.addEventListener(UIEvents.MOUSE_DOWN, e -> began(), true);
-        sceneEditor.addEventListener(UIEvents.MOUSE_UP, e -> ended(), true);
+        TransformGizmo gizmo = sceneEditor.getTransformGizmo();
+        gizmo.setOnDragStart(this::began);
+        gizmo.setOnDragEnd(cancelled -> ended());
     }
 
     /** Who hears the next drags; null for nobody. Closes a bracket left open on the previous listener. */

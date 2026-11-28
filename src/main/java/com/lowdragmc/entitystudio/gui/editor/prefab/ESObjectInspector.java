@@ -558,6 +558,11 @@ public class ESObjectInspector implements IConfigurable {
         known = ObjectState.of(object);
     }
 
+    /** Refreshes the baseline state after an external edit (such as a gizmo drag or its undo/redo). */
+    public void syncKnownState() {
+        remember();
+    }
+
     /** Records each row edit as the object's state before and after, keeping only the components it changed. */
     @Override
     public IConfigurableHistory createHistoryRecorder() {

@@ -3,10 +3,10 @@ package com.lowdragmc.entitystudio.gui.editor.clip;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.core.util.AffineInverse;
 import com.lowdragmc.entitystudio.core.util.Rotations;
+import com.lowdragmc.entitystudio.gui.editor.clip.timeline.TimelineHost;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.ESTransform;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
-import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -69,15 +69,22 @@ public final class ClipRecorder {
     public static ClipRecorder attach(ClipEditorState state, ClipPreviewPanel preview) {
         ClipRecorder recorder = new ClipRecorder(state, preview);
         state.addListener(recorder::retargetIfNeeded);
-        // The begin/end pair a gizmo drag does not have: the viewport's own mouse down and up, in the capture phase
-        // so nothing in between can swallow them. Whatever the drag did to the focused bone between the two becomes
-        // one history step (see dragEnded).
-        SceneEditor sceneEditor = preview.sceneEditor();
-        if (sceneEditor != null) {
-            sceneEditor.addEventListener(UIEvents.MOUSE_DOWN, e -> recorder.dragBegan(), true);
-            sceneEditor.addEventListener(UIEvents.MOUSE_UP, e -> recorder.dragEnded(), true);
-        }
         return recorder;
+    }
+
+    /** Gizmo drag bracket for bone posing, installed as the preview's fallback drag listener. */
+    public TimelineHost.GizmoDrag dragListener() {
+        return new TimelineHost.GizmoDrag() {
+            @Override
+            public void began() {
+                dragBegan();
+            }
+
+            @Override
+            public void ended() {
+                dragEnded();
+            }
+        };
     }
 
     /** The bone the mouse went down on and how it stood — the "before" of a gizmo drag. */

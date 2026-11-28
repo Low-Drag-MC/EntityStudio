@@ -797,6 +797,12 @@ public class ClipPreviewPanel extends UIElement implements TimelineHost.Preview 
     @Nullable
     private ITransform installedGizmo;
 
+    @Nullable
+    private TimelineHost.GizmoDrag gizmoFallbackDrag;
+
+    @Nullable
+    private TimelineHost.GizmoDrag notifyDrag;
+
     /**
      * Takes the gizmo off a placement that has stopped being one, and gives it back when it is one again — per frame,
      * because what decides is a field of the notify.
@@ -813,16 +819,29 @@ public class ClipPreviewPanel extends UIElement implements TimelineHost.Preview 
         if (sceneEditor == null) {
             return;
         }
-        var wanted = PreviewAttackVolume.placementIsLive(gizmoTarget) ? gizmoTarget : gizmoFallback.get();
+        boolean notifyLive = PreviewAttackVolume.placementIsLive(gizmoTarget);
+        var wanted = notifyLive ? gizmoTarget : gizmoFallback.get();
         if (wanted != installedGizmo) {
             installedGizmo = wanted;
+            if (gizmoBracket != null) {
+                gizmoBracket.listen(notifyLive ? notifyDrag : gizmoFallbackDrag);
+            }
             sceneEditor.setTransformGizmoTarget(wanted);
         }
     }
 
     /** What the gizmo returns to when a timeline row lets go of it — installed by the view that owns the recorder. */
     public void setGizmoFallback(Supplier<ITransform> fallback) {
+        setGizmoFallback(fallback, null);
+    }
+
+    /** What the gizmo returns to (and its drag bracket) when a timeline row lets go of it. */
+    public void setGizmoFallback(Supplier<ITransform> fallback, @Nullable TimelineHost.GizmoDrag fallbackDrag) {
         gizmoFallback = fallback;
+        gizmoFallbackDrag = fallbackDrag;
+        if (notifyDrag == null && gizmoBracket != null) {
+            gizmoBracket.listen(gizmoFallbackDrag);
+        }
     }
 
     // ---- TimelineHost.Preview: what a timeline row places against, and the gizmo it may borrow
@@ -846,8 +865,9 @@ public class ClipPreviewPanel extends UIElement implements TimelineHost.Preview 
      */
     @Override
     public void focusTransform(@Nullable ITransform target, @Nullable TimelineHost.GizmoDrag drag) {
+        notifyDrag = target == null ? null : drag;
         if (gizmoBracket != null) {
-            gizmoBracket.listen(target == null ? null : drag);
+            gizmoBracket.listen(notifyDrag != null ? notifyDrag : gizmoFallbackDrag);
         }
         focusJoint(target != null ? target : gizmoFallback.get());
     }

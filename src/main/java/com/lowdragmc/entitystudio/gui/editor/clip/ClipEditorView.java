@@ -106,7 +106,7 @@ public class ClipEditorView extends View implements TimelineHost {
         // a pose is not in the document snapshot, so it needs its own kind of history entry
         this.recorder.setPoseHistory(this::pushPoseEdit);
         // a notify that borrows the gizmo hands it back to the focused bone
-        preview.setGizmoFallback(recorder::handle);
+        preview.setGizmoFallback(recorder::handle, recorder.dragListener());
         // the viewport's Key / Reset, wired once the recorder exists
         preview.setPoseActions(this::keyPosedBones, () -> {
             if (recorder != null) {

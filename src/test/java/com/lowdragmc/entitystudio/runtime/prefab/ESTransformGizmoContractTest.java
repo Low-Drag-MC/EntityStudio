@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.runtime.prefab;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -8,7 +9,14 @@ import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.GizmoView;
+import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.utils.TransformGizmo;
 import com.lowdragmc.lowdraglib2.math.ITransform;
+import com.lowdragmc.lowdraglib2.math.Ray;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -199,5 +207,80 @@ class ESTransformGizmoContractTest {
         public int poseVersion() {
             return 1;
         }
+    }
+
+    // ---- drag lifecycle callbacks (history bracketing) ----
+
+    private static GizmoView frontView(Ray[] cursorRay) {
+        return new GizmoView() {
+            @Override
+            public Vector3f eyePos() {
+                return new Vector3f(0, 0, 10);
+            }
+
+            @Override
+            public Vector3f lookAt() {
+                return new Vector3f(0, 0, 0);
+            }
+
+            @Override
+            public Vector3f worldUp() {
+                return new Vector3f(0, 1, 0);
+            }
+
+            @Override
+            public boolean isOrtho() {
+                return true;
+            }
+
+            @Override
+            public float viewHalfHeight(float distance) {
+                return 1f / 0.23f; // gizmoScale == 1
+            }
+
+            @Override
+            public Optional<Ray> mouseRay() {
+                return Optional.ofNullable(cursorRay[0]);
+            }
+        };
+    }
+
+    @Test
+    void dragLifecycleCallbacksPairStartWithCommitCancelAndTargetChange() {
+        ESObject object = at(0, 0, 0);
+        Ray[] ray = {Ray.create(new Vector3f(0.6f, 0f, 10f), new Vector3f(0.6f, 0f, -10f))};
+        TransformGizmo gizmo = new TransformGizmo();
+        gizmo.setView(frontView(ray));
+        gizmo.setTargetTransform(object.transform());
+        gizmo.setMode(TransformGizmo.Mode.TRANSLATE);
+
+        AtomicInteger starts = new AtomicInteger();
+        List<Boolean> ends = new ArrayList<>();
+        gizmo.setOnDragStart(starts::incrementAndGet);
+        gizmo.setOnDragEnd(ends::add);
+
+        // 1. Normal drag + finishDrag (also covers releasing outside the viewport)
+        assertTrue(gizmo.onMouseClick(ray[0]), "ray hits +X axis arrow");
+        assertEquals(1, starts.get());
+        assertTrue(ends.isEmpty());
+
+        gizmo.finishDrag();
+        gizmo.finishDrag(); // idempotent
+        assertEquals(List.of(false), ends);
+
+        // 2. Cancelled drag restores the transform and reports cancelled=true
+        assertTrue(gizmo.onMouseClick(ray[0]));
+        assertEquals(2, starts.get());
+        object.transform().localPosition(5, 0, 0);
+        gizmo.cancelDrag();
+        assertEquals(new Vector3f(0, 0, 0), object.transform().localPosition());
+        assertEquals(List.of(false, true), ends);
+
+        // 3. Target cleared mid-drag still closes the bracket cleanly
+        assertTrue(gizmo.onMouseClick(ray[0]));
+        assertEquals(3, starts.get());
+        gizmo.setTargetTransform((ITransform) null);
+        assertFalse(gizmo.isDragging());
+        assertEquals(List.of(false, true, false), ends);
     }
 }

@@ -217,21 +217,14 @@ public class PhysicsPreviewPanel extends UIElement {
                 public void began() {
                     handle.begin();
                     constraintHandle.begin();
-                    resized = false;
-                    limited = false;
                     beginEdit.run();
                 }
 
                 @Override
                 public void ended() {
-                    String name = limited
-                            ? "es.physics.edit.limit"
-                            : resized ? "es.physics.edit.resize" : "es.physics.edit.transform";
                     handle.end();
                     constraintHandle.end();
-                    sizeHandles.end();
-                    limitHandles.end();
-                    commitEdit.accept(Component.translatable(name));
+                    commitEdit.accept(Component.translatable("es.physics.edit.transform"));
                 }
             });
             watchRightClick(sceneEditor);
@@ -246,6 +239,14 @@ public class PhysicsPreviewPanel extends UIElement {
                                 : null;
                         if (ray != null && grabHandle(ray)) {
                             e.stopPropagation();
+                        }
+                    },
+                    true);
+            sceneEditor.addEventListener(
+                    UIEvents.MOUSE_UP,
+                    e -> {
+                        if (e.button == 0 && (sizeHandles.isDragging() || limitHandles.isDragging())) {
+                            endCustomHandleDrag();
                         }
                     },
                     true);
@@ -396,15 +397,28 @@ public class PhysicsPreviewPanel extends UIElement {
     private boolean grabHandle(Ray ray) {
         SizeHandles.Handle grabbed = sizeHandles.hit(ray.startPos(), direction(ray));
         if (grabbed != null) {
+            resized = false;
+            limited = false;
+            beginEdit.run();
             sizeHandles.begin(grabbed, ray.startPos(), direction(ray));
             return true;
         }
         LimitHandles.Handle limit = limitHandles.hit(ray.startPos(), direction(ray));
         if (limit != null) {
+            resized = false;
+            limited = false;
+            beginEdit.run();
             limitHandles.begin(limit);
             return true;
         }
         return false;
+    }
+
+    private void endCustomHandleDrag() {
+        sizeHandles.end();
+        limitHandles.end();
+        String name = limited ? "es.physics.edit.limit" : "es.physics.edit.resize";
+        commitEdit.accept(Component.translatable(name));
     }
 
     /**
@@ -1163,11 +1177,8 @@ public class PhysicsPreviewPanel extends UIElement {
         }
         followSelectionPath();
         // a drag let go of outside the viewport sends its release elsewhere: the button is up, so it is over
-        if (sizeHandles.isDragging() && !isMouseDown(0)) {
-            sizeHandles.end();
-        }
-        if (limitHandles.isDragging() && !isMouseDown(0)) {
-            limitHandles.end();
+        if ((sizeHandles.isDragging() || limitHandles.isDragging()) && !isMouseDown(0)) {
+            endCustomHandleDrag();
         }
         // A handle follows the cursor every frame, as the transform gizmo does: a drag event's ray is the frame
         // before's, so a drag driven by the events alone lags a frame, and one that stops moving never catches up
