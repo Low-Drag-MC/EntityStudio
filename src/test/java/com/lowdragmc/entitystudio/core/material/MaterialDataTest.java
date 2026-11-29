@@ -117,4 +117,34 @@ class MaterialDataTest {
                 IllegalArgumentException.class, () -> MaterialValue.numeric(MaterialParamType.TEXTURE, new float[0]));
         assertNull(Shaders.byId("nope"));
     }
+
+    @Test
+    void litShaderDeclaresLabPbrNormalAndSpecularMaps() {
+        assertTrue(BuiltinShaders.LIT.declares(BuiltinShaders.NORMAL));
+        assertTrue(BuiltinShaders.LIT.declares(BuiltinShaders.SPECULAR));
+
+        MaterialData plain = MaterialData.defaultMaterial("pbr");
+        assertTrue(plain.texture(BuiltinShaders.NORMAL).isEmpty());
+        assertTrue(plain.texture(BuiltinShaders.SPECULAR).isEmpty());
+
+        MaterialData withPbr = plain.withParam(BuiltinShaders.NORMAL, MaterialValue.texture("tex_n"))
+                .withParam(BuiltinShaders.SPECULAR, MaterialValue.texture("tex_s"));
+        assertEquals("tex_n", withPbr.texture(BuiltinShaders.NORMAL).ref());
+        assertEquals("tex_s", withPbr.texture(BuiltinShaders.SPECULAR).ref());
+        assertFalse(plain.sameLook(withPbr));
+
+        // Inert when switched to unlit, restored when switched back to lit
+        MaterialData unlit = withPbr.withShader(BuiltinShaders.UNLIT_ID);
+        assertFalse(unlit.shader().declares(BuiltinShaders.NORMAL));
+        assertEquals(
+                "tex_n",
+                unlit.withShader(BuiltinShaders.LIT_ID)
+                        .texture(BuiltinShaders.NORMAL)
+                        .ref());
+        assertEquals(
+                "tex_s",
+                unlit.withShader(BuiltinShaders.LIT_ID)
+                        .texture(BuiltinShaders.SPECULAR)
+                        .ref());
+    }
 }

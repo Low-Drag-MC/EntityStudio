@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.material.Material;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.gui.editor.importer.ModelImportDialog;
 import com.lowdragmc.entitystudio.gui.editor.input.InputAssetEditorView;
+import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererBase;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
@@ -98,6 +99,7 @@ public class MaterialAssetContainer extends ResourceProviderContainer<Material> 
             return false;
         }
         reloadSpecificResource(path);
+        MeshRendererBase.notifyMaterialsChanged();
         return true;
     }
 

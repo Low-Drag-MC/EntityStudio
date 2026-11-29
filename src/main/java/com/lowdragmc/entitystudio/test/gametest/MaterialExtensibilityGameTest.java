@@ -6,10 +6,12 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.material.BlendMode;
 import com.lowdragmc.entitystudio.core.material.BuiltinShaders;
 import com.lowdragmc.entitystudio.core.material.BuiltinTextureSources;
 import com.lowdragmc.entitystudio.core.material.Material;
 import com.lowdragmc.entitystudio.core.material.MaterialData;
+import com.lowdragmc.entitystudio.core.material.MaterialParamType;
 import com.lowdragmc.entitystudio.core.material.MaterialType;
 import com.lowdragmc.entitystudio.core.material.MaterialTypes;
 import com.lowdragmc.entitystudio.core.material.MaterialValue;
@@ -25,6 +27,7 @@ import com.lowdragmc.entitystudio.runtime.material.ArmorSlot;
 import com.lowdragmc.entitystudio.runtime.material.AtlasSpriteSource;
 import com.lowdragmc.entitystudio.runtime.material.EquippedArmorMaterial;
 import com.lowdragmc.entitystudio.runtime.material.GameTextureSource;
+import com.lowdragmc.entitystudio.runtime.material.ShaderGraphMaterial;
 import com.lowdragmc.entitystudio.runtime.prefab.ESCommonComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
 import com.lowdragmc.entitystudio.runtime.prefab.MeshRendererComponent;
@@ -70,6 +73,10 @@ public final class MaterialExtensibilityGameTest {
                 helper,
                 "the armor kind is registered",
                 MaterialTypes.byId("es:equipped_armor") == EquippedArmorMaterial.TYPE);
+        assertTrue(
+                helper,
+                "the shader_graph kind is registered",
+                MaterialTypes.byId("es:shader_graph") == ShaderGraphMaterial.TYPE);
         for (String id : List.of(
                 BuiltinShaders.LIT_ID, BuiltinShaders.UNLIT_ID, BuiltinShaders.LIT_DECAL_ID, BuiltinShaders.GLINT_ID)) {
             assertTrue(helper, "shader " + id + " is registered", Shaders.byId(id) != null);
@@ -104,6 +111,13 @@ public final class MaterialExtensibilityGameTest {
             JsonObject lang = langFile(helper, language);
             for (String key : keys) {
                 assertTrue(helper, language + " names " + key, lang.has(key));
+            }
+            for (String param : List.of(BuiltinShaders.NORMAL, BuiltinShaders.SPECULAR)) {
+                assertTrue(helper, language + " names param " + param, lang.has("es.material.param." + param));
+                assertTrue(
+                        helper,
+                        language + " has tip for param " + param,
+                        lang.has("es.material.param." + param + ".tip"));
             }
         }
         helper.succeed();
@@ -261,6 +275,67 @@ public final class MaterialExtensibilityGameTest {
         assertTrue(helper, "preview item", ItemStack.isSameItemSameComponents(leggings, back.previewItem()));
         assertTrue(helper, "trim off", !back.showTrim());
         assertTrue(helper, "glint off", !back.showGlint());
+        helper.succeed();
+    }
+
+    /** Every ShaderGraphMaterial setting off its default plus scalar, color, and texture overrides round-trip. */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aShaderGraphMaterialRoundTripsWithOverrides(GameTestHelper helper) {
+        ResourceLocation texLoc = ResourceLocation.withDefaultNamespace("textures/block/diamond_block.png");
+        ShaderGraphMaterial mat = (ShaderGraphMaterial) new ShaderGraphMaterial("file(fx/hologram.rtgraph)")
+                .setBlend(BlendMode.ADDITIVE)
+                .setTwoSided(true)
+                .setDepthTest(ShaderDescription.DepthTest.ALWAYS)
+                .setDepthWrite(false)
+                .setCutoff(0.35f)
+                .setCastShadow(false)
+                .setOverride("Intensity", MaterialValue.scalar(2.5f))
+                .setOverride("TintColor", MaterialValue.color(0.2f, 0.8f, 1.0f, 0.9f))
+                .setOverride("MaskTex", MaterialValue.texture(TextureBinding.of(new GameTextureSource(texLoc, true))))
+                .withName("my_hologram");
+
+        CompoundTag file = MaterialCodec.write(mat);
+        assertEq(helper, "it says its kind", "es:shader_graph", file.getString("type"));
+        Material read = MaterialCodec.read(file);
+        assertTrue(helper, "and reads back as ShaderGraphMaterial", read instanceof ShaderGraphMaterial);
+        ShaderGraphMaterial back = (ShaderGraphMaterial) read;
+        assertEq(helper, "name", "my_hologram", back.name());
+        assertEq(helper, "graphRef", "file(fx/hologram.rtgraph)", back.graphRef());
+        assertEq(helper, "blend", BlendMode.ADDITIVE, back.blend());
+        assertTrue(helper, "twoSided", back.twoSided());
+        assertEq(helper, "depthTest", ShaderDescription.DepthTest.ALWAYS, back.depthTest());
+        assertTrue(helper, "depthWrite off", !back.depthWrite());
+        assertEq(helper, "cutoff", 0.35f, back.cutoff());
+        assertTrue(helper, "castShadow off", !back.castShadow());
+        assertEq(
+                helper,
+                "scalar override",
+                MaterialValue.scalar(2.5f),
+                back.overrides().get("Intensity"));
+        assertEq(
+                helper,
+                "color override",
+                MaterialValue.color(0.2f, 0.8f, 1.0f, 0.9f),
+                back.overrides().get("TintColor"));
+        MaterialValue maskVal = back.overrides().get("MaskTex");
+        assertTrue(
+                helper,
+                "texture override",
+                maskVal != null
+                        && maskVal.type() == MaterialParamType.TEXTURE
+                        && maskVal.asTexture().source() instanceof GameTextureSource src
+                        && src.location().equals(texLoc)
+                        && src.blur());
+
+        // Option C: unset render-state overrides stay null (follow Shader Graph settings)
+        ShaderGraphMaterial plain =
+                (ShaderGraphMaterial) new ShaderGraphMaterial("hologram_checker").withName("follow_graph");
+        ShaderGraphMaterial plainBack = (ShaderGraphMaterial) MaterialCodec.read(MaterialCodec.write(plain));
+        assertTrue(helper, "blend follows graph", plainBack.blend() == null);
+        assertTrue(helper, "twoSided follows graph", plainBack.twoSided() == null);
+        assertTrue(helper, "depthTest follows graph", plainBack.depthTest() == null);
+        assertTrue(helper, "depthWrite follows graph", plainBack.depthWrite() == null);
         helper.succeed();
     }
 

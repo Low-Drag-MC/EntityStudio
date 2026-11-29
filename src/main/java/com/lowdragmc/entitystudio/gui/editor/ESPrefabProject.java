@@ -17,6 +17,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.ComboGraphResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ControlRigResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.CurveResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.ESResourceGroups;
+import com.lowdragmc.entitystudio.gui.editor.resource.ESShaderGraphResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.EditorAssetBridge;
 import com.lowdragmc.entitystudio.gui.editor.resource.EffectResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.GameplayCueResource;
@@ -115,6 +116,7 @@ public class ESPrefabProject implements IProject {
                         SkeletonResource.INSTANCE,
                         MeshResource.INSTANCE,
                         MaterialResource.INSTANCE,
+                        ESShaderGraphResource.INSTANCE,
                         TagTableResource.INSTANCE,
                         CurveResource.INSTANCE,
                         UIResource.INSTANCE)

@@ -131,7 +131,12 @@ public final class ShaderPrograms {
         register(
                 BuiltinShaders.LIT,
                 ShaderProgram.builder(own("es_lit")).wholeUnderPack().build());
-        register(BuiltinShaders.UNLIT, ShaderProgram.builder(own("es_unlit")).build());
+        register(
+                BuiltinShaders.UNLIT,
+                ShaderProgram.builder(own("es_unlit"))
+                        .pack(ShaderProgram.PackProgram.UNLIT, null)
+                        .wholeUnderPack()
+                        .build());
         register(
                 BuiltinShaders.LIT_DECAL,
                 ShaderProgram.builder(own("es_lit")).wholeUnderPack().build());
@@ -262,16 +267,17 @@ public final class ShaderPrograms {
             ResourceLocation id = ResourceLocation.fromNamespaceAndPath(EntityStudio.MODID, "generated/" + name);
             ResourceLocation jsonLocation = ResourceLocation.fromNamespaceAndPath(
                     EntityStudio.MODID, "shaders/core/generated/" + name + ".json");
-            String sources = withImports(
-                            resources,
-                            ResourceLocation.fromNamespaceAndPath(
-                                    EntityStudio.MODID, "shaders/core/" + variant.vertex + ".vsh"))
-                    + withImports(
-                            resources,
-                            ResourceLocation.fromNamespaceAndPath(
-                                    program.fragment().getNamespace(),
-                                    "shaders/core/" + program.fragment().getPath() + ".fsh"));
-            JsonObject description = describe(shader, program, variant, sources);
+            String vertexSources = withImports(
+                    resources,
+                    ResourceLocation.fromNamespaceAndPath(
+                            EntityStudio.MODID, "shaders/core/" + variant.vertex + ".vsh"));
+            String fragmentSources = withImports(
+                    resources,
+                    ResourceLocation.fromNamespaceAndPath(
+                            program.fragment().getNamespace(),
+                            "shaders/core/" + program.fragment().getPath() + ".fsh"));
+            JsonObject description =
+                    describe(shader, program, variant, vertexSources + fragmentSources, fragmentSources);
             if (description.getAsJsonArray("samplers").size() > MAX_SAMPLERS) {
                 EntityStudio.LOGGER.warn(
                         "[studio] shader '{}' samples {} textures; a program here can bind {}",
@@ -317,7 +323,7 @@ public final class ShaderPrograms {
      * per build, and true.
      */
     private static JsonObject describe(
-            ShaderDescription shader, ShaderProgram program, Variant variant, String sources) {
+            ShaderDescription shader, ShaderProgram program, Variant variant, String sources, String fragmentSources) {
         JsonObject json = new JsonObject();
         json.addProperty("vertex", EntityStudio.MODID + ":" + variant.vertex);
         json.addProperty("fragment", program.fragment().toString());
@@ -342,7 +348,9 @@ public final class ShaderPrograms {
         });
         for (MaterialParam param : shader.params()) {
             String name = param.name();
-            if (name.equals(shader.tintParam()) || !mentions(sources, name)) {
+            // Material parameters are declared for the fragment stage; checking the vertex stage would
+            // false-match vertex attributes like `in vec3 Normal`.
+            if (name.equals(shader.tintParam()) || !mentions(fragmentSources, name)) {
                 continue;
             }
             if (!declared.add(name)) {

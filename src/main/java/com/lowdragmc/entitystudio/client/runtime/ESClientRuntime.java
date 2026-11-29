@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.client.material.CapePasses;
 import com.lowdragmc.entitystudio.client.material.ElytraPasses;
 import com.lowdragmc.entitystudio.client.material.MaterialPassProviders;
 import com.lowdragmc.entitystudio.client.material.TextureSourceResolvers;
+import com.lowdragmc.entitystudio.client.material.shadergraph.ShaderGraphPasses;
 import com.lowdragmc.entitystudio.client.notify.ClientNotifyTypes;
 import com.lowdragmc.entitystudio.client.notify.ClientSoundPlayback;
 import com.lowdragmc.entitystudio.client.prefab.ClothBlockGatherer;
@@ -24,6 +25,7 @@ import com.lowdragmc.entitystudio.client.preload.ClientPreloads;
 import com.lowdragmc.entitystudio.client.render.*;
 import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
 import com.lowdragmc.entitystudio.client.render.iris.IrisBatch;
+import com.lowdragmc.entitystudio.client.render.iris.IrisCustomPass;
 import com.lowdragmc.entitystudio.client.render.iris.IrisDrawCall;
 import com.lowdragmc.entitystudio.client.render.iris.IrisMeshData;
 import com.lowdragmc.entitystudio.client.render.mesh.MorphedMeshes;
@@ -51,6 +53,7 @@ import com.lowdragmc.entitystudio.runtime.light.Lights;
 import com.lowdragmc.entitystudio.runtime.material.EquippedArmorMaterial;
 import com.lowdragmc.entitystudio.runtime.material.EquippedElytraMaterial;
 import com.lowdragmc.entitystudio.runtime.material.PlayerCapeMaterial;
+import com.lowdragmc.entitystudio.runtime.material.ShaderGraphMaterial;
 import com.lowdragmc.entitystudio.runtime.movement.BasedRiders;
 import com.lowdragmc.entitystudio.runtime.notify.ScriptNotifyRunner;
 import com.lowdragmc.entitystudio.runtime.physics.RigidBodySimulation;
@@ -72,6 +75,7 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
+import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
 
@@ -148,6 +152,15 @@ public final class ESClientRuntime {
                 timeline.advance();
             }
         }
+
+        /**
+         * Composites deferred Iris {@code AFTER_PACK} custom-shader draws onto {@code mainTarget} after
+         * {@code LevelRenderer.renderLevel} (and Iris's composite/final passes) have completed and before HUD.
+         */
+        @SubscribeEvent(priority = EventPriority.HIGHEST)
+        public static void onRenderGuiPre(RenderGuiEvent.Pre event) {
+            IrisCustomPass.flushAfterPack();
+        }
     }
 
     @EventBusSubscriber(modid = EntityStudio.MODID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.MOD)
@@ -196,6 +209,7 @@ public final class ESClientRuntime {
                 MaterialPassProviders.register(EquippedArmorMaterial.TYPE, ArmorPasses.INSTANCE);
                 MaterialPassProviders.register(PlayerCapeMaterial.TYPE, CapePasses.INSTANCE);
                 MaterialPassProviders.register(EquippedElytraMaterial.TYPE, ElytraPasses.INSTANCE);
+                MaterialPassProviders.register(ShaderGraphMaterial.TYPE, ShaderGraphPasses.INSTANCE);
                 // and what a script's FX nodes reach on this side — a dedicated server installs
                 // nothing, and the nodes there do nothing (doc 27 §9.5)
                 FxPlaybacks.install(ClientFxPlayback.INSTANCE);
@@ -263,6 +277,13 @@ public final class ESClientRuntime {
      */
     @SubscribeEvent
     public static void onRenderLevelStage(RenderLevelStageEvent event) {
+        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
+            // Track B under a shader pack: runs after Iris's deferred passes so the pack's translucent/scene
+            // target is live and will not be overwritten by deferred lighting (doc 75).
+            IrisCustomPass.flushLevel(event.getModelViewMatrix(), event.getProjectionMatrix());
+            IrisCustomPass.endFrame();
+            return;
+        }
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL
                 && event.getCamera() == Minecraft.getInstance().gameRenderer.getMainCamera()) {
             // The Control Rigs the debugger is looking at: their controls, and what their nodes asked to have

@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.client.render.deform.DeformPool;
 import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
 import com.lowdragmc.entitystudio.client.render.iris.IrisBatch;
 import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
+import com.lowdragmc.entitystudio.client.render.iris.IrisCustomPass;
 import com.lowdragmc.entitystudio.client.render.iris.IrisDrawCall;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderCache;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
@@ -281,7 +282,71 @@ public final class MeshDrawing {
             // gl_InstanceID and no instance texture, so under a pack batching is unavailable and offering it first
             // would silently win. Morphed subjects keep the old path: their vertices are CPU-deformed into a private
             // buffer, the one case where the mesh's own stream is not shared (doc 35 Q3 is about removing it).
-            if (gpuMesh != null && !morphed && !cpuOnly && IrisCompat.isUsingShaderPack()) {
+            boolean hasCustomPass = false;
+            for (int p = 0; p < passes.size(); p++) {
+                if (passes.get(p).isCustomShader()) {
+                    hasCustomPass = true;
+                    break;
+                }
+            }
+            if (gpuMesh != null
+                    && !morphed
+                    && !cpuOnly
+                    && IrisCompat.isUsingShaderPack()
+                    && hasCustomPass
+                    && IrisCompat.drawsLevel()) {
+                boolean shadowPass = IrisCompat.isShadowPass();
+                StudioProfiler.beginSubmit();
+                if (sectionSlot != null) {
+                    DeformScheduler.runQueuedWork();
+                }
+                for (DrawMaterial pass : passes) {
+                    if (pass.isCustomShader()) {
+                        if (shadowPass) {
+                            if (pass.castsShadow()) {
+                                IrisDrawCall.draw(
+                                        mesh,
+                                        gpuMesh,
+                                        section,
+                                        skinned,
+                                        sectionSlot,
+                                        pose,
+                                        pass,
+                                        context.packedLight(),
+                                        MeshDrawCall.defaultOverlay(),
+                                        sortedIndices);
+                            }
+                        } else {
+                            IrisCustomPass.queue(
+                                    gpuMesh,
+                                    section,
+                                    sectionPalette,
+                                    sectionSlot,
+                                    pose,
+                                    pass,
+                                    context.packedLight(),
+                                    MeshDrawCall.defaultOverlay(),
+                                    sortedIndices);
+                        }
+                    } else {
+                        IrisDrawCall.draw(
+                                mesh,
+                                gpuMesh,
+                                section,
+                                skinned,
+                                sectionSlot,
+                                pose,
+                                pass,
+                                context.packedLight(),
+                                MeshDrawCall.defaultOverlay(),
+                                sortedIndices);
+                    }
+                }
+                StudioProfiler.endSubmit();
+                RenderPaths.count(RenderPath.SHADER_PACK);
+                continue;
+            }
+            if (gpuMesh != null && !morphed && !cpuOnly && IrisCompat.isUsingShaderPack() && !hasCustomPass) {
                 // drawn with the rest of the pass's when it can be, many subjects to a draw (doc 37 §8)
                 StudioProfiler.beginSubmit();
                 boolean batched = sortedIndices < 0
@@ -529,6 +594,7 @@ public final class MeshDrawing {
                         renderer.withParameterValues(pass.material()),
                         pass.overlay(),
                         pass.packItem(),
+                        pass.customShader(),
                         context,
                         out.size()));
             }

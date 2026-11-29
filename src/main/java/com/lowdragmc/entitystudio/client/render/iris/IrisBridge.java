@@ -135,6 +135,12 @@ public interface IrisBridge {
         return null;
     }
 
+    /** The pack's unlit text program ({@code gbuffers_text}); null in the shadow pass or outside level rendering. */
+    @Nullable
+    default ShaderInstance unlitShader() {
+        return null;
+    }
+
     /**
      * The pack's program for the enchantment glint — {@code ShaderKey.GLINT}, {@code gbuffers_armor_glint},
      * the one Iris swaps in for every vanilla glint render type. None in the shadow pass: vanilla's glint

@@ -33,6 +33,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import net.minecraft.network.chat.Component;
@@ -818,8 +819,18 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
         return refs;
     }
 
+    private static final AtomicLong MATERIAL_REVISION = new AtomicLong();
+
+    /** Bumped when a material asset is saved in the editor so live renderers re-resolve immediately. */
+    public static void notifyMaterialsChanged() {
+        MATERIAL_REVISION.incrementAndGet();
+    }
+
+    private long seenMaterialRevision = -1L;
+
     protected void resolve() {
-        boolean same = mesh.ref().equals(resolvedFor);
+        long materialRev = MATERIAL_REVISION.get();
+        boolean same = mesh.ref().equals(resolvedFor) && seenMaterialRevision == materialRev;
         // materialsResolved, not just "the mesh resolved": the library indexes providers on its own schedule, so a
         // material can still be missing on the pass that first finds the mesh, and latching it to null there leaves an
         // unassigned-looking slot that never repairs itself
@@ -830,6 +841,7 @@ public abstract class MeshRendererBase extends ESComponent implements BoundedRen
             return; // unresolved: retry, but not on every call
         }
         resolvedFor = mesh.ref();
+        seenMaterialRevision = materialRev;
         resolvedMesh = assets().get(ESAssetKinds.MESH, mesh.ref());
         if (resolvedMesh == null) {
             retry.failed();

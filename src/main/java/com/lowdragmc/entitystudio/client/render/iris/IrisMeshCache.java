@@ -32,6 +32,7 @@ public final class IrisMeshCache {
             pipelineGeneration = generation;
             MESHES.values().forEach(IrisMeshData::forgetPrograms);
             IrisProgramAttributes.reset();
+            IrisPbrBindings.reset();
         }
         return MESHES.computeIfAbsent(mesh, key -> new IrisMeshData(key, data));
     }

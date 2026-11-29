@@ -1235,7 +1235,7 @@ public final class EsFixtures {
     }
 
     /** A unit cube at the origin, one material slot, no joints and no weights. */
-    private static Mesh propCube() {
+    static Mesh propCube() {
         float[][] faces = {{0, 0, 1}, {0, 0, -1}, {1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}};
         float[] positions = new float[6 * 4 * 3];
         float[] normals = new float[6 * 4 * 3];

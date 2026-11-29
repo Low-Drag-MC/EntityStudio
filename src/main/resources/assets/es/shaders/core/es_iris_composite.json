@@ -1,0 +1,10 @@
+{
+  "vertex": "es:es_iris_composite",
+  "fragment": "es:es_iris_composite",
+  "samplers": [
+    { "name": "DiffuseSampler" }
+  ],
+  "uniforms": [
+    { "name": "UvScale", "type": "float", "count": 2, "values": [1.0, 1.0] }
+  ]
+}

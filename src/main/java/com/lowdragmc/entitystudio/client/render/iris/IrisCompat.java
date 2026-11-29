@@ -125,6 +125,11 @@ public final class IrisCompat {
     }
 
     @Nullable
+    public static ShaderInstance unlitShader() {
+        return BRIDGE.unlitShader();
+    }
+
+    @Nullable
     public static ShaderInstance glintShader() {
         return BRIDGE.glintShader();
     }

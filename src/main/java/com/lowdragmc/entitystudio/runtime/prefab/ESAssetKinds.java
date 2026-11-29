@@ -80,6 +80,7 @@ public final class ESAssetKinds {
 
     public static final String MESH_ID = "mesh";
     public static final String MATERIAL_ID = "material";
+    public static final String SHADER_GRAPH_ID = "shader_graph";
     public static final String CLIP_ID = "clip";
     public static final String SKELETON_ID = "skeleton";
     public static final String BLUEPRINT_ID = "blueprint";
@@ -184,6 +185,12 @@ public final class ESAssetKinds {
      */
     public static final ESAssetKind<UITemplate> UI =
             register(ESAssetKind.builder(UI_ID, UITemplate.class).clientOnly().build());
+    /** A KilaGraph-backed EntityStudio shader graph ({@code .es_shader_graph}); client-only. */
+    public static final ESAssetKind<CompoundTag> SHADER_GRAPH =
+            register(ESAssetKind.builder(SHADER_GRAPH_ID, CompoundTag.class)
+                    .file("es_shader_graph", data -> data)
+                    .clientOnly()
+                    .build());
     /**
      * A gameplay effect (doc 33 §4.3). Its id is the reference that names it, not a field inside it.
      * The server's before anyone's: every attribute it moves is the authority's number.

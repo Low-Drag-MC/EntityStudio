@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.client.material.MaterialDrawContext;
 import com.lowdragmc.entitystudio.client.material.ShaderPrograms;
 import com.lowdragmc.entitystudio.client.render.deform.DeformPool;
 import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
+import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshSection;
 import com.lowdragmc.entitystudio.runtime.StudioProfiler;
@@ -264,10 +265,10 @@ public final class InstanceBatcher {
                 ShaderPrograms.Variant variant =
                         ShaderPrograms.Variant.of(entry.getKey().binding(), true);
                 DrawMaterial material = group.material;
-                ShaderInstance shader = ShaderPrograms.get(material.shader(), variant);
+                ShaderInstance shader = material.resolveShader(variant);
                 if (shader == null) {
                     material = material.asLit(MaterialDrawContext.NONE);
-                    shader = ShaderPrograms.get(material.shader(), variant);
+                    shader = material.resolveShader(variant);
                 }
                 if (shader != null) {
                     drawGroup(shader, entry.getKey(), group, material, minecraft);
@@ -359,6 +360,12 @@ public final class InstanceBatcher {
         RenderSystem.setupShaderLights(shader);
         material.upload(shader);
         shader.apply();
+        if (IrisCompat.isUsingShaderPack()) {
+            // Iris's MixinShaderInstance locks depth/color on non-Iris shaders; unlock after apply()
+            // so IrisCustomPass instanced batches actually write to the offscreen HDR FBO + shared depth.
+            IrisCompat.unlockDepthColorIfLocked();
+            material.applyState();
+        }
 
         bindInstanceData(shader, strideTexels);
         boolean fromPool = key.binding() == MeshRenderData.Binding.DEFORMED;

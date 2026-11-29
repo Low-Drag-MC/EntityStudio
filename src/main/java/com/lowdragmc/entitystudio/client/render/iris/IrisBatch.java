@@ -271,11 +271,21 @@ public final class IrisBatch {
         ShaderInstance[] shaders = new ShaderInstance[passes.size()];
         for (int p = 0; p < passes.size(); p++) {
             DrawMaterial material = passes.get(p);
-            boolean glint = material.program().pack() == ShaderProgram.PackProgram.GLINT;
-            ShaderInstance shader = glint ? IrisCompat.glintShader() : IrisCompat.entityShader(material.blends());
+            ShaderProgram.PackProgram packKind = material.program().pack();
+            if (packKind == ShaderProgram.PackProgram.CUSTOM) {
+                return false;
+            }
+            boolean glint = packKind == ShaderProgram.PackProgram.GLINT;
+            boolean unlit = packKind == ShaderProgram.PackProgram.UNLIT;
+            ShaderInstance shader =
+                    switch (packKind) {
+                        case GLINT -> IrisCompat.glintShader();
+                        case UNLIT -> IrisCompat.unlitShader();
+                        case ENTITIES, CUSTOM -> IrisCompat.entityShader(material.blends());
+                    };
             if (shader == null) {
-                if (glint && shadow) {
-                    continue; // a glint casts nothing, as IrisDrawCall reports it
+                if ((glint || unlit) && shadow) {
+                    continue; // glint and unlit UI surfaces cast nothing into the shadow map
                 }
                 return false;
             }
@@ -554,7 +564,9 @@ public final class IrisBatch {
             Entry first = entries.get(0);
             DrawMaterial material = first.material();
             ShaderInstance shader = first.shader();
-            boolean glint = material.program().pack() == ShaderProgram.PackProgram.GLINT;
+            ShaderProgram.PackProgram packKind = material.program().pack();
+            boolean glint = packKind == ShaderProgram.PackProgram.GLINT;
+            boolean unlit = packKind == ShaderProgram.PackProgram.UNLIT;
 
             IrisCompat.unlockDepthColorIfLocked();
             ResolvedTexture texture = material.packTexture();
@@ -567,6 +579,12 @@ public final class IrisBatch {
                         .translation(texture.u0(), texture.v0(), 0f)
                         .scale(texture.u1() - texture.u0(), texture.v1() - texture.v0(), 1f));
             }
+            int normalTexId = glint || unlit || pass.shadow
+                    ? 0
+                    : IrisPbrBindings.prepare(material.packNormal(), minecraft.getTextureManager());
+            int specularTexId = glint || unlit || pass.shadow
+                    ? 0
+                    : IrisPbrBindings.prepare(material.packSpecular(), minecraft.getTextureManager());
             int textureId = texture.prepare(minecraft.getTextureManager()).getId();
             RenderSystem.setShaderTexture(0, textureId);
             RenderSystem.setShader(() -> shader);
@@ -584,6 +602,7 @@ public final class IrisBatch {
             // read by the program as it is applied: the entity these were drawn for, not whatever was drawn last
             IrisCompat.setCurrentEntityId(group.getKey().entityId());
             shader.apply();
+            IrisPbrBindings.apply(shader.getId(), normalTexId, specularTexId);
 
             IrisMeshData.Locations locations = bindArray(shader.getId());
             if (locations.position >= 0) {
@@ -591,7 +610,15 @@ public final class IrisBatch {
                 GlStateManager._glBindBuffer(
                         GL15.GL_ELEMENT_ARRAY_BUFFER, first.subject().mesh.indexBuffer());
                 IrisMeshData.constant(locations.entityId, ENTITY_ID_NONE, 0, IrisCompat.itemId(material.packItem()));
+                boolean overrideLight = unlit && !pass.shadow && locations.uv2 >= 0;
+                if (overrideLight) {
+                    GL20.glDisableVertexAttribArray(locations.uv2);
+                    IrisMeshData.constant(locations.uv2, 240, 240, 0);
+                }
                 multiDraw(entries, section);
+                if (overrideLight) {
+                    GL20.glEnableVertexAttribArray(locations.uv2);
+                }
                 RenderPaths.countDrawCall();
                 IrisDrawCall.countBatchedDraws(pass.shadow, glint, entries.size());
             }
@@ -600,6 +627,7 @@ public final class IrisBatch {
             // pass's own buffers go out right after this (MeshRenderData.unbind)
             BufferUploader.invalidate();
 
+            IrisPbrBindings.restore();
             shader.clear();
             if (spriteMatrix) {
                 RenderSystem.resetTextureMatrix();

@@ -47,6 +47,12 @@ public final class ShaderProgram {
     @Nullable
     private final String packTexture;
 
+    @Nullable
+    private final String packNormal;
+
+    @Nullable
+    private final String packSpecular;
+
     private final boolean wholeUnderPack;
     private final BiFunction<ResourceLocation, Boolean, RenderType> cpuFallback;
 
@@ -56,6 +62,8 @@ public final class ShaderProgram {
         this.clear = builder.clear;
         this.pack = builder.pack;
         this.packTexture = builder.packTexture;
+        this.packNormal = builder.packNormal;
+        this.packSpecular = builder.packSpecular;
         this.wholeUnderPack = builder.wholeUnderPack;
         this.cpuFallback = builder.cpuFallback;
     }
@@ -101,6 +109,24 @@ public final class ShaderProgram {
     }
 
     /**
+     * The LabPBR normal-map parameter ({@code _n}) fed to a shader pack's {@code normals} sampler when bound. Null for
+     * {@code Normal} (if the shader declares it).
+     */
+    @Nullable
+    public String packNormal() {
+        return packNormal;
+    }
+
+    /**
+     * The LabPBR specular-map parameter ({@code _s}) fed to a shader pack's {@code specular} sampler when bound. Null
+     * for {@code Specular} (if the shader declares it).
+     */
+    @Nullable
+    public String packSpecular() {
+        return packSpecular;
+    }
+
+    /**
      * Whether a pack's program loses nothing of this shader: all it does is its main texture × tint, lit as
      * an entity, so drawing it with the pack's entity program is not a degradation worth telling anyone.
      */
@@ -115,10 +141,14 @@ public final class ShaderProgram {
 
     /** Which pack program a shader maps to. */
     public enum PackProgram {
-        /** The pack's entity program — cutout or translucent by the material's blend. */
+        /** The pack's entity program — cutout or translucent by the material's blend, with LabPBR _n/_s. */
         ENTITIES,
+        /** The pack's unlit text program ({@code gbuffers_text}) with fullbright lightmap — unshaded, batched. */
+        UNLIT,
         /** The pack's armor glint program ({@code gbuffers_armor_glint}). */
-        GLINT
+        GLINT,
+        /** Custom shader rendered through ES's own GLSL into an HDR FBO and composited via Photon's Iris pipeline. */
+        CUSTOM
     }
 
     public static final class Builder {
@@ -134,6 +164,12 @@ public final class ShaderProgram {
 
         @Nullable
         private String packTexture;
+
+        @Nullable
+        private String packNormal;
+
+        @Nullable
+        private String packSpecular;
 
         private boolean wholeUnderPack;
         private BiFunction<ResourceLocation, Boolean, RenderType> cpuFallback = (texture, blends) ->
@@ -158,6 +194,13 @@ public final class ShaderProgram {
         public Builder pack(PackProgram pack, @Nullable String texture) {
             this.pack = pack;
             this.packTexture = texture;
+            return this;
+        }
+
+        /** Declares which texture parameters feed a shader pack's LabPBR {@code normals} and {@code specular} samplers. */
+        public Builder packPbr(@Nullable String normal, @Nullable String specular) {
+            this.packNormal = normal;
+            this.packSpecular = specular;
             return this;
         }
 

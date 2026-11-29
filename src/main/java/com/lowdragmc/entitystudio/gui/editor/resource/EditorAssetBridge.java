@@ -243,6 +243,10 @@ public final class EditorAssetBridge {
     private static void registerPickers() {
         AssetPickers.register(ESAssetKinds.MESH, MeshResource.INSTANCE, ref -> Icons.MESH);
         AssetPickers.register(ESAssetKinds.MATERIAL, MaterialResource.INSTANCE, EditorAssetBridge::materialPreview);
+        AssetPickers.register(
+                ESAssetKinds.SHADER_GRAPH,
+                ESShaderGraphResource.INSTANCE,
+                ref -> ESShaderGraphResource.INSTANCE.getIcon());
         AssetPickers.register(ESAssetKinds.CLIP, ClipResource.INSTANCE, ref -> ClipResource.INSTANCE.getIcon());
         AssetPickers.register(
                 ESAssetKinds.SKELETON, SkeletonResource.INSTANCE, ref -> SkeletonResource.INSTANCE.getIcon());

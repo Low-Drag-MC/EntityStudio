@@ -1,0 +1,55 @@
+package com.lowdragmc.entitystudio.gui.editor.resource;
+
+import com.lowdragmc.entitystudio.client.material.shadergraph.ESShaderGraph;
+import com.lowdragmc.entitystudio.gui.editor.view.ESShaderGraphView;
+import com.lowdragmc.kilagraph.editor.RenderTypeGraphResource;
+import com.lowdragmc.kilagraph.rendertype.RenderTypeGraph;
+import com.lowdragmc.lowdraglib2.editor.resource.BuiltinResourceProvider;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.GraphView;
+import java.util.function.Supplier;
+import net.minecraft.nbt.CompoundTag;
+
+/**
+ * EntityStudio's editor resource for {@link ESShaderGraph} assets ({@code .es_shader_graph}).
+ *
+ * <p>Reuses KilaGraph's graph serialization and {@code RenderTypeGraphResourceProviderContainer} (double-click
+ * opens {@link ESShaderGraphView} with live preview and editable blend/depth/cull defaults), while storing
+ * assets in ES's own project library and exposing built-in starter graphs for immediate testing.
+ */
+public class ESShaderGraphResource extends RenderTypeGraphResource {
+
+    public static final ESShaderGraphResource INSTANCE = new ESShaderGraphResource();
+
+    protected ESShaderGraphResource() {}
+
+    @Override
+    public void buildBuiltin(BuiltinResourceProvider<CompoundTag> provider) {
+        provider.addResource("default_mesh", serializeGraph(createGraph()));
+        provider.addResource("hologram_checker", serializeGraph(ESShaderGraph.createCheckerboardStarter()));
+    }
+
+    @Override
+    public ESShaderGraph createGraph() {
+        return new ESShaderGraph();
+    }
+
+    @Override
+    protected RenderTypeGraph newGraphForLoad() {
+        return new ESShaderGraph(false);
+    }
+
+    @Override
+    public Supplier<? extends GraphView> getGraphViewFactory() {
+        return ESShaderGraphView::new;
+    }
+
+    @Override
+    public String getName() {
+        return "es_shader_graph";
+    }
+
+    @Override
+    public String getFileExtension() {
+        return ".es_shader_graph";
+    }
+}

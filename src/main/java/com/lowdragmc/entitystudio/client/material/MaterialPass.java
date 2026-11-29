@@ -14,14 +14,26 @@ import org.jetbrains.annotations.Nullable;
  * @param packItem the item a shader pack is told this draw is ({@code currentRenderedItemId}) — an
  *                 armor piece's item, a trim's {@code minecraft:trim_<material>}; null for none
  */
-public record MaterialPass(MaterialData material, boolean overlay, @Nullable ResourceLocation packItem) {
+public record MaterialPass(
+        MaterialData material,
+        boolean overlay,
+        @Nullable ResourceLocation packItem,
+        @Nullable CustomShader customShader) {
+
+    public MaterialPass(MaterialData material, boolean overlay, @Nullable ResourceLocation packItem) {
+        this(material, overlay, packItem, null);
+    }
 
     public static MaterialPass of(MaterialData material) {
-        return new MaterialPass(material, false, null);
+        return new MaterialPass(material, false, null, null);
+    }
+
+    public static MaterialPass ofCustom(MaterialData material, CustomShader customShader) {
+        return new MaterialPass(material, false, null, customShader);
     }
 
     /** The same pass as an overlay — what every pass of a material in an overlay list becomes. */
     public MaterialPass asOverlay() {
-        return overlay ? this : new MaterialPass(material, true, packItem);
+        return overlay ? this : new MaterialPass(material, true, packItem, customShader);
     }
 }

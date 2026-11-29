@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.client.render;
 
+import com.lowdragmc.entitystudio.client.material.CustomShader;
 import com.lowdragmc.entitystudio.client.material.MaterialDrawContext;
 import com.lowdragmc.entitystudio.client.material.ResolvedTexture;
 import com.lowdragmc.entitystudio.client.material.ShaderProgram;
@@ -89,6 +90,13 @@ public final class DrawMaterial {
     private final Layout layout;
     private final ResolvedTexture[] textures;
     private final ResolvedTexture packTexture;
+
+    @Nullable
+    private final ResolvedTexture packNormal;
+
+    @Nullable
+    private final ResolvedTexture packSpecular;
+
     private final float r;
     private final float g;
     private final float b;
@@ -100,6 +108,9 @@ public final class DrawMaterial {
 
     @Nullable
     private final ResourceLocation packItem;
+
+    @Nullable
+    private final CustomShader customShader;
 
     private final int order;
     private final BatchKey batchKey;
@@ -114,6 +125,7 @@ public final class DrawMaterial {
             MaterialDrawContext context,
             boolean overlay,
             @Nullable ResourceLocation packItem,
+            @Nullable CustomShader customShader,
             int order,
             @Nullable ResolvedTexture base) {
         this.material = material;
@@ -123,16 +135,27 @@ public final class DrawMaterial {
         MaterialParam[] params = layout.textures();
         this.textures = params.length == 0 ? NO_TEXTURES : new ResolvedTexture[params.length];
         String packParam = program.packTexture() != null ? program.packTexture() : BuiltinShaders.BASE_COLOR;
+        String normalParam = program.packNormal() != null ? program.packNormal() : BuiltinShaders.NORMAL;
+        String specularParam = program.packSpecular() != null ? program.packSpecular() : BuiltinShaders.SPECULAR;
         int packIndex = -1;
+        ResolvedTexture resolvedNormal = null;
+        ResolvedTexture resolvedSpecular = null;
         for (int i = 0; i < params.length; i++) {
             MaterialParam param = params[i];
+            var binding = material.texture(param.name());
             // whatever its binding means (a file by name, or a source the game supplies for this draw),
             // asked per draw and never cached by binding: the same one on two bodies is two
             textures[i] = base != null && param.name().equals(BuiltinShaders.BASE_COLOR)
                     ? base
-                    : TextureSourceResolvers.resolve(material.texture(param.name()), param.unbound(), context);
+                    : TextureSourceResolvers.resolve(binding, param.unbound(), context);
             if (packIndex < 0 && param.name().equals(packParam)) {
                 packIndex = i;
+            }
+            if (resolvedNormal == null && param.name().equals(normalParam) && !binding.isEmpty()) {
+                resolvedNormal = textures[i];
+            }
+            if (resolvedSpecular == null && param.name().equals(specularParam) && !binding.isEmpty()) {
+                resolvedSpecular = textures[i];
             }
         }
         this.packTexture = packIndex >= 0
@@ -140,6 +163,8 @@ public final class DrawMaterial {
                 : textures.length > 0
                         ? textures[0]
                         : TextureSourceResolvers.whole(TextureSourceResolvers.white(), ResolvedTexture.Filter.AS_IS);
+        this.packNormal = resolvedNormal;
+        this.packSpecular = resolvedSpecular;
         MaterialValue tint = shader.tintParam() == null ? null : material.param(shader.tintParam());
         boolean tinted = tint != null && tint.type() == MaterialParamType.COLOR;
         this.r = tinted ? tint.component(0) : 1f;
@@ -151,6 +176,7 @@ public final class DrawMaterial {
         this.cutoff = discardBelow(blend, material.cutoff());
         this.overlay = overlay;
         this.packItem = packItem;
+        this.customShader = customShader;
         this.order = order;
         this.batchKey = new BatchKey(this);
     }
@@ -168,12 +194,22 @@ public final class DrawMaterial {
             @Nullable ResourceLocation packItem,
             MaterialDrawContext context,
             int order) {
-        return new DrawMaterial(material, material.shader(), context, overlay, packItem, order, null);
+        return new DrawMaterial(material, material.shader(), context, overlay, packItem, null, order, null);
+    }
+
+    public static DrawMaterial of(
+            MaterialData material,
+            boolean overlay,
+            @Nullable ResourceLocation packItem,
+            @Nullable CustomShader customShader,
+            MaterialDrawContext context,
+            int order) {
+        return new DrawMaterial(material, material.shader(), context, overlay, packItem, customShader, order, null);
     }
 
     /** An unassigned slot as a pass. */
     public static DrawMaterial ofUnassigned(MaterialDrawContext context) {
-        return new DrawMaterial(UNASSIGNED, UNASSIGNED.shader(), context, false, null, 0, null);
+        return new DrawMaterial(UNASSIGNED, UNASSIGNED.shader(), context, false, null, null, 0, null);
     }
 
     /**
@@ -181,7 +217,7 @@ public final class DrawMaterial {
      * be built. Drawn rather than dropped: a material whose GLSL is broken should look plain, not vanish.
      */
     public DrawMaterial asLit(MaterialDrawContext context) {
-        if (shader == BuiltinShaders.LIT) {
+        if (shader == BuiltinShaders.LIT && customShader == null) {
             return this;
         }
         MaterialData lit = MaterialData.defaultMaterial(material.name())
@@ -189,7 +225,7 @@ public final class DrawMaterial {
                 .withBlend(blend)
                 .withTwoSided(twoSided)
                 .withCutoff(material.cutoff());
-        return new DrawMaterial(lit, BuiltinShaders.LIT, context, overlay, packItem, order, packTexture);
+        return new DrawMaterial(lit, BuiltinShaders.LIT, context, overlay, packItem, null, order, packTexture);
     }
 
     // ---- what it is
@@ -201,6 +237,18 @@ public final class DrawMaterial {
 
     public ResolvedTexture packTexture() {
         return packTexture;
+    }
+
+    /** Explicit LabPBR normal map ({@code _n}) for a shader pack's {@code normals} sampler, or null when unbound. */
+    @Nullable
+    public ResolvedTexture packNormal() {
+        return packNormal;
+    }
+
+    /** Explicit LabPBR specular map ({@code _s}) for a shader pack's {@code specular} sampler, or null when unbound. */
+    @Nullable
+    public ResolvedTexture packSpecular() {
+        return packSpecular;
     }
 
     public ShaderDescription shader() {
@@ -247,6 +295,30 @@ public final class DrawMaterial {
 
     public int order() {
         return order;
+    }
+
+    /** Whether this pass runs a custom shader (Track B under Iris, single-draw without Iris). */
+    public boolean isCustomShader() {
+        return customShader != null || program.pack() == ShaderProgram.PackProgram.CUSTOM;
+    }
+
+    /** Whether this pass writes to the depth buffer. */
+    public boolean depthWrite() {
+        return customShader != null ? customShader.depthWrite() : shader.depthWrite();
+    }
+
+    /** Whether this pass casts shadows into an Iris shader pack's shadow pass. */
+    public boolean castsShadow() {
+        if (overlay) {
+            return false;
+        }
+        return customShader != null ? customShader.castsShadow() : program.pack() == ShaderProgram.PackProgram.ENTITIES;
+    }
+
+    /** Resolves the GL program for {@code variant}, delegating to {@link CustomShader} when present. */
+    @Nullable
+    public ShaderInstance resolveShader(ShaderPrograms.Variant variant) {
+        return customShader != null ? customShader.shader(variant) : ShaderPrograms.get(shader, variant);
     }
 
     /** Whether this material blends with what is behind it: what a batcher and a pack program choose by. */
@@ -318,13 +390,14 @@ public final class DrawMaterial {
             default -> RenderSystem.disableBlend();
         }
         RenderSystem.enableDepthTest();
+        ShaderDescription.DepthTest depthTest = customShader != null ? customShader.depthTest() : shader.depthTest();
         RenderSystem.depthFunc(
-                switch (shader.depthTest()) {
+                switch (depthTest) {
                     case LEQUAL -> GL11.GL_LEQUAL;
                     case EQUAL -> GL11.GL_EQUAL;
                     case ALWAYS -> GL11.GL_ALWAYS;
                 });
-        RenderSystem.depthMask(shader.depthWrite());
+        RenderSystem.depthMask(depthWrite());
         program.setup();
     }
 
@@ -344,6 +417,14 @@ public final class DrawMaterial {
      * whatever the material before it left behind.
      */
     public void upload(ShaderInstance instance) {
+        if (customShader != null) {
+            customShader.upload(instance);
+            Uniform alphaCutoff = instance.getUniform("AlphaCutoff");
+            if (alphaCutoff != null) {
+                alphaCutoff.set(cutoff);
+            }
+            return;
+        }
         var textureManager = Minecraft.getInstance().getTextureManager();
         MaterialParam[] textureParams = layout.textures();
         for (int i = 0; i < textureParams.length; i++) {
@@ -395,6 +476,7 @@ public final class DrawMaterial {
             this.of = of;
             // by hand rather than Objects.hash: a key is made per pass per frame, and varargs box
             int h = of.shader.id().hashCode();
+            h = 31 * h + Objects.hashCode(of.customShader);
             h = 31 * h + Arrays.hashCode(of.textures);
             h = 31 * h + of.blend.hashCode();
             h = 31 * h + Boolean.hashCode(of.twoSided);
@@ -415,6 +497,7 @@ public final class DrawMaterial {
             DrawMaterial x = of;
             DrawMaterial y = other.of;
             return x.shader == y.shader
+                    && Objects.equals(x.customShader, y.customShader)
                     && Arrays.equals(x.textures, y.textures)
                     && x.blend == y.blend
                     && x.twoSided == y.twoSided

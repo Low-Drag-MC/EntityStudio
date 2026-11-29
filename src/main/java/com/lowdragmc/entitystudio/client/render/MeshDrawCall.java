@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.client.material.MaterialDrawContext;
 import com.lowdragmc.entitystudio.client.material.ShaderPrograms;
 import com.lowdragmc.entitystudio.client.render.deform.DeformPool;
 import com.lowdragmc.entitystudio.client.render.deform.DeformScheduler;
+import com.lowdragmc.entitystudio.client.render.iris.IrisCompat;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshRenderData;
 import com.lowdragmc.entitystudio.client.render.mesh.MeshSection;
 import com.lowdragmc.entitystudio.runtime.animation.SkinPalette;
@@ -96,10 +97,10 @@ public final class MeshDrawCall {
                 : deformInShader ? MeshRenderData.Binding.SKINNED : MeshRenderData.Binding.RIGID;
         ShaderPrograms.Variant variant = ShaderPrograms.Variant.of(binding, false);
         // the pass's own shader; one whose program could not be built is drawn plain rather than lost
-        ShaderInstance own = ShaderPrograms.get(material.shader(), variant);
+        ShaderInstance own = material.resolveShader(variant);
         if (own == null) {
             material = material.asLit(MaterialDrawContext.NONE);
-            own = ShaderPrograms.get(material.shader(), variant);
+            own = material.resolveShader(variant);
         }
         if (own == null) {
             return false;
@@ -159,6 +160,13 @@ public final class MeshDrawCall {
         }
 
         shader.apply();
+        if (IrisCompat.isUsingShaderPack()) {
+            // Iris's MixinShaderInstance locks depth/color masks on any non-Iris ShaderInstance.apply().
+            // Unlock AFTER apply() and re-apply material state so Track B offscreen draws actually write
+            // color and honor depthWrite into the pack's live depth buffer.
+            IrisCompat.unlockDepthColorIfLocked();
+            material.applyState();
+        }
         if (deformInShader) {
             uploadPalette(shader, palette);
         }

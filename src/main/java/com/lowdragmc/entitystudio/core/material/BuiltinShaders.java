@@ -38,6 +38,10 @@ public final class BuiltinShaders {
     public static final String EMISSION = "Emission";
     /** Multiplied into the emission texture, or the glow's colour when there is no texture. */
     public static final String EMISSION_COLOR = "EmissionColor";
+    /** LabPBR 1.3 normal map ({@code _n}: RG = tangent-space normal XY, B = AO, A = height/POM). */
+    public static final String NORMAL = "Normal";
+    /** LabPBR 1.3 specular map ({@code _s}: R = smoothness, G = F0/metalness, B = porosity/SSS, A = emissive). */
+    public static final String SPECULAR = "Specular";
 
     private static final RenderState ENTITY_DEFAULTS = new RenderState(BlendMode.CUTOUT, false, 0.5f);
 
@@ -45,7 +49,9 @@ public final class BuiltinShaders {
             MaterialParam.texture(BASE_COLOR),
             MaterialParam.color(TINT, 1f, 1f, 1f, 1f),
             MaterialParam.texture(EMISSION, MaterialParam.UnboundTexture.WHITE),
-            MaterialParam.color(EMISSION_COLOR, 0f, 0f, 0f, 1f));
+            MaterialParam.color(EMISSION_COLOR, 0f, 0f, 0f, 1f),
+            MaterialParam.texture(NORMAL, MaterialParam.UnboundTexture.BLACK),
+            MaterialParam.texture(SPECULAR, MaterialParam.UnboundTexture.BLACK));
 
     public static final ShaderDescription LIT =
             Shaders.register(new ShaderDescription(LIT_ID, LIT_PARAMS, ENTITY_DEFAULTS));

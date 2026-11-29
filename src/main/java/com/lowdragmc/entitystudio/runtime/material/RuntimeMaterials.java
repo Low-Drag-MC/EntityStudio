@@ -104,6 +104,7 @@ public final class RuntimeMaterials {
                 AtlasSpriteSource.TYPE,
                 GLINT,
                 MaterialTypes.SHADER,
+                ShaderGraphMaterial.TYPE,
                 EquippedArmorMaterial.TYPE,
                 PlayerCapeMaterial.TYPE,
                 EquippedElytraMaterial.TYPE);

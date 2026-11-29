@@ -14,6 +14,7 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.ShaderInstance;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
@@ -103,6 +104,7 @@ public final class IrisDrawCall {
         shadowDraws = 0;
         shadowEntries = 0;
         glintDraws = 0;
+        IrisPbrBindings.endFrame();
     }
 
     /**
@@ -142,13 +144,19 @@ public final class IrisDrawCall {
         // The pack's program, not the material's: a pack takes over every program it draws with,
         // vanilla's included, so our shader only declares which of the pack's programs it means and
         // which of its textures and colours that program gets (doc 48 §5.3)
-        boolean glint = material.program().pack() == ShaderProgram.PackProgram.GLINT;
-        if (glint && shadowPass) {
-            // a glint casts nothing: vanilla's never reaches the shadow map, and Iris has no shadow key
-            // for one. Reported as drawn, since there is nothing to draw.
+        ShaderProgram.PackProgram packKind = material.program().pack();
+        boolean glint = packKind == ShaderProgram.PackProgram.GLINT;
+        boolean unlit = packKind == ShaderProgram.PackProgram.UNLIT;
+        if ((glint || unlit) && shadowPass) {
+            // neither glint nor unlit UI surfaces cast shadows into the pack's shadow map
             return true;
         }
-        ShaderInstance shader = glint ? IrisCompat.glintShader() : IrisCompat.entityShader(material.blends());
+        ShaderInstance shader =
+                switch (packKind) {
+                    case GLINT -> IrisCompat.glintShader();
+                    case UNLIT -> IrisCompat.unlitShader();
+                    case ENTITIES, CUSTOM -> IrisCompat.entityShader(material.blends());
+                };
         if (shader == null) {
             return false;
         }
@@ -182,6 +190,12 @@ public final class IrisDrawCall {
                     .translation(texture.u0(), texture.v0(), 0f)
                     .scale(texture.u1() - texture.u0(), texture.v1() - texture.v0(), 1f));
         }
+        int normalTexId = glint || unlit || shadowPass
+                ? 0
+                : IrisPbrBindings.prepare(material.packNormal(), minecraft.getTextureManager());
+        int specularTexId = glint || unlit || shadowPass
+                ? 0
+                : IrisPbrBindings.prepare(material.packSpecular(), minecraft.getTextureManager());
         int textureId = texture.prepare(minecraft.getTextureManager()).getId();
         RenderSystem.setShaderTexture(0, textureId);
         RenderSystem.setShader(() -> shader);
@@ -210,6 +224,7 @@ public final class IrisDrawCall {
         // applies the program and, for an Iris shader, binds the framebuffer holding every render
         // target the pack's entity program declares, which is the reason this path exists
         shader.apply();
+        IrisPbrBindings.apply(shader.getId(), normalTexId, specularTexId);
 
         int geometrySource = slot != null ? DeformScheduler.poolBufferId() : data.geometryBuffer();
         int geometryVertex = slot != null ? slot.offset() : 0;
@@ -219,7 +234,7 @@ public final class IrisDrawCall {
                         shader.getId(),
                         geometrySource,
                         geometryVertex,
-                        packedLight,
+                        unlit ? LightTexture.FULL_BRIGHT : packedLight,
                         packedOverlay,
                         sortedIndices,
                         IrisCompat.itemId(material.packItem()));
@@ -230,6 +245,7 @@ public final class IrisDrawCall {
             glintDraws++;
         }
 
+        IrisPbrBindings.restore();
         shader.clear();
         if (spriteMatrix) {
             RenderSystem.resetTextureMatrix();

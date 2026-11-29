@@ -55,9 +55,9 @@ public final class GltfImporter implements ModelImporter {
      * than left on the root joint. 7: the root motion joint has to travel ({@link Conversion#travels}). 8: a file with
      * no skin builds its skeleton from the animated nodes, and an unskinned mesh under a joint is bound to it. 9: the
      * root motion joint is chosen once per file. 10: the heading is lifted through the root's parent basis read
-     * unnormalized.
+     * unnormalized. 11: glTF PBR maps (normal, occlusion, metallic-roughness, emissive) packed into LabPBR _n / _s.
      */
-    public static final int FORMAT_VERSION = 10;
+    public static final int FORMAT_VERSION = 11;
     /**
      * The skeleton's own bound, a sanity one. What draws is bounded by a mesh's joint table ({@link BoneChunks#MAX}: a
      * vertex names its joints in a byte), and a mesh weighting more is split into pieces that are not.
@@ -920,11 +920,80 @@ public final class GltfImporter implements ModelImporter {
                     .withCutoff(cutoff == null ? 0.5f : cutoff.floatValue())
                     .withTwoSided(Boolean.TRUE.equals(pbr.isDoubleSided()));
             Double metallic = metallicRoughness == null ? null : metallicRoughness.getMetallicFactor();
-            if (metallic == null || metallic > 0 || pbr.getMetallicRoughnessTextureModel() != null) {
-                issues.add(ImportIssue.info(
-                        "pbr_dropped", "PBR metallic/roughness of '" + name + "' dropped (MC is not PBR)."));
+            Double roughness = metallicRoughness == null ? null : metallicRoughness.getRoughnessFactor();
+            material = attachLabPbrMaps(material, name, pbr, metallic, roughness, emissive);
+            return material;
+        }
+
+        private MaterialData attachLabPbrMaps(
+                MaterialData material,
+                String matName,
+                PbrMaterialModel pbr,
+                @Nullable Double metallic,
+                @Nullable Double roughness,
+                @Nullable double[] emissive) {
+            TextureModel normalModel = pbr.getNormalTextureModel();
+            TextureModel occlusionModel = pbr.getOcclusionTextureModel();
+            if (normalModel != null || occlusionModel != null) {
+                var normalImg = LabPbrPacker.decode(imageBytesOf(normalModel));
+                var occlusionImg = LabPbrPacker.decode(imageBytesOf(occlusionModel));
+                if (normalImg != null || occlusionImg != null) {
+                    double normalScale = pbr.getNormalScale() == null ? 1.0 : pbr.getNormalScale();
+                    double occStrength = pbr.getOcclusionStrength() == null ? 1.0 : pbr.getOcclusionStrength();
+                    try {
+                        byte[] png = LabPbrPacker.packNormalMap(normalImg, normalScale, occlusionImg, occStrength);
+                        String texName = uniqueName(matName + "_n");
+                        textures.add(new ImportedTexture(texName, "image/png", png));
+                        material = material.withParam(BuiltinShaders.NORMAL, MaterialValue.texture(texName));
+                    } catch (Exception e) {
+                        issues.add(ImportIssue.warning(
+                                "pbr_normal_pack", "Cannot pack LabPBR normal map for '" + matName + "': " + e));
+                    }
+                }
+            }
+
+            TextureModel mrModel = pbr.getMetallicRoughnessTextureModel();
+            TextureModel emissiveModel = pbr.getEmissiveTextureModel();
+            boolean hasEmissiveFactor = emissive != null
+                    && ((emissive.length > 0 && emissive[0] > 0.0)
+                            || (emissive.length > 1 && emissive[1] > 0.0)
+                            || (emissive.length > 2 && emissive[2] > 0.0));
+            boolean hasExplicitMrFactors =
+                    (metallic != null && metallic > 0.0) || (roughness != null && roughness < 1.0);
+            if (mrModel != null || emissiveModel != null || hasEmissiveFactor || hasExplicitMrFactors) {
+                var mrImg = LabPbrPacker.decode(imageBytesOf(mrModel));
+                var emissiveImg = LabPbrPacker.decode(imageBytesOf(emissiveModel));
+                // glTF defaults: roughnessFactor = 1.0; metallicFactor = 1.0 when a texture supplies the mask,
+                // otherwise 0.0 if omitted so a roughness-only material does not become pure metal.
+                double roughnessFactor = roughness == null ? 1.0 : roughness;
+                double metallicFactor = metallic != null ? metallic : (mrImg != null ? 1.0 : 0.0);
+                try {
+                    byte[] png =
+                            LabPbrPacker.packSpecularMap(mrImg, roughnessFactor, metallicFactor, emissiveImg, emissive);
+                    String texName = uniqueName(matName + "_s");
+                    textures.add(new ImportedTexture(texName, "image/png", png));
+                    material = material.withParam(BuiltinShaders.SPECULAR, MaterialValue.texture(texName));
+                } catch (Exception e) {
+                    issues.add(ImportIssue.warning(
+                            "pbr_specular_pack", "Cannot pack LabPBR specular map for '" + matName + "': " + e));
+                }
             }
             return material;
+        }
+
+        @Nullable
+        private byte[] imageBytesOf(@Nullable TextureModel texture) {
+            if (texture == null || texture.getImageModel() == null) {
+                return null;
+            }
+            try {
+                var buffer = texture.getImageModel().getImageData();
+                byte[] bytes = new byte[buffer.remaining()];
+                buffer.slice().get(bytes);
+                return bytes;
+            } catch (Exception e) {
+                return null;
+            }
         }
 
         String textureNameOf(TextureModel texture) {

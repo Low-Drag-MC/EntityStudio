@@ -120,6 +120,17 @@ public final class IrisBridgeImpl implements IrisBridge {
         return pipeline.getShaderMap().getShader(key);
     }
 
+    /** The key Iris uses for vanilla's unlit text / World UI panels ({@code gbuffers_text}). */
+    @Override
+    @Nullable
+    public ShaderInstance unlitShader() {
+        ShaderRenderingPipeline pipeline = overridingPipeline();
+        if (ShadowRenderer.ACTIVE || pipeline == null) {
+            return null;
+        }
+        return pipeline.getShaderMap().getShader(ShaderKey.TEXT);
+    }
+
     /** The key Iris's own {@code iris$overrideGlintShader} returns for every vanilla glint render type. */
     @Override
     @Nullable
