@@ -35,12 +35,44 @@ public class PlayerSkinComponent extends ESComponent {
 
     public static final String TYPE = "player_skin";
 
+    /** Which skin model the editor's preview shows when there is no real player entity; ignored in the world. */
+    public enum PreviewSkin {
+        FOLLOW_PLAYER,
+        WIDE,
+        SLIM
+    }
+
+    /** Whether the editor's preview shows the skin's second-layer parts; ignored in the world. */
+    public enum PreviewOuterLayer {
+        FOLLOW_PLAYER,
+        SHOW,
+        HIDE
+    }
+
     /** What only the client knows about a player: the skin's arm width, and who is looking. */
     public interface Viewer {
         boolean slimArms(Entity wearer);
 
         /** Whether the wearer's own body is hidden from the person looking (invisible, and not a teammate's). */
         boolean bodyHidden(Entity wearer);
+
+        /** The local player standing in for a preview with no host entity, or null headless / outside a level. */
+        @Nullable
+        default Entity previewWearer() {
+            return null;
+        }
+
+        /** Whether the preview wearer's skin has slim arms (for {@link PreviewSkin#FOLLOW_PLAYER}). */
+        default boolean previewSlimArms() {
+            Entity local = previewWearer();
+            return local != null && slimArms(local);
+        }
+
+        /** Whether the preview wearer has {@code part} enabled in Skin Customisation. */
+        default boolean previewPartShown(PlayerModelPart part) {
+            Entity local = previewWearer();
+            return !(local instanceof Player player) || player.isModelPartShown(part);
+        }
     }
 
     private static final Viewer HEADLESS = new Viewer() {
@@ -98,6 +130,12 @@ public class PlayerSkinComponent extends ESComponent {
     @ConfigList(canReorder = false)
     private List<ESObjectRef> rightPants = new ArrayList<>();
 
+    @Configurable(name = "es.player_skin.preview_skin", tips = "es.player_skin.preview_skin.tips")
+    private PreviewSkin previewSkin = PreviewSkin.FOLLOW_PLAYER;
+
+    @Configurable(name = "es.player_skin.preview_outer_layer", tips = "es.player_skin.preview_outer_layer.tips")
+    private PreviewOuterLayer previewOuterLayer = PreviewOuterLayer.FOLLOW_PLAYER;
+
     /** Bit i of an object's mask = it is in list i, in {@link #lists()} order. */
     @Nullable
     private Map<ESObject, Integer> needs;
@@ -122,6 +160,24 @@ public class PlayerSkinComponent extends ESComponent {
 
     public List<ESObjectRef> slimArms() {
         return slimArms;
+    }
+
+    public PreviewSkin previewSkin() {
+        return previewSkin == null ? PreviewSkin.FOLLOW_PLAYER : previewSkin;
+    }
+
+    public void setPreviewSkin(@Nullable PreviewSkin previewSkin) {
+        this.previewSkin = previewSkin == null ? PreviewSkin.FOLLOW_PLAYER : previewSkin;
+        lastShown = -1;
+    }
+
+    public PreviewOuterLayer previewOuterLayer() {
+        return previewOuterLayer == null ? PreviewOuterLayer.FOLLOW_PLAYER : previewOuterLayer;
+    }
+
+    public void setPreviewOuterLayer(@Nullable PreviewOuterLayer previewOuterLayer) {
+        this.previewOuterLayer = previewOuterLayer == null ? PreviewOuterLayer.FOLLOW_PLAYER : previewOuterLayer;
+        lastShown = -1;
     }
 
     public List<ESObjectRef> part(PlayerModelPart part) {
@@ -213,11 +269,18 @@ public class PlayerSkinComponent extends ESComponent {
 
     @Override
     public void updateFrame(float deltaSeconds) {
-        Entity wearer = hostEntity();
-        if (wearer == null || owner() == null) {
+        if (owner() == null) {
             return;
         }
-        int shown = conditions(wearer);
+        Entity wearer = hostEntity();
+        int shown;
+        if (wearer != null) {
+            shown = conditions(wearer);
+        } else if (isEditorTree()) {
+            shown = previewConditions();
+        } else {
+            return;
+        }
         if (shown == lastShown && needs != null) {
             return;
         }
@@ -228,6 +291,40 @@ public class PlayerSkinComponent extends ESComponent {
         needs.forEach((object, mask) -> object.setVisible((mask & ~shown) == 0));
     }
 
+    /** Outer-layer parts controlled by Skin Customisation, in {@link #lists()} bit order (starting at bit 3). */
+    private static final PlayerModelPart[] OUTER_PARTS = {
+        PlayerModelPart.HAT,
+        PlayerModelPart.JACKET,
+        PlayerModelPart.LEFT_SLEEVE,
+        PlayerModelPart.RIGHT_SLEEVE,
+        PlayerModelPart.LEFT_PANTS_LEG,
+        PlayerModelPart.RIGHT_PANTS_LEG
+    };
+
+    /** Which lists' conditions hold in an editor preview (no real host entity). */
+    private int previewConditions() {
+        boolean slim =
+                switch (previewSkin()) {
+                    case WIDE -> false;
+                    case SLIM -> true;
+                    case FOLLOW_PLAYER -> viewer.previewSlimArms();
+                };
+        int bits = 1; // never hide the body in an editor preview even if the local player is invisible
+        bits |= slim ? 0 : 1 << 1;
+        bits |= slim ? 1 << 2 : 0;
+        PreviewOuterLayer outer = previewOuterLayer();
+        for (int i = 0; i < OUTER_PARTS.length; i++) {
+            boolean on =
+                    switch (outer) {
+                        case SHOW -> true;
+                        case HIDE -> false;
+                        case FOLLOW_PLAYER -> viewer.previewPartShown(OUTER_PARTS[i]);
+                    };
+            bits |= on ? 1 << (3 + i) : 0;
+        }
+        return bits;
+    }
+
     /** Which lists' conditions hold now, as bits in {@link #lists()} order. */
     private static int conditions(Entity wearer) {
         boolean slim = viewer.slimArms(wearer);
@@ -235,16 +332,8 @@ public class PlayerSkinComponent extends ESComponent {
         bits |= viewer.bodyHidden(wearer) ? 0 : 1;
         bits |= slim ? 0 : 1 << 1;
         bits |= slim ? 1 << 2 : 0;
-        PlayerModelPart[] parts = {
-            PlayerModelPart.HAT,
-            PlayerModelPart.JACKET,
-            PlayerModelPart.LEFT_SLEEVE,
-            PlayerModelPart.RIGHT_SLEEVE,
-            PlayerModelPart.LEFT_PANTS_LEG,
-            PlayerModelPart.RIGHT_PANTS_LEG
-        };
-        for (int i = 0; i < parts.length; i++) {
-            boolean on = !(wearer instanceof Player player) || player.isModelPartShown(parts[i]);
+        for (int i = 0; i < OUTER_PARTS.length; i++) {
+            boolean on = !(wearer instanceof Player player) || player.isModelPartShown(OUTER_PARTS[i]);
             bits |= on ? 1 << (3 + i) : 0;
         }
         return bits;

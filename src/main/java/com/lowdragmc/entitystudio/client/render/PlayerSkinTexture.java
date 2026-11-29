@@ -1,5 +1,8 @@
 package com.lowdragmc.entitystudio.client.render;
 
+import com.lowdragmc.entitystudio.client.material.MaterialDrawContext;
+import com.lowdragmc.entitystudio.runtime.player.PlayerSkinComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.player.LocalPlayer;
@@ -28,7 +31,34 @@ import org.jetbrains.annotations.Nullable;
  */
 public final class PlayerSkinTexture {
 
+    private static final ResourceLocation STEVE =
+            ResourceLocation.withDefaultNamespace("textures/entity/player/wide/steve.png");
+    private static final ResourceLocation ALEX =
+            ResourceLocation.withDefaultNamespace("textures/entity/player/slim/alex.png");
+
     private PlayerSkinTexture() {}
+
+    /**
+     * Resolves for a material draw: in an editor preview, respects a {@link PlayerSkinComponent}'s preview skin
+     * override so the texture always matches the wide/slim arms it shows; otherwise falls back to {@link #resolve(Entity)}.
+     */
+    public static ResourceLocation resolve(MaterialDrawContext context) {
+        if (context.preview() && context.owner() != null) {
+            for (ESObject node = context.owner(); node != null; node = node.parent()) {
+                PlayerSkinComponent skin = node.getComponent(PlayerSkinComponent.class);
+                if (skin != null && skin.isEnabled()) {
+                    if (skin.previewSkin() == PlayerSkinComponent.PreviewSkin.WIDE) {
+                        return STEVE;
+                    }
+                    if (skin.previewSkin() == PlayerSkinComponent.PreviewSkin.SLIM) {
+                        return ALEX;
+                    }
+                    break;
+                }
+            }
+        }
+        return resolve(context.host());
+    }
 
     /**
      * @param host the entity wearing the mesh, or null when there is none

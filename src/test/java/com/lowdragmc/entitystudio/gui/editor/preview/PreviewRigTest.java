@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 import com.lowdragmc.entitystudio.client.fx.PhotonFxPlayerComponent;
+import com.lowdragmc.entitystudio.runtime.player.PlayerSkinComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.BlockRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -38,6 +39,7 @@ class PreviewRigTest {
     void aPreviewKeepsTheBodyAndWhatItCarriesAndDropsEffectsAndWorldUi() {
         ESObject root = new ESObject("Character");
         root.addComponent(new AnimationComponent());
+        root.addComponent(new PlayerSkinComponent());
         ESObject hand = new ESObject("Hand");
         root.addChild(hand);
         hand.addComponent(new BlockRendererComponent());
@@ -52,6 +54,7 @@ class PreviewRigTest {
         PreviewRig.stripToRig(root);
 
         assertNotNull(root.getComponent(AnimationComponent.class), "the pose source");
+        assertNotNull(root.getComponent(PlayerSkinComponent.class), "the player skin parts switcher");
         assertNotNull(hand.getComponent(BlockRendererComponent.class), "the block it carries");
         assertNotNull(hand.getComponent(Carried.class), "the item it carries");
         assertNull(aura.getComponent(PhotonFxPlayerComponent.class), "no effect playing in every preview");

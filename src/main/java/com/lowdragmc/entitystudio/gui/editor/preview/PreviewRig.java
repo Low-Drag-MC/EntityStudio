@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.gui.editor.importer.SourceModel;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SourceModelResource;
+import com.lowdragmc.entitystudio.runtime.player.PlayerSkinComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.BlockRendererComponent;
@@ -236,7 +237,8 @@ public final class PreviewRig {
         return component instanceof MeshRendererBase
                 || component instanceof BlockRendererComponent
                 || component instanceof ItemRendererBase
-                || component instanceof PoseSourceComponent;
+                || component instanceof PoseSourceComponent
+                || component instanceof PlayerSkinComponent;
     }
 
     // ---- taking the pose source's place

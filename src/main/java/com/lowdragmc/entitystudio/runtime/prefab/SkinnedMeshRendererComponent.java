@@ -815,6 +815,21 @@ public class SkinnedMeshRendererComponent extends MeshRendererBase {
     @Nullable
     private transient ClothAsset worn;
 
+    private transient boolean fallbackWhenHidden;
+
+    /**
+     * Editor preview only (cloth editor): when a slot's dynamic material produces no passes (for instance a cape with
+     * no cape texture or an empty armor slot), draw a neutral fallback material so the cloth being edited stays visible
+     * and keeps simulating. Not saved.
+     */
+    public void setFallbackWhenHidden(boolean fallback) {
+        this.fallbackWhenHidden = fallback;
+    }
+
+    public boolean fallbackWhenHidden() {
+        return fallbackWhenHidden;
+    }
+
     /** The cloth's stage, made on first ask, or null with no cloth set: what a pose source runs after its pose. */
     @Nullable
     ClothInstance clothStage() {

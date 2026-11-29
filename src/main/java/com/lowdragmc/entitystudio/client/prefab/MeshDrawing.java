@@ -21,6 +21,7 @@ import com.lowdragmc.entitystudio.client.render.mesh.MeshSection;
 import com.lowdragmc.entitystudio.client.render.mesh.MorphedMeshes;
 import com.lowdragmc.entitystudio.client.render.mesh.SortedMeshes;
 import com.lowdragmc.entitystudio.core.material.Material;
+import com.lowdragmc.entitystudio.core.material.MaterialData;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.core.mesh.SubMesh;
 import com.lowdragmc.entitystudio.mixin.client.EntityRenderDispatcherAccessor;
@@ -248,7 +249,11 @@ public final class MeshDrawing {
                 }
             }
             if (passes.isEmpty()) {
-                continue; // a material that draws nothing this frame — no armor in that slot
+                if (skinnedRenderer != null && skinnedRenderer.fallbackWhenHidden() && materialContext.preview()) {
+                    passes = List.of(DrawMaterial.of(CLOTH_PREVIEW_FALLBACK, false, null, materialContext, 0));
+                } else {
+                    continue; // a material that draws nothing this frame — no armor in that slot
+                }
             }
             if (tellsCloth) {
                 tellsCloth = false;
@@ -533,6 +538,7 @@ public final class MeshDrawing {
         }
     }
 
+    private static final MaterialData CLOTH_PREVIEW_FALLBACK = MaterialData.defaultMaterial("cloth_preview");
     private static final List<List<MaterialPass>> COLLECTED = new ArrayList<>();
     private static final List<List<DrawMaterial>> PASSES = new ArrayList<>();
     private static int passesDepth;

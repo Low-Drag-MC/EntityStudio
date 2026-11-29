@@ -5,6 +5,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.resources.PlayerSkin;
 import net.minecraft.world.entity.Entity;
+import org.jetbrains.annotations.Nullable;
 
 /** What only the client knows about a player's looks, for {@link PlayerSkinComponent}. */
 public final class ClientPlayerSkins implements PlayerSkinComponent.Viewer {
@@ -26,5 +27,11 @@ public final class ClientPlayerSkins implements PlayerSkinComponent.Viewer {
     public boolean bodyHidden(Entity wearer) {
         var viewer = Minecraft.getInstance().player;
         return wearer.isInvisible() && (viewer == null || wearer.isInvisibleTo(viewer));
+    }
+
+    @Override
+    @Nullable
+    public Entity previewWearer() {
+        return Minecraft.getInstance().player;
     }
 }

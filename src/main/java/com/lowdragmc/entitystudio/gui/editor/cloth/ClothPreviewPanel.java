@@ -195,6 +195,7 @@ public class ClothPreviewPanel extends UIElement {
         }
         for (SkinnedMeshRendererComponent renderer : renderers) {
             renderer.wearCloth(null);
+            renderer.setFallbackWhenHidden(false);
         }
         renderers.clear();
         pushedTo.clear();
@@ -231,6 +232,7 @@ public class ClothPreviewPanel extends UIElement {
         // what it wore from the library is not what is being edited
         for (SkinnedMeshRendererComponent renderer : renderers) {
             renderer.setCloth("");
+            renderer.setFallbackWhenHidden(true);
         }
     }
 
@@ -456,6 +458,7 @@ public class ClothPreviewPanel extends UIElement {
         hidden.clear();
         for (SkinnedMeshRendererComponent renderer : renderers) {
             renderer.wearCloth(null);
+            renderer.setFallbackWhenHidden(false);
         }
         renderers.clear();
         if (preview != null) {

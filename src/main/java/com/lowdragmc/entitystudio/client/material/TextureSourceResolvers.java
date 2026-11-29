@@ -162,7 +162,7 @@ public final class TextureSourceResolvers {
     public static void registerBuiltins() {
         register(
                 BuiltinTextureSources.PLAYER_SKIN,
-                (source, context) -> whole(PlayerSkinTexture.resolve(context.host()), ResolvedTexture.Filter.AS_IS));
+                (source, context) -> whole(PlayerSkinTexture.resolve(context), ResolvedTexture.Filter.AS_IS));
         register(
                 BuiltinTextureSources.WORLD_UI,
                 (source, context) -> whole(worldUi(context.owner()), ResolvedTexture.Filter.AS_IS));
