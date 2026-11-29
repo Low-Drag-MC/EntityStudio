@@ -3,11 +3,13 @@ package com.lowdragmc.entitystudio.gui.editor.physics;
 import com.google.common.collect.Maps;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
+import com.lowdragmc.entitystudio.core.physics.PhysicsBody;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.importer.ImportPhysics;
 import com.lowdragmc.entitystudio.gui.editor.importer.ModelImportDialog;
 import com.lowdragmc.entitystudio.gui.editor.preview.EditorMeta;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
+import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubjects;
 import com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
@@ -16,7 +18,9 @@ import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import net.minecraft.util.Tuple;
@@ -62,8 +66,19 @@ public class PhysicsAssetContainer extends ResourceProviderContainer<PhysicsAsse
         }
         PhysicsAssetDocument document = new PhysicsAssetDocument(asset.copy());
         PreviewSubject chosen = EditorMeta.previewSubject(path);
-        // one made on import is shown on the model it was made for until something else is chosen
-        document.setPreviewSubject(chosen.equals(PreviewSubject.NONE) ? ImportPhysics.madeFor(path) : chosen);
+        // one made on import is shown on the model it was made for until something else is chosen;
+        // otherwise fall back to a registered built-in preview or a skeleton matching its bodies' bones
+        PreviewSubject subject = PreviewSubjects.resolves(chosen) ? chosen : ImportPhysics.madeFor(path);
+        if (subject.isEmpty()) {
+            Set<String> bones = new HashSet<>();
+            for (PhysicsBody body : asset.bodies) {
+                if (body.bone != null && !body.bone.isEmpty()) {
+                    bones.add(body.bone);
+                }
+            }
+            subject = PreviewSubjects.inferForBones(path, bones);
+        }
+        document.setPreviewSubject(subject);
         document.setPreviewAnimation(EditorMeta.previewAnimation(path));
         PhysicsAssetEditorState state = new PhysicsAssetEditorState(document, resourceProvider.canEdit(path));
 

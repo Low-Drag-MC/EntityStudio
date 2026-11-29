@@ -24,8 +24,9 @@ public final class PlayerBuiltins {
     /** At client setup, before the editor's libraries are built. */
     public static void register() {
         // no file or import records a built-in's preview subject, so it is set here, before anything can open one
-        PreviewSubjects.registerBuiltInSkeleton(
-                PlayerModelAssets.SKELETON, PreviewSubject.prefab(PlayerPrefab.ID_STRING));
+        PreviewSubject player = PreviewSubject.prefab(PlayerPrefab.ID_STRING);
+        PreviewSubjects.registerBuiltInSkeleton(PlayerModelAssets.SKELETON, player);
+        PreviewSubjects.registerBuiltInAsset(PlayerModelAssets.CLOAK_COLLISION, player);
         ESAssets.registerSource(new BlueprintSource());
     }
 

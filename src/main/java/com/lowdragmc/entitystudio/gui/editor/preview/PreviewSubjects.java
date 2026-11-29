@@ -59,10 +59,17 @@ public final class PreviewSubjects {
      */
     private static final Map<String, PreviewSubject> BUILT_IN_SKELETONS = new ConcurrentHashMap<>();
 
+    /** What any other built-in asset (e.g. a physics asset) previews on, by its display name. */
+    private static final Map<String, PreviewSubject> BUILT_IN_ASSETS = new ConcurrentHashMap<>();
+
     private PreviewSubjects() {}
 
     public static void registerBuiltInSkeleton(String skeletonName, PreviewSubject subject) {
         BUILT_IN_SKELETONS.put(skeletonName, subject);
+    }
+
+    public static void registerBuiltInAsset(String assetName, PreviewSubject subject) {
+        BUILT_IN_ASSETS.put(assetName, subject);
     }
 
     private static PreviewSubject builtInFor(@Nullable IResourcePath path) {
@@ -70,6 +77,14 @@ public final class PreviewSubjects {
             return PreviewSubject.NONE;
         }
         PreviewSubject subject = BUILT_IN_SKELETONS.get(AssetLookup.displayName(path));
+        return subject != null && resolves(subject) ? subject : PreviewSubject.NONE;
+    }
+
+    private static PreviewSubject builtInAssetFor(@Nullable IResourcePath path) {
+        if (path == null) {
+            return PreviewSubject.NONE;
+        }
+        PreviewSubject subject = BUILT_IN_ASSETS.get(AssetLookup.displayName(path));
         return subject != null && resolves(subject) ? subject : PreviewSubject.NONE;
     }
 
@@ -161,6 +176,35 @@ public final class PreviewSubjects {
     }
 
     /**
+     * For an asset whose bodies sit on bones by name — a physics asset: the sidecar's record, else a registered
+     * built-in preview for it, else the source model it lives under, else the source or built-in whose skeleton knows
+     * its bones.
+     */
+    public static PreviewSubject inferForBones(@Nullable IResourcePath assetPath, Set<String> boneNames) {
+        PreviewSubject recorded = EditorMeta.previewSubject(assetPath);
+        if (resolves(recorded)) {
+            return recorded;
+        }
+        PreviewSubject builtIn = builtInAssetFor(assetPath);
+        if (!builtIn.isEmpty()) {
+            return builtIn;
+        }
+        PreviewSubject fromPath = sourceWithGeometry(cacheUuidOf(assetPath));
+        if (!fromPath.isEmpty()) {
+            return fromPath;
+        }
+        IResourcePath rig = bestMatchingSkeletonPath(boneNames);
+        if (rig == null) {
+            return PreviewSubject.NONE;
+        }
+        PreviewSubject fromJoints = sourceWithGeometry(cacheUuidOf(rig));
+        if (!fromJoints.isEmpty()) {
+            return fromJoints;
+        }
+        return builtInFor(rig);
+    }
+
+    /**
      * For an asset made of clips — a blend space: the sidecar's record, else what the first sample clip that resolves
      * would preview on.
      */
@@ -246,6 +290,15 @@ public final class PreviewSubjects {
         Set<String> joints = new HashSet<>();
         for (int i = 0; i < clip.trackCount(); i++) {
             joints.add(clip.track(i).jointName());
+        }
+        return bestMatchingSkeletonPath(joints);
+    }
+
+    /** The skeleton that knows the most of {@code joints}, or null when none knows enough. */
+    @Nullable
+    public static IResourcePath bestMatchingSkeletonPath(@Nullable Set<String> joints) {
+        if (joints == null || joints.isEmpty()) {
+            return null;
         }
         IResourcePath best = null;
         float bestScore = MATCH_THRESHOLD;
