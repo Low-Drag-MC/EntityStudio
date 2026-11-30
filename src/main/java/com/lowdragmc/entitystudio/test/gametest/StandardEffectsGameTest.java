@@ -605,12 +605,12 @@ public final class StandardEffectsGameTest {
     }
 
     /**
-     * A burn bites every second for what it is given, through the damage meta attribute — the body is hurt — and its
-     * clock starts over when it is given again.
+     * A burn bites as it lands and then every second, for what it is given, through the damage meta attribute — the
+     * body is hurt.
      */
     @GameTest(template = "empty", timeoutTicks = 120)
     @PrefixGameTestTemplate(false)
-    public static void aBurnBitesEverySecond(GameTestHelper helper) {
+    public static void aBurnBitesAsItLandsAndEverySecond(GameTestHelper helper) {
         Body body = body(helper);
         LivingEntity living = (LivingEntity) body.entity;
         float before = living.getHealth();
@@ -619,8 +619,40 @@ public final class StandardEffectsGameTest {
                 .setByCaller(EsGameplayTags.DATA_DURATION, 3f);
         int handle = body.system.applyEffect(spec, 0);
         assertTrue(helper, "burning", handle > 0 && body.system.hasTag(EsGameplayTags.STATE_BURNING));
+        assertEq(helper, "⭐ a bite of two as it lands", before - 2f, living.getHealth(), 0.01f);
         helper.runAfterDelay(25, () -> {
-            assertEq(helper, "⭐ one bite of two", before - 2f, living.getHealth(), 0.01f);
+            assertEq(helper, "⭐ and another a second later", before - 4f, living.getHealth(), 0.01f);
+            helper.succeed();
+        });
+    }
+
+    /**
+     * Left to run out, the built-in poison bites seven times and burning five: one as each lands, one every second
+     * after, and one on the second it runs out — the last bite and the expiry fall on one tick, and the bite comes
+     * first.
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void poisonBitesSevenTimesAndBurningFive(GameTestHelper helper) {
+        Body poisoned = body(helper, new BlockPos(1, 2, 1));
+        Body burnt = body(helper, new BlockPos(3, 2, 4));
+        int[] bites = {0, 0};
+        Consumer<LivingDamageEvent.Post> listener = event -> {
+            if (event.getEntity() == poisoned.entity) {
+                bites[0]++;
+            } else if (event.getEntity() == burnt.entity) {
+                bites[1]++;
+            }
+        };
+        NeoForge.EVENT_BUS.addListener(listener);
+        apply(poisoned, StandardEffects.POISON);
+        apply(burnt, StandardEffects.BURNING);
+        helper.runAfterDelay(140, () -> {
+            NeoForge.EVENT_BUS.unregister(listener);
+            assertTrue(helper, "the poison ran out", !poisoned.system.hasTag(EsGameplayTags.STATE_POISONED));
+            assertTrue(helper, "and the burn", !burnt.system.hasTag(EsGameplayTags.STATE_BURNING));
+            assertEq(helper, "⭐ six seconds of poison, seven bites", 7, bites[0]);
+            assertEq(helper, "⭐ four seconds of burning, five bites", 5, bites[1]);
             helper.succeed();
         });
     }

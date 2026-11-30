@@ -366,6 +366,9 @@ public final class StandardEffects {
      * the damage meta attribute rather than through the damage formula: a tick of one against flat armour would be
      * nothing at all; a hurt it still is, with its attacker, its flash and its events.
      *
+     * <p>The first tick as it lands, so it does not look like nothing happened for a second, then one every second up to
+     * and including the one it runs out on: four seconds of burning bite five times, six of poison seven.
+     *
      * <p>Each tick is dealt as {@code damageType}, whoever applied it: dealt as the applier's own attack, a mob's poison
      * was reduced by armour and a body's own was not.
      */
@@ -373,7 +376,7 @@ public final class StandardEffects {
             String id, float seconds, GameplayTag state, GameplayTag kind, String damageType) {
         return EffectDef.builder(id)
                 .lasting(duration(seconds))
-                .every(EffectMagnitude.constant(1f), false)
+                .every(EffectMagnitude.constant(1f), true)
                 .modifier(EffectModifier.of(
                         AttributeSets.DAMAGE,
                         ModOp.ADD_BASE,
