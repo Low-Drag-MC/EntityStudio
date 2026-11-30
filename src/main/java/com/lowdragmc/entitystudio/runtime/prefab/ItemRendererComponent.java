@@ -2,6 +2,14 @@ package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.core.script.ScriptProperty;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.RegistrySearchComponent;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import java.lang.reflect.Field;
+import java.util.List;
 import lombok.NonNull;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
@@ -59,5 +67,40 @@ public class ItemRendererComponent extends ItemRendererBase {
     @Override
     public ItemStack stackFor(@Nullable Entity host) {
         return stack;
+    }
+
+    /**
+     * The Item row's search box moved onto the row's own line, so an item is picked without unfolding it; the fold
+     * keeps the count and the data components.
+     */
+    @Override
+    public void buildConfigurator(ConfiguratorGroup father) {
+        super.buildConfigurator(father);
+        for (Configurator row : father.getConfigurators()) {
+            Field field = row.getSourceField();
+            if (!(row instanceof ConfiguratorGroup stackRow)
+                    || field == null
+                    || field.getDeclaringClass() != ItemRendererComponent.class
+                    || !field.getName().equals("stack")
+                    || stackRow.getConfigurators().isEmpty()) {
+                continue;
+            }
+            // the item search, which the stack's accessor puts first
+            Configurator itemRow = stackRow.getConfigurators().getFirst();
+            if (!(itemRow instanceof RegistrySearchComponent)) {
+                continue;
+            }
+            stackRow.removeConfigurator(itemRow);
+            itemRow.label.setDisplay(false);
+            itemRow.layout(layout -> layout.flex(1));
+            // not a click on the line, which would fold or unfold the group
+            itemRow.addEventListener(UIEvents.MOUSE_DOWN, UIEvent::stopPropagation);
+            List<UIElement> inline = stackRow.inlineContainer.getChildren();
+            // in place of the spacer between the item's slot and the inventory button
+            if (inline.size() == 3) {
+                stackRow.inlineContainer.removeChild(inline.get(1));
+            }
+            stackRow.inlineContainer.addChildAt(itemRow, Math.min(1, inline.size()));
+        }
     }
 }

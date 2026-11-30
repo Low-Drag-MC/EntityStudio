@@ -12,8 +12,10 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.EntityItemSlot;
 import com.lowdragmc.entitystudio.runtime.prefab.InventoryRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ItemRendererBase;
+import com.lowdragmc.entitystudio.runtime.prefab.ItemRendererComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.configurator.ui.RegistrySearchComponent;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -156,6 +158,24 @@ public class ItemRenderScenario implements UIScenario {
                     int container = configuratorRows(component);
                     ctx.log("rows: " + named + " named, " + container + " for container");
                     return container == named + 1;
+                })
+                .check("an Item Renderer's item is searched on its row's own line, not inside the fold", ctx -> {
+                    var group = new ConfiguratorGroup("probe");
+                    new ItemRendererComponent().buildConfigurator(group);
+                    for (var row : group.getConfigurators()) {
+                        if (row instanceof ConfiguratorGroup stack
+                                && row.getSourceField() != null
+                                && row.getSourceField().getName().equals("stack")) {
+                            boolean onLine = stack.inlineContainer.getChildren().stream()
+                                    .anyMatch(child -> child instanceof RegistrySearchComponent);
+                            boolean inFold = stack.getConfigurators().stream()
+                                    .anyMatch(child -> child instanceof RegistrySearchComponent);
+                            ctx.log("on the line " + onLine + ", in the fold " + inFold + ", fold rows "
+                                    + stack.getConfigurators().size());
+                            return onLine && !inFold && stack.getConfigurators().size() == 2;
+                        }
+                    }
+                    return false;
                 })
                 .screenshot("60_item_render_editor"));
 
