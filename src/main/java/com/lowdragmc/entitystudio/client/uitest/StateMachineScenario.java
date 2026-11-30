@@ -462,6 +462,20 @@ public class StateMachineScenario implements UIScenario {
                         ctx -> EsUiTest.countPixels(canvas(ctx).boxFor(firstState(ctx)), 0xFFFF00FF, 8) > 50)
                 .step("its colour back", ctx -> firstState(ctx).resetColor()));
 
+        // Add State is one step of the graph's history, the state's own body graph with it
+        s.group("Add State is undone by one undo", g -> g.step("add a state", ctx -> {
+                    ctx.put(STATES, states(ctx));
+                    ((ESAnimGraphView) EsUiTest.blueprintView(ctx).graphEditor().getCurrentView())
+                            .addStateAt(new Vector2f(400, 300));
+                })
+                .check("one more state", ctx -> states(ctx) == ctx.<Integer>get(STATES) + 1)
+                .step("undo", ctx -> EsUiTest.blueprintView(ctx)
+                        .graphEditor()
+                        .getCurrentView()
+                        .getHistoryStack()
+                        .undo())
+                .check("the state gone again", ctx -> states(ctx) == ctx.<Integer>get(STATES)));
+
         s.group("the drawn frame is the transition-drag zone", g -> {
             EsUiTest.hoverPoint(
                     g,
@@ -516,6 +530,7 @@ public class StateMachineScenario implements UIScenario {
     }
 
     private static final String GREY_BEFORE = "greyMarkerPixelsBefore";
+    private static final String STATES = "statesBefore";
 
     /** The transition's curve row, under Custom. */
     private static CurveFieldConfigurator field(TestContext ctx) {
@@ -606,6 +621,21 @@ public class StateMachineScenario implements UIScenario {
     private static List<Vector2f> markers(TestContext ctx) {
         StateMachineCanvas canvas = canvas(ctx);
         return canvas == null ? List.of() : canvas.markerScreenPositions();
+    }
+
+    private static int states(TestContext ctx) {
+        int count = 0;
+        for (var node : EsUiTest.blueprintView(ctx)
+                .graphEditor()
+                .getCurrentView()
+                .getGraph()
+                .graphModel
+                .getNodeModels()) {
+            if (node instanceof StateNodeModel) {
+                count++;
+            }
+        }
+        return count;
     }
 
     private static StateNodeModel firstState(TestContext ctx) {

@@ -546,11 +546,15 @@ public class StateMachineCanvas extends BoxGraphCanvas<AbstractNodeModel, WireMo
         if (model == null || ref == null) {
             return false;
         }
-        AnimAssetNodes.createStateForAsset(
-                model,
-                ref,
-                new Vector2f(world.x - BoxElement.STATE_W / 2, world.y - BoxElement.STATE_H / 2),
-                blendSpace);
+        String played = ref;
+        boolean isBlendSpace = blendSpace;
+        host.dispatchCommand(new AnimGraphEditCommand(
+                "es.menu.add_state",
+                graph -> AnimAssetNodes.createStateForAsset(
+                        graph,
+                        played,
+                        new Vector2f(world.x - BoxElement.STATE_W / 2, world.y - BoxElement.STATE_H / 2),
+                        isBlendSpace)));
         return true;
     }
 

@@ -274,35 +274,37 @@ public class ESAnimGraphView extends GraphView {
     }
 
     private void addStateMachine(Vector2f position) {
-        var model = getGraph().graphModel;
-        AnimStateMachineGraph inner = new AnimStateMachineGraph(true);
-        model.addLocalSubgraph(inner.graphModel);
-        var node = model.createNodeWithType(
-                StateMachineNodeModel.class,
-                "State Machine",
-                position,
-                null,
-                n -> n.setLocalSubgraph(inner.graphModel),
-                SpawnFlags.DEFAULT);
-        node.defineNode();
+        dispatchCommand(new AnimGraphEditCommand("es.menu.add_state_machine", model -> {
+            AnimStateMachineGraph inner = new AnimStateMachineGraph(true);
+            model.addLocalSubgraph(inner.graphModel);
+            var node = model.createNodeWithType(
+                    StateMachineNodeModel.class,
+                    "State Machine",
+                    position,
+                    null,
+                    n -> n.setLocalSubgraph(inner.graphModel),
+                    SpawnFlags.DEFAULT);
+            node.defineNode();
+        }));
     }
 
-    /** Creates a state (plus its ANIMGRAPH body) at the given canvas-world position. */
+    /** Creates a state (plus its ANIMGRAPH body) at the given canvas-world position, as one step of the history. */
     public void addStateAt(Vector2f position) {
         if (isReadOnly() || !(getGraph() instanceof AnimStateMachineGraph)) {
             return;
         }
-        var model = getGraph().graphModel;
-        AnimGraph body = new AnimGraph(true);
-        model.addLocalSubgraph(body.graphModel);
-        var node = model.createNodeWithType(
-                StateNodeModel.class,
-                "State",
-                position,
-                null,
-                n -> n.setLocalSubgraph(body.graphModel),
-                SpawnFlags.DEFAULT);
-        node.defineNode();
+        dispatchCommand(new AnimGraphEditCommand("es.menu.add_state", model -> {
+            AnimGraph body = new AnimGraph(true);
+            model.addLocalSubgraph(body.graphModel);
+            var node = model.createNodeWithType(
+                    StateNodeModel.class,
+                    "State",
+                    position,
+                    null,
+                    n -> n.setLocalSubgraph(body.graphModel),
+                    SpawnFlags.DEFAULT);
+            node.defineNode();
+        }));
     }
 
     /** Rule graphs have no node of their own — dive through a synthetic subgraph handle. */
