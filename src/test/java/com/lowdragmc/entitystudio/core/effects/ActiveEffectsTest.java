@@ -121,6 +121,35 @@ class ActiveEffectsTest {
         assertEquals(17f, body.health(), EPS, "three whole seconds passed, so three ticks");
     }
 
+    /**
+     * A period that falls on the tick the effect runs out bites, then the effect expires — every time, ticked a game
+     * tick at a time as the game ticks it. Both clocks are floats summed tick by tick, and whether a four-second
+     * one-second poison bit three times or four used to depend on which of the two reached zero first.
+     */
+    @Test
+    void aPeriodDueAsTheEffectRunsOutBitesBeforeItExpires() {
+        for (int seconds = 1; seconds <= 8; seconds++) {
+            for (float period : new float[] {0.5f, 1f, 2f}) {
+                for (boolean onApplication : new boolean[] {false, true}) {
+                    Body body = new Body();
+                    EffectDef dot = EffectDef.builder("es:dot")
+                            .lasting(seconds)
+                            .every(period, onApplication)
+                            .modifier(EffectModifier.of(AttributeSets.HEALTH, ModOp.ADD_BASE, -1f))
+                            .build();
+                    body.effects.apply(EffectSpec.of(dot), 0);
+                    for (int tick = 0; tick < seconds * 20 + 5; tick++) {
+                        body.effects.tick(0.05f);
+                    }
+                    int bites = (int) Math.floor(seconds / period + 1e-4) + (onApplication ? 1 : 0);
+                    String what = seconds + " s every " + period + " s" + (onApplication ? ", on application" : "");
+                    assertTrue(body.effects.list().isEmpty(), what + ": ran out");
+                    assertEquals(20f - bites, body.health(), EPS, what + ": " + bites + " bites");
+                }
+            }
+        }
+    }
+
     // ---- stacking ---------------------------------------------------------------------------
 
     @Test

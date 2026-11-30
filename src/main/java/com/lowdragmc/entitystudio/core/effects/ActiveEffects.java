@@ -39,6 +39,15 @@ public final class ActiveEffects {
     /** One game tick — what {@link #setClock the clock} counts. */
     private static final float TICK_SECONDS = 1f / 20f;
 
+    /**
+     * How near zero a clock counts as run out: half a tick, so a deadline falls on the tick nearest to it. Summed a tick
+     * at a time in floats, a four-second duration and a one-second period both due on the eightieth tick land a few
+     * millionths either side of zero, and which side each landed decided whether the last bite came before the effect
+     * expired. Within half a tick both are due on that tick, and the period is ticked first: a period that falls on the
+     * expiry bites, then the effect expires.
+     */
+    private static final float DUE = TICK_SECONDS / 2f;
+
     private final EffectComponent.EffectTarget target;
     private final List<ActiveEffect> active = new ArrayList<>(0);
     /** What each effect with tag requirements listens on, to stop as it comes off — see {@link #watchTags}. */
@@ -1142,7 +1151,7 @@ public final class ActiveEffects {
 
             if (def.duration() == EffectDuration.HAS_DURATION) {
                 effect.tickDown(seconds);
-                if (effect.remainingSeconds() <= 0f) {
+                if (effect.remainingSeconds() <= DUE) {
                     expire(effect);
                     changed = true;
                 } else if (target.hasAuthority() && restamp(effect, now)) {
@@ -1193,7 +1202,7 @@ public final class ActiveEffects {
         boolean executed = moved || owed;
         effect.setUntilNextTick(effect.untilNextTick() - seconds);
         // a while, not an if: a long frame must not swallow ticks
-        while (effect.untilNextTick() <= 0f && !effect.isRemoved()) {
+        while (effect.untilNextTick() <= DUE && !effect.isRemoved()) {
             if (!effect.isInhibited()) {
                 executePeriod(effect);
                 executed = true;
