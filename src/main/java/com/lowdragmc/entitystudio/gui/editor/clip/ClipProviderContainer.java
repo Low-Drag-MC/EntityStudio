@@ -41,9 +41,9 @@ import org.jetbrains.annotations.Nullable;
  * which {@code SourceCache} regenerates from the source model and therefore owns.
  *
  * <ol>
- *   <li>{@code canEdit} is forced true. The cache provider refuses it, correctly, because nothing there can be
- *       written, but opening a clip to look at it is not writing to it. The view asks separately whether it may
- *       save.</li>
+ *   <li>{@code canOpen} is forced true. The cache provider refuses {@code canEdit}, correctly, because nothing there
+ *       can be written, but opening a clip to look at it is not writing to it: its menu says View. The view asks
+ *       separately whether it may save.</li>
  *   <li>There is a Create Editable Copy action, because "edit this one" has no answer for an import product. It is
  *       Unity's answer for a clip inside an imported FBX, and what lets the cache tier stay read-only without its
  *       clips being unusable.</li>
@@ -68,7 +68,7 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
         // dragging a tile carries its path, so a reference target records the path and not a copy
         this.onDragProvider = path -> new DraggedAsset(provider.getResource(path), path);
         setAddDefault(() -> ClipDocument.empty("Animation").toAsset());
-        setCanEdit(path -> true); // see the class comment: opening is not editing
+        setCanOpen(path -> true); // see the class comment: opening is not editing
         setOnEdit((container, path) -> openForEdit(path));
         setUiSupplier(path -> new UIElement()
                 .layout(layout -> {
