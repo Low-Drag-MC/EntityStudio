@@ -29,9 +29,9 @@ import net.minecraft.world.phys.shapes.VoxelShape;
  *
  * <p>A hidden gizmo is not clickable either: {@link #pickShape} honours the same switches as {@link #draw},
  * {@link #showAll} included, as Unity's gizmo picking follows gizmo visibility; a viewport that answers a click with
- * something the author cannot see is worse. The consequence is deliberate: with {@code showAll} off, a click in the
- * viewport selects nothing and the Hierarchy is how an object is reached; the kind's Show All puts click-to-select
- * back.
+ * something the author cannot see is worse. The consequence is deliberate: with {@code showAll} off, an object that
+ * draws nothing but gizmos is reached through the Hierarchy; the kind's Show All puts click-to-select back. A model
+ * is clickable regardless, by its renderer's box ({@code ESObjectProxy#boundsShape}).
  *
  * <p>A disabled component draws nothing ({@link ESComponent#isActive()}: its own switch and its object's place in the
  * tree). A gizmo pictures what a component is doing, and an outline left by a collider that was switched off lies

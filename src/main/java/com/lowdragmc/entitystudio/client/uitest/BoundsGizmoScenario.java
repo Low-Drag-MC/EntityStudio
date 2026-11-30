@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.client.prefab.RenderBounds;
+import com.lowdragmc.entitystudio.client.prefab.RenderBox;
 import com.lowdragmc.entitystudio.client.prefab.VanillaDrawing;
 import com.lowdragmc.entitystudio.core.movement.MoverTags;
 import com.lowdragmc.entitystudio.gui.editor.prefab.ESObjectInspector;
@@ -230,12 +232,51 @@ public class BoundsGizmoScenario implements UIScenario {
         s.timeoutMs(5_000)
                 .waitUntil("the block drawn again, and no sphere", ctx -> drewStone() && rows(ctx, ORANGE)[1] == 0);
 
+        // a click on the model itself selects it: the block has no gizmo it can be clicked on, only its box
+        s.step("select the root", ctx -> EsUiTest.prefab(ctx)
+                .select(EsUiTest.editor(ctx).prefabRoot()));
+        s.check("the block not selected", ctx -> EsUiTest.prefab(ctx).selected() != ctx.get(BLOCK));
+        EsUiTest.clickPoint(s, "click the block in the viewport", ctx -> {
+            RenderBox box = new RenderBox();
+            ctx.require("the block has a box", RenderBounds.boxOf(renderer(ctx), box) && !box.isEmpty());
+            return project(
+                    ctx,
+                    new Vector3f(
+                            (box.minX() + box.maxX()) / 2,
+                            (box.minY() + box.maxY()) / 2,
+                            (box.minZ() + box.maxZ()) / 2));
+        });
+        s.timeoutMs(3_000)
+                .waitUntil("the block selected", ctx -> EsUiTest.prefab(ctx).selected() == ctx.get(BLOCK));
+
         s.teardown("stop recording", ctx -> VanillaDrawing.recordDraws(false));
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
     }
 
     private static boolean drewStone() {
         return VanillaDrawing.recordedDraws().stream().anyMatch(line -> line.startsWith("block minecraft:stone"));
+    }
+
+    /** Where a point of the scene is on screen, from the viewport's camera. */
+    private static float[] project(TestContext ctx, Vector3f world) {
+        var scene = EsUiTest.prefab(ctx).sceneView.sceneEditor.scene;
+        var camera = scene.getRenderer();
+        ctx.require("the viewport has a renderer", camera != null);
+        Vector3f eye = camera.getEyePos();
+        Vector3f forward = new Vector3f(camera.getLookAt()).sub(eye).normalize();
+        Vector3f right = new Vector3f(forward).cross(camera.getWorldUp()).normalize();
+        Vector3f up = new Vector3f(right).cross(forward).normalize();
+        Vector3f offset = new Vector3f(world).sub(eye);
+        float width = scene.getContentWidth(), height = scene.getPaddingHeight();
+        float depth = offset.dot(forward);
+        ctx.require("the point is in front of the camera", depth > 1e-4f);
+        float tan = (float) Math.tan(Math.toRadians(camera.getFov() * 0.5));
+        float x = offset.dot(right) / (depth * tan * (width / height));
+        float y = offset.dot(up) / (depth * tan);
+        ctx.require("the point is inside the viewport", Math.abs(x) <= 1 && Math.abs(y) <= 1);
+        return new float[] {
+            scene.getContentX() + (x * 0.5f + 0.5f) * width, scene.getContentY() + (0.5f - y * 0.5f) * height
+        };
     }
 
     private static BlockRendererComponent renderer(TestContext ctx) {

@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.SceneEditor;
+import com.lowdragmc.lowdraglib2.math.Ray;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import java.util.ArrayList;
@@ -117,6 +118,28 @@ public class PrefabSceneAdapter {
 
     boolean isSelected(ESObject object) {
         return selected == object;
+    }
+
+    /**
+     * Whether a click that hit only {@code proxy}'s renderer box belongs to something else under the ray: another
+     * object's gizmo, or a smaller renderer box. The selected object's box counts as well, though it takes no clicks:
+     * a click on a selected sword inside its body's box then reaches nobody, and the selection stays on the sword.
+     * Its gizmos do not, as {@link ESObjectProxy#getCollisionShape} lets clicks through them.
+     */
+    boolean hasMoreSpecificHit(ESObjectProxy proxy, Ray ray) {
+        double own = proxy.smallestBoxHit(ray);
+        for (ESObjectProxy other : proxies.values()) {
+            if (other == proxy || EditorVisibility.isHidden(other.data())) {
+                continue;
+            }
+            if (!isSelected(other.data()) && ray.clip(other.gizmoShape(false)) != null) {
+                return true;
+            }
+            if (other.smallestBoxHit(ray) < own) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** What the Hierarchy has selected in this viewport's document, or null. */

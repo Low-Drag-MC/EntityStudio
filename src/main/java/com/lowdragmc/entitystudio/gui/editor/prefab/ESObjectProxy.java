@@ -1,15 +1,21 @@
 package com.lowdragmc.entitystudio.gui.editor.prefab;
 
 import com.lowdragmc.entitystudio.client.prefab.PrefabRenderWalk;
+import com.lowdragmc.entitystudio.client.prefab.RenderBounds;
+import com.lowdragmc.entitystudio.client.prefab.RenderBox;
 import com.lowdragmc.entitystudio.client.runtime.ESFrameDriver;
 import com.lowdragmc.entitystudio.runtime.collision.ColliderComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.ISceneInteractable;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.ISceneRendering;
 import com.lowdragmc.lowdraglib2.editor.ui.sceneeditor.sceneobject.SceneObject;
 import com.lowdragmc.lowdraglib2.math.Ray;
 import com.mojang.blaze3d.vertex.PoseStack;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
@@ -123,7 +129,12 @@ public class ESObjectProxy extends SceneObject implements ISceneRendering, IScen
         if (EditorVisibility.isHidden(data) || (adapter != null && adapter.isSelected(data))) {
             return Shapes.empty(); // hidden means not there, for a click as much as for the eye
         }
-        VoxelShape local = ComponentGizmos.pickShape(data, false);
+        return Shapes.or(gizmoShape(false), boundsShape());
+    }
+
+    /** What this object's gizmos can be clicked on, in scene space. */
+    VoxelShape gizmoShape(boolean selected) {
+        VoxelShape local = ComponentGizmos.pickShape(data, selected);
         if (local.isEmpty()) {
             return local;
         }
@@ -151,6 +162,47 @@ public class ESObjectProxy extends SceneObject implements ISceneRendering, IScen
     }
 
     /**
+     * Where this object's renderers draw, in scene space: each one's culling box ({@link RenderBounds#boxOf}), so a
+     * click on the model itself selects it, not only one on its gizmos. A box rather than the triangles, which is why
+     * a hit on it gives way to anything more specific under the cursor ({@link #onMouseClick}).
+     */
+    VoxelShape boundsShape() {
+        VoxelShape shape = Shapes.empty();
+        for (AABB box : rendererBoxes()) {
+            shape = Shapes.or(shape, Shapes.create(box));
+        }
+        return shape;
+    }
+
+    /** The volume of the smallest of this object's renderer boxes the ray passes through; infinite for none. */
+    double smallestBoxHit(Ray ray) {
+        double smallest = Double.POSITIVE_INFINITY;
+        for (AABB box : rendererBoxes()) {
+            if (ray.clip(Shapes.create(box)) != null) {
+                smallest = Math.min(smallest, box.getXsize() * box.getYsize() * box.getZsize());
+            }
+        }
+        return smallest;
+    }
+
+    private List<AABB> rendererBoxes() {
+        if (!data.isVisibleInTree() || EditorVisibility.isHiddenInTree(data)) {
+            return List.of();
+        }
+        List<AABB> boxes = new ArrayList<>();
+        RenderBox box = new RenderBox();
+        for (ESComponent component : data.components()) {
+            if (component.isActive() && RenderBounds.boxOf(component, box) && !box.isEmpty()) {
+                AABB aabb = new AABB(box.minX(), box.minY(), box.minZ(), box.maxX(), box.maxY(), box.maxZ());
+                if (aabb.getXsize() > 1e-6 && aabb.getYsize() > 1e-6 && aabb.getZsize() > 1e-6) {
+                    boxes.add(aabb);
+                }
+            }
+        }
+        return boxes;
+    }
+
+    /**
      * Selects this object and consumes the click, which stops it reaching whatever the ray continues into behind this
      * gizmo: {@code ScenePicking} offers interactables nearest first and stops at the first that says yes, as
      * {@link ISceneInteractable#onMouseClick} documents (LDLib2 does so since 2.2.38.6; before, every interactable
@@ -165,9 +217,15 @@ public class ESObjectProxy extends SceneObject implements ISceneRendering, IScen
     @Override
     public boolean onMouseClick(Ray mouseRay) {
         // false: the shape above is already in scene space, so there is nothing to transform
-        if (clip(mouseRay, false) == null) {
+        if (clip(mouseRay, false) == null || adapter == null) {
             return false;
         }
-        return adapter != null && adapter.select(data);
+        // A gizmo hit is taken at once. A renderer's box is only a stand-in for the model, and the nearest face along
+        // the ray is usually a body's box round everything it carries, so a box hit passes when a gizmo or a smaller
+        // box is under the cursor too (a sword in a hand, a collider inside the body).
+        if (mouseRay.clip(gizmoShape(false)) == null && adapter.hasMoreSpecificHit(this, mouseRay)) {
+            return false;
+        }
+        return adapter.select(data);
     }
 }
