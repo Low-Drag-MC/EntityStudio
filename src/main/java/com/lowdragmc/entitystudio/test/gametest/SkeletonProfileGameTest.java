@@ -12,12 +12,16 @@ import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
+import com.lowdragmc.entitystudio.core.retarget.IKRetargeter;
+import com.lowdragmc.entitystudio.core.retarget.IKRig;
 import com.lowdragmc.entitystudio.core.skeleton.*;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.*;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.*;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.IKRetargeterResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.IKRigResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.SkeletonResource;
 import com.lowdragmc.entitystudio.gui.editor.skeleton.DraggedRigItem;
 import com.lowdragmc.entitystudio.gui.editor.skeleton.SkeletonDocument;
@@ -1087,6 +1091,97 @@ public final class SkeletonProfileGameTest {
         var pose = new LocalPose(3);
         instance.evaluate(pose);
         assertEq(helper, "and the layer contributes nothing", 1f, pose.tx(1), EPS);
+        helper.succeed();
+    }
+
+    /** Tier 1 retargeting settings (compatibleWith + per-bone TranslationRetarget) survive SkeletonResource round-trip. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aSkeletonsRetargetingSurvivesResourceRoundTrip(GameTestHelper helper) {
+        Joint[] joints = {new Joint("root", -1), new Joint("spine", 0), new Joint("arm", 1)};
+        TranslationRetarget[] modes = {
+            TranslationRetarget.ANIMATION, TranslationRetarget.ANIMATION_SCALED, TranslationRetarget.SKELETON
+        };
+        Skeleton rig = new Skeleton(joints, new LocalPose(3), Map.of(), List.of("es:source_rig"), modes);
+
+        var resource = SkeletonResource.INSTANCE;
+        var registries = Platform.getFrozenRegistry();
+        Skeleton loaded = resource.deserializeResource(resource.serializeResource(rig, registries), registries);
+
+        assertEq(helper, "compatible list survived", List.of("es:source_rig"), loaded.compatibleWith());
+        assertEq(helper, "root mode", TranslationRetarget.ANIMATION, loaded.translationRetarget(0));
+        assertEq(helper, "spine mode", TranslationRetarget.ANIMATION_SCALED, loaded.translationRetarget(1));
+        assertEq(helper, "arm mode", TranslationRetarget.SKELETON, loaded.translationRetarget(2));
+        helper.succeed();
+    }
+
+    /** SkeletonDocument edits to compatibleWith and subtree TranslationRetarget participate in snapshot/restore undo. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void skeletonDocumentRetargetEditsUndoAndRestore(GameTestHelper helper) {
+        SkeletonDocument doc = new SkeletonDocument(skeleton3());
+        var before = doc.snapshot();
+
+        assertTrue(helper, "adds compatible skeleton", doc.addCompatibleSkeleton("es:base_humanoid"));
+        doc.setTranslationRetarget("spine", TranslationRetarget.SKELETON, true);
+        assertEq(helper, "spine set", TranslationRetarget.SKELETON, doc.translationRetarget("spine"));
+        assertEq(helper, "child arm set by subtree", TranslationRetarget.SKELETON, doc.translationRetarget("arm"));
+        assertEq(helper, "root untouched", TranslationRetarget.ANIMATION, doc.translationRetarget("root"));
+
+        doc.restore(before);
+        assertTrue(helper, "compatible cleared on restore", doc.compatibleWith().isEmpty());
+        assertEq(helper, "spine restored", TranslationRetarget.ANIMATION, doc.translationRetarget("spine"));
+        assertEq(helper, "arm restored", TranslationRetarget.ANIMATION, doc.translationRetarget("arm"));
+        helper.succeed();
+    }
+
+    /** Tier 2 IKRig and IKRetargeter survive their Resource NBT round-trips intact. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void ikRigAndRetargeterSurviveResourceRoundTrip(GameTestHelper helper) {
+        var registries = Platform.getFrozenRegistry();
+        IKRig rig = new IKRig(
+                "es:monster_skel",
+                "Pelvis",
+                List.of(
+                        new IKRig.Chain("Spine", "Spine1", "Spine3"),
+                        new IKRig.Chain("LeftArm", "UpperArm_L", "Hand_L", "hand_l_goal")));
+        IKRig loadedRig = IKRigResource.INSTANCE.deserializeResource(
+                IKRigResource.INSTANCE.serializeResource(rig, registries), registries);
+        assertEq(helper, "rig skeletonRef", "es:monster_skel", loadedRig.skeletonRef());
+        assertEq(helper, "rig root", "Pelvis", loadedRig.retargetRoot());
+        assertEq(helper, "rig chain count", 2, loadedRig.chains().size());
+        assertEq(helper, "rig ikGoal", "hand_l_goal", loadedRig.chain("LeftArm").ikGoal());
+
+        org.joml.Quaternionf offset = new org.joml.Quaternionf().rotationZ((float) Math.toRadians(30));
+        IKRetargeter retargeter = new IKRetargeter(
+                "es:src_ik",
+                "es:tgt_ik",
+                List.of(new IKRetargeter.ChainMapping("LeftArm", "LeftArm", true, true, 0.75f)),
+                Map.of("UpperArm_L", offset),
+                1.25f,
+                1.5f);
+        IKRetargeter loadedRet = IKRetargeterResource.INSTANCE.deserializeResource(
+                IKRetargeterResource.INSTANCE.serializeResource(retargeter, registries), registries);
+        assertEq(helper, "source rig", "es:src_ik", loadedRet.sourceIkRigRef());
+        assertEq(helper, "target rig", "es:tgt_ik", loadedRet.targetIkRigRef());
+        assertEq(helper, "root scale", 1.25f, loadedRet.rootHeightScaleOverride(), EPS);
+        assertEq(helper, "stride scale", 1.5f, loadedRet.strideScale(), EPS);
+        assertEq(helper, "mapping count", 1, loadedRet.chainMappings().size());
+        assertTrue(
+                helper,
+                "mapping IK enabled",
+                loadedRet.chainMappings().getFirst().enableIk());
+        assertEq(
+                helper,
+                "mapping blend",
+                0.75f,
+                loadedRet.chainMappings().getFirst().blendToSource(),
+                EPS);
+        assertTrue(
+                helper,
+                "pose offset survived",
+                Math.abs(loadedRet.targetRetargetPoseOffsets().get("UpperArm_L").dot(offset)) > 0.999f);
         helper.succeed();
     }
 }

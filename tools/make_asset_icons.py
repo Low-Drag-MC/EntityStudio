@@ -550,6 +550,27 @@ def control_rig():
     return img
 
 
+def ik_rig():
+    img = canvas()
+    # a 2-segment bone chain with root joint, mid joint and an amber IK goal diamond at the tip
+    draw(img, Part(line(6, 24, 15, 16, 2) | line(15, 16, 23, 9, 2), LIGHT),
+         Part(disc(4, 22, 6), BLUE),
+         Part(disc(13, 14, 5), GRAY),
+         Part(diamond(24, 8, 9) - diamond(24, 8, 3), AMBER))
+    return img
+
+
+def ik_retargeter():
+    img = canvas()
+    # two bone stems (source left in blue, target right in green) linked by a transfer arrow
+    draw(img, Part(line(8, 25, 8, 9, 2), LIGHT),
+         Part(disc(5, 6, 6), BLUE),
+         Part(line(24, 25, 24, 7, 2), LIGHT),
+         Part(disc(21, 4, 6), GREEN),
+         Part(rect(12, 15, 19, 17) | line(17, 12, 20, 16, 1) | line(17, 20, 20, 16, 1), AMBER))
+    return img
+
+
 def combo_graph():
     img = canvas()
     put(img, line(6, 25, 14, 17, 2) | line(14, 17, 23, 8, 2), LINE)
@@ -602,6 +623,8 @@ def curve():
 
 ICONS = {
     "source_model": source_model,
+    "ik_rig": ik_rig,
+    "ik_retargeter": ik_retargeter,
     "physics_asset": physics_asset,
     "chain_preset": chain_preset,
     "physical_material": physical_material,

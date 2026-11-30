@@ -37,6 +37,9 @@ public final class ClipCodec {
         if (clip.forceRootLock()) {
             tag.putBoolean("forceRootLock", true);
         }
+        if (!clip.skeletonRef().isEmpty()) {
+            tag.putString("skeleton", clip.skeletonRef());
+        }
 
         ListTag notifies = new ListTag();
         for (int i = 0; i < clip.notifyCount(); i++) {
@@ -139,7 +142,8 @@ public final class ClipCodec {
         return new Clip(name, duration, loop, tracks, notifies, notifyTracks, curves, syncMarkers, rootMotion)
                 .withRootMotionEnabled(tag.getBoolean("enableRootMotion"))
                 .withForceRootLock(tag.getBoolean("forceRootLock"))
-                .withAdditive(readAdditive(tag));
+                .withAdditive(readAdditive(tag))
+                .withSkeletonRef(tag.getString("skeleton"));
     }
 
     /**

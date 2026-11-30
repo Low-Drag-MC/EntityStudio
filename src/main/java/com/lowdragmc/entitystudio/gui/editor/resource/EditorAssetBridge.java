@@ -250,6 +250,11 @@ public final class EditorAssetBridge {
         AssetPickers.register(ESAssetKinds.CLIP, ClipResource.INSTANCE, ref -> ClipResource.INSTANCE.getIcon());
         AssetPickers.register(
                 ESAssetKinds.SKELETON, SkeletonResource.INSTANCE, ref -> SkeletonResource.INSTANCE.getIcon());
+        AssetPickers.register(ESAssetKinds.IK_RIG, IKRigResource.INSTANCE, ref -> IKRigResource.INSTANCE.getIcon());
+        AssetPickers.register(
+                ESAssetKinds.IK_RETARGETER,
+                IKRetargeterResource.INSTANCE,
+                ref -> IKRetargeterResource.INSTANCE.getIcon());
         AssetPickers.register(
                 ESAssetKinds.PHYSICS_ASSET,
                 PhysicsAssetResource.INSTANCE,

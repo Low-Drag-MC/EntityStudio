@@ -17,6 +17,8 @@ import com.lowdragmc.entitystudio.core.movement.graph.CompiledMoveGraph;
 import com.lowdragmc.entitystudio.core.movement.graph.MoveGraphContext;
 import com.lowdragmc.entitystudio.core.physics.PhysicalMaterial;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
+import com.lowdragmc.entitystudio.core.retarget.IKRetargeter;
+import com.lowdragmc.entitystudio.core.retarget.IKRig;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.core.statetree.StateTree;
 import com.lowdragmc.entitystudio.runtime.animation.ExposedVariables;
@@ -83,6 +85,8 @@ public final class ESAssetKinds {
     public static final String SHADER_GRAPH_ID = "shader_graph";
     public static final String CLIP_ID = "clip";
     public static final String SKELETON_ID = "skeleton";
+    public static final String IK_RIG_ID = "ik_rig";
+    public static final String IK_RETARGETER_ID = "ik_retargeter";
     public static final String BLUEPRINT_ID = "blueprint";
     public static final String BLEND_SPACE_ID = "blend_space";
     public static final String INPUT_ACTION_ID = "input_action";
@@ -138,6 +142,15 @@ public final class ESAssetKinds {
     public static final ESAssetKind<Skeleton> SKELETON = register(ESAssetKind.builder(SKELETON_ID, Skeleton.class)
             .file("es_skeleton", SkeletonCodec::read)
             .build());
+    /** Semantic bone chains and retarget root for cross-topology IK retargeting (Tier 2). */
+    public static final ESAssetKind<IKRig> IK_RIG = register(ESAssetKind.builder(IK_RIG_ID, IKRig.class)
+            .file("es_ik_rig", IKRigCodec::read)
+            .build());
+    /** Chain mappings, retarget pose offsets, and FK/IK settings between two {@link IKRig}s (Tier 2). */
+    public static final ESAssetKind<IKRetargeter> IK_RETARGETER =
+            register(ESAssetKind.builder(IK_RETARGETER_ID, IKRetargeter.class)
+                    .file("es_ik_retargeter", IKRetargeterCodec::read)
+                    .build());
     /**
      * The asset tag; what the runtime reads is one of the segments below. Read from a file, only
      * those segments are kept — the editor's node models are most of the file and nothing reads them.

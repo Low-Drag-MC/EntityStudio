@@ -6,12 +6,14 @@ import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.core.skeleton.Joint;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.skeleton.TranslationRetarget;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -41,10 +43,21 @@ public final class SkeletonCodec {
             jointTag.putIntArray("r", FloatPacking.pack(new float[] {q.x, q.y, q.z, q.w}));
             bind.getScale(i, v);
             jointTag.putIntArray("s", FloatPacking.pack(new float[] {v.x, v.y, v.z}));
+            TranslationRetarget mode = skeleton.translationRetarget(i);
+            if (mode != TranslationRetarget.ANIMATION) {
+                jointTag.putString("retarget", mode.name());
+            }
             joints.add(jointTag);
         }
         tag.put("joints", joints);
         writeProfiles(skeleton, tag);
+        if (!skeleton.compatibleWith().isEmpty()) {
+            ListTag compat = new ListTag();
+            for (String ref : skeleton.compatibleWith()) {
+                compat.add(StringTag.valueOf(ref));
+            }
+            tag.put("compatibleWith", compat);
+        }
         return tag;
     }
 
@@ -117,6 +130,7 @@ public final class SkeletonCodec {
         int count = jointsTag.size();
         Joint[] joints = new Joint[count];
         LocalPose bind = new LocalPose(count);
+        TranslationRetarget[] modes = new TranslationRetarget[count];
         for (int i = 0; i < count; i++) {
             CompoundTag jointTag = jointsTag.getCompound(i);
             joints[i] = new Joint(jointTag.getString("name"), jointTag.getInt("parent"));
@@ -126,7 +140,20 @@ public final class SkeletonCodec {
             bind.setTranslation(i, t[0], t[1], t[2]);
             bind.setRotation(i, r[0], r[1], r[2], r[3]);
             bind.setScale(i, s[0], s[1], s[2]);
+            modes[i] = TranslationRetarget.parse(jointTag.getString("retarget"), TranslationRetarget.ANIMATION);
         }
-        return new Skeleton(joints, bind, readProfiles(tag));
+        List<String> compatibleWith = List.of();
+        if (tag.contains("compatibleWith", Tag.TAG_LIST)) {
+            ListTag compatTag = tag.getList("compatibleWith", Tag.TAG_STRING);
+            List<String> list = new ArrayList<>(compatTag.size());
+            for (int i = 0; i < compatTag.size(); i++) {
+                String ref = compatTag.getString(i);
+                if (!ref.isEmpty()) {
+                    list.add(ref);
+                }
+            }
+            compatibleWith = list;
+        }
+        return new Skeleton(joints, bind, readProfiles(tag), compatibleWith, modes);
     }
 }

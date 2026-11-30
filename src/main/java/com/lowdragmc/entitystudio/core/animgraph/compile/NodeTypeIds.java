@@ -8,6 +8,7 @@ public final class NodeTypeIds {
     // pose nodes (ANIMGRAPH graphs)
     public static final String OUTPUT_POSE = "anim.output_pose";
     public static final String SEQUENCE_PLAYER = "anim.sequence_player";
+    public static final String RETARGET_CLIP = "anim.retarget_clip";
     public static final String BLEND = "anim.blend";
     public static final String BLEND_SPACE = "anim.blend_space";
     public static final String LAYERED_BLEND_PER_BONE = "anim.layered_blend_per_bone";

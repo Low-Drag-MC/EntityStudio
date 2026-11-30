@@ -4,9 +4,12 @@ import com.lowdragmc.entitystudio.core.notify.NotifyCollector;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.notify.NotifyTrack;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import com.lowdragmc.entitystudio.core.skeleton.SkeletonRemapping;
 import java.util.Arrays;
 import java.util.Comparator;
 import org.jetbrains.annotations.Nullable;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 /**
  * An immutable animation clip: a set of {@link Track}s plus notifies and metadata.
@@ -66,6 +69,12 @@ public final class Clip {
      * every one written before additive existed.
      */
     private final AdditiveSettings additive;
+    /**
+     * Asset reference of the skeleton this clip was authored/imported against (empty when unspecified). Used by
+     * {@link ClipBinding#bind(Clip, com.lowdragmc.entitystudio.core.skeleton.Skeleton, com.lowdragmc.entitystudio.core.animgraph.SkeletonResolver)}
+     * to build a {@link SkeletonRemapping} when played on a compatible skeleton (doc 23 §2.3).
+     */
+    private final String skeletonRef;
 
     /**
      * A clip with no named curves — every clip an importer produces. An overload rather than a
@@ -113,7 +122,8 @@ public final class Clip {
                 rootMotion,
                 false,
                 false,
-                AdditiveSettings.NONE);
+                AdditiveSettings.NONE,
+                "");
     }
 
     /** The full shape: named notify tracks as well. Missing track names are filled in by {@link NotifyTrack#covering}. */
@@ -139,7 +149,8 @@ public final class Clip {
                 rootMotion,
                 false,
                 false,
-                AdditiveSettings.NONE);
+                AdditiveSettings.NONE,
+                "");
     }
 
     private Clip(
@@ -154,7 +165,8 @@ public final class Clip {
             RootMotionTrack rootMotion,
             boolean enableRootMotion,
             boolean forceRootLock,
-            AdditiveSettings additive) {
+            AdditiveSettings additive,
+            String skeletonRef) {
         if (duration <= 0) throw new IllegalArgumentException("clip duration must be positive: " + duration);
         for (Track track : tracks) {
             if (track.endTime() > duration + 1e-4f) {
@@ -209,6 +221,7 @@ public final class Clip {
         this.enableRootMotion = enableRootMotion;
         this.forceRootLock = forceRootLock;
         this.additive = additive == null ? AdditiveSettings.NONE : additive;
+        this.skeletonRef = skeletonRef == null ? "" : skeletonRef;
     }
 
     /** The same clip with {@link #enableRootMotion()} set; this instance when nothing changes. */
@@ -228,7 +241,8 @@ public final class Clip {
                 rootMotion,
                 on,
                 forceRootLock,
-                additive);
+                additive,
+                skeletonRef);
     }
 
     /** The same clip with {@link #forceRootLock()} set; this instance when nothing changes. */
@@ -248,7 +262,8 @@ public final class Clip {
                 rootMotion,
                 enableRootMotion,
                 on,
-                additive);
+                additive,
+                skeletonRef);
     }
 
     /**
@@ -279,7 +294,8 @@ public final class Clip {
                 rootMotion,
                 enableRootMotion,
                 forceRootLock,
-                additive);
+                additive,
+                skeletonRef);
     }
 
     /**
@@ -307,7 +323,8 @@ public final class Clip {
                 rootMotion,
                 enableRootMotion,
                 forceRootLock,
-                additive);
+                additive,
+                skeletonRef);
     }
 
     /** The same clip with {@link #additive()} set; this instance when nothing changes. */
@@ -328,7 +345,35 @@ public final class Clip {
                 rootMotion,
                 enableRootMotion,
                 forceRootLock,
+                wanted,
+                skeletonRef);
+    }
+
+    /** The same clip with {@link #skeletonRef()} set; this instance when nothing changes. */
+    public Clip withSkeletonRef(@Nullable String ref) {
+        String wanted = ref == null ? "" : ref;
+        if (wanted.equals(skeletonRef)) {
+            return this;
+        }
+        return new Clip(
+                name,
+                duration,
+                loop,
+                tracks,
+                notifies,
+                notifyTracks,
+                curves,
+                syncMarkers,
+                rootMotion,
+                enableRootMotion,
+                forceRootLock,
+                additive,
                 wanted);
+    }
+
+    /** Asset ref of the skeleton this clip was authored against, or {@code ""} when unspecified. */
+    public String skeletonRef() {
+        return skeletonRef;
     }
 
     private static final ClipCurve[] NO_CURVES = new ClipCurve[0];
@@ -453,14 +498,39 @@ public final class Clip {
 
     private void sampleAt(float t, ClipBinding binding, LocalPose dest, SampleCursors cursors) {
         float[] out = cursors.scratch;
+        SkeletonRemapping remapping = binding.remapping();
+        if (remapping == null || remapping.isIdentity()) {
+            for (int i = 0; i < tracks.length; i++) {
+                int joint = binding.jointOf(i);
+                if (joint < 0) continue;
+                Track track = tracks[i];
+                cursors.cursor[i] = track.sample(t, cursors.cursor[i], out);
+                switch (track.path()) {
+                    case TRANSLATION -> dest.setTranslation(joint, out[0], out[1], out[2]);
+                    case ROTATION -> dest.setRotation(joint, out[0], out[1], out[2], out[3]);
+                    case SCALE -> dest.setScale(joint, out[0], out[1], out[2]);
+                }
+            }
+            return;
+        }
+        Vector3f v = cursors.retargetVec;
+        Quaternionf q = cursors.retargetQuat;
         for (int i = 0; i < tracks.length; i++) {
             int joint = binding.jointOf(i);
             if (joint < 0) continue;
             Track track = tracks[i];
             cursors.cursor[i] = track.sample(t, cursors.cursor[i], out);
             switch (track.path()) {
-                case TRANSLATION -> dest.setTranslation(joint, out[0], out[1], out[2]);
-                case ROTATION -> dest.setRotation(joint, out[0], out[1], out[2], out[3]);
+                case TRANSLATION -> {
+                    v.set(out[0], out[1], out[2]);
+                    remapping.retargetTranslation(joint, v);
+                    dest.setTranslation(joint, v.x, v.y, v.z);
+                }
+                case ROTATION -> {
+                    q.set(out[0], out[1], out[2], out[3]);
+                    remapping.retargetRotation(joint, q);
+                    dest.setRotation(joint, q.x, q.y, q.z, q.w);
+                }
                 case SCALE -> dest.setScale(joint, out[0], out[1], out[2]);
             }
         }

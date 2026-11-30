@@ -373,7 +373,11 @@ public final class SlotNode extends AnimNode {
                     || state.blendProfile().isEmpty()) {
                 continue;
             }
-            if (s.profiles.profile(instance.binding().skeleton(), state.blendProfile()) != null) {
+            if (s.profiles.resolve(
+                            instance.binding().skeleton(),
+                            state.blendProfile(),
+                            instance.binding().skeletonResolver())
+                    != null) {
                 return true;
             }
         }
@@ -438,7 +442,10 @@ public final class SlotNode extends AnimNode {
 
     @Nullable
     private MontageBoneBlend.Profile profileOf(AnimGraphInstance instance, State s, MontageEvalState state) {
-        return s.profiles.profile(instance.binding().skeleton(), state.blendProfile());
+        return s.profiles.resolve(
+                instance.binding().skeleton(),
+                state.blendProfile(),
+                instance.binding().skeletonResolver());
     }
 
     /** {@code FAnimTrack::GetAnimationPose}: the segment under the position, sampled in clip time. */
@@ -507,7 +514,8 @@ public final class SlotNode extends AnimNode {
                 curveSlots[c] = instance.internCurve(clip.curve(c).name());
             }
             Skeleton rig = instance.binding().skeleton();
-            ClipBinding clipBinding = ClipBinding.bind(clip, rig);
+            ClipBinding clipBinding =
+                    ClipBinding.bind(clip, rig, instance.binding().skeletonResolver());
             AdditiveSampler additive = AdditiveSampler.of(clip, clipBinding, rig, baseClip);
             if (additive != null && !additive.issue().isEmpty()) {
                 // a montage's clips are resolved per play, so this cannot go in the graph's binding diagnostics; once

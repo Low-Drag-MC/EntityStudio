@@ -11,10 +11,12 @@ import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.clip.BlendSpaceBinding;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipBinding;
+import com.lowdragmc.entitystudio.core.retarget.IKRetargetResolver;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfile;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.core.skeleton.BranchFilterWeights;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.skeleton.SkeletonResolver;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
@@ -81,6 +83,8 @@ public final class AnimGraphBinding {
     private final ConcurrentHashMap<String, Object> dynamicSpaces = new ConcurrentHashMap<>();
 
     private final BlendSpaceResolver blendSpaceResolver;
+    private final SkeletonResolver skeletonResolver;
+    private final IKRetargetResolver retargetResolver;
     private static final Object UNRESOLVED = new Object();
     private static final int MAX_DYNAMIC_CLIPS = 16;
 
@@ -106,9 +110,13 @@ public final class AnimGraphBinding {
             String[] curveNames,
             IdentityHashMap<Clip, int[]> curveSlots,
             ClipResolver resolver,
-            BlendSpaceResolver blendSpaceResolver) {
+            BlendSpaceResolver blendSpaceResolver,
+            SkeletonResolver skeletonResolver,
+            IKRetargetResolver retargetResolver) {
         this.resolver = resolver;
         this.blendSpaceResolver = blendSpaceResolver;
+        this.skeletonResolver = skeletonResolver;
+        this.retargetResolver = retargetResolver;
         this.graph = graph;
         this.skeleton = skeleton;
         this.clips = clips;
@@ -124,11 +132,32 @@ public final class AnimGraphBinding {
 
     /** With no blend space resolver, for a graph with no blend space nodes. */
     public static AnimGraphBinding bind(CompiledAnimGraph graph, Skeleton skeleton, ClipResolver resolver) {
-        return bind(graph, skeleton, resolver, name -> null);
+        return bind(graph, skeleton, resolver, name -> null, SkeletonResolver.NONE, IKRetargetResolver.NONE);
     }
 
     public static AnimGraphBinding bind(
             CompiledAnimGraph graph, Skeleton skeleton, ClipResolver resolver, BlendSpaceResolver blendSpaceResolver) {
+        return bind(graph, skeleton, resolver, blendSpaceResolver, SkeletonResolver.NONE, IKRetargetResolver.NONE);
+    }
+
+    public static AnimGraphBinding bind(
+            CompiledAnimGraph graph,
+            Skeleton skeleton,
+            ClipResolver resolver,
+            BlendSpaceResolver blendSpaceResolver,
+            @Nullable SkeletonResolver skeletonResolver) {
+        return bind(graph, skeleton, resolver, blendSpaceResolver, skeletonResolver, IKRetargetResolver.NONE);
+    }
+
+    public static AnimGraphBinding bind(
+            CompiledAnimGraph graph,
+            Skeleton skeleton,
+            ClipResolver resolver,
+            BlendSpaceResolver blendSpaceResolver,
+            @Nullable SkeletonResolver skeletonResolver,
+            @Nullable IKRetargetResolver retargetResolver) {
+        SkeletonResolver skeletons = skeletonResolver == null ? SkeletonResolver.NONE : skeletonResolver;
+        IKRetargetResolver retargets = retargetResolver == null ? IKRetargetResolver.NONE : retargetResolver;
         List<String> diagnostics = new ArrayList<>();
         int clipCount = graph.clipCount();
         Clip[] clips = new Clip[clipCount];
@@ -142,7 +171,7 @@ public final class AnimGraphBinding {
                 continue;
             }
             clips[i] = clip;
-            bindings[i] = ClipBinding.bind(clip, skeleton);
+            bindings[i] = ClipBinding.bind(clip, skeleton, skeletons);
             for (String joint : bindings[i].unresolvedJoints()) {
                 diagnostics.add("clip " + name + ": joint not in skeleton: " + joint);
             }
@@ -174,12 +203,12 @@ public final class AnimGraphBinding {
                 profileModes[i] = BlendProfileMode.BLEND_MASK;
                 continue;
             }
-            BlendProfile profile = resolveProfile(slot, skeleton, diagnostics);
+            BlendProfile profile = resolveProfile(slot, skeleton, skeletons, diagnostics);
             profileWeights[i] = profile.expand(skeleton, diagnostics::add);
             profileModes[i] = profile.mode();
         }
         Map<String, BlendSpaceBinding> blendSpaces =
-                bindBlendSpaces(graph, skeleton, resolver, blendSpaceResolver, diagnostics);
+                bindBlendSpaces(graph, skeleton, resolver, blendSpaceResolver, skeletons, diagnostics);
         List<String> curveNames = new ArrayList<>();
         IdentityHashMap<Clip, int[]> curveSlots = new IdentityHashMap<>();
         for (Clip clip : clips) {
@@ -206,7 +235,19 @@ public final class AnimGraphBinding {
                 curveNames.toArray(new String[0]),
                 curveSlots,
                 resolver,
-                blendSpaceResolver);
+                blendSpaceResolver,
+                skeletons,
+                retargets);
+    }
+
+    /** Resolver for compatible source skeletons, used by dynamic clips and montage slots. */
+    public SkeletonResolver skeletonResolver() {
+        return skeletonResolver;
+    }
+
+    /** Resolver for Tier 2 {@code IKRetargeter} and {@code IKRig} assets, used by {@code RetargetClipNode}. */
+    public IKRetargetResolver retargetResolver() {
+        return retargetResolver;
     }
 
     /**
@@ -233,7 +274,7 @@ public final class AnimGraphBinding {
             WarnOnce.warn("dynamic-clip:" + ref, "a graph variable names a clip that does not resolve: {}", ref);
             return null;
         }
-        ClipBinding clipBinding = ClipBinding.bind(clip, skeleton);
+        ClipBinding clipBinding = ClipBinding.bind(clip, skeleton, skeletonResolver);
         // what bind() reports for a clip the graph named itself: one chosen at run time can be as
         // wrong for this rig, and silence there is a character that just stops moving
         for (String joint : clipBinding.unresolvedJoints()) {
@@ -361,7 +402,8 @@ public final class AnimGraphBinding {
      * missing mask contributes nothing and a missing transition profile leaves the crossfade as it was: "as if the
      * author had not set one", the only degradation that cannot be mistaken for an authored intent.
      */
-    private static BlendProfile resolveProfile(BlendProfileSlot slot, Skeleton skeleton, List<String> diagnostics) {
+    private static BlendProfile resolveProfile(
+            BlendProfileSlot slot, Skeleton skeleton, SkeletonResolver skeletons, List<String> diagnostics) {
         BlendProfileMode neutral = slot.usage() == BlendProfileSlot.Usage.MASK
                 ? BlendProfileMode.BLEND_MASK
                 : BlendProfileMode.TIME_FACTOR;
@@ -369,6 +411,17 @@ public final class AnimGraphBinding {
             return BlendProfile.empty("", neutral);
         }
         BlendProfile resolved = skeleton.profile(slot.name());
+        if (resolved == null) {
+            for (String compatRef : skeleton.compatibleWith()) {
+                Skeleton compat = skeletons.resolve(compatRef);
+                if (compat != null) {
+                    resolved = compat.profile(slot.name());
+                    if (resolved != null) {
+                        break;
+                    }
+                }
+            }
+        }
         if (resolved == null) {
             diagnostics.add("blend profile not on this skeleton: " + slot.name());
             return BlendProfile.empty(slot.name(), neutral);
@@ -422,6 +475,7 @@ public final class AnimGraphBinding {
             Skeleton skeleton,
             ClipResolver clipResolver,
             BlendSpaceResolver resolver,
+            SkeletonResolver skeletons,
             List<String> diagnostics) {
         // insertion-ordered: the curve name table is built by walking this, and an index order that
         // depended on hash iteration would differ between two runs of the same build
@@ -447,7 +501,7 @@ public final class AnimGraphBinding {
                     diagnostics.add("blend space not found: " + name);
                     return;
                 }
-                BlendSpaceBinding binding = BlendSpaceBinding.bind(space, skeleton, clipResolver::resolve);
+                BlendSpaceBinding binding = BlendSpaceBinding.bind(space, skeleton, clipResolver::resolve, skeletons);
                 diagnostics.addAll(binding.diagnostics());
                 bound.put(name, binding);
             });
@@ -486,7 +540,7 @@ public final class AnimGraphBinding {
                     "dynamic-space:" + ref, "a graph variable names a blend space that does not resolve: {}", ref);
             return null;
         }
-        BlendSpaceBinding binding = BlendSpaceBinding.bind(space, skeleton, resolver::resolve);
+        BlendSpaceBinding binding = BlendSpaceBinding.bind(space, skeleton, resolver::resolve, skeletonResolver);
         storeSpace(ref, binding);
         return binding;
     }

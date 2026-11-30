@@ -17,6 +17,10 @@ public final class ESIcons {
     public static SpriteTexture PREFAB_BG = Icons.icon(EntityStudio.MODID, "prefab_bg");
     public static SpriteTexture SKELETON = Icons.icon(EntityStudio.MODID, "skeleton");
     public static SpriteTexture SKELETON_BG = Icons.icon(EntityStudio.MODID, "skeleton_bg");
+    public static SpriteTexture IK_RIG = Icons.icon(EntityStudio.MODID, "ik_rig");
+    public static SpriteTexture IK_RIG_BG = Icons.icon(EntityStudio.MODID, "ik_rig_bg");
+    public static SpriteTexture IK_RETARGETER = Icons.icon(EntityStudio.MODID, "ik_retargeter");
+    public static SpriteTexture IK_RETARGETER_BG = Icons.icon(EntityStudio.MODID, "ik_retargeter_bg");
 
     // asset types, each with the _BG a resource cell shows; drawn by tools/make_asset_icons.py
     public static SpriteTexture SOURCE_MODEL = Icons.icon(EntityStudio.MODID, "source_model");

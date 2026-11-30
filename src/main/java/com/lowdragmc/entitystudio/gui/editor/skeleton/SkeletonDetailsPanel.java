@@ -2,11 +2,15 @@ package com.lowdragmc.entitystudio.gui.editor.skeleton;
 
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.skeleton.TranslationRetarget;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ConfiguratorLayouts;
 import com.lowdragmc.entitystudio.gui.editor.configurator.PanelConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.preview.EditorMeta;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewRows;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
+import com.lowdragmc.entitystudio.gui.editor.resource.AssetPickers;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
@@ -203,10 +207,11 @@ public class SkeletonDetailsPanel extends UIElement {
             if (!foreign.isEmpty()) {
                 father.addConfigurator(previewMismatchGroup(foreign));
             }
+            father.addConfigurator(selectedBoneGroup());
+            father.addConfigurator(compatibleSkeletonsGroup());
             father.addConfigurator(profilesGroup());
             String selected = state.selectedProfile();
             if (selected != null) {
-                father.addConfigurator(selectedBoneGroup());
                 father.addConfigurator(entriesGroup());
                 var missing = missingBones(selected);
                 if (!missing.isEmpty()) {
@@ -470,6 +475,59 @@ public class SkeletonDetailsPanel extends UIElement {
         return row;
     }
 
+    // ------------------------------------------------------------------ compatible skeletons
+
+    private String compatibleSignature() {
+        return state.document.compatibleWith() + "|" + state.writable;
+    }
+
+    private ConfiguratorGroup compatibleSkeletonsGroup() {
+        ConfiguratorGroup group = new ConfiguratorGroup("es.skeleton.compatible", false);
+        group.setId("es_skeleton_compatible");
+        bindTitle(
+                group,
+                () -> Component.translatable(
+                        "es.skeleton.compatible",
+                        state.document.compatibleWith().size()));
+        LiveRowList compatList = new LiveRowList(this::compatibleSignature, list -> {
+            List<String> refs = state.document.compatibleWith();
+            for (int i = 0; i < refs.size(); i++) {
+                String ref = refs.get(i);
+                UIElement row = row(false);
+                row.setId("es_skeleton_compat_" + i);
+                String labelText = AssetLookup.displayName(ref);
+                UIElement nameLabel = rowName(labelText.isEmpty() ? ref : labelText, TEXT);
+                nameLabel.style(style -> style.tooltips(Component.literal(ref)));
+                row.addChild(nameLabel);
+                if (state.writable) {
+                    Button remove = iconButton(
+                            Icons.CLOSE,
+                            "es.skeleton.compatible.remove",
+                            () -> editor.accept(
+                                    "es.skeleton.edit.remove_compatible",
+                                    () -> state.document.removeCompatibleSkeleton(ref)));
+                    remove.setId("es_skeleton_compat_remove_" + i);
+                    row.addChild(remove);
+                }
+                list.addChild(row);
+            }
+            if (refs.isEmpty()) {
+                list.addChild(note(Component.translatable("es.skeleton.compatible.none")));
+            }
+        });
+        group.addConfigurator(new PanelConfigurator(compatList));
+        if (state.writable) {
+            var picker = AssetPickers.row("es.skeleton.compatible.add", ESAssetKinds.SKELETON, () -> "", ref -> {
+                if (ref != null && !ref.isEmpty()) {
+                    editor.accept("es.skeleton.edit.add_compatible", () -> state.document.addCompatibleSkeleton(ref));
+                }
+            });
+            picker.setId("es_skeleton_compat_add");
+            group.addConfigurator(ConfiguratorLayouts.shrinkLabel(picker));
+        }
+        return group;
+    }
+
     // ------------------------------------------------------------------ the selected bone
 
     /**
@@ -488,6 +546,44 @@ public class SkeletonDetailsPanel extends UIElement {
             return group;
         }
         group.setLabel(Component.translatable("es.skeleton.selected", bone));
+        // Per-bone translation retargeting mode (always editable for a focused bone, independent of blend profiles)
+        SelectorConfigurator<TranslationRetarget> retargetMode = new SelectorConfigurator<>(
+                "es.skeleton.retarget.mode",
+                () -> state.document.translationRetarget(bone),
+                value -> {
+                    if (state.writable && value != null) {
+                        editor.accept(
+                                "es.skeleton.edit.retarget",
+                                () -> state.document.setTranslationRetarget(bone, value, false));
+                    }
+                },
+                state.document.translationRetarget(bone),
+                true,
+                List.of(TranslationRetarget.values()),
+                value -> Component.translatable(
+                                "es.skeleton.retarget.mode." + value.name().toLowerCase(Locale.ROOT))
+                        .getString());
+        retargetMode.setId("es_skeleton_retarget_mode");
+        retargetMode.selector.layout(l -> l.widthPercent(100));
+        retargetMode.setActive(state.writable);
+        group.addConfigurator(ConfiguratorLayouts.shrinkLabel(retargetMode));
+
+        if (state.writable) {
+            Button applySubtree = new Button();
+            applySubtree.setId("es_skeleton_retarget_subtree");
+            applySubtree.setText("es.skeleton.retarget.apply_subtree");
+            applySubtree.setOnClick(e -> {
+                TranslationRetarget current = state.document.translationRetarget(bone);
+                editor.accept(
+                        "es.skeleton.edit.retarget", () -> state.document.setTranslationRetarget(bone, current, true));
+            });
+            applySubtree.layout(l -> l.widthPercent(100));
+            group.addConfigurator(new PanelConfigurator(applySubtree));
+        }
+
+        if (state.selectedProfile() == null) {
+            return group;
+        }
         // Bound: typing a value here creates the entry, and whether a bone has an entry is not part of the pane's
         // signature, so nothing rebuilds this row when it stops being true.
         group.addConfigurator(new PanelConfigurator(boundNote(() -> hasEntry(bone)

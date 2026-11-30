@@ -29,6 +29,9 @@ import com.lowdragmc.entitystudio.core.notify.NotifyDispatcher;
 import com.lowdragmc.entitystudio.core.notify.NotifyEnvironment;
 import com.lowdragmc.entitystudio.core.physics.PhysicalMaterial;
 import com.lowdragmc.entitystudio.core.physics.PhysicsAsset;
+import com.lowdragmc.entitystudio.core.retarget.IKRetargetResolver;
+import com.lowdragmc.entitystudio.core.retarget.IKRetargeter;
+import com.lowdragmc.entitystudio.core.retarget.IKRig;
 import com.lowdragmc.entitystudio.core.rpc.ESRpcSchema;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgTypes;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgs;
@@ -38,6 +41,7 @@ import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.PoseSnapshot;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.skeleton.SkeletonResolver;
 import com.lowdragmc.entitystudio.core.state.*;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.core.wind.WindQuery;
@@ -1738,6 +1742,26 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         return ref -> library.get(ESAssetKinds.CLIP, ref);
     }
 
+    private SkeletonResolver skeletonResolver() {
+        ESAssets library = assets();
+        return ref -> library.get(ESAssetKinds.SKELETON, ref);
+    }
+
+    private IKRetargetResolver retargetResolver() {
+        ESAssets library = assets();
+        return new IKRetargetResolver() {
+            @Override
+            public @Nullable IKRetargeter resolveRetargeter(String ref) {
+                return library.get(ESAssetKinds.IK_RETARGETER, ref);
+            }
+
+            @Override
+            public @Nullable IKRig resolveRig(String ref) {
+                return library.get(ESAssetKinds.IK_RIG, ref);
+            }
+        };
+    }
+
     private BlendSpaceResolver blendSpaceResolver() {
         ESAssets library = assets();
         // the live hook belongs to the blend space editor's own preview, which never shares a
@@ -2575,7 +2599,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         if (graph == null) {
             return null;
         }
-        AnimGraphBinding binding = AnimGraphBinding.bind(graph, rig, libraryResolvers(), blendSpaceResolver());
+        AnimGraphBinding binding = AnimGraphBinding.bind(
+                graph, rig, libraryResolvers(), blendSpaceResolver(), skeletonResolver(), retargetResolver());
         for (String diagnostic : binding.diagnostics()) {
             EntityStudio.LOGGER.warn("java blueprint '{}': {}", blueprint.ref(), diagnostic);
         }
@@ -2912,8 +2937,13 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                         result.report().errors());
                 return null;
             }
-            AnimGraphBinding binding =
-                    AnimGraphBinding.bind(result.graph(), skeleton, libraryResolvers(), blendSpaceResolver());
+            AnimGraphBinding binding = AnimGraphBinding.bind(
+                    result.graph(),
+                    skeleton,
+                    libraryResolvers(),
+                    blendSpaceResolver(),
+                    skeletonResolver(),
+                    retargetResolver());
             for (String diagnostic : binding.diagnostics()) {
                 EntityStudio.LOGGER.warn("layer overlay '{}': {}", ref, diagnostic);
             }
@@ -2963,6 +2993,23 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                     ref -> {
                         context.asset(ESAssetKinds.BLEND_SPACE, ref);
                         return library.get(ESAssetKinds.BLEND_SPACE, ref);
+                    },
+                    ref -> {
+                        context.asset(ESAssetKinds.SKELETON, ref);
+                        return library.get(ESAssetKinds.SKELETON, ref);
+                    },
+                    new IKRetargetResolver() {
+                        @Override
+                        public @Nullable IKRetargeter resolveRetargeter(String ref) {
+                            context.asset(ESAssetKinds.IK_RETARGETER, ref);
+                            return library.get(ESAssetKinds.IK_RETARGETER, ref);
+                        }
+
+                        @Override
+                        public @Nullable IKRig resolveRig(String ref) {
+                            context.asset(ESAssetKinds.IK_RIG, ref);
+                            return library.get(ESAssetKinds.IK_RIG, ref);
+                        }
                     });
         } catch (Exception e) {
             return; // and this too
@@ -3027,8 +3074,13 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             }
             return null;
         }
-        AnimGraphBinding binding =
-                AnimGraphBinding.bind(result.graph(), skeleton, libraryResolvers(), blendSpaceResolver());
+        AnimGraphBinding binding = AnimGraphBinding.bind(
+                result.graph(),
+                skeleton,
+                libraryResolvers(),
+                blendSpaceResolver(),
+                skeletonResolver(),
+                retargetResolver());
         for (String diagnostic : binding.diagnostics()) {
             // visible at default log level — "clip not found" / "joint not in skeleton" are the two
             // most common reasons a blueprint silently plays bind pose

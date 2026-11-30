@@ -2,7 +2,7 @@ package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipBinding;
-import com.lowdragmc.entitystudio.core.clip.Track;
+import com.lowdragmc.entitystudio.core.clip.SampleCursors;
 import com.lowdragmc.entitystudio.core.notify.*;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptPin;
@@ -75,15 +75,16 @@ public class AnimationComponent extends PoseSourceComponent {
 
     @Nullable
     private String resolvedFor;
-    /** Track index -> skeleton joint index, -1 for a track this skeleton has no joint for. */
-    private int[] trackJoints = new int[0];
+    /** Track/retarget binding for the resolved clip on the resolved skeleton. */
+    @Nullable
+    private ClipBinding clipBinding;
 
-    private int[] trackCursors = new int[0];
+    @Nullable
+    private SampleCursors sampleCursors;
     /** Where the clip's lifted root is on this skeleton, to put its height back — see {@link #applyPose}. */
     @Nullable
     private ClipBinding rootBinding;
 
-    private final float[] scratch = new float[4];
     private final AssetRetry retry = new AssetRetry();
 
     /** Editor-only; see {@link #setLiveClip}. Never serialized — a document is not an asset. */
@@ -325,9 +326,14 @@ public class AnimationComponent extends PoseSourceComponent {
 
     /** How many of the resolved clip's tracks found a joint of the skeleton by name; the others are skipped. */
     public int boundTrackCount() {
+        Clip clip = resolvedClip;
+        ClipBinding binding = clipBinding;
+        if (clip == null || binding == null) {
+            return 0;
+        }
         int bound = 0;
-        for (int joint : trackJoints) {
-            if (joint >= 0) {
+        for (int i = 0; i < clip.trackCount(); i++) {
+            if (binding.jointOf(i) >= 0) {
                 bound++;
             }
         }
@@ -637,18 +643,8 @@ public class AnimationComponent extends PoseSourceComponent {
             return;
         }
         float t = clip.normalizeTime(time);
-        for (int i = 0; i < clip.trackCount() && i < trackJoints.length; i++) {
-            int joint = trackJoints[i];
-            if (joint < 0) {
-                continue;
-            }
-            Track track = clip.track(i);
-            trackCursors[i] = track.sample(t, trackCursors[i], scratch);
-            switch (track.path()) {
-                case TRANSLATION -> local.setTranslation(joint, scratch[0], scratch[1], scratch[2]);
-                case ROTATION -> local.setRotation(joint, scratch[0], scratch[1], scratch[2], scratch[3]);
-                case SCALE -> local.setScale(joint, scratch[0], scratch[1], scratch[2]);
-            }
+        if (clipBinding != null && sampleCursors != null) {
+            clip.sample(t, clipBinding, local, sampleCursors);
         }
         // The height and heading the import lifted go back on; the travel does not — this player never moves its
         // owner. Without them an imported model's own animation loses its jumps and walk bob and holds its first
@@ -729,8 +725,8 @@ public class AnimationComponent extends PoseSourceComponent {
             releaseBones();
             pose = null;
             modelPose = null;
-            trackJoints = new int[0];
-            trackCursors = new int[0];
+            clipBinding = null;
+            sampleCursors = null;
             rootBinding = null;
             return;
         }
@@ -746,18 +742,15 @@ public class AnimationComponent extends PoseSourceComponent {
         // falling back to the bind pose.
         nextSkeleton.copyBindPoseTo(pose);
         if (nextClip == null) {
-            trackJoints = new int[0];
-            trackCursors = new int[0];
+            clipBinding = null;
+            sampleCursors = null;
             rootBinding = null;
             applyPose();
             return;
         }
-        trackJoints = new int[nextClip.trackCount()];
-        trackCursors = new int[nextClip.trackCount()];
-        for (int i = 0; i < trackJoints.length; i++) {
-            trackJoints[i] = nextSkeleton.indexOf(nextClip.track(i).jointName());
-        }
-        rootBinding = nextClip.rootMotion() == null ? null : ClipBinding.bind(nextClip, nextSkeleton);
+        clipBinding = ClipBinding.bind(nextClip, nextSkeleton, ref -> assets().get(ESAssetKinds.SKELETON, ref));
+        sampleCursors = new SampleCursors(nextClip);
+        rootBinding = nextClip.rootMotion() == null ? null : clipBinding;
         applyPose();
     }
 

@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.core.clip;
 
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.skeleton.SkeletonResolver;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
@@ -47,6 +48,14 @@ public final class BlendSpaceBinding {
      *                   the graph layer that sits above it.
      */
     public static BlendSpaceBinding bind(BlendSpace space, Skeleton skeleton, Function<String, Clip> clipLookup) {
+        return bind(space, skeleton, clipLookup, SkeletonResolver.NONE);
+    }
+
+    public static BlendSpaceBinding bind(
+            BlendSpace space,
+            Skeleton skeleton,
+            Function<String, Clip> clipLookup,
+            @Nullable SkeletonResolver skeletons) {
         int n = space.sampleCount();
         Clip[] clips = new Clip[n];
         ClipBinding[] bindings = new ClipBinding[n];
@@ -60,7 +69,7 @@ public final class BlendSpaceBinding {
                 continue;
             }
             clips[i] = clip;
-            bindings[i] = ClipBinding.bind(clip, skeleton);
+            bindings[i] = ClipBinding.bind(clip, skeleton, skeletons);
             for (String joint : bindings[i].unresolvedJoints()) {
                 diagnostics.add(
                         "blend space '" + space.name() + "' clip " + clipName + ": joint not in skeleton: " + joint);

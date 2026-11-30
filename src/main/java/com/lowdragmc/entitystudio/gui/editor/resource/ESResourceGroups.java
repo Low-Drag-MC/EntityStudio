@@ -9,6 +9,7 @@ import com.lowdragmc.lowdraglib2.editor.resource.ResourceGroup;
  */
 public final class ESResourceGroups {
 
+    public static final ResourceGroup SKELETON = ResourceGroup.of("es:skeleton", "es.resource_group.skeleton");
     public static final ResourceGroup ANIMATION = ResourceGroup.of("es:animation", "es.resource_group.animation");
     public static final ResourceGroup PHYSICS = ResourceGroup.of("es:physics", "es.resource_group.physics");
     public static final ResourceGroup GAS = ResourceGroup.of("es:gas", "es.resource_group.gas");

@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfile;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.skeleton.SkeletonResolver;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -114,7 +115,17 @@ public final class MontageBoneBlend {
          */
         @Nullable
         public Profile profile(Skeleton skeleton, String name) {
-            return profile(skeleton, name, message -> WarnOnce.warn("montage-blend-profile:" + name, message));
+            return profile(
+                    skeleton,
+                    name,
+                    SkeletonResolver.NONE,
+                    message -> WarnOnce.warn("montage-blend-profile:" + name, message));
+        }
+
+        @Nullable
+        public Profile resolve(Skeleton skeleton, String name, @Nullable SkeletonResolver skeletons) {
+            return profile(
+                    skeleton, name, skeletons, message -> WarnOnce.warn("montage-blend-profile:" + name, message));
         }
 
         /**
@@ -123,20 +134,44 @@ public final class MontageBoneBlend {
          */
         @Nullable
         public Profile profile(Skeleton skeleton, String name, @Nullable Consumer<String> diagnostics) {
+            return profile(skeleton, name, SkeletonResolver.NONE, diagnostics);
+        }
+
+        @Nullable
+        public Profile profile(
+                Skeleton skeleton,
+                String name,
+                @Nullable SkeletonResolver skeletons,
+                @Nullable Consumer<String> diagnostics) {
             if (name == null || name.isEmpty()) {
                 return null;
             }
             if (resolved.containsKey(name)) {
                 return resolved.get(name);
             }
-            Profile profile = expand(skeleton, name, diagnostics);
+            Profile profile = expand(skeleton, name, skeletons, diagnostics);
             resolved.put(name, profile);
             return profile;
         }
 
         @Nullable
-        private static Profile expand(Skeleton skeleton, String name, @Nullable Consumer<String> diagnostics) {
+        private static Profile expand(
+                Skeleton skeleton,
+                String name,
+                @Nullable SkeletonResolver skeletons,
+                @Nullable Consumer<String> diagnostics) {
             BlendProfile profile = skeleton.profile(name);
+            if (profile == null && skeletons != null) {
+                for (String compatRef : skeleton.compatibleWith()) {
+                    Skeleton compat = skeletons.resolve(compatRef);
+                    if (compat != null) {
+                        profile = compat.profile(name);
+                        if (profile != null) {
+                            break;
+                        }
+                    }
+                }
+            }
             if (profile == null) {
                 if (diagnostics != null) {
                     diagnostics.accept("montage blend profile '" + name + "' is not on this skeleton");

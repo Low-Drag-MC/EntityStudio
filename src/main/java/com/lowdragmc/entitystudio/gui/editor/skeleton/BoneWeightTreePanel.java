@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.skeleton;
 
+import com.lowdragmc.entitystudio.core.skeleton.TranslationRetarget;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
@@ -142,27 +143,56 @@ public class BoneWeightTreePanel extends UIElement {
         swatch.layout(l -> {
             l.width(6);
             l.height(6);
+            l.flexShrink(0);
         });
         // the colour is per-bone data, so it is a style on the element rather than a stylesheet rule
         swatch.style(style -> style.backgroundTexture(new ColorRectTexture(SkeletonPreviewPanel.colorFor(weight))));
 
-        // Not ColorPattern.DARK_GRAY / GRAY (#444444 / #666666): against this panel's #1E1E1E they are almost the
-        // background, and made the inherited half of the rig unreadable. Dimmed, not hidden.
-        Label value = new Label();
-        value.addClass("es-skeleton-value");
-        value.setValue(Component.literal(profile == null ? "-" : format(weight)));
-        value.textStyle(style -> style.textColor(authored ? AUTHORED_COLOR : INHERITED_COLOR));
-        value.layout(l -> l.width(22));
+        row.addChild(swatch);
+        if (profile != null) {
+            // Not ColorPattern.DARK_GRAY / GRAY (#444444 / #666666): against this panel's #1E1E1E they are almost the
+            // background, and made the inherited half of the rig unreadable. Dimmed, not hidden.
+            Label value = new Label();
+            value.addClass("es-skeleton-value");
+            value.setValue(Component.literal(format(weight)));
+            value.textStyle(style -> style.textColor(authored ? AUTHORED_COLOR : INHERITED_COLOR));
+            value.layout(l -> l.width(20).flexShrink(0));
+            row.addChild(value);
+        }
+
+        TranslationRetarget retargetMode = state.document.translationRetarget(bone);
+        if (retargetMode != TranslationRetarget.ANIMATION) {
+            Label badge = new Label();
+            badge.setId("es_skel_retarget_badge_" + bone);
+            badge.setValue(Component.literal(retargetBadge(retargetMode)));
+            badge.textStyle(style -> style.textColor(0xFF7FA8D6).adaptiveWidth(true));
+            badge.layout(l -> l.flexShrink(0));
+            badge.style(style -> style.tooltips(Component.translatable(
+                    "es.skeleton.retarget.mode." + retargetMode.name().toLowerCase(Locale.ROOT))));
+            row.addChild(badge);
+        }
 
         Label label = new Label();
+        label.setId("es_skel_bone_label_" + bone);
         label.setValue(Component.literal(bone));
-        label.textStyle(style -> style.textColor(authored ? AUTHORED_COLOR : INHERITED_COLOR));
+        // adaptiveWidth is required so sibling elements never lay out on top of the bone name
+        label.textStyle(style ->
+                style.textColor(authored ? AUTHORED_COLOR : INHERITED_COLOR).adaptiveWidth(true));
+        label.layout(l -> l.flexShrink(0));
         label.style(style -> style.tooltips(Component.translatable(
                 authored ? "es.skeleton.bone.authored" : "es.skeleton.bone.inherited", format(weight))));
-
-        row.addChildren(swatch, value, label);
+        row.addChild(label);
         row.setId("es_skel_bone_" + bone);
         return row;
+    }
+
+    private static String retargetBadge(TranslationRetarget mode) {
+        return switch (mode) {
+            case ANIMATION -> "";
+            case SKELETON -> "[S]";
+            case ANIMATION_SCALED -> "[AS]";
+            case ANIMATION_RELATIVE -> "[AR]";
+        };
     }
 
     /** Two decimals, without a trailing {@code .00} on the two values almost every bone has. */
@@ -201,19 +231,42 @@ public class BoneWeightTreePanel extends UIElement {
      */
     private void openMenu(String bone, float x, float y) {
         var editorUi = editorHost.get();
-        if (editorUi == null || !state.writable || state.selectedProfile() == null) {
-            return; // read-only, or there is no table to put the bone in yet
+        if (editorUi == null || !state.writable) {
+            return; // read-only
         }
         state.setFocusedBone(bone);
         TreeBuilder.Menu menu = TreeBuilder.Menu.start();
-        menu.leaf(Icons.CHECK, "es.skeleton.menu.include_subtree", () -> includeSubtree(bone));
-        menu.leaf(Icons.CHECK, "es.skeleton.menu.include_bone", () -> includeBone(bone));
-        menu.crossLine();
-        menu.leaf(Icons.REMOVE_FILE, "es.skeleton.menu.exclude_subtree", () -> excludeSubtree(bone));
-        menu.leaf(Icons.REMOVE_FILE, "es.skeleton.menu.exclude_bone", () -> excludeBone(bone));
-        menu.crossLine();
-        menu.leaf(Icons.DELETE, "es.skeleton.menu.clear_bone", () -> clearBone(bone));
+        if (state.selectedProfile() != null) {
+            menu.leaf(Icons.CHECK, "es.skeleton.menu.include_subtree", () -> includeSubtree(bone));
+            menu.leaf(Icons.CHECK, "es.skeleton.menu.include_bone", () -> includeBone(bone));
+            menu.crossLine();
+            menu.leaf(Icons.REMOVE_FILE, "es.skeleton.menu.exclude_subtree", () -> excludeSubtree(bone));
+            menu.leaf(Icons.REMOVE_FILE, "es.skeleton.menu.exclude_bone", () -> excludeBone(bone));
+            menu.crossLine();
+            menu.leaf(Icons.DELETE, "es.skeleton.menu.clear_bone", () -> clearBone(bone));
+            menu.crossLine();
+        }
+        menu.branch("es.skeleton.retarget.menu", sub -> {
+            for (TranslationRetarget mode : TranslationRetarget.values()) {
+                String labelKey = "es.skeleton.retarget.mode." + mode.name().toLowerCase(Locale.ROOT);
+                sub.leaf(Icons.CHECK, labelKey, () -> setRetarget(bone, mode, false));
+            }
+            sub.crossLine();
+            sub.leaf(
+                    Icons.CHECK,
+                    "es.skeleton.retarget.menu.skeleton_subtree",
+                    () -> setRetarget(bone, TranslationRetarget.SKELETON, true));
+            sub.leaf(
+                    Icons.CHECK,
+                    "es.skeleton.retarget.menu.animation_subtree",
+                    () -> setRetarget(bone, TranslationRetarget.ANIMATION, true));
+        });
         editorUi.openMenu(this, x, y, menu);
+    }
+
+    public void setRetarget(String bone, TranslationRetarget mode, boolean includeChildren) {
+        editor.accept(
+                "es.skeleton.edit.retarget", () -> state.document.setTranslationRetarget(bone, mode, includeChildren));
     }
 
     // ------------------------------------------------------------------ the actions themselves

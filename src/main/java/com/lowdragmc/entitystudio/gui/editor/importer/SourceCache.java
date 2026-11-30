@@ -158,7 +158,7 @@ public final class SourceCache {
      * are written in the typed envelope (doc 48), the only one {@code MaterialCodec} reads, 4 = a physics asset when
      * asked for. A change here re-parses every cache written the old way, whichever importer wrote it.
      */
-    private static final int LAYOUT = 4;
+    private static final int LAYOUT = 5;
 
     /** What a cache is stamped with besides its file: the settings, which importer wrote it, and how it is laid out. */
     private static int settingsHash(SourceModel source, ModelImporter importer) {
@@ -247,12 +247,22 @@ public final class SourceCache {
                 Files.write(textureFile.toPath(), texture.data());
                 textureRefs.put(texture.name(), new FilePath(textureFile).getPathWithType());
             }
+            String skeletonRef = "";
             for (ImportedKind kind : ImportedKind.values()) {
                 for (var asset : kind.assets(result, base)) {
-                    Object value = asset.getValue() instanceof MaterialData material
-                            ? ModelImport.bindTextures(material, textureRefs)
-                            : asset.getValue();
-                    kind.write(new File(new File(dir, kind.folder), asset.getKey() + kind.extension()), value);
+                    File outFile = new File(new File(dir, kind.folder), asset.getKey() + kind.extension());
+                    Object value = asset.getValue();
+                    if (value instanceof MaterialData material) {
+                        value = ModelImport.bindTextures(material, textureRefs);
+                    } else if (value instanceof com.lowdragmc.entitystudio.core.clip.Clip clip
+                            && !skeletonRef.isEmpty()
+                            && clip.skeletonRef().isEmpty()) {
+                        value = clip.withSkeletonRef(skeletonRef);
+                    }
+                    kind.write(outFile, value);
+                    if (kind == ImportedKind.SKELETON && skeletonRef.isEmpty()) {
+                        skeletonRef = new FilePath(outFile).getPathWithType();
+                    }
                 }
             }
             CompoundTag manifest = new CompoundTag();

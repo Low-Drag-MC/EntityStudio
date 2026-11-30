@@ -1,8 +1,11 @@
 package com.lowdragmc.entitystudio.core.skeleton;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import org.joml.Matrix4f;
 
@@ -34,15 +37,28 @@ public final class Skeleton {
     private final Map<String, Integer> byName;
     /** Name → per-bone table. Insertion-ordered, because the editor lists them. */
     private final Map<String, BlendProfile> profiles;
+    /** Explicit whitelist of source skeleton asset references whose animations/profiles this skeleton can use (doc 23). */
+    private final List<String> compatibleWith;
+    /** Per-joint translation retargeting mode, length == {@code joints.length}. */
+    private final TranslationRetarget[] translationRetarget;
     // The model the editor shows this rig on has to be recorded (a rig copied out of cache/ has no source folder to
     // infer it from), but not here: it lives in the library's editor sidecar (EditorMeta), where a prefab can be the
     // subject too. The asset carries only what the runtime reads.
 
     public Skeleton(Joint[] joints, LocalPose bindPose) {
-        this(joints, bindPose, Map.of());
+        this(joints, bindPose, Map.of(), List.of(), null);
     }
 
     public Skeleton(Joint[] joints, LocalPose bindPose, Map<String, BlendProfile> profiles) {
+        this(joints, bindPose, profiles, List.of(), null);
+    }
+
+    public Skeleton(
+            Joint[] joints,
+            LocalPose bindPose,
+            Map<String, BlendProfile> profiles,
+            List<String> compatibleWith,
+            TranslationRetarget[] translationRetarget) {
         if (joints.length == 0) throw new IllegalArgumentException("skeleton must have at least one joint");
         if (bindPose.size() != joints.length) {
             throw new IllegalArgumentException(
@@ -65,6 +81,28 @@ public final class Skeleton {
         this.bindPose = new LocalPose(joints.length);
         this.bindPose.copyFrom(bindPose);
         this.profiles = Collections.unmodifiableMap(new LinkedHashMap<>(profiles));
+        List<String> cleaned = new ArrayList<>();
+        if (compatibleWith != null) {
+            for (String ref : compatibleWith) {
+                if (ref != null && !ref.isEmpty() && !cleaned.contains(ref)) {
+                    cleaned.add(ref);
+                }
+            }
+        }
+        this.compatibleWith = List.copyOf(cleaned);
+        TranslationRetarget[] modes = new TranslationRetarget[joints.length];
+        if (translationRetarget == null) {
+            Arrays.fill(modes, TranslationRetarget.ANIMATION);
+        } else {
+            if (translationRetarget.length != joints.length) {
+                throw new IllegalArgumentException(
+                        "translationRetarget size " + translationRetarget.length + " != joint count " + joints.length);
+            }
+            for (int i = 0; i < joints.length; i++) {
+                modes[i] = translationRetarget[i] == null ? TranslationRetarget.ANIMATION : translationRetarget[i];
+            }
+        }
+        this.translationRetarget = modes;
     }
 
     /** The per-bone table of that name, or {@code null} — a graph names one and this answers. */
@@ -77,9 +115,46 @@ public final class Skeleton {
         return profiles;
     }
 
-    /** The same joints and pose with different tables — how the editor saves one. */
+    /** Explicit list of compatible source skeleton refs (Unreal's {@code USkeleton::CompatibleSkeletons}). */
+    public List<String> compatibleWith() {
+        return compatibleWith;
+    }
+
+    public boolean isCompatibleWith(String skeletonRef) {
+        return skeletonRef != null && !skeletonRef.isEmpty() && compatibleWith.contains(skeletonRef);
+    }
+
+    /** Per-joint translation retargeting mode for {@code joint}. */
+    public TranslationRetarget translationRetarget(int joint) {
+        return translationRetarget[joint];
+    }
+
+    /** Copy of all per-joint translation retargeting modes. */
+    public TranslationRetarget[] translationRetargets() {
+        return translationRetarget.clone();
+    }
+
+    /** The same joints and pose with different tables — preserving retargeting settings. */
     public Skeleton withProfiles(Map<String, BlendProfile> replacement) {
-        return new Skeleton(joints, bindPose, replacement);
+        return new Skeleton(joints, bindPose, replacement, compatibleWith, translationRetarget);
+    }
+
+    /** The same joints and pose with a different compatible-skeletons list. */
+    public Skeleton withCompatibleWith(List<String> replacement) {
+        return new Skeleton(joints, bindPose, profiles, replacement, translationRetarget);
+    }
+
+    /** The same joints and pose with different per-joint translation retargeting modes. */
+    public Skeleton withTranslationRetarget(TranslationRetarget[] replacement) {
+        return new Skeleton(joints, bindPose, profiles, compatibleWith, replacement);
+    }
+
+    /** The same joints and pose with all editable metadata replaced at once. */
+    public Skeleton withMetadata(
+            Map<String, BlendProfile> profiles,
+            List<String> compatibleWith,
+            TranslationRetarget[] translationRetarget) {
+        return new Skeleton(joints, bindPose, profiles, compatibleWith, translationRetarget);
     }
 
     public int jointCount() {

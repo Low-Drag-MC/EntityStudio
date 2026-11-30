@@ -187,16 +187,25 @@ public final class ModelImport {
                         "texture_write_failed", "Cannot write texture '" + texture.name() + "': " + e.getMessage()));
             }
         }
+        String skeletonRef = "";
         for (ImportedKind kind : ImportedKind.values()) {
             for (var asset : kind.assets(result, scan.baseName())) {
-                Object value = asset.getValue() instanceof MaterialData material
-                        ? bindTextures(material, textureRefs)
-                        : asset.getValue();
+                Object value = asset.getValue();
+                if (value instanceof MaterialData material) {
+                    value = bindTextures(material, textureRefs);
+                } else if (value instanceof com.lowdragmc.entitystudio.core.clip.Clip clip
+                        && !skeletonRef.isEmpty()
+                        && clip.skeletonRef().isEmpty()) {
+                    value = clip.withSkeletonRef(skeletonRef);
+                }
                 File file = target(folder, kind, asset.getKey(), onConflict);
                 boolean replaced = file.exists();
                 try {
                     kind.write(file, value);
                     written.add(new Written(kind, asset.getKey(), file, replaced));
+                    if (kind == ImportedKind.SKELETON && skeletonRef.isEmpty()) {
+                        skeletonRef = textureRef.apply(file);
+                    }
                 } catch (IOException e) {
                     EntityStudio.LOGGER.error("Failed to write {} {} into {}", kind.folder, asset.getKey(), folder, e);
                     issues.add(ImportIssue.error(

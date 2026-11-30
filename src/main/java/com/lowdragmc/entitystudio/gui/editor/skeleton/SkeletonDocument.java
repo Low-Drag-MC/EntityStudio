@@ -3,9 +3,11 @@ package com.lowdragmc.entitystudio.gui.editor.skeleton;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfile;
 import com.lowdragmc.entitystudio.core.skeleton.BlendProfileMode;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.skeleton.TranslationRetarget;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.runtime.asset.SkeletonCodec;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -68,6 +70,10 @@ public class SkeletonDocument {
     private final Skeleton base;
     /** Name → table, insertion-ordered because the editor lists them and a graph names them. */
     private final Map<String, Profile> profiles = new LinkedHashMap<>();
+    /** Explicit compatible source skeletons (Unreal's {@code USkeleton::CompatibleSkeletons}). */
+    private final List<String> compatibleWith = new ArrayList<>();
+    /** Per-joint translation retargeting mode, indexed by {@link Skeleton#indexOf}. */
+    private final TranslationRetarget[] translationRetarget;
     /**
      * What the editor shows this rig on. Not part of the asset and not part of undo: a view setting the library's
      * editor sidecar keeps ({@code EditorMeta}), filled on open and written through on change, so choosing it does not
@@ -86,6 +92,8 @@ public class SkeletonDocument {
             }
             profiles.put(entry.getKey(), profile);
         }
+        compatibleWith.addAll(base.compatibleWith());
+        translationRetarget = base.translationRetargets();
     }
 
     /** The rig itself: what the bone tree lists and what a table expands against. */
@@ -93,13 +101,13 @@ public class SkeletonDocument {
         return base;
     }
 
-    /** Snapshot for saving and for previewing: the base rig with the edited tables on it. */
+    /** Snapshot for saving and for previewing: the base rig with the edited tables and retargeting settings on it. */
     public Skeleton toAsset() {
         Map<String, BlendProfile> assetProfiles = new LinkedHashMap<>();
         for (var entry : profiles.entrySet()) {
             assetProfiles.put(entry.getKey(), entry.getValue().toAsset(entry.getKey()));
         }
-        return base.withProfiles(assetProfiles);
+        return base.withMetadata(assetProfiles, compatibleWith, translationRetarget);
     }
 
     /** One table in its asset form, without rebuilding the rig around it. */
@@ -133,7 +141,84 @@ public class SkeletonDocument {
             }
             profiles.put(entry.getKey(), profile);
         }
+        compatibleWith.clear();
+        compatibleWith.addAll(restored.compatibleWith());
+        TranslationRetarget[] restoredModes = restored.translationRetargets();
+        int copyLen = Math.min(translationRetarget.length, restoredModes.length);
+        System.arraycopy(restoredModes, 0, translationRetarget, 0, copyLen);
+        if (copyLen < translationRetarget.length) {
+            Arrays.fill(translationRetarget, copyLen, translationRetarget.length, TranslationRetarget.ANIMATION);
+        }
         version++;
+    }
+
+    // ------------------------------------------------------------------ compatible skeletons & retargeting
+
+    public List<String> compatibleWith() {
+        return List.copyOf(compatibleWith);
+    }
+
+    public boolean addCompatibleSkeleton(@Nullable String ref) {
+        if (ref == null || ref.isEmpty() || compatibleWith.contains(ref)) {
+            return false;
+        }
+        compatibleWith.add(ref);
+        changed();
+        return true;
+    }
+
+    public boolean removeCompatibleSkeleton(@Nullable String ref) {
+        if (ref == null || !compatibleWith.remove(ref)) {
+            return false;
+        }
+        changed();
+        return true;
+    }
+
+    public TranslationRetarget translationRetarget(int joint) {
+        return joint >= 0 && joint < translationRetarget.length
+                ? translationRetarget[joint]
+                : TranslationRetarget.ANIMATION;
+    }
+
+    public TranslationRetarget translationRetarget(@Nullable String bone) {
+        return bone == null ? TranslationRetarget.ANIMATION : translationRetarget(base.indexOf(bone));
+    }
+
+    /**
+     * Sets the translation retargeting mode for {@code bone} (and optionally all its descendants).
+     */
+    public void setTranslationRetarget(@Nullable String bone, TranslationRetarget mode, boolean includeChildren) {
+        if (bone == null || mode == null) {
+            return;
+        }
+        int root = base.indexOf(bone);
+        if (root < 0) {
+            return;
+        }
+        boolean dirty = false;
+        if (translationRetarget[root] != mode) {
+            translationRetarget[root] = mode;
+            dirty = true;
+        }
+        if (includeChildren) {
+            // topological order: every descendant appears after root
+            boolean[] inSubtree = new boolean[base.jointCount()];
+            inSubtree[root] = true;
+            for (int i = root + 1; i < base.jointCount(); i++) {
+                int p = base.joint(i).parent();
+                if (p >= 0 && inSubtree[p]) {
+                    inSubtree[i] = true;
+                    if (translationRetarget[i] != mode) {
+                        translationRetarget[i] = mode;
+                        dirty = true;
+                    }
+                }
+            }
+        }
+        if (dirty) {
+            changed();
+        }
     }
 
     private void changed() {

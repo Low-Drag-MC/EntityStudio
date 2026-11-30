@@ -2,6 +2,8 @@ package com.lowdragmc.entitystudio.core.clip;
 
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import java.util.Arrays;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 /**
  * Per-track sampling state owned by the caller (one instance per playing clip instance).
@@ -14,6 +16,8 @@ public final class SampleCursors {
     final int[] curveCursor;
 
     final float[] scratch = new float[4];
+    final Vector3f retargetVec = new Vector3f();
+    final Quaternionf retargetQuat = new Quaternionf();
 
     public SampleCursors(Clip clip) {
         this(clip.trackCount(), clip.curveCount());

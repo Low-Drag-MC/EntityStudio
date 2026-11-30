@@ -21,6 +21,8 @@ import com.lowdragmc.entitystudio.gui.editor.resource.ESShaderGraphResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.EditorAssetBridge;
 import com.lowdragmc.entitystudio.gui.editor.resource.EffectResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.GameplayCueResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.IKRetargeterResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.IKRigResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputActionResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputContextResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MaterialResource;
@@ -113,13 +115,17 @@ public class ESPrefabProject implements IProject {
         Resources.Builder shown = Resources.builder()
                 .add(
                         SourceModelResource.INSTANCE,
-                        SkeletonResource.INSTANCE,
                         MeshResource.INSTANCE,
                         MaterialResource.INSTANCE,
                         ESShaderGraphResource.INSTANCE,
                         TagTableResource.INSTANCE,
                         CurveResource.INSTANCE,
                         UIResource.INSTANCE)
+                .group(
+                        ESResourceGroups.SKELETON,
+                        SkeletonResource.INSTANCE,
+                        IKRigResource.INSTANCE,
+                        IKRetargeterResource.INSTANCE)
                 .group(
                         ESResourceGroups.ANIMATION,
                         ClipResource.INSTANCE,

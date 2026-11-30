@@ -3,10 +3,13 @@ package com.lowdragmc.entitystudio.core.clip;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.skeleton.SkeletonRemapping;
+import com.lowdragmc.entitystudio.core.skeleton.SkeletonResolver;
 import com.lowdragmc.entitystudio.core.util.AffineInverse;
 import com.lowdragmc.entitystudio.core.util.Rotations;
 import java.util.ArrayList;
 import java.util.List;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
@@ -24,9 +27,17 @@ public final class ClipBinding {
     /** The rotation half of {@link #rootBasis}, which is the frame the importer split the heading in. */
     private final Quaternionf rootBasisRotation;
 
+    @Nullable
+    private final SkeletonRemapping remapping;
+
     private final List<String> unresolved;
 
-    private ClipBinding(int[] trackToJoint, int rootJoint, Matrix4f rootBasis, List<String> unresolved) {
+    private ClipBinding(
+            int[] trackToJoint,
+            int rootJoint,
+            Matrix4f rootBasis,
+            @Nullable SkeletonRemapping remapping,
+            List<String> unresolved) {
         this.trackToJoint = trackToJoint;
         this.rootJoint = rootJoint;
         this.rootBasis = rootBasis;
@@ -34,28 +45,70 @@ public final class ClipBinding {
         // unnormalized: the basis is scaled (a Mixamo Armature's by 0.01), and JOML's "normalized"
         // is an assumption about the matrix, not something it does
         this.rootBasisRotation = Rotations.of(rootBasis, new Quaternionf());
+        this.remapping = remapping;
         this.unresolved = List.copyOf(unresolved);
     }
 
     public static ClipBinding bind(Clip clip, Skeleton skeleton) {
+        return bind(clip, skeleton, (Skeleton) null);
+    }
+
+    /**
+     * Binds {@code clip} to {@code target}, resolving {@link Clip#skeletonRef()} through {@code skeletons} when the
+     * target explicitly lists that source skeleton in {@link Skeleton#compatibleWith()} (doc 23 §2.3).
+     */
+    public static ClipBinding bind(Clip clip, Skeleton target, @Nullable SkeletonResolver skeletons) {
+        Skeleton source = null;
+        if (skeletons != null && !clip.skeletonRef().isEmpty() && target.isCompatibleWith(clip.skeletonRef())) {
+            source = skeletons.resolve(clip.skeletonRef());
+        }
+        return bind(clip, target, source);
+    }
+
+    /**
+     * Binds {@code clip} authored on {@code source} to {@code target}. When {@code source != null && source != target},
+     * builds/reuses {@link SkeletonRemapping#between(Skeleton, Skeleton)} so root-to-root matching, reference-pose
+     * rotation correction, and per-bone {@code TranslationRetarget} modes apply during sampling.
+     */
+    public static ClipBinding bind(Clip clip, Skeleton target, @Nullable Skeleton source) {
+        SkeletonRemapping remapping =
+                (source != null && source != target) ? SkeletonRemapping.between(source, target) : null;
         int[] map = new int[clip.trackCount()];
         List<String> unresolved = new ArrayList<>();
         for (int i = 0; i < map.length; i++) {
             String name = clip.track(i).jointName();
-            map[i] = skeleton.indexOf(name);
-            if (map[i] < 0 && !unresolved.contains(name)) {
+            int joint = resolveJoint(name, target, source, remapping);
+            map[i] = joint;
+            if (joint < 0 && !unresolved.contains(name)) {
                 unresolved.add(name);
             }
         }
         int root = -1;
         if (clip.rootMotion() != null) {
             String name = clip.rootMotion().jointName();
-            root = skeleton.indexOf(name);
+            root = resolveJoint(name, target, source, remapping);
             if (root < 0 && !unresolved.contains(name)) {
                 unresolved.add(name);
             }
         }
-        return new ClipBinding(map, root, rootBasis(skeleton, root), unresolved);
+        return new ClipBinding(map, root, rootBasis(target, root), remapping, unresolved);
+    }
+
+    private static int resolveJoint(
+            String name, Skeleton target, @Nullable Skeleton source, @Nullable SkeletonRemapping remapping) {
+        if (source != null && remapping != null) {
+            int s = source.indexOf(name);
+            if (s >= 0) {
+                return remapping.targetJoint(s);
+            }
+        }
+        return target.indexOf(name);
+    }
+
+    /** Retargeting table applied during sampling, or {@code null} when bound directly without cross-skeleton remapping. */
+    @Nullable
+    public SkeletonRemapping remapping() {
+        return remapping;
     }
 
     /**

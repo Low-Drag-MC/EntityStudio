@@ -325,6 +325,14 @@ public final class AnimGraphCompiler {
         AnimNode result =
                 switch (node.typeId()) {
                     case NodeTypeIds.SEQUENCE_PLAYER -> compileSequencePlayer(index, node, visited);
+                    case NodeTypeIds.RETARGET_CLIP -> {
+                        String retargeterRef = node.stringOption("retargeter", "");
+                        String clipName = node.stringOption("clip", "");
+                        int clipSlot = builder.clipSlot(clipName);
+                        ValuePin playRate = valuePin(index, node, "playRate", 1f, visited);
+                        LoopMode loop = LoopMode.parse(node.stringOption("loop", "UseClip"), LoopMode.USE_CLIP);
+                        yield new RetargetClipNode(retargeterRef, clipSlot, playRate, loop, nextStateSlot());
+                    }
                     case NodeTypeIds.BLEND -> {
                         AnimNode a = poseInput(index, node, "a", visited, building, true);
                         AnimNode b = poseInput(index, node, "b", visited, building, true);
