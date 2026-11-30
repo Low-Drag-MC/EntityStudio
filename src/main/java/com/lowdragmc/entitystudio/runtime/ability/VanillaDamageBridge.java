@@ -6,14 +6,17 @@ import com.lowdragmc.entitystudio.runtime.combat.DamageEvents;
 import com.lowdragmc.entitystudio.runtime.combat.EsDamageSource;
 import com.lowdragmc.entitystudio.runtime.combat.PlainBodyTarget;
 import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
+import java.lang.ref.WeakReference;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.common.damagesource.DamageContainer;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
 import net.neoforged.neoforge.event.entity.living.LivingHealEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
@@ -58,6 +61,15 @@ import org.jetbrains.annotations.Nullable;
 public final class VanillaDamageBridge {
 
     private VanillaDamageBridge() {}
+
+    /**
+     * The last hit a body with no ability system took, for the death it may turn out to be: a death comes inside the
+     * same {@code hurt()} as its hit's {@code LivingDamageEvent.Post}, so the source is the same object. Weak, as nothing
+     * else may follow to replace it.
+     */
+    private static WeakReference<DamageSource> plainBlowSource = new WeakReference<>(null);
+
+    private static float plainBlow;
 
     /**
      * How much of {@code rule} a body has — its ability system's dial, on whichever side asks; Minecraft's whole for a
@@ -161,6 +173,9 @@ public final class VanillaDamageBridge {
         if (system != null && system.isAuthority()) {
             system.mirrorVanillaHealthNow();
             system.recordDamageTaken(event.getSource(), event.getNewDamage());
+        } else if (system == null && !event.getEntity().level().isClientSide()) {
+            plainBlowSource = new WeakReference<>(event.getSource());
+            plainBlow = event.getNewDamage();
         }
         if (event.getSource() instanceof EsDamageSource ours) {
             ours.recordDealt(event.getNewDamage());
@@ -168,6 +183,23 @@ public final class VanillaDamageBridge {
         // after the mirror, so a graph asking this body's health reads the number the player sees;
         // getNewDamage(), not the original: a hit reaction scales against what got through the armour
         DamageEvents.publishDamaged(DamageEvents.Info.of(event.getEntity(), event.getSource(), event.getNewDamage()));
+    }
+
+    /**
+     * {@code event.kill} to the killer of a body with no ability system: the one a body has tells its own killer
+     * ({@code AbilitySystemComponent.onBodyDied}). Last to hear, as {@code BodyDeaths}: a death another mod refused is no
+     * kill.
+     */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onDeath(LivingDeathEvent event) {
+        LivingEntity body = event.getEntity();
+        if (body.level().isClientSide() || AbilitySystems.of(body) != null) {
+            return;
+        }
+        DamageSource source = event.getSource();
+        float blow = source == plainBlowSource.get() ? plainBlow : 0f;
+        plainBlowSource = new WeakReference<>(null);
+        AbilitySystemComponent.onPlainBodyDied(body, source, blow);
     }
 
     /**

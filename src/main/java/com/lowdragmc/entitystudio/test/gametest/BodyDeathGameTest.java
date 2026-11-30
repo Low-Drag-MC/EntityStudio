@@ -19,6 +19,7 @@ import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbility;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitDelayTask;
@@ -258,6 +259,31 @@ public class BodyDeathGameTest {
         assertEq(helper, "the killing blow", deaths.get(0).magnitude(), kill.magnitude(), EPS);
         assertTrue(helper, "the body is told no kill", victimKills.isEmpty());
         assertTrue(helper, "and the killer no death", killerDeaths.isEmpty());
+        helper.succeed();
+    }
+
+    /**
+     * A body with no ability system — a plain pig, as a vanilla zombie is — killed by one that has: the killer is told
+     * all the same, once, with the plain body as target and the blow as Minecraft took it.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void theKillerOfABodyWithNoAbilitySystemIsToldItKilled(GameTestHelper helper) {
+        buildFloor(helper);
+        Pig plain = pig(helper, new BlockPos(1, 2, 1));
+        Fixture killer = body(helper, 5, 5, false);
+        assertTrue(helper, "the victim really has no ability system", AbilitySystems.of(plain) == null);
+        List<GameplayEventData> kills = new ArrayList<>();
+        killer.system.addEventListener(EsGameplayTags.EVENT_KILL, kills::add);
+
+        plain.hurt(plain.damageSources().mobAttack(killer.pig), 1000f);
+
+        assertTrue(helper, "the pig is dead", plain.isDeadOrDying());
+        assertEq(helper, "the killer is told once", 1, kills.size());
+        GameplayEventData kill = kills.get(0);
+        assertTrue(helper, "by itself", kill.instigator() == killer.pig);
+        assertTrue(helper, "about the body it killed", kill.target() == plain);
+        assertEq(helper, "the killing blow", 1000f, kill.magnitude(), EPS);
         helper.succeed();
     }
 
