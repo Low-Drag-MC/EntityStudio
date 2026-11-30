@@ -135,6 +135,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     @ESAssetRef(ESAssetKinds.BLUEPRINT_ID)
     @ConfigList(canReorder = false)
     private List<AssetRef> layers = new ArrayList<>();
+    /** A copy of {@link #layers} as {@link #setLayers} last took it — see there for why not the field itself. */
+    private transient List<AssetRef> layersSet = List.of();
 
     @Configurable(name = "speed")
     private float speed = 1f;
@@ -1622,7 +1624,6 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      * keeps the stride. Only the links are marked dirty; the base instance is never touched.
      */
     public void setLayerRefs(List<String> refs) {
-        markStateDirty();
         setLayers(refs.stream().map(AssetRef::of).toList());
     }
 
@@ -1630,6 +1631,10 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      * The list as the author wrote it, blanks and duplicates included. The list editor hands over a blank row the
      * instant someone clicks "+", so a setter that dropped empties deleted the row before it could be filled. Filtering
      * belongs where the refs are used ({@link #linkableLayerRefs}), not where they are stored.
+     *
+     * <p>Compared against {@link #layersSet}, not the field: LDLib2's list editor clears and refills the field's own
+     * list and then hands that same list here, so against the field every edit from the Inspector looked like no
+     * change, and the overlay was neither linked nor sent to the clients.
      */
     @ConfigSetter(field = "layers")
     public void setLayers(List<AssetRef> refs) {
@@ -1639,11 +1644,13 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                 next.add(ref == null ? AssetRef.EMPTY : ref);
             }
         }
-        if (next.equals(layers)) {
+        if (next.equals(layersSet)) {
             return; // replicated state re-arrives every frame; relinking on it would churn
         }
         layers = next;
+        layersSet = List.copyOf(next);
         layersDirty = true;
+        markStateDirty();
     }
 
     /**

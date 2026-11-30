@@ -16,6 +16,7 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
 import com.lowdragmc.entitystudio.core.notify.NotifyTickType;
+import com.lowdragmc.entitystudio.core.state.ESStateBytes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpLayer;
@@ -56,6 +57,7 @@ import com.lowdragmc.kilagraph.graph.core.PortIds;
 import com.lowdragmc.lowdraglib2.Platform;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.gametest.framework.GameTest;
@@ -449,6 +451,70 @@ public final class EventGraphHostGameTest {
         assertEq(helper, "the one kept on: its wait came back", 1f, read(keptLayer, "Waited"), 0f);
         assertEq(helper, "the one taken off: never into it", 0f, read(droppedLayer, "Waited"), 0f);
         helper.succeed();
+    }
+
+    /**
+     * An overlay put on from the Inspector is linked where it was put on and sent to the other copies. LDLib2's list
+     * editor clears and refills the component's own list and then calls the setter with that same list, which is what
+     * this does. Compared against the field, that edit was no change: Runtime showed the overlay on the server's copy
+     * while nothing was linked there and no client heard of it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anOverlayTheListEditorPutsOnIsLinkedAndSent(GameTestHelper helper) {
+        AnimationBlueprintComponent server = overlaid(OVERLAY_REF);
+        AnimationBlueprintComponent client = overlaid(OVERLAY_REF);
+        for (AnimationBlueprintComponent side : List.of(server, client)) {
+            side.setLayers(List.of());
+            for (int i = 0; i < 25; i++) {
+                side.advance(1f / 60f);
+            }
+        }
+        assertTrue(
+                helper,
+                "both start with nothing linked",
+                server.linkedInstances().isEmpty() && client.linkedInstances().isEmpty());
+        var schema = server.stateSchema();
+        // what is already published is not this test's
+        schema.capture(server, schema.allMask(), server.stateShadow(schema), new ESStateBytes());
+        server.clearStateDirty();
+
+        List<AssetRef> live = liveLayers(server);
+        live.clear();
+        live.add(new AssetRef(OVERLAY_REF));
+        server.setLayers(live);
+
+        assertTrue(helper, "the edit is announced", server.isStateDirty());
+        long moved = schema.capture(server, schema.allMask(), server.stateShadow(schema), new ESStateBytes());
+        assertTrue(helper, "and the overlay list is what moved", moved != 0L);
+        ESStateBytes message = new ESStateBytes();
+        schema.write(server, moved, message);
+        client.stateSchema().read(client, moved, ESStateBytes.reading(message.toByteArray()));
+        for (int i = 0; i < 25; i++) {
+            server.advance(1f / 60f);
+            client.advance(1f / 60f);
+        }
+        assertTrue(
+                helper,
+                "the copy it was put on links it",
+                server.linkedInstances().get(OVERLAY_REF) != null);
+        assertTrue(
+                helper,
+                "and so does the copy it was sent to",
+                client.linkedInstances().get(OVERLAY_REF) != null);
+        helper.succeed();
+    }
+
+    /** The component's own overlay list, read the way LDLib2's list editor reads it: through the field. */
+    @SuppressWarnings("unchecked")
+    private static List<AssetRef> liveLayers(AnimationBlueprintComponent component) {
+        try {
+            Field field = AnimationBlueprintComponent.class.getDeclaredField("layers");
+            field.setAccessible(true);
+            return (List<AssetRef>) field.get(component);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /**
