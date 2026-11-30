@@ -17,12 +17,19 @@ import java.util.concurrent.ConcurrentHashMap;
  *
  * @param attribute    the attribute that carries the number
  * @param defaultValue what the number means "as Minecraft does it" — 1 for a fraction, 20 for the cooldown's ticks
+ * @param replicated   whether clients are sent the number: only for a rule a client reads ({@link #HURT_SOUND}, played
+ *     on each client). The rest are read where the damage is worked out, on the server
  */
-public record VanillaRule(String id, String attribute, float defaultValue, float min, float max) {
+public record VanillaRule(String id, String attribute, float defaultValue, float min, float max, boolean replicated) {
 
     public VanillaRule {
         id = id == null ? "" : id.toLowerCase(Locale.ROOT);
         attribute = attribute == null ? "" : attribute.toLowerCase(Locale.ROOT);
+    }
+
+    /** A rule only the server reads. */
+    public VanillaRule(String id, String attribute, float defaultValue, float min, float max) {
+        this(id, attribute, defaultValue, min, max, false);
     }
 
     /** A plain fraction of Minecraft's behaviour: 1 as it is, 0 not at all, and no ceiling above. */
@@ -32,7 +39,7 @@ public record VanillaRule(String id, String attribute, float defaultValue, float
 
     /** The declaration this rule needs on a body. */
     public AttributeDef def() {
-        return new AttributeDef(attribute, defaultValue, min, max, false, false);
+        return new AttributeDef(attribute, defaultValue, min, max, false, replicated);
     }
 
     // ---- the built-ins ------------------------------------------------------------------------
@@ -67,8 +74,13 @@ public record VanillaRule(String id, String attribute, float defaultValue, float
      */
     public static final VanillaRule HURT_COOLDOWN = new VanillaRule(
             "es:vanilla.hurt_cooldown", "es:vanilla_hurt_cooldown_ticks", 20f, 0f, Float.POSITIVE_INFINITY);
-    /** How loud the sound this body makes as it is struck is ({@code LivingEntity.handleDamageEvent}), on every client. */
-    public static final VanillaRule HURT_SOUND = fraction("es:vanilla.hurt_sound", "es:vanilla_hurt_sound");
+    /**
+     * How loud the sound this body makes as it is struck is ({@code LivingEntity.handleDamageEvent}), on every client.
+     * Replicated, as each client reads it: a client that only works it out from the effects it knows of has none of
+     * them for another player's body (Mixed) or any body (Minimal), and plays the sound at full volume.
+     */
+    public static final VanillaRule HURT_SOUND =
+            new VanillaRule("es:vanilla.hurt_sound", "es:vanilla_hurt_sound", 1f, 0f, Float.POSITIVE_INFINITY, true);
 
     /** The set every body granted these carries. */
     public static final String SET = "es:vanilla";

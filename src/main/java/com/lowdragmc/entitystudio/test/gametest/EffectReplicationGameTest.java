@@ -7,6 +7,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.*;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.EffectReplicationMode;
+import com.lowdragmc.entitystudio.core.ability.VanillaRule;
 import com.lowdragmc.entitystudio.core.attributes.AttributeDef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
@@ -501,6 +502,44 @@ public class EffectReplicationGameTest {
         server.removeEffect(server.active().getFirst().handle());
         tell(server, rider);
         assertEq(helper, "and follows it", 20f, rider.attribute(AttributeSets.MAX_HEALTH), EPS);
+        helper.succeed();
+    }
+
+    /**
+     * <b>The hurt sound's dial reaches every client</b>, since each client plays the sound itself: under Mixed another
+     * player's client holds no copy of the effect that muted it, under Minimal nobody does, and both read the number off
+     * the current they are sent. A dial only the server reads (fall damage) is not sent: the control, which shows a
+     * client left to work it out stays at Minecraft's whole.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void theHurtSoundDialReachesEveryClient(GameTestHelper helper) {
+        String sound = VanillaRule.HURT_SOUND.attribute();
+        String fall = VanillaRule.FALL_DAMAGE.attribute();
+        EffectDef mute = GameplayEffects.register(EffectDef.builder("estest:rep_mute")
+                .lasting(30f)
+                .modifier(EffectModifier.of(sound, ModOp.OVERRIDE, 0f))
+                .modifier(EffectModifier.of(fall, ModOp.OVERRIDE, 0f))
+                .build());
+        for (EffectReplicationMode mode : List.of(EffectReplicationMode.MIXED, EffectReplicationMode.MINIMAL)) {
+            AbilitySystemComponent server = loaded(new AbilitySystemComponent());
+            server.setReplicationMode(mode);
+            Copy other = loaded(new Copy(false));
+            Copy owner = loaded(new Copy(true));
+            other.setReplicationMode(mode);
+            owner.setReplicationMode(mode);
+            assertTrue(
+                    helper,
+                    "the bodies carry the vanilla set",
+                    server.attributes().has(sound));
+            server.applyEffect(EffectSpec.of(mute), 0);
+            tell(server, other);
+            tell(server, owner);
+            assertEq(helper, mode + ": the server's sound is muted", 0f, server.attribute(sound), EPS);
+            assertEq(helper, mode + ": another client hears it muted", 0f, other.attribute(sound), EPS);
+            assertEq(helper, mode + ": so does the owner's", 0f, owner.attribute(sound), EPS);
+            assertEq(helper, mode + ": the fall dial is not sent", 1f, other.attribute(fall), EPS);
+        }
         helper.succeed();
     }
 
