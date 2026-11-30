@@ -22,6 +22,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.GraphPanel;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -64,6 +65,23 @@ public class StateMachineScenario implements UIScenario {
                 .waitUntil("the blueprint editor is open", ctx -> EsUiTest.blueprintView(ctx) != null);
         EsUiTest.collapseScene(s, EsUiTest::blueprintView);
         s.screenshot("20_sm_main_graph");
+        s.check("the graph's preview panel starts folded, its inspector open", ctx -> {
+            ABPEditorView view = EsUiTest.blueprintView(ctx);
+            var graphView = view == null ? null : view.graphEditor().getCurrentView();
+            ctx.require("a graph view", graphView != null);
+            Boolean previewFolded = null, inspectorFolded = null;
+            for (var child : graphView.getPanelLayer().getChildren()) {
+                if (child instanceof GraphPanel panel) {
+                    if (panel.getSelectedTool() == graphView.preview) {
+                        previewFolded = panel.collapseToggle.isOn();
+                    } else if (panel.getSelectedTool() == graphView.inspector) {
+                        inspectorFolded = panel.collapseToggle.isOn();
+                    }
+                }
+            }
+            ctx.log("preview folded " + previewFolded + ", inspector folded " + inspectorFolded);
+            return Boolean.TRUE.equals(previewFolded) && Boolean.FALSE.equals(inspectorFolded);
+        });
 
         // The editor's own navigation API rather than a synthetic double click on the node: what
         // this scenario looks at is how the canvas RENDERS, and the dive gesture itself is already

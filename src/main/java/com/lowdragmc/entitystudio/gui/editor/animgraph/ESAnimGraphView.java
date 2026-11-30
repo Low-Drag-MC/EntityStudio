@@ -76,6 +76,8 @@ public class ESAnimGraphView extends GraphView {
         getPanelLayer().addChildren(inspectorPanel, previewPanel);
         dockManager.register(inspectorPanel, DockSlot.TOP_RIGHT);
         dockManager.register(previewPanel, DockSlot.BOTTOM_RIGHT);
+        // folded to its title: open, the two right-hand panels cover the Output Pose node on a narrow screen
+        previewPanel.setCollapsed(true);
     }
 
     @Override
