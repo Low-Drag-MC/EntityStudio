@@ -20,6 +20,7 @@ public final class ESEditorActions {
     public static final String CATEGORY_SCENE = "keymap.category.es.scene";
     public static final String CATEGORY_SIMULATION = "keymap.category.es.simulation";
     public static final String CATEGORY_SEQUENCE = "keymap.category.es.sequence";
+    public static final String CATEGORY_HIERARCHY = "keymap.category.es.hierarchy";
 
     // Playback — act on the transport of whichever pane the author is in
     public static final ResourceLocation PLAY_PAUSE = id("playback.play_pause");
@@ -46,6 +47,13 @@ public final class ESEditorActions {
     public static final ResourceLocation VIEW_BOTTOM = id("scene.view_bottom");
     public static final ResourceLocation VIEW_LEFT = id("scene.view_left");
     public static final ResourceLocation VIEW_RIGHT = id("scene.view_right");
+
+    // Hierarchy — on the object selected in the open prefab's Hierarchy, after a click on its row too
+    public static final ResourceLocation HIERARCHY_RENAME = id("hierarchy.rename");
+    public static final ResourceLocation HIERARCHY_DELETE = id("hierarchy.delete");
+    public static final ResourceLocation HIERARCHY_DUPLICATE = id("hierarchy.duplicate");
+    public static final ResourceLocation HIERARCHY_COPY = id("hierarchy.copy");
+    public static final ResourceLocation HIERARCHY_PASTE = id("hierarchy.paste");
 
     // Simulation — Unreal's Play In Editor keys where Minecraft leaves them free; heard while playing in the Game view
     public static final ResourceLocation SIMULATION_PLAY = id("simulation.play");

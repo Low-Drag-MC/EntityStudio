@@ -25,6 +25,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.TextWrap;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
@@ -201,6 +202,13 @@ public class HierarchyView extends View {
                 .setOnSelectedChanged(selected -> {
                     if (selected.size() == 1) {
                         session.select(selected.iterator().next().getKey());
+                    }
+                })
+                // a double-click renames, so it no longer unfolds: the arrow does that
+                .setDoubleClickToExpand(false)
+                .setOnDoubleClickNode(node -> {
+                    if (!isStandIn(node.getKey())) {
+                        rename(node.getKey());
                     }
                 })
                 .setOnNodeUICreated((node, nodeUI) -> {
@@ -563,23 +571,73 @@ public class HierarchyView extends View {
     @Nullable
     private Runnable commandFor(UIEvent event) {
         // the search field takes its own text commands but not Duplicate, which would copy the selected object
-        if (root == null || search.isFocused()) {
+        if (search.isFocused()) {
             return null;
         }
-        NestedPrefabEditing nested = session.prefabs;
-        ESObject selected = session.selected();
-        if (CommandEvents.DUPLICATE.equals(event.command) && selected != null && selected.parent() != null) {
-            return () -> nested.duplicate(selected);
+        if (CommandEvents.DUPLICATE.equals(event.command)) {
+            return duplicateCommand();
         }
-        if (CommandEvents.COPY.equals(event.command) && selected != null && selected.parent() != null) {
-            return () -> nested.copy(selected);
+        if (CommandEvents.COPY.equals(event.command)) {
+            return copyCommand();
         }
-        if (CommandEvents.PASTE.equals(event.command) && NestedPrefabEditing.hasCopied()) {
-            // a sibling of the selection (last under its parent); into the root when it is selected
-            ESObject into = selected == null ? root : selected.parent() != null ? selected.parent() : selected;
-            return isStandIn(into) ? null : () -> nested.pasteInto(into);
+        if (CommandEvents.PASTE.equals(event.command)) {
+            return pasteCommand();
         }
         return null;
+    }
+
+    // The editor's keymap runs these too (ESEditor's hierarchy actions), so they work after a click on a row, which
+    // leaves the focus on an ancestor the command events never reach this view from. Null when there is nothing to do.
+
+    @Nullable
+    public Runnable duplicateCommand() {
+        ESObject selected = session.selected();
+        return root == null || selected == null || selected.parent() == null
+                ? null
+                : () -> session.prefabs.duplicate(selected);
+    }
+
+    @Nullable
+    public Runnable copyCommand() {
+        ESObject selected = session.selected();
+        return root == null || selected == null || selected.parent() == null
+                ? null
+                : () -> session.prefabs.copy(selected);
+    }
+
+    @Nullable
+    public Runnable pasteCommand() {
+        if (root == null || !NestedPrefabEditing.hasCopied()) {
+            return null;
+        }
+        ESObject selected = session.selected();
+        // a sibling of the selection (last under its parent); into the root when it is selected
+        ESObject into = selected == null ? root : selected.parent() != null ? selected.parent() : selected;
+        return isStandIn(into) ? null : () -> session.prefabs.pasteInto(into);
+    }
+
+    @Nullable
+    public Runnable deleteCommand() {
+        ESObject selected = session.selected();
+        return root == null || selected == null || selected.parent() == null
+                ? null
+                : () -> session.prefabs.remove(selected);
+    }
+
+    @Nullable
+    public Runnable renameCommand() {
+        ESObject selected = session.selected();
+        return root == null || selected == null || isStandIn(selected) ? null : () -> rename(selected);
+    }
+
+    /** Asks for a new name, as the Inspector's Name row would take it. */
+    private void rename(ESObject object) {
+        Dialog.stringEditorDialog(
+                        "es.hierarchy.rename",
+                        object.name(),
+                        name -> name != null && !name.isBlank(),
+                        name -> session.prefabs.rename(object, name.trim()))
+                .show(editor);
     }
 
     private void onValidateCommand(UIEvent event) {
@@ -621,6 +679,9 @@ public class HierarchyView extends View {
                 treeList.expandNodeAlongPath(node);
                 treeList.expandNode(node);
             });
+        }
+        if (!isStandIn(object)) {
+            menu.leaf(Icons.EDIT_FILE, "es.hierarchy.rename", () -> rename(object));
         }
         if (object != root) {
             // the TreeList's child sync drops the rows (and their selection) next tick

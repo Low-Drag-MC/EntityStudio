@@ -25,6 +25,7 @@ import com.lowdragmc.entitystudio.gui.editor.simulation.RuntimeObjectInspector;
 import com.lowdragmc.entitystudio.gui.editor.simulation.RuntimeSettingsView;
 import com.lowdragmc.entitystudio.gui.editor.simulation.ServerObjectMissing;
 import com.lowdragmc.entitystudio.gui.editor.simulation.ServerSide;
+import com.lowdragmc.entitystudio.gui.editor.view.HierarchyView;
 import com.lowdragmc.entitystudio.gui.editor.view.TransportBar;
 import com.lowdragmc.entitystudio.gui.editor.view.ViewportNavigation;
 import com.lowdragmc.entitystudio.runtime.debug.ObjectAddress;
@@ -1349,6 +1350,31 @@ public class ESEditor extends Editor {
                         .defaultChord(KeyChord.key(GLFW.GLFW_KEY_ESCAPE))
                         .onAction(context -> false)
                         .build(),
+                hierarchyAction(
+                        ESEditorActions.HIERARCHY_RENAME,
+                        KeyChord.key(GLFW.GLFW_KEY_F2),
+                        notTyping,
+                        HierarchyView::renameCommand),
+                hierarchyAction(
+                        ESEditorActions.HIERARCHY_DELETE,
+                        KeyChord.key(GLFW.GLFW_KEY_DELETE),
+                        notTyping,
+                        HierarchyView::deleteCommand),
+                hierarchyAction(
+                        ESEditorActions.HIERARCHY_DUPLICATE,
+                        KeyChord.ctrl(GLFW.GLFW_KEY_D),
+                        notTyping,
+                        HierarchyView::duplicateCommand),
+                hierarchyAction(
+                        ESEditorActions.HIERARCHY_COPY,
+                        KeyChord.ctrl(GLFW.GLFW_KEY_C),
+                        notTyping,
+                        HierarchyView::copyCommand),
+                hierarchyAction(
+                        ESEditorActions.HIERARCHY_PASTE,
+                        KeyChord.ctrl(GLFW.GLFW_KEY_V),
+                        notTyping,
+                        HierarchyView::pasteCommand),
                 sequenceAction(
                         ESEditorActions.SEQUENCE_PREVIEW,
                         KeyChord.key(GLFW.GLFW_KEY_P),
@@ -1402,6 +1428,44 @@ public class ESEditor extends Editor {
                     return view != null && action.test(view);
                 })
                 .build();
+    }
+
+    /**
+     * One of the Hierarchy's edits, on the open prefab's selected object. Through the keymap rather than the command
+     * events alone: a click on a row hands the focus to the nearest focusable ancestor, the editor itself, and a
+     * command sent there never reaches the Hierarchy. With the focus there, it is the Hierarchy's while the prefab's
+     * Scene is in front, as the gizmo keys fall back to that viewport. Declines when it has nothing to do, so the
+     * chord goes on to the editor's own Copy, Paste and Duplicate.
+     */
+    private EditorAction hierarchyAction(
+            ResourceLocation id, KeyChord chord, KeyContext notTyping, Function<HierarchyView, Runnable> command) {
+        return EditorAction.builder(id)
+                .category(ESEditorActions.CATEGORY_HIERARCHY)
+                .defaultChord(chord)
+                .when(notTyping.and(KeyContext.of(this::inHierarchy, KeyContext.SPECIFICITY_FOCUS)))
+                .onAction(context -> {
+                    PrefabSession session = prefabSession();
+                    Runnable run = session == null ? null : command.apply(session.hierarchyView);
+                    if (run == null) {
+                        return false;
+                    }
+                    run.run();
+                    return true;
+                })
+                .build();
+    }
+
+    private boolean inHierarchy(KeymapContext context) {
+        PrefabSession session = prefabSession();
+        if (session == null || !session.hierarchyView.isDisplayed() || inRunningWorld(context)) {
+            return false;
+        }
+        UIElement focused =
+                context instanceof EditorKeymapDispatcher dispatcher ? dispatcher.getFocusedElement() : null;
+        if (focused == null || focused == this) {
+            return session.sceneView.isDisplayed();
+        }
+        return holds(focused, session.hierarchyView);
     }
 
     @Nullable

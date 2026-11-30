@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ElementBounds;
@@ -20,6 +21,7 @@ import org.lwjgl.glfw.GLFW;
 /**
  * The Hierarchy's search: only the objects whose name has the text, with what is under them and the objects they are
  * under, unfolded to — the one selected staying selected while hidden, and every row back when the text is cleared.
+ * Then the edit keys after a click on a row: Ctrl+D duplicates, Delete removes, F2 renames in one undoable step.
  *
  * <p>The arms are under a folded Body, so finding them has to unfold it.
  */
@@ -134,8 +136,58 @@ public class HierarchySearchScenario implements UIScenario {
                         ctx -> shown(ctx, "Arm_L") && shown(ctx, "Body") && shown(ctx, "Camera"))
                 .screenshot("hs_02_cleared");
 
+        // the edit keys after a click on a row, which leaves the focus where no command event reaches the Hierarchy
+        EsUiTest.clickPoint(s, "click the Camera's row", EsUiTest.at("#es_hier_Camera"));
+        s.timeoutMs(3_000)
+                .waitUntil("the Camera selected", ctx -> EsUiTest.prefab(ctx).selected() == object(ctx, "Camera"));
+        s.key(GLFW.GLFW_KEY_D, Keys.MOD_CONTROL);
+        s.timeoutMs(3_000)
+                .waitUntil(
+                        "Ctrl+D duplicated it",
+                        ctx -> count(EsUiTest.editor(ctx).prefabRoot()) == 7);
+        s.check("and the copy selected", ctx -> {
+            ESObject selected = EsUiTest.prefab(ctx).selected();
+            return selected != null && selected != object(ctx, "Camera") && "Camera".equals(selected.name());
+        });
+        s.key(GLFW.GLFW_KEY_DELETE, 0);
+        s.timeoutMs(3_000)
+                .waitUntil(
+                        "Delete removed the copy",
+                        ctx -> count(EsUiTest.editor(ctx).prefabRoot()) == 6);
+        EsUiTest.clickPoint(s, "click the Camera's row again", EsUiTest.at("#es_hier_Camera"));
+        s.key(GLFW.GLFW_KEY_F2, 0);
+        s.timeoutMs(3_000)
+                .waitUntil(
+                        "F2 asks for a name",
+                        ctx -> ctx.query().type(Dialog.class).count() == 1);
+        // the dialog's field, not the Inspector's Name row, which holds the same text
+        s.step("type one over the name it offers", ctx -> {
+            TextField field =
+                    fieldIn(ctx.query().type(Dialog.class).list().getFirst().element());
+            ctx.require("the dialog offers the Camera's name", field != null && "Camera".equals(field.getText()));
+            field.setText("Eye", true);
+        });
+        EsUiTest.clickPoint(s, "confirm", EsUiTest.at(".__confirm-button__"));
+        s.timeoutMs(3_000).waitUntil("renamed", ctx -> object(ctx, "Eye") != null && object(ctx, "Camera") == null);
+        s.step("undo", ctx -> EsUiTest.editor(ctx).historyView.undo());
+        s.timeoutMs(3_000).waitUntil("and undone in one step", ctx -> object(ctx, "Camera") != null);
+
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
         s.teardown("delete the prefab this wrote", ctx -> EsFixtures.deletePrefab(ctx, ctx.get(PREFAB)));
+    }
+
+    @Nullable
+    private static TextField fieldIn(UIElement element) {
+        if (element instanceof TextField field) {
+            return field;
+        }
+        for (UIElement child : element.getChildren()) {
+            TextField found = fieldIn(child);
+            if (found != null) {
+                return found;
+            }
+        }
+        return null;
     }
 
     private static int count(ESObject object) {

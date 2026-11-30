@@ -262,6 +262,24 @@ public final class NestedPrefabEditing {
         }
     }
 
+    /** The Hierarchy's Rename: the Inspector's Name row, as one step of the history. */
+    public void rename(ESObject object, String name) {
+        String was = object.name();
+        if (name.equals(was) || !inDocument(object)) {
+            return;
+        }
+        push("es.hierarchy.history.rename", EditAction.of(() -> named(object, name), () -> named(object, was)));
+    }
+
+    private void named(ESObject object, String name) {
+        object.setName(name);
+        // the Inspector records its own edits against what it last saw, which this one changed behind it
+        if (editor.inspectorView.inspector.getInspectedConfigurable() instanceof ESObjectInspector shown
+                && shown.object() == object) {
+            shown.syncKnownState();
+        }
+    }
+
     /** Under a nested prefab's object this is an added object. */
     @Nullable
     public ESObject addChild(ESObject parent) {
