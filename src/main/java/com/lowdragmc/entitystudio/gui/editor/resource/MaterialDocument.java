@@ -686,16 +686,14 @@ public final class MaterialDocument implements IConfigurable, StructureChanging 
                         MaterialDocument::choiceName)
                 .setTips("es.material.texture_source.tip"));
         if (chosen.isFile()) {
-            group.addConfigurator(new StringConfigurator(
+            group.addConfigurator(TexturePicker.of(
                             "es.material.texture",
                             () -> effective(param).asTexture().ref(),
-                            typed -> {
-                                String value = typed == null ? "" : typed.trim();
+                            picked -> {
+                                String value = picked == null ? "" : picked;
                                 rememberedFiles.put(param.name(), value);
                                 set(param, MaterialValue.texture(TextureBinding.named(value)));
-                            },
-                            "",
-                            false)
+                            })
                     .setTips("es.material.texture.tip"));
             return;
         }
