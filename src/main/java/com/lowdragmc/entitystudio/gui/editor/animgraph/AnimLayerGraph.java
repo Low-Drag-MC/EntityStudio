@@ -4,8 +4,11 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpLayer;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayerInputPoseEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.GraphNodeRegistry;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.Node;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.resources.ResourceLocation;
@@ -78,5 +81,30 @@ public class AnimLayerGraph extends AnimGraph {
             AnimEditorNode.writeOption(
                     node, LayerInputPoseEditorNode.OPTION_INPUT, layer.inputs().getFirst());
         }
+    }
+
+    /**
+     * Wires the Input Pose into an Output Pose nothing feeds yet, so a layer nobody has edited passes its input on
+     * rather than the reference pose. The editor's Add Layer does this; a layer built in code is left as it is, since
+     * wiring a pose into its Output Pose would then add a second wire beside this one.
+     */
+    public void passInputThrough() {
+        NodeModel input = findTopLevelNode(LayerInputPoseEditorNode.class);
+        NodeModel output = findTopLevelNode(OutputPoseEditorNode.class);
+        PortModel from = input == null ? null : port(input, "pose", false);
+        PortModel to = output == null ? null : port(output, "result", true);
+        if (from != null && to != null && !to.isConnected()) {
+            graphModel.createWire(to, from);
+        }
+    }
+
+    @Nullable
+    private static PortModel port(NodeModel node, String portId, boolean input) {
+        for (PortModel port : input ? node.getInputsByDisplayOrder() : node.getOutputsByDisplayOrder()) {
+            if (portId.equals(port.getPortId())) {
+                return port;
+            }
+        }
+        return null;
     }
 }

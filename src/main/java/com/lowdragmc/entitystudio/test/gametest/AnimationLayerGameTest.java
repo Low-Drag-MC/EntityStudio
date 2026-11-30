@@ -98,6 +98,36 @@ public final class AnimationLayerGameTest {
         helper.succeed();
     }
 
+    /** The editor's Add Layer wires the Input Pose into the Output Pose, once, so a new layer is not a T pose. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aLayerAddedInTheEditorPassesItsInputThrough(GameTestHelper helper) {
+        AnimationBlueprint blueprint = blueprint(new AnimGraph());
+        AbpLayer layer = blueprint.addLayer();
+        NodeModel input = findNode(layer, LayerInputPoseEditorNode.class);
+        NodeModel output = findNode(layer, OutputPoseEditorNode.class);
+        assertTrue(helper, "both nodes there", input != null && output != null);
+        assertTrue(helper, "a layer made in code is left unwired", resultWires(output) == 0);
+        layer.graph().passInputThrough();
+        layer.graph().passInputThrough();
+        assertEq(helper, "one wire into Output Pose", 1, resultWires(output));
+        assertTrue(
+                helper,
+                "from the Input Pose",
+                output.getInputsByDisplayOrder().stream()
+                        .filter(port -> port.getPortId().equals("result"))
+                        .flatMap(port -> port.getConnectedPorts().stream())
+                        .anyMatch(port -> port.getNodeModel() == input));
+        helper.succeed();
+    }
+
+    private static int resultWires(NodeModel output) {
+        return output.getInputsByDisplayOrder().stream()
+                .filter(port -> port.getPortId().equals("result"))
+                .mapToInt(port -> port.getConnectedWires().size())
+                .sum();
+    }
+
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void layerSurvivesTheAssetRoundTrip(GameTestHelper helper) {

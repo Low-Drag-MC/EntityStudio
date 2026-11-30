@@ -386,6 +386,7 @@ public class AbpOutlinerPanel extends UIElement {
      */
     private void addLayer() {
         AbpLayer layer = blueprint.addLayer();
+        layer.graph().passInputThrough();
         host.inspectLayer(layer);
         host.loadLayerGraph(layer);
         host.revalidate();
