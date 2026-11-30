@@ -59,6 +59,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImp
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -502,6 +503,60 @@ public final class EventGraphHostGameTest {
                 helper,
                 "and so does the copy it was sent to",
                 client.linkedInstances().get(OVERLAY_REF) != null);
+        helper.succeed();
+    }
+
+    /**
+     * Of two overlays implementing the same layer, the lower in the list fills it, so dragging one above the other in
+     * the Inspector swaps which plays — reordered here in place, as the list editor does.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void reorderingTwoOverlaysOfOneLayerSwapsWhichFillsIt(GameTestHelper helper) {
+        String upper = "estest:overlay_upper";
+        String lower = "estest:overlay_lower";
+        CompoundTag upperIr = AnimGraphIRCodec.write(AnimGraphFrontend.translate(layered("b")));
+        CompoundTag lowerIr = AnimGraphIRCodec.write(AnimGraphFrontend.translate(layered("c")));
+        ESAssets assets = ESGameTestHelpers.clipAssets(
+                        ref -> constX(ref, "spine", "a".equals(ref) ? 1f : "b".equals(ref) ? 3f : 5f, 1f, true),
+                        ref -> null,
+                        ref -> null)
+                .source(AssetSource.of(
+                        ESAssetKinds.BLUEPRINT_IR,
+                        ref -> upper.equals(ref) ? upperIr : lower.equals(ref) ? lowerIr : null))
+                .build();
+        CompoundTag baseIr = AnimGraphIRCodec.write(AnimGraphFrontend.translate(layered("a")));
+        ESObject root = new ESObject();
+        PrefabInstance.in(assets).editor(true).adopt(root);
+        AnimationBlueprintComponent component = new AnimationBlueprintComponent();
+        component.setSkeletonRef("s");
+        component.setLiveIr(() -> baseIr);
+        component.setLayers(List.of(new AssetRef(upper), new AssetRef(lower)));
+        root.addComponent(component);
+        component.resolveNow();
+        for (int i = 0; i < 25; i++) {
+            component.advance(1f / 60f);
+        }
+        assertEq(helper, "both are linked", 2, component.linkedInstances().size());
+        assertEq(
+                helper,
+                "the lower one fills the layer",
+                5f,
+                component.animationPose().tx(1),
+                1e-4f);
+
+        List<AssetRef> live = liveLayers(component);
+        Collections.reverse(live);
+        component.setLayers(live);
+        for (int i = 0; i < 25; i++) {
+            component.advance(1f / 60f);
+        }
+        assertEq(
+                helper,
+                "dragged below it, the other one does",
+                3f,
+                component.animationPose().tx(1),
+                1e-4f);
         helper.succeed();
     }
 

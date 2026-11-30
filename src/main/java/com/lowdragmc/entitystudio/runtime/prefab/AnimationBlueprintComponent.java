@@ -128,12 +128,12 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      * Blueprints whose animation layers override this one's — Unreal's {@code Link Anim Class Layers} (doc 06 §5.15).
      * A list because two blueprints can each implement part of the set.
      *
-     * <p>Reordering is off: which overlay wins is decided by which one implements a given layer, not by position, so a
-     * drag handle would imply a meaning the linker does not give it.
+     * <p>Order matters when two overlays implement the same layer: they are linked top to bottom and each link replaces
+     * the one before, so the lower one fills it ({@link #applyLayerLinks}). Hence the list can be reordered.
      */
     @Configurable(name = "es.abp.layer_overlay", tips = "es.abp.layer_overlay.tip")
     @ESAssetRef(ESAssetKinds.BLUEPRINT_ID)
-    @ConfigList(canReorder = false)
+    @ConfigList(canReorder = true)
     private List<AssetRef> layers = new ArrayList<>();
     /** A copy of {@link #layers} as {@link #setLayers} last took it — see there for why not the field itself. */
     private transient List<AssetRef> layersSet = List.of();
