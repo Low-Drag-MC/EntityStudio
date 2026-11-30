@@ -3366,6 +3366,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
     private final List<TurnOverride> turnOverrides = new ArrayList<>(2);
     private final List<EndOnMove> endOnMove = new ArrayList<>(1);
     private final Vector3f turnScratch = new Vector3f();
+    private final Vector3f bookkeepingUp = new Vector3f();
     private final Vector3f turnTarget = new Vector3f();
     private final Vector3f turnUp = new Vector3f();
 
@@ -4167,7 +4168,7 @@ public abstract class MovementComponent extends ESComponent implements MovementV
             warpEvents.drain();
         }
         if (ownsTarget) {
-            ServerPlayerBookkeeping.afterMoved(entity, wasX, wasY, wasZ);
+            ServerPlayerBookkeeping.afterMoved(entity, wasX, wasY, wasZ, state.up(bookkeepingUp));
             clearFallDistanceIfTheModeSaysSo(entity);
             settleStance(entity);
             publishVanillaFlags(entity);

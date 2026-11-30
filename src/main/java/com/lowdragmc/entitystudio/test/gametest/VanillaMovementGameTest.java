@@ -38,6 +38,7 @@ import net.minecraft.world.level.block.LadderBlock;
 import net.minecraft.world.level.block.TrapDoorBlock;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.living.LivingEvent;
+import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.joml.Vector3f;
@@ -682,6 +683,57 @@ public final class VanillaMovementGameTest {
             helper.getLevel().getServer().getPlayerList().remove(player);
         }
         helper.succeed();
+    }
+
+    /**
+     * A player a mover drops ten blocks is hurt by the landing. {@code ServerPlayer.checkFallDamage} is empty (vanilla
+     * counts a player's fall in {@code handleMovePlayer}), so the call {@code Entity.move} makes did nothing, and a
+     * player wearing a driving prefab took no fall damage at all; {@code ServerPlayerBookkeeping} counts it now. Replace
+     * and Moves Only both drive the body through this same tick.
+     *
+     * <p>Started after a new player's sixty ticks of spawn protection, which would refuse the landing on its own.
+     */
+    @GameTest(template = "empty", batch = MOCK_PLAYER_BATCH, timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aDrivenPlayerIsHurtByAFall(GameTestHelper helper) {
+        ESGameTestHelpers.buildFloor(helper);
+        var player = helper.makeMockServerPlayerInLevel();
+        float[] fell = {-1f};
+        Consumer<LivingFallEvent> listener = event -> {
+            if (event.getEntity() == player) {
+                fell[0] = event.getDistance();
+            }
+        };
+        NeoForge.EVENT_BUS.addListener(listener);
+        helper.runAfterDelay(61, () -> {
+            try {
+                player.setPos(
+                        helper.absolutePos(new BlockPos(1, 12, 1)).getCenter().add(0, -0.5, 0));
+                player.getAbilities().invulnerable = false;
+                player.getAbilities().mayfly = false;
+                player.resetFallDistance();
+                player.setHealth(player.getMaxHealth());
+                CharacterMovementComponent mover = new CharacterMovementComponent();
+                mover.setTarget(new EntityMovementTarget(player));
+                for (int i = 0; i < 3; i++) {
+                    mover.tickMovement();
+                }
+                assertTrue(helper, "falling (" + mover.modeId() + ")", !mover.isGrounded());
+                assertTrue(
+                        helper, "and the fall is being counted, got " + player.fallDistance, player.fallDistance > 0f);
+                for (int i = 0; i < 60 && !mover.isGrounded(); i++) {
+                    mover.tickMovement();
+                }
+                assertTrue(helper, "it landed", mover.isGrounded());
+                assertEq(helper, "the landing heard the whole drop", 10f, fell[0], 0.5f);
+                assertEq(helper, "and cost what ten blocks cost", player.getMaxHealth() - 7f, player.getHealth(), 0.5f);
+                assertEq(helper, "and the fall was spent", 0f, player.fallDistance, 1e-4f);
+            } finally {
+                NeoForge.EVENT_BUS.unregister(listener);
+                helper.getLevel().getServer().getPlayerList().remove(player);
+            }
+            helper.succeed();
+        });
     }
 
     /**

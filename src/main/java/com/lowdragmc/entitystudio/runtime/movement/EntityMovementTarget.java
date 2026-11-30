@@ -41,7 +41,8 @@ import org.joml.Vector3fc;
  * vanilla does inside {@code move} (swept collision, step-up, slipperiness, cobwebs, honey, {@code checkInsideBlocks},
  * pressure plates, footstep sounds, {@code GameEvent}s, fall damage, portals, the world border) keeps working
  * unmodified, with nothing to reproduce or maintain here. Unreal owns its sweep because it owns its physics; we would
- * only be re-implementing something that works and then owning its bugs.
+ * only be re-implementing something that works and then owning its bugs. Fall damage has one exception: a server
+ * player's {@code checkFallDamage} is empty, and its fall is counted by {@code ServerPlayerBookkeeping} instead.
  *
  * <p>What comes back is read from the entity afterwards, not predicted, because vanilla may have done something we did
  * not ask for: stepped up a slab, been shoved out of a wall, been stopped by a boat.
