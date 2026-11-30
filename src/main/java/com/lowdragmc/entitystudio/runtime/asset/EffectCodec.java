@@ -488,6 +488,7 @@ public final class EffectCodec {
                 tag.putString("effect", c.effectId());
                 tag.putInt("amplifier", c.amplifier());
             }
+            case EffectComponents.DamageType c -> tag.putString("damageType", c.damageType());
             default -> {
                 WarnOnce.warn(
                         "effect-component-write-" + component.kind(),
@@ -547,6 +548,7 @@ public final class EffectCodec {
                 new EffectComponents.UIData(tag.getString("name"), tag.getString("description"), tag.getString("icon"));
             case EffectComponents.ApplyVanillaMobEffect.KIND ->
                 new EffectComponents.ApplyVanillaMobEffect(tag.getString("effect"), tag.getInt("amplifier"));
+            case EffectComponents.DamageType.KIND -> new EffectComponents.DamageType(tag.getString("damageType"));
             default -> {
                 WarnOnce.warn(
                         "effect-component-read-" + kind,

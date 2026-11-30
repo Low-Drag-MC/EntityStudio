@@ -63,6 +63,13 @@ public final class StandardEffects {
     public static final String SILENCE = "es:silence";
     public static final String BURNING = "es:burning";
     public static final String POISON = "es:poison";
+    /**
+     * The damage types burning and poison bite with, data in {@code data/es/damage_type}: neither reduced by armour
+     * ({@code minecraft:bypasses_armor}), and burning a fire ({@code minecraft:is_fire}), which fire resistance refuses.
+     */
+    public static final String BURNING_DAMAGE_TYPE = "es:burning";
+
+    public static final String POISON_DAMAGE_TYPE = "es:poison";
     public static final String INVULNERABLE = "es:invulnerable";
     public static final String SUPER_ARMOR = "es:super_armor";
     public static final String CC_IMMUNE = "es:cc_immune";
@@ -197,10 +204,10 @@ public final class StandardEffects {
                         GameplayTagContainer.of(EsGameplayTags.ABILITY_SKILL), USABLE_WHILE_CC))
                 .build());
 
-        GameplayEffects.register(
-                overTime(BURNING, 4f, EsGameplayTags.STATE_BURNING, EsGameplayTags.EFFECT_DAMAGE_FIRE));
-        GameplayEffects.register(
-                overTime(POISON, 6f, EsGameplayTags.STATE_POISONED, EsGameplayTags.EFFECT_DAMAGE_POISON));
+        GameplayEffects.register(overTime(
+                BURNING, 4f, EsGameplayTags.STATE_BURNING, EsGameplayTags.EFFECT_DAMAGE_FIRE, BURNING_DAMAGE_TYPE));
+        GameplayEffects.register(overTime(
+                POISON, 6f, EsGameplayTags.STATE_POISONED, EsGameplayTags.EFFECT_DAMAGE_POISON, POISON_DAMAGE_TYPE));
 
         GameplayEffects.register(state(INVULNERABLE, 1f, EsGameplayTags.STATE_INVULNERABLE, EsGameplayTags.EFFECT_BUFF)
                 .build());
@@ -358,8 +365,12 @@ public final class StandardEffects {
      * Damage every second for {@code data.duration} — {@code data.damage} a tick, 1 when the applier passes none. Into
      * the damage meta attribute rather than through the damage formula: a tick of one against flat armour would be
      * nothing at all; a hurt it still is, with its attacker, its flash and its events.
+     *
+     * <p>Each tick is dealt as {@code damageType}, whoever applied it: dealt as the applier's own attack, a mob's poison
+     * was reduced by armour and a body's own was not.
      */
-    private static EffectDef overTime(String id, float seconds, GameplayTag state, GameplayTag kind) {
+    private static EffectDef overTime(
+            String id, float seconds, GameplayTag state, GameplayTag kind, String damageType) {
         return EffectDef.builder(id)
                 .lasting(duration(seconds))
                 .every(EffectMagnitude.constant(1f), false)
@@ -367,6 +378,7 @@ public final class StandardEffects {
                         AttributeSets.DAMAGE,
                         ModOp.ADD_BASE,
                         EffectMagnitude.setByCaller(EsGameplayTags.DATA_DAMAGE).withWhenUnset(1f)))
+                .component(new EffectComponents.DamageType(damageType))
                 .component(assetTags(EsGameplayTags.EFFECT_DEBUFF, kind, EsGameplayTags.EFFECT_REMOVE_ON_DEATH))
                 .component(grants(state))
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 1)

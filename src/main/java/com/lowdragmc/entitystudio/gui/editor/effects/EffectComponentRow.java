@@ -49,7 +49,8 @@ public class EffectComponentRow {
             EffectComponents.Knockback.KIND,
             EffectComponents.Knockup.KIND,
             EffectComponents.UIData.KIND,
-            EffectComponents.ApplyVanillaMobEffect.KIND);
+            EffectComponents.ApplyVanillaMobEffect.KIND,
+            EffectComponents.DamageType.KIND);
 
     public String kind = EffectComponents.GrantTagsToTarget.KIND;
     /** The tag list the tag-shaped kinds read, drawn as tag rows with a picker. */
@@ -96,6 +97,8 @@ public class EffectComponentRow {
     public String description = "";
     public String icon = "";
     public int amplifier;
+    /** The damage type kind's registered damage type id. */
+    public String damageType = "";
     /** The abilities the grant kind grants — each its own row, as Unreal's {@code GrantAbilityConfigs} array is. */
     public final List<GrantRow> grants = new ArrayList<>();
 
@@ -186,6 +189,7 @@ public class EffectComponentRow {
                 row.text = c.effectId();
                 row.amplifier = c.amplifier();
             }
+            case EffectComponents.DamageType c -> row.damageType = c.damageType();
             default -> {}
         }
         return row;
@@ -250,6 +254,7 @@ public class EffectComponentRow {
             case EffectComponents.UIData.KIND -> new EffectComponents.UIData(text, description, icon);
             case EffectComponents.ApplyVanillaMobEffect.KIND ->
                 new EffectComponents.ApplyVanillaMobEffect(text, amplifier);
+            case EffectComponents.DamageType.KIND -> new EffectComponents.DamageType(damageType);
             default -> null;
         };
     }
@@ -296,6 +301,7 @@ public class EffectComponentRow {
             case EffectComponents.GrantAbilities.KIND -> "es.effect.component_kind.grant_abilities";
             case EffectComponents.UIData.KIND -> "es.effect.component_kind.ui";
             case EffectComponents.ApplyVanillaMobEffect.KIND -> "es.effect.component_kind.vanilla_mob_effect";
+            case EffectComponents.DamageType.KIND -> "es.effect.component_kind.damage_type";
             default -> kind;
         };
     }
@@ -448,6 +454,15 @@ public class EffectComponentRow {
                         .setRange(0, 255)
                         .setTips("es.effect.amplifier.tips"));
             }
+            case EffectComponents.DamageType.KIND ->
+                text(
+                        rows,
+                        "es.effect.damage_type",
+                        "es.effect.damage_type.tips",
+                        get,
+                        set,
+                        r -> r.damageType,
+                        (r, v) -> r.damageType = v);
             default -> {} // a kind this build has not got: nothing it could read is known
         }
     }

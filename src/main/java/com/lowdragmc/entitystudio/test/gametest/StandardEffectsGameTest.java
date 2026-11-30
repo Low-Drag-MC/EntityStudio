@@ -20,6 +20,7 @@ import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.effects.CalculationDef;
 import com.lowdragmc.entitystudio.core.effects.CalculationSettings;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
+import com.lowdragmc.entitystudio.core.effects.EffectContext;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectEntry;
 import com.lowdragmc.entitystudio.core.effects.EffectMagnitude;
@@ -36,6 +37,7 @@ import com.lowdragmc.entitystudio.runtime.ability.EffectParameters;
 import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
 import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
 import com.lowdragmc.entitystudio.runtime.asset.CalculationCodec;
+import com.lowdragmc.entitystudio.runtime.combat.EsDamage;
 import com.lowdragmc.entitystudio.runtime.script.EsCalculationGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsCalculationNodes;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
@@ -46,12 +48,24 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageType;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.animal.Pig;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
@@ -609,6 +623,101 @@ public final class StandardEffectsGameTest {
             assertEq(helper, "⭐ one bite of two", before - 2f, living.getHealth(), 0.01f);
             helper.succeed();
         });
+    }
+
+    /**
+     * A poison's bite is dealt as {@code es:poison} whoever applied it, which armour does not reduce, and still names
+     * its applier, for the kill credit. Dealt as the applier's own attack, as it was, a mob's poison on a body with an
+     * ability system came through twenty armour as a quarter of itself — the control, same body, same armour.
+     */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void aPoisonBiteIgnoresArmourAndKeepsItsApplier(GameTestHelper helper) {
+        Body body = body(helper);
+        LivingEntity living = (LivingEntity) body.entity;
+        living.getAttribute(Attributes.ARMOR).setBaseValue(20.0);
+        Pig applier = pig(helper, new BlockPos(4, 2, 4));
+        List<DamageSource> sources = new ArrayList<>();
+        List<Float> dealt = new ArrayList<>();
+        Consumer<LivingDamageEvent.Post> listener = event -> {
+            if (event.getEntity() == living) {
+                sources.add(event.getSource());
+                dealt.add(event.getNewDamage());
+            }
+        };
+        NeoForge.EVENT_BUS.addListener(listener);
+        EffectDef untyped = EffectDef.builder("estest:std_fx_untyped_bite").build();
+        EsDamage.deal(
+                living,
+                2f,
+                EsDamage.effectSource(
+                        living, new EffectSpec(untyped, 1, EffectContext.from(applier, applier), null), null));
+        assertEq(helper, "the control was heard", 1, dealt.size());
+        assertTrue(helper, "and the armour took most of it: " + dealt.get(0), dealt.get(0) < 1f);
+
+        EffectSpec poison = new EffectSpec(
+                        standard(StandardEffects.POISON), 1, EffectContext.from(applier, applier), null)
+                .setByCaller(EsGameplayTags.DATA_DAMAGE, 2f);
+        body.system.applyEffect(poison, 0);
+        helper.runAfterDelay(25, () -> {
+            NeoForge.EVENT_BUS.unregister(listener);
+            assertTrue(helper, "it bit", sources.size() > 1);
+            DamageSource bite = sources.get(sources.size() - 1);
+            assertTrue(
+                    helper,
+                    "as es:poison, got " + bite.typeHolder(),
+                    bite.is(damageType(StandardEffects.POISON_DAMAGE_TYPE)));
+            assertEq(helper, "not reduced by the armour", 2f, dealt.get(dealt.size() - 1), 0.01f);
+            assertTrue(helper, "and still the applier's", bite.getEntity() == applier);
+            helper.succeed();
+        });
+    }
+
+    /**
+     * Fire resistance refuses a burn: its bites are {@code es:burning}, a fire, and Minecraft's own hurt turns a fire
+     * away from a body under the potion. A poison on the same body still bites, and a burn on a body without the potion
+     * still bites — what this would also pass if burning bit nobody.
+     */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    @PrefixGameTestTemplate(false)
+    public static void fireResistanceRefusesABurnAndNotAPoison(GameTestHelper helper) {
+        Body resistant = body(helper, new BlockPos(1, 2, 1));
+        Body bare = body(helper, new BlockPos(3, 2, 4));
+        LivingEntity resists = (LivingEntity) resistant.entity;
+        resists.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, 200));
+        List<DamageSource> onResistant = new ArrayList<>();
+        List<DamageSource> onBare = new ArrayList<>();
+        Consumer<LivingDamageEvent.Post> listener = event -> {
+            if (event.getEntity() == resists) {
+                onResistant.add(event.getSource());
+            } else if (event.getEntity() == bare.entity) {
+                onBare.add(event.getSource());
+            }
+        };
+        NeoForge.EVENT_BUS.addListener(listener);
+        apply(resistant, StandardEffects.BURNING);
+        apply(resistant, StandardEffects.POISON);
+        apply(bare, StandardEffects.BURNING);
+        assertTrue(helper, "burning", resistant.system.hasTag(EsGameplayTags.STATE_BURNING));
+        helper.runAfterDelay(25, () -> {
+            NeoForge.EVENT_BUS.unregister(listener);
+            var burning = damageType(StandardEffects.BURNING_DAMAGE_TYPE);
+            var poison = damageType(StandardEffects.POISON_DAMAGE_TYPE);
+            assertTrue(
+                    helper,
+                    "a burn bites a body without the potion",
+                    onBare.stream().anyMatch(s -> s.is(burning)));
+            assertTrue(
+                    helper,
+                    "the poison bit through the potion",
+                    onResistant.stream().anyMatch(s -> s.is(poison)));
+            assertTrue(helper, "and the burn did not", onResistant.stream().noneMatch(s -> s.is(burning)));
+            helper.succeed();
+        });
+    }
+
+    private static ResourceKey<DamageType> damageType(String id) {
+        return ResourceKey.create(Registries.DAMAGE_TYPE, ResourceLocation.parse(id));
     }
 
     /**

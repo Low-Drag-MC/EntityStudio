@@ -698,6 +698,30 @@ public final class EffectComponents {
         }
     }
 
+    /**
+     * Ours: the Minecraft damage type the effect's damage is dealt as, every time it lands — an instant hit, each bite of
+     * a periodic one. Without it, the damage is dealt as its instigator's own kind (a player's or a mob's attack), so
+     * whether armour or fire resistance applies would depend on who applied it. The type's tags decide what Minecraft
+     * does with the hit: {@code minecraft:bypasses_armor}, {@code minecraft:is_fire} (fire resistance refuses it), the
+     * death message. Read where the damage is dealt ({@code EsDamage.effectSource}); the instigator stays the attacker,
+     * for the kill credit.
+     *
+     * @param damageType a registered damage type id, {@code es:burning}; one that is not registered falls back to the
+     *     instigator's kind
+     */
+    public record DamageType(String damageType) implements EffectComponent {
+        public static final String KIND = "damage_type";
+
+        public DamageType {
+            damageType = damageType == null ? "" : damageType;
+        }
+
+        @Override
+        public String kind() {
+            return KIND;
+        }
+    }
+
     /** Every component of a kind on an effect, in the order the asset lists them. */
     public static <T extends EffectComponent> List<T> of(EffectDef def, Class<T> kind) {
         List<T> found = new ArrayList<>(1);

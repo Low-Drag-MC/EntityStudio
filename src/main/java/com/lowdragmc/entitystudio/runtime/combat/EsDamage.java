@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.combat;
 
 import com.lowdragmc.entitystudio.core.collision.CollisionChannels;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
+import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectSpec;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.collision.Collision;
@@ -452,7 +453,8 @@ public final class EsDamage {
 
     /**
      * The source an effect's damage is dealt with: the effect's instigator and causer, already worked out
-     * ({@link EsDamageSource#computed()}), and — when the effect was applied by a hit on this very body — that hit, so
+     * ({@link EsDamageSource#computed()}), the damage type the effect names ({@link EffectComponents.DamageType}; else
+     * the instigator's kind), and — when the effect was applied by a hit on this very body — that hit, so
      * the victim's events say which part and which attack. It does not shove ({@link EsDamageSource#is}).
      *
      * <p>The hit rides the effect's context for as long as the effect lives, as Unreal's
@@ -479,7 +481,10 @@ public final class EsDamage {
         if (causer == victim) {
             causer = null;
         }
-        EsDamageSource.Builder source = EsDamageSource.builder(type(level, instigator, ""))
+        EffectComponents.DamageType named =
+                spec == null ? null : EffectComponents.first(spec.def(), EffectComponents.DamageType.class);
+        EsDamageSource.Builder source = EsDamageSource.builder(
+                        type(level, instigator, named == null ? "" : named.damageType()))
                 .instigator(instigator)
                 .causer(causer == null ? instigator : causer)
                 .origin(EsDamageSource.Origin.EFFECT)
