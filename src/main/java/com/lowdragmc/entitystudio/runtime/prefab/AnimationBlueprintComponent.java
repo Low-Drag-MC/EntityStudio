@@ -1304,7 +1304,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             @ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String montage) {
         Selection which = select(montage, "Montage Stop");
         if (which.valid()) {
-            montages.stop(inBlendOutTime, which.montage());
+            montages.stop(inBlendOutTime, which.montage(), which.ref());
         }
     }
 
@@ -1324,7 +1324,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             @ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String montage) {
         Selection which = select(montage, "Montage Jump To Section");
         if (which.valid() && sectionName != null && !sectionName.isEmpty()) {
-            montages.jumpToSection(sectionName, which.montage(), context.isClient() && context.isLocallyControlled());
+            montages.jumpToSection(
+                    sectionName, which.montage(), which.ref(), context.isClient() && context.isLocallyControlled());
         }
     }
 
@@ -1353,7 +1354,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         }
         String to = nextSection == null ? "" : nextSection;
         if (to.isEmpty() || namesASection(which.montage(), to)) {
-            montages.setNextSection(sectionNameToChange, to, which.montage());
+            montages.setNextSection(sectionNameToChange, to, which.montage(), which.ref(), 0);
         }
     }
 
@@ -1366,7 +1367,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     @ScriptCallable(category = "es_montage", pure = true)
     public boolean montageIsPlaying(@ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String montage) {
         Selection which = select(montage, "Montage Is Playing");
-        return which.valid() && montages.isPlaying(which.montage());
+        return which.valid() && montages.isPlaying(which.montage(), which.ref());
     }
 
     /**
@@ -1378,7 +1379,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     @ScriptCallable(category = "es_montage", pure = true)
     public boolean montageIsActive(@ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String montage) {
         Selection which = select(montage, "Montage Is Active");
-        return which.valid() && montages.isActive(which.montage());
+        return which.valid() && montages.isActive(which.montage(), which.ref());
     }
 
     /**
@@ -1396,7 +1397,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             @ScriptPin(defaultValue = "1") float newPlayRate) {
         Selection which = select(montage, "Montage Set Play Rate");
         if (which.valid()) {
-            montages.setPlayRate(newPlayRate, which.montage());
+            montages.setPlayRate(newPlayRate, which.montage(), which.ref(), 0);
         }
     }
 
@@ -1410,7 +1411,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     @ScriptCallable(category = "es_montage", pure = true)
     public float montageGetPlayRate(@ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String montage) {
         Selection which = select(montage, "Montage Get Play Rate");
-        return which.valid() ? montages.playRate(which.montage()) : 0f;
+        return which.valid() ? montages.playRate(which.montage(), which.ref()) : 0f;
     }
 
     /**
@@ -1422,7 +1423,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     @ScriptCallable(category = "es_montage", pure = true)
     public float montageGetPosition(@ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String montage) {
         Selection which = select(montage, "Montage Get Position");
-        return which.valid() ? montages.position(which.montage()) : 0f;
+        return which.valid() ? montages.position(which.montage(), which.ref()) : 0f;
     }
 
     /**
@@ -1437,7 +1438,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             @ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String montage, float newPosition) {
         Selection which = select(montage, "Montage Set Position");
         if (which.valid()) {
-            montages.setPosition(newPosition, which.montage());
+            montages.setPosition(newPosition, which.montage(), which.ref());
         }
     }
 
@@ -1450,7 +1451,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     @ScriptCallable(category = "es_montage", pure = true)
     public String montageGetCurrentSection(@ScriptPin(kind = "asset:" + ESAssetKinds.MONTAGE_ID) String montage) {
         Selection which = select(montage, "Montage Get Current Section");
-        return which.valid() ? montages.currentSection(which.montage()) : "";
+        return which.valid() ? montages.currentSection(which.montage(), which.ref()) : "";
     }
 
     /**
@@ -1481,10 +1482,13 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         return window != null && !window.isEmpty() && montages.isWindowOpen(window);
     }
 
-    /** What a montage pin names: every montage when empty, else the one the library resolves — or nothing valid. */
-    private record Selection(@Nullable Montage montage, boolean valid) {
-        static final Selection ALL = new Selection(null, true);
-        static final Selection NONE = new Selection(null, false);
+    /**
+     * What a montage pin names: every montage when empty, else the one the library resolves — or nothing valid. The
+     * reference goes with it: a playing montage is found by the reference it was played under, not by its Name.
+     */
+    private record Selection(@Nullable Montage montage, String ref, boolean valid) {
+        static final Selection ALL = new Selection(null, "", true);
+        static final Selection NONE = new Selection(null, "", false);
     }
 
     private Selection select(@Nullable String ref, String what) {
@@ -1501,7 +1505,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                     ref);
             return Selection.NONE;
         }
-        return new Selection(montage, true);
+        return new Selection(montage, ref, true);
     }
 
     /**

@@ -1645,6 +1645,49 @@ class MontagePlayerTest {
     }
 
     /**
+     * Two montages nobody renamed are both called "Montage". Named by the reference they were played under, one is
+     * not the other; and the same asset saved over (a new object from the library) is still the one playing.
+     */
+    @Test
+    void aMontageIsFoundByTheReferenceItWasPlayedUnderNotByItsName() {
+        Clip clip = clip("swing", 1f);
+        String refA = "file(a.es_montage)";
+        String refB = "file(b.es_montage)";
+        Montage a = unrenamed(clip, "groupA");
+        Montage b = unrenamed(clip, "groupB");
+        Montage aSavedOver = unrenamed(clip, "groupA");
+        MontagePlayer player = player(new Library().with(clip), new Recorder());
+        player.play(a, refA, 1f, 0f, true);
+        player.advance(STEP);
+
+        assertTrue(player.isPlaying(a, refA));
+        assertFalse(player.isPlaying(b, refB), "the other unrenamed montage is not the one playing");
+        assertFalse(player.isActive(b, refB));
+        assertEquals(0f, player.position(b, refB), EPS, "nor has it a position");
+        player.stop(0f, b, refB);
+        assertTrue(player.isPlaying(a, refA), "and stopping it leaves this one alone");
+
+        assertNotSame(a, aSavedOver);
+        assertTrue(player.isPlaying(aSavedOver, refA), "the same asset, saved over, is still the one playing");
+        assertEquals(STEP, player.position(aSavedOver, refA), EPS);
+
+        // with no reference on the asking side the Name is all there is to go on, as before
+        assertTrue(player.isPlaying(b));
+    }
+
+    private static Montage unrenamed(Clip clip, String group) {
+        return montage(
+                "Montage",
+                group,
+                List.of(slot("DefaultSlot", clip)),
+                Montage.defaultSections(),
+                INSTANT,
+                LINEAR_QUARTER,
+                Montage.BLEND_OUT_TRIGGER_DEFAULT,
+                true);
+    }
+
+    /**
      * The least a broadcast needs: which play it came from, and which of its moments this is —
      * the phase is what tells a window's two ends from an instant's one crossing, so a helper that
      * always said BEGIN would make every close read as another open.

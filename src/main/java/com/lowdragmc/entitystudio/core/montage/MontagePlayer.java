@@ -357,6 +357,11 @@ public final class MontagePlayer {
      * for null. {@code blendOutTime < 0} means the montage's own.
      */
     public void stop(float blendOutTime, @Nullable Montage montage) {
+        stop(blendOutTime, montage, "");
+    }
+
+    /** {@link #stop(float, Montage)}, the montage named by the reference it was resolved from too — see {@link #plays}. */
+    public void stop(float blendOutTime, @Nullable Montage montage, String ref) {
         if (montage == null) {
             for (int i = instances.size() - 1; i >= 0; i--) {
                 MontageInstance instance = instances.get(i);
@@ -367,7 +372,7 @@ public final class MontagePlayer {
             }
             return;
         }
-        MontageInstance instance = activeInstance(montage);
+        MontageInstance instance = activeInstance(montage, ref);
         if (instance != null) {
             instance.stop(blendOutTime, true);
             version++;
@@ -413,7 +418,12 @@ public final class MontagePlayer {
      * same section — see {@link MontageInstance#isSectionPredicted()}.
      */
     public boolean jumpToSection(String section, @Nullable Montage montage, boolean predicted) {
-        MontageInstance instance = target(montage);
+        return jumpToSection(section, montage, "", predicted);
+    }
+
+    /** The same, the montage named by the reference it was resolved from too — see {@link #plays}. */
+    public boolean jumpToSection(String section, @Nullable Montage montage, String ref, boolean predicted) {
+        MontageInstance instance = target(montage, ref);
         boolean jumped = instance != null && instance.jumpToSection(section, instance.playRate() < 0f);
         if (jumped) {
             version++;
@@ -435,7 +445,12 @@ public final class MontagePlayer {
      * {@link MontageInstance#isLinkHeld}. 0 holds nothing.
      */
     public boolean setNextSection(String from, String to, @Nullable Montage montage, int heldUnder) {
-        MontageInstance instance = target(montage);
+        return setNextSection(from, to, montage, "", heldUnder);
+    }
+
+    /** {@link #setNextSection(String, String, Montage, int)}, the montage named by its reference too. */
+    public boolean setNextSection(String from, String to, @Nullable Montage montage, String ref, int heldUnder) {
+        MontageInstance instance = target(montage, ref);
         boolean linked = instance != null && instance.setNextSection(from, to);
         if (linked) {
             version++;
@@ -465,8 +480,13 @@ public final class MontagePlayer {
      * {@link MontageInstance#isRateHeld}. 0 holds nothing.
      */
     public boolean setPlayRate(float playRate, @Nullable Montage montage, int heldUnder) {
+        return setPlayRate(playRate, montage, "", heldUnder);
+    }
+
+    /** {@link #setPlayRate(float, Montage, int)}, the montage named by its reference too. */
+    public boolean setPlayRate(float playRate, @Nullable Montage montage, String ref, int heldUnder) {
         if (montage != null) {
-            MontageInstance instance = target(montage);
+            MontageInstance instance = target(montage, ref);
             if (instance == null) {
                 return false;
             }
@@ -539,13 +559,23 @@ public final class MontagePlayer {
      * whole of it — so the two would be the same number and only one exists.
      */
     public float playRate(@Nullable Montage montage) {
-        MontageInstance instance = target(montage);
+        return playRate(montage, "");
+    }
+
+    /** {@link #playRate(Montage)}, the montage named by its reference too. */
+    public float playRate(@Nullable Montage montage, String ref) {
+        MontageInstance instance = target(montage, ref);
         return instance == null ? 0f : instance.playRate();
     }
 
     /** {@code Montage_SetPosition}. */
     public boolean setPosition(float position, @Nullable Montage montage) {
-        MontageInstance instance = target(montage);
+        return setPosition(position, montage, "");
+    }
+
+    /** {@link #setPosition(float, Montage)}, the montage named by its reference too. */
+    public boolean setPosition(float position, @Nullable Montage montage, String ref) {
+        MontageInstance instance = target(montage, ref);
         if (instance == null) {
             return false;
         }
@@ -556,7 +586,12 @@ public final class MontagePlayer {
 
     /** {@code Montage_GetPosition}: 0 when nothing matches. */
     public float position(@Nullable Montage montage) {
-        MontageInstance instance = target(montage);
+        return position(montage, "");
+    }
+
+    /** {@link #position(Montage)}, the montage named by its reference too. */
+    public float position(@Nullable Montage montage, String ref) {
+        MontageInstance instance = target(montage, ref);
         return instance == null ? 0f : instance.position();
     }
 
@@ -565,6 +600,11 @@ public final class MontagePlayer {
      * counted, named or not.
      */
     public boolean isPlaying(@Nullable Montage montage) {
+        return isPlaying(montage, "");
+    }
+
+    /** {@link #isPlaying(Montage)}, the montage named by its reference too. */
+    public boolean isPlaying(@Nullable Montage montage, String ref) {
         if (montage == null) {
             for (MontageInstance instance : instances) {
                 if (instance.isActive() && instance.isPlaying()) {
@@ -573,12 +613,17 @@ public final class MontagePlayer {
             }
             return false;
         }
-        MontageInstance instance = activeInstance(montage);
+        MontageInstance instance = activeInstance(montage, ref);
         return instance != null && instance.isPlaying();
     }
 
     /** {@code Montage_IsActive}. */
     public boolean isActive(@Nullable Montage montage) {
+        return isActive(montage, "");
+    }
+
+    /** {@link #isActive(Montage)}, the montage named by its reference too. */
+    public boolean isActive(@Nullable Montage montage, String ref) {
         if (montage == null) {
             for (MontageInstance instance : instances) {
                 if (instance.isActive()) {
@@ -587,7 +632,7 @@ public final class MontagePlayer {
             }
             return false;
         }
-        return activeInstance(montage) != null;
+        return activeInstance(montage, ref) != null;
     }
 
     /**
@@ -609,7 +654,7 @@ public final class MontagePlayer {
             return !instances.isEmpty();
         }
         for (int i = instances.size() - 1; i >= 0; i--) {
-            if (sameMontage(instances.get(i).montage(), montage)) {
+            if (plays(instances.get(i), montage, "")) {
                 return true;
             }
         }
@@ -618,16 +663,27 @@ public final class MontagePlayer {
 
     /** {@code Montage_GetCurrentSection}: empty when nothing matches. */
     public String currentSection(@Nullable Montage montage) {
-        MontageInstance instance = target(montage);
+        return currentSection(montage, "");
+    }
+
+    /** {@link #currentSection(Montage)}, the montage named by its reference too. */
+    public String currentSection(@Nullable Montage montage, String ref) {
+        MontageInstance instance = target(montage, ref);
         return instance == null ? "" : instance.currentSection();
     }
 
     /** {@code GetActiveInstanceForMontage}: the most recently played active instance of it. */
     @Nullable
     public MontageInstance activeInstance(Montage montage) {
+        return activeInstance(montage, "");
+    }
+
+    /** {@link #activeInstance(Montage)}, the montage named by the reference it was resolved from too. */
+    @Nullable
+    public MontageInstance activeInstance(Montage montage, String ref) {
         for (int i = instances.size() - 1; i >= 0; i--) {
             MontageInstance instance = instances.get(i);
-            if (instance.isActive() && sameMontage(instance.montage(), montage)) {
+            if (instance.isActive() && plays(instance, montage, ref)) {
                 return instance;
             }
         }
@@ -635,13 +691,25 @@ public final class MontagePlayer {
     }
 
     /**
-     * Identity first, then the asset's name. An instance holds the {@code Montage} it was played
-     * from, and the library hands out a new object for the same asset whenever it is saved over — so
-     * after an author saves a montage an entity is playing, identity alone stops finding it and Is
-     * Playing / Stop / Get Position all quietly answer about nothing.
+     * Whether {@code instance} plays the montage a caller names: the same object, or the same asset.
+     *
+     * <p>The same asset is the reference both were resolved from, when both have one. Identity alone is not enough:
+     * the library hands out a new object for an asset whenever it is saved over, so after an author saves a montage an
+     * entity is playing, Is Playing / Stop / Get Position would quietly answer about nothing.
+     *
+     * <p>Only where either side has no reference (a play by object, a caller that named none) is the asset's Name
+     * compared, and every new montage is called "Montage": by name, stopping one unrenamed montage stopped another.
      */
-    private static boolean sameMontage(Montage playing, Montage wanted) {
-        return playing == wanted || (!wanted.name().isEmpty() && wanted.name().equals(playing.name()));
+    private static boolean plays(MontageInstance instance, Montage wanted, String wantedRef) {
+        Montage playing = instance.montage();
+        if (playing == wanted) {
+            return true;
+        }
+        String playedRef = instance.assetRef();
+        if (!playedRef.isEmpty() && wantedRef != null && !wantedRef.isEmpty()) {
+            return playedRef.equals(wantedRef);
+        }
+        return !wanted.name().isEmpty() && wanted.name().equals(playing.name());
     }
 
     @Nullable
@@ -665,8 +733,13 @@ public final class MontagePlayer {
     /** null → the first active instance, else the active instance of that montage. */
     @Nullable
     private MontageInstance target(@Nullable Montage montage) {
+        return target(montage, "");
+    }
+
+    @Nullable
+    private MontageInstance target(@Nullable Montage montage, String ref) {
         if (montage != null) {
-            return activeInstance(montage);
+            return activeInstance(montage, ref);
         }
         for (MontageInstance instance : instances) {
             if (instance.isActive()) {
