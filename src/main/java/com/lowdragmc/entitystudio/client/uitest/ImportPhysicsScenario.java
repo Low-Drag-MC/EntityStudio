@@ -72,6 +72,25 @@ public class ImportPhysicsScenario implements UIScenario {
                 .check(
                         "by default its import makes none",
                         ctx -> !source(ctx).settings().createPhysicsAsset() && physicsFile(ctx) == null)
+                // a double-click on a source opens it out into its assets, as its arrow does, and checks nothing
+                .step("the source panel's tab with mc_man", ctx -> sourcePanel(ctx, true))
+                .timeoutMs(5_000)
+                .waitUntil("its tiles built, with their arrows", ctx -> !EsUiTest.descendantsWithIdPrefix(
+                                ctx.requireUI().ui.rootElement, "es_expand_")
+                        .isEmpty())
+                .step("mc_man's source double-clicked in its panel", ImportPhysicsScenario::doubleClickSource)
+                .timeoutMs(5_000)
+                .waitUntil(
+                        "it opened out into its assets, with no import report",
+                        ctx -> !EsUiTest.descendantsWithIdPrefix(ctx.requireUI().ui.rootElement, "es_sub_")
+                                        .isEmpty()
+                                && EsUiTest.descendantsWithIdPrefix(ctx.requireUI().ui.rootElement, "es_import_report")
+                                        .isEmpty())
+                .step("double-clicked again", ImportPhysicsScenario::doubleClickSource)
+                .timeoutMs(5_000)
+                .waitUntil("folded back", ctx -> EsUiTest.descendantsWithIdPrefix(
+                                ctx.requireUI().ui.rootElement, "es_sub_")
+                        .isEmpty())
                 .step(
                         "mc_man's file dropped on the physics asset panel's read-only tab, as a drop from the desktop is",
                         ctx -> {
@@ -238,6 +257,29 @@ public class ImportPhysicsScenario implements UIScenario {
         File[] files = ModelImportDialog.defaultFolder()
                 .listFiles((dir, name) -> name.endsWith(ImportedKind.PHYSICS.extension()));
         return files == null ? new HashSet<>() : new HashSet<>(Arrays.asList(files));
+    }
+
+    /** What a double-click on mc_man's tile runs, on the panel showing it. */
+    private static void doubleClickSource(TestContext ctx) {
+        sourcePanel(ctx, false);
+    }
+
+    private static void sourcePanel(TestContext ctx, boolean open) {
+        for (var entry : SourceModelResource.INSTANCE.getResourceInstance().listAllResourceEntries()) {
+            if (entry.path().getPathWithType().equals(ctx.get(SOURCE))) {
+                if (open) {
+                    ctx.require(
+                            "the panel shows its tab",
+                            EsUiTest.openResourceType(ctx, SourceModelResource.INSTANCE, entry.provider()));
+                    return;
+                }
+                var panel = EsUiTest.providerContainer(ctx, SourceModelResource.INSTANCE, entry.provider());
+                ctx.require("its tab's panel", panel != null);
+                panel.editResource(entry.path());
+                return;
+            }
+        }
+        ctx.require("mc_man's source is listed", false);
     }
 
     private static SourceModel source(TestContext ctx) {

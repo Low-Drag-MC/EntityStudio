@@ -2304,6 +2304,7 @@
   "es.import.confirm": "导入",
   "es.import.report.failed": "导入失败，未添加任何内容。",
   "es.import.report.checked": "已与其文件比对，有变化的地方已重新导入。其资产以只读方式列在各资源面板中。",
+  "es.import.check_again": "与文件重新比对",
   "es.import.report.source_added": "已作为源模型 %s 导入。其资产以只读方式列在各资源面板中。",
   "es.import.report.source_replaced": "已覆盖导入源模型 %s——所有使用它的地方现在都会用新文件。",
   "es.import.report.assets_written": "已写入 %s：",

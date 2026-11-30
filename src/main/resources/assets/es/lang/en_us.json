@@ -2316,6 +2316,7 @@
   "es.import.confirm": "Import",
   "es.import.report.failed": "Import failed — nothing was added.",
   "es.import.report.checked": "Checked against its file and imported again where it had changed. Its assets are listed, read-only, in each resource panel.",
+  "es.import.check_again": "Check Against Its File",
   "es.import.report.source_added": "Imported as the source model %s. Its assets are listed, read-only, in each resource panel.",
   "es.import.report.source_replaced": "Imported over the source model %s — everything that uses it now gets the new file.",
   "es.import.report.assets_written": "Written into %s:",

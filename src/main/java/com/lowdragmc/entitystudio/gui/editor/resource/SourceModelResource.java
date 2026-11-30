@@ -289,12 +289,28 @@ public class SourceModelResource extends Resource<SourceModel> {
             @Override
             public void reloadResourceContainer() {
                 openDrawers.clear();
+                toggles.clear();
                 subSelection.clearTile();
                 super.reloadResourceContainer();
             }
 
+            /**
+             * A double-click opens a source out into its assets, as its arrow does: a source is not edited itself,
+             * and every other kind of tile opens on a double-click. No {@code onEdit}, so the menu offers no Edit.
+             */
+            @Override
+            public void editResource(IResourcePath key) {
+                Runnable toggle = key == null ? null : toggles.get(key);
+                if (toggle != null) {
+                    toggle.run();
+                }
+            }
+
             /** The sub-tiles currently inserted into the grid, by the source they belong to. */
             private final Map<IResourcePath, List<UIElement>> openDrawers = new HashMap<>();
+
+            /** Each cell's expand arrow, by its source, for {@link #editResource}. */
+            private final Map<IResourcePath, Runnable> toggles = new HashMap<>();
 
             /**
              * The expand arrow, and the whole of what expanding means: the sub-tiles are inserted into the panel's
@@ -314,13 +330,11 @@ public class SourceModelResource extends Resource<SourceModel> {
                         })
                         // ▶ to open it out to the right, ◀ to fold it back: the way the drawer travels
                         .style(style -> style.backgroundTexture(Icons.RIGHT_ARROW_NO_BAR_S));
-                // Without this a quick open/close bubbles a DOUBLE_CLICK to the host cell, whose handler re-imports
-                // the source: the cache folder is deleted and re-parsed on the render thread and a report dialog
-                // opens. stopPropagation on MOUSE_DOWN does not cover it: DOUBLE_CLICK is a separate, later event.
+                // Without this a quick open/close bubbles a DOUBLE_CLICK to the host cell, whose handler toggles the
+                // drawer a second time. stopPropagation on MOUSE_DOWN does not cover it: DOUBLE_CLICK is a separate,
+                // later event.
                 toggle.addEventListener(UIEvents.DOUBLE_CLICK, UIEvent::stopPropagation);
-                toggle.addEventListener(UIEvents.MOUSE_DOWN, e -> {
-                    if (e.button != 0) return;
-                    e.stopPropagation(); // not a click on the host cell
+                Runnable flip = () -> {
                     if (openDrawers.containsKey(key)) {
                         collapseDrawer(key);
                         toggle.style(style -> style.backgroundTexture(Icons.RIGHT_ARROW_NO_BAR_S));
@@ -330,6 +344,12 @@ public class SourceModelResource extends Resource<SourceModel> {
                         expandDrawer(key, cell, listSubResources(source));
                         toggle.style(style -> style.backgroundTexture(Icons.LEFT_ARROW_NO_BAR_S));
                     }
+                };
+                toggles.put(key, flip);
+                toggle.addEventListener(UIEvents.MOUSE_DOWN, e -> {
+                    if (e.button != 0) return;
+                    e.stopPropagation(); // not a click on the host cell
+                    flip.run();
                 });
                 return toggle;
             }
@@ -418,24 +438,25 @@ public class SourceModelResource extends Resource<SourceModel> {
             if (ModelImportDialog.canImportInto(c)) {
                 menu.leaf("es.import_gltf", () -> showImportDialog(c));
             }
+            // validate & re-parse when stale (e.g. the glb was re-exported)
+            SourceModel picked = c.getSelected() == null ? null : provider.getResource(c.getSelected());
+            if (picked != null) {
+                menu.leaf("es.import.check_again", () -> checkAgain(c, picked));
+            }
         });
         // drag a source tile into the Hierarchy = instantiate its object tree
         container.setOnDragProvider(provider::getResource);
-        // double-click a source = validate & re-parse when stale (e.g. the glb was re-exported)
-        container.setOnEdit((c, path) -> {
-            SourceModel source = provider.getResource(path);
-            if (source != null) {
-                List<ImportIssue> issues = SourceCache.ensureParsed(source);
-                boolean failed = issues.stream().anyMatch(issue -> issue.severity() == ImportIssue.Severity.ERROR);
-                ImportReport.show(
-                        c.getModularUI(),
-                        Component.literal(source.fileName()),
-                        List.of(Component.translatable(
-                                failed ? "es.import.report.failed" : "es.import.report.checked")),
-                        issues);
-            }
-        });
         return container;
+    }
+
+    private static void checkAgain(ResourceProviderContainer<SourceModel> container, SourceModel source) {
+        List<ImportIssue> issues = SourceCache.ensureParsed(source);
+        boolean failed = issues.stream().anyMatch(issue -> issue.severity() == ImportIssue.Severity.ERROR);
+        ImportReport.show(
+                container.getModularUI(),
+                Component.literal(source.fileName()),
+                List.of(Component.translatable(failed ? "es.import.report.failed" : "es.import.report.checked")),
+                issues);
     }
 
     /**
