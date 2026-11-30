@@ -32,6 +32,14 @@ public final class AttributeContainer {
         void onAttributeChanged(AttributeContainer owner, AttributeDef def, float oldValue, float newValue);
     }
 
+    /**
+     * Told that a base moved through {@link #setBase}, whether or not the current moved with it: under an override
+     * the current stays, but the base is a number of its own, sent to clients and saved.
+     */
+    public interface BaseListener {
+        void onBaseChanged(AttributeContainer owner, AttributeDef def);
+    }
+
     private static final class Entry {
         final AttributeDef def;
         final Aggregator aggregator = new Aggregator();
@@ -52,6 +60,7 @@ public final class AttributeContainer {
 
     private final Map<String, Entry> entries = new HashMap<>(8);
     private final List<Listener> listeners = new ArrayList<>(0);
+    private final List<BaseListener> baseListeners = new ArrayList<>(0);
     private boolean sentEveryModifier = true;
 
     /**
@@ -129,6 +138,14 @@ public final class AttributeContainer {
         listeners.remove(listener);
     }
 
+    public void addBaseListener(BaseListener listener) {
+        baseListeners.add(listener);
+    }
+
+    public void removeBaseListener(BaseListener listener) {
+        baseListeners.remove(listener);
+    }
+
     /** What a permanent change has left this at. {@code 0} for an attribute this owner has not got. */
     public float base(String id) {
         Entry entry = entries.get(key(id));
@@ -148,16 +165,23 @@ public final class AttributeContainer {
     /**
      * Moves the base — damage, healing, a level-up, a resource spent.
      *
-     * <p>Clamped, then the current is recomputed. Listeners are told about the current, not the base.
+     * <p>Clamped, then the current is recomputed. Listeners are told about the current; {@link BaseListener}s about
+     * the base, after them.
      */
     public void setBase(String id, float value) {
         Entry entry = entries.get(key(id));
         if (entry == null) {
             return;
         }
+        float before = entry.base;
         entry.base = clamp(entry, value);
         entry.sent = Float.NaN;
         recompute(entry);
+        if (entry.base != before) {
+            for (BaseListener listener : baseListeners.toArray(new BaseListener[0])) {
+                listener.onBaseChanged(this, entry.def);
+            }
+        }
     }
 
     /**

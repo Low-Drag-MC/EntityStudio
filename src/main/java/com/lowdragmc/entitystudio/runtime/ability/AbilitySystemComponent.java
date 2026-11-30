@@ -1612,7 +1612,11 @@ public class AbilitySystemComponent extends ESComponent
             giveAbilities(set);
         }
         // once, here, not inside install(): install is retried until the body is in a world
+        // a replicated number moved, however it moved — a mod's attributes().setBase included, which nothing else here
+        // hears: said now, rather than when something else marks this or the sync spot-check finds the difference
+        attributes.addBaseListener((owner, def) -> markReplicatedAttributeDirty(def));
         attributes.addListener((owner, def, oldValue, newValue) -> {
+            markReplicatedAttributeDirty(def);
             if (attributeBridgeInstalled) {
                 VanillaAttributeBridge.onChanged(this, def.id());
             }
@@ -7591,6 +7595,13 @@ public class AbilitySystemComponent extends ESComponent
         if (AttributeSets.MAX_HEALTH.equals(attributeId)) {
             // the ceiling's new base is the body's at once, rather than at this body's next tick
             reconcileVitalsNow();
+        }
+    }
+
+    /** Only the server collects the flag, so a client's change sets it for nothing. */
+    private void markReplicatedAttributeDirty(AttributeDef def) {
+        if (def.replicate()) {
+            markStateDirty();
         }
     }
 

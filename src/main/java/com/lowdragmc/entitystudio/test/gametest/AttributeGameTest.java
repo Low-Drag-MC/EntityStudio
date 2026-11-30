@@ -4,6 +4,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertE
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.ability.VanillaRule;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
@@ -190,6 +191,40 @@ public class AttributeGameTest {
         system.updateTick(0.5f);
         assertEq(helper, "now it has bitten", 19f, system.attribute(AttributeSets.HEALTH), EPS);
         assertTrue(helper, "and the component said so", system.isStateDirty());
+        helper.succeed();
+    }
+
+    /**
+     * A base a mod writes straight into the container ({@code attributes().setBase}, no effect) is announced too, even
+     * under an override that keeps the current where it was: the base is sent on its own. A number no client is sent
+     * is not announced — the control, without which a flag set by anything at all would pass.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aBaseWrittenFromJavaIsAnnounced(GameTestHelper helper) {
+        AbilitySystemComponent system = loaded();
+        String power = AttributeSets.ATTACK_POWER;
+        String fall = VanillaRule.FALL_DAMAGE.attribute();
+        var powerDef = system.attributes().def(power);
+        var fallDef = system.attributes().def(fall);
+        assertTrue(helper, "attack power is replicated", powerDef != null && powerDef.replicate());
+        assertTrue(helper, "the fall dial is not", fallDef != null && !fallDef.replicate());
+
+        system.clearStateDirty();
+        system.attributes().setBase(fall, 0.5f);
+        assertTrue(helper, "a number nobody is sent claims nothing", !system.isStateDirty());
+
+        system.attributes().setBase(power, 7f);
+        assertTrue(helper, "a replicated base said so", system.isStateDirty());
+
+        system.applyEffectToSelf(EffectDef.builder("es:test_pin_power")
+                .lasting(30f)
+                .modifier(EffectModifier.of(power, ModOp.OVERRIDE, 3f))
+                .build());
+        system.clearStateDirty();
+        system.attributes().setBase(power, 9f);
+        assertEq(helper, "under the override the current stays", 3f, system.attribute(power), EPS);
+        assertTrue(helper, "and the base it moved under it is said all the same", system.isStateDirty());
         helper.succeed();
     }
 }
