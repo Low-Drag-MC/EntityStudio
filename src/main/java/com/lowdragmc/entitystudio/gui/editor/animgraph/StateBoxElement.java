@@ -12,6 +12,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.data.Horizontal;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.IHasElementColor;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.AbstractNodeModel;
 import dev.vfyjxf.taffy.style.TaffyPosition;
 import java.util.Locale;
@@ -60,6 +61,15 @@ public class StateBoxElement extends BoxElement<AbstractNodeModel> {
         }
         AnimGraphDebug.LiveState live = machine.liveState(node);
         return live == null ? null : new ColorBorderTexture(2, activeColor(live.weight()));
+    }
+
+    /** The Color the author gave the state in the graph's inspector, else the stock fill. */
+    @Override
+    protected int bodyFill() {
+        if (!entry && node instanceof IHasElementColor colored && colored.hasUserColor()) {
+            return colored.getElementColor();
+        }
+        return super.bodyFill();
     }
 
     /**

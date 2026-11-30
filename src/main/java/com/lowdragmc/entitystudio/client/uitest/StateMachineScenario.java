@@ -447,6 +447,21 @@ public class StateMachineScenario implements UIScenario {
                 })
                 .screenshot("23b_sm_state_notifies"));
 
+        // the inspector's Color is drawn; there is no Min Width, as every state is drawn at one size
+        s.group("a state's Color fills its box", g -> g.step("colour a state magenta", ctx -> {
+                    StateNodeModel state = firstState(ctx);
+                    ctx.require("states are not resizable", !state.isResizable());
+                    ctx.require(
+                            "no magenta before",
+                            EsUiTest.countPixels(canvas(ctx).boxFor(state), 0xFFFF00FF, 8) == 0);
+                    state.setColor(0xFFFF00FF);
+                })
+                .timeoutMs(3_000)
+                .waitUntil(
+                        "its box drawn magenta",
+                        ctx -> EsUiTest.countPixels(canvas(ctx).boxFor(firstState(ctx)), 0xFFFF00FF, 8) > 50)
+                .step("its colour back", ctx -> firstState(ctx).resetColor()));
+
         s.group("the drawn frame is the transition-drag zone", g -> {
             EsUiTest.hoverPoint(
                     g,
@@ -591,6 +606,18 @@ public class StateMachineScenario implements UIScenario {
     private static List<Vector2f> markers(TestContext ctx) {
         StateMachineCanvas canvas = canvas(ctx);
         return canvas == null ? List.of() : canvas.markerScreenPositions();
+    }
+
+    private static StateNodeModel firstState(TestContext ctx) {
+        ABPEditorView view = EsUiTest.blueprintView(ctx);
+        ctx.require("a blueprint is open", view != null && canvas(ctx) != null);
+        for (var node :
+                view.graphEditor().getCurrentView().getGraph().graphModel.getNodeModels()) {
+            if (node instanceof StateNodeModel state) {
+                return state;
+            }
+        }
+        throw new IllegalStateException("no state");
     }
 
     /** The graph view's own inspector panel — where state and transition properties land. */

@@ -112,7 +112,11 @@ public class BoxElement<N> extends UIElement {
             l.gapAll(3);
             l.paddingHorizontal(4);
         });
-        body.style(bodyStyle -> bodyStyle.backgroundTexture(new ColorRectTexture(entry ? ENTRY_FILL : STATE_FILL)));
+        ColorRectTexture bodyFill = new ColorRectTexture(entry ? ENTRY_FILL : STATE_FILL);
+        body.style(bodyStyle -> bodyStyle.backgroundTexture(DynamicTexture.of(() -> {
+            bodyFill.color = bodyFill();
+            return bodyFill;
+        })));
 
         UIElement iconElement = new UIElement();
         iconElement.layout(l -> {
@@ -145,6 +149,11 @@ public class BoxElement<N> extends UIElement {
     @Nullable
     protected IGuiTexture border() {
         return null;
+    }
+
+    /** The inner body's colour, read every frame. */
+    protected int bodyFill() {
+        return entry ? ENTRY_FILL : STATE_FILL;
     }
 
     public N node() {

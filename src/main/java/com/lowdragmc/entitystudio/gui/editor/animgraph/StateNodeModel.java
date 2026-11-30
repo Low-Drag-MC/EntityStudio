@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph;
 
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.port.PortCapacity;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.Capabilities;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.SubgraphNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.NodeDefinitionScope;
@@ -27,6 +28,11 @@ public class StateNodeModel extends SubgraphNodeModel {
 
     @Persisted
     private String fullyBlendedNotify = "";
+
+    public StateNodeModel() {
+        // the state machine canvas draws every state at one size, so a Min Width row would do nothing
+        setCapability(Capabilities.RESIZABLE, false);
+    }
 
     @Override
     protected void onDefineNode(NodeDefinitionScope<? extends NodeModel> scope) {
