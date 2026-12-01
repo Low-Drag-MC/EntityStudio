@@ -176,7 +176,9 @@ public final class MontageReplication {
             // Not a rate this copy set ahead of the authority it asked, until the authority is heard to
             // have answered: a record written before the request was served would undo it
             // (MontageInstance.isRateHeld)
-            if (record.playRate() != local.playRate() && !local.isRateHeld()) {
+            if (record.playRate() == local.playRate()) {
+                local.confirmRate(); // a rate this copy predicted with no key: the authority has it too
+            } else if (!local.isRateHeld()) {
                 player.setPlayRateOf(id, record.playRate());
             }
             if (record.stopped()) {
@@ -332,8 +334,10 @@ public final class MontageReplication {
         }
         int sections = Math.min(record.next().length, local.montage().sectionCount());
         for (int i = 0; i < sections; i++) {
-            // not a link this copy changed ahead of the authority it asked (MontageInstance.isLinkHeld)
-            if (record.next()[i] != local.nextSectionIndex(i) && !local.isLinkHeld(i)) {
+            if (record.next()[i] == local.nextSectionIndex(i)) {
+                local.confirmLink(i); // a link this copy predicted with no key: the authority has it too
+            } else if (!local.isLinkHeld(i)) {
+                // not a link this copy changed ahead of the authority it asked (MontageInstance.isLinkHeld)
                 player.setNextSectionOf(local.instanceId(), i, record.next()[i]);
             }
         }

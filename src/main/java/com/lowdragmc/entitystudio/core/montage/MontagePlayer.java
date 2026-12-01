@@ -445,16 +445,31 @@ public final class MontagePlayer {
      * {@link MontageInstance#isLinkHeld}. 0 holds nothing.
      */
     public boolean setNextSection(String from, String to, @Nullable Montage montage, int heldUnder) {
-        return setNextSection(from, to, montage, "", heldUnder);
+        return link(from, to, montage, "", heldUnder, false);
     }
 
-    /** {@link #setNextSection(String, String, Montage, int)}, the montage named by its reference too. */
-    public boolean setNextSection(String from, String to, @Nullable Montage montage, String ref, int heldUnder) {
+    /**
+     * {@link #setNextSection(String, String, Montage)}, the montage named by its reference too, and {@code predicted}
+     * when this copy changes the link ahead of the authority with no prediction key to hold it under — the copy
+     * steering the body, from a script. The link is then held against the authority's records until one agrees, as a
+     * predicted {@link #jumpToSection(String, Montage, String, boolean) jump} is; see
+     * {@link MontageInstance#isLinkHeld}.
+     */
+    public boolean setNextSection(String from, String to, @Nullable Montage montage, String ref, boolean predicted) {
+        return link(from, to, montage, ref, 0, predicted);
+    }
+
+    private boolean link(
+            String from, String to, @Nullable Montage montage, String ref, int heldUnder, boolean predicted) {
         MontageInstance instance = target(montage, ref);
         boolean linked = instance != null && instance.setNextSection(from, to);
         if (linked) {
             version++;
-            instance.holdLink(instance.montage().sectionIndex(from), heldUnder);
+            int section = instance.montage().sectionIndex(from);
+            instance.holdLink(section, heldUnder);
+            if (predicted) {
+                instance.predictLink(section);
+            }
         }
         return linked;
     }
@@ -480,11 +495,19 @@ public final class MontagePlayer {
      * {@link MontageInstance#isRateHeld}. 0 holds nothing.
      */
     public boolean setPlayRate(float playRate, @Nullable Montage montage, int heldUnder) {
-        return setPlayRate(playRate, montage, "", heldUnder);
+        return rate(playRate, montage, "", heldUnder, false);
     }
 
-    /** {@link #setPlayRate(float, Montage, int)}, the montage named by its reference too. */
-    public boolean setPlayRate(float playRate, @Nullable Montage montage, String ref, int heldUnder) {
+    /**
+     * {@link #setPlayRate(float, Montage)}, the montage named by its reference too, and {@code predicted} as
+     * {@link #setNextSection(String, String, Montage, String, boolean)} is: the rate held against the authority's
+     * records until one agrees.
+     */
+    public boolean setPlayRate(float playRate, @Nullable Montage montage, String ref, boolean predicted) {
+        return rate(playRate, montage, ref, 0, predicted);
+    }
+
+    private boolean rate(float playRate, @Nullable Montage montage, String ref, int heldUnder, boolean predicted) {
         if (montage != null) {
             MontageInstance instance = target(montage, ref);
             if (instance == null) {
@@ -493,6 +516,9 @@ public final class MontagePlayer {
             applyPlayRate(instance, playRate);
             version++;
             instance.holdRate(heldUnder);
+            if (predicted) {
+                instance.predictRate();
+            }
             return true;
         }
         boolean any = false;
@@ -507,6 +533,9 @@ public final class MontagePlayer {
                 }
                 instance.setPlayRate(playRate);
                 instance.holdRate(heldUnder);
+                if (predicted) {
+                    instance.predictRate();
+                }
                 any = true;
             }
         }

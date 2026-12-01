@@ -693,6 +693,47 @@ class MontageReplicationTest {
      * restore would be "confirmed" by an older record that happens to say 1 too, and the authority's record of the 0.05
      * would then freeze this copy again. Held by the key of the last change, it is not.
      */
+    /**
+     * A link and a rate the copy steering the body changed with no key — a script's Montage Set Next Section and Set
+     * Play Rate on the owner's client — are held as a predicted jump is: older records do not undo them, and a record
+     * that agrees hands them back to the authority. They used to be undone by the next record.
+     */
+    @Test
+    void aLinkAndARatePredictedWithNoKeyAreHeldUntilARecordAgrees() {
+        Montage three = simple(
+                clip,
+                List.of(new MontageSection("A", 0f, "B"), new MontageSection("B", 0.4f), new MontageSection("C", 0.7f)),
+                TestNotifies.point(0.3f, "Hit"));
+        Function<String, Montage> resolve = ref -> REF.equals(ref) ? three : null;
+        int key = MontagePlayer.nextPredictionKey();
+        int predicted = copy.play(three, REF, 1f, 0f, true, key);
+        authority.play(three, REF, 1f, 0f, true, key);
+        MontageReplication.apply(records(), copy, resolve, mapping, missing::add, true);
+        MontageInstance mine = copy.instance(predicted);
+        assertNotNull(mine);
+
+        assertTrue(copy.setNextSection("A", "C", three, REF, true));
+        assertTrue(copy.setPlayRate(0.5f, three, REF, true));
+        assertTrue(mine.isLinkHeld(0) && mine.isRateHeld());
+        MontageReplication.apply(records(), copy, resolve, mapping, missing::add, true);
+        assertEquals(2, mine.nextSectionIndex(0), "an older record does not undo the link");
+        assertEquals(0.5f, mine.playRate(), EPS, "nor the rate");
+
+        // the authority does the same (the script ran there too, or was asked): agreeing records let go of the holds
+        assertTrue(authority.setNextSection("A", "C", three));
+        assertTrue(authority.setPlayRate(0.5f, three));
+        MontageReplication.apply(records(), copy, resolve, mapping, missing::add, true);
+        assertFalse(mine.isLinkHeld(0));
+        assertFalse(mine.isRateHeld());
+
+        // and from then on the authority's word rules again
+        assertTrue(authority.setNextSection("A", "B", three));
+        assertTrue(authority.setPlayRate(1f, three));
+        MontageReplication.apply(records(), copy, resolve, mapping, missing::add, true);
+        assertEquals(1, mine.nextSectionIndex(0));
+        assertEquals(1f, mine.playRate(), EPS);
+    }
+
     @Test
     void aRateSlowedAndRestoredWithinOneRoundTripIsNotFrozenAgainByTheAuthoritysEcho() {
         int key = MontagePlayer.nextPredictionKey();

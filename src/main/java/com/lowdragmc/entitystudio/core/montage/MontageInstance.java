@@ -87,6 +87,13 @@ public final class MontageInstance {
     private final int[] heldLinks;
     /** The prediction key the rate was last changed under ahead of the authority; 0 for none — see {@link #isRateHeld}. */
     private int heldRate;
+    /**
+     * Per section, whether its link was changed ahead of the authority with no key to hold it under (a script on the
+     * copy steering the body) — held until a record agrees, as {@link #sectionPredicted} is. See {@link #isLinkHeld}.
+     */
+    private final boolean[] predictedLinks;
+    /** The rate's half of {@link #predictedLinks}. */
+    private boolean ratePredicted;
 
     private float notifyWeight;
     private boolean enableAutoBlendOut = true;
@@ -169,6 +176,7 @@ public final class MontageInstance {
         this.nextSections = new int[montage.sectionCount()];
         this.prevSections = new int[montage.sectionCount()];
         this.heldLinks = new int[montage.sectionCount()];
+        this.predictedLinks = new boolean[montage.sectionCount()];
         refreshNextPrevSections();
     }
 
@@ -337,6 +345,11 @@ public final class MontageInstance {
      * <p>Released by the key, never by a record that agrees: two changes inside one round trip — linked, then
      * unlinked — meet an old record that agrees with the second, which would release it early, and the authority's
      * record of the first then arrives and undoes it.
+     *
+     * <p>A change made with no key at all — a script's Montage Set Next Section on the copy steering the body, which
+     * has nothing the authority will acknowledge — is held the way a predicted jump is instead
+     * ({@link #isSectionPredicted()}): until a record agrees ({@link #confirmLink}). It has the weakness above, and no
+     * better signal.
      */
     public boolean isLinkHeld(int section) {
         if (section < 0 || section >= heldLinks.length) {
@@ -345,7 +358,7 @@ public final class MontageInstance {
         if (heldLinks[section] != 0 && !PredictionKeyDelegates.isPending(heldLinks[section])) {
             heldLinks[section] = 0; // settled, or given up on as stale without being told (dropStale)
         }
-        return heldLinks[section] != 0;
+        return heldLinks[section] != 0 || predictedLinks[section];
     }
 
     /** The rate's half of {@link #isLinkHeld}: a hit-stop slowed and restored inside one round trip is the case it is for. */
@@ -353,7 +366,31 @@ public final class MontageInstance {
         if (heldRate != 0 && !PredictionKeyDelegates.isPending(heldRate)) {
             heldRate = 0;
         }
-        return heldRate != 0;
+        return heldRate != 0 || ratePredicted;
+    }
+
+    /** Holds {@code section}'s link against the authority's records until one agrees — see {@link #isLinkHeld}. */
+    void predictLink(int section) {
+        if (section >= 0 && section < predictedLinks.length) {
+            predictedLinks[section] = true;
+        }
+    }
+
+    /** A record arrived with the link this copy predicted for {@code section}. */
+    void confirmLink(int section) {
+        if (section >= 0 && section < predictedLinks.length) {
+            predictedLinks[section] = false;
+        }
+    }
+
+    /** Holds the rate against the authority's records until one agrees — see {@link #isLinkHeld}. */
+    void predictRate() {
+        ratePredicted = true;
+    }
+
+    /** A record arrived at the rate this copy predicted. */
+    void confirmRate() {
+        ratePredicted = false;
     }
 
     /** Holds {@code section}'s link against the authority's records until {@code key} is settled; 0 holds nothing. */

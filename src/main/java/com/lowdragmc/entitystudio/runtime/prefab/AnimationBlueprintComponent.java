@@ -1331,7 +1331,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
 
     /**
      * Relinks which section plays after another: a combo's next swing queued while this one plays. An empty next
-     * section unlinks; one that names no section of the montage is refused and the link is kept.
+     * section unlinks; one that names no section of the montage is refused and the link is kept. The copy steering the
+     * body relinks ahead of the server, as Montage Jump To Section jumps: the server's older records do not undo it.
      *
      * @param sectionNameToChange the section whose next one changes
      * @param nextSection         what plays after it
@@ -1354,7 +1355,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         }
         String to = nextSection == null ? "" : nextSection;
         if (to.isEmpty() || namesASection(which.montage(), to)) {
-            montages.setNextSection(sectionNameToChange, to, which.montage(), which.ref(), 0);
+            montages.setNextSection(sectionNameToChange, to, which.montage(), which.ref(), predictsOwnMontages());
         }
     }
 
@@ -1384,8 +1385,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
 
     /**
      * Changes the speed of a montage already playing; with none named, of every active one. Replicated as state, not
-     * as a call: a server's change reaches the clients on the next update, and an owning client that changes it alone
-     * is pulled back to the server's rate.
+     * as a call: a server's change reaches the clients on the next update. The copy steering the body changes it ahead
+     * of the server, as Montage Jump To Section jumps: the server's older records do not pull it back.
      *
      * @param montage     which
      * @param newPlayRate 1 is normal speed; below zero plays backwards
@@ -1397,7 +1398,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             @ScriptPin(defaultValue = "1") float newPlayRate) {
         Selection which = select(montage, "Montage Set Play Rate");
         if (which.valid()) {
-            montages.setPlayRate(newPlayRate, which.montage(), which.ref(), 0);
+            montages.setPlayRate(newPlayRate, which.montage(), which.ref(), predictsOwnMontages());
         }
     }
 
