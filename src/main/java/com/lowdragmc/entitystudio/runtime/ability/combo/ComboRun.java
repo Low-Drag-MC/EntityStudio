@@ -835,7 +835,7 @@ public final class ComboRun implements AbilityTask {
                     run,
                     MontagePlays.blueprintOf(system.owner()),
                     next.montage(),
-                    next.playRate(),
+                    AbilitySystemCheats.scaleRate(next.playRate()),
                     null,
                     0f,
                     true,

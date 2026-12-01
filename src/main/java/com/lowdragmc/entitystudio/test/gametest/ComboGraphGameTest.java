@@ -15,6 +15,7 @@ import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectEntry;
 import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
@@ -878,6 +879,45 @@ public final class ComboGraphGameTest {
         } finally {
             AbilitySystemCheats.ignoreCooldowns = was;
         }
+        helper.succeed();
+    }
+
+    /**
+     * <b>The global ability scale speeds a move's montage up</b>, as it does Play Montage And Wait's: read as the move
+     * starts, set and put back inside this one call so no other test runs under it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theGlobalAbilityScaleSpeedsUpAMove(GameTestHelper helper) {
+        AbilitySystemComponent plain = bare();
+        int plainHandle = plain.grantAbility(moves(new Heard()), 1);
+        press(plain, LIGHT);
+        AbilityActivation plainRun = plain.activation(plainHandle);
+        MontageInstance unscaled = plainRun == null ? null : plainRun.currentMontagePlay();
+
+        AbilitySystemComponent system = bare();
+        int handle = system.grantAbility(moves(new Heard()), 1);
+        float was = AbilitySystemCheats.globalAbilityScale;
+        MontageInstance scaled;
+        try {
+            AbilitySystemCheats.globalAbilityScale = 2f;
+            press(system, LIGHT);
+            AbilityActivation run = system.activation(handle);
+            scaled = run == null ? null : run.currentMontagePlay();
+        } finally {
+            AbilitySystemCheats.globalAbilityScale = was;
+        }
+        assertTrue(
+                helper,
+                "the first move plays on both",
+                "Light1".equals(playing(plain))
+                        && "Light1".equals(playing(system))
+                        && unscaled != null
+                        && scaled != null);
+        assertTrue(
+                helper,
+                "⭐ at twice the rate it plays at unscaled: " + scaled.playRate() + " vs " + unscaled.playRate(),
+                Math.abs(scaled.playRate() - 2f * unscaled.playRate()) < 1e-4f);
         helper.succeed();
     }
 
