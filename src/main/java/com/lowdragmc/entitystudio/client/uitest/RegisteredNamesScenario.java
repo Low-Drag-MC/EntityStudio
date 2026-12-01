@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
+import com.lowdragmc.entitystudio.core.util.RegistryRefs;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.TransitionRuleGraph;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;
@@ -49,6 +50,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import org.joml.Vector2f;
 
@@ -161,6 +163,35 @@ public class RegisteredNamesScenario implements UIScenario {
                 }
             }
             return false;
+        });
+
+        // a registered move is code, listed as a stand-in: a row naming it, by its id or as the picker writes it, finds
+        // it, as the runtime does through its registry
+        s.check("a row naming a registered move is not marked as finding nothing", ctx -> {
+            String id = MoveGraphs.JUMP_TO.toString();
+            boolean standIn = false;
+            for (var entry : MoveGraphResource.INSTANCE.getResourceInstance().listAllResourceEntries()) {
+                if (entry.provider() instanceof RegisteredFolders.Folder<?> folder
+                        && id.equals(entry.getResourceName())) {
+                    standIn = folder.isStandIn(entry.path());
+                }
+            }
+            ctx.require("the registered move is listed as a stand-in", standIn);
+            List<String> red = new ArrayList<>();
+            for (String ref : List.of(id, RegistryRefs.pickerRef(id))) {
+                var row = new AssetRefConfigurator<>(
+                        "",
+                        () -> ref,
+                        value -> {},
+                        MoveGraphResource.INSTANCE,
+                        CompoundTag.class,
+                        r -> IGuiTexture.EMPTY);
+                if (Boolean.TRUE.equals(ctx.getField(row, "missing"))) {
+                    red.add(ref);
+                }
+            }
+            ctx.log("marked missing: " + red);
+            return red.isEmpty();
         });
 
         // the row the node and the Inspector both build for the option

@@ -73,8 +73,9 @@ public final class AssetLookup {
     /**
      * Whether a reference finds anything, by {@link #findByRef}'s rules but without reading the asset: what a row asks
      * to show a reference left dangling by a rename, a move or a delete, where reading would load every clip a montage
-     * lists. A registered entry standing in for one that is gone finds nothing; a file no folder lists still does, as
-     * the library reads any path.
+     * lists. A registered entry finds something even as a stand-in: it stands for code registered under that id (a
+     * Java UI, blueprint or move), which the runtime asks its registry for before the library. A file no folder lists
+     * still does, as the library reads any path.
      */
     public static boolean resolves(Resource<?> resource, @Nullable String ref) {
         if (ref == null || ref.isEmpty()) return false;
@@ -82,8 +83,7 @@ public final class AssetLookup {
         IResourcePath path = IResourcePath.parse(ref);
         for (var entry : resource.getResourceInstance().listAllResourceEntries()) {
             if (path != null ? entry.path().equals(path) : ref.equals(entry.getResourceName())) {
-                return !(entry.provider() instanceof RegisteredFolders.Folder<?> folder
-                        && folder.isStandIn(entry.path()));
+                return true;
             }
         }
         return path instanceof FilePath file && file.file.isFile();
