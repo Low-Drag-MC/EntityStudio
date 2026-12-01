@@ -31,6 +31,7 @@ import com.lowdragmc.entitystudio.runtime.ability.GameplayAssets;
 import com.lowdragmc.entitystudio.runtime.ability.ScopedPredictionWindow;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.script.MontagePlays;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import java.util.*;
 import org.jetbrains.annotations.Nullable;
 
@@ -659,6 +660,10 @@ public final class ComboRun implements AbilityTask {
      */
     private void goOnWhileHeld() {
         if (!going || move == null || pending != null || !hasHoldLink(move) || !decidesHere()) {
+            return;
+        }
+        // blocked input moves nothing on, a hold as little as a press or a release
+        if (run.system().hasTag(EsGameplayTags.STATE_ABILITY_INPUT_BLOCKED)) {
             return;
         }
         List<GameplayTag> heldInputs = run.system().heldInputTags();

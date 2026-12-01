@@ -2063,6 +2063,32 @@ public final class ComboGraphGameTest {
         helper.succeed();
     }
 
+    /**
+     * <b>Blocked input holds a hold link back</b>, as it does a press and a release: the key held through the window
+     * with {@code state.ability_input_blocked} on, nothing waits; the block off with the key still down, it goes on.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aHoldLinkWaitsWhileInputIsBlocked(GameTestHelper helper) {
+        AbilitySystemComponent system = bare();
+        int handle = grantByTags(system);
+        system.abilityInputTagPressed(HOLD_IN);
+        assertTrue(helper, "the press started it", "Hold1".equals(playing(system)));
+        system.addLooseTag(EsGameplayTags.STATE_ABILITY_INPUT_BLOCKED);
+        advance(system, 0.45f);
+        assertTrue(
+                helper,
+                "⭐ held through the window while blocked: nothing waits — " + pending(system, handle),
+                pending(system, handle).isEmpty() && "Hold1".equals(playing(system)));
+        system.removeLooseTag(EsGameplayTags.STATE_ABILITY_INPUT_BLOCKED);
+        advance(system, 0.05f);
+        assertTrue(
+                helper,
+                "unblocked, the key still down: it goes on — " + pending(system, handle) + " / " + playing(system),
+                "Hold2".equals(pending(system, handle)) || "Hold2".equals(playing(system)));
+        helper.succeed();
+    }
+
     /** An input tag is its own key: one under the link's tag, pressed as an input, takes nothing — sent as an event, it does. */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
