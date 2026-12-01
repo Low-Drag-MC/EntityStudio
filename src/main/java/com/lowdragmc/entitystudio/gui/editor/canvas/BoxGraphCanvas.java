@@ -70,8 +70,6 @@ public abstract class BoxGraphCanvas<N, L> extends GraphView {
     private static final float GLYPH_THICKNESS = 1.6f;
     /** Padding around the content when framing the graph on open, in world units. */
     private static final float FIT_PADDING = 24;
-    /** Never frame below this zoom — a "fitted" graph whose boxes are unreadable is worse than one you have to pan. */
-    private static final float FIT_MIN_SCALE = 0.8f;
     /** Never frame above 1:1 — Unreal's Zoom to Fit stops there too ({@link #frameAll}). */
     private static final float FIT_MAX_SCALE = 1f;
 
@@ -272,7 +270,8 @@ public abstract class BoxGraphCanvas<N, L> extends GraphView {
     /**
      * Frames every box — Unreal's Zoom to Fit, which never zooms in past 1:1 ({@code SNodePanel::ZoomToLocation}
      * looks only at the zoom levels up to the default one): a graph of only its Entry pill is not blown up to fill the
-     * canvas.
+     * canvas. Out, it goes as far as the whole graph needs, down to the canvas's own smallest zoom, as Unreal goes
+     * down to its lowest zoom level: with a floor above that, a big machine is cut off at the sides.
      * Read off the model, in world units, so it holds however the canvas is panned.
      */
     protected void frameAll() {
@@ -295,7 +294,8 @@ public abstract class BoxGraphCanvas<N, L> extends GraphView {
         // grown, around its middle, to at least what the canvas shows at 1:1 — so the fit lands at 1:1 or further out
         float growX = Math.max(0f, getContentWidth() / FIT_MAX_SCALE - (maxX - minX)) / 2f;
         float growY = Math.max(0f, getContentHeight() / FIT_MAX_SCALE - (maxY - minY)) / 2f;
-        fit(minX - growX, minY - growY, maxX + growX, maxY + growY, FIT_MIN_SCALE);
+        // a bound of 0 leaves the style's min-scale as the floor
+        fit(minX - growX, minY - growY, maxX + growX, maxY + growY, 0f);
     }
 
     private void rebuildBoxes() {
@@ -937,6 +937,16 @@ public abstract class BoxGraphCanvas<N, L> extends GraphView {
         }
         Vector2f centre = box.center();
         return new Vector2f(viewX(centre.x), viewY(centre.y));
+    }
+
+    /** Every box's screen rectangle, the entry's included, as {@code {left, top, right, bottom}}. */
+    public List<float[]> boxScreenBounds() {
+        List<float[]> bounds = new ArrayList<>();
+        for (BoxHit<N> box : boxHits()) {
+            bounds.add(
+                    new float[] {viewX(box.x()), viewY(box.y()), viewX(box.x() + box.w()), viewY(box.y() + box.h())});
+        }
+        return bounds;
     }
 
     /**

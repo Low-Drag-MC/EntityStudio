@@ -520,6 +520,39 @@ public class StateMachineScenario implements UIScenario {
                     .check("and the graph inspector emptied with it", ctx -> !graphInspectorHasContent(ctx));
         });
 
+        // framing on open zooms out as far as the machine needs, past where the boxes' text gets small
+        s.group("a state machine wider than the canvas is framed whole", g -> g.step(
+                        "a state far to the right, and the machine opened again", ctx -> {
+                            var editor = EsUiTest.blueprintView(ctx).graphEditor();
+                            ((ESAnimGraphView) editor.getCurrentView()).addStateAt(new Vector2f(2400, 0));
+                            editor.popToLevel(0);
+                            for (var node : editor.getCurrentView()
+                                    .getGraph()
+                                    .graphModel
+                                    .getNodeModels()) {
+                                if (node instanceof StateMachineNodeModel machine) {
+                                    editor.enterSubgraph(machine);
+                                    return;
+                                }
+                            }
+                            throw new IllegalStateException("no state machine node found");
+                        })
+                .waitUntil("the state machine canvas is up", ctx -> canvas(ctx) != null)
+                .waitUntil("⭐ every box on screen", ctx -> {
+                    StateMachineCanvas canvas = canvas(ctx);
+                    List<float[]> boxes = canvas.boxScreenBounds();
+                    float left = canvas.getContentX(), top = canvas.getContentY();
+                    float right = left + canvas.getContentWidth(), bottom = top + canvas.getContentHeight();
+                    return boxes.size() > states(ctx)
+                            && boxes.stream()
+                                    .allMatch(b -> b[0] >= left && b[1] >= top && b[2] <= right && b[3] <= bottom);
+                })
+                .check("framed further out than 0.8, where framing used to stop", ctx -> {
+                    ctx.log("frame scale " + canvas(ctx).getScale());
+                    return canvas(ctx).getScale() < 0.8f;
+                })
+                .screenshot("26_sm_framed_wide"));
+
         // the main graph's diagnostics after an edit inside a state machine: back up, they are read again
         s.group("back out of a state machine, the main graph's diagnostics are current", g -> g.step(
                         "back to the main graph, and an empty state machine put in it", ctx -> {
