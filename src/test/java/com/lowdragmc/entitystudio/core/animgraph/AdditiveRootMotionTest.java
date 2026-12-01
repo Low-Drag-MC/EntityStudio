@@ -31,7 +31,8 @@ import org.junit.jupiter.api.Test;
 /**
  * Root motion of additive clips, as Unreal extracts an additive sequence's: only with the clip's own Enable Root
  * Motion, and the travel of its delta ({@code UAnimSequence::ExtractRootMotionFromRange} reads the additive root track).
- * Under Root Motion from Everything every ordinary clip drives the owner whatever its flag; an additive one does not.
+ * The base clips that should move the owner here have the flag on too: under any mode, Everything included, a clip
+ * without it moves nothing.
  */
 class AdditiveRootMotionTest {
 
@@ -103,7 +104,7 @@ class AdditiveRootMotionTest {
      */
     @Test
     void anAdditiveAgainstTheAnimationItLeansTravelsOnlyByWhatItAddsToIt() {
-        Clip walk = walker("walk", 2f);
+        Clip walk = walker("walk", 2f).withRootMotionEnabled(true);
         Clip leaning = walker("leaning", 2f).withAdditive(againstScaled("walk")).withRootMotionEnabled(true);
         assertEquals(1f, travelOver(0.5f, walk, leaning), EPS, "the walk's own travel, once");
 

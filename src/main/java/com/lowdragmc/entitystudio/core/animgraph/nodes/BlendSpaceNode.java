@@ -273,24 +273,20 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
      * same follower mapping as the curves.
      */
     private void contributeRootMotion(AnimGraphInstance instance, State s, float weight, float prevPhase, float phase) {
-        // the sequence player's rule: every sample under a mode that drives the owner, else the samples whose own
-        // Enable Root Motion is on (Unreal's HasRootMotion), for a Stride Warping in Graph mode to read. Whether the
-        // owner takes it is AnimGraphInstance.consumeRootMotion's call
-        boolean drives = instance.rootMotionMode().drivesOwner();
+        // the sequence player's rule: the samples whose own Enable Root Motion is on (Unreal's HasRootMotion), under
+        // every mode, for the owner and for a Stride Warping in Graph mode to read. Whether the owner takes it is
+        // AnimGraphInstance.consumeRootMotion's call
         boolean wrapped = phase < prevPhase;
         float to = wrapped ? phase + 1f : phase;
         Vector3f delta = new Vector3f();
         for (int i = 0; i < s.weights.length; i++) {
             Clip clip = s.binding.clip(i);
             float share = s.weights[i];
-            // an additive sample only with its own flag, by the travel of its delta, as the sequence player's
-            AdditiveSampler additive = s.binding.additive(i);
-            if (clip == null
-                    || share < RELEVANCY_EPS
-                    || clip.rootMotion() == null
-                    || !(drives && additive == null || clip.enableRootMotion())) {
+            if (clip == null || share < RELEVANCY_EPS || clip.rootMotion() == null || !clip.enableRootMotion()) {
                 continue;
             }
+            // an additive sample by the travel of its delta, as the sequence player's
+            AdditiveSampler additive = s.binding.additive(i);
             RootMotionTrack motion = clip.rootMotion();
             float duration = clip.duration();
             float from = prevPhase * duration;

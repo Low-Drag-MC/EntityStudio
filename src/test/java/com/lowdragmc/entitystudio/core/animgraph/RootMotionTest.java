@@ -72,8 +72,8 @@ public class RootMotionTest {
     /** A frame that crosses the loop seam must report one lap's worth of travel, not a jump back. */
     @Test
     void loopWrapProducesNoSpike() {
-        AnimGraphInstance instance =
-                instance(singlePlayer("walk"), RootMotionMode.ROOT_MOTION_FROM_EVERYTHING, walker("walk", 2f, true));
+        AnimGraphInstance instance = instance(
+                singlePlayer("walk"), RootMotionMode.ROOT_MOTION_FROM_EVERYTHING, offered(walker("walk", 2f, true)));
         instance.update(0f);
         instance.consumeRootMotion(new float[4]);
 
@@ -163,8 +163,8 @@ public class RootMotionTest {
         AnimGraphInstance instance = instance(
                 g.build(),
                 RootMotionMode.ROOT_MOTION_FROM_EVERYTHING,
-                walker("slow", 1f, true),
-                walker("fast", 5f, true));
+                offered(walker("slow", 1f, true)),
+                offered(walker("fast", 5f, true)));
         instance.update(0f);
         instance.consumeRootMotion(new float[4]);
 
@@ -191,8 +191,8 @@ public class RootMotionTest {
         AnimGraphInstance instance = instance(
                 g.build(),
                 RootMotionMode.ROOT_MOTION_FROM_EVERYTHING,
-                walker("still", 100f, true),
-                walker("moving", 1f, true));
+                offered(walker("still", 100f, true)),
+                offered(walker("moving", 1f, true)));
         instance.update(0f);
         instance.consumeRootMotion(new float[4]);
 
@@ -203,8 +203,8 @@ public class RootMotionTest {
     /** Draining is destructive: a host that updates twice before applying must not double-move. */
     @Test
     void consumingClearsTheAccumulator() {
-        AnimGraphInstance instance =
-                instance(singlePlayer("walk"), RootMotionMode.ROOT_MOTION_FROM_EVERYTHING, walker("walk", 2f, true));
+        AnimGraphInstance instance = instance(
+                singlePlayer("walk"), RootMotionMode.ROOT_MOTION_FROM_EVERYTHING, offered(walker("walk", 2f, true)));
         instance.update(0.1f);
         float[] first = new float[4];
         assertTrue(instance.consumeRootMotion(first));
@@ -217,14 +217,38 @@ public class RootMotionTest {
 
     @Test
     void everythingDrivesTheOwnerAndPlaysInPlace() {
-        AnimGraphInstance instance =
-                instance(singlePlayer("walk"), RootMotionMode.ROOT_MOTION_FROM_EVERYTHING, walker("walk", 2f, true));
+        AnimGraphInstance instance = instance(
+                singlePlayer("walk"), RootMotionMode.ROOT_MOTION_FROM_EVERYTHING, offered(walker("walk", 2f, true)));
         instance.update(0f);
         instance.consumeRootMotion(new float[4]);
 
         float[] delta = step(instance, 0.5f);
         assertEquals(1f, delta[2], EPS, "half a lap of a 2-unit cycle drives the owner");
         assertEquals(0f, poseZ(instance), EPS, "and the pose stays on the spot");
+    }
+
+    /**
+     * Only a clip whose own Enable Root Motion is on, as Unreal extracts only from a sequence with
+     * {@code bEnableRootMotion} ({@code AnimSequence.cpp:1550}) whatever the mode. It used to drive the owner too.
+     */
+    @Test
+    void everythingLeavesAClipWithoutEnableRootMotionOut() {
+        AnimGraphInstance instance =
+                instance(singlePlayer("walk"), RootMotionMode.ROOT_MOTION_FROM_EVERYTHING, walker("walk", 2f, true));
+        instance.update(0f);
+        instance.consumeRootMotion(new float[4]);
+
+        instance.update(0.5f);
+        float[] seen = new float[4];
+        instance.peekRootMotion(seen);
+        assertEquals(0f, seen[2], EPS, "no travel handed to the graph");
+        float[] taken = new float[4];
+        assertFalse(instance.consumeRootMotion(taken), "nor to the owner");
+        assertEquals(0f, taken[2], EPS);
+    }
+
+    private static Clip offered(Clip clip) {
+        return clip.withRootMotionEnabled(true);
     }
 
     @Test
@@ -327,14 +351,14 @@ public class RootMotionTest {
     @Test
     void aForceLockedClipStillDrivesTheOwnerWhenItsTravelIsTaken() {
         AnimGraphInstance free =
-                instance(singlePlayer("jump"), RootMotionMode.ROOT_MOTION_FROM_EVERYTHING, jumper("jump"));
+                instance(singlePlayer("jump"), RootMotionMode.ROOT_MOTION_FROM_EVERYTHING, offered(jumper("jump")));
         step(free, 0.5f);
         assertEquals(1f, poseY(free), EPS, "the control: taken but unlocked, the pose still climbs");
 
         AnimGraphInstance instance = instance(
                 singlePlayer("jump"),
                 RootMotionMode.ROOT_MOTION_FROM_EVERYTHING,
-                jumper("jump").withForceRootLock(true));
+                offered(jumper("jump")).withForceRootLock(true));
         instance.update(0f);
         instance.consumeRootMotion(new float[4]);
         float[] delta = step(instance, 0.5f);

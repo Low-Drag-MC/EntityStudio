@@ -401,15 +401,17 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
     }
 
     /**
-     * Feeds this player's share of the frame's root motion to the instance: every clip's under a mode that drives the
-     * owner, otherwise only a clip whose own {@link Clip#enableRootMotion} is on. Unreal samples a root motion delta
-     * into the pose's attributes for every sequence with root motion enabled whatever the mode
+     * Feeds this player's share of the frame's root motion to the instance: only a clip whose own
+     * {@link Clip#enableRootMotion} is on, under every mode, Root Motion from Everything included. Unreal samples a
+     * root motion delta into the pose's attributes for every sequence with root motion enabled whatever the mode
      * ({@code HasRootMotion}), so the warping nodes downstream can read it; the mode decides only whether the owner
      * takes it ({@code AnimGraphInstance.consumeRootMotion}). The weight is the one this node was updated with,
      * exactly its share of the final pose ({@code AnimGraphInstance.accumulateRootMotion}).
      *
-     * <p>An additive clip only with its own flag, under every mode, and by the travel of its delta
-     * ({@link AdditiveRootMotion}).
+     * <p>An additive clip by the travel of its delta ({@link AdditiveRootMotion}).
+     *
+     * @implNote Unreal's asset player extracts only for {@code bEnableRootMotion} ({@code AnimSequence.cpp:1550}),
+     *     and Root Motion from Everything takes what was extracted ({@code AnimSync.cpp:395-397}).
      */
     private void contributeRootMotion(
             AnimGraphInstance instance,
@@ -420,9 +422,7 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
             float raw,
             float weight) {
         RootMotionTrack motion = clip.rootMotion();
-        if (motion == null
-                || !(clip.enableRootMotion()
-                        || additive == null && instance.rootMotionMode().drivesOwner())) {
+        if (motion == null || !clip.enableRootMotion()) {
             return;
         }
         // in the root's heading, as Unreal extracts it: the owner turns by the yaw too, and a displacement in the

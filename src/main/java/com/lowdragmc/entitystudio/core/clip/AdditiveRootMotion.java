@@ -9,8 +9,7 @@ import org.joml.Vector3f;
  * Animation Scaled) the base's travel over the same stretch comes off, so "the walk, leaning" measured against the walk
  * adds no second walk.
  *
- * <p>Taken only with the additive clip's own Enable Root Motion, under every Root Motion Mode, Everything included:
- * an additive is a correction to a pose something else already moves, and adds travel only when its author says so.
+ * <p>Taken only with the additive clip's own Enable Root Motion, as any clip's is ({@link Clip#enableRootMotion}).
  *
  * @implNote Unreal reads an additive sequence's root track, whose data is the delta, in
  *     {@code UAnimSequence::ExtractRootMotionFromRange} ({@code AnimSequence.cpp:1606-1650}, the delta's scale made a

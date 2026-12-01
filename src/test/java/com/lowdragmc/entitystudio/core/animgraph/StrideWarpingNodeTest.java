@@ -277,7 +277,7 @@ class StrideWarpingNodeTest {
         Skeleton skeleton = rig();
         Clip still = new Clip("b", 1f, true, new Track[0], Clip.NO_NOTIFIES, null);
         AnimGraphInstance instance = AnimGraphBinding.bind(
-                        result.graph(), skeleton, resolver(walker(3f, 0f, -1f), still))
+                        result.graph(), skeleton, resolver(walker(3f, 0f, -1f).withRootMotionEnabled(true), still))
                 .newInstance();
         LocalPose local = new LocalPose(skeleton.jointCount());
         for (int i = 0; i < 2; i++) {
@@ -387,13 +387,15 @@ class StrideWarpingNodeTest {
         /**
          * {@code travelPerSecond} along {@code (dx, 0, dz)}, under {@code mode} — under a mode that puts the travel
          * back in the pose, locked to its spot and with its root motion enabled, as the snow sword's walks are: the
-         * assertions are about the feet, a root walking off would carry every bone with it, and a clip with root
-         * motion off hands the graph nothing under such a mode (Unreal's {@code HasRootMotion}).
+         * assertions are about the feet, a root walking off would carry every bone with it. Root motion enabled under
+         * every mode: a clip with it off hands the graph nothing under any (Unreal's {@code HasRootMotion}).
          */
         Graph(float travelPerSecond, float dx, float dz, RootMotionMode mode) {
             this.mode = mode;
             Clip walking = travelPerSecond > 0f ? walker(travelPerSecond, dx, dz) : still();
-            clip = mode.keepsInPose() ? walking.withForceRootLock(true).withRootMotionEnabled(true) : walking;
+            clip = mode.keepsInPose()
+                    ? walking.withForceRootLock(true).withRootMotionEnabled(true)
+                    : walking.withRootMotionEnabled(true);
             out = g.add(NodeTypeIds.OUTPUT_POSE);
             last = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", "a"));
             local = new LocalPose(skeleton.jointCount());

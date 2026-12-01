@@ -384,7 +384,9 @@ public class AnimationLayerTest {
         IRGraph hostIr = withEverythingRootMotion(g.build());
         AnimGraphInstance host = instance(hostIr);
         AnimGraphInstance impl = AnimGraphBinding.bind(
-                        compileOk(withEverythingRootMotion(overlay.build())), SKELETON, resolver(travelClip()))
+                        compileOk(withEverythingRootMotion(overlay.build())),
+                        SKELETON,
+                        resolver(travelClip().withRootMotionEnabled(true)))
                 .newInstance();
         assertEquals(1, host.linkLayers(impl));
 
@@ -526,7 +528,9 @@ public class AnimationLayerTest {
 
         AnimGraphInstance host = instance(withEverythingRootMotion(g.build()));
         AnimGraphInstance impl = AnimGraphBinding.bind(
-                        compileOk(withEverythingRootMotion(overlay.build())), SKELETON, resolver(travelClip()))
+                        compileOk(withEverythingRootMotion(overlay.build())),
+                        SKELETON,
+                        resolver(travelClip().withRootMotionEnabled(true)))
                 .newInstance();
         assertEquals(1, host.linkLayers(impl));
 

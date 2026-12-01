@@ -108,8 +108,10 @@ public class BlendSpaceRootMotionTest {
 
     @Test
     void singleSampleDrivesOwnerLikeASequencePlayer() {
-        AnimGraphInstance instance =
-                instance(RootMotionMode.ROOT_MOTION_FROM_EVERYTHING, walker("slow", 1f, 1f), walker("fast", 4f, 1f));
+        AnimGraphInstance instance = instance(
+                RootMotionMode.ROOT_MOTION_FROM_EVERYTHING,
+                walker("slow", 1f, 1f).withRootMotionEnabled(true),
+                walker("fast", 4f, 1f).withRootMotionEnabled(true));
         setSpeed(instance, 0f);
         // exactly one cycle of the slow sample: one cycle of its travel reaches the owner
         assertEquals(1f, travel(instance, 0.1f, 10), EPS);
@@ -117,11 +119,24 @@ public class BlendSpaceRootMotionTest {
 
     @Test
     void blendedSpeedIsTheWeightedSpeed() {
-        AnimGraphInstance instance =
-                instance(RootMotionMode.ROOT_MOTION_FROM_EVERYTHING, walker("slow", 1f, 1f), walker("fast", 4f, 1f));
+        AnimGraphInstance instance = instance(
+                RootMotionMode.ROOT_MOTION_FROM_EVERYTHING,
+                walker("slow", 1f, 1f).withRootMotionEnabled(true),
+                walker("fast", 4f, 1f).withRootMotionEnabled(true));
         setSpeed(instance, 50f); // half and half
         // both cycles are 1s long, so one cycle of the blend = 0.5×1 + 0.5×4
         assertEquals(2.5f, travel(instance, 0.1f, 10), EPS);
+    }
+
+    /** Under Everything too, a sample adds its share only with its own Enable Root Motion (Unreal's per-sequence rule). */
+    @Test
+    void everythingTakesOnlyTheSamplesThatEnableRootMotion() {
+        AnimGraphInstance instance = instance(
+                RootMotionMode.ROOT_MOTION_FROM_EVERYTHING,
+                walker("slow", 1f, 1f),
+                walker("fast", 4f, 1f).withRootMotionEnabled(true));
+        setSpeed(instance, 50f);
+        assertEquals(2f, travel(instance, 0.1f, 10), EPS, "the fast half only: 0.5 × 4");
     }
 
     /**
@@ -130,8 +145,10 @@ public class BlendSpaceRootMotionTest {
      */
     @Test
     void unequalDurationsMoveAtTheBlendedRateNotEitherClipsRate() {
-        AnimGraphInstance instance =
-                instance(RootMotionMode.ROOT_MOTION_FROM_EVERYTHING, walker("slow", 1f, 2f), walker("fast", 4f, 1f));
+        AnimGraphInstance instance = instance(
+                RootMotionMode.ROOT_MOTION_FROM_EVERYTHING,
+                walker("slow", 1f, 2f).withRootMotionEnabled(true),
+                walker("fast", 4f, 1f).withRootMotionEnabled(true));
         setSpeed(instance, 50f);
         // blended duration = 1.5s; over one blended cycle each sample contributes its own full
         // cycle of travel at its own weight: 0.5×1 + 0.5×4 = 2.5

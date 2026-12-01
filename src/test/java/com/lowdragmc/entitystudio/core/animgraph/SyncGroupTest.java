@@ -231,7 +231,7 @@ public class SyncGroupTest {
                     });
             motion = new RootMotionTrack(travel, duration);
         }
-        return new Clip(
+        Clip clip = new Clip(
                 name,
                 duration,
                 true,
@@ -240,6 +240,8 @@ public class SyncGroupTest {
                 new ClipCurve[0],
                 new SyncMarker[] {new SyncMarker(left, "LeftFoot"), new SyncMarker(right, "RightFoot")},
                 motion);
+        // offered, or the travel moves nothing under any mode
+        return travels ? clip.withRootMotionEnabled(true) : clip;
     }
 
     /**
@@ -548,6 +550,7 @@ public class SyncGroupTest {
         instance.update(0f);
         instance.consumeRootMotion(motion);
         int passes = 0;
+        float moved = 0f;
         for (int i = 0; i < 80; i++) {
             setAlpha(instance, (i / 8) % 2 == 0 ? 0.4f : 0.6f); // the walk leads, then the run, then the walk...
             float walkBefore = walkPlayer.playbackRatio(instance);
@@ -564,8 +567,10 @@ public class SyncGroupTest {
 
             instance.consumeRootMotion(motion);
             assertTrue(motion[2] >= -1e-6f, "frame " + i + ": the owner was moved back by " + motion[2]);
+            moved += motion[2];
         }
         assertTrue(passes >= 4, "the walk went round " + passes + " times, leading and following");
+        assertTrue(moved > 0.5f, "and the owner was moved forward by it: " + moved);
     }
 
     /**

@@ -29,13 +29,13 @@ public final class Clip {
     private final SyncMarker[] syncMarkers;
     private final RootMotionTrack rootMotion; // nullable
     /**
-     * Whether a montage playing this clip may take its {@link #rootMotion} as movement — Unreal's
+     * Whether whatever plays this clip may take its {@link #rootMotion} as movement — Unreal's
      * per-sequence {@code bEnableRootMotion} (doc 24 §4.9.1). Off by default: an imported clip
      * carries its root track for the graph's in-place preview, and moving the owner is a choice
      * the author makes per clip. In the pose graph the flag alone never moves the owner: it makes a
      * clip feed the graph's root motion under any mode (for warping nodes to read), and whether the
-     * owner moves by that is the graph-wide {@code RootMotionMode}'s call. An additive clip feeds it
-     * only with the flag, under every mode ({@link AdditiveRootMotion}).
+     * owner moves by that is the graph-wide {@code RootMotionMode}'s call. Without it a clip feeds
+     * nothing under any mode, Root Motion from Everything included, as in Unreal.
      */
     private final boolean enableRootMotion;
     /**

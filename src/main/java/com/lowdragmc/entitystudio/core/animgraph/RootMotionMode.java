@@ -20,6 +20,9 @@ import java.util.Locale;
  *   <tr><td>{@link #ROOT_MOTION_FROM_MONTAGES_ONLY}</td><td>put back, animates as authored</td><td>no</td></tr>
  * </table>
  *
+ * <p>"Drives the owner" is for a clip whose own Enable Root Motion is on: a graph-played clip without it never moves
+ * the owner, under any mode, as Unreal extracts root motion only from a sequence with {@code bEnableRootMotion}.
+ *
  * <p>The table is for what the pose graph plays itself. A montage's travel is handled on the montage path (the Slot
  * node, {@code MontagePose}, the animation component), which reads this mode too: only the two extracting modes move
  * the owner by it, and No Extraction leaves it in the pose. So under the default no graph-played clip drives the owner and each keeps its
@@ -31,14 +34,14 @@ public enum RootMotionMode {
     NO_ROOT_MOTION_EXTRACTION,
     /** Take it out of the pose and throw it away — plays on the spot, owner never moves. */
     IGNORE_ROOT_MOTION,
-    /** Every playing animation contributes root motion to the owner; an additive one only with Enable Root Motion. */
+    /** Every playing animation with Enable Root Motion on contributes root motion to the owner. */
     ROOT_MOTION_FROM_EVERYTHING,
     /** Only montage-driven animation contributes — the Unreal default, and ours. */
     ROOT_MOTION_FROM_MONTAGES_ONLY;
 
     public static final RootMotionMode DEFAULT = ROOT_MOTION_FROM_MONTAGES_ONLY;
 
-    /** Whether a graph-played clip's motion moves the owner this mode. */
+    /** Whether a graph-played clip's motion moves the owner this mode (one with Enable Root Motion on). */
     public boolean drivesOwner() {
         // MONTAGES_ONLY excludes everything the graph plays; a montage's travel is the montage path's
         return this == ROOT_MOTION_FROM_EVERYTHING;
