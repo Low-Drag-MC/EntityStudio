@@ -5694,6 +5694,7 @@
   "es.registered.es_cancel": "取消",
   "es.registered.es_default_controls": "默认操作",
   "es.calculation.builtin.reads": "读的参数：",
+  "es.calculation.builtin.transients": "作用域修饰器可以给它设的临时名称：%s",
   "es.calculation.builtin.reads_nothing": "不读参数。",
   "es.calculation.es.damage_execution": "伤害公式",
   "es.calculation.es.damage_execution.desc": "造成的伤害 = max(0, 原始伤害 × 倍率 − 护甲)。原始伤害读参数 data.damage，没填就用攻击方的攻击力（es:attack_power，效果生成那一刻的值）；倍率是效果给这个计算设的局部值 multiplier（爆头、暴击、处决），没设为 1；护甲是受击方当前的 es:armor。结果写入 es:damage，再由框架从生命里扣掉。算出 0 表示完全挡住：不触发这一行的条件效果。",

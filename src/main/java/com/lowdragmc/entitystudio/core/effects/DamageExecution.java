@@ -40,6 +40,11 @@ public final class DamageExecution implements Executions.Execution {
     }
 
     @Override
+    public List<String> transientNames() {
+        return List.of(MULTIPLIER);
+    }
+
+    @Override
     public void run(ExecutionContext context, ExecutionOutput output) {
         float raw = context.setByCaller(DAMAGE_CALLER, context.captureSource(AttributeSets.ATTACK_POWER));
         float multiplier = context.transientValue(MULTIPLIER, 1f);

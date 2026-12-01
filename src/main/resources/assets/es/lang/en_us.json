@@ -5706,6 +5706,7 @@
   "es.registered.es_cancel": "Cancel",
   "es.registered.es_default_controls": "Default Controls",
   "es.calculation.builtin.reads": "Parameters it reads:",
+  "es.calculation.builtin.transients": "Temporary names a scoped modifier can set for it: %s",
   "es.calculation.builtin.reads_nothing": "It reads no parameters.",
   "es.calculation.es.damage_execution": "Damage Formula",
   "es.calculation.es.damage_execution.desc": "Damage dealt = max(0, raw x multiplier - armour). Raw is the parameter data.damage, or when unset the attacker's Attack Power (es:attack_power, as it was when the effect was made); multiplier is the scoped value multiplier the effect sets on this calculation (a head shot, a crit, a finisher), 1 when unset; armour is the target's es:armor as it is now. The result goes to es:damage, which the framework takes off health. A result of 0 is fully blocked: the row's conditional effects do not run.",

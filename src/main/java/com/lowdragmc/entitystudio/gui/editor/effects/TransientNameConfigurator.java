@@ -1,6 +1,5 @@
 package com.lowdragmc.entitystudio.gui.editor.effects;
 
-import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.gui.editor.calculation.CalculationLookup;
 import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
 import com.lowdragmc.lowdraglib2.utils.search.IResultHandler;
@@ -32,9 +31,8 @@ public final class TransientNameConfigurator {
         if (value.isEmpty()) {
             return Component.translatable("es.effect.scoped_transient_name.none");
         }
-        for (GameplayTag declared :
-                CalculationLookup.settingsOf(formulaRef).transientNames().explicit()) {
-            if (declared.toString().equalsIgnoreCase(value)) {
+        for (String declared : CalculationLookup.transientNamesOf(formulaRef)) {
+            if (declared.equalsIgnoreCase(value)) {
                 return Component.translatable("es.effect.scoped_transient_name.read", value);
             }
         }
@@ -62,12 +60,10 @@ public final class TransientNameConfigurator {
         public void search(String word, IResultHandler<String> handler) {
             String wanted = word == null ? "" : word.trim().toLowerCase(Locale.ROOT);
             boolean exact = false;
-            for (GameplayTag declared :
-                    CalculationLookup.settingsOf(formula.get()).transientNames().explicit()) {
+            for (String id : CalculationLookup.transientNamesOf(formula.get())) {
                 if (Thread.currentThread().isInterrupted()) {
                     return;
                 }
-                String id = declared.toString();
                 if (wanted.isEmpty() || id.toLowerCase(Locale.ROOT).contains(wanted)) {
                     handler.acceptResult(id);
                     exact |= id.equalsIgnoreCase(wanted);

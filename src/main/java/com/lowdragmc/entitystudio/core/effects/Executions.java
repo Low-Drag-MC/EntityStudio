@@ -37,6 +37,21 @@ public final class Executions {
         default List<EffectParameter> parameters() {
             return List.of();
         }
+
+        /**
+         * The temporary names it reads ({@link ExecutionContext#transientValue}) — a drawn calculation's Valid
+         * Transient Aggregator Identifiers: what an effect's scoped modifier may set for it. A Java one says them here,
+         * as it says its parameters. None by default.
+         */
+        default List<String> transientNames() {
+            return List.of();
+        }
+    }
+
+    /** The temporary names the calculation registered under {@code id} reads; none for a name nobody registered. */
+    public static List<String> transientNamesOf(String id) {
+        Execution execution = registered(id);
+        return execution == null ? List.of() : execution.transientNames();
     }
 
     private static final Map<String, Execution> REGISTERED = new ConcurrentHashMap<>();

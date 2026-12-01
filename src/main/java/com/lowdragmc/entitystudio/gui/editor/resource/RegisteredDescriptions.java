@@ -45,6 +45,10 @@ final class RegisteredDescriptions {
             lines.accept(Component.literal("  " + GameplayTagLabels.withShortName(name, name) + " — ")
                     .append(parameter.whenMissing()));
         }
+        List<String> transients = Executions.transientNamesOf(id);
+        if (!transients.isEmpty()) {
+            lines.accept(Component.translatable("es.calculation.builtin.transients", String.join(", ", transients)));
+        }
     }
 
     private static void move(String id, Consumer<Component> lines) {

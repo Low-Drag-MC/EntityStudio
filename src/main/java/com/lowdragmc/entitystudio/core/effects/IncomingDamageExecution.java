@@ -22,6 +22,11 @@ public final class IncomingDamageExecution implements Executions.Execution {
     }
 
     @Override
+    public List<String> transientNames() {
+        return List.of(DamageExecution.MULTIPLIER);
+    }
+
+    @Override
     public void run(ExecutionContext context, ExecutionOutput output) {
         float raw = context.setByCaller(DamageExecution.DAMAGE_CALLER, 0f);
         float dealt = Math.max(0f, raw * context.transientValue(DamageExecution.MULTIPLIER, 1f));

@@ -44,6 +44,11 @@ public final class VanillaArmorExecution implements Executions.Execution {
     }
 
     @Override
+    public List<String> transientNames() {
+        return List.of(DamageExecution.MULTIPLIER);
+    }
+
+    @Override
     public void run(ExecutionContext context, ExecutionOutput output) {
         float raw =
                 context.setByCaller(DamageExecution.DAMAGE_CALLER, context.captureSource(AttributeSets.ATTACK_POWER));

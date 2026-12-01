@@ -43,6 +43,14 @@ class ExecutionsTest {
         assertTrue(Executions.all().contains(DamageExecution.ID));
     }
 
+    /** What the effect editor's scoped modifier offers for a Java formula: the temporary names it reads. */
+    @Test
+    void theBuiltInDamageFormulasSayTheyReadTheMultiplier() {
+        assertEquals(List.of(DamageExecution.MULTIPLIER), Executions.transientNamesOf(DamageExecution.ID));
+        assertEquals(List.of(DamageExecution.MULTIPLIER), Executions.transientNamesOf(IncomingDamageExecution.ID));
+        assertEquals(List.of(), Executions.transientNamesOf("estest:nobody_registered_this"));
+    }
+
     /**
      * The reset puts the built-ins back. A reset that emptied the registry would take the damage formula away from
      * every test that ran after it, and the symptom — damage silently becoming zero — reads as a broken formula rather

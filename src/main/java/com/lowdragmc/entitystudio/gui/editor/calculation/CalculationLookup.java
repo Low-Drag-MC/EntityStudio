@@ -2,9 +2,12 @@ package com.lowdragmc.entitystudio.gui.editor.calculation;
 
 import com.lowdragmc.entitystudio.core.effects.CalculationSettings;
 import com.lowdragmc.entitystudio.core.effects.Executions;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.CalculationResource;
 import com.lowdragmc.entitystudio.runtime.asset.CalculationCodec;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.nbt.CompoundTag;
 
 /**
@@ -39,6 +42,21 @@ public final class CalculationLookup {
         return payload == null
                 ? CalculationSettings.NONE
                 : CalculationCodec.read(ref, payload).settings();
+    }
+
+    /**
+     * The temporary names the formula reads: a Java one's as it declares them ({@code Execution.transientNames}),
+     * a drawn one's from its Details pane.
+     */
+    public static List<String> transientNamesOf(String ref) {
+        if (ref != null && Executions.has(ref)) {
+            return Executions.transientNamesOf(ref);
+        }
+        List<String> names = new ArrayList<>();
+        for (GameplayTag declared : settingsOf(ref).transientNames().explicit()) {
+            names.add(declared.toString());
+        }
+        return names;
     }
 
     /**
