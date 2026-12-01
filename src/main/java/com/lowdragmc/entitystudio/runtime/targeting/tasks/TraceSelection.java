@@ -36,10 +36,11 @@ import org.joml.Vector3f;
  * <p>Override {@link #traceDirection}, {@link #traceLength} or {@link #additionalActorsToIgnore} in Java —
  * Unreal's {@code BlueprintNativeEvent} hooks.
  *
- * <p>The sizes are Unreal's defaults turned from centimetres into blocks: a 10 cm trace is 0.1 of a block,
- * which is exactly as useless as Unreal's default and needs the same setting. There is no
- * {@code bComplexTrace}, having no complex collision. And an async request here traces as the task says —
- * Unreal's async path always traces multi, whatever {@code bMultiTrace} is.
+ * <p>The swept sizes are Unreal's defaults turned from centimetres into blocks. A new one meets a body: five blocks
+ * long, on {@code es:vanilla_aim} (what bodies block, as Trace By Channel's default), leaving its source out — where
+ * Unreal's starts 10 cm long on Visibility, which bodies here ignore. There is no {@code bComplexTrace}, having no
+ * complex collision. And an async request here traces as the task says — Unreal's async path always traces multi,
+ * whatever {@code bMultiTrace} is.
  */
 public class TraceSelection extends TargetingTask {
 
@@ -55,7 +56,7 @@ public class TraceSelection extends TargetingTask {
     public Type traceType = Type.LINE;
 
     @Configurable(name = "es.targeting.channel", tips = "es.targeting.trace.channel.tips")
-    public ChannelName traceChannel = ChannelName.of(CollisionChannels.VISIBILITY_ID);
+    public ChannelName traceChannel = ChannelName.of(CollisionChannels.VANILLA_AIM_ID);
 
     @Configurable(name = "es.targeting.profile", tips = "es.targeting.profile.tips")
     public ProfileName collisionProfile = ProfileName.of("");
@@ -82,7 +83,7 @@ public class TraceSelection extends TargetingTask {
     @ConfigNumber(
             range = {0, 512},
             wheel = 0.5)
-    public float defaultTraceLength = 0.1f;
+    public float defaultTraceLength = 5f;
 
     @Configurable(name = "es.targeting.source_offset", tips = "es.targeting.trace.source_offset.tips")
     public Vector3f defaultSourceOffset = new Vector3f();
@@ -94,7 +95,7 @@ public class TraceSelection extends TargetingTask {
     public boolean multiTrace = true;
 
     @Configurable(name = "es.targeting.ignore_source", tips = "es.targeting.ignore_source.tips")
-    public boolean ignoreSourceActor = false;
+    public boolean ignoreSourceActor = true;
 
     @Configurable(name = "es.targeting.ignore_instigator", tips = "es.targeting.ignore_instigator.tips")
     public boolean ignoreInstigatorActor = false;

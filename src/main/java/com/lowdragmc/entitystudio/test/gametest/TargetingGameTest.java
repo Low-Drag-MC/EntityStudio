@@ -205,6 +205,54 @@ public class TargetingGameTest {
     }
 
     /**
+     * A new area selection finds what is around its source and not the source: a sphere of three blocks that leaves
+     * the source out, where it used to be a box of nothing that took the source in.
+     */
+    @GameTest(template = "empty", batch = "c5_aoe_defaults")
+    @PrefixGameTestTemplate(false)
+    public static void aNewAreaSelectionFindsWhatIsAroundItsSource(GameTestHelper helper) {
+        buildFloor(helper);
+        Entity source = pig(helper, new BlockPos(2, 2, 2));
+        Entity near = sheep(helper, new BlockPos(4, 2, 2));
+        Entity far = sheep(helper, new BlockPos(7, 2, 2));
+        frameThenTick(source);
+        List<Entity> found = Targeting.execute(
+                        TargetingPreset.of(new AoeSelection()), TargetingSourceContext.of(source))
+                .actors();
+        assertTrue(helper, "⭐ the one two blocks off is found: " + found, found.contains(near));
+        assertTrue(helper, "⭐ not the one five off", !found.contains(far));
+        assertTrue(helper, "⭐ nor the source", !found.contains(source));
+        gone(source, near, far);
+        helper.succeed();
+    }
+
+    /**
+     * A new trace selection meets the body in front of it, up to five blocks, and leaves the source out — on its own
+     * channel, length and source settings; only its start is raised off the feet here, which is not a default this
+     * changed.
+     */
+    @GameTest(template = "empty", batch = "c5_trace_defaults")
+    @PrefixGameTestTemplate(false)
+    public static void aNewTraceSelectionMeetsTheBodyInFront(GameTestHelper helper) {
+        buildFloor(helper);
+        Entity source = pig(helper, new BlockPos(1, 2, 2));
+        Entity near = sheep(helper, new BlockPos(4, 2, 2));
+        Entity far = sheep(helper, new BlockPos(8, 2, 2));
+        frameThenTick(source);
+        source.setYRot(-90f);
+        source.setXRot(0f);
+        TraceSelection trace = new TraceSelection();
+        trace.defaultSourceOffset.set(0f, 0.5f, 0f);
+        List<Entity> found = Targeting.execute(TargetingPreset.of(trace), TargetingSourceContext.of(source))
+                .actors();
+        assertTrue(helper, "⭐ the body three blocks ahead is met: " + found, found.contains(near));
+        assertTrue(helper, "⭐ not the one seven ahead, past five", !found.contains(far));
+        assertTrue(helper, "⭐ nor the source", !found.contains(source));
+        gone(source, near, far);
+        helper.succeed();
+    }
+
+    /**
      * Async: on the tick, and taken back before it. A queued search completes on the next tick and
      * calls back once; one removed first never calls back; one requeued calls back every round; and with no
      * budget a three-task preset takes three ticks — one task a tick, never none.

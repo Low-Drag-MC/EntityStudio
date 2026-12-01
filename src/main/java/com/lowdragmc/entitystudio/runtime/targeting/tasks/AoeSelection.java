@@ -43,7 +43,8 @@ import org.joml.Vector3f;
  * hit; Unreal's {@code PhysicsBody} has no counterpart); an empty profile means "not a profile", where
  * Unreal's default {@code None} takes the profile branch, fails and falls back to WorldStatic; sizes are
  * plain numbers, not Unreal's level-scaled {@code FScalableFloat}; there is no {@code bTraceComplex}, having no
- * complex collision; and the offset's frame is ours — +Z forward, +Y up, as a model faces.
+ * complex collision; and the offset's frame is ours — +Z forward, +Y up, as a model faces. A new one finds something:
+ * a sphere of three blocks that leaves its source out, where Unreal's starts as a box of nothing.
  */
 public class AoeSelection extends TargetingTask {
 
@@ -57,7 +58,7 @@ public class AoeSelection extends TargetingTask {
     }
 
     @Configurable(name = "es.targeting.aoe.shape", tips = "es.targeting.aoe.shape.tips")
-    public Shape shapeType = Shape.BOX;
+    public Shape shapeType = Shape.SPHERE;
 
     @Configurable(name = "es.targeting.channel", tips = "es.targeting.channel.tips")
     public ChannelName collisionChannel = ChannelName.of(CollisionChannels.ATTACK_ID);
@@ -78,7 +79,7 @@ public class AoeSelection extends TargetingTask {
     public boolean useRelativeOffset = false;
 
     @Configurable(name = "es.targeting.ignore_source", tips = "es.targeting.ignore_source.tips")
-    public boolean ignoreSourceActor = false;
+    public boolean ignoreSourceActor = true;
 
     @Configurable(name = "es.targeting.ignore_instigator", tips = "es.targeting.ignore_instigator.tips")
     public boolean ignoreInstigatorActor = false;
@@ -90,7 +91,7 @@ public class AoeSelection extends TargetingTask {
     @ConfigNumber(
             range = {0, 256},
             wheel = 0.1)
-    public float radius = 0f;
+    public float radius = 3f;
 
     @Configurable(name = "es.targeting.aoe.half_height", tips = "es.targeting.aoe.half_height.tips")
     @ConfigNumber(
