@@ -28,8 +28,13 @@ public final class ActiveEffect {
     /** Who applied it, for {@link Stacking.Type#AGGREGATE_BY_SOURCE}; {@code 0} for nobody. */
     private final int sourceId;
 
-    private float remainingSeconds;
-    private float untilNextTick;
+    /**
+     * The two clocks, counted in doubles: in floats, a tick at a time, a ten-minute clock drifts more than a tick, and a
+     * period and a duration both due on one tick land either side of it by chance ({@code ActiveEffects.DUE}).
+     */
+    private double remainingSeconds;
+
+    private double untilNextTick;
     private int stacks = 1;
     private boolean inhibited;
     /**
@@ -203,6 +208,11 @@ public final class ActiveEffect {
 
     /** Seconds left; meaningless for an infinite effect, which never reads it. */
     public float remainingSeconds() {
+        return (float) remainingSeconds;
+    }
+
+    /** {@link #remainingSeconds}, as the clock holds it. */
+    double remainingExact() {
         return remainingSeconds;
     }
 
@@ -237,11 +247,21 @@ public final class ActiveEffect {
 
     /** Seconds until the next periodic execution. */
     public float untilNextTick() {
+        return (float) untilNextTick;
+    }
+
+    /** {@link #untilNextTick}, as the clock holds it. */
+    double untilNextTickExact() {
         return untilNextTick;
     }
 
     public void setUntilNextTick(float seconds) {
         this.untilNextTick = seconds;
+    }
+
+    /** The period clock moved on by {@code seconds}: back for a tick gone by, forward for a period begun. */
+    void advancePeriodClock(double seconds) {
+        untilNextTick += seconds;
     }
 
     public int stacks() {
@@ -456,7 +476,7 @@ public final class ActiveEffect {
         return "ActiveEffect{" + def().id() + " #" + handle
                 + (stacks > 1 ? " ×" + stacks : "")
                 + (inhibited ? " inhibited" : "")
-                + (def().duration() == EffectDuration.HAS_DURATION ? " " + remainingSeconds + "s left" : "")
+                + (def().duration() == EffectDuration.HAS_DURATION ? " " + remainingSeconds() + "s left" : "")
                 + "}";
     }
 }

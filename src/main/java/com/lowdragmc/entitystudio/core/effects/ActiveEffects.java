@@ -40,13 +40,15 @@ public final class ActiveEffects {
     private static final float TICK_SECONDS = 1f / 20f;
 
     /**
-     * How near zero a clock counts as run out: half a tick, so a deadline falls on the tick nearest to it. Summed a tick
-     * at a time in floats, a four-second duration and a one-second period both due on the eightieth tick land a few
-     * millionths either side of zero, and which side each landed decided whether the last bite came before the effect
-     * expired. Within half a tick both are due on that tick, and the period is ticked first: a period that falls on the
-     * expiry bites, then the effect expires.
+     * How near zero a clock counts as run out: a millisecond, a fiftieth of a tick. A four-second duration and a
+     * one-second period are both due on the eightieth tick, and which of them reached zero there used to be chance:
+     * summed a tick at a time in floats they land a few millionths either side of it (and a long clock drifts by more
+     * than a tick), and an author's 0.3 is not 0.3 as a float either. The clocks are doubles now
+     * ({@link ActiveEffect}), and what is left within a millisecond counts as due, so both are due on that tick; the
+     * period is ticked first, so a bite that falls on the expiry bites, then the effect expires. Small enough that a
+     * duration between two ticks still ends on the later one, as it always did.
      */
-    private static final float DUE = TICK_SECONDS / 2f;
+    private static final double DUE = 1e-3;
 
     private final EffectComponent.EffectTarget target;
     private final List<ActiveEffect> active = new ArrayList<>(0);
@@ -1151,7 +1153,7 @@ public final class ActiveEffects {
 
             if (def.duration() == EffectDuration.HAS_DURATION) {
                 effect.tickDown(seconds);
-                if (effect.remainingSeconds() <= DUE) {
+                if (effect.remainingExact() <= DUE) {
                     expire(effect);
                     changed = true;
                 } else if (target.hasAuthority() && restamp(effect, now)) {
@@ -1200,14 +1202,14 @@ public final class ActiveEffects {
             }
         }
         boolean executed = moved || owed;
-        effect.setUntilNextTick(effect.untilNextTick() - seconds);
+        effect.advancePeriodClock(-seconds);
         // a while, not an if: a long frame must not swallow ticks
-        while (effect.untilNextTick() <= DUE && !effect.isRemoved()) {
+        while (effect.untilNextTickExact() <= DUE && !effect.isRemoved()) {
             if (!effect.isInhibited()) {
                 executePeriod(effect);
                 executed = true;
             }
-            effect.setUntilNextTick(effect.untilNextTick() + period);
+            effect.advancePeriodClock(period);
         }
         return executed;
     }

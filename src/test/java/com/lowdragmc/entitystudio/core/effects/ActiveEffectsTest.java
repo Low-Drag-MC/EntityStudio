@@ -150,6 +150,38 @@ class ActiveEffectsTest {
         }
     }
 
+    /**
+     * A duration between two ticks still ends on the later one — a knock-up's flight of 0.707 s is held for its 15th
+     * tick — and a long clock does not drift: ten minutes of a two-second period bites three hundred times, which a
+     * clock summed in floats missed by a tick.
+     */
+    @Test
+    void aDurationBetweenTicksEndsOnTheLaterOneAndALongClockDoesNotDrift() {
+        Body short_ = new Body();
+        short_.effects.apply(
+                EffectSpec.of(EffectDef.builder("es:flight").lasting(0.707f).build()), 0);
+        for (int tick = 0; tick < 14; tick++) {
+            short_.effects.tick(0.05f);
+        }
+        assertEquals(1, short_.effects.list().size(), "still on after 14 ticks, 0.7 s");
+        short_.effects.tick(0.05f);
+        assertTrue(short_.effects.list().isEmpty(), "and off on the 15th");
+
+        Body body = new Body();
+        EffectDef slow = EffectDef.builder("es:slow_growth")
+                .lasting(600f)
+                .every(2f, false)
+                .modifier(EffectModifier.of(AttributeSets.MAX_HEALTH, ModOp.ADD_BASE, 1f))
+                .build();
+        body.effects.apply(EffectSpec.of(slow), 0);
+        for (int tick = 0; tick < 600 * 20 + 5; tick++) {
+            body.effects.tick(0.05f);
+        }
+        assertTrue(body.effects.list().isEmpty(), "ran out");
+        assertEquals(
+                320f, body.attributes.base(AttributeSets.MAX_HEALTH), EPS, "three hundred bites, the last on the end");
+    }
+
     // ---- stacking ---------------------------------------------------------------------------
 
     @Test
