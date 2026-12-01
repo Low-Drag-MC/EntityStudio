@@ -447,6 +447,23 @@ public final class MontageInstance {
         return baseClips[slotIndex][segmentIndex];
     }
 
+    /** The first slot track's clips and their additive bases, what the root motion is read from. */
+    MontageRootMotion.SegmentClips firstTrackClips() {
+        return firstTrackClips;
+    }
+
+    private final MontageRootMotion.SegmentClips firstTrackClips = new MontageRootMotion.SegmentClips() {
+        @Override
+        public @Nullable Clip clip(int segmentIndex) {
+            return MontageInstance.this.clip(0, segmentIndex);
+        }
+
+        @Override
+        public @Nullable Clip baseClip(int segmentIndex) {
+            return MontageInstance.this.baseClip(0, segmentIndex);
+        }
+    };
+
     /** Sub-step time not yet spent — carried into the next {@link #advance}. For tests. */
     float timeRemaining() {
         return timeRemaining;

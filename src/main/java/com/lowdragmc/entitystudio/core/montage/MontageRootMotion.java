@@ -1,8 +1,10 @@
 package com.lowdragmc.entitystudio.core.montage;
 
+import com.lowdragmc.entitystudio.core.clip.AdditiveRootMotion;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
 import java.util.List;
+import java.util.function.Function;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
@@ -34,6 +36,34 @@ public final class MontageRootMotion {
     public interface SegmentClips {
         @Nullable
         Clip clip(int segmentIndex);
+
+        /**
+         * The base clip an additive segment is measured against, when it names one, or null: what its travel comes off
+         * when that base plays alongside it ({@link AdditiveRootMotion}).
+         */
+        @Nullable
+        default Clip baseClip(int segmentIndex) {
+            return null;
+        }
+
+        /** A segment's clip and its additive base, both looked up by reference in the same place. */
+        static SegmentClips of(List<MontageSegment> segments, Function<String, @Nullable Clip> resolve) {
+            return new SegmentClips() {
+                @Override
+                public @Nullable Clip clip(int segmentIndex) {
+                    return segmentIndex >= 0 && segmentIndex < segments.size()
+                            ? resolve.apply(segments.get(segmentIndex).clipName())
+                            : null;
+                }
+
+                @Override
+                public @Nullable Clip baseClip(int segmentIndex) {
+                    Clip clip = clip(segmentIndex);
+                    String ref = clip == null ? "" : clip.additive().baseClipRef();
+                    return ref.isEmpty() ? null : resolve.apply(ref);
+                }
+            };
+        }
     }
 
     private MontageRootMotion() {}
@@ -96,12 +126,20 @@ public final class MontageRootMotion {
             if (track == null) {
                 continue;
             }
+            // an additive segment travels by its delta: a base animation playing alongside it takes its travel off
+            RootMotionTrack base =
+                    clip.additive().isAdditive() ? AdditiveRootMotion.movingBase(clip, clips.baseClip(i)) : null;
             MontagePlayer.forEachAnimPiece(segments.get(i), previousTrackPos, currentTrackPos, (from, to) -> {
-                track.localDeltaBetween(from, to, false, scratch).rotateY(out[3]);
+                track.localDeltaBetween(from, to, false, scratch);
+                float yaw = track.deltaYawBetween(from, to, false);
+                if (base != null) {
+                    yaw = AdditiveRootMotion.subtractBase(base, clip.duration(), from, to, false, scratch, yaw);
+                }
+                scratch.rotateY(out[3]);
                 out[0] += scratch.x;
                 out[1] += scratch.y;
                 out[2] += scratch.z;
-                out[3] += track.deltaYawBetween(from, to, false);
+                out[3] += yaw;
             });
         }
         return any;

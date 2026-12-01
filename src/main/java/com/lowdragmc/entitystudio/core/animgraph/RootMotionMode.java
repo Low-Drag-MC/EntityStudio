@@ -31,7 +31,7 @@ public enum RootMotionMode {
     NO_ROOT_MOTION_EXTRACTION,
     /** Take it out of the pose and throw it away — plays on the spot, owner never moves. */
     IGNORE_ROOT_MOTION,
-    /** Every playing animation contributes root motion to the owner. */
+    /** Every playing animation contributes root motion to the owner; an additive one only with Enable Root Motion. */
     ROOT_MOTION_FROM_EVERYTHING,
     /** Only montage-driven animation contributes — the Unreal default, and ours. */
     ROOT_MOTION_FROM_MONTAGES_ONLY;

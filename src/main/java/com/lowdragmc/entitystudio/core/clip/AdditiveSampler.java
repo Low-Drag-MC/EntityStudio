@@ -163,6 +163,12 @@ public final class AdditiveSampler {
         return settings.type().isMeshSpaceRotation();
     }
 
+    /** The base whose travel comes off this clip's root motion, or null — see {@link AdditiveRootMotion}. */
+    @Nullable
+    public RootMotionTrack movingBaseMotion() {
+        return AdditiveRootMotion.movingBase(clip, baseClip);
+    }
+
     /** What went wrong at bind time, or {@code ""} — reported once by the binding's owner. */
     public String issue() {
         return issue;

@@ -34,7 +34,8 @@ public final class Clip {
      * carries its root track for the graph's in-place preview, and moving the owner is a choice
      * the author makes per clip. In the pose graph the flag alone never moves the owner: it makes a
      * clip feed the graph's root motion under any mode (for warping nodes to read), and whether the
-     * owner moves by that is the graph-wide {@code RootMotionMode}'s call.
+     * owner moves by that is the graph-wide {@code RootMotionMode}'s call. An additive clip feeds it
+     * only with the flag, under every mode ({@link AdditiveRootMotion}).
      */
     private final boolean enableRootMotion;
     /**

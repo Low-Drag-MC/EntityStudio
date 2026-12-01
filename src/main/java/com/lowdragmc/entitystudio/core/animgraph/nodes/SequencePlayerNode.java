@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.core.animgraph.nodes;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
 import com.lowdragmc.entitystudio.core.animgraph.MarkerSync;
+import com.lowdragmc.entitystudio.core.clip.AdditiveRootMotion;
 import com.lowdragmc.entitystudio.core.clip.AdditiveSampler;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipBinding;
@@ -309,7 +310,7 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
                     (raw - from) / duration);
         }
         collectNotifies(instance, clip, loop, from, raw, weight, placed);
-        contributeRootMotion(instance, clip, loop, prev, raw, weight);
+        contributeRootMotion(instance, clip, s.additive, loop, prev, raw, weight);
         contributeCurves(instance, clip, s, weight);
     }
 
@@ -406,18 +407,33 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
      * ({@code HasRootMotion}), so the warping nodes downstream can read it; the mode decides only whether the owner
      * takes it ({@code AnimGraphInstance.consumeRootMotion}). The weight is the one this node was updated with,
      * exactly its share of the final pose ({@code AnimGraphInstance.accumulateRootMotion}).
+     *
+     * <p>An additive clip only with its own flag, under every mode, and by the travel of its delta
+     * ({@link AdditiveRootMotion}).
      */
     private void contributeRootMotion(
-            AnimGraphInstance instance, Clip clip, boolean loop, float prev, float raw, float weight) {
+            AnimGraphInstance instance,
+            Clip clip,
+            @Nullable AdditiveSampler additive,
+            boolean loop,
+            float prev,
+            float raw,
+            float weight) {
         RootMotionTrack motion = clip.rootMotion();
         if (motion == null
-                || !(clip.enableRootMotion() || instance.rootMotionMode().drivesOwner())) {
+                || !(clip.enableRootMotion()
+                        || additive == null && instance.rootMotionMode().drivesOwner())) {
             return;
         }
         // in the root's heading, as Unreal extracts it: the owner turns by the yaw too, and a displacement in the
         // clip's space would be turned twice (RootMotionTrack.localDeltaBetween)
         Vector3f delta = motion.localDeltaBetween(prev, raw, loop, new Vector3f());
-        instance.accumulateRootMotion(weight, delta.x, delta.y, delta.z, motion.deltaYawBetween(prev, raw, loop));
+        float yaw = motion.deltaYawBetween(prev, raw, loop);
+        RootMotionTrack base = additive == null ? null : additive.movingBaseMotion();
+        if (base != null) {
+            yaw = AdditiveRootMotion.subtractBase(base, clip.duration(), prev, raw, loop, delta, yaw);
+        }
+        instance.accumulateRootMotion(weight, delta.x, delta.y, delta.z, yaw);
     }
 
     @Override

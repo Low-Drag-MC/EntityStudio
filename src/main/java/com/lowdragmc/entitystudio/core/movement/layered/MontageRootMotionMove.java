@@ -149,6 +149,10 @@ public final class MontageRootMotionMove extends LayeredMove {
     @Nullable
     private transient Clip[] clips;
 
+    /** Each segment's additive base clip, where it names one ({@link MontageRootMotion.SegmentClips#baseClip}). */
+    @Nullable
+    private transient Clip[] baseClips;
+
     @Nullable
     private transient MontageAssets boundTo;
 
@@ -429,8 +433,24 @@ public final class MontageRootMotionMove extends LayeredMove {
         return bound == null || segment >= bound.length ? null : bound[segment];
     }
 
+    @Nullable
+    private Clip baseClipAt(int segment) {
+        Clip[] bound = baseClips;
+        return bound == null || segment >= bound.length ? null : bound[segment];
+    }
+
     /** Bound once: a method reference made per tick per moving entity is an allocation per tick. */
-    private final MontageRootMotion.SegmentClips segmentClips = this::clipAt;
+    private final MontageRootMotion.SegmentClips segmentClips = new MontageRootMotion.SegmentClips() {
+        @Override
+        public @Nullable Clip clip(int segmentIndex) {
+            return clipAt(segmentIndex);
+        }
+
+        @Override
+        public @Nullable Clip baseClip(int segmentIndex) {
+            return baseClipAt(segmentIndex);
+        }
+    };
 
     /** A warp point reader over this montage on the body's skeleton, made when the skeleton is known and kept. */
     private WarpPointResolver warpPointsFor(@Nullable Skeleton skeleton) {
@@ -460,6 +480,7 @@ public final class MontageRootMotionMove extends LayeredMove {
         boundRef = montageRef;
         montage = assets.montage(montageRef);
         clips = null;
+        baseClips = null;
         warpPoints = null;
         if (montage == null || montage.slotTrackCount() == 0) {
             montage = null;
@@ -468,10 +489,14 @@ public final class MontageRootMotionMove extends LayeredMove {
         }
         List<MontageSegment> segments = montage.slotTrack(0).segments();
         Clip[] resolved = new Clip[segments.size()];
+        Clip[] bases = new Clip[segments.size()];
         for (int i = 0; i < resolved.length; i++) {
             resolved[i] = assets.clip(segments.get(i).clipName());
+            String baseRef = resolved[i] == null ? "" : resolved[i].additive().baseClipRef();
+            bases[i] = baseRef.isEmpty() ? null : assets.clip(baseRef);
         }
         clips = resolved;
+        baseClips = bases;
         int section = montage.sectionIndexFromPosition(startPosition);
         // a position inside no section (an empty montage, or one anchored past its end) reads the whole track
         sectionStart = section < 0 ? 0f : montage.sectionStart(section);

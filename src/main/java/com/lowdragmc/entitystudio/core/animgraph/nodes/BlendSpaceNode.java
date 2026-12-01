@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.core.animgraph.nodes;
 
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import com.lowdragmc.entitystudio.core.clip.AdditiveRootMotion;
 import com.lowdragmc.entitystudio.core.clip.AdditiveSampler;
 import com.lowdragmc.entitystudio.core.clip.BlendAxisFilter;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
@@ -282,24 +283,28 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
         for (int i = 0; i < s.weights.length; i++) {
             Clip clip = s.binding.clip(i);
             float share = s.weights[i];
+            // an additive sample only with its own flag, by the travel of its delta, as the sequence player's
+            AdditiveSampler additive = s.binding.additive(i);
             if (clip == null
                     || share < RELEVANCY_EPS
                     || clip.rootMotion() == null
-                    || !(drives || clip.enableRootMotion())) {
+                    || !(drives && additive == null || clip.enableRootMotion())) {
                 continue;
             }
             RootMotionTrack motion = clip.rootMotion();
             float duration = clip.duration();
+            float from = prevPhase * duration;
+            float until = to * duration;
             // looping is forced: the blend space owns the playhead, so a wrapped phase means the sample cycled,
             // whatever the clip's own loop flag says. In the root's heading, as the sequence player takes it
             // (RootMotionTrack.localDeltaBetween)
-            motion.localDeltaBetween(prevPhase * duration, to * duration, true, delta);
-            instance.accumulateRootMotion(
-                    weight * share,
-                    delta.x,
-                    delta.y,
-                    delta.z,
-                    motion.deltaYawBetween(prevPhase * duration, to * duration, true));
+            motion.localDeltaBetween(from, until, true, delta);
+            float yaw = motion.deltaYawBetween(from, until, true);
+            RootMotionTrack base = additive == null ? null : additive.movingBaseMotion();
+            if (base != null) {
+                yaw = AdditiveRootMotion.subtractBase(base, duration, from, until, true, delta, yaw);
+            }
+            instance.accumulateRootMotion(weight * share, delta.x, delta.y, delta.z, yaw);
         }
     }
 

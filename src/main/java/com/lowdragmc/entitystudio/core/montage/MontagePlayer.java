@@ -1059,7 +1059,7 @@ public final class MontagePlayer {
      */
     void accumulateRootMotion(MontageInstance instance, float previousTrackPos, float currentTrackPos) {
         MontageRootMotion.accumulate(
-                instance.montage(), i -> instance.clip(0, i), previousTrackPos, currentTrackPos, rootMotion, scratch);
+                instance.montage(), instance.firstTrackClips(), previousTrackPos, currentTrackPos, rootMotion, scratch);
     }
 
     interface PieceVisitor {

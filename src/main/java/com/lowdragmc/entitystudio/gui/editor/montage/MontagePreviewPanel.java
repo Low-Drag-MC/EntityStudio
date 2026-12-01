@@ -511,8 +511,7 @@ public class MontagePreviewPanel extends UIElement implements TimelineHost.Previ
         float low = backwards ? to : from;
         float high = backwards ? from : to;
         List<MontageSegment> segments = asset.slotTrack(0).segments();
-        MontageRootMotion.SegmentClips clips =
-                i -> i >= 0 && i < segments.size() ? resolveClip(segments.get(i).clipName()) : null;
+        MontageRootMotion.SegmentClips clips = MontageRootMotion.SegmentClips.of(segments, this::resolveClip);
 
         // the Root Motion Scale windows are applied, so the preview covers the ground the world would;
         // MotionWarping.travelScaled says why a Skew Warp cannot be and this is the one modifier a

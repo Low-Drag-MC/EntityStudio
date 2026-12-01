@@ -60,9 +60,7 @@ public final class PreviewWarpPaths {
             return;
         }
         List<MontageSegment> segments = montage.slotTrack(0).segments();
-        MontageRootMotion.SegmentClips lookup = index -> index >= 0 && index < segments.size()
-                ? clips.apply(segments.get(index).clipName())
-                : null;
+        MontageRootMotion.SegmentClips lookup = MontageRootMotion.SegmentClips.of(segments, clips);
         List<WarpWindow> windows = MotionWarping.scan(montage, lookup);
         if (windows.isEmpty()) {
             return;

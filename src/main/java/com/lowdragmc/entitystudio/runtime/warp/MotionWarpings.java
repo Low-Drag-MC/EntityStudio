@@ -312,9 +312,7 @@ public final class MotionWarpings {
         ESAssets assets = context.tree().assets();
         List<MontageSegment> segments =
                 montage.slotTrackCount() == 0 ? List.of() : montage.slotTrack(0).segments();
-        return i -> i < segments.size()
-                ? assets.get(ESAssetKinds.CLIP, segments.get(i).clipName())
-                : null;
+        return MontageRootMotion.SegmentClips.of(segments, ref -> assets.get(ESAssetKinds.CLIP, ref));
     }
 
     private static List<MotionWarpingWindowData> data(List<WarpWindow> windows) {
