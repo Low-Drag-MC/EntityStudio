@@ -76,7 +76,8 @@ public final class WaitGameplayEventTask implements AbilityTask {
      * @param eventTag               the event
      * @param optionalExternalTarget another body's events instead; unwired, this ability's own
      * @param onlyTriggerOnce        stop after the first
-     * @param onlyMatchExact         only the tag itself — off, a tag under it as well
+     * @param onlyMatchExact         only the tag itself — off, a tag under it as well. On by default, unlike an
+     *                               ability's trigger, which always takes the tags under its own
      * @return the task
      */
     @ScriptCallable

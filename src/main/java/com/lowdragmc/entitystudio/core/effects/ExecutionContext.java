@@ -179,7 +179,7 @@ public final class ExecutionContext {
             WarnOnce.warn(
                     "capture-undeclared-" + capture.attribute().id() + "-" + capture.side(),
                     "a formula read %s on the %s without declaring it, so it read 0 — "
-                            + "add it to Relevant Attributes To Capture in the formula's Details",
+                            + "add it to Attributes It Reads in the formula's Details",
                     capture.attribute().id(),
                     capture.side().name().toLowerCase(Locale.ROOT));
             return 0f;
@@ -290,7 +290,7 @@ public final class ExecutionContext {
      * <p>Pick the side with care: armour read off the attacker instead of the target looks right while both bodies
      * have the same armour, and is wrong in a real fight.
      *
-     * <p>Once the calculation lists any Relevant Attributes To Capture in its Details, an attribute and side not on
+     * <p>Once the calculation lists any Attributes It Reads in its Details, an attribute and side not on
      * that list reads 0 and logs a warning. With an empty list every attribute can be read.
      *
      * @param attribute   the attribute, {@code es:armor} style
@@ -322,7 +322,7 @@ public final class ExecutionContext {
      * captured for it: a calculation has no body, and the ability system's Has Matching Gameplay Tag would ask none.
      *
      * @param side which set: the attacker's (SOURCE), whoever is being hit (TARGET), or the tags the effect's row
-     *             carries (PASSED_IN) — empty unless the calculation turns on Requires Passed In Tags in its Details
+     *             carries (PASSED_IN) — empty unless the calculation turns on Receives Execution Tags in its Details
      * @param tag  the tag
      */
     @ScriptCallable(pure = true)
