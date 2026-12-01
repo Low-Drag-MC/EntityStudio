@@ -3,12 +3,16 @@ package com.lowdragmc.entitystudio.gui.editor.effects;
 import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.effects.*;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.gui.editor.attributes.AuthoredAttributes;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AttributeConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ConditionalRowsConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator;
 import com.lowdragmc.entitystudio.runtime.ability.EffectParameters;
+import com.lowdragmc.entitystudio.runtime.cue.GameplayCueManager;
+import com.lowdragmc.entitystudio.runtime.cue.GameplayCueNotifyDef;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.accessors.EnumAccessor;
 import com.lowdragmc.lowdraglib2.configurator.ui.ArrayConfiguratorGroup;
@@ -407,6 +411,21 @@ public class EffectDocument implements IConfigurable {
         executions.addButton.setId("es_effect_execution_add");
         executions.removeButton.setId("es_effect_execution_remove");
         father.addConfigurators(executions);
+        // executions run when an instant effect lands and on each period, so a lasting one with no period never runs
+        // the rows above
+        var neverRun = new ConditionalRowsConfigurator(
+                () -> !executionRows.isEmpty() && lastsWithoutPeriod(),
+                rows -> rows.addConfigurator(warning("es.effect.executions_never_run")));
+        neverRun.setId("es_effect_executions_never_run");
+        father.addConfigurators(neverRun);
+    }
+
+    /** A line of yellow text with its tips: something set that will not do what it looks like it does. */
+    private static Configurator warning(String key) {
+        Configurator note = new Configurator();
+        note.setLabel(Component.translatable(key).withStyle(ChatFormatting.YELLOW));
+        note.setTips(key + ".tips");
+        return note;
     }
 
     /**
@@ -585,7 +604,35 @@ public class EffectDocument implements IConfigurable {
                         0f,
                         true)
                 .setTips("es.effect.cue_max_level.tips"));
+        // a Burst cue plays when the effect executes, which a lasting effect with no period never does. Looked up
+        // again only when the tags change: the library's cues are read here, not every frame
+        String[] checked = {null};
+        boolean[] burst = {false};
+        var burstOnLasting = new ConditionalRowsConfigurator(
+                () -> {
+                    String tags = get.get().tags.toString();
+                    if (!tags.equals(checked[0])) {
+                        checked[0] = tags;
+                        burst[0] = anyBurst(get.get().tags);
+                    }
+                    return burst[0] && lastsWithoutPeriod();
+                },
+                rows -> rows.addConfigurator(warning("es.effect.cue_burst_on_lasting")));
+        burstOnLasting.setId("es_effect_cue_burst_on_lasting");
+        row.addConfigurators(burstOnLasting);
         return row;
+    }
+
+    /** Whether a cue notify that answers one of {@code tags} in the editor's library is a Burst one. */
+    private static boolean anyBurst(GameplayTagContainer tags) {
+        ESAssets assets = ESAssets.installed(true);
+        for (GameplayTag tag : tags.explicit()) {
+            if (GameplayCueManager.notifyFor(assets, tag) instanceof GameplayCueNotifyDef def
+                    && def.style() == GameplayCueNotifyDef.Style.BURST) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Lasts, and has no period: its executions never run. */
