@@ -162,7 +162,8 @@ public final class AnimContext {
         this.replicated = names == null ? Set.of() : names;
     }
 
-    private boolean replicates(String name) {
+    /** Whether {@code name} is set and goes to the other copies: ticked Replicate, and of a type that can be sent. */
+    public boolean replicates(String name) {
         Value value = values.get(name);
         if (value == null) {
             return false;

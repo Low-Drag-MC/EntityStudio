@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.warp.MotionWarping;
 import com.lowdragmc.entitystudio.core.warp.WarpListing;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityCheatCommands;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
+import com.lowdragmc.entitystudio.runtime.animation.AnimContext;
 import com.lowdragmc.entitystudio.runtime.camera.CameraShake;
 import com.lowdragmc.entitystudio.runtime.camera.CameraShakes;
 import com.lowdragmc.entitystudio.runtime.collision.CollisionDebugCommands;
@@ -32,6 +33,7 @@ import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
@@ -43,6 +45,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -363,17 +366,22 @@ public final class ESCommands {
                 .then(Commands.literal("warp")
                         .then(Commands.argument("targets", EntityArgument.entities())
                                 .executes(ESCommands::warp)))
+                // `/es param <name> <value> [targets]`: the targets trailing, as brigadier cannot make a middle
+                // argument optional; with none, the nearest body playing a blueprint
                 .then(Commands.literal("param")
                         .then(Commands.argument("name", StringArgumentType.string())
                                 .then(Commands.argument("value", FloatArgumentType.floatArg())
-                                        .executes(context -> setFloat(
-                                                context,
-                                                StringArgumentType.getString(context, "name"),
-                                                FloatArgumentType.getFloat(context, "value"))))))
+                                        .executes(context -> setFloat(context, null))
+                                        .then(Commands.argument("targets", EntityArgument.entities())
+                                                .executes(context -> setFloat(
+                                                        context, EntityArgument.getEntities(context, "targets")))))))
                 .then(Commands.literal("flag")
                         .then(Commands.argument("name", StringArgumentType.string())
                                 .then(Commands.argument("value", BoolArgumentType.bool())
-                                        .executes(ESCommands::setFlag))))
+                                        .executes(context -> setFlag(context, null))
+                                        .then(Commands.argument("targets", EntityArgument.entities())
+                                                .executes(context -> setFlag(
+                                                        context, EntityArgument.getEntities(context, "targets")))))))
                 .then(Commands.literal("status")
                         .executes(context -> status(context, context.getSource().getEntity()))
                         .then(Commands.argument("target", EntityArgument.entity())
@@ -422,7 +430,9 @@ public final class ESCommands {
         // a few blocks in front: at the caller's own position the camera sits inside the model, which draws nothing
         var at = source.getPosition();
         var forward = Vec3.directionFromRotation(0f, source.getRotation().y);
-        self.moveTo(at.x + forward.x * 3, at.y, at.z + forward.z * 3, source.getRotation().y, 0f);
+        // turned round to face the caller, who would otherwise be looking at its back
+        float facingCaller = Mth.wrapDegrees(source.getRotation().y + 180f);
+        self.moveTo(at.x + forward.x * 3, at.y, at.z + forward.z * 3, facingCaller, 0f);
         if (self instanceof LivingEntity living) {
             // its body and head that way too, as vanilla's own spawning does (EntityType.create): a mover starts from
             // the body's facing, and a body left as constructed is pulled by vanilla to fifty degrees off the look
@@ -438,21 +448,85 @@ public final class ESCommands {
         return 1;
     }
 
-    private static int setFloat(CommandContext<CommandSourceStack> context, String name, float value) {
-        StudioEntity entity = nearest(context.getSource());
-        if (entity == null) {
-            context.getSource().sendFailure(Component.literal("no studio_entity nearby"));
-            return 0;
+    private static int setFloat(
+            CommandContext<CommandSourceStack> context, @Nullable Collection<? extends Entity> targets) {
+        String name = StringArgumentType.getString(context, "name");
+        float value = FloatArgumentType.getFloat(context, "value");
+        return setAnimVar(context, targets, name, String.valueOf(value), vars -> vars.setFloat(name, value));
+    }
+
+    private static int setFlag(
+            CommandContext<CommandSourceStack> context, @Nullable Collection<? extends Entity> targets) {
+        String name = StringArgumentType.getString(context, "name");
+        boolean value = BoolArgumentType.getBool(context, "value");
+        return setAnimVar(context, targets, name, String.valueOf(value), vars -> vars.setBool(name, value));
+    }
+
+    /**
+     * Sets an Animation Blueprint variable on each target with an Animation Blueprint component on any of its mounts —
+     * a studio body, a living one, a player wearing a prefab — or, with no targets, on the nearest such entity other
+     * than the caller. Written on the server: a variable not ticked Replicate stays there, and the reply says so, since
+     * the clients that draw the body (and run its Event Graph) never see it.
+     */
+    private static int setAnimVar(
+            CommandContext<CommandSourceStack> context,
+            @Nullable Collection<? extends Entity> targets,
+            String name,
+            String shown,
+            Consumer<AnimContext> edit) {
+        CommandSourceStack source = context.getSource();
+        Collection<? extends Entity> subjects = targets;
+        if (subjects == null) {
+            Entity nearest = nearestWithBlueprint(source);
+            if (nearest == null) {
+                source.sendFailure(Component.literal("no entity playing an animation blueprint nearby"));
+                return 0;
+            }
+            subjects = List.of(nearest);
         }
-        if (!entity.setAnimVar(ctx -> ctx.setFloat(name, value))) {
-            context.getSource()
-                    .sendFailure(Component.literal(
-                            "that subject is not playing an animation blueprint, so it has no variables"));
-            return 0;
+        int set = 0;
+        for (Entity subject : subjects) {
+            AnimationBlueprintComponent blueprint = ESEntityRuntime.find(subject, AnimationBlueprintComponent.class);
+            if (blueprint == null) {
+                source.sendFailure(Component.literal(
+                        "#" + subject.getId() + " is not playing an animation blueprint, so it has no variables"));
+                continue;
+            }
+            edit.accept(blueprint.animContext());
+            blueprint.exposedVariables(); // which variables replicate is read off the blueprint's projection
+            String line = name + " = " + shown + " on #" + subject.getId()
+                    + (blueprint.animContext().replicates(name)
+                            ? ""
+                            : " (not replicated: only the server changed; tick Replicate on the variable for"
+                                    + " clients to see it)");
+            source.sendSuccess(() -> Component.literal(line), false);
+            set++;
         }
-        context.getSource()
-                .sendSuccess(() -> Component.literal(name + " = " + value + " on #" + entity.getId()), false);
-        return 1;
+        return set;
+    }
+
+    /** The nearest entity playing an animation blueprint, the caller left out, searched as generously as {@link #nearest}. */
+    @Nullable
+    private static Entity nearestWithBlueprint(CommandSourceStack source) {
+        var at = source.getPosition();
+        Entity self = source.getEntity();
+        double radius = 256;
+        return source
+                .getLevel()
+                .getEntities(
+                        (Entity) null,
+                        new AABB(
+                                at.x - radius,
+                                at.y - radius,
+                                at.z - radius,
+                                at.x + radius,
+                                at.y + radius,
+                                at.z + radius),
+                        entity -> entity != self
+                                && ESEntityRuntime.find(entity, AnimationBlueprintComponent.class) != null)
+                .stream()
+                .min(Comparator.comparingDouble(entity -> entity.distanceToSqr(at)))
+                .orElse(null);
     }
 
     /**
@@ -487,25 +561,6 @@ public final class ESCommands {
                                                 ? " (logging is on)"
                                                 : " (logging is OFF — /es movelog true)")),
                         false);
-        return 1;
-    }
-
-    private static int setFlag(CommandContext<CommandSourceStack> context) {
-        StudioEntity entity = nearest(context.getSource());
-        if (entity == null) {
-            context.getSource().sendFailure(Component.literal("no studio_entity nearby"));
-            return 0;
-        }
-        String name = StringArgumentType.getString(context, "name");
-        boolean value = BoolArgumentType.getBool(context, "value");
-        if (!entity.setAnimVar(ctx -> ctx.setBool(name, value))) {
-            context.getSource()
-                    .sendFailure(Component.literal(
-                            "that subject is not playing an animation blueprint, so it has no variables"));
-            return 0;
-        }
-        context.getSource()
-                .sendSuccess(() -> Component.literal(name + " = " + value + " on #" + entity.getId()), false);
         return 1;
     }
 

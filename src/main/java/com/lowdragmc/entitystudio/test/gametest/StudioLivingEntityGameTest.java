@@ -298,10 +298,10 @@ public class StudioLivingEntityGameTest {
     }
 
     /**
-     * The living body the command makes faces the way it is put down — its body, not only its look. A mover
-     * starts from the body's facing, and a body left as constructed (at zero) is pulled by vanilla's head turn to fifty
-     * degrees off the look: put down facing north, it stood at -130 and stayed there, and a boss set down facing the
-     * player could not see them.
+     * The living body the command makes faces the caller it is put down in front of — its body, not only its look. A
+     * mover starts from the body's facing, and a body left as constructed (at zero) is pulled by vanilla's head turn to
+     * fifty degrees off the look: put down facing north, it stood at -130 and stayed there, and a boss set down facing
+     * the player could not see them. It used to face the caller's own way, showing them its back.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -319,16 +319,19 @@ public class StudioLivingEntityGameTest {
         var made = helper.getLevel().getEntities(ESEntities.STUDIO_LIVING.get(), box, e -> true);
         assertEq(helper, "the command made one living body", (Object) 1, made.size());
         StudioLivingEntity body = made.getFirst();
+        // the caller looks north (yaw 180): the body is put down north of them, turned round to face south at them
+        double north = helper.absoluteVec(new Vec3(4, 2, 4)).z - body.getZ();
+        assertTrue(helper, "put down in front of the caller, " + north + " blocks north", north > 2.5);
         // a few ticks of vanilla's head turn, which is what pulled it round
         helper.runAfterDelay(5, () -> {
             assertTrue(
                     helper,
-                    "its look is the way it was put down, at " + body.getYRot(),
-                    Mth.degreesDifferenceAbs(body.getYRot(), 180f) < 1e-3f);
+                    "it looks back at the caller, at " + body.getYRot(),
+                    Mth.degreesDifferenceAbs(body.getYRot(), 0f) < 1e-3f);
             assertTrue(
                     helper,
-                    "and so is its body, at " + body.yBodyRot,
-                    Mth.degreesDifferenceAbs(body.yBodyRot, 180f) < 1e-3f);
+                    "and so does its body, at " + body.yBodyRot,
+                    Mth.degreesDifferenceAbs(body.yBodyRot, 0f) < 1e-3f);
             helper.succeed();
         });
     }
