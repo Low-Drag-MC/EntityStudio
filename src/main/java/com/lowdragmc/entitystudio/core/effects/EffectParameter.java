@@ -6,7 +6,7 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * One parameter something reads — a number passed by its tag — as it declares it: what the number is, and what it is
- * worth when nobody passed one (doc 71). A calculation written in Java declares its own
+ * worth when nobody passed one (es-builtin-res sheet). A calculation written in Java declares its own
  * ({@link Executions.Execution#parameters}); what an effect reads is gathered from it and from the effect's own
  * magnitudes, so an attack window can list what the effect it applies needs.
  *

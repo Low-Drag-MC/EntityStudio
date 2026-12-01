@@ -202,7 +202,8 @@ public class HitEffectGameTest {
     }
 
     /**
-     * Each effect reads its own numbers and nobody else's (doc 71 §5): one blow, two effects reading {@code data.damage}
+     * Each effect reads its own numbers and nobody else's (es-builtin-res sheet): one blow, two effects reading
+     * {@code data.damage}
      * — the strike its seven, the second its own two — and the hit's parameters, read by a graph answering the hit,
      * reach neither. A poisoned blade is this shape: the blow's damage and the poison's bite, under the one name.
      */

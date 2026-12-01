@@ -34,7 +34,8 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Which parameters an effect reads — the Set By Caller numbers whoever applies it is meant to pass — gathered from the
- * effect itself rather than from a list somebody keeps (doc 71 §5): an attack window lists what the effect it applies
+ * effect itself rather than from a list somebody keeps (es-builtin-res sheet): an attack window lists what the effect
+ * it applies
  * needs, and the effect editor what the effect it edits does.
  *
  * <p>Read from: its own magnitudes that take a parameter (modifiers, duration, period, chance, granted level, scoped

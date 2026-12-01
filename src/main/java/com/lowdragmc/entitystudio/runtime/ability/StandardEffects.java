@@ -26,7 +26,8 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The effects that ship (doc 71): damage, healing, a shared cooldown, a tag held for a while, the crowd controls,
+ * The effects that ship (es-builtin-res sheet): damage, healing, a shared cooldown, a tag held for a while,
+ * the crowd controls,
  * burning and poison, the defensive states, a cleanse, poise worn and broken, and the resources coming back and spent —
  * each the standard tag it gives together with the rules that make the tag mean something, so a project does not build
  * its own stun that one mod's dodge can escape and another's cannot.

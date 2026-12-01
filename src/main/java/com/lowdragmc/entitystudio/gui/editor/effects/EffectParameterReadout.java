@@ -21,7 +21,8 @@ import net.minecraft.network.chat.MutableComponent;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * What an effect reads, under whatever names it (doc 71): each parameter by its tag and short name, where in the effect
+ * What an effect reads, under whatever names it (es-builtin-res sheet): each parameter by its tag and short name,
+ * where in the effect
  * it is read and what it is worth unset — the tag's description on hover — so whoever applies the effect knows which
  * numbers mean something to it.
  *

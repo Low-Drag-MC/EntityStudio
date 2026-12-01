@@ -408,7 +408,8 @@ public class BodyDeathGameTest {
     }
 
     /**
-     * A dead body starts nothing but its death (doc 71): an ability that is no death ability is refused, the refusal
+     * A dead body starts nothing but its death (es-builtin-res sheet): an ability that is no death ability is refused,
+     * the refusal
      * naming {@code ability.activate_fail.is_dead}; one tagged {@code ability.death} still may.
      */
     @GameTest(template = "empty", batch = BATCH)

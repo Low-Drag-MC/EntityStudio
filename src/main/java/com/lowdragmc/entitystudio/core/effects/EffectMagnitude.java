@@ -19,7 +19,7 @@ import org.jetbrains.annotations.Nullable;
  * @param value       the constant, for {@link MagnitudeType#SCALABLE_FLOAT}; the coefficient for
  *                    {@link MagnitudeType#ATTRIBUTE_BASED}; and, ours, for {@link MagnitudeType#SET_BY_CALLER}, what the
  *                    caller's number is multiplied by — 1 as it came, -1 to take it off: a cost reads
- *                    {@code data.cost}, a positive amount, and takes it away (doc 71). Unreal's
+ *                    {@code data.cost}, a positive amount, and takes it away (es-builtin-res sheet). Unreal's
  *                    {@code FSetByCallerFloat} has none, so a project there passes negative numbers
  * @param curve       optional: {@code value × curve(level)} — the constant's level curve, or the coefficient's, which
  *                    is a scalable float in Unreal too ({@code FAttributeBasedFloat::Coefficient})
@@ -40,7 +40,7 @@ import org.jetbrains.annotations.Nullable;
  *                    the coefficient
  * @param whenUnset   ours, {@link MagnitudeType#SET_BY_CALLER} only: the number read when nobody passed one, before
  *                    the coefficient — NaN for none, which reads 0 and says so once, as Unreal does. What lets a
- *                    built-in stun be applied with no duration and still last a second (doc 71)
+ *                    built-in stun be applied with no duration and still last a second (es-builtin-res sheet)
  */
 public record EffectMagnitude(
         MagnitudeType type,

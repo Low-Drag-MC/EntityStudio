@@ -755,7 +755,7 @@ public final class AresWitherQueenBossGameTest {
     /**
      * Her tag table declares every tag of hers: each one her tree, her abilities and her team read — a row taken
      * out of it would not have failed anything before, a tag being made on the spot by whatever names it. The standard
-     * ones she uses are the framework's to declare, and hers does not repeat them (doc 71).
+     * ones she uses are the framework's to declare, and hers does not repeat them (es-builtin-res sheet).
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)

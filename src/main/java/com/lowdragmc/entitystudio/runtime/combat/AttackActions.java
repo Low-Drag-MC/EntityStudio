@@ -34,7 +34,7 @@ import org.joml.Vector2f;
  *       {@code ApplyGameplayEffectToTarget(TargetData)}), each with its parameters — the Set By Caller numbers only it
  *       gets ({@link EffectEntry});</li>
  *   <li>Hit Parameters — tag → number, for a graph answering the hit to read; no effect reads them, so each number
- *       has one owner and there is no rule for which of two wins (doc 71 §5);</li>
+ *       has one owner and there is no rule for which of two wins (es-builtin-res sheet);</li>
  *   <li>Attack Tags — what this blow is ({@code attack.heavy}, {@code attack.knockdown}): the specs' dynamic asset
  *       tags, and the events' instigator tags;</li>
  *   <li>Event To Instigator / Event To Target — a gameplay event to the attacker's ability system and to the one hit
@@ -58,7 +58,7 @@ public final class AttackActions implements IConfigurable {
     /**
      * The effects a hit applies, each with its parameters — the numbers its spec is given, and the only ones it gets:
      * what an effect reads is written beside it, so a poison on a blade reads its own {@code data.damage} per tick and
-     * the blow's damage effect its own (doc 71 §5). Drawn and saved by hand ({@link EffectEntryRows}).
+     * the blow's damage effect its own (es-builtin-res sheet). Drawn and saved by hand ({@link EffectEntryRows}).
      */
     public List<EffectEntry> effects = new ArrayList<>();
 

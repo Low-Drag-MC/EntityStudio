@@ -14,7 +14,8 @@ import java.util.function.Supplier;
 
 /**
  * A cooldown's rows, laid out the one way wherever something cools down — an ability's settings, a combo move: its
- * seconds and tags first, what nearly everything fills in (doc 71), a warning when nothing would cool it down, and an
+ * seconds and tags first, what nearly everything fills in (es-builtin-res sheet), a warning when nothing
+ * would cool it down, and an
  * effect of its own tucked under them for what those cannot say, with what that effect reads.
  */
 public final class CooldownRows {

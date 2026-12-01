@@ -35,7 +35,8 @@ public final class CustomMagnitudes {
                 @Nullable SetByCallerMagnitudes caller);
 
         /**
-         * The parameters it reads out of {@code caller} — ours (doc 71), as {@link Executions.Execution#parameters}:
+         * The parameters it reads out of {@code caller} — ours (es-builtin-res sheet),
+         * as {@link Executions.Execution#parameters}:
          * nothing can read them out of its code. None by default.
          */
         default List<EffectParameter> parameters() {

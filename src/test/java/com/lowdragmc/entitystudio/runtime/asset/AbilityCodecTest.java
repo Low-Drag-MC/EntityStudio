@@ -14,7 +14,8 @@ import org.junit.jupiter.api.Test;
 class AbilityCodecTest {
 
     /**
-     * An ability's own cooldown seconds and tags (doc 71) survive a save, and with no cooldown effect named they put it
+     * An ability's own cooldown seconds and tags (es-builtin-res sheet) survive a save, and with no cooldown effect
+     * named they put it
      * on the built-in one; an ability that sets neither writes neither and has no cooldown.
      */
     @Test

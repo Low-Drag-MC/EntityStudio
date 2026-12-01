@@ -163,7 +163,8 @@ public final class Teams {
     }
 
     /**
-     * The three standard sides (doc 71) — {@code team.friendly}, {@code team.monsters}, {@code team.neutral} — into Java's
+     * The three standard sides (es-builtin-res sheet) — {@code team.friendly}, {@code team.monsters},
+     * {@code team.neutral} — into Java's
      * table: the neutral side neutral to the other two, both ways; friendly and the monsters hostile as two teams are
      * by default. Nobody is put on any of them: a developer does that where they want it.
      */

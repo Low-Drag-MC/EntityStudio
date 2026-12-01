@@ -368,7 +368,8 @@ public final class AbilityCheatCommands {
             }
             EffectContext from = EffectContext.from(entity, entity).withOrigin(entity.position());
             int handle = system.applyEffect(system.makeOutgoingSpec(def, level, from), entity.getId());
-            // the command passes no parameters (doc 71): each one the effect reads is unset — its default, or 0
+            // the command passes no parameters (es-builtin-res sheet): each one the effect reads is unset — its
+            // default, or 0
             if (handle > 0) {
                 applied++;
                 source.sendSuccess(

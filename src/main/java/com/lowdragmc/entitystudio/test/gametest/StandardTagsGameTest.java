@@ -60,7 +60,8 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * The standard tags at work (doc 71): the mover's tags held by the ability system beside its own, so every rule that
+ * The standard tags at work (es-builtin-res sheet): the mover's tags held by the ability system beside its own,
+ * so every rule that
  * reads a body's tags reads them; and a crowd-control block that lets an ability marked usable while crowd-controlled
  * through.
  */
@@ -556,7 +557,8 @@ public final class StandardTagsGameTest {
     // ---- the standard sides ----
 
     /**
-     * The three standard sides take each other as they say (doc 71): friendly and the monsters hostile, as two teams
+     * The three standard sides take each other as they say (es-builtin-res sheet): friendly and the monsters hostile,
+     * as two teams
      * are; the neutral side neutral to both, both ways; each side friendly to itself. Declared in Java's table, which
      * the editor lists.
      */
@@ -601,7 +603,8 @@ public final class StandardTagsGameTest {
 
     /**
      * A stun blocks every skill except one marked usable while crowd-controlled — a cleanse that is a skill all the
-     * same (doc 71 §4). The exception is that effect's alone: a second effect blocking skills without it stops the
+     * same (es-builtin-res sheet). The exception is that effect's alone: a second effect blocking skills without it
+     * stops the
      * cleanse too, until it goes.
      */
     @GameTest(template = "empty")

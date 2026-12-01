@@ -13,7 +13,7 @@ import java.util.List;
 /**
  * The standard tags — the shared vocabulary every project, add-on and example speaks, declared at common setup on both
  * sides as Unreal's {@code UE_DEFINE_GAMEPLAY_TAG} declares the engine's own and Lyra's {@code LyraGameplayTags} its
- * project's (doc 71).
+ * project's (es-builtin-res sheet).
  *
  * <p>Why a vocabulary at all: "in the air", "blocking", "stunned" each named once, so two add-ons that never heard of
  * each other agree — a cleanse removes any mod's stun, a "cannot act while stunned" rule holds against any mod's.
@@ -262,7 +262,7 @@ public final class EsGameplayTags {
     public static final GameplayTag EVENT_AI_HEARD = tag("event.ai.heard", "The AI heard something it listens for");
     public static final GameplayTag EVENT_AI_LOST = tag("event.ai.lost", "The AI lost what it was following");
 
-    // ---- what was pressed (how a press starts an ability is the input category's, doc 71) ----
+    // ---- what was pressed (how a press starts an ability is the input category's, es-builtin-res sheet) ----
 
     public static final GameplayTag INPUT_ATTACK = tag("input.attack", "The attack key");
     public static final GameplayTag INPUT_ATTACK_HEAVY = tag("input.attack.heavy", "The heavy attack key");
@@ -330,7 +330,8 @@ public final class EsGameplayTags {
 
     /*
      * Three sides, and nobody put on any of them by default — a developer puts a body on one (Set Team) where they want
-     * it (doc 71). Friendly and the monsters take each other as two teams do, hostile; the neutral side is neutral to
+     * it (es-builtin-res sheet). Friendly and the monsters take each other as two teams do, hostile;
+     * the neutral side is neutral to
      * both, both ways, as Teams.registerStandard declares.
      */
 

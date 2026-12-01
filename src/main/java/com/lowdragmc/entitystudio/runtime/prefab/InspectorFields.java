@@ -116,7 +116,8 @@ public final class InspectorFields {
         }
 
         /**
-         * What the effect a row names reads (doc 71), under the row: each parameter, what it is, what it is worth
+         * What the effect a row names reads (es-builtin-res sheet), under the row: each parameter, what it is,
+         * what it is worth
          * unset; a button putting a number under one into {@code given}; each of {@code given} the effect does not
          * read, said so. Null without an editor — the library to look the effect up in is the editor's.
          *

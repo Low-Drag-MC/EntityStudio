@@ -144,9 +144,11 @@ public class EntityStudio {
                     EsGameplayTags.bootstrap();
                     MoverTags.bootstrap();
                     TagTables.load();
-                    // the three standard sides and how they take each other (doc 71); nobody is put on one
+                    // the three standard sides and how they take each other (es-builtin-res sheet); nobody is put on
+                    // one
                     Teams.registerStandard();
-                    // the effects that ship, each the standard tag it gives and the rules behind it (doc 71)
+                    // the effects that ship, each the standard tag it gives and the rules behind it (es-builtin-res
+                    // sheet)
                     StandardEffects.register();
                     // What the debugger reads off components on the server: a reading names each by
                     // id on the wire, and a client that has not registered one cannot show it. See

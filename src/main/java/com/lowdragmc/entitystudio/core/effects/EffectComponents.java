@@ -156,7 +156,8 @@ public final class EffectComponents {
      *
      * <p>Ours: {@code except} lets an ability through that matches it, however it matches {@code tags} — a stun blocks
      * {@code ability.skill} except {@code ability.behavior.usable_while_cc}, so a cleanse stays a skill and still starts
-     * (doc 71 §4). Only this effect's block: another effect blocking the same tags without the exception still stops
+     * (es-builtin-res sheet). Only this effect's block: another effect blocking the same tags without the exception
+     * still stops
      * it. Unreal's component has no exception; there every ability lists what blocks it instead.
      *
      * @param tags   abilities matching any of these, each with its parents, may not start

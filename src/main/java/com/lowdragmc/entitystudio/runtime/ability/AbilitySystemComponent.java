@@ -529,7 +529,8 @@ public class AbilitySystemComponent extends ESComponent
     /**
      * The body's mover's tags — {@code mover.is_in_air}, a crouch, a running layered move's — held here too, so every
      * rule that reads this body's tags reads them: an ability's "not in the air", an effect paused while swimming, an
-     * ability started while gliding (doc 71 §3). Unreal's GAS cannot see its Mover's tags; Lyra copies the movement mode
+     * ability started while gliding (es-builtin-res sheet). Unreal's GAS cannot see its Mover's tags;
+     * Lyra copies the movement mode
      * into the ability system under names of its own ({@code Movement.Mode.*}). Here the same names, all of them.
      *
      * <p>A layer of its own, kept in step by the mover's tag changes ({@link #mirroredMover}): told only when a tag comes
@@ -1807,7 +1808,8 @@ public class AbilitySystemComponent extends ESComponent
         EffectSpec spec = new EffectSpec(def, 1, context, attributes)
                 .fromLibrary(this::resolveEffect, this::calculation)
                 .captureSourceTags(ownedTags());
-        // only the effect's own: the hit's parameters are for a graph answering the hit, never an effect's (doc 71 §5)
+        // only the effect's own: the hit's parameters are for a graph answering the hit, never an effect's
+        // (es-builtin-res sheet)
         entry.giveTo(spec);
         spec.addDynamicAssetTags(hit.actions().attackTags);
         int sourceId = hostEntity() == null ? 0 : hostEntity().getId();
@@ -4721,7 +4723,7 @@ public class AbilitySystemComponent extends ESComponent
         if (userAbilityActivationInhibited) {
             return "the user's ability activation is inhibited";
         }
-        // ours (doc 71): a dead body starts nothing but its death
+        // ours (es-builtin-res sheet): a dead body starts nothing but its death
         if (hasTag(EsGameplayTags.STATE_DEAD) && !settings.assetTags().hasTag(EsGameplayTags.ABILITY_DEATH)) {
             addFailTag(relevant, AbilitySystemSettings.activateFailIsDeadTag);
             return "the body is dead";
@@ -7921,7 +7923,7 @@ public class AbilitySystemComponent extends ESComponent
         lastDamageTaken = amount;
     }
 
-    // ---- poise (the es:poise set, doc 71) ----
+    // ---- poise (the es:poise set, es-builtin-res sheet) ----
 
     /**
      * Its {@code es:poise} reached 0: broken — {@code es:poise_broken} put on, and {@code event.poise.broken} told to

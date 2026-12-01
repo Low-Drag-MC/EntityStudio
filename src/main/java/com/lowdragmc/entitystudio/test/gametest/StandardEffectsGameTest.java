@@ -72,7 +72,8 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 /**
- * The effects that ship (doc 71), each the standard tag it gives and the rules that make the tag mean something: how
+ * The effects that ship (es-builtin-res sheet), each the standard tag it gives and the rules that make the tag
+ * mean something: how
  * long they last when nobody says, what they hold back, what refuses them, what a cleanse takes off, a knock-up's
  * throw, a shared cooldown carrying each ability's own seconds and tags — and the parameters an editor lists for them.
  */

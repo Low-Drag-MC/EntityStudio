@@ -30,7 +30,8 @@ public final class Executions {
         void run(ExecutionContext context, ExecutionOutput output);
 
         /**
-         * The parameters it reads — ours (doc 71): what an attack window lists for an effect that runs it, and what its
+         * The parameters it reads — ours (es-builtin-res sheet): what an attack window lists for an effect that
+         * runs it, and what its
          * entry in the resource panel says. A drawn calculation's are found by reading its graph; a Java one says them
          * here, since nothing can read them out of its code. None by default.
          */

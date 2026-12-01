@@ -25,7 +25,8 @@ class EffectCodecTest {
     private static final float EPS = 1e-5f;
 
     /**
-     * A Set By Caller's coefficient (ours, doc 71) survives a save and scales the caller's number: -1 takes a positive
+     * A Set By Caller's coefficient (ours, es-builtin-res sheet) survives a save and scales the caller's number:
+     * -1 takes a positive
      * {@code data.cost} off. One with no coefficient written — 1, or a file saved before there was one — reads as 1.
      */
     @Test
@@ -50,7 +51,8 @@ class EffectCodecTest {
     }
 
     /**
-     * A parameter's default for when nobody passes one (ours, doc 71) survives a save and stands in, before the
+     * A parameter's default for when nobody passes one (ours, es-builtin-res sheet) survives a save and stands in,
+     * before the
      * coefficient; a number passed wins over it; one with none reads 0 as before.
      */
     @Test
@@ -155,7 +157,7 @@ class EffectCodecTest {
                 .component(new EffectComponents.BlockAbilityTags(GameplayTagContainer.parse("ability.cast")))
                 .component(new EffectComponents.UIData("effect.empowered", "effect.empowered.desc", "es:icons/fist"))
                 .component(new EffectComponents.ApplyVanillaMobEffect("minecraft:strength", 2))
-                // a block with an exception (doc 71 §4)
+                // a block with an exception (es-builtin-res sheet)
                 .component(new EffectComponents.BlockAbilityTags(
                         GameplayTagContainer.parse("ability.skill"),
                         GameplayTagContainer.parse("ability.behavior.usable_while_cc")))

@@ -59,7 +59,7 @@ import org.jetbrains.annotations.Nullable;
  * @param cooldownTags           what the ability cools down by, besides what {@code cooldownEffect} grants — granted by
  *                               the cooldown's application, so one cooldown effect serves every ability: the dynamic
  *                               cooldown Lyra-era projects override {@code GetCooldownTags} and {@code ApplyCooldown}
- *                               for, as two fields (doc 71)
+ *                               for, as two fields (es-builtin-res sheet)
  * @param cooldownSeconds        how long the cooldown lasts, passed to the cooldown effect as its {@code data.duration};
  *                               0 leaves the effect's own duration. With either set and no {@code cooldownEffect}, the
  *                               built-in {@code es:cooldown} is used

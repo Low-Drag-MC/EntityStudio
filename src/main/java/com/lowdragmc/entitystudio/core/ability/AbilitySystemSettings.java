@@ -78,7 +78,7 @@ public final class AbilitySystemSettings {
 
     /**
      * Ours: added when the body is dead ({@code state.dead}) and the ability is not a death ability
-     * ({@code ability.death}) — a dead body starts nothing but its death (doc 71). Unreal declares an
+     * ({@code ability.death}) — a dead body starts nothing but its death (es-builtin-res sheet). Unreal declares an
      * {@code ActivateFailIsDeadTag} and has used it for nothing since 5.5 (deprecated, "not used in the codebase").
      */
     @Nullable

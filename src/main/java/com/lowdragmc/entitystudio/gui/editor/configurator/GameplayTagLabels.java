@@ -6,7 +6,8 @@ import net.minecraft.client.resources.language.I18n;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * How a tag reads to a person (doc 71): its name always, as it is — {@code state.cc.stunned} means something by its
+ * How a tag reads to a person (es-builtin-res sheet): its name always, as it is — {@code state.cc.stunned}
+ * means something by its
  * segments — then, where the language has one, a short name in brackets ({@code state.cc.stunned [眩晕]}), and a
  * description under it.
  *
