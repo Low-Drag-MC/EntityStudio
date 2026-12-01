@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import java.util.List;
+import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
 /**
@@ -62,9 +63,15 @@ public final class InterruptWindowNotify extends ConfiguredStateNotify<Void> imp
         return TYPE;
     }
 
-    /** The bar reads who may interrupt: {@code ability.dodge · ability.skill}. */
+    /**
+     * The bar reads who may interrupt: {@code ability.dodge · ability.skill}. Nobody, said, for none: an empty one is
+     * not nothing, it keeps the whole montage from being interrupted.
+     */
     @Override
     public String label() {
+        if (interruptibleBy.isEmpty()) {
+            return Component.translatable("es.notify.interrupt.nobody").getString();
+        }
         StringBuilder out = new StringBuilder();
         for (GameplayTag tag : interruptibleBy.explicit()) {
             if (!out.isEmpty()) {
