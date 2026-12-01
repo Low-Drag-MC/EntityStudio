@@ -12,8 +12,11 @@ import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
 import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
+import com.lowdragmc.entitystudio.core.animgraph.AnimBlueprintSource;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import com.lowdragmc.entitystudio.core.animgraph.CompiledAnimGraph;
+import com.lowdragmc.entitystudio.core.animgraph.EventGraphRunner;
 import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
 import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
 import com.lowdragmc.entitystudio.core.animgraph.compile.CompileResult;
@@ -104,7 +107,9 @@ import net.minecraft.nbt.StringTag;
 import net.minecraft.network.ConnectionProtocol;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.item.ItemStack;
@@ -248,6 +253,38 @@ public final class ComposableExtensionGameTest {
             assertEq(helper, "⭐ switched off: gone, no mount having changed", 0f, poseX(host, body, SPINE), EPS);
             overlay.setEnabled(true);
             assertEq(helper, "and back", 9f, poseX(host, body, SPINE), EPS);
+        });
+        helper.succeed();
+    }
+
+    /**
+     * Which blueprint is the body's does not hang on the order the trees were built in: a weapon with a blueprint of
+     * its own worn before the body, or the body worn again after it, and the body's still takes the overlays.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theBodysBlueprintIsTheBodysWhateverWasWornFirst(GameTestHelper helper) {
+        withLayerFixture(() -> {
+            Pig host = pig(helper, new BlockPos(2, 2, 2));
+            IESEntity es = IESEntity.of(host);
+            es.addESMount(new ESMount("weapon", ARMED_WEAPON, ESMountFlags.ADDITIVE));
+            es.addESMount(new ESMount(ESMount.BODY, BODY, ESMountFlags.SKIN));
+            AnimationBlueprintComponent body = bodyBlueprint(host);
+            assertTrue(
+                    helper,
+                    "⭐ worn after the weapon, the body's blueprint is the entity's",
+                    ESEntityRuntime.of(host).find(AnimationBlueprintComponent.class) == body);
+            assertEq(helper, "⭐ and takes the weapon's overlay", 9f, poseX(host, body, SPINE), EPS);
+
+            es.removeESMount(ESMount.BODY);
+            ESLevelRuntime.tick(host);
+            es.addESMount(new ESMount(ESMount.BODY, BODY, ESMountFlags.SKIN));
+            body = bodyBlueprint(host);
+            assertTrue(
+                    helper,
+                    "⭐ worn again, last of the mounts: still the body's",
+                    ESEntityRuntime.of(host).find(AnimationBlueprintComponent.class) == body);
+            assertEq(helper, "⭐ and the overlay is on it", 9f, poseX(host, body, SPINE), EPS);
         });
         helper.succeed();
     }
@@ -468,9 +505,64 @@ public final class ComposableExtensionGameTest {
             assertTrue(helper, "⭐ the grants followed it", grant.grantedTo() == second);
             assertTrue(helper, "⭐ the ability is there", findSpec(second, g.rowAbility) != null);
             assertTrue(helper, "and the attribute", second.attributes().has(STAMINA));
+            assertTrue(helper, "nothing granted is left on the old one", findSpec(first, g.rowAbility) == null);
         } finally {
             g.close();
         }
+        helper.succeed();
+    }
+
+    /**
+     * Two grants of one attribute share it: it stays until the last of them is given back, and one the body had of its
+     * own is never taken. A ceiling granted and given back bounds nothing again, rather than holding what was under it
+     * at zero, however often it comes and goes.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void grantsShareAttributesAndGiveCeilingsBack(GameTestHelper helper) {
+        String charge = "estest:cx_charge";
+        String maxCharge = "estest:cx_max_charge";
+        AttributeSetDef chargeSet = AttributeSetDef.of(
+                "estest:cx_charge_set", AttributeDef.atLeast(charge, 40f, 0f).withMaxAttribute(maxCharge));
+        AttributeSetDef ceilingSet = AttributeSetDef.of(
+                "estest:cx_ceiling_set",
+                AttributeDef.atLeast(maxCharge, 50f, 0f),
+                AttributeDef.atLeast(AttributeSets.HEALTH, 99f, 0f));
+        Pig host = pig(helper, new BlockPos(2, 2, 2));
+        IESEntity.of(host).addESMount(new ESMount(ESMount.BODY, PlayerPrefab.ID, ESMountFlags.SKIN));
+        ESLevelRuntime.tick(host);
+        AbilitySystemComponent asc = AbilitySystems.of(host);
+        assertTrue(helper, "the built-in player's ability system", asc != null);
+
+        List<String> first = asc.grantAttributeSet(chargeSet);
+        List<String> second = asc.grantAttributeSet(chargeSet);
+        assertEq(helper, "both grants hold it", List.of(charge), second);
+        asc.removeAttributes(first);
+        assertTrue(
+                helper,
+                "⭐ one given back: the other still holds it",
+                asc.attributes().has(charge));
+        asc.removeAttributes(second);
+        assertTrue(helper, "⭐ gone with the last", !asc.attributes().has(charge));
+
+        List<String> ceiling = asc.grantAttributeSet(ceilingSet);
+        assertEq(helper, "⭐ the body's own health is not held by a grant", List.of(maxCharge), ceiling);
+        asc.removeAttributes(List.of(AttributeSets.HEALTH));
+        assertTrue(helper, "⭐ and is not taken", asc.attributes().has(AttributeSets.HEALTH));
+
+        List<String> held = asc.grantAttributeSet(chargeSet);
+        for (int i = 0; i < 3; i++) {
+            asc.removeAttributes(ceiling);
+            ceiling = asc.grantAttributeSet(ceilingSet);
+        }
+        asc.attributes().setBase(charge, 80f);
+        assertEq(helper, "under its ceiling", 50f, asc.attribute(charge), EPS);
+        asc.attributes().setBase(maxCharge, 30f);
+        assertEq(helper, "⭐ pulled down as the ceiling comes down", 30f, asc.attribute(charge), EPS);
+        asc.removeAttributes(ceiling);
+        asc.attributes().setBase(charge, 70f);
+        assertEq(helper, "⭐ the ceiling given back bounds nothing", 70f, asc.attribute(charge), EPS);
+        asc.removeAttributes(held);
         helper.succeed();
     }
 
@@ -588,7 +680,8 @@ public final class ComposableExtensionGameTest {
 
     /**
      * The built-in player's blueprint offers every layer it promises with the signature it promises; an overlay of
-     * one state changes that state alone; the main hand's grip goes on the main hand's arm for either handedness.
+     * one state changes that state alone; the main hand's grip goes on the main hand's arm for either handedness; the
+     * upper body's layer reaches the spine and what hangs from it, never the hips or the legs.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
@@ -633,7 +726,93 @@ public final class ComposableExtensionGameTest {
             assertTrue(
                     helper, "⭐ and not on the off hand, left-handed: " + leftHanded, !differs(holding, gripped, off));
         }
+
+        int hips = player.skeleton.indexOf("hips");
+        int spine = player.skeleton.indexOf("spine");
+        LocalPose upright = player.pose(
+                stand, false, player.overlay(PlayerAnimLayers.UPPER_BODY_POSE, true, "estest:cx_whole_body"));
+        assertTrue(helper, "⭐ the upper body's layer turns the spine", differs(standing, upright, spine));
+        assertTrue(
+                helper,
+                "⭐ and not the hips or the legs, whatever it does to them",
+                !differs(standing, upright, hips) && !differs(standing, upright, leg));
         helper.succeed();
+    }
+
+    /**
+     * The update's weight for an arm's hold: the built-in hold is half of the arm, and only while the hand holds an
+     * item; a hold an overlay implements is all of it, held or not. The layer that counts is the hand's: the main
+     * hand's for the right arm, or for the left of a left-handed player.
+     */
+    @GameTest(template = "empty", timeoutTicks = 100, batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void anOverlaysGripIsTheWholeArm(GameTestHelper helper) {
+        PlayerGraph graph = playerGraph(helper, PlayerBlueprintAsset.build());
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        player.moveTo(helper.absoluteVec(new net.minecraft.world.phys.Vec3(1.5, 2, 1.5)));
+        PrefabInstance tree = PrefabInstance.forEntity(player, () -> false).instantiate(PlayerPrefab.ID);
+        try {
+            AnimationBlueprintComponent animator = tree.root().getComponent(AnimationBlueprintComponent.class);
+            animator.setBlueprintSource(new AnimBlueprintSource() {
+                @Override
+                public CompiledAnimGraph compile(@javax.annotation.Nullable RootMotionMode rootMotionOverride) {
+                    return graph.binding().graph();
+                }
+
+                @Override
+                public EventGraphRunner newEventRunner(CompiledAnimGraph compiled) {
+                    return new VanillaPlayerAnimUpdate();
+                }
+            });
+            animator.resolveNow();
+            AnimGraphInstance instance = animator.instance();
+            assertTrue(helper, "the player's blueprint resolved", instance != null);
+            instance.setHost(tree.root());
+            String right = VanillaPlayerAnimUpdate.RIGHT_WEIGHT;
+            String left = VanillaPlayerAnimUpdate.LEFT_WEIGHT;
+
+            assertEq(helper, "empty-handed, the built-in hold is off", 0f, settled(instance, right), EPS);
+            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.STICK));
+            assertEq(helper, "holding a stick, it is half the arm", 0.5f, settled(instance, right), EPS);
+
+            AnimGraphInstance grip = graph.overlay(PlayerAnimLayers.MAIN_HAND_HOLD, true, "estest:cx_grip");
+            assertTrue(helper, "the grip links", instance.linkLayers(grip) > 0);
+            assertEq(helper, "⭐ an overlay's grip is the whole arm", 1f, settled(instance, right), EPS);
+            player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+            assertEq(helper, "⭐ held or not", 1f, settled(instance, right), EPS);
+            assertEq(helper, "⭐ the off hand's arm is left alone", 0f, settled(instance, left), EPS);
+
+            player.setMainArm(HumanoidArm.LEFT);
+            assertEq(helper, "⭐ left-handed, the grip is the left arm's", 1f, settled(instance, left), EPS);
+            assertEq(helper, "⭐ and the right arm is the off hand's", 0f, settled(instance, right), EPS);
+
+            player.swing(InteractionHand.MAIN_HAND);
+            instance.runEventGraphs(0.05f);
+            assertEq(
+                    helper,
+                    "a swing is still the swing's",
+                    (float) VanillaPlayerAnimUpdate.ArmAction.SWING.ordinal(),
+                    instance.getParam(instance.paramIndex(VanillaPlayerAnimUpdate.LEFT)),
+                    EPS);
+            // nothing ticks the player here to end the swing
+            player.swinging = false;
+
+            instance.linkLayers(null);
+            player.setMainArm(HumanoidArm.RIGHT);
+            assertEq(helper, "⭐ unlinked, empty-handed is off again", 0f, settled(instance, right), EPS);
+        } finally {
+            tree.destroy();
+            helper.getLevel().getServer().getPlayerList().remove(player);
+        }
+        helper.succeed();
+    }
+
+    /** {@code variable} after the update has had a second to fade to it. */
+    private static float settled(AnimGraphInstance instance, String variable) {
+        for (int i = 0; i < 20; i++) {
+            instance.runEventGraphs(0.05f);
+        }
+        return instance.getParam(instance.paramIndex(variable));
     }
 
     /**
@@ -1257,6 +1436,7 @@ public final class ComposableExtensionGameTest {
         Map<String, Clip> ours = Map.of(
                 "estest:cx_idle_pose", turnedX("estest:cx_idle_pose", 0.8f, "upper_leg_l", "upper_leg_r"),
                 "estest:cx_grip", turnedX("estest:cx_grip", -1.1f, "upper_arm_r", "upper_arm_l"),
+                "estest:cx_whole_body", turnedX("estest:cx_whole_body", 0.9f, "hips", "spine", "upper_leg_l"),
                 "estest:cx_turn", turnedX("estest:cx_turn", 1.2f, "upper_arm_r", "head", "upper_leg_l"));
         Function<String, Clip> clips =
                 ref -> ours.containsKey(ref) ? ours.get(ref) : ESAssets.server().get(ESAssetKinds.CLIP, ref);

@@ -64,7 +64,8 @@ import org.joml.Vector2f;
  *       Blend Poses by Int over {@link UpperAction} or {@link ArmAction}, faded by its weight; an arm holding something
  *       through the main or the off hand's grip layer.
  *   <li>An arm using an item vanilla draws by its own arm pose, set to that pose against the body.
- *   <li>The upper body's layer, then the montage slot {@value PlayerAnimLayers#SLOT_UPPER_BODY} from the spine up.
+ *   <li>The upper body's layer, then the montage slot {@value PlayerAnimLayers#SLOT_UPPER_BODY}, both taken from the
+ *       spine up.
  *   <li>The body tipped with the view, then the head turned after it, pitch before yaw.
  *   <li>The montage slot {@value PlayerAnimLayers#SLOT_FULL_BODY}.
  *   <li>The cape's bone moved off a chestplate as vanilla moves its cape (the cape itself is cloth, swung by the
@@ -166,12 +167,11 @@ public final class PlayerBlueprintAsset {
                 VanillaPlayerAnimUpdate.LEFT_ARM_AIM,
                 VanillaPlayerAnimUpdate.LEFT_ARM_AIM_WEIGHT,
                 550f);
-        NodeModel upperBodyPose = call(model, PlayerAnimLayers.UPPER_BODY_POSE, aimed, 850f, 0f);
-        NodeModel upperBodySlot = upperBodySlot(model, upperBodyPose, 1150f);
+        NodeModel upperBody = upperBody(model, aimed, 850f);
         // the body tips about the hips (the middle of a lying body). The head's pitch and yaw are two nodes: one Modify
         // Bone turns X, Y, Z about the body's axes, which would roll a head turned aside. After the upper-body slot, so
         // a swing still looks where the player looks; before the full-body one, which has the head as well
-        NodeModel tilted = turn(model, upperBodySlot, "hips", VanillaPlayerAnimUpdate.BODY_TILT, null, 2050f);
+        NodeModel tilted = turn(model, upperBody, "hips", VanillaPlayerAnimUpdate.BODY_TILT, null, 2050f);
         NodeModel nodding = turn(
                 model, tilted, "head", VanillaPlayerAnimUpdate.HEAD_PITCH, VanillaPlayerAnimUpdate.HEAD_WEIGHT, 2350f);
         NodeModel looking = turn(
@@ -244,7 +244,6 @@ public final class PlayerBlueprintAsset {
         wire(model, pose.apply(model), "pose", require(model, OutputPoseEditorNode.class), "result");
     }
 
-    /** A Linked Anim Layer call of {@code layer}, given {@code input} when the layer takes a pose. */
     private static NodeModel call(
             CustomGraphModelImpl model, String layer, @Nullable NodeModel input, float x, float y) {
         NodeModel call = addNode(model, LinkedAnimLayerEditorNode.class, new Vector2f(x, y));
@@ -256,10 +255,11 @@ public final class PlayerBlueprintAsset {
     }
 
     /**
-     * The upper-body montage slot: the slot over the pose so far, taken from the spine up. The pose is cached because
-     * it is read twice, as the base and as what the slot plays over; with no montage on the slot both are that pose.
+     * The upper body: the upper-body layer, then the upper-body montage slot over it, taken from the spine up over the
+     * pose so far, so neither can move the hips or the legs. The pose is cached because it is read twice, as the base
+     * and as the layer's input.
      */
-    private static NodeModel upperBodySlot(CustomGraphModelImpl model, NodeModel input, float x) {
+    private static NodeModel upperBody(CustomGraphModelImpl model, NodeModel input, float x) {
         NodeModel save = addNode(model, CachedPoseEditorNodes.Save.class, new Vector2f(x, 0f));
         setOption(save, "name", BEFORE_UPPER_BODY);
         wire(model, input, "pose", save, "pose");
@@ -267,10 +267,11 @@ public final class PlayerBlueprintAsset {
         setOption(base, "name", BEFORE_UPPER_BODY);
         NodeModel under = addNode(model, CachedPoseEditorNodes.Use.class, new Vector2f(x + 250f, 120f));
         setOption(under, "name", BEFORE_UPPER_BODY);
-        NodeModel slot = addNode(model, SlotEditorNode.class, new Vector2f(x + 500f, 120f));
+        NodeModel layer = call(model, PlayerAnimLayers.UPPER_BODY_POSE, under, x + 500f, 120f);
+        NodeModel slot = addNode(model, SlotEditorNode.class, new Vector2f(x + 750f, 120f));
         setOption(slot, "slotName", PlayerAnimLayers.SLOT_UPPER_BODY);
-        wire(model, under, "pose", slot, "source");
-        NodeModel blend = addNode(model, LayeredBlendPerBoneEditorNode.class, new Vector2f(x + 750f, 0f));
+        wire(model, layer, "pose", slot, "source");
+        NodeModel blend = addNode(model, LayeredBlendPerBoneEditorNode.class, new Vector2f(x + 1000f, 0f));
         setOption(blend, "filters", branch("spine"));
         wire(model, base, "pose", blend, "base");
         wire(model, slot, "pose", blend, "blend0");

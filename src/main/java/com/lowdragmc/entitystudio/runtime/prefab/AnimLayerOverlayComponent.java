@@ -14,7 +14,7 @@ import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
  *
  * <p>Nothing is pushed into the blueprint and nothing is sent: the blueprint gathers these itself
  * ({@code AnimationBlueprintComponent.gatherOverlayComponents}), on every side that has the mount, whatever order the
- * mounts arrive in.
+ * mounts arrive in. A server runs no graph, so there it is only listed ({@code linkedLayerRefs}), never linked.
  *
  * @implNote Unreal's equipment linking its layers on equip ({@code LinkAnimClassLayers}) and unlinking on unequip,
  *           as a component of the prefab that is the equipment.

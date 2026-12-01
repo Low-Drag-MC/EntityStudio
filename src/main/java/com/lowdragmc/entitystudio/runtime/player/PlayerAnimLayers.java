@@ -52,13 +52,18 @@ public final class PlayerAnimLayers {
     /**
      * The main hand's arm holding what it holds. Takes the built-in hold pose of that arm — the right one, or the left
      * for a player whose main hand is the left ({@code LeftHanded}) — and only that arm of what it gives is used.
+     *
+     * <p>The built-in hold is laid at half weight over the walking arm, and only while the hand holds an item. Once an
+     * overlay implements this layer, its pose is the arm's whole pose whenever the arm is not busy with something else
+     * (a swing, eating, a shield), whether or not the hand holds an item: what the overlay draws is held.
      */
     public static final String MAIN_HAND_HOLD = "MainHandHold";
     /** The same for the off hand. */
     public static final String OFF_HAND_HOLD = "OffHandHold";
     /**
      * The upper body's standing pose after the hands — a guard, an aim, a two-handed grip. Takes the body as it is by
-     * then; the montages on {@link #SLOT_UPPER_BODY} and {@link #SLOT_FULL_BODY} play over what it gives.
+     * then, and only the spine and what hangs from it are used: the hips and the legs stay the body's. The montages on
+     * {@link #SLOT_UPPER_BODY} and {@link #SLOT_FULL_BODY} play over what it gives.
      */
     public static final String UPPER_BODY_POSE = "UpperBodyPose";
     /**

@@ -106,10 +106,9 @@ public final class PlayerPrefab {
         wornOnHead(joints.get("head"));
 
         root.addComponent(skin(meshes));
-        // The one ability system of whoever wears this (doc 76): what a weapon or a skill worn beside it grants into,
-        // so
-        // two mods never each bring their own. Its default sets, so the player has the standard attributes and vanilla
-        // goes through them unchanged until something moves them (VanillaRule).
+        // the one ability system of whoever wears this (doc 76): what a weapon or a skill worn beside it grants
+        // into, so two mods never each bring their own. Its default sets give the player the standard attributes, and
+        // vanilla goes through them unchanged until something moves them (VanillaRule)
         root.addComponent(new AbilitySystemComponent());
         // wide arms until a wearer's skin says otherwise: with no wearer (the editor's previews, a template being
         // edited) both pairs would be drawn, one inside the other

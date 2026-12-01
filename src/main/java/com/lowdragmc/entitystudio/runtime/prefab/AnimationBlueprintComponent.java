@@ -1696,7 +1696,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     /**
      * Links an overlay blueprint: the layers it implements replace the ones this graph calls by the same name and input
      * poses, until it is unlinked. Neither touches the base graph's state machines or playheads. Linking one already
-     * linked makes it the latest. Called on the server, every client follows.
+     * linked makes it the latest. Called on the server, every client follows; called on a client, that client alone
+     * links it, over what the server linked, until that client unlinks it.
      *
      * @param blueprintRef the overlay blueprint
      * @implNote Unreal's {@code UAnimInstance::LinkAnimClassLayers}. Where two linked overlays implement the same layer
@@ -1743,6 +1744,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      * Layer Overlays set on this component.
      */
     public List<String> linkedLayerRefs() {
+        // a link pass gathers them only where a graph runs, which a server never does
+        gatherOverlayComponents();
         return List.copyOf(linkableLayerRefs());
     }
 

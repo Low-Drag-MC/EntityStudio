@@ -1056,8 +1056,8 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         put(instance, aimPitch, Mth.clamp(Mth.lerp(pt, body.xRotO, body.getXRot()), -60f, 60f));
         put(instance, actionRate, whole != null && charge != 1f ? charge : 1f);
 
-        arm(rightTarget, body, HumanoidArm.RIGHT, whole != null, use, useArm, swinging, swingArm);
-        arm(leftTarget, body, HumanoidArm.LEFT, whole != null, use, useArm, swinging, swingArm);
+        arm(rightTarget, instance, body, HumanoidArm.RIGHT, whole != null, use, useArm, swinging, swingArm);
+        arm(leftTarget, instance, body, HumanoidArm.LEFT, whole != null, use, useArm, swinging, swingArm);
         if (rightTarget[1] > 0f) {
             rightPose = (int) rightTarget[0];
         }
@@ -1081,6 +1081,7 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
 
     private void arm(
             float[] out,
+            AnimGraphInstance instance,
             LivingEntity body,
             HumanoidArm arm,
             boolean upperBusy,
@@ -1093,6 +1094,11 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         if (action == null) {
             out[1] = 0f;
         } else if (action != ArmAction.HOLD) {
+            out[1] = 1f;
+        } else if (instance.linkedImplementation(
+                        body.getMainArm() == arm ? PlayerAnimLayers.MAIN_HAND_HOLD : PlayerAnimLayers.OFF_HAND_HOLD)
+                != null) {
+            // a grip an overlay draws is held whatever vanilla's hand has in it (PlayerAnimLayers#MAIN_HAND_HOLD)
             out[1] = 1f;
         } else {
             // vanilla's "holding something" pose halves the arm's swing and brings it forward a little: half of the

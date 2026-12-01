@@ -331,16 +331,31 @@ public final class AttributeSets {
         return true;
     }
 
+    /**
+     * Installed again whenever attributes are granted ({@code AbilitySystemComponent.grantAttributeSet}), so it replaces
+     * its own earlier listener rather than adding one per grant. A ceiling taken away again bounds nothing, as one never
+     * there does.
+     */
     private static void pairClamp(AttributeContainer container, String value, String ceiling, boolean authority) {
         if (!container.has(value) || !container.has(ceiling)) {
             return;
         }
-        container.setClamp(value, (owner, def, amount) -> Math.min(amount, owner.current(ceiling)));
-        container.addListener((owner, def, before, after) -> {
-            if (def.id().equals(ceiling)) {
+        container.setClamp(
+                value, (owner, def, amount) -> owner.has(ceiling) ? Math.min(amount, owner.current(ceiling)) : amount);
+        CeilingFollower follower = new CeilingFollower(value, ceiling, authority);
+        container.removeListener(follower);
+        container.addListener(follower);
+    }
+
+    /** Pulls {@code value} down when {@code ceiling} moves. A record, so an equal one installed again replaces it. */
+    private record CeilingFollower(String value, String ceiling, boolean authority)
+            implements AttributeContainer.Listener {
+        @Override
+        public void onAttributeChanged(AttributeContainer owner, AttributeDef def, float before, float after) {
+            if (def.id().equals(ceiling) && owner.has(value)) {
                 bringUnder(owner, value, authority);
             }
-        });
+        }
     }
 
     /**

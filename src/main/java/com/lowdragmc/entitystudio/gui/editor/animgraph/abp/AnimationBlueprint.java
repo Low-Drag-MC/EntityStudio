@@ -62,7 +62,7 @@ public class AnimationBlueprint {
     public static final String LAYERS_TAG = "layers";
     /** Written only when there are any, like the target skeleton. */
     public static final String JAVA_UPDATES_TAG = ESAssetKinds.BLUEPRINT_JAVA_UPDATES_SEGMENT;
-    /** The same. */
+    /** Written only when there are any. */
     public static final String LAYER_INTERFACES_TAG = "layerInterfaces";
 
     private static final String DEFAULT_VARIABLE_NAME = "NewVar";

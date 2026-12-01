@@ -112,7 +112,7 @@ public class MpComposableWeaponScenario implements MPScenario {
         s.server("dress the driver: the built-in player, then the weapon beside it", sc -> {
             EsMpStage.resetDriver(sc);
             EsMpStage.unmount(sc, EsMpFixtures.MOUNT);
-            // ⚠ worn with CONTROL as well as skin: a server call from the driver (its ability's activation) is only
+            // worn with CONTROL as well as skin: a server call from the driver (its ability's activation) is only
             // taken from a mount with CONTROL (ESRpc), and es:player is a skin. Which way that is settled is open
             // (doc 76 §9.12); this scenario wears it so until then, so the rest of the path is under test
             EsMpStage.mount(sc, BODY, PlayerPrefab.ID, "control+hide_host_render");
@@ -161,10 +161,9 @@ public class MpComposableWeaponScenario implements MPScenario {
             return system != null && thrust(system) == null;
         });
         s.client(EsMpStage.WATCHER, "the watcher sees the stance go", b -> b.timeoutMs(10_000)
-                .waitUntil(
-                        "⭐ unlinked here", ctx -> body(driverSeenBy(ctx)) != null && !linksStance(driverSeenBy(ctx))));
+                .waitUntil("⭐ unlinked here", ctx -> unlinksStance(driverSeenBy(ctx))));
         s.client(EsMpStage.DRIVER, "and so does the driver", b -> b.timeoutMs(10_000)
-                .waitUntil("⭐ unlinked from its own body", ctx -> body(self(ctx)) != null && !linksStance(self(ctx)))
+                .waitUntil("⭐ unlinked from its own body", ctx -> unlinksStance(self(ctx)))
                 .timeoutMs(10_000)
                 .waitUntil(
                         "⭐ and its ability system lost the ability",
@@ -264,9 +263,20 @@ public class MpComposableWeaponScenario implements MPScenario {
         return tree == null ? null : tree.root().getComponent(AnimationBlueprintComponent.class);
     }
 
+    /** Listed and linked: the list alone says it was gathered, not that its layer runs. */
     private static boolean linksStance(@Nullable Entity entity) {
         AnimationBlueprintComponent body = body(entity);
-        return body != null && body.linkedLayerRefs().contains(STANCE);
+        return body != null
+                && body.linkedLayerRefs().contains(STANCE)
+                && body.instance() != null
+                && body.instance().linkedImplementation(PlayerAnimLayers.IDLE) != null;
+    }
+
+    private static boolean unlinksStance(@Nullable Entity entity) {
+        AnimationBlueprintComponent body = body(entity);
+        return body != null
+                && !body.linkedLayerRefs().contains(STANCE)
+                && (body.instance() == null || body.instance().linkedImplementation(PlayerAnimLayers.IDLE) == null);
     }
 
     private static boolean plays(@Nullable Entity entity) {

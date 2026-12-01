@@ -20,7 +20,6 @@ public record AnimLayerInterface(List<IRLayer> layers) {
         layers = List.copyOf(layers);
     }
 
-    /** The layer of that name, or null when the interface has none. */
     @Nullable
     public IRLayer layer(String name) {
         for (IRLayer layer : layers) {

@@ -113,8 +113,9 @@ public final class ESEntityRuntime {
      * A component of {@code type} on any of this entity's trees, driving trees first.
      *
      * <p>Two prefabs on one entity can carry the same kind of component; the one mounted with
-     * {@code ESMountFlags.CONTROL} describes the entity rather than itself. Within a rank, mount order, so the answer
-     * depends on what was attached, not on iteration.
+     * {@code ESMountFlags.CONTROL} describes the entity rather than itself, and after it the {@link ESMount#BODY} — a
+     * skin worn as the body still describes it over what is hung on it ({@link #observerRank}). Within a rank, mount
+     * order, so the answer depends on what was attached, not on iteration.
      *
      * <p>The running filter is inside the walk, not after it: filtering afterwards would let one switched-off component
      * early in document order make a whole prefab look as if it carried none, and a caller told "none" hands the body
@@ -137,6 +138,7 @@ public final class ESEntityRuntime {
     public <T> T find(Class<T> type, Predicate<? super T> wanted) {
         ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
         T observer = null;
+        int observerRank = Integer.MAX_VALUE;
         for (Map.Entry<String, PrefabInstance> entry : instances.entrySet()) {
             T found = entry.getValue()
                     .root()
@@ -148,8 +150,10 @@ public final class ESEntityRuntime {
             if (mount != null && mount.controls()) {
                 return found;
             }
-            if (observer == null) {
+            int rank = observerRank(mounts, entry.getKey());
+            if (observer == null || rank < observerRank) {
                 observer = found;
+                observerRank = rank;
             }
         }
         return observer;
@@ -157,13 +161,14 @@ public final class ESEntityRuntime {
 
     /**
      * What {@code lookup} finds on its trees, ranked as {@link #find} ranks: on a tree mounted to drive it first, else on
-     * the first of the rest in mount order. For a lookup that walks a tree itself (an object by path) and wants the same
+     * the body, else the first of the rest in mount order. For a lookup that walks a tree itself (an object by path) and wants the same
      * answer; asked every frame, so nothing is gathered on the way.
      */
     @Nullable
     public <T> T findIn(Function<PrefabInstance, T> lookup) {
         ESMounts mounts = entity.getExistingDataOrNull(ESAttachments.MOUNTS);
         T observer = null;
+        int observerRank = Integer.MAX_VALUE;
         for (Map.Entry<String, PrefabInstance> entry : instances.entrySet()) {
             T found = lookup.apply(entry.getValue());
             if (found == null) {
@@ -173,11 +178,26 @@ public final class ESEntityRuntime {
             if (mount != null && mount.controls()) {
                 return found;
             }
-            if (observer == null) {
+            int rank = observerRank(mounts, entry.getKey());
+            if (observer == null || rank < observerRank) {
                 observer = found;
+                observerRank = rank;
             }
         }
         return observer;
+    }
+
+    /**
+     * Where a tree not mounted to drive the entity comes among the others: the {@link ESMount#BODY} first, as the prefab
+     * that is the entity rather than something hung on it, then mount order. Not the order the trees were built in,
+     * which a body mounted again, or one built late on one side, moves behind what is hung on it.
+     */
+    private static int observerRank(@Nullable ESMounts mounts, String id) {
+        if (ESMount.BODY.equals(id)) {
+            return -1;
+        }
+        int index = mounts == null ? -1 : mounts.indexOf(id);
+        return index < 0 ? Integer.MAX_VALUE : index;
     }
 
     /**

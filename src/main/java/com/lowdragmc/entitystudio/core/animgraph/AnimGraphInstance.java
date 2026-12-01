@@ -1228,18 +1228,29 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
         return null;
     }
 
-    /** Every {@code Linked Anim Layer} node in this graph, across all roots and pose caches. */
-    private List<LinkedAnimLayerNode> layerCallSites() {
-        List<LinkedAnimLayerNode> found = new ArrayList<>();
-        for (AnimNode graphRoot : binding.graph().allRoots()) {
-            graphRoot.visitSubtree(node -> {
-                if (node instanceof LinkedAnimLayerNode call) {
-                    found.add(call);
-                }
-            });
+    /**
+     * Every {@code Linked Anim Layer} node in this graph, across all roots and pose caches. Collected once: the graph is
+     * fixed with the binding, and {@link #linkedImplementation} is asked every frame.
+     */
+    private LinkedAnimLayerNode[] layerCallSites() {
+        LinkedAnimLayerNode[] sites = callSites;
+        if (sites == null) {
+            List<LinkedAnimLayerNode> found = new ArrayList<>();
+            for (AnimNode graphRoot : binding.graph().allRoots()) {
+                graphRoot.visitSubtree(node -> {
+                    if (node instanceof LinkedAnimLayerNode call) {
+                        found.add(call);
+                    }
+                });
+            }
+            sites = found.toArray(new LinkedAnimLayerNode[0]);
+            callSites = sites;
         }
-        return found;
+        return sites;
     }
+
+    @Nullable
+    private LinkedAnimLayerNode[] callSites;
 
     /**
      * Whether linking {@code impl} would close a loop — it being us, or something that already (transitively) links

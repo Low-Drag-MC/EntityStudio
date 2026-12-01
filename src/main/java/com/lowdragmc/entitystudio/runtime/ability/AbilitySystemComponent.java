@@ -402,6 +402,15 @@ public class AbilitySystemComponent extends ESComponent
     private final AttributeContainer attributes = new AttributeContainer();
     private final ActiveEffects effects = new ActiveEffects(this);
 
+    /** How many {@link #grantAttributeSet} grants hold each attribute they added; at none it goes. */
+    private final Map<String, Integer> grantedAttributeHolds = new HashMap<>(0);
+
+    /**
+     * A copy's last numbers for attributes the authority has and it has not been granted yet, as base then current:
+     * a grant arriving after the state would otherwise start at its level's base until the authority next changes it.
+     */
+    private final Map<String, float[]> unclaimedAttributes = new HashMap<>(0);
+
     {
         effects.setListener(new EffectEvents());
     }
@@ -2087,29 +2096,62 @@ public class AbilitySystemComponent extends ESComponent
      * their ceilings. Both sides, as the sets it loads with are granted: a copy takes the authority's values only for
      * attributes it has ({@link #readAttributes}).
      *
-     * @return the attributes added — what {@link #removeAttributes} takes back, leaving those another set gave
+     * <p>Two grants of one attribute share it: it goes when the last of them is given back. One the body had of its
+     * own is never held, and never goes.
+     *
+     * @return the attributes this grant holds — what to hand {@link #removeAttributes} to give it back
      * @implNote Unreal's {@code UAbilitySystemComponent::AddSpawnedAttribute}, which Lyra's equipment and
      *           {@code GameFeatureAction_AddAbilities} use for their {@code GrantedAttributes}.
      */
-    public List<String> grantAttributeSet(AttributeSetDef set) {
+    public List<String> grantAttributeSet(@Nullable AttributeSetDef set) {
+        if (set == null) {
+            return List.of();
+        }
         List<String> added = attributes.grantNew(set);
+        List<String> held = new ArrayList<>(set.defs().size());
+        for (AttributeDef def : set.defs()) {
+            String id = def.id();
+            if (added.contains(id)) {
+                grantedAttributeHolds.put(id, 1);
+                held.add(id);
+            } else if (grantedAttributeHolds.containsKey(id) && !held.contains(id)) {
+                grantedAttributeHolds.merge(id, 1, Integer::sum);
+                held.add(id);
+            }
+        }
         if (!added.isEmpty()) {
             setBasesAtLevel(added, true);
             AttributeSets.installCeilings(attributes, isAuthority());
+            for (String id : added) {
+                float[] sent = unclaimedAttributes.remove(id);
+                if (sent != null) {
+                    attributes.setFromReplication(id, sent[0], sent[1]);
+                }
+            }
             markStateDirty();
         }
-        return added;
+        return held;
     }
 
     /**
-     * Takes attributes {@link #grantAttributeSet} added away again, with whatever modifies them.
+     * Gives back what one {@link #grantAttributeSet} holds: each attribute goes, with whatever modifies it, unless
+     * another grant still holds it.
      *
      * @implNote Unreal's {@code UAbilitySystemComponent::RemoveSpawnedAttribute}.
      */
     public void removeAttributes(List<String> ids) {
         boolean any = false;
         for (String id : ids) {
-            any |= attributes.remove(id);
+            Integer holds = grantedAttributeHolds.get(id);
+            if (holds == null) {
+                continue;
+            }
+            if (holds > 1) {
+                grantedAttributeHolds.put(id, holds - 1);
+            } else {
+                grantedAttributeHolds.remove(id);
+                any |= attributes.remove(id);
+            }
         }
         if (any) {
             markStateDirty();
@@ -11232,6 +11274,10 @@ public class AbilitySystemComponent extends ESComponent
             float current = in.f32();
             if (attributes.has(id)) {
                 attributes.setFromReplication(id, base, current);
+            } else {
+                float[] kept = unclaimedAttributes.computeIfAbsent(id, unused -> new float[2]);
+                kept[0] = base;
+                kept[1] = current;
             }
         }
     }

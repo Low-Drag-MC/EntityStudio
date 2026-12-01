@@ -233,16 +233,20 @@ public class AbilityGrantComponent extends ESComponent {
             return;
         }
         target = null;
-        if (system.isAuthority()) {
-            for (AbilitySystemComponent.AbilitySetHandles handles : grantedSets) {
-                system.takeAbilitySet(handles);
+        // a body taken away took everything on it: a destroyed component no longer knows its side, and taking an
+        // effect off it would still run the effect's removal (cues, events) on a body that is gone
+        if (!system.isDestroyed()) {
+            if (system.isAuthority()) {
+                for (AbilitySystemComponent.AbilitySetHandles handles : grantedSets) {
+                    system.takeAbilitySet(handles);
+                }
+                for (int handle : grantedAbilities) {
+                    system.clearAbility(handle);
+                }
             }
-            for (int handle : grantedAbilities) {
-                system.clearAbility(handle);
+            for (List<String> ids : grantedAttributes) {
+                system.removeAttributes(ids);
             }
-        }
-        for (List<String> ids : grantedAttributes) {
-            system.removeAttributes(ids);
         }
         grantedSets.clear();
         grantedAbilities.clear();

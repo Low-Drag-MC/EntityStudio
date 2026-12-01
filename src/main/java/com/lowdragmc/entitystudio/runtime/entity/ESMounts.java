@@ -66,6 +66,16 @@ public record ESMounts(List<ESMount> mounts) {
         return null;
     }
 
+    /** Where the entry with that id is in mount order, or -1. */
+    public int indexOf(String id) {
+        for (int i = 0; i < mounts.size(); i++) {
+            if (mounts.get(i).id().equals(id)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
     /** Adds, or replaces the entry with the same id — re-adding is an update, never a duplicate. */
     public ESMounts with(ESMount mount) {
         List<ESMount> next = new ArrayList<>(mounts.size() + 1);

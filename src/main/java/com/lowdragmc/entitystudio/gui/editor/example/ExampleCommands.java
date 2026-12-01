@@ -779,10 +779,14 @@ public final class ExampleCommands {
                         + "are still the player's own: it left those layers empty");
         point(
                 source,
-                "hold something in your main hand: that arm is drawn back ({n:MainHandHold}); the off hand keeps "
-                        + "its own grip, and it is the other arm if your main hand is the left");
+                "the main hand's arm is drawn back ({n:MainHandHold}), holding something or not: the weapon is "
+                        + "what it holds. The off hand keeps its own grip; if your main hand is the left, the arms "
+                        + "swap");
         point(source, "{k:R}: a thrust on the upper-body slot. Walk while you press it: the legs go on walking");
-        point(source, "{k:Z}: a spin on the full-body slot, head included");
+        point(
+                source,
+                "{k:Z}: the riptide spin on the full-body slot, legs and head included. Walk while you press it: "
+                        + "the legs stop walking");
         point(
                 source,
                 "take it off with {c:/es unmount @s " + mount + "}: the stance, the keys and the abilities all go "

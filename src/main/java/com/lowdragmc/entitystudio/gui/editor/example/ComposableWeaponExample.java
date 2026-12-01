@@ -84,6 +84,7 @@ public final class ComposableWeaponExample {
     public static final String SPIN_ABILITY = NS + "weapon_spin";
     public static final GameplayTag THRUST_INPUT = GameplayTag.of("input.esexample.weapon_thrust");
     public static final GameplayTag SPIN_INPUT = GameplayTag.of("input.esexample.weapon_spin");
+    static final int SPIN_LAPS = 6;
 
     private static final String LEFT_HANDED = VanillaPlayerAnimUpdate.LEFT_HANDED;
     private static final String SPEED = VanillaPlayerAnimUpdate.SPEED;
@@ -120,11 +121,17 @@ public final class ComposableWeaponExample {
                 montage(
                         name + "Thrust",
                         PlayerAnimLayers.SLOT_UPPER_BODY,
-                        PlayerModelAssets.clipRef("trident_throw_right")));
+                        PlayerModelAssets.clipRef("trident_throw_right"),
+                        1));
+        // the riptide turn is a quarter of a second, shorter than the montage's fades: played once it is a twitch
         String spin = writeAsset(
                 MontageResource.INSTANCE,
                 name + "Spin",
-                montage(name + "Spin", PlayerAnimLayers.SLOT_FULL_BODY, PlayerModelAssets.clipRef("riptide")));
+                montage(
+                        name + "Spin",
+                        PlayerAnimLayers.SLOT_FULL_BODY,
+                        PlayerModelAssets.clipRef("riptide"),
+                        SPIN_LAPS));
         register(thrust, spin);
         String stance = writeAsset(
                 AnimationBlueprintResource.INSTANCE,
@@ -232,12 +239,12 @@ public final class ComposableWeaponExample {
         wire(model, pose, "pose", require(model, OutputPoseEditorNode.class), "result");
     }
 
-    private static Montage montage(String name, String slot, String clipRef) {
+    private static Montage montage(String name, String slot, String clipRef, int laps) {
         float duration = SourceClips.durationOf(clipRef);
         return new Montage(
                 name,
                 Montage.DEFAULT_GROUP,
-                List.of(new MontageSlotTrack(slot, List.of(new MontageSegment(clipRef, 0f, duration)))),
+                List.of(new MontageSlotTrack(slot, List.of(new MontageSegment(clipRef, 0f, 0f, duration, 1f, laps)))),
                 List.of(new MontageSection(Montage.DEFAULT_SECTION, 0f)),
                 new MontageBlend(0.15f, AlphaBlendOption.LINEAR, ""),
                 new MontageBlend(0.25f, AlphaBlendOption.CUBIC, ""),

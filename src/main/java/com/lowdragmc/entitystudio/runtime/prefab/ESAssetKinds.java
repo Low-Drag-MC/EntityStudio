@@ -163,7 +163,8 @@ public final class ESAssetKinds {
                     .build());
     /**
      * The layers a blueprint promises (doc 76): what blueprints implementing it declare, and the ones linked into them
-     * fill. Read where a blueprint is edited; nothing at run time asks for it, linking matches the layers themselves.
+     * fill. Read where a blueprint is built from its editor model (editing it, or the built-in player's made in code on
+     * the client); linking never asks for it, it matches the layers themselves.
      */
     public static final ESAssetKind<AnimLayerInterface> ANIM_LAYER_INTERFACE =
             register(ESAssetKind.builder(ANIM_LAYER_INTERFACE_ID, AnimLayerInterface.class)
