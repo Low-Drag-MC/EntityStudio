@@ -748,6 +748,26 @@ public final class StandardEffectsGameTest {
         });
     }
 
+    /** The built-in costs carry {@code effect.cost}, as the built-in cooldown carries {@code effect.cooldown}. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theBuiltInCostsAreTaggedAsCosts(GameTestHelper helper) {
+        for (String cost : List.of(StandardEffects.STAMINA_COST, StandardEffects.MANA_COST)) {
+            EffectComponents.AssetTags tags = EffectComponents.first(standard(cost), EffectComponents.AssetTags.class);
+            assertTrue(
+                    helper,
+                    "⭐ " + cost + " is an effect.cost",
+                    tags != null && tags.tags().hasTag(EsGameplayTags.EFFECT_COST));
+        }
+        EffectComponents.AssetTags cooldown =
+                EffectComponents.first(standard(StandardEffects.COOLDOWN), EffectComponents.AssetTags.class);
+        assertTrue(
+                helper,
+                "as the cooldown is an effect.cooldown",
+                cooldown != null && cooldown.tags().hasTag(EsGameplayTags.EFFECT_COOLDOWN));
+        helper.succeed();
+    }
+
     private static ResourceKey<DamageType> damageType(String id) {
         return ResourceKey.create(Registries.DAMAGE_TYPE, ResourceLocation.parse(id));
     }

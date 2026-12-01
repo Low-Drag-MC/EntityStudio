@@ -283,13 +283,15 @@ public final class StandardEffects {
 
     /**
      * {@code data.cost} off the target's {@code value} at once — nothing when unsaid, and said so once, as a cost that
-     * forgot its amount is a mistake — and {@code pause} put on, so it waits before coming back.
+     * forgot its amount is a mistake — and {@code pause} put on, so it waits before coming back. Carries
+     * {@code effect.cost}, as {@code es:cooldown} carries {@code effect.cooldown}, so a query for costs finds it.
      */
     private static EffectDef cost(String id, String value, String pause) {
         return EffectDef.builder(id)
                 .modifier(EffectModifier.of(
                         value, ModOp.ADD_BASE, EffectMagnitude.setByCaller(EsGameplayTags.DATA_COST, -1f)))
                 .component(new EffectComponents.AdditionalEffects(List.of(pause), List.of()))
+                .component(assetTags(EsGameplayTags.EFFECT_COST))
                 .build();
     }
 
