@@ -1946,7 +1946,7 @@ public abstract class PoseSourceComponent extends ESComponent implements IPoseSo
      * @return the snapshot
      * @implNote Unreal's {@code SnapshotPose}.
      */
-    @ScriptCallable(category = "es_animation")
+    @ScriptCallable(category = "es_anim")
     public PoseSnapshot snapshotPose() {
         Skeleton skeleton = poseSkeleton();
         ModelPose pose = modelPose();

@@ -3741,7 +3741,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
      * @param snapshotName the name the Pose Snapshot node reads
      * @implNote Unreal's {@code SavePoseSnapshot}.
      */
-    @ScriptCallable(category = "es_animation")
+    @ScriptCallable(category = "es_anim")
     public void savePoseSnapshot(String snapshotName) {
         AnimGraphInstance instance = instance();
         PoseSnapshot snapshot = snapshotPose();

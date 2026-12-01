@@ -21,7 +21,7 @@ import org.joml.Vector3f;
  *           rig by bone name is UE's per-bone matching.
  */
 @ScriptStruct
-@ScriptClass(category = "es_animation", threadSafe = true)
+@ScriptClass(category = "es_anim", threadSafe = true)
 public final class PoseSnapshot {
 
     /** What a snapshot that could not be taken is — UE's default one */
