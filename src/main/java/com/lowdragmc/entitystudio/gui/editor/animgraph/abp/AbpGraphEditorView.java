@@ -45,6 +45,16 @@ public class AbpGraphEditorView extends GraphEditorView {
         this.name = name;
     }
 
+    /**
+     * Back up to an outer level, whose view was kept as it was when it was left: its diagnostics are read again, or an
+     * edit made inside (a state added to an empty state machine) leaves the error it fixed on show.
+     */
+    @Override
+    public void popToLevel(int level) {
+        super.popToLevel(level);
+        getCurrentView().refreshGraphLogger();
+    }
+
     @Override
     public CompoundTag serializeGraph() {
         return AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint);

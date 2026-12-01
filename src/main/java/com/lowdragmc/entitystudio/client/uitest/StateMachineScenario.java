@@ -9,11 +9,13 @@ import com.lowdragmc.entitystudio.core.curve.RichCurve;
 import com.lowdragmc.entitystudio.core.curve.RichCurveCodec;
 import com.lowdragmc.entitystudio.core.curve.RichCurveKey;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimStateMachineGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.ESAnimGraphView;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.StateMachineCanvas;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.StateMachineNodeModel;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.StateNodeModel;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.ABPEditorView;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.configurator.BlendOptionSelector;
 import com.lowdragmc.entitystudio.gui.editor.curve.CurveFieldConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.curve.InlineCurveEditor;
@@ -22,7 +24,12 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Toggle;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.GraphLogger;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.GraphPanel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.GraphView;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.SpawnFlags;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
@@ -510,6 +517,53 @@ public class StateMachineScenario implements UIScenario {
                     .check("and the graph inspector emptied with it", ctx -> !graphInspectorHasContent(ctx));
         });
 
+        // the main graph's diagnostics after an edit inside a state machine: back up, they are read again
+        s.group("back out of a state machine, the main graph's diagnostics are current", g -> g.step(
+                        "back to the main graph, and an empty state machine put in it", ctx -> {
+                            var editor = EsUiTest.blueprintView(ctx).graphEditor();
+                            editor.popToLevel(0);
+                            var model = editor.getCurrentView().getGraph().graphModel;
+                            AnimStateMachineGraph inner = new AnimStateMachineGraph(true);
+                            model.addLocalSubgraph(inner.graphModel);
+                            var node = model.createNodeWithType(
+                                    StateMachineNodeModel.class,
+                                    "Empty",
+                                    new Vector2f(0, 300),
+                                    null,
+                                    n -> n.setLocalSubgraph(inner.graphModel),
+                                    SpawnFlags.DEFAULT);
+                            node.defineNode();
+                            ctx.put(EMPTY_MACHINE, node);
+                            // in place of the machine feeding Output Pose: a node nothing reaches is not compiled
+                            for (var other : model.getNodeModels()) {
+                                if (other instanceof ICustomNodeModel custom
+                                        && custom.getNode() instanceof OutputPoseEditorNode
+                                        && other instanceof NodeModel output) {
+                                    for (var port : output.getInputsByDisplayOrder()) {
+                                        if (port.getPortId().equals("result")) {
+                                            model.deleteWires(List.copyOf(port.getConnectedWires()));
+                                            for (var from : node.getOutputsByDisplayOrder()) {
+                                                if (from.getPortId().equals("pose")) {
+                                                    model.createWire(port, from);
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            editor.getCurrentView().refreshGraphLogger();
+                        })
+                .check("the main graph says it has no states", ctx -> saysNoStates(ctx))
+                .step("dive in and add a state", ctx -> {
+                    var editor = EsUiTest.blueprintView(ctx).graphEditor();
+                    editor.enterSubgraph(ctx.<StateMachineNodeModel>get(EMPTY_MACHINE));
+                    ((ESAnimGraphView) editor.getCurrentView()).addStateAt(new Vector2f(0, 0));
+                })
+                .step(
+                        "back up",
+                        ctx -> EsUiTest.blueprintView(ctx).graphEditor().popToLevel(0))
+                .check("⭐ and the main graph no longer says so", ctx -> !saysNoStates(ctx)));
+
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
     }
 
@@ -531,6 +585,7 @@ public class StateMachineScenario implements UIScenario {
 
     private static final String GREY_BEFORE = "greyMarkerPixelsBefore";
     private static final String STATES = "statesBefore";
+    private static final String EMPTY_MACHINE = "emptyMachine";
 
     /** The transition's curve row, under Custom. */
     private static CurveFieldConfigurator field(TestContext ctx) {
@@ -621,6 +676,24 @@ public class StateMachineScenario implements UIScenario {
     private static List<Vector2f> markers(TestContext ctx) {
         StateMachineCanvas canvas = canvas(ctx);
         return canvas == null ? List.of() : canvas.markerScreenPositions();
+    }
+
+    /** Whether the main graph's diagnostics, as its footer shows them, carry "state machine has no states". */
+    private static boolean saysNoStates(TestContext ctx) {
+        var view = EsUiTest.blueprintView(ctx).graphEditor().getCurrentView();
+        try {
+            var field = GraphView.class.getDeclaredField("graphLogEntries");
+            field.setAccessible(true);
+            List<?> entries = (List<?>) field.get(view);
+            List<String> said = new ArrayList<>();
+            for (Object entry : entries) {
+                said.add(((GraphLogger.Entry) entry).message().getString());
+            }
+            ctx.log("main graph says " + said);
+            return said.stream().anyMatch(message -> message.contains("has no states"));
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private static int states(TestContext ctx) {
