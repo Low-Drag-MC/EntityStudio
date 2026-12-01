@@ -4769,7 +4769,6 @@
   "es.clip.channel.interp.tips": "glTF 的三种模式。切换到三次时，会根据相邻关键帧的斜率生成切线，使曲线保持形状，而不是塌成一串平台；从三次切走时切线会被保留，所以切回来时不必重新猜一遍。",
   "es.clip.channel.keys": "关键帧",
   "es.clip.menu.add_notify": "在 %s 处添加通知",
-  "es.clip.menu.fit": "适配片段",
   "es.clip.menu.delete": "删除所选",
   "es.clip.transport.fit": "适配",
   "es.clip.transport.zoom_in": "+",

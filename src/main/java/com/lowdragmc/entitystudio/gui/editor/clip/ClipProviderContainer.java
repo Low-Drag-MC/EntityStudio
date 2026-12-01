@@ -185,7 +185,9 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
                     saved.accept(realPath);
                     return true;
                 },
-                () -> createEditableCopy(editor, pathCache.get()));
+                // a copy of the document at the press, so an edit made while the dialog is up is not in it
+                () -> createEditableCopy(
+                        editor, pathCache.get(), ClipDocument.fromFileTag(state.document.toFileTag())));
         view.setAssetPath(path);
         view.addEventListener(UIEvents.ADDED, e -> OPEN_VIEWS.put(uuid, new Tuple<>(pathCache.get(), view)));
         view.addEventListener(UIEvents.REMOVED, e -> {
@@ -278,7 +280,17 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
 
     /** {@link #createEditableCopy(IResourcePath)} in {@code editor}, with no panel to ask. */
     public static void createEditableCopy(Editor editor, IResourcePath path) {
-        Clip clip = ClipResource.INSTANCE.getResourceInstance().getResource(path);
+        createEditableCopy(editor, path, null);
+    }
+
+    /**
+     * The same, from an open clip editor: {@code current} is its document as it is now, so the copy has the edits not
+     * saved yet, its corrections among them. Null copies what is saved at {@code path}.
+     */
+    public static void createEditableCopy(Editor editor, IResourcePath path, @Nullable ClipDocument current) {
+        Clip clip = current != null
+                ? current.toAsset()
+                : ClipResource.INSTANCE.getResourceInstance().getResource(path);
         if (clip == null) {
             return;
         }
@@ -290,11 +302,11 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
                         false,
                         defaultFile,
                         node -> !ClipFiles.isInsideCache(node.getKey()),
-                        target -> completeCopy(editor, clip, target))
+                        target -> completeCopy(editor, clip, current, target))
                 .show(editor);
     }
 
-    private static void completeCopy(Editor editor, Clip clip, File target) {
+    private static void completeCopy(Editor editor, Clip clip, @Nullable ClipDocument current, File target) {
         File file = ClipFiles.withExtension(target);
         if (ClipFiles.isInsideCache(file)) {
             // the tree already hid these; checked again because getting it wrong costs an edited clip that vanishes
@@ -306,31 +318,33 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
         if (file.exists()) {
             Dialog.showCheckBox("es.clip.copy.title", "es.clip.copy.overwrite", confirmed -> {
                         if (confirmed) {
-                            writeAndOpen(editor, clip, file);
+                            writeAndOpen(editor, clip, current, file);
                         }
                     })
                     .show(editor);
             return;
         }
-        writeAndOpen(editor, clip, file);
+        writeAndOpen(editor, clip, current, file);
     }
 
     /**
-     * The copy itself, without the dialog: the extension rule, the cache refusal and the write.
+     * The copy itself, without the dialog: the extension rule, the cache refusal and the write. A document is
+     * written with its editor segment, as Save writes one.
      *
      * @return where the copy landed, or null when it was refused or could not be written.
      */
     @Nullable
-    private static IResourcePath copyTo(Clip clip, File target) {
+    private static IResourcePath copyTo(Clip clip, @Nullable ClipDocument current, File target) {
         File file = ClipFiles.withExtension(target);
-        if (ClipFiles.isInsideCache(file) || !ClipFiles.write(file, clip)) {
+        if (ClipFiles.isInsideCache(file)
+                || !(current != null ? ClipFiles.write(file, current) : ClipFiles.write(file, clip))) {
             return null;
         }
         return new FilePath(file);
     }
 
-    private static void writeAndOpen(Editor editor, Clip clip, File file) {
-        IResourcePath copyPath = copyTo(clip, file);
+    private static void writeAndOpen(Editor editor, Clip clip, @Nullable ClipDocument current, File file) {
+        IResourcePath copyPath = copyTo(clip, current, file);
         if (copyPath == null) {
             Dialog.showNotification("es.clip.copy.failed", "es.clip.copy.write_error", null)
                     .show(editor);
