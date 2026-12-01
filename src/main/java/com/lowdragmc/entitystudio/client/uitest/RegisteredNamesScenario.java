@@ -1,17 +1,21 @@
 package com.lowdragmc.entitystudio.client.uitest;
 
+import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.movement.MovementModes;
 import com.lowdragmc.entitystudio.core.util.RegistryRefs;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.TransitionRuleGraph;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AssetRefConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.configurator.AttributeConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.input.InputAssetEditorView;
 import com.lowdragmc.entitystudio.gui.editor.movegraph.MoveGraph;
 import com.lowdragmc.entitystudio.gui.editor.movegraph.nodes.MoveResultEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetPickers;
 import com.lowdragmc.entitystudio.gui.editor.resource.InputContextResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.MoveGraphResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.RegisteredAssetDialog;
 import com.lowdragmc.entitystudio.gui.editor.resource.RegisteredFolders;
+import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.SpawnActorTask;
 import com.lowdragmc.entitystudio.runtime.input.BuiltinInputs;
 import com.lowdragmc.entitystudio.runtime.input.InputBinding;
@@ -35,6 +39,7 @@ import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurato
 import com.lowdragmc.lowdraglib2.editor.resource.Resource;
 import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
+import com.lowdragmc.lowdraglib2.gui.ui.style.PropertyRegistry;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.Graph;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
@@ -328,6 +333,49 @@ public class RegisteredNamesScenario implements UIScenario {
                             "RuleResultEditorNode.blendProfile",
                             "spawnActor.prefabClass",
                             "queueInstantMovementEffect.instantMovementEffect"));
+        });
+
+        // a built-in effect: by name where it is picked, and described on its registered folder page
+        s.check("a built-in effect is picked by name and its page describes it", ctx -> {
+            var row = AssetPickers.row(
+                    "", ESAssetKinds.EFFECT, () -> RegistryRefs.pickerRef(StandardEffects.STUN), picked -> {});
+            String text = row.selectId("es_asset_pick")
+                    .findFirst()
+                    .map(pick -> EsUiTest.textOf(pick).trim())
+                    .orElse("");
+            String described = RegisteredAssetDialog.lines(ESAssetKinds.EFFECT, StandardEffects.STUN).stream()
+                    .map(line -> line.text().getString())
+                    .reduce("", (a, b) -> a + "\n" + b);
+            ctx.log("stun row: " + text + "; page: " + described);
+            return text.equals(Component.translatable("es.registered.es.stun").getString())
+                    && described.contains(
+                            Component.translatable("es.registered.es.stun.desc").getString());
+        });
+
+        // a built-in attribute: by name beside its id in the picker, and what it is for on hover — the closed field
+        // is drawn with the same row as the list
+        s.check("a built-in attribute is listed by name and says on hover what it is for", ctx -> {
+            var picker = new AttributeConfigurator("", () -> AttributeSets.HEALTH, picked -> {}, true);
+            UIElement preview = picker.searchComponent.preview;
+            List<String> shown = new ArrayList<>();
+            List<String> hovered = new ArrayList<>();
+            walk(preview, element -> {
+                if (element != preview) {
+                    shown.add(EsUiTest.textOf(element).trim());
+                    // as set: the computed value stays empty on a row no screen has laid out
+                    element.getStyle()
+                            .getValueImmediate(PropertyRegistry.TOOLTIPS)
+                            .asList()
+                            .forEach(tip -> hovered.add(tip.getString()));
+                }
+            });
+            ctx.log("health row: " + shown + "; on hover: " + hovered);
+            String name = Component.translatable(AttributeSets.nameKey(AttributeSets.HEALTH))
+                    .getString();
+            String description = Component.translatable(AttributeSets.nameKey(AttributeSets.HEALTH) + ".desc")
+                    .getString();
+            return shown.stream().anyMatch(text -> text.contains(name) && text.contains(AttributeSets.HEALTH))
+                    && hovered.contains(description);
         });
     }
 

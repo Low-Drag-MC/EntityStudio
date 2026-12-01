@@ -1,14 +1,17 @@
 package com.lowdragmc.entitystudio.gui.editor.configurator;
 
 import com.lowdragmc.entitystudio.core.attributes.AttributeDef;
+import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.gui.editor.attributes.AttributeSetDocument;
 import com.lowdragmc.entitystudio.gui.editor.attributes.AuthoredAttributes;
 import com.lowdragmc.entitystudio.runtime.script.EsScriptTypeHandles;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.configurator.ui.SearchComponentConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ui.Style;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Menu;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
+import com.lowdragmc.lowdraglib2.gui.ui.utils.UIElementProvider;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandleHelpers;
 import com.lowdragmc.lowdraglib2.utils.search.IResultHandler;
@@ -18,8 +21,10 @@ import java.util.Locale;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 /**
@@ -29,8 +34,8 @@ import org.joml.Vector2f;
  * project declares as many of as it likes. The tag field beside it is a search box too, and two fields of the same
  * shape should not behave differently because of how many entries each had when it was written.
  *
- * <p>The field shows the plain id and the list explains it (which set declares it, what it starts at): a field that
- * held "es:health — Vitals, 20" could not be typed into.
+ * <p>The field shows the plain id and the list explains it (its name, what it starts at, and on hover what it is for):
+ * a field that held "es:health — Vitals, 20" could not be typed into.
  *
  * <p>An id nothing declares is still offered as itself, as in the tag picker, so an effect naming an attribute whose
  * set has not been written yet keeps it rather than blanking, and the two can be written in either order.
@@ -81,25 +86,44 @@ public class AttributeConfigurator extends SearchComponentConfigurator<String> {
                         "", () -> value.getValue() instanceof String id ? id : "", value::setValue, true, true))));
     }
 
-    /** What a list row reads: the id and what it is. Public, as {@link GameplayTagConfigurator#describe} is. */
+    /**
+     * What a list row reads: the attribute's name and id, and what it is. Public, as
+     * {@link GameplayTagConfigurator#describe} is.
+     */
     public static Component describe(String id) {
         if (id.isEmpty()) {
             return Component.translatable("es.attribute.picker.none");
         }
+        Component named = named(id);
         // every set that declares it, registered and in the library: a copy of a built-in set may start it elsewhere
         List<AttributeDef> declared = AuthoredAttributes.declarations(id);
         if (declared.isEmpty()) {
-            return Component.translatable("es.attribute.picker.undeclared", id);
+            return Component.translatable("es.attribute.picker.undeclared", named);
         }
         AttributeDef first = declared.getFirst();
         for (AttributeDef other : declared) {
             if (other.meta() != first.meta() || (!first.meta() && other.base() != first.base())) {
-                return Component.translatable("es.attribute.picker.differs", id);
+                return Component.translatable("es.attribute.picker.differs", named);
             }
         }
         return first.meta()
-                ? Component.translatable("es.attribute.picker.meta", id)
-                : Component.translatable("es.attribute.picker.starts_at", id, first.base());
+                ? Component.translatable("es.attribute.picker.meta", named)
+                : Component.translatable("es.attribute.picker.starts_at", named, first.base());
+    }
+
+    /** The attribute's name and its id, or its id alone when the language does not name it. */
+    private static Component named(String id) {
+        String key = AttributeSets.nameKey(id);
+        return I18n.exists(key)
+                ? Component.translatable("es.attribute.picker.named", Component.translatable(key), id)
+                : Component.literal(id);
+    }
+
+    /** What the attribute is for, in the language — a list row's and the field's tooltip — or null for none. */
+    @Nullable
+    public static Component descriptionOf(String id) {
+        String key = AttributeSets.nameKey(id) + ".desc";
+        return !id.isEmpty() && I18n.exists(key) ? Component.translatable(key) : null;
     }
 
     // ---- dropping an attribute set on the field --------------------------------------------
@@ -186,6 +210,20 @@ public class AttributeConfigurator extends SearchComponentConfigurator<String> {
         @Override
         public Component mapping(@NotNull String value) {
             return describe(value);
+        }
+
+        /** Each row, and the closed field (drawn with the same row), says on hover what the attribute is for. */
+        @Override
+        public UIElementProvider<String> candidateUIProvider() {
+            UIElementProvider<String> row = ISearchConfigurator.super.candidateUIProvider();
+            return candidate -> {
+                UIElement element = row.createUI(candidate);
+                Component description = candidate == null ? null : descriptionOf(candidate);
+                if (description != null) {
+                    element.style(style -> style.tooltips(description));
+                }
+                return element;
+            };
         }
 
         @Override

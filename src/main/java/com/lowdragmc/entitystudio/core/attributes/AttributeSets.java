@@ -186,6 +186,18 @@ public final class AttributeSets {
         return List.copyOf(DEFS.values());
     }
 
+    /**
+     * The lang key of an attribute's name in the editor — {@code es:max_health} under {@code es.attribute.es.max_health};
+     * its description is the same key plus {@code .desc}. A mod names its own attributes by writing these two keys; an
+     * attribute without them is shown by its id.
+     */
+    public static String nameKey(String attributeId) {
+        return "es.attribute."
+                + (attributeId == null
+                        ? ""
+                        : attributeId.toLowerCase(Locale.ROOT).replace(':', '.'));
+    }
+
     /** Every attribute id any registered set declares, for the attribute picker. */
     public static List<String> allAttributeIds() {
         List<String> ids = new ArrayList<>();
