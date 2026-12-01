@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.runtime.collision.CollisionDebugCommands;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.control.InputProducerComponent;
 import com.lowdragmc.entitystudio.runtime.control.PlayerInputComponent;
+import com.lowdragmc.entitystudio.runtime.debug.DebugText;
 import com.lowdragmc.entitystudio.runtime.movement.DrivenEntities;
 import com.lowdragmc.entitystudio.runtime.movement.MoveDebug;
 import com.lowdragmc.entitystudio.runtime.movement.MovementComponent;
@@ -211,7 +212,7 @@ public final class ESCommands {
                 }
             }
             for (var spec : system.abilities()) {
-                line.append("  ").append(spec.def().id());
+                line.append("  ").append(DebugText.shortId(spec.def().id()));
                 // three states, not two: "active" alone cannot tell a wind-up from a graph at a dead end that will
                 // never end itself, opposite bugs with one symptom (the key stops working). Waiting only when every
                 // run is, so one run winding up does not hide another stuck beside it
@@ -225,7 +226,7 @@ public final class ESCommands {
             // effects and tags after the numbers: they answer "why is it going down", which a damage-over-time moving
             // an attribute on its own raises
             for (var effect : system.active()) {
-                line.append("  ").append(effect.def().id());
+                line.append("  ").append(DebugText.shortId(effect.def().id()));
                 if (effect.stacks() > 1) {
                     line.append(" x").append(effect.stacks());
                 }

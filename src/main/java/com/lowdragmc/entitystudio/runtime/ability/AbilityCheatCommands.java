@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.core.effects.GameplayEffects;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTags;
+import com.lowdragmc.entitystudio.runtime.debug.DebugText;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.mojang.brigadier.arguments.BoolArgumentType;
@@ -158,7 +159,7 @@ public final class AbilityCheatCommands {
             List<String> lines = new ArrayList<>();
             lines.add("granted abilities of " + entity.getName().getString() + ":");
             for (AbilitySpec spec : system.abilities()) {
-                lines.add("   " + spec.def().id() + " ("
+                lines.add("   " + DebugText.shortId(spec.def().id()) + " ("
                         + spec.def().settings().net().executionPolicy() + " - "
                         + spec.def().settings().net().securityPolicy() + ")" + (spec.isActive() ? " **ACTIVE**" : ""));
                 listed++;
@@ -232,7 +233,7 @@ public final class AbilityCheatCommands {
                         ", ",
                         carrying.stream()
                                 .filter(spec -> !spec.def().settings().hasComboGraph())
-                                .map(spec -> spec.def().id())
+                                .map(spec -> DebugText.shortId(spec.def().id()))
                                 .toList());
                 if (system.tryActivateAbilitiesByTag(tags, true)) {
                     started++;
@@ -302,9 +303,9 @@ public final class AbilityCheatCommands {
                     if (run.hasEnded()) {
                         cancelled++;
                         source.sendSuccess(
-                                () -> Component.literal(
-                                        "cancelled '" + spec.def().id() + "' on "
-                                                + entity.getName().getString()),
+                                () -> Component.literal("cancelled '"
+                                        + DebugText.shortId(spec.def().id()) + "' on "
+                                        + entity.getName().getString()),
                                 true);
                     }
                 }
@@ -329,7 +330,8 @@ public final class AbilityCheatCommands {
             List<String> lines = new ArrayList<>();
             lines.add("active gameplay effects on " + entity.getName().getString() + ":");
             for (ActiveEffect effect : system.effects().list()) {
-                lines.add(" [" + effect.handle() + "] " + effect.def().id() + ": "
+                lines.add(" [" + effect.handle() + "] "
+                        + DebugText.shortId(effect.def().id()) + ": "
                         + (effect.isInhibited() ? "Inhibited" : "Active (Stack: " + effect.stacks() + ")"));
                 listed++;
             }
@@ -420,7 +422,7 @@ public final class AbilityCheatCommands {
                     removed++;
                     source.sendSuccess(
                             () -> Component.literal("removed [" + effect.handle() + "] "
-                                    + effect.def().id() + " from "
+                                    + DebugText.shortId(effect.def().id()) + " from "
                                     + entity.getName().getString()),
                             true);
                 }
