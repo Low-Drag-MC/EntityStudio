@@ -5,15 +5,19 @@ import com.lowdragmc.entitystudio.client.input.ESClientInput;
 import com.lowdragmc.entitystudio.client.runtime.ESAnimParallel;
 import com.lowdragmc.entitystudio.client.runtime.MoverVisualOffset;
 import com.lowdragmc.entitystudio.mixin.client.CameraAccessor;
+import com.lowdragmc.entitystudio.runtime.ability.target.PlayerViewPoints;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.camera.CameraView;
 import com.lowdragmc.entitystudio.runtime.camera.CameraViewer;
 import com.lowdragmc.entitystudio.runtime.camera.SpringArmComponent;
+import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.input.ViewPerspective;
 import net.minecraft.Util;
 import net.minecraft.client.Camera;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -25,6 +29,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.ViewportEvent;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
@@ -83,6 +88,7 @@ public final class ESCameraDriver {
             // with it would keep being applied after the prefab that authored it was gone.
             viewPoint.invalidate();
             ViewScreen.picture(1f, 1f);
+            PlayerViewPoints.setLocalCamera(null, null, null, 0f);
             return;
         }
         // The rig reads the tree's transforms, and an arm or a lens on a bone reads a pose, which
@@ -114,6 +120,78 @@ public final class ESCameraDriver {
         event.setYaw(viewPoint.yaw());
         event.setPitch(viewPoint.pitch());
         event.setRoll(viewPoint.roll());
+        publishAim(minecraft, entity, partialTicks);
+    }
+
+    /**
+     * Where the crosshair is aimed from, for the aim ({@code PlayerViewPoints}): this camera, in third person from
+     * behind on the player's own body — a shoulder camera puts the crosshair off the line from the eyes. First person,
+     * the view from the front (which looks back at the player), and anything else looked through, leave the aim at the
+     * eyes, as before.
+     */
+    private static void publishAim(Minecraft minecraft, Entity entity, float partialTicks) {
+        CameraType type = minecraft.options.getCameraType();
+        if (entity != minecraft.player || type.isFirstPerson() || type.isMirrored()) {
+            PlayerViewPoints.setLocalCamera(null, null, null, 0f);
+            return;
+        }
+        CameraView view = viewPoint.view();
+        Vector3f forward = view.forward(new Vector3f());
+        PlayerViewPoints.setLocalCamera(
+                minecraft.player,
+                new Vec3(view.position.x, view.position.y, view.position.z),
+                new Vec3(forward.x, forward.y, forward.z),
+                partialTicks);
+    }
+
+    /**
+     * The camera this client last told its controller of, and which controller — a body changed, or one built again, has
+     * heard nothing yet.
+     */
+    @Nullable
+    private static PlayerViewPoints.LocalCamera sentCamera;
+
+    @Nullable
+    private static ControllerComponent sentTo;
+
+    /**
+     * Tells the server where this player's camera is when it has moved from what it was last told: an aim worked out on
+     * the server starts from it ({@code ControllerComponent.serverUpdateCamera}). Kept in the look's frame, so a shoulder
+     * camera is told once and not as the view turns; a tick's worth of messages at most.
+     */
+    @SubscribeEvent
+    public static void onClientTick(ClientTickEvent.Post event) {
+        LocalPlayer player = Minecraft.getInstance().player;
+        ControllerComponent controller = player == null ? null : ESEntityRuntime.drivingController(player);
+        if (controller != sentTo) {
+            sentTo = controller;
+            sentCamera = null;
+            if (controller == null) {
+                return;
+            }
+            // the server's copy starts at the eyes: only a camera is news to it
+            PlayerViewPoints.LocalCamera now = PlayerViewPoints.localCamera();
+            if (now != null && controller.serverUpdateCamera(now)) {
+                sentCamera = now;
+            }
+            return;
+        }
+        if (controller == null) {
+            return;
+        }
+        PlayerViewPoints.LocalCamera now = PlayerViewPoints.localCamera();
+        if (!sameCamera(now, sentCamera) && controller.serverUpdateCamera(now)) {
+            sentCamera = now;
+        }
+    }
+
+    /** Within what the aim could tell apart: a hundredth of a block, a thousandth of a radian. */
+    private static boolean sameCamera(
+            @Nullable PlayerViewPoints.LocalCamera a, @Nullable PlayerViewPoints.LocalCamera b) {
+        if (a == null || b == null) {
+            return a == b;
+        }
+        return a.offset().distanceSquared(b.offset()) < 1e-4f && a.direction().distanceSquared(b.direction()) < 1e-6f;
     }
 
     /** The arm last placed for the frame, so it can be let go when another takes over. */
@@ -157,6 +235,9 @@ public final class ESCameraDriver {
         lastCamera = null;
         viewPoint.invalidate();
         lastSetupNanos = 0L;
+        PlayerViewPoints.setLocalCamera(null, null, null, 0f);
+        sentTo = null;
+        sentCamera = null;
     }
 
     /**

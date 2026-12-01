@@ -207,7 +207,9 @@ public abstract class TraceTargetActor extends GameplayAbilityTargetActor {
     }
 
     /**
-     * Where the aim goes — Unreal's {@code AimWithPlayerController}.
+     * Where the aim goes — Unreal's {@code AimWithPlayerController}: along the view the player sees the crosshair in
+     * ({@link PlayerViewPoints}) — a shoulder camera's, in third person — to what lies under it, then from
+     * {@code traceStart} to that.
      *
      * <p>With no player steering the body, Unreal {@code check}s and crashes (doc 41 §17.10.4 #4); ours aims along the
      * body's own look instead, which is what "the controller's view" is for a body nobody controls.
@@ -215,9 +217,7 @@ public abstract class TraceTargetActor extends GameplayAbilityTargetActor {
      * @return the end of the aim, {@link #maxRange} from {@code traceStart}
      */
     protected Vec3 aimWithPlayerController(Entity source, Vec3 traceStart) {
-        PlayerViewPoints.ViewPoint view = primaryPC != null
-                ? PlayerViewPoints.of(primaryPC)
-                : new PlayerViewPoints.ViewPoint(source.getEyePosition(), source.getLookAngle());
+        PlayerViewPoints.ViewPoint view = PlayerViewPoints.of(primaryPC != null ? primaryPC : source);
         Vec3 viewDir = view.direction();
         Vec3 viewStart = view.origin();
         Vec3 viewEnd = viewStart.add(viewDir.scale(maxRange));

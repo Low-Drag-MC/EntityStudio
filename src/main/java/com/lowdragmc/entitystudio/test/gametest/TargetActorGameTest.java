@@ -19,12 +19,16 @@ import com.lowdragmc.entitystudio.runtime.ability.TargetDataHandle;
 import com.lowdragmc.entitystudio.runtime.ability.TargetingLocation;
 import com.lowdragmc.entitystudio.runtime.ability.target.GameplayAbilityTargetActor;
 import com.lowdragmc.entitystudio.runtime.ability.target.GroundTraceTargetActor;
+import com.lowdragmc.entitystudio.runtime.ability.target.PlayerViewPoints;
 import com.lowdragmc.entitystudio.runtime.ability.target.RadiusTargetActor;
+import com.lowdragmc.entitystudio.runtime.ability.target.SingleLineTraceTargetActor;
 import com.lowdragmc.entitystudio.runtime.ability.target.TargetActorClasses;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitConfirmCancelTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitTargetDataTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitTargetDataTask.ConfirmationType;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
+import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponents;
@@ -56,6 +60,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 /**
  * Target actors and the wait on them — doc 41 §17.10 H, Unreal's {@code UAbilityTask_WaitTargetData} and its
@@ -106,6 +111,9 @@ public final class TargetActorGameTest {
     /** A ground trace that does its work on the server — a class default, as Unreal's flag is. */
     private static final ResourceLocation SERVER_GROUND_TRACE =
             ResourceLocation.fromNamespaceAndPath("estest", "server_ground_trace");
+    /** A line trace that does its work on the server. */
+    private static final ResourceLocation SERVER_LINE_TRACE =
+            ResourceLocation.fromNamespaceAndPath("estest", "server_line_trace");
     /** A radius whose class says three blocks. */
     private static final ResourceLocation RADIUS_THREE =
             ResourceLocation.fromNamespaceAndPath("estest", "radius_three");
@@ -282,6 +290,11 @@ public final class TargetActorGameTest {
             actor.setShouldProduceTargetDataOnServer(true);
             return classOf(actor);
         });
+        Prefabs.register(SERVER_LINE_TRACE, () -> {
+            SingleLineTraceTargetActor actor = new SingleLineTraceTargetActor();
+            actor.setShouldProduceTargetDataOnServer(true);
+            return classOf(actor);
+        });
         Prefabs.register(RADIUS_THREE, () -> {
             RadiusTargetActor actor = new RadiusTargetActor();
             actor.setRadius(3f);
@@ -319,11 +332,20 @@ public final class TargetActorGameTest {
 
     @Nullable
     private static AbilitySystemComponent mountSystem(Entity entity) {
+        return mountSystem(entity, false);
+    }
+
+    /** @param controlled with a controller beside the ability system — what a player's camera is told to */
+    @Nullable
+    private static AbilitySystemComponent mountSystem(Entity entity, boolean controlled) {
         var instance = MoverPrefabs.giveBody(entity, () -> {
             ESObject root = new ESObject("aim_body");
             AbilitySystemComponent system = new AbilitySystemComponent();
             system.setAbilityRefs(List.of(AIMER));
             root.addComponent(system);
+            if (controlled) {
+                root.addComponent(new ControllerComponent());
+            }
             return root;
         });
         return instance == null ? null : instance.root().getComponent(AbilitySystemComponent.class);
@@ -331,9 +353,13 @@ public final class TargetActorGameTest {
 
     /** A pig nobody steers: its server copy is its own, and aims. */
     private static Fixture mob(GameTestHelper helper) {
+        return mob(helper, false);
+    }
+
+    private static Fixture mob(GameTestHelper helper, boolean controlled) {
         buildFloor(helper);
         var pig = pig(helper, new BlockPos(1, 2, 1));
-        AbilitySystemComponent system = mountSystem(pig);
+        AbilitySystemComponent system = mountSystem(pig, controlled);
         assertTrue(helper, "the tree built", system != null);
         return new Fixture(pig, system, null);
     }
@@ -708,6 +734,73 @@ public final class TargetActorGameTest {
                     hit.traceStart().distanceTo(eye) < 1e-6);
         } finally {
             cleanUp(helper, f);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * <b>A shoulder camera aims where its crosshair is</b> — Unreal's two traces ({@code AimWithPlayerController}):
+     * from the camera along its view to what lies under the crosshair, then from where the aim starts to that. On the
+     * server the camera is where the player's client last said it was ({@code ControllerComponent.clientCamera}). A
+     * camera a block to the side and three back puts a sheep standing off the eyes' line under the crosshair, and the
+     * line from the eyes is bent to meet it; with no camera told of, the aim runs along the look and passes it by.
+     */
+    @GameTest(template = "empty", batch = NET)
+    @PrefixGameTestTemplate(false)
+    public static void aShoulderCameraAimsWhereItsCrosshairIs(GameTestHelper helper) {
+        register();
+        Fixture f = mob(helper, true);
+        Sheep sheep = sheep(helper, new BlockPos(0, 2, 4));
+        try {
+            Entity pig = f.body();
+            look(pig, 0f, 0f);
+            Vec3 eye = pig.getEyePosition();
+            ControllerComponent controller = ESEntityRuntime.drivingController(pig);
+            assertTrue(helper, "the body has a controller", controller != null);
+            assertTrue(
+                    helper,
+                    "the sheep is off the eyes' line: " + sheep.getBoundingBox() + " / " + eye,
+                    sheep.getBoundingBox().maxX < eye.x - 0.3);
+            targetClass = SERVER_LINE_TRACE;
+            values = Map.of("startLocation", TargetingLocation.literal(eye), "maxRange", 8f);
+            assertTrue(helper, "it starts", f.system().tryActivateAbility(f.handle()));
+
+            f.run().callCustomScriptEvent("aim", null);
+            assertEq(helper, "confirmed at once", 1, VALID.size());
+            HitResult straight = VALID.get(0).hitResult(0);
+            assertTrue(
+                    helper,
+                    "no camera told of: along the look from the eyes, past the sheep — " + straight.entity(),
+                    straight != null && straight.entity() != sheep);
+
+            // a block to the side the sheep is on (the body faces +z, so its look's +x is the world's), three back
+            controller.setClientCamera(
+                    new PlayerViewPoints.LocalCamera(new Vector3f(-1f, 0f, -3f), new Vector3f(0f, 0f, 1f)));
+            PlayerViewPoints.ViewPoint view = PlayerViewPoints.of(pig);
+            assertTrue(
+                    helper,
+                    "the server's view point is the camera the client said: " + view.origin(),
+                    view.origin().distanceTo(eye.add(-1, 0, -3)) < 1e-4);
+            f.run().callCustomScriptEvent("aim", null);
+            assertEq(helper, "confirmed again", 2, VALID.size());
+            HitResult aimed = VALID.get(1).hitResult(0);
+            assertTrue(
+                    helper,
+                    "⭐ the sheep under the crosshair is what the aim meets — "
+                            + (aimed == null ? null : aimed.entity()),
+                    aimed != null && aimed.entity() == sheep);
+            assertTrue(
+                    helper,
+                    "⭐ traced from where the aim starts, not from the camera",
+                    aimed.traceStart().distanceTo(eye) < 1e-6);
+
+            controller.setClientCamera(null);
+            assertTrue(
+                    helper,
+                    "told the eyes again, the eyes",
+                    PlayerViewPoints.of(pig).origin().distanceTo(eye) < 1e-6);
+        } finally {
+            cleanUp(helper, f, sheep);
         }
         helper.succeed();
     }

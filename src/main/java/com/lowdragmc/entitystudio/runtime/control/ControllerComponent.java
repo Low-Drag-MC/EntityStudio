@@ -3,8 +3,10 @@ package com.lowdragmc.entitystudio.runtime.control;
 import com.lowdragmc.entitystudio.core.rpc.ESRpcSchema;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgTypes;
 import com.lowdragmc.entitystudio.core.rpc.RpcArgs;
+import com.lowdragmc.entitystudio.core.rpc.RpcInvocation;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
+import com.lowdragmc.entitystudio.runtime.ability.target.PlayerViewPoints;
 import com.lowdragmc.entitystudio.runtime.camera.CameraComponent;
 import com.lowdragmc.entitystudio.runtime.input.ScriptInputHost;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
@@ -392,11 +394,68 @@ public class ControllerComponent extends ESComponent {
         return hostEntity() instanceof Player;
     }
 
+    // ---- the player's camera, as their client sees it ----
+
+    /**
+     * On the server: where the camera of the player whose body this is sits, from their eyes in their look's frame, as
+     * their client last said — what an aim on the server sees the crosshair through ({@code PlayerViewPoints}). Null
+     * while they look through their eyes (first person, or no camera of ours). Not saved, not replicated: one client
+     * says it, the server reads it.
+     */
+    @Nullable
+    public PlayerViewPoints.LocalCamera clientCamera() {
+        return clientCamera;
+    }
+
+    @Nullable
+    private PlayerViewPoints.LocalCamera clientCamera;
+
+    /**
+     * Tells the server where this client's camera is (from {@link PlayerViewPoints#localCamera}), or that it looks
+     * through the eyes ({@code camera} null) — sent from the machine of the player whose body this is, as the rig moves.
+     *
+     * @return whether it was sent
+     * @implNote Unreal's {@code APlayerController::ServerUpdateCamera}: the server's view point of a remote player is
+     *           the camera its client sends ({@code PlayerController.cpp:1836}), so an aim worked out on the server
+     *           starts where the client's crosshair does. Unreal sends the camera's world position and angles;
+     *           this sends it in the look's frame, so a shoulder camera that only turns with the view is sent once.
+     */
+    public boolean serverUpdateCamera(@Nullable PlayerViewPoints.LocalCamera camera) {
+        if (camera == null) {
+            return rpc(UPDATE_CAMERA, false, new Vector3f(), new Vector3f());
+        }
+        return rpc(UPDATE_CAMERA, true, new Vector3f(camera.offset()), new Vector3f(camera.direction()));
+    }
+
+    /**
+     * Where the player's camera is, as their client says — the remote call's own half, and what a test or a server-side
+     * camera of a mod's sets directly. Null looks through the eyes.
+     */
+    public void setClientCamera(@Nullable PlayerViewPoints.LocalCamera camera) {
+        this.clientCamera = camera;
+    }
+
+    /**
+     * Sense, not trust: a camera somewhere a float cannot say, or looking nowhere, is no camera. Where it is cannot help
+     * an aim cheat — the aim is still traced from the body, and only its direction comes from the camera, which turning
+     * gives anyway.
+     */
+    private static boolean sensibleCamera(ControllerComponent self, Object[] args, RpcInvocation call) {
+        if (!(Boolean) args[0]) {
+            return true;
+        }
+        Vector3f offset = (Vector3f) args[1];
+        Vector3f direction = (Vector3f) args[2];
+        return offset.isFinite() && direction.isFinite() && direction.lengthSquared() > 1e-6f;
+    }
+
     /** The remote calls the three above send. */
     static final String IGNORE_MOVE = "ignore_move";
 
     static final String IGNORE_LOOK = "ignore_look";
     static final String RESET_IGNORE = "reset_ignore";
+    /** {@link #serverUpdateCamera}'s. */
+    static final String UPDATE_CAMERA = "update_camera";
 
     @Override
     protected void defineRpcs(ESRpcSchema.Builder<ESComponent> builder) {
@@ -410,7 +469,17 @@ public class ControllerComponent extends ESComponent {
                         IGNORE_LOOK,
                         RpcArgs.of(RpcArgTypes.BOOL),
                         (self, args, call) -> self.setIgnoreLookInput((Boolean) args[0]))
-                .client(RESET_IGNORE, RpcArgs.of(), (self, args, call) -> self.resetIgnoreInputFlags());
+                .client(RESET_IGNORE, RpcArgs.of(), (self, args, call) -> self.resetIgnoreInputFlags())
+                .server(
+                        UPDATE_CAMERA,
+                        RpcArgs.of(RpcArgTypes.BOOL, RpcArgTypes.VEC3, RpcArgTypes.VEC3),
+                        (self, args, call) -> self.setClientCamera(
+                                (Boolean) args[0]
+                                        ? new PlayerViewPoints.LocalCamera(
+                                                new Vector3f((Vector3f) args[1]),
+                                                new Vector3f((Vector3f) args[2]).normalize())
+                                        : null),
+                        ControllerComponent::sensibleCamera);
     }
 
     /**
@@ -423,6 +492,7 @@ public class ControllerComponent extends ESComponent {
         resetIgnoreInputFlags();
         rotationInputYaw = 0f;
         rotationInputPitch = 0f;
+        clientCamera = null;
     }
 
     /**
