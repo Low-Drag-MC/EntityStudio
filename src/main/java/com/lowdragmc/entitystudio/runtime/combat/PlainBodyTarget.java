@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagCountContainer;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.ability.VanillaMobEffectHolds;
+import com.lowdragmc.entitystudio.runtime.tags.EsGameplayTags;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.core.Holder;
@@ -320,12 +321,13 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
      * The only shove a plain body gets from an effect: an effect's damage is dealt unshoved
      * ({@link EsDamageSource#is}). That rule lives on the source rather than in a knockback handler because this body
      * has no ability system to keep one — when it did, a beam that strikes five times a second pushed what it struck
-     * out of its own far end. Not a body Minecraft keeps from harm ({@link Knockups#keptFromHarm}).
+     * out of its own far end. Not a body Minecraft keeps from harm ({@link Knockups#keptFromHarm}), nor one in super
+     * armour ({@link #standsFirm}).
      */
     @Override
     public void knockback(float amount, EffectSpec spec) {
         Level level = body.level();
-        if (level == null || amount <= 0f || Knockups.keptFromHarm(body)) {
+        if (level == null || amount <= 0f || Knockups.keptFromHarm(body) || standsFirm()) {
             return;
         }
         Entity from = spec == null ? null : spec.context().instigator(level);
@@ -336,7 +338,7 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
 
     @Override
     public void knockup(float height, EffectSpec spec) {
-        if (!refusesDisplacement()) {
+        if (!refusesDisplacement() && !standsFirm()) {
             Knockups.launch(body, height);
         }
     }
@@ -344,6 +346,15 @@ public final class PlainBodyTarget implements EffectComponent.EffectTarget {
     @Override
     public boolean refusesDisplacement() {
         return Knockups.keptFromHarm(body);
+    }
+
+    /**
+     * Super armour, as an ability system's: the push skipped, the rest of the effect landing. Read off the parked
+     * effects too — a throwaway for an instant hit holds none of the tags the body carries.
+     */
+    private boolean standsFirm() {
+        return ownedTags().hasTag(EsGameplayTags.STATE_SUPER_ARMOR)
+                || PlainBodyEffects.hasTag(body, EsGameplayTags.STATE_SUPER_ARMOR);
     }
 
     /** Writing {@code es:health} writes the health bar, as it does for one of ours. */

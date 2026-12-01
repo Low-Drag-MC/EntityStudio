@@ -263,14 +263,16 @@ public interface EffectComponent {
 
         /**
          * Shoves the body away from the effect's instigator — {@link EffectComponents.Knockback}. The only shove an
-         * effect gives: its damage is dealt unshoved. A target with no world does nothing with it.
+         * effect gives: its damage is dealt unshoved. A target with no world does nothing with it, nor does one in super
+         * armour.
          *
          * @param amount in Minecraft's knockback units; its melee is 0.4
          */
         default void knockback(float amount, EffectSpec spec) {}
 
         /**
-         * Throws the body straight up — {@link EffectComponents.Knockup}. A target that cannot be moved does nothing.
+         * Throws the body straight up — {@link EffectComponents.Knockup}. A target that cannot be moved does nothing,
+         * nor does one in super armour.
          *
          * @param height in blocks, more than 0
          */

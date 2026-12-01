@@ -19,6 +19,7 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.effects.CalculationDef;
 import com.lowdragmc.entitystudio.core.effects.CalculationSettings;
+import com.lowdragmc.entitystudio.core.effects.DamageExecution;
 import com.lowdragmc.entitystudio.core.effects.EffectComponents;
 import com.lowdragmc.entitystudio.core.effects.EffectContext;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
@@ -38,6 +39,8 @@ import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
 import com.lowdragmc.entitystudio.runtime.ability.StandardEffects;
 import com.lowdragmc.entitystudio.runtime.asset.CalculationCodec;
 import com.lowdragmc.entitystudio.runtime.combat.EsDamage;
+import com.lowdragmc.entitystudio.runtime.combat.PlainBodyEffects;
+import com.lowdragmc.entitystudio.runtime.combat.PlainBodyTarget;
 import com.lowdragmc.entitystudio.runtime.script.EsCalculationGraph;
 import com.lowdragmc.entitystudio.runtime.script.EsCalculationNodes;
 import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
@@ -504,20 +507,128 @@ public final class StandardEffectsGameTest {
     }
 
     /**
-     * Super armour takes the blow, not the reel: a stagger and a knockback are refused, a stun is not.
+     * Super armour takes the blow, not the control: every built-in crowd control and the knockback are refused, so the
+     * attack under way runs on, while a blow's damage lands. The tag alone does it — gone, a stun lands again.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void superArmourShrugsOffAStaggerAndAShove(GameTestHelper helper) {
+    public static void superArmourRefusesEveryBuiltInControlAndTakesTheDamage(GameTestHelper helper) {
         Body body = body(helper);
-        apply(body, StandardEffects.SUPER_ARMOR);
+        int attack = grant(body, "estest:std_fx_armoured_attack", EsGameplayTags.ABILITY_ATTACK);
+        body.system.tryActivateAbility(attack);
+        assertTrue(helper, "an attack under way", body.system.ability(attack).isActive());
+        int armour = apply(body, StandardEffects.SUPER_ARMOR);
         assertTrue(helper, "in super armour", body.system.hasTag(EsGameplayTags.STATE_SUPER_ARMOR));
 
-        assertTrue(helper, "⭐ the stagger refused", apply(body, StandardEffects.STAGGER) < 0);
-        assertTrue(helper, "not staggered", !body.system.hasTag(EsGameplayTags.STATE_CC_STAGGERED));
-        assertTrue(helper, "⭐ the shove refused", apply(body, StandardEffects.KNOCKBACK) < 0);
-        assertTrue(helper, "a stun still lands", apply(body, StandardEffects.STUN) > 0);
+        for (String control : List.of(
+                StandardEffects.STUN,
+                StandardEffects.STAGGER,
+                StandardEffects.KNOCKDOWN,
+                StandardEffects.KNOCKUP,
+                StandardEffects.ROOT,
+                StandardEffects.SILENCE,
+                StandardEffects.KNOCKBACK)) {
+            assertTrue(helper, "⭐ " + control + " refused", apply(body, control) < 0);
+        }
+        assertTrue(helper, "no control held", !body.system.hasTag(EsGameplayTags.STATE_CC));
+        assertTrue(helper, "nor its movement held", !body.system.hasTag(EsGameplayTags.STATE_MOVEMENT_STOPPED));
+        assertTrue(helper, "⭐ the attack runs on", body.system.ability(attack).isActive());
+
+        LivingEntity living = (LivingEntity) body.entity;
+        float before = living.getHealth();
+        assertTrue(
+                helper, "the damage lands", apply(body, StandardEffects.DAMAGE, EsGameplayTags.DATA_DAMAGE, 4f) >= 0);
+        assertEq(helper, "⭐ and takes its health", before - 4f, living.getHealth(), EPS);
+
+        body.system.removeActiveGameplayEffect(armour, -1);
+        assertTrue(helper, "out of super armour", !body.system.hasTag(EsGameplayTags.STATE_SUPER_ARMOR));
+        assertTrue(helper, "⭐ a stun lands again", apply(body, StandardEffects.STUN) > 0);
+        assertTrue(
+                helper, "⭐ and cancels the attack", !body.system.ability(attack).isActive());
         helper.succeed();
+    }
+
+    /**
+     * The knock components leave a body in super armour where it is, on an effect of a project's own too, and the rest
+     * of that effect lands — its damage: on a body with an ability system and on a plain one wearing it from a parked
+     * effect, while the same effect shoves and throws the two without it.
+     */
+    @GameTest(template = "empty", timeoutTicks = 60)
+    @PrefixGameTestTemplate(false)
+    public static void superArmourIsNeitherShovedNorThrownButTakesTheDamage(GameTestHelper helper) {
+        Body armoured = body(helper, new BlockPos(2, 2, 2));
+        Body open = body(helper, new BlockPos(5, 2, 5));
+        Pig plainArmoured = pig(helper, new BlockPos(2, 2, 5));
+        Pig plainOpen = pig(helper, new BlockPos(5, 2, 2));
+        apply(armoured, StandardEffects.SUPER_ARMOR);
+        assertTrue(
+                helper,
+                "a plain body in super armour",
+                PlainBodyTarget.of(plainArmoured, null).apply(EffectSpec.of(standard(StandardEffects.SUPER_ARMOR)), 0)
+                        && PlainBodyEffects.hasTag(plainArmoured, EsGameplayTags.STATE_SUPER_ARMOR));
+
+        EffectDef blow = EffectDef.builder("estest:std_armour_shove_and_throw")
+                .execution(DamageExecution.ID)
+                .component(new EffectComponents.Knockback(EffectMagnitude.constant(1.2f)))
+                .component(new EffectComponents.Knockup(EffectMagnitude.constant(2f)))
+                .build();
+        List<LivingEntity> bodies =
+                List.of((LivingEntity) armoured.entity, (LivingEntity) open.entity, plainArmoured, plainOpen);
+        List<Double> grounds = bodies.stream().map(Entity::getY).toList();
+        List<Float> healths = bodies.stream().map(LivingEntity::getHealth).toList();
+        assertTrue(helper, "it lands in super armour", armoured.system.applyEffect(hit(blow), 0) >= 0);
+        open.system.applyEffect(hit(blow), 0);
+        assertTrue(
+                helper,
+                "and on a plain body in super armour",
+                PlainBodyTarget.of(plainArmoured, null).apply(hit(blow), 0));
+        PlainBodyTarget.of(plainOpen, null).apply(hit(blow), 0);
+
+        for (int i = 0; i < bodies.size(); i++) {
+            assertEq(
+                    helper,
+                    "⭐ the damage lands on body " + i,
+                    healths.get(i) - 3f,
+                    bodies.get(i).getHealth(),
+                    EPS);
+        }
+        // across, not up: a body just spawned is not on the ground yet, and Minecraft's knockback lifts only
+        // one that is
+        for (LivingEntity shoved : List.of(bodies.get(1), plainOpen)) {
+            assertTrue(
+                    helper,
+                    "the shove moves a body out of super armour: " + shoved.getDeltaMovement(),
+                    shoved.getDeltaMovement().horizontalDistance() > 0.5);
+        }
+        for (LivingEntity firm : List.of(bodies.get(0), plainArmoured)) {
+            assertTrue(
+                    helper,
+                    "⭐ not one in it: " + firm.getDeltaMovement(),
+                    firm.getDeltaMovement().horizontalDistance() < 0.05);
+        }
+        helper.runAfterDelay(6, () -> {
+            for (int i : new int[] {1, 3}) {
+                assertTrue(
+                        helper,
+                        "the throw lifts body " + i + ": " + bodies.get(i).getY(),
+                        bodies.get(i).getY() > grounds.get(i) + 1);
+            }
+            for (int i : new int[] {0, 2}) {
+                // a body gone from the world would not rise either
+                assertTrue(helper, "body " + i + " still here", bodies.get(i).isAlive());
+                assertTrue(
+                        helper,
+                        "⭐ not body " + i + ", in super armour: "
+                                + bodies.get(i).getY(),
+                        bodies.get(i).getY() < grounds.get(i) + 0.3);
+            }
+            helper.succeed();
+        });
+    }
+
+    /** {@code blow} worth 3 damage, from nobody. */
+    private static EffectSpec hit(EffectDef blow) {
+        return EffectSpec.of(blow).setByCaller(EsGameplayTags.DATA_DAMAGE, 3f);
     }
 
     /**

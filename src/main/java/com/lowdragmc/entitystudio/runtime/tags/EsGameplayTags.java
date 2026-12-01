@@ -128,11 +128,18 @@ public final class EsGameplayTags {
     public static final GameplayTag STATE_CC_ROOTED = tag("state.cc.rooted", "Rooted — cannot move, can act");
     public static final GameplayTag STATE_CC_SILENCED =
             tag("state.cc.silenced", "Silenced — cannot use skills, can move and attack");
-    public static final GameplayTag STATE_SUPER_ARMOR =
-            tag("state.super_armor", "Super armour — takes damage, but is neither interrupted nor staggered");
     /**
-     * Immune to crowd control: every built-in crowd control is refused by a body holding it, as a stagger is by super
-     * armour — whatever put it there. Read by the built-in effects, not by the framework.
+     * Super armour: every built-in crowd control and {@code es:knockback} is refused by a body holding it, whatever put
+     * it there, and the knock components on any effect leave it where it is — the rest of that effect, its damage, still
+     * lands. Read by the built-in effects and the knock components; a project's own control, force or move checks it
+     * itself.
+     */
+    public static final GameplayTag STATE_SUPER_ARMOR = tag(
+            "state.super_armor",
+            "Super armour — takes damage, but no built-in crowd control lands and no effect knocks it back or up");
+    /**
+     * Immune to crowd control: every built-in crowd control is refused by a body holding it, as by super armour —
+     * whatever put it there. Read by the built-in effects, not by the framework.
      */
     public static final GameplayTag STATE_CC_IMMUNE =
             tag("state.cc_immune", "Immune to crowd control — the built-in controls do not land while it is held");

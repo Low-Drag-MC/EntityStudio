@@ -37,10 +37,10 @@ import org.jetbrains.annotations.Nullable;
  * own stun copies one and edits it. The numbers are parameters — {@code data.duration}, {@code data.damage}, … — each
  * with a default for when the applier passes none, so a bare stun still lasts a second.
  *
- * <p>Shared by the crowd controls: given again they start their clock over rather than stacking up time; nothing
- * that gives a {@code state.cc} tag lands on a body with {@code state.cc_immune} ({@link #CC_IMMUNE}); they block and
- * cancel attacks, skills, dodges, blocks and parries — not hit reactions or a death — except an ability marked
- * {@code ability.behavior.usable_while_cc}; and they come off at death.
+ * <p>Shared by the crowd controls: given again they start their clock over rather than stacking up time; none lands
+ * on a body holding {@code state.super_armor} ({@link #SUPER_ARMOR}) or {@code state.cc_immune} ({@link #CC_IMMUNE});
+ * they block and cancel attacks, skills, dodges, blocks and parries — not hit reactions or a death — except an ability
+ * marked {@code ability.behavior.usable_while_cc}; and they come off at death.
  */
 public final class StandardEffects {
 
@@ -72,14 +72,21 @@ public final class StandardEffects {
 
     public static final String POISON_DAMAGE_TYPE = "es:poison";
     public static final String INVULNERABLE = "es:invulnerable";
+    /**
+     * {@code state.super_armor}: the blow taken, not the control — every built-in crowd control and
+     * {@link #KNOCKBACK} refused, and the knock components on any effect leave the body where it is, the rest of that
+     * effect landing ({@code AbilitySystemComponent} and {@code PlainBodyTarget} skip the push). The framework's own
+     * effects only: a project's own control, force, launch or move checks the tag itself.
+     */
     public static final String SUPER_ARMOR = "es:super_armor";
+
     public static final String CC_IMMUNE = "es:cc_immune";
     public static final String GUARD_BROKEN = "es:guard_broken";
     public static final String CLEANSE = "es:cleanse";
     /**
      * Wears the target's poise by {@code data.poise_damage} ({@link #DEFAULT_POISE_DAMAGE} unsaid) and pauses its coming
      * back ({@link #POISE_REGEN_PAUSE}). Not on a body in {@code state.invulnerable}, which takes no blow, nor on one
-     * already broken; on one in super armour all the same — that keeps it from reeling, not from wearing. A body
+     * already broken; on one in super armour all the same — that keeps the controls off, not the wear. A body
      * without the {@code es:poise} set has nothing worn. Not by a blow's damage: one that should wear lists this
      * beside it, as it lists a knockback.
      */
@@ -175,7 +182,6 @@ public final class StandardEffects {
         GameplayEffects.register(control(STAGGER, 0.5f, EsGameplayTags.STATE_CC_STAGGERED, true)
                 .component(blocksActions())
                 .component(cancelsActions())
-                .component(unlessSuperArmor())
                 .build());
         GameplayEffects.register(control(KNOCKDOWN, 1.5f, EsGameplayTags.STATE_CC_KNOCKED_DOWN, true)
                 .component(blocksActions())
@@ -356,10 +362,11 @@ public final class StandardEffects {
         return EffectDef.builder(id)
                 .lasting(lasting)
                 .component(assetTags(EsGameplayTags.EFFECT_DEBUFF, EsGameplayTags.EFFECT_REMOVE_ON_DEATH))
-                // the tag refuses it, as super armour's refuses a stagger: whatever put state.cc_immune on the body —
-                // es:cc_immune, a game's own effect, a loose tag. es:cc_immune's own immunity refuses any effect giving
-                // a state.cc tag besides, a mod's own crowd control among them
-                .component(unlessTargetHas(EsGameplayTags.STATE_CC_IMMUNE))
+                // either tag refuses it, whatever put it on the body — the built-in effect, a game's own, a window, a
+                // loose tag. Super armour takes the blow and not the control; es:cc_immune's own immunity refuses any
+                // effect giving a state.cc tag besides, a mod's own crowd control among them. Super armour answers for
+                // the framework's controls only: a project's own checks the tag in its own conditions
+                .component(unlessTargetHas(EsGameplayTags.STATE_SUPER_ARMOR, EsGameplayTags.STATE_CC_IMMUNE))
                 // given again, the clock starts over; the time does not add up
                 .stacking(Stacking.Type.AGGREGATE_BY_TARGET, 1)
                 .stackPolicies(
@@ -426,11 +433,6 @@ public final class StandardEffects {
 
     private static EffectComponents.CancelAbilityTags cancelsActions() {
         return new EffectComponents.CancelAbilityTags(ACTIONS, USABLE_WHILE_CC);
-    }
-
-    /** Refused by a body in super armour — it takes the blow, not the reel. */
-    private static EffectComponents.TargetTagRequirements unlessSuperArmor() {
-        return unlessTargetHas(EsGameplayTags.STATE_SUPER_ARMOR);
     }
 
     /** Refused by a body holding any of {@code tags}. */

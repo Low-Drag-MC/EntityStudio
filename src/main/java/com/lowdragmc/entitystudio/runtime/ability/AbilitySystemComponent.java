@@ -7717,7 +7717,7 @@ public class AbilitySystemComponent extends ESComponent
         if (!(hostEntity() instanceof LivingEntity living) || living.level() == null) {
             return;
         }
-        if (amount > 0f && !refusesDisplacement()) {
+        if (amount > 0f && !refusesDisplacement() && !standsFirm()) {
             Entity from = spec == null ? null : spec.context().instigator(living.level());
             double dx = from == null ? 0d : from.getX() - living.getX();
             double dz = from == null ? 0d : from.getZ() - living.getZ();
@@ -7728,7 +7728,7 @@ public class AbilitySystemComponent extends ESComponent
     @Override
     public void knockup(float height, EffectSpec spec) {
         Entity body = hostEntity();
-        if (body != null && !refusesDisplacement()) {
+        if (body != null && !refusesDisplacement() && !standsFirm()) {
             Knockups.launch(body, height);
         }
     }
@@ -7743,6 +7743,15 @@ public class AbilitySystemComponent extends ESComponent
     public boolean refusesDisplacement() {
         Entity body = hostEntity();
         return hasTag(EsGameplayTags.STATE_INVULNERABLE) || body != null && Knockups.keptFromHarm(body);
+    }
+
+    /**
+     * Super armour: the blow taken, the push not — an effect's shove or throw skipped while the effect itself lands, its
+     * damage with it. Not part of {@link #refusesDisplacement}, which turns a knock-up effect away whole. Only the knock
+     * components ask; a force or a move a project queues itself checks the tag itself.
+     */
+    private boolean standsFirm() {
+        return hasTag(EsGameplayTags.STATE_SUPER_ARMOR);
     }
 
     /**

@@ -358,7 +358,8 @@ public final class EffectComponents {
      * effect asset do it. The only shove an effect gives: its damage is dealt unshoved ({@code EsDamageSource#is}), so
      * a blow that should push lists this beside its damage. Once per application, whatever the effect's duration; on
      * the authority, as an instant effect only executes there. A body in {@code state.invulnerable}, or one Minecraft
-     * keeps from harm, is not moved ({@link EffectTarget#refusesDisplacement}).
+     * keeps from harm, is not moved ({@link EffectTarget#refusesDisplacement}); nor is one in {@code state.super_armor},
+     * the rest of the effect landing on it all the same ({@link EffectTarget#knockback}).
      *
      * @param strength how hard, in Minecraft's knockback units (its melee is 0.4) — a parameter ({@code data.knockback}),
      *                 a number, anything a magnitude can be. The receiver's knockback resistance and
@@ -394,7 +395,8 @@ public final class EffectComponents {
      * Throws the receiver straight up, as the effect lands — ours, for the same reason as {@link Knockback}: it lands
      * where it rose from, its own movement held for the flight, a body Minecraft moves lent a mover for it. Once per
      * application, on the authority. The effect does not land at all on a body that would not be moved — see
-     * {@link #canApply}.
+     * {@link #canApply}. One in {@code state.super_armor} is not thrown either, but the effect lands, its damage with
+     * it: the throw is skipped ({@link EffectTarget#knockup}).
      *
      * @param height how high, in blocks — a parameter ({@code data.knockup}), a number, anything a magnitude can be; zero
      *               or less throws nothing
