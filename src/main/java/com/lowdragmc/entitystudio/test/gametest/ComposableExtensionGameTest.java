@@ -1,0 +1,1272 @@
+package com.lowdragmc.entitystudio.test.gametest;
+
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.asSource;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.frameThenTick;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.noBlend;
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
+
+import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.ability.AbilityDef;
+import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
+import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
+import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
+import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
+import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
+import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
+import com.lowdragmc.entitystudio.core.animgraph.compile.CompileResult;
+import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
+import com.lowdragmc.entitystudio.core.animgraph.ir.AnimLayerInterface;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRNode;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRVariable;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRWire;
+import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
+import com.lowdragmc.entitystudio.core.attributes.AttributeDef;
+import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
+import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
+import com.lowdragmc.entitystudio.core.clip.Clip;
+import com.lowdragmc.entitystudio.core.clip.Interpolation;
+import com.lowdragmc.entitystudio.core.clip.Track;
+import com.lowdragmc.entitystudio.core.clip.TrackPath;
+import com.lowdragmc.entitystudio.core.effects.EffectDef;
+import com.lowdragmc.entitystudio.core.effects.EffectEntry;
+import com.lowdragmc.entitystudio.core.effects.GameplayEffects;
+import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.montage.MontageInstance;
+import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
+import com.lowdragmc.entitystudio.core.montage.MontageSegment;
+import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.core.skeleton.Joint;
+import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
+import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.core.state.ESStateBytes;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpLayer;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.example.ComposableWeaponExample;
+import com.lowdragmc.entitystudio.gui.editor.player.PlayerBlueprintAsset;
+import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
+import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
+import com.lowdragmc.entitystudio.runtime.ability.AbilityGrantComponent;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySets;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
+import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
+import com.lowdragmc.entitystudio.runtime.ability.GameplayAbility;
+import com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec;
+import com.lowdragmc.entitystudio.runtime.asset.AnimLayerInterfaceCodec;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESMount;
+import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
+import com.lowdragmc.entitystudio.runtime.entity.IESEntity;
+import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph;
+import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventNodes;
+import com.lowdragmc.entitystudio.runtime.eventgraph.EventGraphExecution;
+import com.lowdragmc.entitystudio.runtime.movement.CharacterMovementComponent;
+import com.lowdragmc.entitystudio.runtime.player.PlayerAnimLayers;
+import com.lowdragmc.entitystudio.runtime.player.PlayerModelAssets;
+import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
+import com.lowdragmc.entitystudio.runtime.player.VanillaPlayerAnimUpdate;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimLayerOverlayComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AssetSource;
+import com.lowdragmc.entitystudio.runtime.prefab.BlueprintJavaUpdates;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
+import com.lowdragmc.entitystudio.runtime.script.GraphAuthoring;
+import com.lowdragmc.entitystudio.runtime.script.MontagePlays;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.network.ConnectionProtocol;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.neoforged.neoforge.network.payload.SyncAttachmentsPayload;
+import net.neoforged.neoforge.network.registration.ChannelAttributes;
+import org.joml.Quaternionf;
+import org.joml.Vector2f;
+import org.joml.Vector3f;
+
+/**
+ * Prefabs worn beside the body changing it without replacing it (doc 76): an overlay's layers, an ability grant, the
+ * built-in player's layers, slots and ability system, and what one mount finds on another.
+ *
+ * <p>The layer fixture is two joints: {@code root} carries the body's walk (x = 5), {@code spine} what its {@code Upper}
+ * layer does — nothing of its own, 2 from the low overlay, 9 from the high one. Reading {@code spine.x} reads who runs
+ * the layer; reading {@code root.x} that the walk under it went on.
+ */
+@GameTestHolder(EntityStudio.MODID)
+public final class ComposableExtensionGameTest {
+
+    private static final float EPS = 1e-3f;
+    private static final int ROOT = 0;
+    private static final int SPINE = 1;
+
+    private static final String MAIN_BP = "estest:cx_main";
+    private static final String LOW_BP = "estest:cx_low";
+    private static final String HIGH_BP = "estest:cx_high";
+    private static final ResourceLocation MAIN_UPDATE = id("cx_main_update");
+
+    private static final ResourceLocation BODY = id("cx_body");
+    private static final ResourceLocation LOW = id("cx_low_overlay");
+    private static final ResourceLocation HIGH = id("cx_high_overlay");
+    private static final ResourceLocation ARMED_WEAPON = id("cx_armed_weapon");
+    private static final ResourceLocation MOVER = id("cx_mover");
+    private static final ResourceLocation WATCHER = id("cx_watcher");
+
+    private ComposableExtensionGameTest() {}
+
+    // ---- overlays: who runs a layer ----
+
+    /** An overlay is on while its mount is; of two implementing the same layer, the later mount's runs it. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void overlaysFollowTheirMountsAndTheLaterMountRunsTheLayer(GameTestHelper helper) {
+        withLayerFixture(() -> {
+            Pig host = pig(helper, new BlockPos(2, 2, 2));
+            IESEntity es = IESEntity.of(host);
+            es.addESMount(new ESMount(ESMount.BODY, BODY, ESMountFlags.SKIN));
+            AnimationBlueprintComponent abp = bodyBlueprint(host);
+            assertEq(helper, "the walk", 5f, poseX(host, abp, ROOT), EPS);
+            assertEq(helper, "nothing linked: the layer's own body", 0f, poseX(host, abp, SPINE), EPS);
+
+            es.addESMount(new ESMount("low", LOW, ESMountFlags.ADDITIVE));
+            es.addESMount(new ESMount("high", HIGH, ESMountFlags.ADDITIVE));
+            assertEq(helper, "⭐ the later mount runs the layer", 9f, poseX(host, abp, SPINE), EPS);
+            assertEq(helper, "and the walk under it went on", 5f, poseX(host, abp, ROOT), EPS);
+
+            es.removeESMount("high");
+            assertEq(helper, "⭐ taking it off hands the layer back to the earlier", 2f, poseX(host, abp, SPINE), EPS);
+            es.removeESMount("low");
+            assertEq(helper, "and the last one off, to the layer's own body", 0f, poseX(host, abp, SPINE), EPS);
+
+            es.addESMount(new ESMount("high", HIGH, ESMountFlags.ADDITIVE));
+            es.addESMount(new ESMount("low", LOW, ESMountFlags.ADDITIVE));
+            assertEq(helper, "mounted the other way round, the other one runs it", 2f, poseX(host, abp, SPINE), EPS);
+        });
+        helper.succeed();
+    }
+
+    /**
+     * What code links goes over what prefabs declare, and unlinking hands the layer back. A copy that is told the
+     * server's links (a client) ends up running the same overlay, whatever it has worn — the order is sent, not
+     * worked out again.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void whatCodeLinksGoesOverOverlaysAndACopyRunsTheSame(GameTestHelper helper) {
+        withLayerFixture(() -> {
+            Pig host = pig(helper, new BlockPos(2, 2, 2));
+            IESEntity.of(host).addESMount(new ESMount(ESMount.BODY, BODY, ESMountFlags.SKIN));
+            IESEntity.of(host).addESMount(new ESMount("low", LOW, ESMountFlags.ADDITIVE));
+            AnimationBlueprintComponent abp = bodyBlueprint(host);
+            assertEq(helper, "the overlay runs the layer", 2f, poseX(host, abp, SPINE), EPS);
+
+            Pig copy = pig(helper, new BlockPos(5, 2, 2));
+            IESEntity.of(copy).addESMount(new ESMount(ESMount.BODY, BODY, ESMountFlags.SKIN));
+            IESEntity.of(copy).addESMount(new ESMount("low", LOW, ESMountFlags.ADDITIVE));
+            AnimationBlueprintComponent copied = bodyBlueprint(copy);
+
+            abp.linkAnimClassLayers(HIGH_BP);
+            assertEq(helper, "⭐ linked from code, over the prefab's", 9f, poseX(host, abp, SPINE), EPS);
+            assertTrue(
+                    helper,
+                    "the Layer Overlays set on the component are left alone",
+                    abp.layerRefs().isEmpty());
+            assertEq(helper, "and the order says why", List.of(LOW_BP, HIGH_BP), abp.linkedLayerRefs());
+            tellNet(abp, copied);
+            assertEq(helper, "⭐ a copy told the links runs the same overlay", 9f, poseX(copy, copied, SPINE), EPS);
+
+            abp.unlinkAnimClassLayers(HIGH_BP);
+            assertEq(helper, "⭐ unlinked: back to the prefab's", 2f, poseX(host, abp, SPINE), EPS);
+            tellNet(abp, copied);
+            assertEq(helper, "and the copy follows", 2f, poseX(copy, copied, SPINE), EPS);
+        });
+        helper.succeed();
+    }
+
+    /**
+     * A weapon with a blueprint of its own (a bowstring) does not take the body's overlays — they are the body's — and
+     * an overlay switched off goes, with no mount coming or going to notice it by.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void overlaysGoToTheBodysBlueprintAndGoWhenSwitchedOff(GameTestHelper helper) {
+        withLayerFixture(() -> {
+            Pig host = pig(helper, new BlockPos(2, 2, 2));
+            IESEntity es = IESEntity.of(host);
+            es.addESMount(new ESMount(ESMount.BODY, BODY, ESMountFlags.SKIN));
+            es.addESMount(new ESMount("weapon", ARMED_WEAPON, ESMountFlags.ADDITIVE));
+            AnimationBlueprintComponent body = bodyBlueprint(host);
+            PrefabInstance weaponTree = ESEntityRuntime.instance(host, "weapon");
+            AnimationBlueprintComponent weapon = weaponTree.root().getComponent(AnimationBlueprintComponent.class);
+            assertEq(helper, "the body takes the weapon's overlay", 9f, poseX(host, body, SPINE), EPS);
+            assertEq(
+                    helper,
+                    "⭐ the weapon's own blueprint does not",
+                    0f,
+                    weapon.animationPose().tx(SPINE),
+                    EPS);
+            assertTrue(
+                    helper,
+                    "⭐ a montage played from the weapon's tree plays on the weapon's own blueprint",
+                    MontagePlays.blueprintOf(weaponTree.root()) == weapon);
+
+            AnimLayerOverlayComponent overlay = weaponTree.root().getComponent(AnimLayerOverlayComponent.class);
+            overlay.setEnabled(false);
+            assertEq(helper, "⭐ switched off: gone, no mount having changed", 0f, poseX(host, body, SPINE), EPS);
+            overlay.setEnabled(true);
+            assertEq(helper, "and back", 9f, poseX(host, body, SPINE), EPS);
+        });
+        helper.succeed();
+    }
+
+    /**
+     * What one mount finds on another: a montage played from a prefab with no blueprint plays on the body's, and the
+     * body's Get Owning Movement is the mover driving the entity from another mount — not one only watching.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anotherMountsMontageAndMoverAreTheBodys(GameTestHelper helper) {
+        withLayerFixture(() -> {
+            Pig host = pig(helper, new BlockPos(2, 2, 2));
+            IESEntity es = IESEntity.of(host);
+            es.addESMount(new ESMount(ESMount.BODY, BODY, ESMountFlags.SKIN));
+            es.addESMount(new ESMount("low", LOW, ESMountFlags.ADDITIVE));
+            AnimationBlueprintComponent abp = bodyBlueprint(host);
+            PrefabInstance lowTree = ESEntityRuntime.instance(host, "low");
+            assertTrue(
+                    helper,
+                    "⭐ a montage played from a prefab with no blueprint plays on the body's",
+                    MontagePlays.blueprintOf(lowTree.root()) == abp);
+
+            poseX(host, abp, ROOT);
+            assertTrue(helper, "no mover anywhere: none", abp.instance().movementSource() == null);
+            es.addESMount(new ESMount("watcher", WATCHER, ESMountFlags.ADDITIVE));
+            poseX(host, abp, ROOT);
+            assertTrue(
+                    helper,
+                    "⭐ a mover on a mount that does not drive is not the body's",
+                    abp.instance().movementSource() == null);
+            es.addESMount(new ESMount("mover", MOVER, ESMountFlags.CONTROL));
+            poseX(host, abp, ROOT);
+            assertTrue(
+                    helper,
+                    "⭐ the one driving the entity is",
+                    abp.instance().movementSource() == ESEntityRuntime.drivingMover(host)
+                            && abp.instance().movementSource() != null);
+            es.removeESMount("mover");
+            poseX(host, abp, ROOT);
+            assertTrue(helper, "and goes with its mount", abp.instance().movementSource() == null);
+        });
+        helper.succeed();
+    }
+
+    // ---- reading the main blueprint ----
+
+    /**
+     * An overlay's Event Graph reads what the main blueprint worked out this update, of every kind of variable, and the
+     * pin takes the type the main blueprint declares; a name it does not declare reads as not found.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anOverlayReadsTheMainBlueprintsVariables(GameTestHelper helper) {
+        withLayerFixture(() -> {
+            Skeleton skeleton = skeleton();
+            AnimGraphInstance main = instance(mainIr(), skeleton);
+            main.setEventGraph((inst, dt) -> {
+                inst.setParamRaw(inst.paramIndex("MoveSpeed"), 6.25f);
+                int facing = inst.paramIndex("Facing");
+                inst.setParamRaw(facing, 1f);
+                inst.setParamRaw(facing + 1, 2f);
+                inst.setParamRaw(facing + 2, 3f);
+                inst.setParamRaw(inst.paramIndex("IsArmed"), 1f);
+                inst.setRef(inst.refIndex("Weapon"), "katana");
+            });
+
+            EsEventGraph graph = new EsEventGraph(true);
+            graph.setVariableTypes(name -> switch (name) {
+                case "OutSpeed" -> VarType.FLOAT;
+                case "OutFacing" -> VarType.VECTOR;
+                case "OutArmed", "OutFound", "OutMissingFound" -> VarType.BOOL;
+                case "OutWeapon" -> STRING_REF;
+                default -> null;
+            });
+            var model = graph.graphModel;
+            NodeModel entry = GraphAuthoring.require(model, EsEventNodes.Entry.class);
+            NodeModel speed = readMain(model, "MoveSpeed", 0f);
+            NodeModel facing = readMain(model, "Facing", 120f);
+            NodeModel armed = readMain(model, "IsArmed", 240f);
+            NodeModel weapon = readMain(model, "Weapon", 360f);
+            NodeModel missing = readMain(model, "NotThere", 480f);
+            assertEq(
+                    helper,
+                    "⭐ the pin takes the main blueprint's type",
+                    TypeHandles.BOOL,
+                    ESGameTestHelpers.port(armed, "out", false).getDataTypeHandle());
+
+            NodeModel last = entry;
+            String lastPort = "next";
+            Object[][] writes = {
+                {"OutSpeed", speed, "out"},
+                {"OutFacing", facing, "out"},
+                {"OutArmed", armed, "out"},
+                {"OutWeapon", weapon, "out"},
+                {"OutFound", speed, "found"},
+                {"OutMissingFound", missing, "found"}
+            };
+            for (int i = 0; i < writes.length; i++) {
+                NodeModel set =
+                        GraphAuthoring.addNode(model, EsEventNodes.SetVariable.class, new Vector2f(400 + i * 200, 0));
+                GraphAuthoring.setOption(set, "var", writes[i][0]);
+                GraphAuthoring.wire(model, last, lastPort, set, "trigger");
+                GraphAuthoring.wire(model, (NodeModel) writes[i][1], (String) writes[i][2], set, "value");
+                last = set;
+                lastPort = "next";
+            }
+            assertTrue(helper, "it may run off the render thread", graph.unsafeNodeName() == null);
+
+            AnimGraphInstance overlay = instance(overlayIr(null, true), skeleton);
+            overlay.setEventGraph(EventGraphExecution.create(graph, true));
+            assertEq(helper, "linked", 1, main.linkLayers(overlay));
+            main.update(1f / 60f);
+            assertEq(helper, "⭐ a number, this update's", 6.25f, overlay.getParam(overlay.paramIndex("OutSpeed")), EPS);
+            int out = overlay.paramIndex("OutFacing");
+            assertEq(
+                    helper,
+                    "a vector, every component",
+                    new Vector3f(1f, 2f, 3f),
+                    new Vector3f(overlay.getParam(out), overlay.getParam(out + 1), overlay.getParam(out + 2)));
+            assertEq(helper, "a boolean", 1f, overlay.getParam(overlay.paramIndex("OutArmed")), EPS);
+            assertEq(helper, "a reference", "katana", overlay.getRef(overlay.refIndex("OutWeapon")));
+            assertEq(helper, "found", 1f, overlay.getParam(overlay.paramIndex("OutFound")), EPS);
+            assertEq(
+                    helper,
+                    "⭐ a name the main blueprint has not got is not found",
+                    0f,
+                    overlay.getParam(overlay.paramIndex("OutMissingFound")),
+                    EPS);
+        });
+        helper.succeed();
+    }
+
+    // ---- ability grants ----
+
+    /**
+     * A weapon worn before the body gives its attributes, abilities and the effects of its sets as the body arrives, to
+     * the body's ability system; taken off, every one of them goes, a running ability ending — and an attribute the
+     * body had of its own stays.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aGrantFollowsTheBodyAndTakesEverythingBack(GameTestHelper helper) {
+        Grants g = grants();
+        try {
+            Pig host = pig(helper, new BlockPos(2, 2, 2));
+            IESEntity es = IESEntity.of(host);
+            es.addESMount(new ESMount("weapon", g.weapon, ESMountFlags.ADDITIVE));
+            ESLevelRuntime.tick(host);
+            assertTrue(helper, "no ability system before the body", AbilitySystems.of(host) == null);
+
+            es.addESMount(new ESMount(ESMount.BODY, PlayerPrefab.ID, ESMountFlags.SKIN));
+            ESLevelRuntime.tick(host);
+            ESLevelRuntime.tick(host);
+            AbilitySystemComponent asc = AbilitySystems.of(host);
+            assertTrue(helper, "⭐ the built-in player brings one", asc != null);
+            AbilityGrantComponent grant =
+                    ESEntityRuntime.instance(host, "weapon").root().getComponent(AbilityGrantComponent.class);
+            assertTrue(helper, "⭐ given to it once it came", grant.grantedTo() == asc);
+            AbilitySpec setSpec = findSpec(asc, g.setAbility);
+            assertTrue(helper, "the set's ability", setSpec != null);
+            assertTrue(helper, "the row's ability", findSpec(asc, g.rowAbility) != null);
+            assertEq(
+                    helper,
+                    "the set's lasting effect",
+                    1,
+                    asc.getActiveEffects(null).size());
+            assertTrue(
+                    helper,
+                    "⭐ the attribute set's new attribute",
+                    asc.attributes().has(STAMINA));
+            assertEq(helper, "at its base", 30f, asc.attributes().base(STAMINA), EPS);
+
+            assertTrue(helper, "the given ability starts", asc.tryActivateAbility(setSpec.handle()));
+            es.removeESMount("weapon");
+            ESLevelRuntime.tick(host);
+            assertEq(helper, "⭐ taken off: the running ability ended", 1, g.ends.get());
+            assertTrue(helper, "both abilities gone", findSpec(asc, g.setAbility) == null);
+            assertTrue(helper, "both abilities gone", findSpec(asc, g.rowAbility) == null);
+            assertEq(helper, "the effect gone", 0, asc.getActiveEffects(null).size());
+            assertTrue(
+                    helper, "⭐ the attribute it added gone", !asc.attributes().has(STAMINA));
+            assertTrue(
+                    helper,
+                    "⭐ one its set shares with the body's own stays",
+                    asc.attributes().has(AttributeSets.HEALTH));
+        } finally {
+            g.close();
+        }
+        helper.succeed();
+    }
+
+    /** The body replaced while the weapon is worn: the grants leave the old ability system and go to the new one. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aGrantMovesToANewBody(GameTestHelper helper) {
+        Grants g = grants();
+        try {
+            Pig host = pig(helper, new BlockPos(2, 2, 2));
+            IESEntity es = IESEntity.of(host);
+            es.addESMount(new ESMount(ESMount.BODY, PlayerPrefab.ID, ESMountFlags.SKIN));
+            es.addESMount(new ESMount("weapon", g.weapon, ESMountFlags.ADDITIVE));
+            ESLevelRuntime.tick(host);
+            ESLevelRuntime.tick(host);
+            AbilitySystemComponent first = AbilitySystems.of(host);
+            assertTrue(helper, "given to the first body", findSpec(first, g.rowAbility) != null);
+
+            es.removeESMount(ESMount.BODY);
+            ESLevelRuntime.tick(host);
+            ESLevelRuntime.tick(host);
+            es.addESMount(new ESMount(ESMount.BODY, PlayerPrefab.ID, ESMountFlags.SKIN));
+            ESLevelRuntime.tick(host);
+            ESLevelRuntime.tick(host);
+            AbilitySystemComponent second = AbilitySystems.of(host);
+            assertTrue(helper, "a new ability system", second != null && second != first);
+            AbilityGrantComponent grant =
+                    ESEntityRuntime.instance(host, "weapon").root().getComponent(AbilityGrantComponent.class);
+            assertTrue(helper, "⭐ the grants followed it", grant.grantedTo() == second);
+            assertTrue(helper, "⭐ the ability is there", findSpec(second, g.rowAbility) != null);
+            assertTrue(helper, "and the attribute", second.attributes().has(STAMINA));
+        } finally {
+            g.close();
+        }
+        helper.succeed();
+    }
+
+    /**
+     * The whole of a worn skill: its input tag pressed, the ability it granted starts and plays its montage on the
+     * body's upper-body slot.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aKeyStartsAGrantedAbilityThatPlaysOnTheBody(GameTestHelper helper) {
+        GameplayTag key = GameplayTag.of("input.estest.cx_swing");
+        String montageRef = "estest:cx_swing";
+        Montage swing = montage(montageRef, PlayerAnimLayers.SLOT_UPPER_BODY, PlayerModelAssets.clipRef("swing_right"));
+        float[] length = {Float.NaN};
+        AbilityDef ability = GameplayAbilities.register(
+                "estest:cx_swing_ability", AbilitySettings.NONE, () -> new GameplayAbility() {
+                    @Override
+                    public void onActivate(AbilityActivation run) {
+                        length[0] = run.system().playMontage(run, montageRef, 1f, "", 0f);
+                    }
+                });
+        ResourceLocation skill = id("cx_skill");
+        Prefabs.unregister(skill);
+        Prefabs.register(skill, () -> {
+            ESObject root = new ESObject("Skill");
+            root.addComponent(new AbilityGrantComponent())
+                    .setAbilityEntries(List.of(
+                            new AbilitySetDef.Entry(ability.id(), AbilitySpec.NO_INPUT, GameplayTagContainer.of(key))));
+            return root;
+        });
+        ESAssets previous = ESAssets.server();
+        try {
+            ESAssets.installServer(ESAssets.builder()
+                    .source(AssetSource.of(ESAssetKinds.MONTAGE, ref -> montageRef.equals(ref) ? swing : null))
+                    .source(asSource(previous))
+                    .build());
+            Pig host = pig(helper, new BlockPos(2, 2, 2));
+            IESEntity es = IESEntity.of(host);
+            es.addESMount(new ESMount(ESMount.BODY, PlayerPrefab.ID, ESMountFlags.SKIN));
+            es.addESMount(new ESMount("skill", skill, ESMountFlags.ADDITIVE));
+            ESLevelRuntime.tick(host);
+            ESLevelRuntime.tick(host);
+            AbilitySystemComponent asc = AbilitySystems.of(host);
+            AnimationBlueprintComponent body = bodyBlueprint(host);
+
+            asc.abilityInputTagPressed(key);
+            assertTrue(helper, "⭐ the key started the ability, which played its montage", length[0] > 0f);
+            boolean playing = false;
+            for (MontageInstance instance : body.montages().instances()) {
+                playing |= instance.isValid() && instance.montage() == swing;
+            }
+            assertTrue(helper, "⭐ on the body's blueprint", playing);
+            assertEq(helper, "the ability system's current montage", montageRef, asc.getCurrentMontage());
+        } finally {
+            ESAssets.installServer(previous);
+            Prefabs.unregister(skill);
+        }
+        helper.succeed();
+    }
+
+    // ---- the built-in player ----
+
+    /**
+     * The built-in player's ability system takes nothing from Minecraft: two players, one wearing it, are hurt, armoured,
+     * fall, heal and soak with absorption alike.
+     */
+    @GameTest(template = "empty", batch = VanillaMovementGameTest.MOCK_PLAYER_BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void thePlayersAbilitySystemLeavesMinecraftAlone(GameTestHelper helper) {
+        ServerPlayer worn = player(helper, 1.5);
+        ServerPlayer plain = player(helper, 4.5);
+        try {
+            IESEntity.of(worn).addESMount(new ESMount(ESMount.BODY, PlayerPrefab.ID, ESMountFlags.SKIN));
+            ESLevelRuntime.tick(worn);
+            ESLevelRuntime.tick(plain);
+            AbilitySystemComponent asc = AbilitySystems.of(worn);
+            assertTrue(helper, "the one wearing it has an ability system", asc != null);
+            assertTrue(helper, "the other has none", AbilitySystems.of(plain) == null);
+            Pig attacker = pig(helper, new BlockPos(3, 2, 6));
+
+            for (ServerPlayer player : List.of(worn, plain)) {
+                player.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.IRON_CHESTPLATE));
+                player.hurt(player.damageSources().mobAttack(attacker), 7f);
+            }
+            same(helper, "an armoured hit", worn, plain);
+            // the hits went through it: what it holds for health is the health bar, not a number nothing moved
+            assertEq(helper, "its health is the player's", worn.getHealth(), asc.attribute(AttributeSets.HEALTH), EPS);
+            for (ServerPlayer player : List.of(worn, plain)) {
+                player.hurt(player.damageSources().mobAttack(attacker), 3f);
+            }
+            same(helper, "the hurt cooldown", worn, plain);
+            for (ServerPlayer player : List.of(worn, plain)) {
+                player.invulnerableTime = 0;
+                player.causeFallDamage(8f, 1f, player.damageSources().fall());
+            }
+            same(helper, "a fall", worn, plain);
+            for (ServerPlayer player : List.of(worn, plain)) {
+                player.heal(2.5f);
+            }
+            same(helper, "healing", worn, plain);
+            for (ServerPlayer player : List.of(worn, plain)) {
+                player.invulnerableTime = 0;
+                player.setAbsorptionAmount(4f);
+                player.hurt(player.damageSources().mobAttack(attacker), 5f);
+            }
+            same(helper, "absorption", worn, plain);
+            assertEq(helper, "and its soak", plain.getAbsorptionAmount(), worn.getAbsorptionAmount(), EPS);
+            assertEq(helper, "and still its health", worn.getHealth(), asc.attribute(AttributeSets.HEALTH), EPS);
+        } finally {
+            leave(helper, worn);
+            leave(helper, plain);
+        }
+        helper.succeed();
+    }
+
+    /**
+     * The built-in player's blueprint offers every layer it promises with the signature it promises; an overlay of
+     * one state changes that state alone; the main hand's grip goes on the main hand's arm for either handedness.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void thePlayersLayersReplaceOnlyWhatTheyAreFor(GameTestHelper helper) {
+        AnimationBlueprint built = PlayerBlueprintAsset.build();
+        for (String name : PlayerAnimLayers.ALL) {
+            AbpLayer layer = built.layer(name);
+            assertTrue(helper, "declares " + name, layer != null);
+            assertEq(
+                    helper,
+                    name + "'s inputs",
+                    PlayerAnimLayers.takesInPose(name) ? List.of(PlayerAnimLayers.IN_POSE) : List.of(),
+                    layer.inputs());
+        }
+        PlayerGraph player = playerGraph(helper, built);
+        int stand = VanillaPlayerAnimUpdate.BaseState.STAND.ordinal();
+        int moving = VanillaPlayerAnimUpdate.BaseState.LOCOMOTION.ordinal();
+        int leg = player.skeleton.indexOf("upper_leg_l");
+        int armR = player.skeleton.indexOf("upper_arm_r");
+        int armL = player.skeleton.indexOf("upper_arm_l");
+
+        AnimGraphInstance idleOverlay = player.overlay(PlayerAnimLayers.IDLE, false, "estest:cx_idle_pose");
+        LocalPose standing = player.pose(stand, false, null);
+        LocalPose standingOver = player.pose(stand, false, idleOverlay);
+        assertTrue(helper, "⭐ an Idle overlay changes standing", differs(standing, standingOver, leg));
+        idleOverlay = player.overlay(PlayerAnimLayers.IDLE, false, "estest:cx_idle_pose");
+        assertTrue(
+                helper,
+                "⭐ and not moving",
+                !differs(player.pose(moving, false, null), player.pose(moving, false, idleOverlay), leg));
+
+        for (boolean leftHanded : new boolean[] {false, true}) {
+            LocalPose holding = player.pose(stand, leftHanded, null);
+            LocalPose gripped = player.pose(
+                    stand, leftHanded, player.overlay(PlayerAnimLayers.MAIN_HAND_HOLD, true, "estest:cx_grip"));
+            int main = leftHanded ? armL : armR;
+            int off = leftHanded ? armR : armL;
+            assertTrue(
+                    helper,
+                    "⭐ the grip is on the main hand, left-handed: " + leftHanded,
+                    differs(holding, gripped, main));
+            assertTrue(
+                    helper, "⭐ and not on the off hand, left-handed: " + leftHanded, !differs(holding, gripped, off));
+        }
+        helper.succeed();
+    }
+
+    /**
+     * The built-in player's montage slots: an upper-body montage leaves the legs and lets the head go on looking; a
+     * full-body one has the head as well, and the cape is still hung off a chestplate under it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void thePlayersMontageSlotsCoverWhatTheyPromise(GameTestHelper helper) {
+        PlayerGraph player = playerGraph(helper, PlayerBlueprintAsset.build());
+        int stand = VanillaPlayerAnimUpdate.BaseState.STAND.ordinal();
+        int leg = player.skeleton.indexOf("upper_leg_l");
+        int arm = player.skeleton.indexOf("upper_arm_r");
+        int head = player.skeleton.indexOf("head");
+        int cape = player.skeleton.indexOf("cape");
+        Quaternionf clipTurn = new Quaternionf().rotationX(1.2f);
+
+        LocalPose none = player.pose(stand, false, null);
+        LocalPose upper = player.montagePose(stand, PlayerAnimLayers.SLOT_UPPER_BODY);
+        assertTrue(helper, "⭐ upper body: the arm plays it", differs(none, upper, arm));
+        assertTrue(helper, "⭐ upper body: the legs do not", !differs(none, upper, leg));
+        assertTrue(
+                helper,
+                "⭐ upper body: the head still looks where the player looks",
+                Math.abs(clipTurn.dot(upper.getRotation(head, new Quaternionf()))) < 0.99f);
+
+        LocalPose full = player.montagePose(stand, PlayerAnimLayers.SLOT_FULL_BODY);
+        assertTrue(helper, "⭐ full body: the legs play it", differs(none, full, leg));
+        assertTrue(
+                helper,
+                "⭐ full body: the head is the montage's",
+                Math.abs(clipTurn.dot(full.getRotation(head, new Quaternionf()))) > 0.999f);
+        LocalPose bindPose = new LocalPose(player.skeleton.jointCount());
+        player.skeleton.copyBindPoseTo(bindPose);
+        Vector3f bind = bindPose.getTranslation(cape, new Vector3f());
+        assertEq(
+                helper,
+                "⭐ full body: the cape is still moved off the chestplate",
+                bind.y + CAPE_OFFSET_Y,
+                full.ty(cape),
+                EPS);
+        helper.succeed();
+    }
+
+    // ---- animation layer interfaces ----
+
+    /**
+     * An interface written and read back is the same interface; a layer without a name, or named twice, is dropped,
+     * since no blueprint could declare it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anInterfaceIsSavedAndReadAsItWas(GameTestHelper helper) {
+        AnimLayerInterface written = new AnimLayerInterface(
+                List.of(new IRLayer("Idle", List.of()), new IRLayer("Grip", List.of("In Pose", "Aim"))));
+        assertEq(
+                helper,
+                "⭐ read back as written",
+                written,
+                AnimLayerInterfaceCodec.read(AnimLayerInterfaceCodec.write(written)));
+        AnimLayerInterface messy = new AnimLayerInterface(
+                List.of(new IRLayer("Idle", List.of()), new IRLayer("", List.of()), new IRLayer("Idle", List.of("X"))));
+        assertEq(
+                helper,
+                "a blank one and the second Idle dropped",
+                List.of(new IRLayer("Idle", List.of())),
+                AnimLayerInterfaceCodec.read(AnimLayerInterfaceCodec.write(messy))
+                        .layers());
+        assertEq(
+                helper,
+                "⭐ the built-in player's is registered, as its layers",
+                PlayerAnimLayers.INTERFACE,
+                ESAssets.client().get(ESAssetKinds.ANIM_LAYER_INTERFACE, PlayerAnimLayers.INTERFACE_ID));
+        helper.succeed();
+    }
+
+    /**
+     * Implementing an interface declares its layers with its inputs, empty, and holds them — not renamed, removed or
+     * given other inputs — until it is no longer implemented; it is saved with the blueprint; and the built-in player's
+     * blueprint implements its own.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void implementingAnInterfaceDeclaresItsLayersAndHoldsThem(GameTestHelper helper) {
+        AnimationBlueprint blueprint = new AnimationBlueprint();
+        AbpLayer own = blueprint.addLayer();
+        blueprint.renameLayer(own, PlayerAnimLayers.IDLE);
+        blueprint.setLayerInputs(own, List.of("Something"));
+        blueprint.setLayerInterfaces(List.of(PlayerAnimLayers.INTERFACE_ID));
+        for (IRLayer wanted : PlayerAnimLayers.INTERFACE.layers()) {
+            AbpLayer layer = blueprint.layer(wanted.name());
+            assertTrue(helper, "⭐ declares " + wanted.name(), layer != null);
+            assertEq(helper, wanted.name() + "'s inputs", wanted.inputs(), layer.inputs());
+        }
+        assertEq(helper, "⭐ a layer it had of that name is given the interface's inputs", List.of(), own.inputs());
+        AbpLayer grip = blueprint.layer(PlayerAnimLayers.MAIN_HAND_HOLD);
+        assertEq(helper, "held: the interface's", PlayerAnimLayers.INTERFACE_ID, blueprint.interfaceOf(grip));
+        assertTrue(
+                helper,
+                "⭐ not renamed",
+                !blueprint.renameLayer(grip, "Grip") && !blueprint.canRenameLayer(grip, "Grip"));
+        assertTrue(helper, "⭐ not given other inputs", !blueprint.setLayerInputs(grip, List.of("A", "B")));
+        assertTrue(helper, "⭐ not removed", !blueprint.removeLayer(grip) && blueprint.layer(grip.name()) == grip);
+
+        AnimationBlueprint read = AnimationBlueprintResource.INSTANCE.deserializeBlueprint(
+                AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint));
+        assertEq(helper, "⭐ saved with the blueprint", List.of(PlayerAnimLayers.INTERFACE_ID), read.layerInterfaces());
+        assertTrue(
+                helper,
+                "and held after reading",
+                read.interfaceOf(read.layer(PlayerAnimLayers.MAIN_HAND_HOLD)) != null);
+
+        blueprint.setLayerInterfaces(List.of());
+        assertTrue(helper, "no longer implemented: the layer stays", blueprint.layer(grip.name()) == grip);
+        assertTrue(helper, "and is an ordinary layer again", blueprint.renameLayer(grip, "Grip"));
+
+        assertEq(
+                helper,
+                "⭐ the built-in player's blueprint implements the built-in player's interface",
+                List.of(PlayerAnimLayers.INTERFACE_ID),
+                PlayerBlueprintAsset.build().layerInterfaces());
+        helper.succeed();
+    }
+
+    /**
+     * The point of the interface: a blueprint implementing the built-in player's, with only Idle filled, links into
+     * the built-in player's and changes standing alone — every layer it left empty is left to the player's own.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anOverlayFillingOneLayerOfTheInterfaceChangesThatOne(GameTestHelper helper) {
+        AnimationBlueprint overlay = new AnimationBlueprint();
+        overlay.setLayerInterfaces(List.of(PlayerAnimLayers.INTERFACE_ID));
+        var idle = overlay.layer(PlayerAnimLayers.IDLE).graph().graphModel;
+        NodeModel clip = GraphAuthoring.addNode(idle, SequencePlayerEditorNode.class, new Vector2f(-300, 0));
+        GraphAuthoring.setOption(clip, "clip", "estest:cx_idle_pose");
+        GraphAuthoring.wire(idle, clip, "pose", GraphAuthoring.require(idle, OutputPoseEditorNode.class), "result");
+        CompileResult compiled = AnimGraphCompiler.compile(AnimGraphIRCodec.read(
+                AnimationBlueprintResource.INSTANCE.serializeBlueprint(overlay).getCompound("ir")));
+        assertTrue(helper, "the overlay compiles: " + compiled.report(), compiled.success());
+
+        PlayerGraph player = playerGraph(helper, PlayerBlueprintAsset.build());
+        int leg = player.skeleton.indexOf("upper_leg_l");
+        int arm = player.skeleton.indexOf("upper_arm_r");
+        int stand = VanillaPlayerAnimUpdate.BaseState.STAND.ordinal();
+        int moving = VanillaPlayerAnimUpdate.BaseState.LOCOMOTION.ordinal();
+        AnimGraphInstance standingOverlay = AnimGraphBinding.bind(
+                        compiled.graph(), player.skeleton, player.clips::apply)
+                .newInstance();
+        AnimGraphInstance withOverlay = player.fresh(stand, false);
+        assertEq(helper, "⭐ only Idle's one call site linked", 1, withOverlay.linkLayers(standingOverlay));
+        LocalPose standing = player.pose(stand, false, null);
+        LocalPose standingOver = player.run(withOverlay);
+        assertTrue(helper, "⭐ standing changed", differs(standing, standingOver, leg));
+        assertTrue(helper, "⭐ the hold it left empty is the player's own", !differs(standing, standingOver, arm));
+        AnimGraphInstance movingOverlay = AnimGraphBinding.bind(compiled.graph(), player.skeleton, player.clips::apply)
+                .newInstance();
+        assertTrue(
+                helper,
+                "⭐ and moving is the player's own",
+                !differs(player.pose(moving, false, null), player.pose(moving, false, movingOverlay), leg));
+        helper.succeed();
+    }
+
+    /**
+     * The weapon example's stance ({@code /es example weapon}) fills exactly the three layers it says — standing,
+     * moving and the main hand's grip, called once, once and twice — and leaves the rest of the player's interface to
+     * the player.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void theWeaponExamplesStanceFillsItsThreeLayers(GameTestHelper helper) {
+        CompileResult compiled = AnimGraphCompiler.compile(AnimGraphIRCodec.read(AnimationBlueprintResource.INSTANCE
+                .serializeBlueprint(ComposableWeaponExample.stance())
+                .getCompound("ir")));
+        assertTrue(helper, "the stance compiles: " + compiled.report(), compiled.success());
+        PlayerGraph player = playerGraph(helper, PlayerBlueprintAsset.build());
+        AnimGraphInstance stance = AnimGraphBinding.bind(
+                        compiled.graph(), player.skeleton, player.clips::apply, ref -> ESAssets.server()
+                                .get(ESAssetKinds.BLEND_SPACE, ref))
+                .newInstance();
+        int stand = VanillaPlayerAnimUpdate.BaseState.STAND.ordinal();
+        AnimGraphInstance body = player.fresh(stand, false);
+        assertEq(helper, "⭐ Idle, Move and both arms' main-hand grip call sites", 4, body.linkLayers(stance));
+        int leg = player.skeleton.indexOf("upper_leg_l");
+        assertTrue(
+                helper,
+                "⭐ and standing is its crouch",
+                differs(player.pose(stand, false, null), player.run(body), leg));
+        helper.succeed();
+    }
+
+    // ---- fixtures ----
+
+    private static final VarType STRING_REF = VarType.reference("estest_cx_string", "String", String.class, 0);
+    private static final String STAMINA = "estest:cx_stamina";
+    private static final float CAPE_OFFSET_Y = 0.1f;
+
+    private static ResourceLocation id(String path) {
+        return ResourceLocation.fromNamespaceAndPath("estest", path);
+    }
+
+    private static Skeleton skeleton() {
+        Joint[] joints = {new Joint("root", -1), new Joint("spine", 0)};
+        return new Skeleton(joints, new LocalPose(joints.length));
+    }
+
+    private static Clip constX(String name, String joint, float x) {
+        Track track = new Track(
+                joint, TrackPath.TRANSLATION, Interpolation.STEP, new float[] {0f, 1f}, new float[] {x, 0, 0, x, 0, 0});
+        return new Clip(name, 1f, true, new Track[] {track}, new NotifyEvent[0], null);
+    }
+
+    private static Clip turnedX(String name, float radians, String... joints) {
+        Quaternionf q = new Quaternionf().rotationX(radians);
+        Track[] tracks = new Track[joints.length];
+        for (int i = 0; i < joints.length; i++) {
+            tracks[i] = new Track(joints[i], TrackPath.ROTATION, Interpolation.STEP, new float[] {0f, 1f}, new float[] {
+                q.x, q.y, q.z, q.w, q.x, q.y, q.z, q.w
+            });
+        }
+        return new Clip(name, 1f, true, tracks, new NotifyEvent[0], null);
+    }
+
+    private static Montage montage(String id, String slot, String clipRef) {
+        return new Montage(
+                id,
+                Montage.DEFAULT_GROUP,
+                List.of(new MontageSlotTrack(slot, List.of(new MontageSegment(clipRef, 0f, 1f)))),
+                Montage.defaultSections(),
+                noBlend(),
+                noBlend(),
+                -1f,
+                false,
+                "",
+                0,
+                new NotifyEvent[0]);
+    }
+
+    private static IRNode node(List<IRNode> nodes, String type, Map<String, Object> options) {
+        IRNode node = new IRNode(UUID.randomUUID(), type, options);
+        nodes.add(node);
+        return node;
+    }
+
+    /** A layer body passing its input through, or playing {@code clip} from the spine up over it. */
+    private static IRGraph layerBody(@javax.annotation.Nullable String clip) {
+        List<IRNode> nodes = new ArrayList<>();
+        List<IRWire> wires = new ArrayList<>();
+        IRNode in = node(nodes, NodeTypeIds.LAYER_INPUT_POSE, Map.of("index", 0));
+        IRNode out = node(nodes, NodeTypeIds.OUTPUT_POSE, Map.of());
+        if (clip == null) {
+            wires.add(new IRWire(in.id(), "pose", out.id(), "result"));
+        } else {
+            IRNode player = node(nodes, NodeTypeIds.SEQUENCE_PLAYER, Map.of("clip", clip));
+            IRNode blend = node(
+                    nodes,
+                    NodeTypeIds.LAYERED_BLEND_PER_BONE,
+                    Map.of("layers", 1, "layer0.bones", new String[] {"spine"}, "layer0.depths", new int[] {0}));
+            wires.add(new IRWire(in.id(), "pose", blend.id(), "base"));
+            wires.add(new IRWire(player.id(), "pose", blend.id(), "blend0"));
+            wires.add(new IRWire(blend.id(), "pose", out.id(), "result"));
+        }
+        return new IRGraph(IRGraph.CURRENT_VERSION, IRGraph.LAYER, nodes, wires, List.of(), Map.of());
+    }
+
+    /** The body's blueprint: the walk, then the {@code Upper} layer, with the variables an overlay reads. */
+    private static IRGraph mainIr() {
+        List<IRNode> nodes = new ArrayList<>();
+        IRNode walk = node(nodes, NodeTypeIds.SEQUENCE_PLAYER, Map.of("clip", "walk"));
+        IRNode call = node(nodes, NodeTypeIds.LINKED_ANIM_LAYER, Map.of("layer", "Upper"));
+        IRNode out = node(nodes, NodeTypeIds.OUTPUT_POSE, Map.of());
+        return new IRGraph(
+                IRGraph.CURRENT_VERSION,
+                IRGraph.ANIMGRAPH,
+                nodes,
+                List.of(
+                        new IRWire(walk.id(), "pose", call.id(), "in0"),
+                        new IRWire(call.id(), "pose", out.id(), "result")),
+                List.of(
+                        new IRVariable("MoveSpeed", VarType.FLOAT, 0f),
+                        new IRVariable("Facing", VarType.VECTOR, VarType.VECTOR.defaults()),
+                        new IRVariable("IsArmed", VarType.BOOL, 0f),
+                        IRVariable.reference("Weapon", STRING_REF)),
+                Map.of(IRGraph.layerKey("Upper"), layerBody(null)),
+                RootMotionMode.DEFAULT,
+                List.of(new IRLayer("Upper", List.of("In Pose"))));
+    }
+
+    /** An overlay implementing {@code Upper} with {@code clip} from the spine up, and the variables a reader writes. */
+    private static IRGraph overlayIr(@javax.annotation.Nullable String clip, boolean outputs) {
+        List<IRNode> nodes = new ArrayList<>();
+        node(nodes, NodeTypeIds.OUTPUT_POSE, Map.of());
+        List<IRVariable> variables = outputs
+                ? List.of(
+                        new IRVariable("OutSpeed", VarType.FLOAT, 0f),
+                        new IRVariable("OutFacing", VarType.VECTOR, VarType.VECTOR.defaults()),
+                        new IRVariable("OutArmed", VarType.BOOL, 0f),
+                        IRVariable.reference("OutWeapon", STRING_REF),
+                        new IRVariable("OutFound", VarType.BOOL, 0f),
+                        new IRVariable("OutMissingFound", VarType.BOOL, 1f))
+                : List.of();
+        return new IRGraph(
+                IRGraph.CURRENT_VERSION,
+                IRGraph.ANIMGRAPH,
+                nodes,
+                List.of(),
+                variables,
+                Map.of(IRGraph.layerKey("Upper"), layerBody(clip)),
+                RootMotionMode.DEFAULT,
+                List.of(new IRLayer("Upper", List.of("In Pose"))));
+    }
+
+    private static CompoundTag blueprintAsset(IRGraph ir, List<String> javaUpdates) {
+        CompoundTag tag = new CompoundTag();
+        tag.put("ir", AnimGraphIRCodec.write(ir));
+        tag.putInt("irVersion", IRGraph.CURRENT_VERSION);
+        if (!javaUpdates.isEmpty()) {
+            ListTag list = new ListTag();
+            javaUpdates.forEach(update -> list.add(StringTag.valueOf(update)));
+            tag.put(AnimationBlueprint.JAVA_UPDATES_TAG, list);
+        }
+        return tag;
+    }
+
+    private static AnimGraphInstance instance(IRGraph ir, Skeleton skeleton) {
+        CompileResult compiled = AnimGraphCompiler.compile(ir);
+        if (!compiled.success()) {
+            throw new IllegalStateException(compiled.report().toString());
+        }
+        Map<String, Clip> clips = Map.of("walk", constX("walk", "root", 5f));
+        return AnimGraphBinding.bind(compiled.graph(), skeleton, clips::get).newInstance();
+    }
+
+    private static ESObject rigged(String name, Skeleton skeleton, String blueprint) {
+        ESObject root = new ESObject(name);
+        ESObject[] bones = new ESObject[skeleton.jointCount()];
+        for (int i = 0; i < bones.length; i++) {
+            bones[i] = new ESObject(skeleton.joint(i).name());
+            int parent = skeleton.joint(i).parent();
+            (parent < 0 ? root : bones[parent]).addChild(bones[i]);
+        }
+        AnimationBlueprintComponent abp = root.addComponent(new AnimationBlueprintComponent());
+        abp.setSkeletonRef("estest:cx_skeleton");
+        abp.setRootBone(bones[0]);
+        abp.setBones(bones);
+        abp.setBlueprintRef(blueprint);
+        return root;
+    }
+
+    private static ESObject overlayPrefab(String name, String blueprint) {
+        ESObject root = new ESObject(name);
+        root.addComponent(new AnimLayerOverlayComponent()).setBlueprintRef(blueprint);
+        return root;
+    }
+
+    /** Runs {@code body} with the layer fixture's assets installed and its prefabs registered, then takes them away. */
+    private static void withLayerFixture(Runnable body) {
+        Skeleton skeleton = skeleton();
+        BlueprintJavaUpdates.register(
+                MAIN_UPDATE,
+                () -> (inst, dt) -> {},
+                List.of(new BlueprintJavaUpdates.Variable("MoveSpeed", VarType.FLOAT)));
+        ESAssets previous = ESAssets.server();
+        List<ResourceLocation> prefabs = List.of(BODY, LOW, HIGH, ARMED_WEAPON, MOVER, WATCHER);
+        prefabs.forEach(Prefabs::unregister);
+        Prefabs.register(BODY, () -> rigged("Body", skeleton, MAIN_BP));
+        Prefabs.register(LOW, () -> overlayPrefab("Low", LOW_BP));
+        Prefabs.register(HIGH, () -> overlayPrefab("High", HIGH_BP));
+        Prefabs.register(ARMED_WEAPON, () -> {
+            ESObject root = rigged("Weapon", skeleton, MAIN_BP);
+            root.addComponent(new AnimLayerOverlayComponent()).setBlueprintRef(HIGH_BP);
+            return root;
+        });
+        Prefabs.register(MOVER, () -> {
+            ESObject root = new ESObject("Mover");
+            root.addComponent(new CharacterMovementComponent());
+            return root;
+        });
+        Prefabs.register(WATCHER, () -> {
+            ESObject root = new ESObject("Watcher");
+            root.addComponent(new CharacterMovementComponent());
+            return root;
+        });
+        try {
+            ESAssets.installServer(ESAssets.builder()
+                    .put(ESAssetKinds.SKELETON, "estest:cx_skeleton", skeleton)
+                    .put(ESAssetKinds.CLIP, "walk", constX("walk", "root", 5f))
+                    .put(ESAssetKinds.CLIP, "low", constX("low", "spine", 2f))
+                    .put(ESAssetKinds.CLIP, "high", constX("high", "spine", 9f))
+                    .put(ESAssetKinds.BLUEPRINT, MAIN_BP, blueprintAsset(mainIr(), List.of(MAIN_UPDATE.toString())))
+                    .put(ESAssetKinds.BLUEPRINT, LOW_BP, blueprintAsset(overlayIr("low", false), List.of()))
+                    .put(ESAssetKinds.BLUEPRINT, HIGH_BP, blueprintAsset(overlayIr("high", false), List.of()))
+                    .build());
+            body.run();
+        } finally {
+            ESAssets.installServer(previous);
+            prefabs.forEach(Prefabs::unregister);
+        }
+    }
+
+    private static AnimationBlueprintComponent bodyBlueprint(LivingEntity host) {
+        ESLevelRuntime.tick(host);
+        return ESEntityRuntime.instance(host, ESMount.BODY).root().getComponent(AnimationBlueprintComponent.class);
+    }
+
+    /** One tick for the mounts, a frame for the pose (twice: an overlay is gathered, then linked), then the joint. */
+    private static float poseX(LivingEntity host, AnimationBlueprintComponent abp, int joint) {
+        ESLevelRuntime.tick(host);
+        frameThenTick(host);
+        frameThenTick(host);
+        return abp.animationPose().tx(joint);
+    }
+
+    /** What a client watching {@code from} is sent of it, read into {@code to}. */
+    private static void tellNet(AnimationBlueprintComponent from, AnimationBlueprintComponent to) {
+        var schema = from.stateSchema();
+        ESStateBytes bytes = new ESStateBytes();
+        schema.write(from, schema.netMask(), bytes);
+        schema.read(to, schema.netMask(), ESStateBytes.reading(bytes.toByteArray()));
+    }
+
+    private static NodeModel readMain(
+            com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl model,
+            String variable,
+            float y) {
+        NodeModel read = GraphAuthoring.addNode(model, EsEventNodes.GetMainVariable.class, new Vector2f(100, y));
+        GraphAuthoring.setOption(read, EsEventNodes.GetMainVariable.BLUEPRINT_OPTION, MAIN_BP);
+        GraphAuthoring.setOption(read, EsEventNodes.GetMainVariable.VARIABLE_OPTION, variable);
+        return read;
+    }
+
+    private record Grants(ResourceLocation weapon, AbilityDef setAbility, AbilityDef rowAbility, AtomicInteger ends) {
+        void close() {
+            Prefabs.unregister(weapon);
+        }
+    }
+
+    /**
+     * A weapon granting an attribute set (stamina, and health, which the body has already), an ability set (an ability
+     * and a lasting effect) and one ability of its own.
+     */
+    private static Grants grants() {
+        AtomicInteger ends = new AtomicInteger();
+        AttributeSets.register(AttributeSetDef.of(
+                "estest:cx_stamina_set",
+                AttributeDef.atLeast(STAMINA, 30f, 0f),
+                AttributeDef.atLeast(AttributeSets.HEALTH, 99f, 0f)));
+        AbilityDef setAbility = GameplayAbilities.register(
+                "estest:cx_set_ability",
+                AbilitySettings.of(
+                        GameplayTagContainer.of(GameplayTag.of("estest.cx.granted")), null, null, null, null, "", ""),
+                () -> new GameplayAbility() {
+                    @Override
+                    public void onActivate(AbilityActivation run) {}
+
+                    @Override
+                    public void onEnd(AbilityActivation run, boolean cancelled) {
+                        ends.incrementAndGet();
+                    }
+                });
+        AbilityDef rowAbility =
+                GameplayAbilities.register("estest:cx_row_ability", AbilitySettings.NONE, () -> new GameplayAbility() {
+                    @Override
+                    public void onActivate(AbilityActivation run) {}
+                });
+        EffectDef lasting = GameplayEffects.register(
+                EffectDef.builder("estest:cx_lasting").lasting(60f).build());
+        AbilitySetDef set = AbilitySets.register(
+                "estest:cx_weapon_set",
+                new AbilitySetDef(
+                        "estest:cx_weapon_set",
+                        List.of(new AbilitySetDef.Entry(setAbility.id(), AbilitySpec.NO_INPUT)),
+                        List.of(new EffectEntry(lasting.id(), List.of()))));
+        ResourceLocation weapon = id("cx_granting_weapon");
+        Prefabs.unregister(weapon);
+        Prefabs.register(weapon, () -> {
+            ESObject root = new ESObject("Weapon");
+            AbilityGrantComponent grant = root.addComponent(new AbilityGrantComponent());
+            grant.setAttributeSetRefs(List.of("estest:cx_stamina_set"));
+            grant.setAbilitySetRefs(List.of(set.id()));
+            grant.setAbilityEntries(List.of(new AbilitySetDef.Entry(rowAbility.id(), AbilitySpec.NO_INPUT)));
+            return root;
+        });
+        return new Grants(weapon, setAbility, rowAbility, ends);
+    }
+
+    private static AbilitySpec findSpec(AbilitySystemComponent asc, AbilityDef def) {
+        for (AbilitySpec spec : asc.abilities()) {
+            if (spec.def().equals(def)) {
+                return spec;
+            }
+        }
+        return null;
+    }
+
+    private static ServerPlayer player(GameTestHelper helper, double x) {
+        ServerPlayer player = helper.makeMockServerPlayerInLevel();
+        player.setGameMode(GameType.SURVIVAL);
+        player.moveTo(helper.absoluteVec(new net.minecraft.world.phys.Vec3(x, 2, 1.5)));
+        // a mount is sent to the player and to every player tracking it, mock players included, whose connections take
+        // no attachments until told they do (as DefaultPlayerBodyGameTest)
+        for (ServerPlayer each : helper.getLevel().getServer().getPlayerList().getPlayers()) {
+            ChannelAttributes.getOrCreateCommonChannels(each.connection.getConnection(), ConnectionProtocol.PLAY)
+                    .add(SyncAttachmentsPayload.TYPE.id());
+        }
+        return player;
+    }
+
+    private static void leave(GameTestHelper helper, ServerPlayer player) {
+        IESEntity body = IESEntity.of(player);
+        for (ESMount mount : List.copyOf(body.esMounts())) {
+            body.removeESMount(mount.id());
+        }
+        helper.getLevel().getServer().getPlayerList().remove(player);
+    }
+
+    private static void same(GameTestHelper helper, String what, LivingEntity worn, LivingEntity plain) {
+        assertEq(
+                helper,
+                "⭐ " + what + ": the same health as a player not wearing it",
+                plain.getHealth(),
+                worn.getHealth(),
+                EPS);
+    }
+
+    private static boolean differs(LocalPose a, LocalPose b, int joint) {
+        Quaternionf qa = a.getRotation(joint, new Quaternionf());
+        Quaternionf qb = b.getRotation(joint, new Quaternionf());
+        return Math.abs(qa.dot(qb)) < 0.9999f;
+    }
+
+    /** The built-in player's blueprint, compiled and bound with its own clips and the few a test adds. */
+    private record PlayerGraph(AnimGraphBinding binding, Skeleton skeleton, Function<String, Clip> clips) {
+
+        AnimGraphInstance fresh(int base, boolean leftHanded) {
+            AnimGraphInstance instance = binding.newInstance();
+            instance.setMontagePlayer(new MontagePlayer(clips::apply));
+            set(instance, VanillaPlayerAnimUpdate.BASE, base);
+            set(instance, VanillaPlayerAnimUpdate.SPEED, 3f);
+            set(instance, VanillaPlayerAnimUpdate.RATE, 1f);
+            set(instance, VanillaPlayerAnimUpdate.ACTION_RATE, 1f);
+            set(instance, VanillaPlayerAnimUpdate.RIGHT_WEIGHT, 1f);
+            set(instance, VanillaPlayerAnimUpdate.LEFT_WEIGHT, 1f);
+            set(instance, VanillaPlayerAnimUpdate.HEAD_WEIGHT, 1f);
+            set(instance, VanillaPlayerAnimUpdate.HEAD_YAW, 0f, 30f, 0f);
+            set(instance, VanillaPlayerAnimUpdate.CAPE_OFFSET, 0f, CAPE_OFFSET_Y, 0f);
+            set(instance, VanillaPlayerAnimUpdate.LEFT_HANDED, leftHanded ? 1f : 0f);
+            return instance;
+        }
+
+        LocalPose pose(int base, boolean leftHanded, @javax.annotation.Nullable AnimGraphInstance overlay) {
+            AnimGraphInstance instance = fresh(base, leftHanded);
+            if (overlay != null && instance.linkLayers(overlay) == 0) {
+                throw new IllegalStateException("the overlay linked nothing");
+            }
+            return run(instance);
+        }
+
+        LocalPose montagePose(int base, String slot) {
+            AnimGraphInstance instance = fresh(base, false);
+            Montage montage = montage("estest:cx_" + slot, slot, "estest:cx_turn");
+            instance.montages().play(montage, 1f, 0f, true);
+            return run(instance);
+        }
+
+        private LocalPose run(AnimGraphInstance instance) {
+            instance.update(0f);
+            for (int i = 0; i < 4; i++) {
+                if (instance.montages() != null) {
+                    instance.montages().advance(0.05f);
+                    instance.montages().snapshotForEvaluation();
+                }
+                instance.update(0.05f);
+            }
+            LocalPose pose = new LocalPose(skeleton.jointCount());
+            instance.evaluate(pose);
+            return pose;
+        }
+
+        /** An overlay implementing {@code layer} (with or without its input) by playing {@code clip}. */
+        AnimGraphInstance overlay(String layer, boolean takesPose, String clip) {
+            List<IRNode> nodes = new ArrayList<>();
+            List<IRWire> wires = new ArrayList<>();
+            IRNode player = node(nodes, NodeTypeIds.SEQUENCE_PLAYER, Map.of("clip", clip));
+            IRNode out = node(nodes, NodeTypeIds.OUTPUT_POSE, Map.of());
+            wires.add(new IRWire(player.id(), "pose", out.id(), "result"));
+            IRGraph body = new IRGraph(IRGraph.CURRENT_VERSION, IRGraph.LAYER, nodes, wires, List.of(), Map.of());
+            List<IRNode> mainNodes = new ArrayList<>();
+            node(mainNodes, NodeTypeIds.OUTPUT_POSE, Map.of());
+            IRGraph ir = new IRGraph(
+                    IRGraph.CURRENT_VERSION,
+                    IRGraph.ANIMGRAPH,
+                    mainNodes,
+                    List.of(),
+                    List.of(),
+                    Map.of(IRGraph.layerKey(layer), body),
+                    RootMotionMode.DEFAULT,
+                    List.of(new IRLayer(layer, takesPose ? List.of(PlayerAnimLayers.IN_POSE) : List.of())));
+            CompileResult compiled = AnimGraphCompiler.compile(ir);
+            if (!compiled.success()) {
+                throw new IllegalStateException(compiled.report().toString());
+            }
+            return AnimGraphBinding.bind(compiled.graph(), skeleton, clips::apply)
+                    .newInstance();
+        }
+
+        private static void set(AnimGraphInstance instance, String name, float... values) {
+            int slot = instance.paramIndex(name);
+            for (int i = 0; slot >= 0 && i < values.length; i++) {
+                instance.setParamRaw(slot + i, values[i]);
+            }
+        }
+    }
+
+    private static PlayerGraph playerGraph(GameTestHelper helper, AnimationBlueprint blueprint) {
+        CompoundTag asset = AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint);
+        CompileResult compiled = AnimGraphCompiler.compile(AnimGraphIRCodec.read(asset.getCompound("ir")));
+        assertTrue(helper, "the player's blueprint compiles: " + compiled.report(), compiled.success());
+        Skeleton skeleton = PlayerModelAssets.INSTANCE.skeleton();
+        Map<String, Clip> ours = Map.of(
+                "estest:cx_idle_pose", turnedX("estest:cx_idle_pose", 0.8f, "upper_leg_l", "upper_leg_r"),
+                "estest:cx_grip", turnedX("estest:cx_grip", -1.1f, "upper_arm_r", "upper_arm_l"),
+                "estest:cx_turn", turnedX("estest:cx_turn", 1.2f, "upper_arm_r", "head", "upper_leg_l"));
+        Function<String, Clip> clips =
+                ref -> ours.containsKey(ref) ? ours.get(ref) : ESAssets.server().get(ESAssetKinds.CLIP, ref);
+        AnimGraphBinding binding =
+                AnimGraphBinding.bind(compiled.graph(), skeleton, clips::apply, ref -> ESAssets.server()
+                        .get(ESAssetKinds.BLEND_SPACE, ref));
+        assertTrue(
+                helper,
+                "every clip of the player's found: " + binding.diagnostics(),
+                binding.diagnostics().isEmpty());
+        return new PlayerGraph(binding, skeleton, clips);
+    }
+}

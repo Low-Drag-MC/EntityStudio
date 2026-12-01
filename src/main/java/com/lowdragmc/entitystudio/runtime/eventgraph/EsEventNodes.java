@@ -6,6 +6,8 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.notify.NotifyFire;
 import com.lowdragmc.entitystudio.core.notify.NotifyPhase;
 import com.lowdragmc.entitystudio.runtime.animation.EsTypeHandles;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.kilagraph.graph.core.AnnotatedNode;
 import com.lowdragmc.kilagraph.graph.core.ExecInputPort;
 import com.lowdragmc.kilagraph.graph.core.ExecOutputPort;
@@ -14,12 +16,20 @@ import com.lowdragmc.kilagraph.graph.core.Option;
 import com.lowdragmc.kilagraph.graph.core.OutputPort;
 import com.lowdragmc.kilagraph.graph.exec.EvalContext;
 import com.lowdragmc.kilagraph.graph.exec.ExecContext;
+import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
+import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
+import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.node.NodeAttribute;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandles.ExecutionFlow;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IOptionDefinitionContext;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.definition.IPortDefinitionContext;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
@@ -359,45 +369,165 @@ public final class EsEventNodes {
         public void evaluate(EvalContext ctx) {
             String name = ctx.getOption("var", String.class, "");
             AnimGraphInstance instance = instanceOf(ctx);
-            if (instance == null || name.isEmpty()) {
+            if (instance == null || !publish(ctx, instance, name)) {
                 ctx.setOutput("out", 0f);
+            }
+        }
+    }
+
+    /**
+     * Publishes a variable on {@code out}, shaped as its pin carries it; false, publishing nothing, when the blueprint
+     * does not declare it. The reference lane first: a reference has no parameter slot, so asking for one would fall
+     * through to "unknown variable" and publish a float where an object was declared. A number goes out as a primitive:
+     * this is read every frame, and boxing it is an allocation per read.
+     */
+    private static boolean publish(EvalContext ctx, AnimGraphInstance instance, String name) {
+        if (name.isEmpty()) {
+            return false;
+        }
+        int refIndex = instance.refIndex(name);
+        if (refIndex >= 0) {
+            // null published as null: a reference pointing at nothing has to arrive downstream as nothing, or a reader
+            // falls back to a default and the graph quietly reads the wrong object
+            ctx.setOutput("out", instance.getRef(refIndex));
+            return true;
+        }
+        int slot = instance.paramIndex(name);
+        if (slot < 0) {
+            return false;
+        }
+        var params = instance.binding().graph().params();
+        int variable = params.indexOf(name);
+        // a boolean lives in the block as 0/1, but its pin is BOOL and every consumer downstream (KilaGraph's Branch
+        // above all) asks for a real Boolean: a float would coerce to nothing and take the false arm
+        if (variable >= 0 && params.type(variable).widget() == VarType.Widget.BOOLEAN) {
+            ctx.setOutput("out", (Object) (instance.getParam(slot) > 0.5f));
+            return true;
+        }
+        switch (params.widthOf(name)) {
+            case 2 -> ctx.setOutput("out", (Object) new Vector2f(instance.getParam(slot), instance.getParam(slot + 1)));
+            case 3 ->
+                ctx.setOutput("out", (Object) new Vector3f(
+                        instance.getParam(slot), instance.getParam(slot + 1), instance.getParam(slot + 2)));
+            case 4 ->
+                ctx.setOutput("out", (Object) new Vector4f(
+                        instance.getParam(slot), instance.getParam(slot + 1),
+                        instance.getParam(slot + 2), instance.getParam(slot + 3)));
+            default -> ctx.setOutput("out", instance.getParam(slot));
+        }
+        return true;
+    }
+
+    /** What a pin of {@code type} carries when there is nothing to read: the type's zero, nothing for a reference. */
+    @Nullable
+    private static Object zeroOf(@Nullable VarType type) {
+        if (type == null || type.isReference()) {
+            return null;
+        }
+        if (type.widget() == VarType.Widget.BOOLEAN) {
+            return false;
+        }
+        return switch (type.width()) {
+            case 2 -> new Vector2f();
+            case 3 -> new Vector3f();
+            case 4 -> new Vector4f();
+            default -> 0f;
+        };
+    }
+
+    /**
+     * Reads a variable of the main blueprint — the one this blueprint's layers are linked into, which worked it out
+     * earlier in the same update. So a weapon's layers reuse what the body already knows (how fast it moves, which way
+     * it looks) instead of working it out again. The {@code blueprint} option names the main blueprint, the
+     * {@code var} option is then a list of its variables, and the pin takes the chosen one's type. {@code found} is
+     * false, and the value its type's zero, when the blueprint it actually runs under has no such variable. Run on its
+     * own (previewed in its editor) a blueprint is its own main.
+     *
+     * @implNote Unreal's {@code Get Main Anim Instance}, cast to the main blueprint's class, then that class's variable:
+     *           the cast folded into the node, as {@code es_get_script_variable} folds {@code Cast To BP_X}. Matched
+     *           by name at run time rather than refused for another class, so the same overlay works under a copy of
+     *           the main blueprint.
+     */
+    @NodeAttribute(name = "es_get_main_variable", group = GROUP, graphTypes = EsEventGraph.class)
+    public static class GetMainVariable extends AnnotatedNode {
+
+        public static final String BLUEPRINT_OPTION = "blueprint";
+        public static final String VARIABLE_OPTION = "var";
+
+        @OutputPort
+        public boolean found;
+
+        @Override
+        protected void onDefineExtraOptions(IOptionDefinitionContext ctx) {
+            ctx.addOption(BLUEPRINT_OPTION, TypeHandles.STRING)
+                    .withDisplayName(Component.translatable("es.node.option.main_blueprint"))
+                    .withDefaultValue("")
+                    .withConfigurable((value, type) ->
+                            IConfigurable.create(group -> group.addConfigurator(InspectorFields.assetRef(
+                                    "",
+                                    ESAssetKinds.BLUEPRINT,
+                                    () -> value.getValue() instanceof String ref ? ref : "",
+                                    value::setValue))))
+                    .build();
+            ctx.addOption(VARIABLE_OPTION, TypeHandles.STRING)
+                    .withDisplayName(Component.translatable("es.node.option.variable"))
+                    .withDefaultValue("")
+                    .withConfigurable((value, type) -> IConfigurable.create(group -> {
+                        List<String> names = new ArrayList<>(
+                                BlueprintVariables.declared(optionValue(BLUEPRINT_OPTION, String.class, ""))
+                                        .keySet());
+                        Supplier<String> current = () -> value.getValue() instanceof String s ? s : "";
+                        // a free field while the blueprint cannot be read, so a node naming one not loaded here is
+                        // not emptied
+                        if (names.isEmpty()) {
+                            group.addConfigurator(new StringConfigurator("", current, value::setValue, "", false));
+                        } else {
+                            group.addConfigurator(new SelectorConfigurator<>(
+                                    "", current, value::setValue, "", false, names, Function.identity()));
+                        }
+                    }))
+                    .build();
+        }
+
+        @Override
+        protected void onDefineDynamicPorts(IPortDefinitionContext ctx) {
+            VarType type = declaredType();
+            // redefined whenever an option changes: the type a missing variable is zero of has moved with it
+            missingType = type;
+            missingTypeKnown = true;
+            ctx.addOutputPort("out", type == null ? TypeHandles.UNKNOWN : EsTypeHandles.forVarType(type))
+                    .withDisplayName(Component.translatable("kg.pin.out"));
+        }
+
+        @Nullable
+        private VarType declaredType() {
+            return BlueprintVariables.typeOf(
+                    optionValue(BLUEPRINT_OPTION, String.class, ""), optionValue(VARIABLE_OPTION, String.class, ""));
+        }
+
+        /**
+         * The pin's type as last looked up, for the zero of a missing variable: looking it up reads the asset library,
+         * which a node evaluated every frame must not do every frame.
+         */
+        @Nullable
+        private volatile VarType missingType;
+
+        private volatile boolean missingTypeKnown;
+
+        @Override
+        public void evaluate(EvalContext ctx) {
+            AnimGraphInstance instance = instanceOf(ctx);
+            String name = ctx.getOption(VARIABLE_OPTION, String.class, "");
+            boolean declared = instance != null && publish(ctx, instance.mainInstance(), name);
+            ctx.setOutput("found", declared);
+            if (declared) {
                 return;
             }
-            // the reference lane first: a reference has no parameter slot, so asking for one would fall through to
-            // "unknown variable" and publish a float where an object was declared
-            int refIndex = instance.refIndex(name);
-            if (refIndex >= 0) {
-                // null published as null: a reference pointing at nothing has to arrive downstream as nothing, or a
-                // reader falls back to a default and the graph quietly reads the wrong object
-                ctx.setOutput("out", instance.getRef(refIndex));
-                return;
+            if (!missingTypeKnown) {
+                missingType = declaredType();
+                missingTypeKnown = true;
             }
-            int slot = instance.paramIndex(name);
-            if (slot < 0) {
-                ctx.setOutput("out", 0f);
-                return;
-            }
-            var params = instance.binding().graph().params();
-            int variable = params.indexOf(name);
-            // a boolean lives in the block as 0/1, but its pin is BOOL and every consumer downstream (KilaGraph's
-            // Branch above all) asks for a real Boolean: a float would coerce to nothing and take the false arm
-            if (variable >= 0 && params.type(variable).widget() == VarType.Widget.BOOLEAN) {
-                ctx.setOutput("out", (Object) (instance.getParam(slot) > 0.5f));
-                return;
-            }
-            int width = params.widthOf(name);
-            switch (width) {
-                case 2 ->
-                    ctx.setOutput("out", (Object) new Vector2f(instance.getParam(slot), instance.getParam(slot + 1)));
-                case 3 ->
-                    ctx.setOutput("out", (Object) new Vector3f(
-                            instance.getParam(slot), instance.getParam(slot + 1), instance.getParam(slot + 2)));
-                case 4 ->
-                    ctx.setOutput("out", (Object) new Vector4f(
-                            instance.getParam(slot), instance.getParam(slot + 1),
-                            instance.getParam(slot + 2), instance.getParam(slot + 3)));
-                default -> ctx.setOutput("out", instance.getParam(slot));
-            }
+            ctx.setOutput("out", zeroOf(missingType));
         }
     }
 

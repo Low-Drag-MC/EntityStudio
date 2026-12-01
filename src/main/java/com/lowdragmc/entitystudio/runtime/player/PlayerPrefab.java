@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.player;
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESMountFlags;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -57,6 +58,7 @@ public final class PlayerPrefab {
      */
     public static void register() {
         VanillaPlayerAnimUpdate.register();
+        PlayerAnimLayers.register();
         Prefabs.register(ID, PlayerPrefab::build);
     }
 
@@ -104,6 +106,11 @@ public final class PlayerPrefab {
         wornOnHead(joints.get("head"));
 
         root.addComponent(skin(meshes));
+        // The one ability system of whoever wears this (doc 76): what a weapon or a skill worn beside it grants into,
+        // so
+        // two mods never each bring their own. Its default sets, so the player has the standard attributes and vanilla
+        // goes through them unchanged until something moves them (VanillaRule).
+        root.addComponent(new AbilitySystemComponent());
         // wide arms until a wearer's skin says otherwise: with no wearer (the editor's previews, a template being
         // edited) both pairs would be drawn, one inside the other
         for (String name : List.of("arms_slim", "layer_sleeve_r_slim", "layer_sleeve_l_slim")) {

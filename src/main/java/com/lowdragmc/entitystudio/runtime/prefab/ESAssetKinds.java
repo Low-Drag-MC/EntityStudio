@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.runtime.prefab;
 
 import com.lowdragmc.entitystudio.core.ability.AbilityDef;
 import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
+import com.lowdragmc.entitystudio.core.animgraph.ir.AnimLayerInterface;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.clip.Clip;
@@ -88,6 +89,7 @@ public final class ESAssetKinds {
     public static final String IK_RIG_ID = "ik_rig";
     public static final String IK_RETARGETER_ID = "ik_retargeter";
     public static final String BLUEPRINT_ID = "blueprint";
+    public static final String ANIM_LAYER_INTERFACE_ID = "anim_layer_interface";
     public static final String BLEND_SPACE_ID = "blend_space";
     public static final String INPUT_ACTION_ID = "input_action";
     public static final String INPUT_CONTEXT_ID = "input_context";
@@ -158,6 +160,15 @@ public final class ESAssetKinds {
     public static final ESAssetKind<CompoundTag> BLUEPRINT =
             register(ESAssetKind.builder(BLUEPRINT_ID, CompoundTag.class)
                     .file(ExposedVariables.ASSET_TYPE, ESAssetKinds::runtimeSegments)
+                    .build());
+    /**
+     * The layers a blueprint promises (doc 76): what blueprints implementing it declare, and the ones linked into them
+     * fill. Read where a blueprint is edited; nothing at run time asks for it, linking matches the layers themselves.
+     */
+    public static final ESAssetKind<AnimLayerInterface> ANIM_LAYER_INTERFACE =
+            register(ESAssetKind.builder(ANIM_LAYER_INTERFACE_ID, AnimLayerInterface.class)
+                    .file(AnimLayerInterfaceCodec.TYPE, AnimLayerInterfaceCodec::read)
+                    .clientOnly()
                     .build());
 
     public static final ESAssetKind<BlendSpace> BLEND_SPACE = register(

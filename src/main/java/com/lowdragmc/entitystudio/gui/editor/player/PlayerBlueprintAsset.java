@@ -11,17 +11,22 @@ import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
 import com.lowdragmc.entitystudio.core.skeleton.BoneName;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.BranchFilters;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpLayer;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendByEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.BlendSpacePlayerEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.CachedPoseEditorNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.GetVariableEditorNodes;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayerInputPoseEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayeredBlendPerBoneEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LinkedAnimLayerEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.ModifyBoneEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SlotEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
+import com.lowdragmc.entitystudio.runtime.player.PlayerAnimLayers;
 import com.lowdragmc.entitystudio.runtime.player.PlayerBlendSpaces;
 import com.lowdragmc.entitystudio.runtime.player.PlayerModelAssets;
 import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
@@ -36,6 +41,7 @@ import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -51,14 +57,19 @@ import org.joml.Vector2f;
  * player is doing; its Event Graph is left empty. The Anim Graph, back to front:
  *
  * <ol>
- *   <li>The body: a Blend Poses by Int over {@link BaseState}, each a clip or a blend space.
+ *   <li>The body: a Blend Poses by Int over {@link BaseState}, each a clip or a blend space; standing, moving,
+ *       sneaking, jumping and turning on the spot each through its own layer ({@link PlayerAnimLayers}).
  *   <li>The montage slot {@value #SLOT}.
  *   <li>The hands: a Layered Blend per Bone with three layers (upper body from the spine, right arm, left arm), each a
- *       Blend Poses by Int over {@link UpperAction} or {@link ArmAction}, faded by its weight.
+ *       Blend Poses by Int over {@link UpperAction} or {@link ArmAction}, faded by its weight; an arm holding something
+ *       through the main or the off hand's grip layer.
  *   <li>An arm using an item vanilla draws by its own arm pose, set to that pose against the body.
+ *   <li>The upper body's layer, then the montage slot {@value PlayerAnimLayers#SLOT_UPPER_BODY} from the spine up.
+ *   <li>The body tipped with the view, then the head turned after it, pitch before yaw.
+ *   <li>The montage slot {@value PlayerAnimLayers#SLOT_FULL_BODY}.
  *   <li>The cape's bone moved off a chestplate as vanilla moves its cape (the cape itself is cloth, swung by the
  *       body's motion), and the elytra's wings turned against the chest as vanilla turns them.
- *   <li>The body tipped with the view, then the head turned after it, pitch before yaw.
+ *   <li>The post-process layer.
  *   <li>The whole body faced as the Java update draws it.
  * </ol>
  *
@@ -69,7 +80,10 @@ import org.joml.Vector2f;
 public final class PlayerBlueprintAsset {
 
     /** The montage slot between the body and the hands. */
-    public static final String SLOT = "DefaultSlot";
+    public static final String SLOT = PlayerAnimLayers.SLOT_DEFAULT;
+
+    /** The pose under the upper-body montage slot, read twice: once as the base, once as what the slot plays over. */
+    private static final String BEFORE_UPPER_BODY = "BeforeUpperBody";
 
     /** Seconds to fade into an arm's or the upper body's pose; a swing comes in at once, as vanilla's does. */
     private static final float ACTION_BLEND = 0.12f;
@@ -107,6 +121,8 @@ public final class PlayerBlueprintAsset {
         blueprint.setRootMotionMode(RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY);
         // the update declares every variable it writes, so none are declared here
         blueprint.setJavaUpdates(List.of(VanillaPlayerAnimUpdate.ID_STRING));
+        // declared before the graph that calls them: a call site takes its pins from the layer it names
+        layers(blueprint);
         anim(main.graphModel);
         note(blueprint.eventGraph().graphModel, new Vector2f(200f, 0f), "es.player.blueprint.note.event");
         return blueprint;
@@ -150,22 +166,30 @@ public final class PlayerBlueprintAsset {
                 VanillaPlayerAnimUpdate.LEFT_ARM_AIM,
                 VanillaPlayerAnimUpdate.LEFT_ARM_AIM_WEIGHT,
                 550f);
-        // the cape is cloth and turns with the body by itself (doc 72 §9): only where it hangs from moves, off a
-        // chestplate
-        NodeModel caped = moved(model, aimed, "cape", VanillaPlayerAnimUpdate.CAPE_OFFSET, 850f);
-        NodeModel winged = hung(model, caped, "wing_l", VanillaPlayerAnimUpdate.LEFT_WING_TURN, 1150f);
-        NodeModel bothWings = hung(model, winged, "wing_r", VanillaPlayerAnimUpdate.RIGHT_WING_TURN, 1450f);
+        NodeModel upperBodyPose = call(model, PlayerAnimLayers.UPPER_BODY_POSE, aimed, 850f, 0f);
+        NodeModel upperBodySlot = upperBodySlot(model, upperBodyPose, 1150f);
         // the body tips about the hips (the middle of a lying body). The head's pitch and yaw are two nodes: one Modify
-        // Bone turns X, Y, Z about the body's axes, which would roll a head turned aside
-        NodeModel tilted = turn(model, bothWings, "hips", VanillaPlayerAnimUpdate.BODY_TILT, null, 1750f);
+        // Bone turns X, Y, Z about the body's axes, which would roll a head turned aside. After the upper-body slot, so
+        // a swing still looks where the player looks; before the full-body one, which has the head as well
+        NodeModel tilted = turn(model, upperBodySlot, "hips", VanillaPlayerAnimUpdate.BODY_TILT, null, 2050f);
         NodeModel nodding = turn(
-                model, tilted, "head", VanillaPlayerAnimUpdate.HEAD_PITCH, VanillaPlayerAnimUpdate.HEAD_WEIGHT, 2050f);
+                model, tilted, "head", VanillaPlayerAnimUpdate.HEAD_PITCH, VanillaPlayerAnimUpdate.HEAD_WEIGHT, 2350f);
         NodeModel looking = turn(
-                model, nodding, "head", VanillaPlayerAnimUpdate.HEAD_YAW, VanillaPlayerAnimUpdate.HEAD_WEIGHT, 2350f);
+                model, nodding, "head", VanillaPlayerAnimUpdate.HEAD_YAW, VanillaPlayerAnimUpdate.HEAD_WEIGHT, 2650f);
+        NodeModel fullBody = addNode(model, SlotEditorNode.class, new Vector2f(2950f, 0f));
+        setOption(fullBody, "slotName", PlayerAnimLayers.SLOT_FULL_BODY);
+        wire(model, looking, "pose", fullBody, "source");
+        // the cape is cloth and turns with the body by itself (doc 72 §9): only where it hangs from moves, off a
+        // chestplate. These two set their bones against the chest, so they go after a full-body montage, which would
+        // otherwise put the cape back on the chestplate and fold the wings
+        NodeModel caped = moved(model, fullBody, "cape", VanillaPlayerAnimUpdate.CAPE_OFFSET, 3250f);
+        NodeModel winged = hung(model, caped, "wing_l", VanillaPlayerAnimUpdate.LEFT_WING_TURN, 3550f);
+        NodeModel bothWings = hung(model, winged, "wing_r", VanillaPlayerAnimUpdate.RIGHT_WING_TURN, 3850f);
+        NodeModel postProcess = call(model, PlayerAnimLayers.POST_PROCESS, bothWings, 4150f, 0f);
         // last, about the feet: every turn above is in the body's own space and goes round with it
-        NodeModel facing = turn(model, looking, "root", VanillaPlayerAnimUpdate.BODY_TURN, null, 2650f);
+        NodeModel facing = turn(model, postProcess, "root", VanillaPlayerAnimUpdate.BODY_TURN, null, 4450f);
         NodeModel output = require(model, OutputPoseEditorNode.class);
-        output.setPosition(new Vector2f(2950f, 0f));
+        output.setPosition(new Vector2f(4750f, 0f));
         wire(model, facing, "pose", output, "result");
 
         note(model, new Vector2f(READ_X, -220f), "es.player.blueprint.note.body");
@@ -186,6 +210,108 @@ public final class PlayerBlueprintAsset {
         return built;
     }
 
+    /**
+     * The layers others may implement ({@link PlayerAnimLayers}), declared by implementing their interface, each given
+     * the body it had before it was a layer: a state's pose, or what it is given passed on. Called where those were, so
+     * with nothing linked the pose is the one this blueprint always made; Self layers compile inline at their call
+     * sites, so they cost what the nodes inside them cost.
+     */
+    private static void layers(AnimationBlueprint blueprint) {
+        blueprint.setLayerInterfaces(List.of(PlayerAnimLayers.INTERFACE_ID));
+        stateLayer(blueprint, PlayerAnimLayers.IDLE, model -> clip(model, "idle", true, null, 1f, 0f));
+        stateLayer(blueprint, PlayerAnimLayers.MOVE, model -> walk(model, PlayerBlendSpaces.LOCOMOTION, true, 0f));
+        stateLayer(blueprint, PlayerAnimLayers.SNEAK_IDLE, model -> clip(model, "sneak_idle", true, null, 1f, 0f));
+        stateLayer(blueprint, PlayerAnimLayers.SNEAK_MOVE, model -> walk(model, PlayerBlendSpaces.SNEAK, true, 0f));
+        stateLayer(blueprint, PlayerAnimLayers.JUMP_START, model -> clip(model, "jump_start", false, null, 1f, 0f));
+        stateLayer(blueprint, PlayerAnimLayers.JUMP_AIR, model -> clip(model, "jump_air", true, null, 1f, 0f));
+        stateLayer(blueprint, PlayerAnimLayers.JUMP_LAND, model -> clip(model, "jump_land", false, null, 1.4f, 0f));
+        stateLayer(blueprint, PlayerAnimLayers.TURN, model -> turning(model, PlayerBlendSpaces.TURN, 0f));
+        stateLayer(blueprint, PlayerAnimLayers.SNEAK_TURN, model -> turning(model, PlayerBlendSpaces.SNEAK_TURN, 0f));
+        for (String name : PlayerAnimLayers.ALL) {
+            if (PlayerAnimLayers.takesInPose(name)) {
+                stateLayer(blueprint, name, model -> require(model, LayerInputPoseEditorNode.class));
+            }
+        }
+    }
+
+    private static void stateLayer(
+            AnimationBlueprint blueprint, String name, Function<CustomGraphModelImpl, NodeModel> pose) {
+        AbpLayer layer = blueprint.layer(name);
+        if (layer == null) {
+            throw new IllegalStateException("the player's layer interface did not declare " + name);
+        }
+        CustomGraphModelImpl model = layer.graph().graphModel;
+        wire(model, pose.apply(model), "pose", require(model, OutputPoseEditorNode.class), "result");
+    }
+
+    /** A Linked Anim Layer call of {@code layer}, given {@code input} when the layer takes a pose. */
+    private static NodeModel call(
+            CustomGraphModelImpl model, String layer, @Nullable NodeModel input, float x, float y) {
+        NodeModel call = addNode(model, LinkedAnimLayerEditorNode.class, new Vector2f(x, y));
+        setOption(call, LinkedAnimLayerEditorNode.OPTION_LAYER, layer);
+        if (input != null) {
+            wire(model, input, "pose", call, "in0");
+        }
+        return call;
+    }
+
+    /**
+     * The upper-body montage slot: the slot over the pose so far, taken from the spine up. The pose is cached because
+     * it is read twice, as the base and as what the slot plays over; with no montage on the slot both are that pose.
+     */
+    private static NodeModel upperBodySlot(CustomGraphModelImpl model, NodeModel input, float x) {
+        NodeModel save = addNode(model, CachedPoseEditorNodes.Save.class, new Vector2f(x, 0f));
+        setOption(save, "name", BEFORE_UPPER_BODY);
+        wire(model, input, "pose", save, "pose");
+        NodeModel base = addNode(model, CachedPoseEditorNodes.Use.class, new Vector2f(x + 250f, -120f));
+        setOption(base, "name", BEFORE_UPPER_BODY);
+        NodeModel under = addNode(model, CachedPoseEditorNodes.Use.class, new Vector2f(x + 250f, 120f));
+        setOption(under, "name", BEFORE_UPPER_BODY);
+        NodeModel slot = addNode(model, SlotEditorNode.class, new Vector2f(x + 500f, 120f));
+        setOption(slot, "slotName", PlayerAnimLayers.SLOT_UPPER_BODY);
+        wire(model, under, "pose", slot, "source");
+        NodeModel blend = addNode(model, LayeredBlendPerBoneEditorNode.class, new Vector2f(x + 750f, 0f));
+        setOption(blend, "filters", branch("spine"));
+        wire(model, base, "pose", blend, "base");
+        wire(model, slot, "pose", blend, "blend0");
+        setInputConstant(blend, "weight0", 1f);
+        return blend;
+    }
+
+    /**
+     * An arm holding what it holds: its hold clip, through the main hand's grip layer or the off hand's, whichever hand
+     * this arm is. A clip per call: a pose output read by two inputs would be advanced twice a frame.
+     */
+    private static NodeModel hold(CustomGraphModelImpl model, String side, float y) {
+        NodeModel main = call(
+                model,
+                PlayerAnimLayers.MAIN_HAND_HOLD,
+                clip(model, "hold_" + side, true, null, 1f, y - 60f),
+                PLAYER_X + 260f,
+                y - 60f);
+        NodeModel off = call(
+                model,
+                PlayerAnimLayers.OFF_HAND_HOLD,
+                clip(model, "hold_" + side, true, null, 1f, y + 60f),
+                PLAYER_X + 260f,
+                y + 60f);
+        NodeModel which = addNode(model, BlendByEditorNodes.ByBool.class, new Vector2f(PLAYER_X + 520f, y));
+        for (String blendTime : BlendByEditorNodes.ByBool.BLEND_TIMES) {
+            setOption(which, blendTime, 0f);
+        }
+        // "true" is a left-handed player: the right arm is then the off hand
+        boolean right = side.equals("right");
+        wire(model, right ? off : main, "pose", which, "true");
+        wire(model, right ? main : off, "pose", which, "false");
+        wire(
+                model,
+                readBool(model, VanillaPlayerAnimUpdate.LEFT_HANDED, PLAYER_X + 260f, y + 160f),
+                "out",
+                which,
+                "active");
+        return which;
+    }
+
     private static NodeModel body(CustomGraphModelImpl model, float top) {
         List<NodeModel> poses = new ArrayList<>();
         List<Float> blends = new ArrayList<>();
@@ -193,15 +319,15 @@ public final class PlayerBlueprintAsset {
             float y = top + ROW * state.ordinal();
             poses.add(
                     switch (state) {
-                        case STAND -> clip(model, "idle", true, null, 1f, y);
-                        case LOCOMOTION -> walk(model, PlayerBlendSpaces.LOCOMOTION, true, y);
-                        case SNEAK_STAND -> clip(model, "sneak_idle", true, null, 1f, y);
-                        case SNEAK -> walk(model, PlayerBlendSpaces.SNEAK, true, y);
+                        case STAND -> call(model, PlayerAnimLayers.IDLE, null, PLAYER_X, y);
+                        case LOCOMOTION -> call(model, PlayerAnimLayers.MOVE, null, PLAYER_X, y);
+                        case SNEAK_STAND -> call(model, PlayerAnimLayers.SNEAK_IDLE, null, PLAYER_X, y);
+                        case SNEAK -> call(model, PlayerAnimLayers.SNEAK_MOVE, null, PLAYER_X, y);
                         case CRAWL -> walk(model, PlayerBlendSpaces.CRAWL, true, y);
                         case FLY -> walk(model, PlayerBlendSpaces.FLY, false, y);
-                        case JUMP_START -> clip(model, "jump_start", false, null, 1f, y);
-                        case JUMP_AIR -> clip(model, "jump_air", true, null, 1f, y);
-                        case JUMP_LAND -> clip(model, "jump_land", false, null, 1.4f, y);
+                        case JUMP_START -> call(model, PlayerAnimLayers.JUMP_START, null, PLAYER_X, y);
+                        case JUMP_AIR -> call(model, PlayerAnimLayers.JUMP_AIR, null, PLAYER_X, y);
+                        case JUMP_LAND -> call(model, PlayerAnimLayers.JUMP_LAND, null, PLAYER_X, y);
                         case SWIM_IDLE -> clip(model, "swim_idle", true, null, 1f, y);
                         case SWIM -> clip(model, "swim_forward", true, VanillaPlayerAnimUpdate.RATE, 1f, y);
                         case CLIMB_UP -> clip(model, "climb_up", true, VanillaPlayerAnimUpdate.RATE, 1f, y);
@@ -214,8 +340,8 @@ public final class PlayerBlueprintAsset {
                         case SLEEP -> clip(model, "sleep", true, null, 1f, y);
                         case DEATH -> clip(model, "death", false, null, 1f, y);
                         case DEATH_FORWARD -> clip(model, "death_forward", false, null, 1f, y);
-                        case TURN -> turning(model, PlayerBlendSpaces.TURN, y);
-                        case SNEAK_TURN -> turning(model, PlayerBlendSpaces.SNEAK_TURN, y);
+                        case TURN -> call(model, PlayerAnimLayers.TURN, null, PLAYER_X, y);
+                        case SNEAK_TURN -> call(model, PlayerAnimLayers.SNEAK_TURN, null, PLAYER_X, y);
                     });
             blends.add(
                     switch (state) {
@@ -283,7 +409,10 @@ public final class PlayerBlueprintAsset {
                     };
             boolean once = action == ArmAction.CAST || action == ArmAction.REEL;
             String rate = action == ArmAction.SWING ? VanillaPlayerAnimUpdate.ACTION_RATE : null;
-            poses.add(clip(model, clip + "_" + side, !once, rate, 1f, y));
+            poses.add(
+                    action == ArmAction.HOLD
+                            ? hold(model, side, y)
+                            : clip(model, clip + "_" + side, !once, rate, 1f, y));
             blends.add(action == ArmAction.SWING ? SWING_BLEND : ACTION_BLEND);
         }
         return list(model, poses, blends, variable, top);
@@ -415,6 +544,12 @@ public final class PlayerBlueprintAsset {
     /** A Get of a number variable; its pin takes the variable's own type. */
     private static NodeModel read(CustomGraphModelImpl model, String variable, float x, float y) {
         NodeModel get = addNode(model, GetVariableEditorNodes.GetFloat.class, new Vector2f(x, y));
+        setOption(get, "var", variable);
+        return get;
+    }
+
+    private static NodeModel readBool(CustomGraphModelImpl model, String variable, float x, float y) {
+        NodeModel get = addNode(model, GetVariableEditorNodes.GetBool.class, new Vector2f(x, y));
         setOption(get, "var", variable);
         return get;
     }

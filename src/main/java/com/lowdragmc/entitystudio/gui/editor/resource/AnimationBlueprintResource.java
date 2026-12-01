@@ -30,7 +30,7 @@ import net.minecraft.nbt.Tag;
 /**
  * The Animation Blueprint asset (doc 14 §2.2): one asset = one animation blueprint document, not one graph. Stored
  * form:
- * <pre>{ previewSource, previewPrefab?, targetSkeleton?, rootMotionMode, javaUpdates?:[id…],
+ * <pre>{ previewSource, previewPrefab?, targetSkeleton?, rootMotionMode, javaUpdates?:[id…], layerInterfaces?:[ref…],
  *   main:&lt;graph model NBT&gt;, event:&lt;graph model NBT&gt;,
  *   layers:[{name, inputs:[…], graph:&lt;graph model NBT&gt;}],
  *   exposed:[{exposed,name,type,default,replicated}],
@@ -126,6 +126,11 @@ public class AnimationBlueprintResource extends Resource<CompoundTag> {
             blueprint.javaUpdates().forEach(id -> updates.add(StringTag.valueOf(id)));
             root.put(AnimationBlueprint.JAVA_UPDATES_TAG, updates);
         }
+        if (!blueprint.layerInterfaces().isEmpty()) {
+            ListTag interfaces = new ListTag();
+            blueprint.layerInterfaces().forEach(ref -> interfaces.add(StringTag.valueOf(ref)));
+            root.put(AnimationBlueprint.LAYER_INTERFACES_TAG, interfaces);
+        }
         root.put(
                 AnimationBlueprint.MAIN_TAG,
                 blueprint.mainGraph().graphModel.serializeNBT(Platform.getFrozenRegistry()));
@@ -209,6 +214,12 @@ public class AnimationBlueprintResource extends Resource<CompoundTag> {
         }
         // also declares what they write that the document lacks (a variable a newer update added); saved on next save
         blueprint.setJavaUpdates(updates);
+        List<String> interfaces = new ArrayList<>();
+        for (Tag ref : tag.getList(AnimationBlueprint.LAYER_INTERFACES_TAG, Tag.TAG_STRING)) {
+            interfaces.add(ref.getAsString());
+        }
+        // the same for the layers: one an interface gained since this was saved is declared now
+        blueprint.setLayerInterfaces(interfaces);
         return blueprint;
     }
 

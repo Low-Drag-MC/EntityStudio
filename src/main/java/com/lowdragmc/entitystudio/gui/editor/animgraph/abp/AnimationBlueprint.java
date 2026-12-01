@@ -2,8 +2,11 @@ package com.lowdragmc.entitystudio.gui.editor.animgraph.abp;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
+import com.lowdragmc.entitystudio.core.animgraph.ir.AnimLayerInterface;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimLayerGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayerInputPoseEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LinkedAnimLayerEditorNode;
@@ -14,6 +17,7 @@ import com.lowdragmc.entitystudio.runtime.eventgraph.EsEventGraph;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EsVariableDeclarationModel;
 import com.lowdragmc.entitystudio.runtime.prefab.BlueprintJavaUpdates;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssets;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
@@ -58,6 +62,8 @@ public class AnimationBlueprint {
     public static final String LAYERS_TAG = "layers";
     /** Written only when there are any, like the target skeleton. */
     public static final String JAVA_UPDATES_TAG = ESAssetKinds.BLUEPRINT_JAVA_UPDATES_SEGMENT;
+    /** The same. */
+    public static final String LAYER_INTERFACES_TAG = "layerInterfaces";
 
     private static final String DEFAULT_VARIABLE_NAME = "NewVar";
     private static final String DEFAULT_LAYER_NAME = "NewLayer";
@@ -105,6 +111,12 @@ public class AnimationBlueprint {
      * not removed, renamed or retyped while the update is picked ({@link #requiredBy}).
      */
     private final List<String> javaUpdates = new ArrayList<>();
+    /**
+     * The animation layer interfaces this blueprint implements, by reference (doc 76). Every layer they list is
+     * declared here with their input poses, and keeps its name and inputs while the interface is implemented
+     * ({@link #interfaceOf}), as an Unreal blueprint's layers from an interface do.
+     */
+    private final List<String> layerInterfaces = new ArrayList<>();
 
     /** A fresh blueprint: no variables, one Main Anim Graph carrying the fixed Output Pose. */
     public AnimationBlueprint() {
@@ -276,6 +288,88 @@ public class AnimationBlueprint {
         return Collections.unmodifiableList(present);
     }
 
+    // ---- animation layer interfaces (doc 76)
+
+    public List<String> layerInterfaces() {
+        return List.copyOf(layerInterfaces);
+    }
+
+    /**
+     * Picks the interfaces this blueprint implements and declares what they list that it lacks
+     * ({@link #declareInterfaceLayers}). A layer of an interface no longer picked stays, as an ordinary layer.
+     *
+     * @return whether a layer was declared or given the interface's inputs
+     */
+    public boolean setLayerInterfaces(List<String> refs) {
+        layerInterfaces.clear();
+        for (String ref : refs) {
+            if (ref != null && !ref.isEmpty() && !layerInterfaces.contains(ref)) {
+                layerInterfaces.add(ref);
+            }
+        }
+        return declareInterfaceLayers();
+    }
+
+    /**
+     * Declares every layer the implemented interfaces list and this blueprint lacks, with the interface's input poses:
+     * an Input Pose for the first, and nothing wired to the Output Pose. Left so, the layer is empty — linked into
+     * another blueprint it changes nothing ({@code AnimGraphInstance.implementsLayer}), so an overlay implementing an
+     * interface of twelve layers to fill two takes over those two. A layer of that name already here is given the
+     * interface's inputs if it has others: what links into it is matched by both. An interface that cannot be read
+     * declares nothing, and its layers stay as they are.
+     *
+     * @return whether anything was declared or changed
+     * @implNote Unreal's interface stubs: a layer function nothing is wired into is not {@code bImplemented}.
+     */
+    public boolean declareInterfaceLayers() {
+        boolean changed = false;
+        for (String ref : layerInterfaces) {
+            AnimLayerInterface iface = resolveInterface(ref);
+            if (iface == null) {
+                continue;
+            }
+            for (IRLayer wanted : iface.layers()) {
+                AbpLayer existing = layer(wanted.name());
+                if (existing == null) {
+                    addLayer(new AbpLayer(
+                            wanted.name(),
+                            new AnimLayerGraph(),
+                            wanted.inputs(),
+                            !wanted.inputs().isEmpty()));
+                    changed = true;
+                } else if (!existing.inputs().equals(wanted.inputs())) {
+                    changed |= applyLayerInputs(existing, wanted.inputs());
+                }
+            }
+        }
+        if (changed) {
+            refreshVariableTypedNodes();
+        }
+        return changed;
+    }
+
+    /**
+     * The first implemented interface listing this layer, or null. Such a layer is not renamed, removed or given other
+     * inputs while the interface is implemented: the blueprints implementing it, and the ones linked into them, find
+     * it by both.
+     */
+    @Nullable
+    public String interfaceOf(AbpLayer layer) {
+        for (String ref : layerInterfaces) {
+            AnimLayerInterface iface = resolveInterface(ref);
+            if (iface != null && iface.layer(layer.name()) != null) {
+                return ref;
+            }
+        }
+        return null;
+    }
+
+    /** The editor's library, the registered ones (the built-in player's) first. */
+    @Nullable
+    private static AnimLayerInterface resolveInterface(String ref) {
+        return ESAssets.client().get(ESAssetKinds.ANIM_LAYER_INTERFACE, ref);
+    }
+
     // ---- animation layers
 
     public List<AbpLayer> layers() {
@@ -311,7 +405,10 @@ public class AnimationBlueprint {
         if (trimmed.isEmpty() || "Main".equals(trimmed)) {
             return false; // Main names the Anim Graph's root; a layer called Main would be ambiguous
         }
-        return trimmed.equals(layer.name()) || layer(trimmed) == null;
+        if (trimmed.equals(layer.name())) {
+            return true;
+        }
+        return layer(trimmed) == null && interfaceOf(layer) == null;
     }
 
     /**
@@ -347,9 +444,13 @@ public class AnimationBlueprint {
      * <p>The references are rewritten in one pass against the old names, not as a series of renames, which cannot
      * express a permutation.
      *
-     * @return false when nothing about the signature changed
+     * @return false when nothing about the signature changed, or the layer is an implemented interface's
      */
     public boolean setLayerInputs(AbpLayer layer, List<String> newInputs) {
+        return interfaceOf(layer) == null && applyLayerInputs(layer, newInputs);
+    }
+
+    private boolean applyLayerInputs(AbpLayer layer, List<String> newInputs) {
         if (!layers.contains(layer)) {
             return false;
         }
@@ -471,7 +572,11 @@ public class AnimationBlueprint {
         }
     }
 
+    /** Refused for a layer an implemented interface lists ({@link #interfaceOf}). */
     public boolean removeLayer(AbpLayer layer) {
+        if (interfaceOf(layer) != null) {
+            return false;
+        }
         boolean removed = layers.remove(layer);
         if (removed) {
             // call sites now name a layer that is gone; let their pins settle so the diagnostics say

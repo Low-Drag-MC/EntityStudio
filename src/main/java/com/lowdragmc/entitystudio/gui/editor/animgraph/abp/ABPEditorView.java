@@ -22,6 +22,7 @@ import com.lowdragmc.entitystudio.runtime.animation.EsVarTypes;
 import com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.BlueprintJavaUpdates;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.entitystudio.runtime.prefab.VarTypeRows;
 import com.lowdragmc.entitystudio.runtime.script.EsAssetTypeHandles;
@@ -593,7 +594,35 @@ public class ABPEditorView extends View implements AnimDebugSource, DocumentSave
             group.addConfigurator(ConfiguratorLayouts.shrinkLabel(mode));
             group.addConfigurator(javaUpdatesRow());
             group.addConfigurator(DetailsRows.readOnlyRow("es.abp.java_updates.notes", this::javaUpdateNotes));
+            group.addConfigurator(layerInterfacesRow());
         }));
+    }
+
+    /**
+     * The animation layer interfaces this blueprint implements (doc 76) — Unreal's Implemented Interfaces in Class
+     * Settings. Picking one declares its layers; they then keep their names and inputs while it is picked.
+     */
+    private Configurator layerInterfacesRow() {
+        List<String> picked = new ArrayList<>(blueprint.layerInterfaces());
+        ArrayConfiguratorGroup<String> rows = new ArrayConfiguratorGroup<>(
+                "es.abp.layer_interfaces",
+                false,
+                () -> picked,
+                (get, set) -> InspectorFields.assetRef("", ESAssetKinds.ANIM_LAYER_INTERFACE, get, set),
+                true);
+        rows.setTips("es.abp.layer_interfaces.tip");
+        rows.setAddDefault(() -> "");
+        rows.setCanAdd(true);
+        rows.setCanRemove(true);
+        rows.setCanReorder(true);
+        rows.setOnUpdate(list -> {
+            picked.clear();
+            picked.addAll(list);
+            // blanks are rows still being filled in; setLayerInterfaces drops them
+            blueprint.setLayerInterfaces(list);
+            revalidate();
+        });
+        return rows;
     }
 
     private Configurator javaUpdatesRow() {
@@ -1021,6 +1050,19 @@ public class ABPEditorView extends View implements AnimDebugSource, DocumentSave
      * positional, so editing a name is a rename and the nodes referencing it follow.
      */
     public void inspectLayer(AbpLayer layer) {
+        String from = blueprint.interfaceOf(layer);
+        if (from != null) {
+            // an implemented interface's: its name and inputs are the interface's, and only its body is this one's
+            inspectDocument(IConfigurable.create(group -> {
+                group.addConfigurator(DetailsRows.readOnlyRow("es.abp.layer.name", layer::name));
+                group.addConfigurator(
+                        DetailsRows.readOnlyRow("es.abp.layer.inputs", () -> String.join(", ", layer.inputs())));
+                group.addConfigurator(DetailsRows.readOnlyRow(
+                        "es.abp.layer.from_interface",
+                        () -> InspectorFields.assetName(ESAssetKinds.ANIM_LAYER_INTERFACE, from)));
+            }));
+            return;
+        }
         inspectDocument(IConfigurable.create(group -> {
             StringConfigurator nameRow = new StringConfigurator(
                     "es.abp.layer.name",

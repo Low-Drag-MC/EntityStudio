@@ -1,6 +1,8 @@
 package com.lowdragmc.entitystudio.gui.editor.animgraph.abp;
 
 import com.lowdragmc.entitystudio.runtime.prefab.BlueprintJavaUpdates;
+import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
+import com.lowdragmc.entitystudio.runtime.prefab.InspectorFields;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.texture.Icons;
@@ -153,10 +155,36 @@ public class AbpOutlinerPanel extends UIElement {
                     l.flex(1);
                 })
                 .setOverflowVisible(false);
-        if (node.layer() != null) {
+        AbpLayer layer = node.layer();
+        if (layer != null) {
             // renames land in the inspector; reflect them live
             label.addEventListener(UIEvents.TICK, e -> label.setText(rowText(node)));
             label.textStyle(style -> style.textColor(ColorPattern.LIGHT_GRAY.color));
+            // a link, as a variable a Java update writes has: the name and inputs are the interface's. Polled now and
+            // then, not every tick: asking means looking the interface up in the library
+            String[] shown = {""};
+            int[] countdown = {0};
+            icon.addEventListener(UIEvents.TICK, e -> {
+                if (--countdown[0] > 0) {
+                    return;
+                }
+                countdown[0] = 10;
+                String from = blueprint.interfaceOf(layer);
+                String key = from == null ? "" : from;
+                if (key.equals(shown[0])) {
+                    return;
+                }
+                shown[0] = key;
+                icon.style(style -> style.backgroundTexture(from == null ? Icons.NODE : Icons.LINK)
+                        .tooltips(
+                                from == null
+                                        ? new Component[0]
+                                        : new Component[] {
+                                            Component.translatable(
+                                                    "es.abp.layer.from_interface.tips",
+                                                    InspectorFields.assetName(ESAssetKinds.ANIM_LAYER_INTERFACE, from))
+                                        }));
+            });
         }
         return container.addChildren(icon, label);
     }
@@ -363,13 +391,16 @@ public class AbpOutlinerPanel extends UIElement {
             });
         } else if (layer != null) {
             menu.leaf("es.abp.open_layer", () -> host.loadLayerGraph(layer));
-            menu.leaf("es.abp.rename_layer", () -> renameLayer(layer));
-            menu.leaf("es.abp.delete_layer", () -> {
-                blueprint.removeLayer(layer);
-                host.closeLayerGraph(layer);
-                host.inspectNothing();
-                host.revalidate();
-            });
+            // an implemented interface's layer keeps its name and is not deleted while the interface is picked
+            if (blueprint.interfaceOf(layer) == null) {
+                menu.leaf("es.abp.rename_layer", () -> renameLayer(layer));
+                menu.leaf("es.abp.delete_layer", () -> {
+                    blueprint.removeLayer(layer);
+                    host.closeLayerGraph(layer);
+                    host.inspectNothing();
+                    host.revalidate();
+                });
+            }
         } else if (hovered != null && hovered.kind() == AbpTreeNode.Kind.LAYERS) {
             menu.leaf("es.abp.add_layer", this::addLayer);
         } else {

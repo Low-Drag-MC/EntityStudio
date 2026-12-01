@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionMix;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
@@ -40,10 +41,27 @@ public final class MontagePlays {
         }
     }
 
-    /** The animation blueprint a script plays on through {@code object}: the object's own, else the first below it. */
+    /**
+     * The animation blueprint a script or ability plays on through {@code object}: on or under {@code object} first,
+     * else above it in the same tree, else across the entity's mounts (control-tree first), matching
+     * {@code AbilitySystems.of} so an ability or weapon mounted beside the body still plays on the body's blueprint.
+     */
     @Nullable
     public static AnimationBlueprintComponent blueprintOf(@Nullable ESObject object) {
-        return object == null ? null : object.getComponentInChildren(AnimationBlueprintComponent.class);
+        if (object == null) {
+            return null;
+        }
+        AnimationBlueprintComponent own = object.getComponentInChildren(AnimationBlueprintComponent.class);
+        if (own != null) {
+            return own;
+        }
+        own = object.getComponentInParent(AnimationBlueprintComponent.class);
+        if (own != null) {
+            return own;
+        }
+        PrefabInstance tree = object.tree();
+        ESEntityRuntime entity = tree == null ? null : tree.entity();
+        return entity == null ? null : entity.find(AnimationBlueprintComponent.class);
     }
 
     /**

@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.client.simulation.ClientSimulation;
 import com.lowdragmc.entitystudio.gui.editor.prefab.NestedPrefabEditing;
 import com.lowdragmc.entitystudio.gui.editor.resource.AbilityResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.AbilitySetResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.AnimLayerInterfaceResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetPickers;
 import com.lowdragmc.entitystudio.gui.editor.resource.AttributeSetResource;
@@ -132,6 +133,7 @@ public class ESPrefabProject implements IProject {
                         BlendSpaceResource.INSTANCE,
                         MontageResource.INSTANCE,
                         AnimationBlueprintResource.INSTANCE,
+                        AnimLayerInterfaceResource.INSTANCE,
                         SequenceResource.INSTANCE,
                         ControlRigResource.INSTANCE)
                 .group(

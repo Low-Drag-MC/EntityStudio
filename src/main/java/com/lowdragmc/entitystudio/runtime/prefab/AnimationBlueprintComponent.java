@@ -54,8 +54,11 @@ import com.lowdragmc.entitystudio.runtime.animation.SharedBindings;
 import com.lowdragmc.entitystudio.runtime.asset.AnimGraphIRCodec;
 import com.lowdragmc.entitystudio.runtime.collision.BlockColumnProbe;
 import com.lowdragmc.entitystudio.runtime.combat.AttackReports;
+import com.lowdragmc.entitystudio.runtime.entity.ESAttachments;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
 import com.lowdragmc.entitystudio.runtime.entity.ESLevelRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESMount;
+import com.lowdragmc.entitystudio.runtime.entity.ESMounts;
 import com.lowdragmc.entitystudio.runtime.entity.ProxyTimeline;
 import com.lowdragmc.entitystudio.runtime.eventgraph.EventGraphExecution;
 import com.lowdragmc.entitystudio.runtime.eventgraph.SharedEventGraphs;
@@ -84,6 +87,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
 import java.util.function.DoubleSupplier;
 import java.util.function.Function;
@@ -956,6 +960,29 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
 
     @Nullable
     private String lastFailureSignature;
+
+    /**
+     * Bumped whenever something that decides which overlays a blueprint takes switches on or off: an
+     * {@link AnimLayerOverlayComponent}, or a blueprint (which one is the entity's may change). The structure of the
+     * trees is covered by {@code ESEntityRuntime.shapeEpoch()}; neither sees a component switched off, so this does.
+     * One counter for every entity: these change rarely, and a spurious re-gather is one walk.
+     */
+    private static final AtomicInteger OVERLAY_GENERATION = new AtomicInteger();
+
+    static void overlaysChanged() {
+        OVERLAY_GENERATION.incrementAndGet();
+    }
+
+    /** Overlays linked from code ({@link #linkAnimClassLayers}), oldest first. Replicated, never saved. */
+    private final transient List<String> linkedLayers = new ArrayList<>(0);
+    /** On a client: the server's {@link #linkedLayers}, as last received. */
+    private transient List<String> serverLinkedLayers = List.of();
+    /** What the active {@link AnimLayerOverlayComponent}s on this entity declare, in mount then document order. */
+    private transient List<String> overlayComponentRefs = List.of();
+
+    private transient int overlaysGatheredShape = Integer.MIN_VALUE;
+    private transient int overlaysGatheredGeneration = -1;
+
     /** Set when the layer set changed; applied on the next frame without rebuilding the base. */
     private boolean layersDirty;
     /** One instance per layer blueprint, kept while its reference is still in {@link #layerRefs}. */
@@ -1667,18 +1694,90 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * The refs a link pass acts on: non-blank, de-duplicated, in the author's order. A blank row is "not chosen yet",
-     * not an unresolved blueprint, which would keep {@link #applyLayerLinks} reporting the set incomplete and retrying.
+     * Links an overlay blueprint: the layers it implements replace the ones this graph calls by the same name and input
+     * poses, until it is unlinked. Neither touches the base graph's state machines or playheads. Linking one already
+     * linked makes it the latest. Called on the server, every client follows.
+     *
+     * @param blueprintRef the overlay blueprint
+     * @implNote Unreal's {@code UAnimInstance::LinkAnimClassLayers}. Where two linked overlays implement the same layer
+     *           the later one runs it, as in Unreal. Unlike Unreal, unlinking the later one hands the layer back to
+     *           the earlier rather than to the default implementation: overlays here come from independent prefabs, and
+     *           taking one off must not undo another that is still on.
+     */
+    @ScriptCallable(category = "es_animation")
+    public void linkAnimClassLayers(@ScriptPin(kind = "asset:" + ESAssetKinds.BLUEPRINT_ID) String blueprintRef) {
+        if (blueprintRef == null || blueprintRef.isEmpty()) {
+            return;
+        }
+        if (!linkedLayers.isEmpty() && linkedLayers.getLast().equals(blueprintRef)) {
+            return;
+        }
+        linkedLayers.remove(blueprintRef);
+        linkedLayers.add(blueprintRef);
+        linkedLayersChanged();
+    }
+
+    /**
+     * Unlinks an overlay blueprint linked by {@link #linkAnimClassLayers}; its layers go back to whatever ran them
+     * before it. One linked by an {@link AnimLayerOverlayComponent} or by {@link #setLayerRefs} is theirs to remove.
+     *
+     * @param blueprintRef the overlay blueprint
+     * @implNote Unreal's {@code UAnimInstance::UnlinkAnimClassLayers}.
+     */
+    @ScriptCallable(category = "es_animation")
+    public void unlinkAnimClassLayers(@ScriptPin(kind = "asset:" + ESAssetKinds.BLUEPRINT_ID) String blueprintRef) {
+        if (blueprintRef != null && linkedLayers.remove(blueprintRef)) {
+            linkedLayersChanged();
+        }
+    }
+
+    private void linkedLayersChanged() {
+        layersDirty = true;
+        layerRetryCooldown = 0;
+        markStateDirty();
+    }
+
+    /**
+     * Every overlay this graph's layers are linked to now, earliest first: a layer two of them implement runs the later
+     * one's. What {@link #linkAnimClassLayers} and the {@link AnimLayerOverlayComponent}s on the entity add, after the
+     * Layer Overlays set on this component.
+     */
+    public List<String> linkedLayerRefs() {
+        return List.copyOf(linkableLayerRefs());
+    }
+
+    /**
+     * The refs a link pass acts on, earliest first, so a later one overrides an earlier: the Layer Overlays set here,
+     * then what the entity's overlay components declare (in mount order), then what code linked (the server's, then
+     * this side's own). Each once, at its latest place. A blank row is "not chosen yet", not an unresolved blueprint,
+     * which would keep {@link #applyLayerLinks} reporting the set incomplete and retrying.
+     *
+     * <p>Mount order rather than the order the trees were built in: both sides build on different ticks, and the same
+     * overlays must win on every client.
      */
     private List<String> linkableLayerRefs() {
-        List<String> refs = new ArrayList<>(layers.size());
+        List<String> refs = new ArrayList<>(
+                layers.size() + overlayComponentRefs.size() + serverLinkedLayers.size() + linkedLayers.size());
         for (AssetRef ref : layers) {
-            String value = ref == null ? "" : ref.ref();
-            if (!value.isEmpty() && !refs.contains(value)) {
-                refs.add(value);
-            }
+            addLatest(refs, ref == null ? "" : ref.ref());
+        }
+        for (String ref : overlayComponentRefs) {
+            addLatest(refs, ref);
+        }
+        for (String ref : serverLinkedLayers) {
+            addLatest(refs, ref);
+        }
+        for (String ref : linkedLayers) {
+            addLatest(refs, ref);
         }
         return refs;
+    }
+
+    private static void addLatest(List<String> refs, String ref) {
+        if (!ref.isEmpty()) {
+            refs.remove(ref);
+            refs.add(ref);
+        }
     }
 
     /**
@@ -2030,6 +2129,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     @Override
     public void onEnable() {
         super.onEnable();
+        // which blueprint is the entity's may have changed, and with it who takes the overlay components
+        overlaysChanged();
         EntityAnimator current = animator;
         if (current == null) {
             return;
@@ -2175,11 +2276,17 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         }
         current.instance().setHost(owner);
         current.instance().setBlueprint(this);
-        var mover = owner.getComponentInParent(MovementView.class);
+        var tree = owner.tree();
+        // Get Owning Movement: this tree's mover, else the one driving the entity from another mount (Unreal's pawn
+        // has one movement component, whichever of our prefabs carries it). Not an observing mover elsewhere: what
+        // it describes is its own prefab, and asking for the driving one costs a flag per mount, every frame.
+        MovementView mover = owner.getComponentInParent(MovementView.class);
+        if (mover == null && tree != null && tree.entity() != null) {
+            mover = tree.entity().drivingMover();
+        }
         current.instance().setMovementSource(mover);
         // a preview honours an event's "not in the editor"; a dedicated server drops what opted out
         // of it — for the graph's own queue as much as for the montage's
-        var tree = owner.tree();
         var host = tree == null ? null : tree.host();
         var probe = groundProbeFor(tree);
         current.instance().setGroundProbe(probe);
@@ -2336,6 +2443,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         if (animator == null) {
             return;
         }
+        gatherOverlayComponents();
         if (--layerCheckCooldown <= 0) {
             layerCheckCooldown = 60;
             refreshLayerAssets();
@@ -2348,6 +2456,65 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                 layersDirty = false;
             }
         }
+    }
+
+    /**
+     * Picks up what the {@link AnimLayerOverlayComponent}s on this entity declare. Polled rather than pushed: a mount
+     * arrives as replicated data and is built on a tick of its own, so a weapon's tree can exist before the body's
+     * blueprint does, or outlive a rebuild of it. Gathered again only when a tree changed shape or an overlay or a
+     * blueprint switched on or off; otherwise every character would walk every mount every frame to find nothing.
+     */
+    private void gatherOverlayComponents() {
+        PrefabInstance tree = owner == null ? null : owner.tree();
+        ESEntityRuntime entity = tree == null ? null : tree.entity();
+        int shape = entity != null
+                ? entity.shapeEpoch()
+                : tree == null ? 0 : tree.root().structureEpoch();
+        int generation = OVERLAY_GENERATION.get();
+        if (shape == overlaysGatheredShape && generation == overlaysGatheredGeneration) {
+            return;
+        }
+        overlaysGatheredShape = shape;
+        overlaysGatheredGeneration = generation;
+        List<String> next = overlayComponentRefs(tree, entity);
+        if (!next.equals(overlayComponentRefs)) {
+            overlayComponentRefs = next;
+            layersDirty = true;
+            layerRetryCooldown = 0;
+        }
+    }
+
+    /**
+     * On an entity: what the overlay components of every mount declare, in mount order, if this is the blueprint the
+     * entity's other prefabs mean (the one a montage or an ability finds, {@code ESEntityRuntime.find}) — a weapon's
+     * own blueprint takes none of the body's overlays. Off one (a prefab open in its editor): its own tree's.
+     */
+    private List<String> overlayComponentRefs(@Nullable PrefabInstance tree, @Nullable ESEntityRuntime entity) {
+        if (tree == null) {
+            return List.of();
+        }
+        List<AnimLayerOverlayComponent> found = new ArrayList<>(0);
+        if (entity == null) {
+            tree.root().getComponentsInChildren(AnimLayerOverlayComponent.class, found);
+        } else {
+            ESMounts mounts = entity.entity().getExistingDataOrNull(ESAttachments.MOUNTS);
+            if (mounts == null || entity.find(AnimationBlueprintComponent.class) != this) {
+                return List.of();
+            }
+            for (ESMount mount : mounts.mounts()) {
+                PrefabInstance mounted = entity.instance(mount.id());
+                if (mounted != null) {
+                    mounted.root().getComponentsInChildren(AnimLayerOverlayComponent.class, found);
+                }
+            }
+        }
+        List<String> refs = new ArrayList<>(found.size());
+        for (AnimLayerOverlayComponent overlay : found) {
+            if (overlay.isActive() && !overlay.blueprintRef().isEmpty()) {
+                refs.add(overlay.blueprintRef());
+            }
+        }
+        return refs.isEmpty() ? List.of() : List.copyOf(refs);
     }
 
     /**
@@ -2653,7 +2820,10 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         layersToInitialize.clear();
         layerIr.clear();
         layerBlueprints.clear();
+        gatherOverlayComponents();
         layersDirty = !linkableLayerRefs().isEmpty();
+        // linked on the first frame of the new instance, not a retry interval into it
+        layerRetryCooldown = 0;
         poseVersion++;
         bindBones();
         // After the instance exists and before anything reads it. An override is an initial value, not a per-frame
@@ -2738,6 +2908,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         frameDispatchPending = false;
         retireEventGraphs();
         releaseNodes();
+        overlaysChanged();
         super.onDisable();
     }
 
@@ -2906,6 +3077,19 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
 
     @Nullable
     private AnimGraphInstance buildLayerInstance(String ref, Skeleton skeleton) {
+        AnimBlueprintSource java = AnimBlueprints.get(ref);
+        if (java != null) {
+            // a blueprint written in Java links as a file does: shared by a crowd wearing it, with its own Event Graph
+            AnimGraphBinding binding = liveIr == null
+                    ? SharedBindings.get(ref, resolvedSkeletonKey, java, () -> bindLayerSource(ref, java, skeleton))
+                    : bindLayerSource(ref, java, skeleton);
+            if (binding == null) {
+                return null;
+            }
+            AnimGraphInstance impl = binding.newInstance();
+            impl.setEventGraph(java.newEventRunner(binding.graph()));
+            return impl;
+        }
         CompoundTag layerBlueprint = assets().get(ESAssetKinds.BLUEPRINT, ref);
         CompoundTag irTag = assets().get(ESAssetKinds.BLUEPRINT_IR, ref);
         if (irTag == null) {
@@ -2941,6 +3125,27 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         }
         impl.setEventGraph(BlueprintJavaUpdates.chain(javaUpdates(layerBlueprint), graphRunner));
         return impl;
+    }
+
+    @Nullable
+    private AnimGraphBinding bindLayerSource(String ref, AnimBlueprintSource source, Skeleton skeleton) {
+        CompiledAnimGraph graph;
+        try {
+            // no override: a preview playing in place holds the roots on the instance (setPreviewInPlace)
+            graph = source.compile(null);
+        } catch (Exception e) {
+            EntityStudio.LOGGER.warn("java layer overlay '{}' failed to build", ref, e);
+            return null;
+        }
+        if (graph == null) {
+            return null;
+        }
+        AnimGraphBinding binding = AnimGraphBinding.bind(
+                graph, skeleton, libraryResolvers(), blendSpaceResolver(), skeletonResolver(), retargetResolver());
+        for (String diagnostic : binding.diagnostics()) {
+            EntityStudio.LOGGER.warn("java layer overlay '{}': {}", ref, diagnostic);
+        }
+        return binding;
     }
 
     @Nullable
@@ -3221,6 +3426,11 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                         AnimationBlueprintComponent::writeLayers,
                         AnimationBlueprintComponent::readLayers)
                 .custom(
+                        "linked_layers",
+                        ESStateField.NET,
+                        AnimationBlueprintComponent::writeLinkedLayers,
+                        AnimationBlueprintComponent::readLinkedLayers)
+                .custom(
                         "vars",
                         both,
                         AnimationBlueprintComponent::writeVariables,
@@ -3376,6 +3586,28 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             refs.add(in.utf());
         }
         setLayerRefs(refs);
+    }
+
+    /** In the order linked: the order is what decides which of two overlays runs a layer they both implement. */
+    private void writeLinkedLayers(ESStateOut out) {
+        out.varInt(linkedLayers.size());
+        for (String ref : linkedLayers) {
+            out.utf(ref);
+        }
+    }
+
+    private void readLinkedLayers(ESStateIn in) {
+        int count = in.varInt();
+        List<String> refs = new ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            refs.add(in.utf());
+        }
+        // replicated state re-arrives with every change of the component; relinking on an unchanged list would churn
+        if (!refs.equals(serverLinkedLayers)) {
+            serverLinkedLayers = refs.isEmpty() ? List.of() : List.copyOf(refs);
+            layersDirty = true;
+            layerRetryCooldown = 0;
+        }
     }
 
     /** The context version last declared, so a variable change is one integer comparison. */

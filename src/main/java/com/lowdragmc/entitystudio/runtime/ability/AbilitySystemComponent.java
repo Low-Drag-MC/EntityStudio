@@ -2081,6 +2081,41 @@ public class AbilitySystemComponent extends ESComponent
         }
     }
 
+    /**
+     * Gives this body an attribute set for a while — what a prefab worn beside it brings ({@code AbilityGrantComponent}).
+     * Only the attributes it has not got are added, at their bases for the current {@link #attributeLevel()}, under
+     * their ceilings. Both sides, as the sets it loads with are granted: a copy takes the authority's values only for
+     * attributes it has ({@link #readAttributes}).
+     *
+     * @return the attributes added — what {@link #removeAttributes} takes back, leaving those another set gave
+     * @implNote Unreal's {@code UAbilitySystemComponent::AddSpawnedAttribute}, which Lyra's equipment and
+     *           {@code GameFeatureAction_AddAbilities} use for their {@code GrantedAttributes}.
+     */
+    public List<String> grantAttributeSet(AttributeSetDef set) {
+        List<String> added = attributes.grantNew(set);
+        if (!added.isEmpty()) {
+            setBasesAtLevel(added, true);
+            AttributeSets.installCeilings(attributes, isAuthority());
+            markStateDirty();
+        }
+        return added;
+    }
+
+    /**
+     * Takes attributes {@link #grantAttributeSet} added away again, with whatever modifies them.
+     *
+     * @implNote Unreal's {@code UAbilitySystemComponent::RemoveSpawnedAttribute}.
+     */
+    public void removeAttributes(List<String> ids) {
+        boolean any = false;
+        for (String id : ids) {
+            any |= attributes.remove(id);
+        }
+        if (any) {
+            markStateDirty();
+        }
+    }
+
     /** Which attribute sets this body will be given — same, for a prefab built in code. */
     public void setAttributeSets(List<String> sets) {
         attributeSets = wrap(sets);
@@ -2154,8 +2189,13 @@ public class AbilitySystemComponent extends ESComponent
      */
     private List<String> setBasesAtLevel(int level, boolean initial) {
         attributeLevel = Math.max(1, level);
+        return setBasesAtLevel(attributes.ids(), initial);
+    }
+
+    /** The same for some of the attributes, at the current level: ceilings first, so what is under one fits. */
+    private List<String> setBasesAtLevel(Collection<String> ids, boolean initial) {
         Map<String, Integer> depth = new HashMap<>();
-        for (String id : attributes.ids()) {
+        for (String id : ids) {
             depth.put(id, ceilingsOver(id));
         }
         List<String> order = new ArrayList<>(depth.keySet());

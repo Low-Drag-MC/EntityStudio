@@ -925,4 +925,114 @@ public class AnimationLayerTest {
         assertEquals(1, binding.graph().clipCount());
         assertEquals("swordIdle", binding.graph().clipName(0));
     }
+
+    // ---- a call site's state, and the main instance
+
+    /**
+     * Main: a two-pose list that restarts what comes back ({@code sel}: 0 = the {@code Land} layer, 1 = idle). The
+     * layer takes no input and its own body plays {@code selfLand}.
+     */
+    private static IRGraph landingList() {
+        GB g = new GB(IRGraph.ANIMGRAPH);
+        IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
+        IRNode list = g.add(
+                NodeTypeIds.BLEND_INT,
+                opts("count", 2, "blendTime0", 0f, "blendTime1", 0f, "childUpdateMode", "ResetChildOnActivate"));
+        IRNode land = g.add(NodeTypeIds.LINKED_ANIM_LAYER, opts("layer", "Land"));
+        IRNode idle = g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", "idle"));
+        g.wire(land, "pose", list, "pose0");
+        g.wire(idle, "pose", list, "pose1");
+        IRNode sel = g.add(NodeTypeIds.VAR_GET, opts("var", "sel"));
+        g.wire(sel, "out", list, "index");
+        g.wire(list, "pose", out, "result");
+        g.var("sel", VarType.INT, 0f);
+        g.layer("Land", fullBodyLayerBody("selfLand"));
+        return g.build();
+    }
+
+    /** Leave the landing half-way, then come back to it: it starts again, whichever blueprint implements it. */
+    @Test
+    void aLinkedLayerStartsOverWhenTheStateCallingItComesBack() {
+        Clip[] clips = {
+            linearX("selfLand", "spine", 0f, 10f, 1f, false),
+            linearX("swordLand", "spine", 100f, 110f, 1f, false),
+            constX("idle", "spine", -1f, 1f, true)
+        };
+        for (boolean linked : new boolean[] {false, true}) {
+            AnimGraphInstance inst = instance(landingList(), clips);
+            float start = 0f;
+            if (linked) {
+                GB overlay = new GB(IRGraph.ANIMGRAPH);
+                overlay.add(NodeTypeIds.OUTPUT_POSE);
+                overlay.layer("Land", fullBodyLayerBody("swordLand"));
+                assertEquals(1, inst.linkLayers(instance(overlay.build(), clips)));
+                start = 100f;
+            }
+            int sel = inst.paramIndex("sel");
+            inst.update(0f);
+            inst.update(0.5f);
+            assertEquals(start + 5f, evaluated(inst).tx(SPINE), EPS, "half-way, linked: " + linked);
+            inst.setInt(sel, 1);
+            inst.update(0.25f);
+            inst.setInt(sel, 0);
+            inst.update(0f);
+            assertEquals(start, evaluated(inst).tx(SPINE), EPS, "from its start again, linked: " + linked);
+        }
+    }
+
+    /**
+     * A layer declared with nothing wired to its Output Pose — one of an interface, not filled — is not an
+     * implementation: linking leaves the call site on its own body instead of putting the reference pose there.
+     */
+    @Test
+    void anEmptyLayerIsNotLinked() {
+        GB g = callerGraph("walk");
+        g.layer("UpperBody", upperBodyLayerBody("aim"), "Base");
+        AnimGraphInstance main =
+                instance(g.build(), constX("walk", "root", 7f, 1f, true), constX("aim", "spine", 3f, 1f, true));
+        GB stub = new GB(IRGraph.LAYER);
+        stub.add(NodeTypeIds.OUTPUT_POSE);
+        stub.add(NodeTypeIds.LAYER_INPUT_POSE, opts("index", 0));
+        AnimGraphInstance empty = instance(implementationOnly(stub.build()));
+        assertEquals(0, main.linkLayers(empty), "nothing to link");
+        main.update(0f);
+        assertEquals(3f, evaluated(main).tx(SPINE), EPS, "the call site's own body still runs");
+        assertEquals(7f, evaluated(main).tx(ROOT), EPS);
+    }
+
+    @Test
+    void theMainInstanceIsTheTopOfTheLinks() {
+        Clip walk = constX("walk", "root", 7f, 1f, true);
+        Clip aim = constX("aim", "spine", 3f, 1f, true);
+        GB mainGraph = callerGraph("walk");
+        mainGraph.layer("UpperBody", passthroughLayerBody(), "Base");
+        AnimGraphInstance main = instance(mainGraph.build(), walk, aim);
+        // the overlay calls a layer of its own, which a second overlay implements
+        GB middleGraph = new GB(IRGraph.ANIMGRAPH);
+        middleGraph.add(NodeTypeIds.OUTPUT_POSE);
+        GB middleBody = new GB(IRGraph.LAYER);
+        IRNode out = middleBody.add(NodeTypeIds.OUTPUT_POSE);
+        IRNode in = middleBody.add(NodeTypeIds.LAYER_INPUT_POSE, opts("index", 0));
+        IRNode inner = middleBody.add(NodeTypeIds.LINKED_ANIM_LAYER, opts("layer", "Grip"));
+        middleBody.wire(in, "pose", inner, "in0");
+        middleBody.wire(inner, "pose", out, "result");
+        middleGraph.layer("UpperBody", middleBody.build(), "Base");
+        middleGraph.layer("Grip", passthroughLayerBody(), "Base");
+        AnimGraphInstance middle = instance(middleGraph.build(), walk, aim);
+        GB innerGraph = new GB(IRGraph.ANIMGRAPH);
+        innerGraph.add(NodeTypeIds.OUTPUT_POSE);
+        innerGraph.layer("Grip", upperBodyLayerBody("aim"), "Base");
+        AnimGraphInstance grip = instance(innerGraph.build(), walk, aim);
+
+        assertSame(grip, grip.mainInstance(), "on its own, an instance is its own main");
+        assertEquals(1, middle.linkLayers(grip));
+        assertEquals(1, main.linkLayers(middle));
+        assertSame(main, middle.mainInstance());
+        assertSame(main, grip.mainInstance(), "two links down, still the one at the top");
+        main.update(0f);
+        assertEquals(3f, evaluated(main).tx(SPINE), EPS, "and the chain is really the one evaluated");
+
+        main.linkLayers(null);
+        assertSame(middle, middle.mainInstance(), "unlinked, it is its own main again");
+    }
 }

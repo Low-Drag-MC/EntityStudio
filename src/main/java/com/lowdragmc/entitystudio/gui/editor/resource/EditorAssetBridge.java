@@ -11,6 +11,7 @@ import com.lowdragmc.entitystudio.core.material.MaterialParam;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.util.RegistryRefs;
 import com.lowdragmc.entitystudio.gui.editor.ability.AbilitySetDocument;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimLayerInterfaceDocument;
 import com.lowdragmc.entitystudio.gui.editor.attributes.AttributeSetDocument;
 import com.lowdragmc.entitystudio.gui.editor.cloth.ClothRefConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ComponentRefConfigurator;
@@ -268,6 +269,13 @@ public final class EditorAssetBridge {
                 ESAssetKinds.BLUEPRINT,
                 AnimationBlueprintResource.INSTANCE,
                 ref -> AnimationBlueprintResource.INSTANCE.getIcon());
+        AssetPickers.register(
+                ESAssetKinds.ANIM_LAYER_INTERFACE,
+                AnimLayerInterfaceResource.INSTANCE,
+                AnimLayerInterfaceDocument.class,
+                (ref, document) -> document.toInterface(),
+                AnimLayerInterfaceDocument::of,
+                ref -> AnimLayerInterfaceResource.INSTANCE.getIcon());
         AssetPickers.register(
                 ESAssetKinds.BLEND_SPACE, BlendSpaceResource.INSTANCE, ref -> BlendSpaceResource.INSTANCE.getIcon());
         AssetPickers.register(

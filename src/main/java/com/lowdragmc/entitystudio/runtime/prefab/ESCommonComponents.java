@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.prefab;
 import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.collision.EsShape;
 import com.lowdragmc.entitystudio.core.collision.ProfileName;
+import com.lowdragmc.entitystudio.runtime.ability.AbilityGrantComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.target.GroundTraceTargetActor;
 import com.lowdragmc.entitystudio.runtime.ability.target.RadiusTargetActor;
@@ -120,6 +121,11 @@ public final class ESCommonComponents {
                 .tickOrder(ESComponentType.TickOrder.ANIMATION)
                 // and the same on the frame pass, where it is the pose evaluation
                 .frameOrder(ESComponentType.TickOrder.ANIMATION));
+        // A blueprint whose layers the entity's Animation Blueprint takes while this runs (doc 76). Several to an
+        // object: a prefab may change several groups of layers, each its own blueprint. Gathered by the blueprint, on
+        // both sides.
+        shipped(ESComponentType.of(AnimLayerOverlayComponent.TYPE, AnimLayerOverlayComponent::new)
+                .category(ESComponentType.ANIMATION));
         // A Control Rig run without a blueprint (doc 70 §13.12): the pose source of its object's bones when it names a
         // skeleton, and the mover of the objects its outputs name. Both sides, as every pose source: the server's copy
         // binds the bones and the outputs and runs nothing. One to an object, unlike Unreal: it is a pose source, and
@@ -275,6 +281,10 @@ public final class ESCommonComponents {
         shipped(ESComponentType.of(AbilitySystemComponent.TYPE, AbilitySystemComponent::new)
                 .category(ESComponentType.GAMEPLAY)
                 .disallowMultiple());
+        // Attribute sets, ability sets and abilities on the entity's ability system while this runs (doc 76), following
+        // the body it is on. Several to an object: each is a grant of its own, taken back on its own.
+        shipped(ESComponentType.of(AbilityGrantComponent.TYPE, AbilityGrantComponent::new)
+                .category(ESComponentType.GAMEPLAY));
         // Minecraft's boss bar on the screens of those who see the body (doc 52 §4.18.7). Both sides: the server's copy
         // shows it, a client's does nothing — the bar is drawn from what Minecraft's boss event tells each client.
         shipped(ESComponentType.of(BossBarComponent.TYPE, BossBarComponent::new).category(ESComponentType.GAMEPLAY));

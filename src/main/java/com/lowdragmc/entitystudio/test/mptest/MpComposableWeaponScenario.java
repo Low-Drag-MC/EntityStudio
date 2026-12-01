@@ -1,0 +1,295 @@
+package com.lowdragmc.entitystudio.test.mptest;
+
+import com.lowdragmc.entitystudio.client.uitest.mp.EsMpClient;
+import com.lowdragmc.entitystudio.core.ability.AbilitySetDef;
+import com.lowdragmc.entitystudio.core.ability.AbilitySettings;
+import com.lowdragmc.entitystudio.core.ability.AbilitySpec;
+import com.lowdragmc.entitystudio.core.animgraph.AnimBlueprintSource;
+import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBuilder;
+import com.lowdragmc.entitystudio.core.animgraph.CompiledAnimGraph;
+import com.lowdragmc.entitystudio.core.animgraph.EventGraphRunner;
+import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
+import com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.LoopMode;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.OutputPoseNode;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.SequencePlayerNode;
+import com.lowdragmc.entitystudio.core.animgraph.nodes.ValuePin;
+import com.lowdragmc.entitystudio.core.blend.AlphaBlendOption;
+import com.lowdragmc.entitystudio.core.montage.Montage;
+import com.lowdragmc.entitystudio.core.montage.MontageBlend;
+import com.lowdragmc.entitystudio.core.montage.MontageInstance;
+import com.lowdragmc.entitystudio.core.montage.MontageListener;
+import com.lowdragmc.entitystudio.core.montage.MontageSection;
+import com.lowdragmc.entitystudio.core.montage.MontageSegment;
+import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
+import com.lowdragmc.entitystudio.core.notify.NotifyEvent;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
+import com.lowdragmc.entitystudio.runtime.ability.AbilityGrantComponent;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
+import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
+import com.lowdragmc.entitystudio.runtime.ability.GameplayAbilities;
+import com.lowdragmc.entitystudio.runtime.ability.GameplayAbility;
+import com.lowdragmc.entitystudio.runtime.animation.Montages;
+import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
+import com.lowdragmc.entitystudio.runtime.entity.ESMount;
+import com.lowdragmc.entitystudio.runtime.input.InputActionDef;
+import com.lowdragmc.entitystudio.runtime.input.InputActions;
+import com.lowdragmc.entitystudio.runtime.input.InputBinding;
+import com.lowdragmc.entitystudio.runtime.input.InputContextComponent;
+import com.lowdragmc.entitystudio.runtime.input.InputContextDef;
+import com.lowdragmc.entitystudio.runtime.input.InputContexts;
+import com.lowdragmc.entitystudio.runtime.input.InputMappingDef;
+import com.lowdragmc.entitystudio.runtime.input.InputValueType;
+import com.lowdragmc.entitystudio.runtime.input.KeySpec;
+import com.lowdragmc.entitystudio.runtime.player.PlayerAnimLayers;
+import com.lowdragmc.entitystudio.runtime.player.PlayerModelAssets;
+import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimBlueprints;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimLayerOverlayComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.AnimationBlueprintComponent;
+import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
+import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import com.lowdragmc.entitystudio.runtime.prefab.Prefabs;
+import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
+import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegister;
+import com.lowdragmc.lowdraglib2.uitest.TestContext;
+import com.lowdragmc.lowdraglib2.uitest.mp.MPScenario;
+import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioBuilder;
+import com.lowdragmc.lowdraglib2.uitest.mp.MPScenarioOptions;
+import java.util.List;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
+import org.jetbrains.annotations.Nullable;
+
+/**
+ * A weapon worn beside the built-in player, over the network (doc 76): the driver wears {@code es:player} and, on a
+ * mount of its own, a weapon prefab carrying an overlay, an ability grant and an input context; the watcher looks on.
+ *
+ * <ol>
+ *   <li>Both clients link the weapon's overlay into the driver's body — nothing about it is sent but the mount.</li>
+ *   <li>The driver's key starts the granted ability, which plays its montage on the body's upper-body slot, on the
+ *       driver and on the watcher.</li>
+ *   <li>Taken off, the overlay goes on both clients and the ability from the driver's ability system.</li>
+ * </ol>
+ *
+ * <p>Needs no library: the built-in player is in the jar, and everything else is registered from Java on every process
+ * ({@link #install}), which is also the Java route for all of it.
+ */
+@LDLRegister(
+        name = "es_mp_composable_weapon",
+        group = "entitystudio",
+        registry = MPScenario.REGISTRY,
+        environment = RegistrationEnvironment.DEV_ONLY)
+public class MpComposableWeaponScenario implements MPScenario {
+
+    private static final String BODY = ESMount.BODY;
+    private static final String HAND = "mainhand";
+    private static final ResourceLocation WEAPON = ResourceLocation.fromNamespaceAndPath("estest", "mp_weapon");
+    private static final String STANCE = "estest:mp_weapon_stance";
+    private static final String THRUST = "estest:mp_weapon_thrust";
+    private static final String KEYS = "estest:mp_weapon_keys";
+    private static final GameplayTag THRUST_INPUT = GameplayTag.of("input.estest.mp_weapon_thrust");
+    private static final String THRUST_KEY = "key.keyboard.r";
+
+    /** The watcher's: whether the thrust started on the driver's body as it sees it. */
+    private static volatile boolean watcherSawThrust;
+
+    @Override
+    public void configure(MPScenarioOptions options) {
+        options.clients(EsMpStage.DRIVER, EsMpStage.WATCHER)
+                .tags("entitystudio", "animation", "ability", "replication")
+                .scenarioTimeoutMs(180_000);
+    }
+
+    @Override
+    public void define(MPScenarioBuilder s) {
+        s.server("register the weapon on the server", sc -> install());
+        s.allClients("and on each client", b -> b.step("register", ctx -> install()));
+        // behind the driver and looking at it: a body nobody draws is not animated, so its overlays are not gathered
+        s.server("stand the watcher behind the driver, facing it", sc -> EsMpStage.stand(sc, 0, -6, 0f));
+        s.serverSettle(20);
+        s.server("dress the driver: the built-in player, then the weapon beside it", sc -> {
+            EsMpStage.resetDriver(sc);
+            EsMpStage.unmount(sc, EsMpFixtures.MOUNT);
+            // ⚠ worn with CONTROL as well as skin: a server call from the driver (its ability's activation) is only
+            // taken from a mount with CONTROL (ESRpc), and es:player is a skin. Which way that is settled is open
+            // (doc 76 §9.12); this scenario wears it so until then, so the rest of the path is under test
+            EsMpStage.mount(sc, BODY, PlayerPrefab.ID, "control+hide_host_render");
+            EsMpStage.mount(sc, HAND, WEAPON, "additive");
+        });
+        s.serverWaitUntil("⭐ the server gave the weapon's ability to the body's ability system", sc -> {
+            AbilitySystemComponent system = AbilitySystems.of(sc.player(EsMpStage.DRIVER));
+            return system != null && thrust(system) != null;
+        });
+
+        s.client(EsMpStage.WATCHER, "the watcher sees the weapon's stance on the driver", b -> b.timeoutMs(25_000)
+                .waitUntil("⭐ linked into the driver's body here", ctx -> linksStance(driverSeenBy(ctx)))
+                // listened for from here: the thrust is over in a second, before the watcher's next turn comes
+                .step("listen for the driver's montages", ctx -> {
+                    watcherSawThrust = false;
+                    body(driverSeenBy(ctx)).montages().addListener(new MontageListener() {
+                        @Override
+                        public void onMontageStarted(MontageInstance instance) {
+                            watcherSawThrust |= THRUST.equals(instance.assetRef());
+                        }
+                    });
+                }));
+
+        s.client(EsMpStage.DRIVER, "the driver's key plays the weapon's thrust", b -> b.step(
+                        "behind the shoulder", EsMpClient::thirdPerson)
+                .timeoutMs(25_000)
+                .waitUntil("⭐ linked into its own body", ctx -> linksStance(self(ctx)))
+                .timeoutMs(25_000)
+                .waitUntil(
+                        "its own ability system was told of the ability",
+                        ctx -> self(ctx) != null
+                                && AbilitySystems.of(self(ctx)) != null
+                                && thrust(AbilitySystems.of(self(ctx))) != null)
+                .settleMs(80)
+                .step("press R", ctx -> EsMpClient.hold(ctx, THRUST_KEY))
+                .step("let go", EsMpClient::release)
+                .timeoutMs(10_000)
+                .waitUntil("⭐ the thrust plays on its body", ctx -> plays(self(ctx))));
+
+        s.client(EsMpStage.WATCHER, "the watcher saw the thrust", b -> b.timeoutMs(10_000)
+                .waitUntil("⭐ played on the driver's body here", ctx -> watcherSawThrust));
+
+        s.server("take the weapon off", sc -> EsMpStage.unmount(sc, HAND));
+        s.serverWaitUntil("⭐ its ability went with it", sc -> {
+            AbilitySystemComponent system = AbilitySystems.of(sc.player(EsMpStage.DRIVER));
+            return system != null && thrust(system) == null;
+        });
+        s.client(EsMpStage.WATCHER, "the watcher sees the stance go", b -> b.timeoutMs(10_000)
+                .waitUntil(
+                        "⭐ unlinked here", ctx -> body(driverSeenBy(ctx)) != null && !linksStance(driverSeenBy(ctx))));
+        s.client(EsMpStage.DRIVER, "and so does the driver", b -> b.timeoutMs(10_000)
+                .waitUntil("⭐ unlinked from its own body", ctx -> body(self(ctx)) != null && !linksStance(self(ctx)))
+                .timeoutMs(10_000)
+                .waitUntil(
+                        "⭐ and its ability system lost the ability",
+                        ctx -> AbilitySystems.of(self(ctx)) != null && thrust(AbilitySystems.of(self(ctx))) == null));
+
+        s.teardownClient(EsMpStage.DRIVER, "give the keyboard back", b -> b.step("release", EsMpClient::release));
+        s.teardownServer("undress the driver", sc -> {
+            EsMpStage.unmount(sc, HAND);
+            EsMpStage.unmount(sc, BODY);
+        });
+    }
+
+    /**
+     * Everything the weapon is, registered from Java: the stance (a blueprint implementing one of the built-in player's
+     * layers, standing, with its sneaking idle), the thrust's montage and ability, the key, and the prefab. The same on
+     * every process, and again harmlessly: each registry keeps the first.
+     */
+    static void install() {
+        AnimBlueprints.register(STANCE, new AnimBlueprintSource() {
+            @Override
+            public CompiledAnimGraph compile(@Nullable RootMotionMode rootMotionOverride) {
+                AnimGraphBuilder builder = new AnimGraphBuilder();
+                builder.mainRoot(new OutputPoseNode(null, builder.nextStateSlot()));
+                builder.layer(new IRLayer(PlayerAnimLayers.IDLE, List.of()));
+                builder.root(
+                        PlayerAnimLayers.IDLE,
+                        new OutputPoseNode(
+                                new SequencePlayerNode(
+                                        builder.clipSlot(PlayerModelAssets.clipRef("sneak_idle")),
+                                        ValuePin.constant(1f),
+                                        LoopMode.LOOP,
+                                        0f,
+                                        builder.nextStateSlot()),
+                                builder.nextStateSlot()));
+                return builder.build();
+            }
+
+            @Override
+            public EventGraphRunner newEventRunner(CompiledAnimGraph graph) {
+                return null;
+            }
+        });
+        String clip = PlayerModelAssets.clipRef("trident_throw_right");
+        Montages.register(
+                THRUST,
+                new Montage(
+                        THRUST,
+                        Montage.DEFAULT_GROUP,
+                        List.of(new MontageSlotTrack(
+                                PlayerAnimLayers.SLOT_UPPER_BODY, List.of(new MontageSegment(clip, 0f, 1f)))),
+                        List.of(new MontageSection(Montage.DEFAULT_SECTION, 0f)),
+                        new MontageBlend(0.1f, AlphaBlendOption.LINEAR, ""),
+                        new MontageBlend(0.1f, AlphaBlendOption.LINEAR, ""),
+                        -1f,
+                        true,
+                        "",
+                        0,
+                        new NotifyEvent[0]));
+        GameplayAbilities.register(THRUST, AbilitySettings.NONE, () -> new GameplayAbility() {
+            @Override
+            public void onActivate(AbilityActivation run) {
+                run.system().playMontage(run, THRUST, 1f, "", 0f);
+                run.end(false);
+            }
+        });
+        InputActions.register(
+                THRUST, new InputActionDef().valueType(InputValueType.BOOL).inputTags(THRUST_INPUT));
+        InputContextDef keys = new InputContextDef();
+        keys.bind(new InputBinding(KeySpec.raw(THRUST_KEY), new InputMappingDef(THRUST)));
+        InputContexts.register(KEYS, keys);
+        Prefabs.unregister(WEAPON);
+        Prefabs.register(WEAPON, () -> {
+            ESObject root = new ESObject("Weapon");
+            root.addComponent(new AnimLayerOverlayComponent()).setBlueprintRef(STANCE);
+            root.addComponent(new AbilityGrantComponent())
+                    .setAbilityEntries(List.of(new AbilitySetDef.Entry(THRUST, THRUST_INPUT)));
+            InputContextComponent controls = new InputContextComponent();
+            controls.setContextRef(KEYS);
+            root.addComponent(controls);
+            return root;
+        });
+    }
+
+    @Nullable
+    private static AbilitySpec thrust(AbilitySystemComponent system) {
+        for (AbilitySpec spec : system.abilities()) {
+            if (spec.def().id().equals(THRUST)) {
+                return spec;
+            }
+        }
+        return null;
+    }
+
+    @Nullable
+    private static AnimationBlueprintComponent body(@Nullable Entity entity) {
+        PrefabInstance tree = entity == null ? null : ESEntityRuntime.instance(entity, BODY);
+        return tree == null ? null : tree.root().getComponent(AnimationBlueprintComponent.class);
+    }
+
+    private static boolean linksStance(@Nullable Entity entity) {
+        AnimationBlueprintComponent body = body(entity);
+        return body != null && body.linkedLayerRefs().contains(STANCE);
+    }
+
+    private static boolean plays(@Nullable Entity entity) {
+        AnimationBlueprintComponent body = body(entity);
+        if (body == null) {
+            return false;
+        }
+        for (MontageInstance instance : body.montages().instances()) {
+            if (instance.isValid() && THRUST.equals(instance.assetRef())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Through {@link EsMpClient}: this class is loaded on the dedicated server too. */
+    @Nullable
+    private static Entity self(TestContext ctx) {
+        return EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);
+    }
+
+    @Nullable
+    private static Entity driverSeenBy(TestContext ctx) {
+        return EsMpClient.playerNamed(ctx, EsMpStage.DRIVER_NAME);
+    }
+}

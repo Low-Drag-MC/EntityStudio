@@ -1130,13 +1130,23 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     }
 
     /**
-     * Whether this graph declares that layer with exactly that input pose signature. The rule lives on
-     * {@link com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer} only, so the two cannot disagree about what "same
-     * signature" means.
+     * Whether this graph declares that layer with exactly that input pose signature, and fills it. The rule for a
+     * signature lives on {@link com.lowdragmc.entitystudio.core.animgraph.ir.IRLayer} only, so the two cannot disagree
+     * about what "same signature" means. A layer whose Output Pose has nothing wired to it is declared but empty — one
+     * of an interface the author has not filled — and linking leaves the call site to whatever ran it, rather than
+     * putting the reference pose there.
+     *
+     * @implNote The emptiness is Unreal's {@code FAnimBlueprintFunction::bImplemented}: the function's root has no
+     *           linked input ({@code AnimBlueprintGeneratedClass.cpp}), and {@code LinkAnimClassLayers} skips it.
      */
     public boolean implementsLayer(String layerName, String[] inputNames) {
         var declared = binding.graph().layer(layerName);
-        return declared != null && declared.matches(IRLayer.of(layerName, inputNames));
+        // an Output Pose with nothing wired into it compiles to the reference pose standing in (AnimGraphCompiler's
+        // poseInput); there is no node an author wires the reference pose with, so that is what "empty" looks like
+        return declared != null
+                && declared.matches(IRLayer.of(layerName, inputNames))
+                && !(binding.graph().root(layerName) instanceof OutputPoseNode out
+                        && (out.input() == null || out.input() instanceof BindPoseNode));
     }
 
     /**
@@ -1256,6 +1266,21 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
             }
         }
         return false;
+    }
+
+    /**
+     * The instance at the top of the links this one runs under: the blueprint whose layers it fills, or that one's
+     * main, and so on; itself when it is not linked into anything. Its Event Graph and Java updates have run when a
+     * linked one's run ({@link #runEventGraphs}), so what it reads there is this update's.
+     *
+     * @implNote Unreal's {@code UAnimInstance::GetMainAnimInstance}.
+     */
+    public AnimGraphInstance mainInstance() {
+        AnimGraphInstance current = this;
+        while (current.syncHost != null) {
+            current = current.syncHost;
+        }
+        return current;
     }
 
     /**

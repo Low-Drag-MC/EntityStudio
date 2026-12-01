@@ -72,16 +72,34 @@ public final class AttributeContainer {
      * @return how many attributes this actually added
      */
     public int grant(AttributeSetDef set) {
+        return grantNew(set).size();
+    }
+
+    /**
+     * {@link #grant}, saying which attributes it added: what giving a set back for a while ({@link #remove}) has to take
+     * away, and nothing that was there before it.
+     */
+    public List<String> grantNew(AttributeSetDef set) {
         if (set == null) {
-            return 0;
+            return List.of();
         }
-        int added = 0;
+        List<String> added = new ArrayList<>(0);
         for (AttributeDef def : set.defs()) {
             if (entries.putIfAbsent(def.id(), new Entry(def)) == null) {
-                added++;
+                added.add(def.id());
             }
         }
         return added;
+    }
+
+    /**
+     * Takes an attribute away, with every modifier on it — Unreal removing an attribute set from its component. Whatever
+     * still names it reads it as absent from here on, as one never granted.
+     *
+     * @return whether this owner had it
+     */
+    public boolean remove(String id) {
+        return entries.remove(key(id)) != null;
     }
 
     /**

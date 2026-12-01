@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.client.prefab.HUDs;
 import com.lowdragmc.entitystudio.dev.SequenceDemo;
 import com.lowdragmc.entitystudio.gui.editor.importer.SourceCache;
+import com.lowdragmc.entitystudio.runtime.player.PlayerPrefab;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
@@ -124,6 +125,7 @@ public final class ExampleCommands {
                 .then(createLiteral("java_gas").executes(context -> install(context.getSource(), Which.JAVA_GAS)))
                 .then(createLiteral("watcher").executes(context -> install(context.getSource(), Which.WATCHER)))
                 .then(createLiteral("hud").executes(context -> install(context.getSource(), Which.HUD)))
+                .then(createLiteral("weapon").executes(context -> install(context.getSource(), Which.WEAPON)))
                 .then(createLiteral("replication").executes(context -> install(context.getSource(), Which.REPLICATION)))
                 .then(createLiteral("physics").executes(context -> install(context.getSource(), Which.PHYSICS)))
                 .then(createLiteral("cloth").executes(context -> install(context.getSource(), Which.CLOTH)))
@@ -237,6 +239,11 @@ public final class ExampleCommands {
          */
         HUD,
         /**
+         * A weapon worn beside the built-in player, changing its stance and adding two keys without replacing it — see
+         * {@link ComposableWeaponExample}. Worn on a mount of its own, as the HUDs are. Needs no imported source.
+         */
+        WEAPON,
+        /**
          * A HUD showing a number only the server counts, sent to the wearer's client alone — see
          * {@link ReplicationExample}. Worn on a mount of its own, as the HUDs are.
          */
@@ -310,6 +317,10 @@ public final class ExampleCommands {
             // early too: worn on a mount of its own beside the body, which the "wear it" below would replace
             if (which == Which.HUD) {
                 hud(source);
+                return 1;
+            }
+            if (which == Which.WEAPON) {
+                weapon(source);
                 return 1;
             }
             if (which == Which.REPLICATION) {
@@ -746,6 +757,40 @@ public final class ExampleCommands {
                 "the crosshair and the frame are UI templates: open {n:" + built.crosshair() + "} or {n:"
                         + built.frame() + "} from the {n:Resources} panel, change them, save, and the screen follows");
         point(source, "take it off: {c:/es unmount @s " + HUDExample.MOUNT + "}");
+    }
+
+    /** Builds {@link ComposableWeaponExample} and says how to wear it beside the built-in player. */
+    private static void weapon(CommandSourceStack source) {
+        var built = ComposableWeaponExample.install("Weapon");
+        String mount = ComposableWeaponExample.MOUNT;
+        say(source, "built {n:" + built.prefab() + "}");
+        // with CONTROL as well as skin for now: the keys start abilities on the body's ability system, and a call from
+        // the client is only taken from a mount with CONTROL (doc 76 §9.12, open)
+        point(
+                source,
+                "wear the built-in player with control: {c:/es mount @s body " + PlayerPrefab.ID_STRING
+                        + " control+hide_host_render} — worn as a plain skin the keys would do nothing yet");
+        point(source, "then wear the weapon beside it: {c:/es mount @s " + mount + " " + built.prefab() + "}");
+        say(source, "then, in third person ({k:F5}):");
+        point(
+                source,
+                "standing and walking are a crouched guard now: the blueprint {n:" + built.stance() + "} fills the "
+                        + "built-in player's {n:Idle} and {n:Move} layers. Sneaking, swimming, climbing and the rest "
+                        + "are still the player's own: it left those layers empty");
+        point(
+                source,
+                "hold something in your main hand: that arm is drawn back ({n:MainHandHold}); the off hand keeps "
+                        + "its own grip, and it is the other arm if your main hand is the left");
+        point(source, "{k:R}: a thrust on the upper-body slot. Walk while you press it: the legs go on walking");
+        point(source, "{k:Z}: a spin on the full-body slot, head included");
+        point(
+                source,
+                "take it off with {c:/es unmount @s " + mount + "}: the stance, the keys and the abilities all go "
+                        + "with it");
+        point(
+                source,
+                "after a restart, run this command again before wearing it: its two abilities are registered from "
+                        + "Java as it builds");
     }
 
     /** Builds {@link ClothExample} and says how to see each of its two cloths. */

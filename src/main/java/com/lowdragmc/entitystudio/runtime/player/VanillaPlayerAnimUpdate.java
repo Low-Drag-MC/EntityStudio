@@ -110,6 +110,12 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     public static final String RIGHT_WING_TURN = "RightWingTurn";
 
     /**
+     * Whether the body's main hand is its left ({@code getMainArm}): which arm the blueprint's main-hand grip layer is
+     * called for, and what an overlay implementing it asks to know which arm it is posing.
+     */
+    public static final String LEFT_HANDED = "LeftHanded";
+
+    /**
      * Curves a turn-on-the-spot clip carries ({@link #onTheSpot}): how far it has turned (degrees, right positive), how
      * far through its turn it is (0 at its start to 1, held until the clip comes round), and 1 all along. Read off the
      * graph, so they are the blend's; the first two are divided by the third, which a pose fading in scales as well.
@@ -148,7 +154,8 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
             new Variable(LEFT_ARM_AIM_WEIGHT, VarType.FLOAT),
             new Variable(CAPE_OFFSET, VarType.VECTOR),
             new Variable(LEFT_WING_TURN, VarType.VECTOR),
-            new Variable(RIGHT_WING_TURN, VarType.VECTOR));
+            new Variable(RIGHT_WING_TURN, VarType.VECTOR),
+            new Variable(LEFT_HANDED, VarType.BOOL));
 
     /**
      * What the legs are doing, in the order of {@link #BASE}'s poses. Standing is its own state, not the slow end of
@@ -334,6 +341,7 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
     private int capeOffset;
     private int leftWingTurn;
     private int rightWingTurn;
+    private int leftHanded;
     private int turnWeightCurve = -1;
     private int turnYawCurve = -1;
     private int turnPhaseCurve = -1;
@@ -494,6 +502,7 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         put(instance, speed, horizontal);
         put(instance, direction, lastDirection);
         put(instance, rate, rate(state, horizontal, vy));
+        put(instance, leftHanded, body.getMainArm() == HumanoidArm.LEFT ? 1f : 0f);
 
         hands(instance, body, dt, pt);
         head(instance, body, state, dt, pt, bodyRot);
@@ -554,6 +563,7 @@ public final class VanillaPlayerAnimUpdate implements EventGraphRunner {
         capeOffset = slot(instance, CAPE_OFFSET);
         leftWingTurn = slot(instance, LEFT_WING_TURN);
         rightWingTurn = slot(instance, RIGHT_WING_TURN);
+        leftHanded = slot(instance, LEFT_HANDED);
         // known to the graph only if a clip it plays carries them: a blueprint with no turn in it has none
         turnWeightCurve = instance.curveIndex(TURN_WEIGHT_CURVE);
         turnYawCurve = instance.curveIndex(TURN_YAW_CURVE);
