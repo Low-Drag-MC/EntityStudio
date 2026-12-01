@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayerInputPoseEditorNode;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LinkedAnimLayerEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubject;
 import com.lowdragmc.entitystudio.runtime.animation.EsVarTypes;
 import com.lowdragmc.entitystudio.runtime.animation.EsVariableDefaults;
@@ -15,10 +16,13 @@ import com.lowdragmc.entitystudio.runtime.prefab.BlueprintJavaUpdates;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.type.TypeHandle;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.ModifierFlags;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableDeclarationModelBase;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.variable.VariableScope;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.wire.WireModel;
 import java.util.*;
 import java.util.function.Consumer;
 import org.jetbrains.annotations.Nullable;
@@ -330,14 +334,18 @@ public class AnimationBlueprint {
     /**
      * Rewrites a layer's whole input pose list at once — what the Details pane's comma-separated row commits.
      *
-     * <p>Positional: the i-th new name replaces the i-th old one, so an edit is a rename (the Input Pose nodes reading
-     * it follow) rather than a delete-plus-add (references orphaned). Entries past the old end are new inputs; a
-     * shorter list drops the tail. Blank and duplicate entries are ignored, so a half-typed row cannot destroy the
-     * signature.
+     * <p>An input is followed by its name first ({@link #inputOrigins}): one still in the list is the same input
+     * wherever it moved, so deleting or reordering never hands one input's pose to another. What is left over is read
+     * as renames, in order: a name gone where a new one appeared is a rename (the Input Pose nodes reading it follow);
+     * a name gone with nothing in its place is deleted (its readers report the input they name is gone). Blank and
+     * duplicate entries are ignored, so a half-typed row cannot destroy the signature.
+     *
+     * <p>The pose pins of the call sites ({@code in0}, {@code in1}, …) are by position, so their wires are moved with
+     * the inputs they belong to, and a deleted input's wire is dropped. It used to be left where it was: deleting the
+     * first of two inputs fed the first input's pose to the second.
      *
      * <p>The references are rewritten in one pass against the old names, not as a series of renames, which cannot
-     * express a permutation: turning {@code [A, B, C]} into {@code [B, C, D]} one at a time would either be rejected or
-     * chain A→B→C so a node reads a pose two positions away.
+     * express a permutation.
      *
      * @return false when nothing about the signature changed
      */
@@ -356,11 +364,25 @@ public class AnimationBlueprint {
         if (before.equals(cleaned)) {
             return false;
         }
+        int[] origin = inputOrigins(before, cleaned);
         Map<String, String> renames = new HashMap<>();
-        for (int i = 0; i < Math.min(before.size(), cleaned.size()); i++) {
-            if (!before.get(i).equals(cleaned.get(i))) {
-                renames.put(before.get(i), cleaned.get(i));
+        for (int i = 0; i < cleaned.size(); i++) {
+            if (origin[i] >= 0 && !before.get(origin[i]).equals(cleaned.get(i))) {
+                renames.put(before.get(origin[i]), cleaned.get(i));
             }
+        }
+        // what each call site's pose pins hold, taken off before the pins change: a wire left on a pin that goes away
+        // becomes a missing-port placeholder rather than being deleted
+        List<NodeModel> callSites = new ArrayList<>();
+        forEachGraphModel(model -> collectCallSites(model, layer.name(), callSites));
+        List<PortModel[]> held = new ArrayList<>(callSites.size());
+        for (NodeModel callSite : callSites) {
+            PortModel[] sources = new PortModel[before.size()];
+            for (int i = 0; i < sources.length; i++) {
+                sources[i] = sourceOf(callSite, "in" + i);
+                disconnect(callSite, "in" + i);
+            }
+            held.add(sources);
         }
         layer.setInputs(cleaned);
         if (!renames.isEmpty()) {
@@ -369,7 +391,84 @@ public class AnimationBlueprint {
         }
         // every call site's pose pins come from this signature, and every Input Pose node's label
         refreshVariableTypedNodes();
+        for (int site = 0; site < callSites.size(); site++) {
+            PortModel[] sources = held.get(site);
+            for (int i = 0; i < cleaned.size(); i++) {
+                if (origin[i] >= 0) {
+                    connect(callSites.get(site), "in" + i, sources[origin[i]]);
+                }
+            }
+        }
         return true;
+    }
+
+    /**
+     * For each new input, the old input it continues, or -1 for a new one: the same name first, then the names that
+     * went paired in order with the names that came — see {@link #setLayerInputs}.
+     */
+    static int[] inputOrigins(List<String> before, List<String> after) {
+        List<Integer> gone = new ArrayList<>();
+        for (int i = 0; i < before.size(); i++) {
+            if (!after.contains(before.get(i))) {
+                gone.add(i);
+            }
+        }
+        int[] origin = new int[after.size()];
+        int nextGone = 0;
+        for (int i = 0; i < after.size(); i++) {
+            int same = before.indexOf(after.get(i));
+            origin[i] = same >= 0 ? same : nextGone < gone.size() ? gone.get(nextGone++) : -1;
+        }
+        return origin;
+    }
+
+    /** Every Linked Anim Layer node calling {@code layerName}, nested graphs included. */
+    private static void collectCallSites(GraphModel model, String layerName, List<NodeModel> into) {
+        for (var node : model.getNodeModels()) {
+            if (node instanceof NodeModel nodeModel
+                    && node instanceof ICustomNodeModel custom
+                    && custom.getNode() instanceof LinkedAnimLayerEditorNode call
+                    && layerName.equals(call.layerName())) {
+                into.add(nodeModel);
+            }
+        }
+        var nested = model.getLocalSubGraphs();
+        if (nested != null) {
+            for (var subGraph : nested) {
+                collectCallSites(subGraph, layerName, into);
+            }
+        }
+    }
+
+    @Nullable
+    private static PortModel sourceOf(NodeModel model, String portId) {
+        GraphModel graph = model.getGraphModel();
+        PortModel port = model.getInputsById().get(portId);
+        if (graph == null || port == null) {
+            return null;
+        }
+        for (WireModel wire : graph.getWiresForPort(port)) {
+            if (wire.getToPort() == port) {
+                return wire.getFromPort();
+            }
+        }
+        return null;
+    }
+
+    private static void disconnect(NodeModel model, String portId) {
+        GraphModel graph = model.getGraphModel();
+        PortModel port = model.getInputsById().get(portId);
+        if (graph != null && port != null) {
+            graph.deleteWires(new ArrayList<>(graph.getWiresForPort(port)));
+        }
+    }
+
+    private static void connect(NodeModel model, String portId, @Nullable PortModel source) {
+        GraphModel graph = model.getGraphModel();
+        PortModel port = model.getInputsById().get(portId);
+        if (graph != null && port != null && source != null) {
+            graph.createWire(port, source);
+        }
     }
 
     public boolean removeLayer(AbpLayer layer) {

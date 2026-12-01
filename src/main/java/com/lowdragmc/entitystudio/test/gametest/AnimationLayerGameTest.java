@@ -19,6 +19,8 @@ import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.Graph;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.wire.WireModel;
 import java.util.List;
 import java.util.Set;
 import net.minecraft.gametest.framework.GameTest;
@@ -27,6 +29,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector2f;
 
 /**
@@ -159,6 +162,42 @@ public final class AnimationLayerGameTest {
         helper.succeed();
     }
 
+    /**
+     * Each call site's wire stays on its own input when the signature changes. The pins are by position, and deleting
+     * the first of two inputs used to leave its wire on the first pin — now the second input — and drop the second's.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void callSiteWiresFollowTheirInputWhenOneIsDeletedMovedOrRenamed(GameTestHelper helper) {
+        AnimationBlueprint blueprint = buildLayeredBlueprint();
+        AbpLayer layer = blueprint.layer("UpperBody");
+        blueprint.setLayerInputs(layer, List.of("Base", "Extra"));
+        var main = blueprint.mainGraph().graphModel;
+        NodeModel call = findNode(blueprint.mainGraph(), LinkedAnimLayerEditorNode.class);
+        NodeModel base = addNode(main, SequencePlayerEditorNode.class, new Vector2f(-300, 0));
+        NodeModel extra = addNode(main, SequencePlayerEditorNode.class, new Vector2f(-300, 200));
+        wire(main, base, "pose", call, "in0");
+        wire(main, extra, "pose", call, "in1");
+        NodeModel readsExtra =
+                addNode(layer.graph().graphModel, LayerInputPoseEditorNode.class, new Vector2f(-240, 200));
+        setOption(readsExtra, LayerInputPoseEditorNode.OPTION_INPUT, "Extra");
+        assertTrue(helper, "wired as set up", sourceOf(call, "in0") == base && sourceOf(call, "in1") == extra);
+
+        blueprint.setLayerInputs(layer, List.of("Extra"));
+        assertEq(helper, "one pose pin", 1, posePins(call));
+        assertTrue(helper, "Base deleted: Extra's wire moved to the pin Extra now is", sourceOf(call, "in0") == extra);
+        assertEq(helper, "and its reader still reads Extra", "Extra", inputOf(readsExtra));
+
+        blueprint.setLayerInputs(layer, List.of("Base", "Extra"));
+        assertTrue(helper, "a new input in front: nothing on it", sourceOf(call, "in0") == null);
+        assertTrue(helper, "and Extra's wire moved along", sourceOf(call, "in1") == extra);
+
+        blueprint.setLayerInputs(layer, List.of("Base", "Hand"));
+        assertTrue(helper, "Extra renamed Hand: the wire stays on it", sourceOf(call, "in1") == extra);
+        assertEq(helper, "and its reader follows the rename", "Hand", inputOf(readsExtra));
+        helper.succeed();
+    }
+
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
     public static void deletingALayerIsACompileErrorAtItsCallSites(GameTestHelper helper) {
@@ -204,6 +243,25 @@ public final class AnimationLayerGameTest {
             }
         }
         return count;
+    }
+
+    /** The node wired into {@code portId}, or null. */
+    @Nullable
+    private static Object sourceOf(NodeModel node, String portId) {
+        PortModel port = node.getInputsById().get(portId);
+        if (port == null) {
+            return null;
+        }
+        for (WireModel wire : node.getGraphModel().getWiresForPort(port)) {
+            if (wire.getToPort() == port) {
+                return wire.getFromPort().getNodeModel();
+            }
+        }
+        return null;
+    }
+
+    private static String inputOf(NodeModel inputPose) {
+        return ((LayerInputPoseEditorNode) ((ICustomNodeModel) inputPose).getNode()).inputName();
     }
 
     private static NodeModel findNode(AbpLayer layer, Class<?> nodeClass) {
