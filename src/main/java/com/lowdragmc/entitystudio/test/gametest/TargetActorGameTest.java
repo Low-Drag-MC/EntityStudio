@@ -7,6 +7,7 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.pig;
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.PredictionKey;
+import com.lowdragmc.entitystudio.core.collision.CollisionProfiles;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.AbilityActivation;
@@ -26,6 +27,7 @@ import com.lowdragmc.entitystudio.runtime.ability.target.TargetActorClasses;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitConfirmCancelTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitTargetDataTask;
 import com.lowdragmc.entitystudio.runtime.ability.tasks.WaitTargetDataTask.ConfirmationType;
+import com.lowdragmc.entitystudio.runtime.collision.Collision;
 import com.lowdragmc.entitystudio.runtime.collision.HitResult;
 import com.lowdragmc.entitystudio.runtime.control.ControllerComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntityRuntime;
@@ -353,13 +355,9 @@ public final class TargetActorGameTest {
 
     /** A pig nobody steers: its server copy is its own, and aims. */
     private static Fixture mob(GameTestHelper helper) {
-        return mob(helper, false);
-    }
-
-    private static Fixture mob(GameTestHelper helper, boolean controlled) {
         buildFloor(helper);
         var pig = pig(helper, new BlockPos(1, 2, 1));
-        AbilitySystemComponent system = mountSystem(pig, controlled);
+        AbilitySystemComponent system = mountSystem(pig);
         assertTrue(helper, "the tree built", system != null);
         return new Fixture(pig, system, null);
     }
@@ -742,17 +740,22 @@ public final class TargetActorGameTest {
      * <b>A shoulder camera aims where its crosshair is</b> — Unreal's two traces ({@code AimWithPlayerController}):
      * from the camera along its view to what lies under the crosshair, then from where the aim starts to that. On the
      * server the camera is where the player's client last said it was ({@code ControllerComponent.clientCamera}). A
-     * camera a block to the side and three back puts a sheep standing off the eyes' line under the crosshair, and the
+     * camera a block to the side and one back puts a sheep standing off the eyes' line under the crosshair, and the
      * line from the eyes is bent to meet it; with no camera told of, the aim runs along the look and passes it by.
      */
     @GameTest(template = "empty", batch = NET)
     @PrefixGameTestTemplate(false)
     public static void aShoulderCameraAimsWhereItsCrosshairIs(GameTestHelper helper) {
         register();
-        Fixture f = mob(helper, true);
-        Sheep sheep = sheep(helper, new BlockPos(0, 2, 4));
+        // clear of the barrier ring Minecraft puts round the test (x, z = ±1, and its ceiling at y = 2), which a
+        // camera behind the body would otherwise sit behind
+        buildFloor(helper);
+        var pig = pig(helper, new BlockPos(3, 2, 1));
+        AbilitySystemComponent system = mountSystem(pig, true);
+        assertTrue(helper, "the tree built", system != null);
+        Fixture f = new Fixture(pig, system, null);
+        Sheep sheep = sheep(helper, new BlockPos(2, 2, 4));
         try {
-            Entity pig = f.body();
             look(pig, 0f, 0f);
             Vec3 eye = pig.getEyePosition();
             ControllerComponent controller = ESEntityRuntime.drivingController(pig);
@@ -761,6 +764,18 @@ public final class TargetActorGameTest {
                     helper,
                     "the sheep is off the eyes' line: " + sheep.getBoundingBox() + " / " + eye,
                     sheep.getBoundingBox().maxX < eye.x - 0.3);
+            Vec3 camera = eye.add(-1, 0, -1);
+            List<HitResult> seen = Collision.trace(helper.getLevel(), camera, camera.add(0, 0, 8))
+                    .byProfile(CollisionProfiles.BLOCK_ALL)
+                    .ignore(pig)
+                    .multi();
+            assertTrue(
+                    helper,
+                    "from the camera along the look, the sheep is the first thing met: "
+                            + (seen.isEmpty()
+                                    ? "nothing"
+                                    : seen.get(0).entity() + " / " + seen.get(0).blockPos()),
+                    !seen.isEmpty() && seen.get(0).entity() == sheep);
             targetClass = SERVER_LINE_TRACE;
             values = Map.of("startLocation", TargetingLocation.literal(eye), "maxRange", 8f);
             assertTrue(helper, "it starts", f.system().tryActivateAbility(f.handle()));
@@ -773,21 +788,23 @@ public final class TargetActorGameTest {
                     "no camera told of: along the look from the eyes, past the sheep — " + straight.entity(),
                     straight != null && straight.entity() != sheep);
 
-            // a block to the side the sheep is on (the body faces +z, so its look's +x is the world's), three back
+            // a block to the side the sheep is on (the body faces +z, so its look's +x is the world's), one back
             controller.setClientCamera(
-                    new PlayerViewPoints.LocalCamera(new Vector3f(-1f, 0f, -3f), new Vector3f(0f, 0f, 1f)));
+                    new PlayerViewPoints.LocalCamera(new Vector3f(-1f, 0f, -1f), new Vector3f(0f, 0f, 1f)));
             PlayerViewPoints.ViewPoint view = PlayerViewPoints.of(pig);
             assertTrue(
                     helper,
                     "the server's view point is the camera the client said: " + view.origin(),
-                    view.origin().distanceTo(eye.add(-1, 0, -3)) < 1e-4);
+                    view.origin().distanceTo(camera) < 1e-4);
             f.run().callCustomScriptEvent("aim", null);
             assertEq(helper, "confirmed again", 2, VALID.size());
             HitResult aimed = VALID.get(1).hitResult(0);
             assertTrue(
                     helper,
                     "⭐ the sheep under the crosshair is what the aim meets — "
-                            + (aimed == null ? null : aimed.entity()),
+                            + (aimed == null
+                                    ? null
+                                    : aimed.entity() + " at " + aimed.location() + " towards " + aimed.traceEnd()),
                     aimed != null && aimed.entity() == sheep);
             assertTrue(
                     helper,
