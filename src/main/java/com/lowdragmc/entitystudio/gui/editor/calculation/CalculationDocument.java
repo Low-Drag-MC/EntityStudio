@@ -120,7 +120,8 @@ public class CalculationDocument implements IConfigurable {
     public void buildConfigurator(ConfiguratorGroup father) {
         ConfiguratorGroup attributes = new ConfiguratorGroup("es.calculation.group.attributes", false);
         attributes.setTips("es.calculation.group.attributes.tips");
-        attributes.addConfigurators(captureRows("es.calculation.capture", "es.calculation.capture.tips", capture));
+        attributes.addConfigurators(
+                captureRows("es.calculation.capture", "es.calculation.capture.tips", capture, true));
         // passed-in tags are off by default, as in Unreal: a formula that never asks about them should not make
         // every effect that names it gather a container
         attributes.addConfigurators(new BooleanConfigurator(
@@ -136,18 +137,20 @@ public class CalculationDocument implements IConfigurable {
         scoped.setTips("es.calculation.group.scoped.tips");
         // editor-only, as in Unreal: it decides what the effect editor offers as a scoped modifier on a row naming
         // this formula. An armour value a formula reads is not necessarily one a debuff may reach into
-        scoped.addConfigurators(
-                captureRows("es.calculation.invalid_scoped", "es.calculation.invalid_scoped.tips", invalidScoped));
+        // by attribute alone: an attribute refused here is refused on either side (CalculationLookup)
+        scoped.addConfigurators(captureRows(
+                "es.calculation.invalid_scoped", "es.calculation.invalid_scoped.tips", invalidScoped, false));
         scoped.addConfigurators(GameplayTagContainerConfigurator.of(
                         "es.calculation.transient_names", () -> transientNames, changed(edited -> {}), true)
                 .setTips("es.calculation.transient_names.tips"));
         father.addConfigurators(scoped);
     }
 
+    /** @param withSide whether a row says whose attribute it is — only where the list compares the side */
     private ArrayConfiguratorGroup<AttributeCapture> captureRows(
-            String name, String tipKey, List<AttributeCapture> into) {
-        ArrayConfiguratorGroup<AttributeCapture> rows =
-                new ArrayConfiguratorGroup<>(name, false, () -> into, this::captureRow, true);
+            String name, String tipKey, List<AttributeCapture> into, boolean withSide) {
+        ArrayConfiguratorGroup<AttributeCapture> rows = new ArrayConfiguratorGroup<>(
+                name, false, () -> into, (get, set) -> captureRow(get, set, withSide), true);
         rows.setTips(tipKey);
         // a legal placeholder, not an empty one: an ArrayConfiguratorGroup re-derives its rows from the source, and
         // a row the source cannot represent does not survive the frame (what made every tag field's Add button look
@@ -166,13 +169,14 @@ public class CalculationDocument implements IConfigurable {
     }
 
     /**
-     * One declared attribute: which, and whose. No value kind or snapshot: the list only names attributes, and how a
-     * formula reads one is set on its Capture Attribute node ({@link CalculationSettings}).
+     * One declared attribute: which, and whose when {@code withSide}. No value kind or snapshot: the list only names
+     * attributes, and how a formula reads one is set on its Capture Attribute node ({@link CalculationSettings}).
      *
      * <p>{@link AttributeCapture} is an immutable record, so every row reads the current value and writes a new one
      * back through the setter the array handed it.
      */
-    private ConfiguratorGroup captureRow(Supplier<AttributeCapture> get, Consumer<AttributeCapture> set) {
+    private ConfiguratorGroup captureRow(
+            Supplier<AttributeCapture> get, Consumer<AttributeCapture> set, boolean withSide) {
         ConfiguratorGroup group = new ConfiguratorGroup("es.calculation.capture_row", false);
         // the list's own update marks the document changed
         Consumer<AttributeCapture> write = set;
@@ -184,6 +188,9 @@ public class CalculationDocument implements IConfigurable {
                         false,
                         true)
                 .setTips("es.effect.capture_attribute.tips"));
+        if (!withSide) {
+            return group;
+        }
         group.addConfigurators(new SelectorConfigurator<>(
                         "es.effect.capture_side",
                         () -> get.get().side(),

@@ -72,18 +72,30 @@ class CalculationCodecTest {
         for (AttributeCapture kept : List.of(
                 settings.capture().getFirst(), settings.invalidScopedModifiers().getFirst())) {
             assertEquals(AttributeSets.ARMOR, kept.attribute().id());
-            assertEquals(AttributeCapture.Side.SOURCE, kept.side());
             assertEquals(AttributeCapture.Calculation.MAGNITUDE, kept.calculation());
             assertFalse(kept.snapshot());
         }
+        assertEquals(AttributeCapture.Side.SOURCE, settings.capture().getFirst().side());
+        // the scoped-modifier refusal compares the attribute alone, so its side is dropped too
+        assertEquals(
+                AttributeCapture.Side.TARGET,
+                settings.invalidScopedModifiers().getFirst().side());
 
-        CompoundTag row = CalculationCodec.writeSettings(settings)
-                .getList("capture", Tag.TAG_COMPOUND)
-                .getCompound(0);
-        assertEquals(Set.of("attribute", "side"), row.getAllKeys());
+        CompoundTag written = CalculationCodec.writeSettings(settings);
+        assertEquals(
+                Set.of("attribute", "side"),
+                written.getList("capture", Tag.TAG_COMPOUND).getCompound(0).getAllKeys());
+        assertEquals(
+                Set.of("attribute"),
+                written.getList("invalidScoped", Tag.TAG_COMPOUND)
+                        .getCompound(0)
+                        .getAllKeys());
     }
 
-    /** A file saved while the rows still had Capture Value and Snapshot loads, the two read past. */
+    /**
+     * A file saved while the rows still had Capture Value and Snapshot (and Not Adjustable By Effects a side) loads,
+     * those read past.
+     */
     @Test
     void anOldFileWithValueKindAndSnapshotStillLoads() {
         CompoundTag old = new CompoundTag();
@@ -103,7 +115,10 @@ class CalculationCodecTest {
                 List.of(CalculationSettings.declaration(
                         AttributeRef.of(AttributeSets.ATTACK_POWER), AttributeCapture.Side.SOURCE)),
                 read.capture());
-        assertEquals(read.capture(), read.invalidScopedModifiers());
+        assertEquals(
+                List.of(CalculationSettings.declaration(
+                        AttributeRef.of(AttributeSets.ATTACK_POWER), AttributeCapture.Side.TARGET)),
+                read.invalidScopedModifiers());
         assertTrue(read.allows(AttributeCapture.of(AttributeSets.ATTACK_POWER, AttributeCapture.Side.SOURCE, false)));
     }
 

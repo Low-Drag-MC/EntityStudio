@@ -57,13 +57,13 @@ public final class CalculationCodec {
     public static CompoundTag writeSettings(CalculationSettings settings) {
         CompoundTag tag = new CompoundTag();
         if (!settings.capture().isEmpty()) {
-            tag.put("capture", writeCaptures(settings.capture()));
+            tag.put("capture", writeCaptures(settings.capture(), true));
         }
         if (settings.requiresPassedInTags()) {
             tag.putBoolean("requiresPassedInTags", true);
         }
         if (!settings.invalidScopedModifiers().isEmpty()) {
-            tag.put("invalidScoped", writeCaptures(settings.invalidScopedModifiers()));
+            tag.put("invalidScoped", writeCaptures(settings.invalidScopedModifiers(), false));
         }
         if (!settings.transientNames().isEmpty()) {
             tag.put("transient", TagNbt.writeTags(settings.transientNames()));
@@ -83,16 +83,19 @@ public final class CalculationCodec {
     }
 
     /**
-     * {@code {attribute, side}} per row. Files written before the declarations lost their value kind and snapshot
-     * still carry {@code calculation} and {@code snapshot}; reading ignores them.
+     * {@code {attribute, side}} per row, or {@code {attribute}} where the list ignores the side. Files written before
+     * the declarations lost their value kind and snapshot still carry {@code calculation} and {@code snapshot}, and
+     * invalidScoped rows a {@code side}; reading ignores them.
      */
-    private static ListTag writeCaptures(List<AttributeCapture> captures) {
+    private static ListTag writeCaptures(List<AttributeCapture> captures, boolean withSide) {
         ListTag list = new ListTag();
         for (AttributeCapture capture : captures) {
             if (!capture.isEmpty()) {
                 CompoundTag row = new CompoundTag();
                 row.putString("attribute", capture.attribute().id());
-                row.putString("side", capture.side().name());
+                if (withSide) {
+                    row.putString("side", capture.side().name());
+                }
                 list.add(row);
             }
         }

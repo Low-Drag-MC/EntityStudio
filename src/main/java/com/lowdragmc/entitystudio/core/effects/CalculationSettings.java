@@ -35,6 +35,7 @@ import java.util.List;
  * dropped on the way in. Both lists only name attributes; how a formula reads one (current, base or bonus, snapshot
  * or live) is set where it reads it, on its Capture Attribute node. In Unreal the declaration's snapshot also picks
  * which capture the execution reads; here the node carries both, so a second copy on the declaration did nothing.
+ * {@link #invalidScopedModifiers} drops the side too, kept at its default: it refuses an attribute on either side.
  *
  * @param capture               what the formula may read — see {@link #allows}
  * @param requiresPassedInTags  whether the effect's passed-in tags reach the formula at all
@@ -51,8 +52,8 @@ public record CalculationSettings(
             new CalculationSettings(List.of(), false, List.of(), GameplayTagContainer.EMPTY);
 
     public CalculationSettings {
-        capture = attributesOnly(capture);
-        invalidScopedModifiers = attributesOnly(invalidScopedModifiers);
+        capture = attributesOnly(capture, true);
+        invalidScopedModifiers = attributesOnly(invalidScopedModifiers, false);
         transientNames = transientNames == null ? GameplayTagContainer.EMPTY : transientNames;
     }
 
@@ -61,13 +62,13 @@ public record CalculationSettings(
         return new AttributeCapture(attribute, side, AttributeCapture.Calculation.MAGNITUDE, false);
     }
 
-    private static List<AttributeCapture> attributesOnly(List<AttributeCapture> captures) {
+    private static List<AttributeCapture> attributesOnly(List<AttributeCapture> captures, boolean keepSide) {
         if (captures == null) {
             return List.of();
         }
         List<AttributeCapture> out = new ArrayList<>(captures.size());
         for (AttributeCapture capture : captures) {
-            out.add(declaration(capture.attribute(), capture.side()));
+            out.add(declaration(capture.attribute(), keepSide ? capture.side() : AttributeCapture.Side.TARGET));
         }
         return List.copyOf(out);
     }
