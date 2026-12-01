@@ -103,6 +103,40 @@ class MontageZeroNotifyTest {
         assertTrue(!queued(player).contains("Midway"), "and not a second time for standing still");
     }
 
+    /**
+     * A window stays open while its montage is held at a rate of zero or paused — a hit-stop on an attack. A window
+     * left out of a step's queue is closed by the dispatcher, and opened again from its start when the montage moves:
+     * a sword trail cut and restarted on every hit.
+     */
+    @Test
+    void aWindowStaysOpenWhileItsMontageIsHeldAtRateZeroOrPaused() {
+        Clip clip = MontagePlayerTest.clip("swing", 1f);
+        Montage montage = MontagePlayerTest.montage(
+                "held_m",
+                Montage.DEFAULT_GROUP,
+                List.of(MontagePlayerTest.slot("DefaultSlot", clip)),
+                Montage.defaultSections(),
+                new MontageBlend(0f, AlphaBlendOption.LINEAR, ""),
+                new MontageBlend(0.25f, AlphaBlendOption.LINEAR, ""),
+                -1f,
+                false,
+                TestNotifies.state(0.25f, 0.5f, "Trail"));
+        MontagePlayerTest.Recorder recorder = new MontagePlayerTest.Recorder();
+        MontagePlayer player = MontagePlayerTest.player(new MontagePlayerTest.Library().with(clip), recorder);
+        player.play(montage);
+        MontagePlayerTest.advance(player, 3);
+        assertTrue(queued(player).contains("Trail"), "inside the window, moving");
+
+        player.setPlayRate(0f, montage);
+        MontagePlayerTest.advance(player, 1);
+        assertTrue(queued(player).contains("Trail"), "held at a rate of zero, still open");
+
+        player.setPlayRate(1f, montage);
+        player.setPaused(true, montage);
+        MontagePlayerTest.advance(player, 1);
+        assertTrue(queued(player).contains("Trail"), "paused, still open");
+    }
+
     /** What this step put in the queue, by label — and empties it, so each step is read alone. */
     private static List<String> queued(MontagePlayer player) {
         List<String> said = new ArrayList<>();

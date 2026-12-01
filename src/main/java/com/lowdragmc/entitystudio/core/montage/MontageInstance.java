@@ -76,6 +76,11 @@ public final class MontageInstance {
     private float playRate = 1f;
     private final AlphaBlend blend = new AlphaBlend();
     private boolean interrupted;
+    /**
+     * Stopped by {@code Montage_Pause}, as opposed to parked at the end with nowhere to go — both leave {@code playing}
+     * off, and only a pause keeps the notify windows under the playhead open (see {@link #advance}).
+     */
+    private boolean paused;
     /** See {@link #isSectionPredicted()}. */
     private boolean sectionPredicted;
     /** Per section, the prediction key its link was last changed under ahead of the authority; 0 for none — see {@link #isLinkHeld}. */
@@ -420,6 +425,7 @@ public final class MontageInstance {
     /** {@code Play(InPlayRate, BlendInSettings)}. Does not touch the position. */
     void play(float rate, MontageBlend blendIn) {
         playing = true;
+        paused = false;
         playRate = rate;
         float currentWeight = blend.blendedValue();
         // Before the range moves, so it is the alpha the blend turns around from rather than the one
@@ -479,11 +485,13 @@ public final class MontageInstance {
 
     void pause() {
         playing = false;
+        paused = true;
     }
 
     /** {@code Montage_Resume}. */
     void resume() {
         playing = true;
+        paused = false;
     }
 
     /**
@@ -757,8 +765,22 @@ public final class MontageInstance {
                     }
                 }
                 if (result == SubStepResult.NOT_MOVED) {
+                    if (iterations == 1 && deltaSeconds != 0f) {
+                        // a rate of zero: nothing crossed, but the windows the playhead stands in are still open.
+                        // Unreal reports nothing here and lets them close, which cut a sword trail on every hit-stop
+                        handleEvents(position, position, -1);
+                        if (terminated) {
+                            return;
+                        }
+                    }
                     break;
                 }
+            }
+        } else if (paused) {
+            // the same for a pause; a montage parked at its end with nowhere to go is not paused, and lets them close
+            handleEvents(position, position, -1);
+            if (terminated) {
+                return;
             }
         }
         if (isStopped() && blend.isComplete()) {
