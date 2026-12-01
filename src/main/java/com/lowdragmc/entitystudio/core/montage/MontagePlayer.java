@@ -576,12 +576,9 @@ public final class MontagePlayer {
     /** {@link #setPosition(float, Montage)}, the montage named by its reference too. */
     public boolean setPosition(float position, @Nullable Montage montage, String ref) {
         MontageInstance instance = target(montage, ref);
-        if (instance == null) {
-            return false;
-        }
-        instance.setPosition(position);
-        version++;
-        return true;
+        // through setPositionOf: a move into another section is announced like any other, which is what re-anchors
+        // the root-motion travel; set silently, the body stood still under a lunge played from the new section
+        return instance != null && setPositionOf(instance.instanceId(), position, false);
     }
 
     /** {@code Montage_GetPosition}: 0 when nothing matches. */

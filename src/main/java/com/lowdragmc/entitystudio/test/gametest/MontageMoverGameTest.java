@@ -468,6 +468,48 @@ public class MontageMoverGameTest {
     }
 
     /**
+     * Montage Set Position into another section re-anchors the move too, as a jump does. It used to set the position
+     * silently, so the move kept reading the lunge while the mesh played the retreat.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void montageSetPositionReAnchorsTheMoveWhereThePlayheadWent(GameTestHelper helper) {
+        Clip lunge = lunge();
+        Clip retreat = retreat();
+        Montage montage = lungeThenRetreat(lunge, retreat);
+        var component = onAMovingPig(helper, montage, lunge, retreat);
+        MovementComponent mover = ESEntityRuntime.mover(pigOf);
+        double x0 = pigOf.getX();
+
+        component.montages().play(montage, MONTAGE_REF, 1f, 0f, true);
+        for (int i = 0; i < 4; i++) {
+            frameThenTick(pigOf);
+        }
+        double atSet = pigOf.getX() - x0;
+        assertTrue(helper, "the lunge carried the body forward first: " + atSet, atSet < -0.5);
+        component.montageSetPosition(MONTAGE_REF, 1.05f);
+        assertEq(
+                helper,
+                "the playhead is in the retreat",
+                "B",
+                component.montages().currentSection(montage));
+        frameThenTick(pigOf);
+        MontageRootMotionMove move = (MontageRootMotionMove) mover.state().layered.moves().stream()
+                .filter(m -> m instanceof MontageRootMotionMove)
+                .findFirst()
+                .orElse(null);
+        assertTrue(helper, "one move, re-anchored: " + mover.state().layered.moves(), move != null);
+        assertEq(helper, "where the playhead was put", 1.05f, move.startPosition, 0.1f);
+        double beforeRetreat = pigOf.getX() - x0;
+        for (int i = 0; i < 10; i++) {
+            frameThenTick(pigOf);
+        }
+        double retreated = (pigOf.getX() - x0) - beforeRetreat;
+        assertTrue(helper, "and from then on the body went the retreat's way: " + retreated, retreated > 1.0);
+        helper.succeed();
+    }
+
+    /**
      * Changing the play rate re-anchors the move at the new rate.
      *
      * <p>The third of the ways the travel and the playhead can come apart: the move reads

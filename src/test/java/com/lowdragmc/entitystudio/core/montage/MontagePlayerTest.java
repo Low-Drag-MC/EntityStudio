@@ -431,6 +431,34 @@ class MontagePlayerTest {
         assertEquals(List.of(), recorder.events.subList(quiet, recorder.events.size()));
     }
 
+    /**
+     * And Montage Set Position, the script's way of doing the same: a move into another section is announced, which is
+     * what re-anchors a montage's root-motion travel. It used to set the position silently.
+     */
+    @Test
+    void montageSetPositionIntoAnotherSectionIsAnnouncedToo() {
+        Clip clip = clip("cycle", 1f);
+        Montage montage = simple(
+                clip,
+                List.of(new MontageSection("A", 0f), new MontageSection("B", 0.4f), new MontageSection("C", 0.7f)));
+        Recorder recorder = new Recorder();
+        MontagePlayer player = player(new Library().with(clip), recorder);
+        MontageInstance instance = player.instance(player.play(montage));
+        player.advance(0.1f);
+        assertEquals("A", instance.currentSection());
+        int before = recorder.events.size();
+
+        assertTrue(player.setPosition(montage.sectionStart(1) + 0.05f, montage));
+        player.advance(0f);
+        assertEquals("B", instance.currentSection());
+        assertEquals(List.of("section:B:false"), recorder.events.subList(before, recorder.events.size()));
+
+        int quiet = recorder.events.size();
+        assertTrue(player.setPosition(montage.sectionStart(1) + 0.1f, montage));
+        player.advance(0f);
+        assertEquals(List.of(), recorder.events.subList(quiet, recorder.events.size()), "within a section, quiet");
+    }
+
     @Test
     void playedBackwardsTheSectionsChainByTheirPreviousLinksAndNotifiesAreCrossedTheOtherWay() {
         Clip clip = clip("cycle", 1f);
