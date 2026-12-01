@@ -15,9 +15,10 @@ import org.jetbrains.annotations.Nullable;
  * The body of an animation layer (design doc 06 §5.15): an {@link AnimGraph} that may also read the poses its caller
  * passed in.
  *
- * <p>Its own graph class only so {@link LayerInputPoseEditorNode} can be offered here and nowhere else: "you cannot
- * pick it" is a stronger rule than an error saying an Input Pose in the Main Anim Graph is "only available inside an
- * animation layer", which reads like a limitation rather than a mistake. Everything else is inherited.
+ * <p>Its own graph class only so {@link LayerInputPoseEditorNode} can be offered here, and in the graphs nested in it
+ * ({@link AnimGraph#isInsideLayer}), and nowhere else: "you cannot pick it" is a stronger rule than an error saying an
+ * Input Pose in the Main Anim Graph is "only available inside an animation layer", which reads like a limitation rather
+ * than a mistake. Everything else is inherited.
  */
 public class AnimLayerGraph extends AnimGraph {
 

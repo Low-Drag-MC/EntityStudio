@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraphFrontend;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimLayerGraph;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.StateNodeModel;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpLayer;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayerInputPoseEditorNode;
@@ -17,10 +18,13 @@ import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNod
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.SequencePlayerEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.resource.AnimationBlueprintResource;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.Graph;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImpl;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.PortModel;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.SubgraphNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.wire.WireModel;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import net.minecraft.gametest.framework.GameTest;
@@ -196,6 +200,69 @@ public final class AnimationLayerGameTest {
         assertTrue(helper, "Extra renamed Hand: the wire stays on it", sourceOf(call, "in1") == extra);
         assertEq(helper, "and its reader follows the rename", "Hand", inputOf(readsExtra));
         helper.succeed();
+    }
+
+    /**
+     * A state of a state machine inside a layer offers Input Pose, as the layer's own body does — a state's body is a
+     * plain Anim Graph, which is all the library used to look at — and one placed there compiles, plays the caller's
+     * pose and survives the asset round trip. A state in the Main graph still does not offer it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anInputPoseCanBePlacedInAStateInsideALayer(GameTestHelper helper) {
+        AnimationBlueprint blueprint = buildLayeredBlueprint();
+        AbpLayer layer = blueprint.layer("UpperBody");
+        var body = layer.graph().graphModel;
+        NodeModel machine = addStateMachineNode(helper, layer.graph(), "aim", "aim", (rule, result) -> {});
+        rewire(body, machine, "pose", findNode(layer, OutputPoseEditorNode.class), "result");
+        var state = firstState(machine);
+        AnimGraph stateBody = (AnimGraph) ((CustomGraphModelImpl) state.getSubgraphModel()).getGraph();
+        assertTrue(
+                helper,
+                "a state inside a layer offers Input Pose",
+                stateBody.getLibrarySupportNodes().contains(LayerInputPoseEditorNode.class));
+        AnimationBlueprint other = buildLayeredBlueprint();
+        NodeModel mainMachine = addStateMachineNode(helper, other.mainGraph(), "aim", "aim", (rule, result) -> {});
+        AnimGraph mainState =
+                (AnimGraph) ((CustomGraphModelImpl) firstState(mainMachine).getSubgraphModel()).getGraph();
+        assertTrue(
+                helper,
+                "a state in the Main graph does not",
+                !mainState.getLibrarySupportNodes().contains(LayerInputPoseEditorNode.class));
+
+        NodeModel input = addNode(stateBody.graphModel, LayerInputPoseEditorNode.class, new Vector2f(-200, 0));
+        setOption(input, LayerInputPoseEditorNode.OPTION_INPUT, "Base");
+        rewire(stateBody.graphModel, input, "pose", findNode(stateBody, OutputPoseEditorNode.class), "result");
+        var main = blueprint.mainGraph().graphModel;
+        NodeModel caller = addNode(main, SequencePlayerEditorNode.class, new Vector2f(-300, 0));
+        setOption(caller, "clip", "walk");
+        wire(main, caller, "pose", findNode(blueprint.mainGraph(), LinkedAnimLayerEditorNode.class), "in0");
+
+        CompoundTag stored = AnimationBlueprintResource.INSTANCE.serializeBlueprint(blueprint);
+        AnimationBlueprint loaded = AnimationBlueprintResource.INSTANCE.deserializeBlueprint(stored);
+        CompiledAnimGraph compiled = compile(helper, loaded, "Input Pose in a state, after the round trip");
+        AnimGraphInstance instance =
+                instantiate(compiled, constX("aim", "spine", 4f, 1f, true), constX("walk", "spine", 2f, 1f, true));
+        assertEq(helper, "the state plays the caller's pose", 2f, spineX(instance, 0.1f), EPS);
+        helper.succeed();
+    }
+
+    /** {@code to.toPort} fed by {@code from.fromPort} instead of whatever fed it. */
+    private static void rewire(
+            CustomGraphModelImpl model, NodeModel from, String fromPort, NodeModel to, String toPort) {
+        PortModel port = to.getInputsById().get(toPort);
+        model.deleteWires(new ArrayList<>(model.getWiresForPort(port)));
+        wire(model, from, fromPort, to, toPort);
+    }
+
+    private static SubgraphNodeModel firstState(NodeModel machine) {
+        for (var node : ((SubgraphNodeModel) machine).getSubgraphModel().getNodeModels()) {
+            if (node instanceof StateNodeModel state
+                    && "A".equals(state.getTitle().getString())) {
+                return state;
+            }
+        }
+        throw new IllegalStateException("no state A");
     }
 
     @GameTest(template = "empty")

@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
 import com.lowdragmc.entitystudio.core.animgraph.compile.CompileMessage;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimationBlueprint;
+import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.LayerInputPoseEditorNode;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.OutputPoseEditorNode;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.Graph;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.GraphLogger;
@@ -20,6 +21,7 @@ import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.CustomGraphModelImp
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.graph.GraphModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.NodeModel;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import net.minecraft.network.chat.Component;
@@ -140,17 +142,42 @@ public class AnimGraph extends Graph implements BlueprintOwned {
         return false;
     }
 
+    /**
+     * Input Pose is among them wherever this graph sits, so a state's body inside a layer can load one: which graph a
+     * body is nested in is not known yet while it is being read. The Add Node library is what keeps it to layers.
+     */
     @Override
     public List<Class<? extends Node>> getSupportNodes() {
-        return NODE_REGISTRY.getNodeClasses();
+        List<Class<? extends Node>> nodes = new ArrayList<>(NODE_REGISTRY.getNodeClasses());
+        if (!nodes.contains(LayerInputPoseEditorNode.class)) {
+            nodes.add(LayerInputPoseEditorNode.class);
+        }
+        return nodes;
     }
 
-    /** Output Pose is created automatically and exactly once — keep it out of the Add Node library. */
+    /**
+     * Output Pose is created automatically and exactly once — keep it out of the Add Node library. Input Pose is
+     * offered only inside an animation layer: its body and every graph nested in it, a state machine's states included.
+     */
     @Override
     public List<Class<? extends Node>> getLibrarySupportNodes() {
+        boolean inLayer = isInsideLayer();
         return super.getLibrarySupportNodes().stream()
                 .filter(node -> node != OutputPoseEditorNode.class)
+                .filter(node -> inLayer || node != LayerInputPoseEditorNode.class)
                 .toList();
+    }
+
+    /** Whether this graph is a layer's body or nested somewhere inside one. */
+    public boolean isInsideLayer() {
+        GraphModel model = graphModel;
+        while (model != null) {
+            if (model instanceof CustomGraphModelImpl custom && custom.getGraph() instanceof AnimLayerGraph) {
+                return true;
+            }
+            model = model.getParentGraph();
+        }
+        return false;
     }
 
     /**

@@ -17,8 +17,9 @@ import org.jetbrains.annotations.Nullable;
  * The pose this layer's caller passed in (Unreal's {@code Input Pose}) — the "input Pose →" half
  * of what makes a layer a function rather than just another graph.
  *
- * <p>Only offered inside an {@link AnimLayerGraph}; see that class for why the restriction is on
- * the node library rather than on the compiler alone.
+ * <p>Only offered inside an {@link AnimLayerGraph} and the graphs nested in it (a state machine's
+ * states); see that class for why the restriction is on the node library rather than on the compiler
+ * alone.
  *
  * <p>The input is chosen by name and resolved to a position when the graph is translated.
  * Names are what an author sees on both ends of the call, and renaming one rewrites the nodes that
