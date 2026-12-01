@@ -52,7 +52,7 @@ public abstract class GameplayAbilityTargetActor extends ESComponent {
     protected boolean shouldProduceTargetDataOnServer;
 
     /** Where the aim starts — Unreal's {@code StartLocation}. The world's origin until it is given one, as Unreal's. */
-    @ExposeOnSpawn(name = "es.target_actor.start_location")
+    @ExposeOnSpawn(name = "es.target_actor.start_location", tips = "es.target_actor.start_location.tips")
     protected TargetingLocation startLocation = TargetingLocation.literal(Vec3.ZERO);
 
     /** What to put up where the aim lands — Unreal's {@code ReticleClass}: a prefab with a World Reticle at its root. */
@@ -62,11 +62,11 @@ public abstract class GameplayAbilityTargetActor extends ESComponent {
     protected AssetRef reticleClass = AssetRef.EMPTY;
 
     /** How large the area the reticle marks is — Unreal's {@code ReticleParams.AOEScale}. */
-    @ExposeOnSpawn(name = "es.target_actor.reticle_aoe_scale")
+    @ExposeOnSpawn(name = "es.target_actor.reticle_aoe_scale", tips = "es.target_actor.reticle_aoe_scale.tips")
     protected final Vector3f reticleAoeScale = new Vector3f();
 
     /** Which bodies count — Unreal's {@code Filter}; none keeps every one, as Unreal's empty handle does. */
-    @ExposeOnSpawn(name = "es.target_actor.filter")
+    @ExposeOnSpawn(name = "es.target_actor.filter", tips = "es.target_actor.filter.tips")
     @Nullable
     protected TargetDataFilter filter;
 

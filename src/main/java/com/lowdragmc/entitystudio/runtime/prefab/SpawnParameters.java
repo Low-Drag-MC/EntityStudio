@@ -245,8 +245,12 @@ public final class SpawnParameters {
         return configurable == null || configurable.name().isEmpty() ? field.getName() : configurable.name();
     }
 
-    /** The pin's tooltip keys: the Details row's. */
+    /** The pin's tooltip keys: the annotation's own, else the Details row's. */
     private static List<String> tipsOf(Field field) {
+        String own = field.getAnnotation(ExposeOnSpawn.class).tips();
+        if (!own.isEmpty()) {
+            return List.of(own);
+        }
         Configurable configurable = field.getAnnotation(Configurable.class);
         return configurable == null ? List.of() : List.of(configurable.tips());
     }

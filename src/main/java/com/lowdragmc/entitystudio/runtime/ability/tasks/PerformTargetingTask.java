@@ -65,8 +65,9 @@ public final class PerformTargetingTask implements AbilityTask {
     @Nullable
     public static PerformTargetingTask performTargetingRequest(
             @ScriptPin(hidden = true) AbilityActivation owningAbility,
-            @ScriptPin(kind = "asset:" + ESAssetKinds.TARGETING_PRESET_ID) String inTargetingPreset,
-            boolean allowAsync) {
+            @ScriptPin(name = "Targeting Preset", kind = "asset:" + ESAssetKinds.TARGETING_PRESET_ID)
+                    String inTargetingPreset,
+            @ScriptPin(name = "Use Async Targeting") boolean allowAsync) {
         return make(owningAbility, inTargetingPreset, List.of(), allowAsync);
     }
 
@@ -83,9 +84,10 @@ public final class PerformTargetingTask implements AbilityTask {
     @Nullable
     public static PerformTargetingTask performFilteringRequest(
             @ScriptPin(hidden = true) AbilityActivation owningAbility,
-            @ScriptPin(kind = "asset:" + ESAssetKinds.TARGETING_PRESET_ID) String inTargetingPreset,
+            @ScriptPin(name = "Targeting Preset", kind = "asset:" + ESAssetKinds.TARGETING_PRESET_ID)
+                    String inTargetingPreset,
             List<Entity> inTargets,
-            boolean allowAsync) {
+            @ScriptPin(name = "Use Async Targeting") boolean allowAsync) {
         return make(owningAbility, inTargetingPreset, inTargets, allowAsync);
     }
 

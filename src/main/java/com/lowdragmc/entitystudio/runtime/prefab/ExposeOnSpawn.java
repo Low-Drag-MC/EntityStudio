@@ -22,4 +22,7 @@ public @interface ExposeOnSpawn {
 
     /** The pin's name key, for a field with no {@code @Configurable} to take it from. */
     String name() default "";
+
+    /** The pin's tooltip key, likewise. */
+    String tips() default "";
 }

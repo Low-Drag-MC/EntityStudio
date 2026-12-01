@@ -150,14 +150,14 @@ public class ESPrefabProject implements IProject {
                         AttributeSetResource.INSTANCE,
                         CalculationResource.INSTANCE,
                         GameplayCueResource.INSTANCE,
-                        ComboGraphResource.INSTANCE)
+                        ComboGraphResource.INSTANCE,
+                        TargetingPresetResource.INSTANCE)
                 .group(
                         ESResourceGroups.AI,
                         StateTreeResource.INSTANCE,
                         StateTreeGraphNodeResource.INSTANCE,
                         SenseResource.INSTANCE,
-                        TeamSettingsResource.INSTANCE,
-                        TargetingPresetResource.INSTANCE)
+                        TeamSettingsResource.INSTANCE)
                 .group(ESResourceGroups.SCRIPT, ScriptResource.INSTANCE, MoveGraphResource.INSTANCE);
         // an add-on's kinds, after ours
         AssetPickers.resources().stream()
