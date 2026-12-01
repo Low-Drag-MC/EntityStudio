@@ -989,8 +989,9 @@ public class ESEditor extends Editor {
 
     /**
      * What Ctrl+S saves when it is not the prefab: the document editor holding the focus, its own Details pane
-     * included; or, with the focus in the shared Inspector or nowhere, the one last clicked in. Null inside a graph,
-     * which saves its own level by its own Save command, and anywhere else.
+     * included; or, with the focus in the shared Inspector, nowhere, or on the pane showing it, the one last clicked
+     * in, while it is on screen. Null inside a graph, which saves its own level by its own Save command, and anywhere
+     * else.
      */
     @Nullable
     private DocumentSave documentToSave(KeymapContext context) {
@@ -1004,13 +1005,24 @@ public class ESEditor extends Editor {
                 return document;
             }
         }
-        if (focused == null || focused == this || holds(focused, inspectorView)) {
-            DocumentSave last = lastDocument == null ? null : lastDocument.get();
-            if (last instanceof UIElement element && element.getModularUI() != null) {
-                return last;
-            }
+        DocumentSave last = lastDocument == null ? null : lastDocument.get();
+        if (!(last instanceof UIElement element) || element.getModularUI() == null || !element.isDisplayed()) {
+            return null;
+        }
+        // a click on what cannot take the focus (a toggle, a button, a gap) leaves it on the pane around the document
+        if (focused == null || focused == this || holds(focused, inspectorView) || encloses(focused, element)) {
+            return last;
         }
         return null;
+    }
+
+    private boolean encloses(UIElement outer, UIElement inner) {
+        for (UIElement at = inner; at != null && at != this; at = at.getParent()) {
+            if (at == outer) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

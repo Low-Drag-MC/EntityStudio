@@ -20,6 +20,7 @@ import com.lowdragmc.entitystudio.gui.editor.configurator.BlendOptionSelector;
 import com.lowdragmc.entitystudio.gui.editor.curve.CurveFieldConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.curve.InlineCurveEditor;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.editor.ui.ViewContainer;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
@@ -590,6 +591,33 @@ public class StateMachineScenario implements UIScenario {
                     .timeoutMs(3_000)
                     .waitUntil(
                             "⭐ the blueprint saved",
+                            ctx -> !EsUiTest.blueprintView(ctx).graphEditor().isDirty());
+        });
+
+        // a click on what cannot take the focus (a toggle, a button, a gap) leaves it on the pane around the document
+        s.group("Ctrl+S with the focus on the blueprint's pane saves the blueprint", g -> {
+            EsUiTest.clickPoint(g, "work in the blueprint's canvas", ctx -> {
+                UIElement graph = EsUiTest.blueprintView(ctx).graphEditor().getCurrentView();
+                return new float[] {graph.getPositionX() + 30, graph.getPositionY() + graph.getSizeHeight() - 30};
+            });
+            g.step(
+                            "an unsaved edit",
+                            ctx -> EsUiTest.blueprintView(ctx).graphEditor().markAsDirty())
+                    .check(
+                            "unsaved",
+                            ctx -> EsUiTest.blueprintView(ctx).graphEditor().isDirty())
+                    .step("the focus on the pane around it", ctx -> {
+                        UIElement pane = EsUiTest.blueprintView(ctx);
+                        while (pane != null && !(pane instanceof ViewContainer)) {
+                            pane = pane.getParent();
+                        }
+                        ctx.require("the blueprint is shown in a pane", pane != null);
+                        pane.focus();
+                    });
+            g.key(GLFW.GLFW_KEY_S, Keys.MOD_CONTROL)
+                    .timeoutMs(3_000)
+                    .waitUntil(
+                            "⭐ the blueprint saved, not the prefab",
                             ctx -> !EsUiTest.blueprintView(ctx).graphEditor().isDirty());
         });
 
