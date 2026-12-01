@@ -614,9 +614,13 @@ public final class ESCommands {
                                         ? "none"
                                         : mover.type() + " (" + mover.modeId() + ", "
                                                 + String.format("%.2f", mover.horizontalSpeed()) + " b/s)");
+                if (mover != null && !mount.controls()) {
+                    // worn as a skin: the mover runs but vanilla still moves the body, so its facing is not the body's
+                    line.append(" (not driving: worn without control)");
+                }
                 var input = instance.root().getComponentInChildren(InputProducerComponent.class);
                 line.append(", producer: ").append(input == null ? "none" : input.type());
-                if (mover != null) {
+                if (mover != null && mount.controls()) {
                     // side by side, so they come from one tick: where the body points, where the steering looks, and
                     // which of the two the body follows
                     line.append("\n      facing: ")
