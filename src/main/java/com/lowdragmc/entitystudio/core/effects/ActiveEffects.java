@@ -52,10 +52,15 @@ public final class ActiveEffects {
 
     private final EffectComponent.EffectTarget target;
     private final List<ActiveEffect> active = new ArrayList<>(0);
-    /** What each effect with tag requirements listens on, to stop as it comes off — see {@link #watchTags}. */
+    /**
+     * What each effect with tag requirements, or modifier rows asking the target for tags, listens on, to stop as it
+     * comes off — see {@link #watchTags}.
+     */
     private final Map<ActiveEffect, List<Runnable>> tagWatches = new IdentityHashMap<>(0);
     /** The effects being asked again right now — see {@link #reconsider}. */
     private final Set<ActiveEffect> reconsidering = Collections.newSetFromMap(new IdentityHashMap<>(0));
+    /** The effects whose rows are being asked again right now — see {@link #requalify}. */
+    private final Set<ActiveEffect> requalifying = Collections.newSetFromMap(new IdentityHashMap<>(0));
     /** The effects whose tags moved while they were going on — asked again once they are whole ({@link #settleTags}). */
     private final Set<ActiveEffect> owedTagCheck = Collections.newSetFromMap(new IdentityHashMap<>(0));
 
@@ -997,15 +1002,89 @@ public final class ActiveEffects {
         for (var requirements : EffectComponents.of(effect.def(), EffectComponents.TargetTagRequirements.class)) {
             tags.addAll(requirements.listenedTags(mayRemoveByTags(effect)));
         }
-        if (tags.isEmpty()) {
+        Set<GameplayTag> rowTags = rowTargetTags(effect);
+        if (tags.isEmpty() && rowTags.isEmpty()) {
             return;
         }
-        List<Runnable> stops = new ArrayList<>(tags.size());
+        List<Runnable> stops = new ArrayList<>(tags.size() + rowTags.size());
         for (GameplayTag tag : tags) {
             stops.add(target.onTagNewOrRemoved(tag, () -> reconsider(effect)));
         }
+        for (GameplayTag tag : rowTags) {
+            stops.add(target.onTagNewOrRemoved(tag, () -> requalify(effect)));
+        }
         tagWatches.put(effect, stops);
-        reconsider(effect);
+        if (!tags.isEmpty()) {
+            reconsider(effect);
+        }
+        if (!rowTags.isEmpty()) {
+            requalify(effect);
+        }
+    }
+
+    /**
+     * The tags {@code effect}'s modifier rows ask whoever has it for ({@link EffectModifier#targetTags}) — heard as they
+     * move, so a row starts and stops counting with them ({@link #requalify}). None for a periodic effect, whose rows
+     * are asked at each execution, nor for a client's copy, which keeps the authority's numbers.
+     */
+    private static Set<GameplayTag> rowTargetTags(ActiveEffect effect) {
+        if (effect.isMirror() || effect.def().isPeriodic()) {
+            return Set.of();
+        }
+        Set<GameplayTag> tags = null;
+        for (EffectModifier modifier : effect.def().modifiers()) {
+            if (!modifier.targetTags().isEmpty()) {
+                if (tags == null) {
+                    tags = new LinkedHashSet<>();
+                }
+                tags.addAll(modifier.targetTags().explicit());
+            }
+        }
+        return tags == null ? Set.of() : tags;
+    }
+
+    /**
+     * A tag one of {@code effect}'s rows asks whoever has it for came or went: each row asked again, and the modifiers
+     * put back when one starts or stops counting. Whoever applied it is asked as it was when the effect was made
+     * ({@link #sourceTags}) — it is not this body's to follow. One that is going on is asked as soon as it is whole
+     * ({@link #settleTags}); not again from inside its own asking, as {@link #reconsider} is not.
+     *
+     * @implNote Unreal re-qualifies a lasting effect's modifier rows on every evaluation of the attribute's aggregator
+     *           ({@code FAggregatorMod::UpdateQualifies}, {@code GameplayEffectAggregator.cpp:28-75}), but evaluates
+     *           the target's own value with no tags at all ({@code OnAttributeAggregatorDirty},
+     *           {@code GameplayEffect.cpp:3456-3461}) and nothing dirties it as tags move: a row with a target
+     *           condition counts there only in a capture, against the capturing spec's tags. Ours follows the
+     *           target's tags for its own value, which is what the row says (user, 12-01).
+     */
+    private void requalify(ActiveEffect effect) {
+        if (effect.isRemoved()
+                || requalifying.contains(effect)
+                || rowTargetTags(effect).isEmpty()) {
+            return;
+        }
+        if (effect.isGoingOn()) {
+            owedTagCheck.add(effect);
+            return;
+        }
+        float[] installed = effect.installedMagnitudes();
+        if (installed == null) {
+            return; // asleep, periodic, or a copy: nothing installed to follow
+        }
+        requalifying.add(effect);
+        try {
+            GameplayTagContainer source = sourceTags(effect.spec());
+            GameplayTagContainer owned = target.ownedTags();
+            List<EffectModifier> modifiers = effect.def().modifiers();
+            for (int i = 0; i < modifiers.size() && i < installed.length; i++) {
+                if (modifiers.get(i).qualifies(source, owned) == Float.isNaN(installed[i])) {
+                    reinstallModifiers(effect);
+                    listener.changedByTags();
+                    return;
+                }
+            }
+        } finally {
+            requalifying.remove(effect);
+        }
     }
 
     /** No longer heard — Unreal's unbinding as the effect comes off ({@code OnGameplayEffectRemoved}). */
@@ -1024,6 +1103,7 @@ public final class ActiveEffects {
     private void settleTags(ActiveEffect effect) {
         if (owedTagCheck.remove(effect) && !effect.isRemoved()) {
             reconsider(effect);
+            requalify(effect);
         }
     }
 
@@ -1877,8 +1957,8 @@ public final class ActiveEffects {
         // (CapturedSourceTags.GetSpecTags), which is how an attack's own tags — attack.heavy — reach a formula
         // (FGameplayEffectCustomExecutionParameters). And a modifier's tag requirement here, which is not Unreal's for
         // an instant or periodic one: it asks the applier's actor tags alone (ExecuteActiveEffectsFrom,
-        // PredictivelyExecuteEffectSpec). Doc 33 §32.2 — the user's to rule on, with the lasting modifier's, before it
-        // is changed either way.
+        // PredictivelyExecuteEffectSpec). Doc 33 §32.2 — the user's to rule on before it is changed either way. (The
+        // lasting rows' target half is ruled: they follow the target's tags, requalify.)
         if (spec.hasCapturedSourceTags()) {
             return spec.aggregatedSourceTags();
         }

@@ -2490,8 +2490,15 @@ class ActiveEffectsTest {
                         GameplayTagContainer.parse(FIRE.name())))
                 .build();
 
-        body.effects.apply(EffectSpec.of(wardingArmour), 0);
+        int handle = body.effects.apply(EffectSpec.of(wardingArmour), 0);
         assertEquals(0f, body.attributes.current(AttributeSets.ARMOR), EPS, "not burning, no help");
+        body.hold(FIRE);
+        assertEquals(10f, body.attributes.current(AttributeSets.ARMOR), EPS, "set alight afterwards: it helps");
+        body.drop(FIRE);
+        assertEquals(0f, body.attributes.current(AttributeSets.ARMOR), EPS, "put out: it stops");
+        assertEquals(1, body.tagListenerCount(), "listening on the tag its row reads");
+        body.effects.remove(handle);
+        assertEquals(0, body.tagListenerCount(), "and nothing is left listening once it is off");
     }
 
     @Test

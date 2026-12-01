@@ -6,11 +6,15 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.VanillaRule;
 import com.lowdragmc.entitystudio.core.attributes.AttributeDef;
+import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
+import com.lowdragmc.entitystudio.core.effects.EffectMagnitude;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
+import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
@@ -260,6 +264,79 @@ public class AttributeGameTest {
         system.attributes().setBase(power, 9f);
         assertEq(helper, "under the override the current stays", 3f, system.attribute(power), EPS);
         assertTrue(helper, "and the base it moved under it is said all the same", system.isStateDirty());
+        helper.succeed();
+    }
+
+    /**
+     * <b>A lasting effect's row asking whoever has it for a tag follows that tag</b>: put on without it, the row does not
+     * count; the tag arriving afterwards makes it count, its going stops it, and the body is told so its copies hear. A
+     * row asking the applier stays as the applier was when the effect was made: the tag it asks for, taken on later,
+     * changes nothing — an effect made after it has it.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aRowAskingTheTargetForATagFollowsIt(GameTestHelper helper) {
+        AbilitySystemComponent system = loaded();
+        GameplayTag blocking = GameplayTag.of("state.test.row_blocking");
+        GameplayTag rallied = GameplayTag.of("state.test.row_rallied");
+        EffectDef guard = EffectDef.builder("es:test_row_guard")
+                .infinite()
+                .modifier(new EffectModifier(
+                        AttributeRef.of(AttributeSets.ARMOR),
+                        ModOp.ADD_BASE,
+                        EffectMagnitude.constant(10f),
+                        null,
+                        GameplayTagContainer.of(blocking)))
+                .modifier(new EffectModifier(
+                        AttributeRef.of(AttributeSets.ARMOR),
+                        ModOp.ADD_BASE,
+                        EffectMagnitude.constant(1f),
+                        GameplayTagContainer.of(rallied),
+                        null))
+                .build();
+        float bare = system.attribute(AttributeSets.ARMOR);
+        system.applyEffect(system.makeOutgoingSpec(guard, 1, null), 0);
+        assertEq(
+                helper,
+                "put on with neither tag: neither row counts",
+                bare,
+                system.attribute(AttributeSets.ARMOR),
+                EPS);
+
+        system.clearStateDirty();
+        system.addLooseTag(blocking);
+        assertEq(
+                helper,
+                "⭐ the target taking the tag afterwards: its row counts",
+                bare + 10f,
+                system.attribute(AttributeSets.ARMOR),
+                EPS);
+        assertTrue(helper, "and the body says so", system.isStateDirty());
+
+        system.addLooseTag(rallied);
+        assertEq(
+                helper,
+                "the applier's row stays as the applier was when it was made",
+                bare + 10f,
+                system.attribute(AttributeSets.ARMOR),
+                EPS);
+        system.applyEffect(system.makeOutgoingSpec(guard, 1, null), 0);
+        assertEq(
+                helper,
+                "one made now has it (and counts while blocking)",
+                bare + 21f,
+                system.attribute(AttributeSets.ARMOR),
+                EPS);
+
+        system.removeLooseTag(blocking);
+        assertEq(
+                helper,
+                "⭐ the tag going: both blocking rows stop",
+                bare + 1f,
+                system.attribute(AttributeSets.ARMOR),
+                EPS);
+        system.addLooseTag(blocking);
+        assertEq(helper, "and back", bare + 21f, system.attribute(AttributeSets.ARMOR), EPS);
         helper.succeed();
     }
 }

@@ -14,9 +14,11 @@ import org.jetbrains.annotations.Nullable;
  * @param attribute   which attribute it moves; empty means the line does nothing
  * @param op          how it combines with everything else on that attribute
  * @param magnitude   how much, in one of {@link MagnitudeType}'s four forms
- * @param sourceTags  the modifier only counts while the applier has all of these — Unreal's {@code SourceTags}:
- *                    "this armour only helps against fire" stays a property of the armour
- * @param targetTags  the same, of whoever has the effect — Unreal's {@code TargetTags}
+ * @param sourceTags  the modifier only counts if the applier had all of these as the effect was made — Unreal's
+ *                    {@code SourceTags}: "this armour only helps against fire" stays a property of the armour
+ * @param targetTags  the modifier only counts while whoever has the effect has all of these — Unreal's
+ *                    {@code TargetTags}; a lasting effect's row follows them as they move
+ *                    ({@code ActiveEffects.requalify}), a periodic one's is asked at each execution
  */
 public record EffectModifier(
         AttributeRef attribute,
