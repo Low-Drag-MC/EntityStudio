@@ -216,7 +216,9 @@ public class ClipEditorView extends View implements TimelineHost {
         row.addEventListener(UIEvents.TICK, e -> save.setActive(state.writable && isDirty()));
 
         Button copy = new Button();
-        copy.setText("es.clip.make_copy").setOnClick(e -> onCreateCopy.run()).setId("es_clip_make_copy");
+        copy.setText(state.writable ? "es.editor.duplicate_asset" : "es.clip.make_copy")
+                .setOnClick(e -> onCreateCopy.run())
+                .setId("es_clip_make_copy");
         copy.style(style -> style.tooltips(Component.translatable("es.clip.make_copy.tips")));
 
         Label status = new Label();

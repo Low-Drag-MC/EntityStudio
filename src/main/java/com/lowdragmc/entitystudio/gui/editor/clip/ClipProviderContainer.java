@@ -105,7 +105,10 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
         if (path == null) {
             return;
         }
-        menu.leaf(Icons.COPY, "es.clip.menu.make_copy", () -> createEditableCopy(path));
+        menu.leaf(
+                Icons.COPY,
+                isWritable(path) ? "es.editor.duplicate_asset" : "es.clip.menu.make_copy",
+                () -> createEditableCopy(path));
         Editor editor = getEditor();
         if (editor != null) {
             ClipLinkMenu.branch(menu, editor, path);

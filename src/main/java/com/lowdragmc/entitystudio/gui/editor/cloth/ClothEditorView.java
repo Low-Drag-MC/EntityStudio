@@ -186,7 +186,9 @@ public class ClothEditorView extends View implements ClothEdits, ClothPainter.Ed
                 style.tooltips(Component.translatable(state.writable ? "es.cloth.save.tips" : "es.cloth.read_only")));
         row.addEventListener(UIEvents.TICK, e -> save.setActive(state.writable && state.document.isDirty()));
         Button copy = new Button();
-        copy.setText("es.cloth.make_copy").setOnClick(e -> onCreateCopy.run()).setId("es_cloth_make_copy");
+        copy.setText(state.writable ? "es.editor.duplicate_asset" : "es.cloth.make_copy")
+                .setOnClick(e -> onCreateCopy.run())
+                .setId("es_cloth_make_copy");
         copy.style(style -> style.tooltips(Component.translatable("es.cloth.make_copy.tips")));
 
         Button paint = modeButton(ClothEditorState.Mode.PAINT, "es_cloth_mode_paint");

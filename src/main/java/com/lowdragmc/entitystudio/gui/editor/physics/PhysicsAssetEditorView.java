@@ -276,7 +276,9 @@ public class PhysicsAssetEditorView extends View implements DocumentSave {
         row.addEventListener(UIEvents.TICK, e -> saveButton.setActive(state.writable && isDirty()));
 
         Button copy = new Button();
-        copy.setText("es.physics.make_copy").setOnClick(e -> onCreateCopy.run()).setId("es_physics_make_copy");
+        copy.setText(state.writable ? "es.editor.duplicate_asset" : "es.physics.make_copy")
+                .setOnClick(e -> onCreateCopy.run())
+                .setId("es_physics_make_copy");
         copy.style(style -> style.tooltips(Component.translatable("es.physics.make_copy.tips")));
 
         // UE's Simulate: the button runs the kind last chosen, the menu beside it chooses
