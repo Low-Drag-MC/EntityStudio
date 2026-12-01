@@ -14,6 +14,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagQueryConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.effects.CooldownRows;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetPickers;
 import com.lowdragmc.entitystudio.runtime.asset.AbilityCodec;
@@ -61,8 +62,8 @@ public class AbilityDocument implements IConfigurable {
     private final GameplayTagContainer targetRequiredTags = new GameplayTagContainer();
     private final GameplayTagContainer targetBlockedTags = new GameplayTagContainer();
     /**
-     * The three requirements' queries, carried through undrawn — Unreal's ability has no query row, and one written in
-     * Java or by hand would otherwise be lost on the next save.
+     * The three requirements' queries, carried through — Unreal's ability has no query row, and one written in Java or
+     * by hand would otherwise be lost on the next save. Drawn only when there is one ({@link #queryRow}).
      */
     private GameplayTagQuery activationQuery = GameplayTagQuery.EMPTY;
 
@@ -155,6 +156,33 @@ public class AbilityDocument implements IConfigurable {
                                 EnumAccessor::getEnumDisplayKey)
                         .setTips("es.ability.trigger.source.tips"));
         return row;
+    }
+
+    /**
+     * A requirement's tag query, shown only when it has one: the editor writes none (Unreal's ability has no query
+     * row), but one written in Java or by hand is used, and an author asking why the ability will not start has to be
+     * able to see it. Decided as the pane is built, so clearing it does not take the row away mid-edit.
+     */
+    private void queryRow(
+            ConfiguratorGroup group,
+            String key,
+            String tipKey,
+            Supplier<GameplayTagQuery> get,
+            Consumer<GameplayTagQuery> set) {
+        if (get.get().isEmpty()) {
+            return;
+        }
+        group.addConfigurators(new GameplayTagQueryConfigurator(
+                        key,
+                        () -> get.get().write(),
+                        changed(text -> {
+                            GameplayTagQuery query = GameplayTagQuery.tryParse(text);
+                            if (query != null) {
+                                set.accept(query);
+                            }
+                        }),
+                        true)
+                .setTips(tipKey));
     }
 
     private <T> Consumer<T> changed(Consumer<T> setter) {
@@ -285,6 +313,12 @@ public class AbilityDocument implements IConfigurable {
         activation.addConfigurators(
                 tagRow("es.ability.require_tags", "es.ability.require_tags.tips", requireTags),
                 tagRow("es.ability.ignore_tags", "es.ability.ignore_tags.tips", ignoreTags));
+        queryRow(
+                activation,
+                "es.ability.activation_query",
+                "es.ability.activation_query.tips",
+                () -> activationQuery,
+                query -> activationQuery = query);
         father.addConfigurators(activation);
 
         ConfiguratorGroup triggered = new ConfiguratorGroup("es.ability.group.triggers", false);
@@ -318,6 +352,18 @@ public class AbilityDocument implements IConfigurable {
                 tagRow("es.ability.source_blocked_tags", "es.ability.source_blocked_tags.tips", sourceBlockedTags),
                 tagRow("es.ability.target_required_tags", "es.ability.target_required_tags.tips", targetRequiredTags),
                 tagRow("es.ability.target_blocked_tags", "es.ability.target_blocked_tags.tips", targetBlockedTags));
+        queryRow(
+                triggered,
+                "es.ability.source_query",
+                "es.ability.source_query.tips",
+                () -> sourceQuery,
+                query -> sourceQuery = query);
+        queryRow(
+                triggered,
+                "es.ability.target_query",
+                "es.ability.target_query.tips",
+                () -> targetQuery,
+                query -> targetQuery = query);
         father.addConfigurators(triggered);
 
         ConfiguratorGroup others = new ConfiguratorGroup("es.ability.group.others", false);

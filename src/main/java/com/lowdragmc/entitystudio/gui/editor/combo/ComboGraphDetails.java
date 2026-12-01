@@ -10,8 +10,11 @@ import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.movement.layered.MoveMixMode;
 import com.lowdragmc.entitystudio.core.movement.layered.RootMotionTurn;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
+import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator;
+import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagQueryConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.effects.CooldownRows;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetPickers;
@@ -320,7 +323,21 @@ final class ComboGraphDetails {
                                     () -> link.requirements().ignore(),
                                     edit(host, "es.combo.undo.edit", tags -> {}),
                                     true)
-                            .setTips("es.combo.link.ignore_tags.tips"));
+                            .setTips("es.combo.link.ignore_tags.tips"),
+                    // the requirements' third part, which the runtime checks too (ComboRun.met)
+                    new GameplayTagQueryConfigurator(
+                                    "es.combo.link.query",
+                                    () -> link.requirements().query().write(),
+                                    edit(host, "es.combo.undo.edit", text -> {
+                                        GameplayTagQuery query = GameplayTagQuery.tryParse(text);
+                                        if (query != null) {
+                                            GameplayTagRequirements was = link.requirements();
+                                            link.setRequirements(
+                                                    new GameplayTagRequirements(was.require(), was.ignore(), query));
+                                        }
+                                    }),
+                                    true)
+                            .setTips("es.combo.link.query.tips"));
             int siblings = graph.linksFrom(link.from()).size();
             if (siblings > 1) {
                 NumberConfigurator order = new NumberConfigurator(
