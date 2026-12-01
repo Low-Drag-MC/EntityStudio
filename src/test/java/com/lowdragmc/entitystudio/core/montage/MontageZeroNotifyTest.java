@@ -104,12 +104,12 @@ class MontageZeroNotifyTest {
     }
 
     /**
-     * A window stays open while its montage is held at a rate of zero or paused — a hit-stop on an attack. A window
-     * left out of a step's queue is closed by the dispatcher, and opened again from its start when the montage moves:
-     * a sword trail cut and restarted on every hit.
+     * A window stays open while its montage is held at a rate of zero — a hit-stop on an attack. A window left out of a
+     * step's queue is closed by the dispatcher, and opened again from its start when the montage moves: a sword trail
+     * cut and restarted on every hit. (A pause still closes it; see {@code PreviewFxHandoffTest}.)
      */
     @Test
-    void aWindowStaysOpenWhileItsMontageIsHeldAtRateZeroOrPaused() {
+    void aWindowStaysOpenWhileItsMontageIsHeldAtRateZero() {
         Clip clip = MontagePlayerTest.clip("swing", 1f);
         Montage montage = MontagePlayerTest.montage(
                 "held_m",
@@ -128,13 +128,8 @@ class MontageZeroNotifyTest {
         assertTrue(queued(player).contains("Trail"), "inside the window, moving");
 
         player.setPlayRate(0f, montage);
-        MontagePlayerTest.advance(player, 1);
+        MontagePlayerTest.advance(player, 2);
         assertTrue(queued(player).contains("Trail"), "held at a rate of zero, still open");
-
-        player.setPlayRate(1f, montage);
-        player.setPaused(true, montage);
-        MontagePlayerTest.advance(player, 1);
-        assertTrue(queued(player).contains("Trail"), "paused, still open");
     }
 
     /** What this step put in the queue, by label — and empties it, so each step is read alone. */
