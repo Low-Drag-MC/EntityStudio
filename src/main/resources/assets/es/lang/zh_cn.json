@@ -6021,6 +6021,8 @@
   "es.asset.kind.gameplay_cue": "Gameplay 提示",
   "es.cue.tag": "Gameplay 提示标签",
   "es.cue.tag.tips": "这个通知应答的提示标签——以及它所有没有自己通知的子标签。",
+  "es.cue.shared_tag.title": "提示标签已被应答",
+  "es.cue.shared_tag": "已保存，但已有另一个提示通知应答 %s：%s。两者之中只有一个会播放（资源库先列出的那个），另一个一直不出声。给这个通知换一个自己的标签。",
   "es.cue.style": "类型",
   "es.cue.style.tips": "一次性（Burst）：每次执行（一次命中、一次治疗、毒的一跳）播放一次性特效。持续（Looping）：效果在身上期间每个身体一份——上身时播「上身表现」，期间播「持续表现」，每次执行播「执行表现」，移除时播「移除表现」。",
   "es.cue.override": "覆盖父级",

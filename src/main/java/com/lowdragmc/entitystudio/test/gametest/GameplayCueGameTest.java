@@ -19,6 +19,7 @@ import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagQuery;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagRequirements;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.cue.CueParticle;
 import com.lowdragmc.entitystudio.runtime.cue.GameplayCueManager;
@@ -338,6 +339,34 @@ public class GameplayCueGameTest {
                                         .build(),
                                 tag)
                         == null);
+        helper.succeed();
+    }
+
+    /**
+     * Two notify assets answering one tag: the first the library lists plays, and the second, which never will, is said
+     * once in the log, naming both. One tag answered once says nothing.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void aSecondNotifyForATagIsSaidOnce(GameTestHelper helper) {
+        GameplayTag tag = GameplayTag.of("gameplaycue.cgt_shared");
+        GameplayTag alone = GameplayTag.of("gameplaycue.cgt_alone");
+        GameplayCueNotifyDef first =
+                GameplayCueNotifyDef.burst(tag, List.of(CueParticle.of("photon:spark", "", false)));
+        GameplayCueNotifyDef second =
+                GameplayCueNotifyDef.burst(tag, List.of(CueParticle.of("photon:smoke", "", false)));
+        ESAssets library = ESAssets.builder()
+                .put(ESAssetKinds.GAMEPLAY_CUE, "estest:cgt_shared_a", first)
+                .put(ESAssetKinds.GAMEPLAY_CUE, "estest:cgt_shared_b", second)
+                .put(ESAssetKinds.GAMEPLAY_CUE, "estest:cgt_alone", GameplayCueNotifyDef.burst(alone, List.of()))
+                .build();
+
+        GameplayCueNotify found = GameplayCueManager.notifyFor(library, tag);
+        assertTrue(helper, "one of them plays", found == first || found == second);
+        String losing = found == first ? "estest:cgt_shared_b" : "estest:cgt_shared_a";
+        assertTrue(
+                helper, "⭐ the other is said in the log", WarnOnce.said("cue-tag-shared-" + tag.name() + "-" + losing));
+        assertTrue(helper, "a tag answered once is not", !WarnOnce.saidAny("cue-tag-shared-" + alone.name()));
         helper.succeed();
     }
 

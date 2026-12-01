@@ -3,6 +3,7 @@ package com.lowdragmc.entitystudio.runtime.cue;
 import com.lowdragmc.entitystudio.core.effects.GameplayCueEvent;
 import com.lowdragmc.entitystudio.core.tags.GameplayTag;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystems;
 import com.lowdragmc.entitystudio.runtime.prefab.ESAssetKinds;
@@ -296,7 +297,16 @@ public final class GameplayCueManager {
             for (String ref : assets.refs(ESAssetKinds.GAMEPLAY_CUE)) {
                 GameplayCueNotifyDef def = assets.get(ESAssetKinds.GAMEPLAY_CUE, ref);
                 if (def != null && def.cueTag().isValid()) {
-                    index.putIfAbsent(def.cueTag(), new Found(ref, def));
+                    Found first = index.putIfAbsent(def.cueTag(), new Found(ref, def));
+                    if (first != null) {
+                        WarnOnce.warn(
+                                "cue-tag-shared-" + def.cueTag().name() + "-" + ref,
+                                "the cue assets '{}' and '{}' both answer '{}': only '{}', listed first, plays",
+                                first.key(),
+                                ref,
+                                def.cueTag().name(),
+                                first.key());
+                    }
                 }
             }
         }

@@ -13,6 +13,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiConsumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
@@ -53,6 +54,10 @@ public class InputAssetContainer<T extends IConfigurable> extends ResourceProvid
     @Nullable
     private Function<IResourcePath, String> tabTitles;
 
+    /** See {@link #setAfterSave}. */
+    @Nullable
+    private BiConsumer<IResourcePath, T> afterSave;
+
     /**
      * @param icon     the editor tab's
      * @param cellIcon each asset's cell in the Resources panel
@@ -92,6 +97,12 @@ public class InputAssetContainer<T extends IConfigurable> extends ResourceProvid
     public InputAssetContainer<T> setNames(Function<IResourcePath, String> names) {
         nameSupplier = names;
         tabTitles = names;
+        return this;
+    }
+
+    /** Told each time a save has reached the library — what a kind checks against the rest of the library. */
+    public InputAssetContainer<T> setAfterSave(BiConsumer<IResourcePath, T> afterSave) {
+        this.afterSave = afterSave;
         return this;
     }
 
@@ -163,6 +174,9 @@ public class InputAssetContainer<T extends IConfigurable> extends ResourceProvid
             written.markSaved();
         }
         reloadSpecificResource(path);
+        if (afterSave != null) {
+            afterSave.accept(path, edited);
+        }
         return true;
     }
 

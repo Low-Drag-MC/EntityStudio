@@ -6033,6 +6033,8 @@
   "es.asset.kind.gameplay_cue": "Gameplay Cue",
   "es.cue.tag": "Gameplay Cue Tag",
   "es.cue.tag.tips": "The cue tag this notify answers - and every child of it that no notify of its own answers.",
+  "es.cue.shared_tag.title": "Cue Tag Already Answered",
+  "es.cue.shared_tag": "Saved, but another cue notify already answers %s: %s. Only one of them plays, whichever the library lists first, and the other stays silent. Give this one a tag of its own.",
   "es.cue.style": "Style",
   "es.cue.style.tips": "Burst: one-off FX on each execution (a hit, a heal, a poison's tick). Looping: one per body for as long as the effect is on it - Application on going on, Looping while it is on, Recurring on each execution, Removal on coming off.",
   "es.cue.override": "Is Override",
