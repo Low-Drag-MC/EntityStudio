@@ -1836,7 +1836,8 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
     }
 
     /**
-     * Puts a cue on the body this ability runs on until it is taken off, with the parameters given.
+     * Puts a cue on the body this ability runs on until it is taken off, with the parameters given and the ability's
+     * level set on them.
      *
      * @param gameplayCueTag        the cue
      * @param gameplayCueParameters what it is told — Make Gameplay Cue Parameters
@@ -1850,7 +1851,7 @@ public final class AbilityActivation implements LatentHost, ScriptTaskHost {
         if (refusedAsClass("Add GameplayCueWithParams To Owner")) {
             return;
         }
-        system.addGameplayCue(gameplayCueTag, paramsFor(gameplayCueParameters));
+        system.addGameplayCue(gameplayCueTag, paramsFor(gameplayCueParameters).withAbilityLevel(level()));
         track(gameplayCueTag, removeOnAbilityEnd);
     }
 

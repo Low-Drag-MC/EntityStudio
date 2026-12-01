@@ -380,6 +380,47 @@ public class LooseGameplayCueGameTest {
         helper.succeed();
     }
 
+    /**
+     * Add GameplayCueWithParams To Owner sets the ability's level on what the cue is told, as Execute
+     * GameplayCueWithParams On Owner does — the two said the same and only Execute did it.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    @PrefixGameTestTemplate(false)
+    public static void anAddedCueWithParamsIsToldTheAbilitysLevel(GameTestHelper helper) {
+        GameplayTag added = GameplayTag.of("gameplaycue.lcgt.level_added");
+        GameplayTag executed = GameplayTag.of("gameplaycue.lcgt.level_executed");
+        List<Integer> levels = new ArrayList<>();
+        GameplayCueNotify recordLevel = new GameplayCueNotify() {
+            @Override
+            public void handle(ESObject target, GameplayCueEvent event, GameplayCueParameters parameters) {
+                levels.add(parameters.abilityLevel());
+            }
+        };
+        GameplayCueManager.register(added, recordLevel);
+        GameplayCueManager.register(executed, recordLevel);
+        try {
+            AbilityDef def =
+                    GameplayAbilities.register("estest:lcgt_level", AbilitySettings.NONE, () -> new GameplayAbility() {
+                        @Override
+                        public void onActivate(AbilityActivation run) {
+                            run.executeGameplayCueWithParamsOnOwner(executed, null);
+                            run.addGameplayCueWithParamsToOwner(added, null, true);
+                        }
+                    });
+            AbilitySystemComponent body = loaded(new AbilitySystemComponent());
+            int handle = body.grantAbility(def, 3);
+            assertTrue(helper, "it started", body.tryActivateAbility(handle));
+            assertTrue(helper, "the cues played", levels.size() >= 2);
+            assertEq(helper, "the executed one, at its level", 3, levels.get(0));
+            assertEq(helper, "⭐ and the added one too", 3, levels.get(1));
+            body.endAbility(handle);
+        } finally {
+            GameplayCueManager.unregister(added);
+            GameplayCueManager.unregister(executed);
+        }
+        helper.succeed();
+    }
+
     /** A playback that writes down where an FX was put, and plays nothing. */
     private static final class PlacedFx implements FxPlayback {
         @Nullable

@@ -11189,7 +11189,7 @@
   "es.pin.removeOnAbilityEnd": "技能结束时移除",
   "es.member.com.lowdragmc.entitystudio.runtime.ability.AbilityActivation.addGameplayCueToOwner.in.removeOnAbilityEnd": "技能结束时把它取下",
   "es.member.com.lowdragmc.entitystudio.runtime.ability.AbilityActivation.addGameplayCueWithParamsToOwner": "给拥有者带参数添加 Gameplay 提示",
-  "es.member.com.lowdragmc.entitystudio.runtime.ability.AbilityActivation.addGameplayCueWithParamsToOwner.desc": "用给定的参数，把一个 Gameplay 提示挂在这个技能所在的身体上，直到被移除。",
+  "es.member.com.lowdragmc.entitystudio.runtime.ability.AbilityActivation.addGameplayCueWithParamsToOwner.desc": "用给定的参数，把一个 Gameplay 提示挂在这个技能所在的身体上，直到被移除，并把技能等级写进参数。",
   "es.member.com.lowdragmc.entitystudio.runtime.ability.AbilityActivation.addGameplayCueWithParamsToOwner.in.gameplayCueTag": "要挂上的 Gameplay 提示",
   "es.member.com.lowdragmc.entitystudio.runtime.ability.AbilityActivation.addGameplayCueWithParamsToOwner.in.gameplayCueParameters": "告诉它的内容——用「构建 Gameplay 提示参数」",
   "es.member.com.lowdragmc.entitystudio.runtime.ability.AbilityActivation.addGameplayCueWithParamsToOwner.in.removeOnAbilityEnd": "技能结束时把它取下",
