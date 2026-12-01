@@ -2064,6 +2064,36 @@ public final class ComboGraphGameTest {
     }
 
     /**
+     * <b>A waiting move's key let go before it starts is its release</b>: the charge pressed during another swing
+     * waits for that swing's cancel point; let go while it waits, the charge, as it starts, hears the key come up and
+     * goes on along its short release — rather than charging until the key is pressed and let go again.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aWaitingMovesKeyLetGoIsToldAsItStarts(GameTestHelper helper) {
+        AbilitySystemComponent system = bare();
+        int handle = grantByTags(system);
+        system.abilityInputTagPressed(HOLD_IN);
+        system.abilityInputTagReleased(HOLD_IN);
+        assertTrue(helper, "the swing started", "Hold1".equals(playing(system)));
+        advance(system, 0.1f);
+        system.abilityInputTagPressed(CHARGE_IN);
+        assertTrue(
+                helper,
+                "the charge waits for the swing's cancel point — " + pending(system, handle),
+                "Charge".equals(pending(system, handle)));
+        advance(system, 0.1f);
+        system.abilityInputTagReleased(CHARGE_IN);
+        assertTrue(helper, "let go while it waits: still waiting", "Charge".equals(pending(system, handle)));
+        advance(system, 0.5f);
+        assertTrue(
+                helper,
+                "⭐ the charge started and heard the key up: the short release — " + playing(system),
+                "Small".equals(playing(system)));
+        helper.succeed();
+    }
+
+    /**
      * <b>An event presses what the graph takes now</b>: the graph saved again with its entry on another tag (a saved
      * asset is a new object), an event of the new tag starts the combo and one of the old tag no longer does — on the
      * grant the body already had, without granting it again.

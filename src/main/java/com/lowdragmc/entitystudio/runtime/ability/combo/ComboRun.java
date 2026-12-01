@@ -117,6 +117,9 @@ public final class ComboRun implements AbilityTask {
     private ComboLink pending;
     /** The key the waiting move is to start under — the client's, on both sides; none for one nobody predicts. */
     private PredictionKey pendingKey = PredictionKey.NONE;
+    /** The release of the waiting move's key, made while it waited — see {@link #press}. */
+    @Nullable
+    private ComboPress waitingMovesRelease;
     /** On the client: the keys of the moves it went on to under its own — a refusal of any ends the combo. */
     private final List<Integer> wentOnUnder = new ArrayList<>(0);
     /** On the server: the owner's presses not yet gone on with or refused, in the order made. */
@@ -285,7 +288,15 @@ public final class ComboRun implements AbilityTask {
      * @return whether it went on, or will at the cancel point
      */
     public boolean press(ComboPress input) {
-        if (!going || move == null || pending != null || !decidesHere()) {
+        if (!going || move == null || !decidesHere()) {
+            return false;
+        }
+        if (pending != null) {
+            // the waiting move's own key let go before it starts: the move would never hear it come up (a charge
+            // looping until pressed again), so it is kept for that move and told as it starts (goUnder)
+            if (input.timing() == ComboTiming.RELEASE && input.input().equals(pending.input())) {
+                waitingMovesRelease = input;
+            }
             return false;
         }
         ComboRules.Decision decision = decide(input);
@@ -318,6 +329,7 @@ public final class ComboRun implements AbilityTask {
         pending = link;
         pendingKey = key;
         pendingWentOn = false;
+        waitingMovesRelease = null;
         armCancelPoint();
     }
 
@@ -410,6 +422,7 @@ public final class ComboRun implements AbilityTask {
         }
         pending = null;
         pendingKey = PredictionKey.NONE;
+        waitingMovesRelease = null;
         startMove(next, PredictionKey.NONE, false);
         return true;
     }
@@ -636,6 +649,7 @@ public final class ComboRun implements AbilityTask {
             pending = null;
             pendingKey = PredictionKey.NONE;
             pendingWentOn = false;
+            waitingMovesRelease = null;
             return;
         }
         if (wentOnUnder.contains(key)) {
@@ -740,9 +754,11 @@ public final class ComboRun implements AbilityTask {
     /** Goes on along {@code link}, the move begun under {@code key} — see {@link #startMove}. */
     private void goUnder(ComboLink link, PredictionKey key) {
         ComboMove next = graph.move(link.to());
+        ComboPress letGo = waitingMovesRelease;
         pending = null;
         pendingKey = PredictionKey.NONE;
         pendingWentOn = false;
+        waitingMovesRelease = null;
         if (next == null) {
             return;
         }
@@ -750,6 +766,12 @@ public final class ComboRun implements AbilityTask {
             wentOnUnder.add(key.current());
         }
         startMove(next, key, key.isValidKey());
+        // its key let go while it waited and not pressed again since: the release is the started move's, told as any
+        // release is — on a player's client, sent to the server with the rest (press), which the server re-decides as
+        // made; the held state read is the deciding side's own
+        if (letGo != null && going && move == next && !run.system().isInputTagHeld(letGo.input())) {
+            press(letGo);
+        }
     }
 
     /**
@@ -1055,6 +1077,7 @@ public final class ComboRun implements AbilityTask {
         pending = null;
         pendingKey = PredictionKey.NONE;
         pendingWentOn = false;
+        waitingMovesRelease = null;
         wentOnUnder.clear();
         playedOut = false;
     }
