@@ -392,19 +392,18 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
     }
 
     /**
-     * Puts the blended travel back on the root joint when the mode keeps motion in the pose. The travel is blended, not
-     * the samples' roots: each clip plays in place after import, so there is nothing on the root to blend. A
-     * {@link Clip#forceRootLock() locked} sample adds its first frame's: it was held there as it was sampled, and its
-     * share of the blend stays there.
+     * Puts the blended travel back on the root joint, for the samples whose travel stays in the pose (the sequence
+     * player's rule, {@code RootMotionMode.takesOutOfPose}). The travel is blended, not the samples' roots: each clip
+     * plays in place after import, so there is nothing on the root to blend. A sample held on the spot, by
+     * {@link Clip#forceRootLock() Force Root Lock} or because its travel is taken, adds its first frame's: its share of
+     * the blend stays there.
      */
     private void restoreRootMotionToPose(AnimGraphInstance instance, State s, LocalPose out) {
-        if (!instance.rootMotionMode().keepsInPose()) {
-            return;
-        }
         Vector3f travel = new Vector3f();
         Vector3f scratch = new Vector3f();
         float turn = 0f;
         ClipBinding rootBinding = null;
+        boolean anyInPose = false;
         for (int i = 0; i < s.weights.length; i++) {
             Clip clip = s.binding.clip(i);
             float weight = s.weights[i];
@@ -415,12 +414,19 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
             if (rootBinding == null) {
                 rootBinding = s.binding.clipBinding(i);
             }
-            float time = clip.forceRootLock() ? 0f : clip.normalizeTime(s.phase * clip.duration());
+            boolean held = clip.forceRootLock() || instance.travelHeldOutOfPose(clip.enableRootMotion());
+            anyInPose |= !held;
+            float time = held ? 0f : clip.normalizeTime(s.phase * clip.duration());
             travel.add(RootMotionSupport.travelInPose(clip.rootMotion(), time, scratch)
                     .mul(weight));
             turn += clip.rootMotion().turnAt(time) * weight;
         }
-        if (rootBinding != null) {
+        // every sample held out of the pose, by a mode that takes travel or by a preview: nothing to put back, the
+        // roots stay as sampled
+        if (rootBinding != null
+                && (anyInPose
+                        || !instance.rootsHeldInPlace()
+                                && instance.rootMotionMode().keepsInPose())) {
             RootMotionSupport.applyToPose(rootBinding, out, travel, turn);
         }
     }

@@ -297,14 +297,14 @@ public final class JavaBlueprintGameTest {
     }
 
     /**
-     * A root-motion override has to reach a Java source, because the host uses it to decide whether the binding may
-     * be shared with the whole crowd. A source that ignored it would hand every other entity playing this blueprint a
-     * graph in the wrong mode.
+     * The viewport's Process Root Motion set to Ignore plays in place by holding the instance's roots, not by building
+     * the graph in another mode: what the graph extracts stays what it would be in the game, where a clip's own Enable
+     * Root Motion decides whether its travel leaves the pose. Turned back off, the roots are free again.
      */
     @GameTest(template = "empty")
     @PrefixGameTestTemplate(false)
-    public static void aRootMotionOverrideReachesTheJavaSource(GameTestHelper helper) {
-        RootMotionMode[] seen = new RootMotionMode[1];
+    public static void playingInPlaceHoldsTheRootsAndLeavesTheModeAlone(GameTestHelper helper) {
+        RootMotionMode[] seen = {RootMotionMode.IGNORE_ROOT_MOTION};
         buildFloor(helper);
         Pig pig = pig(helper, new BlockPos(1, 2, 1));
         AnimationBlueprintComponent abp = giveBlueprintReading(pig, "Speed");
@@ -315,12 +315,20 @@ public final class JavaBlueprintGameTest {
             seen[0] = override;
             return blendGraph(override);
         });
-        assertTrue(helper, "the source was asked with an override, got " + seen[0], seen[0] != null);
+        assertTrue(helper, "the source was asked with no override, got " + seen[0], seen[0] == null);
         assertEq(
                 helper,
-                "and the graph came back in that mode",
-                seen[0],
+                "the graph kept its own mode",
+                RootMotionMode.DEFAULT,
                 abp.instance().binding().graph().rootMotionMode());
+        assertTrue(helper, "and its roots are held", abp.instance().rootsHeldInPlace());
+
+        abp.setPreviewInPlace(false);
+        abp.resolveNow();
+        assertTrue(
+                helper,
+                "turned off, the rebuilt instance's are not",
+                !abp.instance().rootsHeldInPlace());
         helper.succeed();
     }
 

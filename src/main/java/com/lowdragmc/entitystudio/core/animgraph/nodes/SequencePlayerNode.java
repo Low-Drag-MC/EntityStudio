@@ -459,9 +459,10 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
     }
 
     /**
-     * Puts the extracted motion back on the root joint when the mode keeps it in the pose, so the character travels
-     * inside the component as authored — what Unreal does for any animation the current mode does not extract from
-     * (with the default {@code Root Motion from Montages Only} and no montages, all of them).
+     * Puts the extracted motion back on the root joint unless it is taken out of the pose, so the character travels
+     * inside the component as authored — what Unreal does for any animation it does not extract from: everything the
+     * graph plays under {@code Root Motion from Montages Only}, and a clip without Enable Root Motion under any mode
+     * ({@code RootMotionMode.takesOutOfPose}).
      *
      * <p>At the time the pose was sampled at, which follows the node's loop mode, not the clip's: a looping clip held
      * at its end by a Once player samples its last frame, and the clip's own wrap would put back the travel from its
@@ -480,7 +481,7 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
             binding.lockRoot(out, motion);
             return;
         }
-        if (!instance.rootMotionMode().keepsInPose()) {
+        if (instance.travelHeldOutOfPose(clip.enableRootMotion())) {
             return;
         }
         RootMotionSupport.applyToPose(

@@ -606,7 +606,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
                 return;
             }
             RootMotionMode mode = rootMotionMode();
-            if (mode == RootMotionMode.NO_ROOT_MOTION_EXTRACTION || mode == RootMotionMode.IGNORE_ROOT_MOTION) {
+            if (mode == RootMotionMode.NO_ROOT_MOTION_EXTRACTION
+                    || mode == RootMotionMode.IGNORE_ROOT_MOTION
+                    || !applyRootMotion) {
                 return;
             }
             if (instance.assetRef().isEmpty()) {
@@ -900,14 +902,14 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     @Nullable
     private transient Function<String, ControlRigDefinition> liveControlRigs;
     /**
-     * Whether root motion moves the owner. The blueprint editor's preview turns this off and compiles in-place instead
+     * Whether root motion moves the owner. The blueprint editor's preview turns this off and plays in place instead
      * (Unreal Persona's "Process Root Motion"), so authoring a walk cycle does not mean chasing the model across the
      * viewport.
      */
     private transient boolean applyRootMotion = true;
 
-    @Nullable
-    private transient RootMotionMode rootMotionOverride;
+    /** {@link #setPreviewInPlace}: every graph instance built here holds its roots on the spot. */
+    private transient boolean previewInPlace;
     /** Scratch for {@code [dx, dy, dz, dyaw]} — the accumulator hands out into it every frame. */
     private final float[] rootMotionDelta = new float[4];
 
@@ -1674,22 +1676,22 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     }
 
     /**
-     * Editor preview: keep driving the pose but leave the owner where it is, and force the graph to play in place —
-     * together, Unreal Persona's "Process Root Motion" turned off.
+     * Editor preview: keep driving the pose but leave the owner where it is, and hold every root the graph plays on the
+     * spot ({@link AnimGraphInstance#setRootsHeldInPlace}) — together, the viewport's "Process Root Motion" off. The
+     * blueprint's own Root Motion Mode is left alone, so what the graph extracts is what it would in the game.
      */
     public void setPreviewInPlace(boolean inPlace) {
-        RootMotionMode wanted = inPlace ? RootMotionMode.IGNORE_ROOT_MOTION : null;
-        boolean apply = !inPlace;
-        if (wanted == rootMotionOverride && apply == applyRootMotion) {
+        if (inPlace == previewInPlace) {
             return;
         }
-        rootMotionOverride = wanted;
-        applyRootMotion = apply;
-        invalidate(); // the mode is compiled in, so it takes a rebuild
+        previewInPlace = inPlace;
+        applyRootMotion = !inPlace;
+        // rebuilt, as when the mode was compiled in: the preview starts over on a change of mode
+        invalidate();
     }
 
     public boolean isPreviewInPlace() {
-        return rootMotionOverride != null;
+        return previewInPlace;
     }
 
     /**
@@ -2553,9 +2555,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             releaseBones();
             return;
         }
-        // a preview compiles its own private variant (the live IR, in-place root motion), so only
-        // the plain case may share a binding with every other entity playing the same blueprint
-        boolean shareable = liveIr == null && rootMotionOverride == null;
+        // a preview compiles its own private variant (the live IR), so only the plain case may share a binding with
+        // every other entity playing the same blueprint. Playing in place is the instance's, not the binding's
+        boolean shareable = liveIr == null;
         resolvedSkeletonKey = skeleton.ref();
         AnimGraphBinding binding = shareable
                 ? SharedBindings.get(
@@ -2587,8 +2589,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         // (what applyPreviewSlot exists to prevent). A component with a ref that is then given a source would likewise
         // get the asset's binding back.
         // A registry source does share: its ref is its id, and a crowd naming one built-in is the case worth sharing.
-        // As on the asset path, a root-motion override compiles a different graph and is never shared.
-        boolean shareable = rootMotionOverride == null && explicitSource == null;
+        boolean shareable = explicitSource == null;
         AnimGraphBinding binding = shareable
                 ? SharedBindings.get(
                         effectiveBlueprintRef(), resolvedSkeletonKey, source, () -> bindSource(source, rig))
@@ -2603,7 +2604,8 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     private AnimGraphBinding bindSource(AnimBlueprintSource source, Skeleton rig) {
         CompiledAnimGraph graph;
         try {
-            graph = source.compile(rootMotionOverride);
+            // no override: a preview playing in place holds the roots on the instance (setPreviewInPlace)
+            graph = source.compile(null);
         } catch (Exception e) {
             EntityStudio.LOGGER.warn("java blueprint '{}' failed to build", blueprint.ref(), e);
             return null;
@@ -2629,6 +2631,7 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         lastFailureSignature = null;
         dropAnimator();
         animator = new EntityAnimator(binding, vars);
+        animator.instance().setRootsHeldInPlace(previewInPlace);
         initializeAnnounced = false;
         layersAnnounced = false;
         animator.instance().setMontagePlayer(montages);
@@ -2913,9 +2916,9 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
             layerBlueprints.put(ref, layerBlueprint);
         }
         // Shared like any other binding (a crowd wearing the same sword compiles it once), except under a preview's
-        // private settings, as for the base: the in-place override is baked into the binding, so a shared one would
-        // send the overlay travelling across the viewport while the blueprint's own implementation stays put.
-        AnimGraphBinding binding = rootMotionOverride == null && liveIr == null
+        // live IR, as for the base. A preview playing in place holds the overlay's roots through the graph that links
+        // it (AnimGraphInstance.rootsHeldInPlace), not through the binding.
+        AnimGraphBinding binding = liveIr == null
                 ? SharedBindings.get(ref, resolvedSkeletonKey, irTag, () -> buildLayerBinding(ref, irTag, skeleton))
                 : buildLayerBinding(ref, irTag, skeleton);
         if (binding == null) {
@@ -2938,9 +2941,6 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
     private AnimGraphBinding buildLayerBinding(String ref, CompoundTag irTag, Skeleton skeleton) {
         try {
             IRGraph layerIrGraph = AnimGraphIRCodec.read(irTag);
-            if (rootMotionOverride != null) {
-                layerIrGraph = layerIrGraph.withRootMotionMode(rootMotionOverride);
-            }
             CompileResult result = AnimGraphCompiler.compile(layerIrGraph);
             if (!result.success()) {
                 EntityStudio.LOGGER.warn(
@@ -3064,9 +3064,6 @@ public class AnimationBlueprintComponent extends PoseSourceComponent {
         CompileResult result;
         try {
             ir = AnimGraphIRCodec.read(irTag);
-            if (rootMotionOverride != null) {
-                ir = ir.withRootMotionMode(rootMotionOverride);
-            }
             // every binding carries the map back to the editor graph — a body in the world can be
             // debugged (the debugger window), and what costs, the recording, is off until it is
             result = AnimGraphCompiler.compile(ir);

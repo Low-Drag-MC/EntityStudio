@@ -717,6 +717,31 @@ public final class AnimGraphInstance implements NamedNotifyTarget {
     }
 
     /**
+     * Holds every graph-played clip's root on the spot, whatever the mode and the clip's Enable Root Motion: an editor
+     * preview playing in place. Not the mode, which stays the blueprint's, so what the graph extracts and hands on is
+     * what it would be in the game; only the pose stops showing the travel. A linked layer follows the graph that
+     * links it.
+     */
+    public void setRootsHeldInPlace(boolean held) {
+        rootsHeldInPlace = held;
+    }
+
+    /** Whether {@link #setRootsHeldInPlace} holds this graph's roots, here or in the graph it is a layer of. */
+    public boolean rootsHeldInPlace() {
+        return rootsHeldInPlace || layerOf != null && layerOf.rootsHeldInPlace();
+    }
+
+    /**
+     * Whether a graph-played clip's travel stays out of its pose: taken by the mode
+     * ({@link RootMotionMode#takesOutOfPose}) or held by a preview ({@link #setRootsHeldInPlace}).
+     */
+    public boolean travelHeldOutOfPose(boolean enableRootMotion) {
+        return rootsHeldInPlace() || rootMotionMode().takesOutOfPose(enableRootMotion);
+    }
+
+    private boolean rootsHeldInPlace;
+
+    /**
      * Adds one player's contribution, pre-scaled by the weight it was updated with — to what the warping nodes read
      * whatever the mode, and to what the owner takes only under a mode that drives it: this instance's own, which for
      * a linked layer is the layer's, as Unreal consumes each linked instance by its own mode.

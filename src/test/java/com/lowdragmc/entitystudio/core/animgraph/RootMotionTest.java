@@ -254,10 +254,54 @@ public class RootMotionTest {
     @Test
     void ignoreMovesNothingAtAll() {
         AnimGraphInstance instance =
-                instance(singlePlayer("walk"), RootMotionMode.IGNORE_ROOT_MOTION, walker("walk", 2f, true));
+                instance(singlePlayer("walk"), RootMotionMode.IGNORE_ROOT_MOTION, offered(walker("walk", 2f, true)));
         float[] delta = step(instance, 0.5f);
         assertEquals(0f, delta[2], EPS, "owner untouched");
         assertEquals(0f, poseZ(instance), EPS, "pose on the spot");
+    }
+
+    /**
+     * Whether the travel leaves the pose is the clip's own Enable Root Motion too, as Unreal resets the root only when
+     * it extracts and the sequence enables root motion ({@code AnimSequence.cpp:1862}): under the two modes that take
+     * travel, a clip without it walks off in the pose and moves no owner. It used to stay on the spot.
+     */
+    @Test
+    void underTheModesThatTakeTravelAClipWithoutEnableRootMotionWalksInThePose() {
+        for (RootMotionMode mode :
+                new RootMotionMode[] {RootMotionMode.ROOT_MOTION_FROM_EVERYTHING, RootMotionMode.IGNORE_ROOT_MOTION}) {
+            AnimGraphInstance instance = instance(singlePlayer("walk"), mode, walker("walk", 2f, true));
+            float[] delta = step(instance, 0.5f);
+            assertEquals(0f, delta[2], EPS, mode + ": owner untouched");
+            assertEquals(1f, poseZ(instance), EPS, mode + ": half a lap of travel, in the pose");
+        }
+    }
+
+    /**
+     * An editor preview playing in place holds every root, whatever the mode and the flag, and changes nothing else:
+     * the graph still hands on the travel of a clip that offers it.
+     */
+    @Test
+    void anInstanceHoldingItsRootsPlaysEveryClipOnTheSpot() {
+        for (boolean offered : new boolean[] {false, true}) {
+            Clip walk = offered ? offered(walker("walk", 2f, true)) : walker("walk", 2f, true);
+            AnimGraphInstance instance =
+                    instance(singlePlayer("walk"), RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY, walk);
+            instance.setRootsHeldInPlace(true);
+            instance.update(0.5f);
+            float[] seen = new float[4];
+            instance.peekRootMotion(seen);
+            assertEquals(offered ? 1f : 0f, seen[2], EPS, "offered " + offered + ": the graph's travel, as ever");
+            assertEquals(0f, poseZ(instance), EPS, "offered " + offered + ": the pose on the spot");
+        }
+    }
+
+    /** And under the default nothing changes: every graph-played clip keeps its travel in the pose, flag or not. */
+    @Test
+    void underMontagesOnlyTheFlagDoesNotTakeTheTravelOutOfThePose() {
+        AnimGraphInstance instance = instance(
+                singlePlayer("walk"), RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY, offered(walker("walk", 2f, true)));
+        step(instance, 0.5f);
+        assertEquals(1f, poseZ(instance), EPS);
     }
 
     @Test

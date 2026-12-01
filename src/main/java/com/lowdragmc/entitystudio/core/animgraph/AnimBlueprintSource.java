@@ -15,9 +15,10 @@ public interface AnimBlueprintSource {
     /**
      * The pose graph.
      *
-     * @param rootMotionOverride the viewport's "Process Root Motion" toggle, or null. Must be honoured: the host
-     *                           decides from it whether the binding may be shared, so ignoring it hands a crowd a
-     *                           graph in the wrong mode.
+     * @param rootMotionOverride a mode to build the graph in instead of its own, or null. The host passes null: a
+     *                           preview playing in place holds its roots on the instance
+     *                           ({@link AnimGraphInstance#setRootsHeldInPlace}) and leaves the mode alone. Honour a
+     *                           mode when one is given.
      * @return the compiled graph, or {@code null} to keep the last good instance running. A source that returns null
      *         must log its own reason; the host has nothing to add.
      */

@@ -20,8 +20,9 @@ import java.util.Locale;
  *   <tr><td>{@link #ROOT_MOTION_FROM_MONTAGES_ONLY}</td><td>put back, animates as authored</td><td>no</td></tr>
  * </table>
  *
- * <p>"Drives the owner" is for a clip whose own Enable Root Motion is on: a graph-played clip without it never moves
- * the owner, under any mode, as Unreal extracts root motion only from a sequence with {@code bEnableRootMotion}.
+ * <p>"On the spot" and "drives the owner" are for a clip whose own Enable Root Motion is on: a graph-played clip without
+ * it keeps its travel in the pose and never moves the owner, under any mode, as Unreal extracts root motion only from a
+ * sequence with {@code bEnableRootMotion} ({@link #takesOutOfPose}).
  *
  * <p>The table is for what the pose graph plays itself. A montage's travel is handled on the montage path (the Slot
  * node, {@code MontagePose}, the animation component), which reads this mode too: only the two extracting modes move
@@ -41,6 +42,20 @@ public enum RootMotionMode {
 
     public static final RootMotionMode DEFAULT = ROOT_MOTION_FROM_MONTAGES_ONLY;
 
+    /**
+     * Whether a graph-played clip's travel is taken out of its pose (its root held on the spot): under a mode that
+     * extracts from what the graph plays (Everything, Ignore), and only for a clip whose own Enable Root Motion is on.
+     * Anything else keeps its travel in the pose. Force Root Lock holds a root whatever this says.
+     *
+     * @implNote Unreal resets the root when {@code ExtractionContext.bExtractRootMotion && bEnableRootMotion}, or for
+     *     {@code bForceRootLock} ({@code AnimSequence.cpp:1862}, {@code AnimationDecompression.cpp:274}); a sequence
+     *     player's {@code bExtractRootMotion} is {@code ShouldExtractRootMotion()}, Everything or Ignore
+     *     ({@code AnimNode_SequencePlayer.cpp:137}, {@code AnimInstance.h:446}).
+     */
+    public boolean takesOutOfPose(boolean enableRootMotion) {
+        return enableRootMotion && !keepsInPose();
+    }
+
     /** Whether a graph-played clip's motion moves the owner this mode (one with Enable Root Motion on). */
     public boolean drivesOwner() {
         // MONTAGES_ONLY excludes everything the graph plays; a montage's travel is the montage path's
@@ -48,9 +63,10 @@ public enum RootMotionMode {
     }
 
     /**
-     * Whether the extracted motion is written back onto the root joint. True exactly when the mode
+     * Whether the motion is written back onto the root joint whatever the clip says. True exactly when the mode
      * does not treat these animations as a root motion source: what is not extracted stays in the
-     * pose, which is what makes the character travel inside its own component.
+     * pose, which is what makes the character travel inside its own component. Under the other two a clip
+     * without Enable Root Motion keeps its travel in the pose too ({@link #takesOutOfPose}).
      */
     public boolean keepsInPose() {
         return this == NO_ROOT_MOTION_EXTRACTION || this == ROOT_MOTION_FROM_MONTAGES_ONLY;

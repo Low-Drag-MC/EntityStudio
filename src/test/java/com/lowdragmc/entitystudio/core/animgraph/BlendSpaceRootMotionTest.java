@@ -282,11 +282,40 @@ public class BlendSpaceRootMotionTest {
 
     @Test
     void drivingTheOwnerRemovesTravelFromThePose() {
-        AnimGraphInstance instance =
-                instance(RootMotionMode.ROOT_MOTION_FROM_EVERYTHING, walker("slow", 1f, 1f), walker("fast", 4f, 1f));
+        AnimGraphInstance instance = instance(
+                RootMotionMode.ROOT_MOTION_FROM_EVERYTHING,
+                walker("slow", 1f, 1f).withRootMotionEnabled(true),
+                walker("fast", 4f, 1f).withRootMotionEnabled(true));
         setSpeed(instance, 50f);
         instance.update(0.5f);
         // extracted means extracted: the character stays put inside the component
         assertEquals(0f, poseRootZ(instance), EPS);
+    }
+
+    /** A blend space previewed in place keeps the whole blend on the spot, as it did when the preview forced Ignore. */
+    @Test
+    void anInstanceHoldingItsRootsKeepsTheBlendOnTheSpot() {
+        AnimGraphInstance instance =
+                instance(RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY, walker("slow", 1f, 1f), walker("fast", 4f, 1f));
+        instance.setRootsHeldInPlace(true);
+        setSpeed(instance, 50f);
+        instance.update(0.5f);
+        assertEquals(0f, poseRootZ(instance), EPS);
+    }
+
+    /**
+     * A sample without Enable Root Motion is not extracted from, so its share of the travel stays in the pose under
+     * Everything too (Unreal's root reset needs the sequence's {@code bEnableRootMotion}); the one with it is held.
+     */
+    @Test
+    void aSampleWithoutEnableRootMotionKeepsItsTravelInThePoseUnderEverything() {
+        AnimGraphInstance instance = instance(
+                RootMotionMode.ROOT_MOTION_FROM_EVERYTHING,
+                walker("slow", 1f, 1f).withRootMotionEnabled(true),
+                walker("fast", 4f, 1f));
+        setSpeed(instance, 50f);
+        instance.update(0.5f);
+        // halfway: the fast one's 2.0 at half the blend; the slow one is held at its first frame
+        assertEquals(1f, poseRootZ(instance), EPS);
     }
 }

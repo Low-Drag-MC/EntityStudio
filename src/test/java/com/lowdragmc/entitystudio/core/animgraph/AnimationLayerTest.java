@@ -421,6 +421,21 @@ public class AnimationLayerTest {
                 keeping.consumeRootMotion(motion), "but a layer keeping it in its pose does not move the owner too");
     }
 
+    /** An editor preview holding the roots of the graph it plays holds those of the layers that graph links too. */
+    @Test
+    void aLinkedLayerHoldsItsRootsWhenTheGraphLinkingItDoes() {
+        AnimGraphInstance free = linkedTravel(
+                RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY, RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY);
+        free.update(0.5f);
+        assertEquals(1f, evaluated(free).tx(ROOT), EPS, "the control: the layer's travel is in the pose");
+
+        AnimGraphInstance held = linkedTravel(
+                RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY, RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY);
+        held.setRootsHeldInPlace(true);
+        held.update(0.5f);
+        assertEquals(0f, evaluated(held).tx(ROOT), EPS);
+    }
+
     /** A host set to {@code hostMode} linking a full-body layer of {@link #travelClip} set to {@code layerMode}. */
     private static AnimGraphInstance linkedTravel(RootMotionMode hostMode, RootMotionMode layerMode) {
         GB g = new GB(IRGraph.ANIMGRAPH);
