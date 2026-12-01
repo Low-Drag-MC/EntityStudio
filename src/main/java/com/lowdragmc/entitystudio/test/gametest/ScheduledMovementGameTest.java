@@ -209,6 +209,49 @@ public final class ScheduledMovementGameTest {
     }
 
     /**
+     * {@code setVelocity} from Java is predicted like any instant effect: on a predicting owner it rides the input of
+     * the frame it ran on, so a replay reaching back past it runs it again. Written into the state, as it was, a replay
+     * from before it ended somewhere else — a correction pulling the body back.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aVelocitySetFromJavaRunsAgainOnAReplay(GameTestHelper helper) {
+        StudioEntity entity = spawnMover(helper, new BlockPos(1, 2, 1));
+        StudioEntity control = spawnMover(helper, new BlockPos(3, 2, 1));
+        CharacterMovementComponent mover = predictingOwner(entity);
+        predictingOwner(control);
+        ReplayBackend backend = new ReplayBackend(64);
+        mover.setBackend(backend);
+        for (int i = 0; i < 4; i++) {
+            ESGameTestHelpers.tick(entity);
+            ESGameTestHelpers.tick(control);
+        }
+        int mark = backend.latestTick();
+        double startZ = entity.getZ();
+        double controlStartZ = control.getZ();
+        mover.setVelocity(0f, 0f, 9f);
+        for (int i = 0; i < 20; i++) {
+            ESGameTestHelpers.tick(entity);
+            ESGameTestHelpers.tick(control);
+        }
+        double z = entity.getZ();
+        MoveState expected = mover.state().copy();
+        double extra = (z - startZ) - (control.getZ() - controlStartZ);
+        assertTrue(helper, "the velocity carried it further than walking alone: " + extra, extra > 0.05);
+
+        assertTrue(helper, "replayed", backend.replayFrom(mover, entity, mark + 1));
+
+        assertEq(
+                helper,
+                "the replay ended where the run did (off by " + (entity.getZ() - z) + ")",
+                0f,
+                (float) (entity.getZ() - z),
+                1e-6f);
+        assertTrue(helper, "in the same state", mover.state().matches(expected));
+        helper.succeed();
+    }
+
+    /**
      * What a prediction queued for a frame it will not run is dropped with it — a copy that
      * stops predicting before its next frame does not carry the old prediction's effect into the new
      * role's first tick.

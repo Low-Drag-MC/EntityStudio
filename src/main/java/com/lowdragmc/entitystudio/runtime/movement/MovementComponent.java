@@ -1285,8 +1285,19 @@ public abstract class MovementComponent extends ESComponent implements MovementV
         return dest.set(state.moveDirectionIntent);
     }
 
+    /**
+     * Gives the body this velocity, in blocks per second, in the level, replacing the one it has.
+     *
+     * <p>Predicted and replayed: it is queued as an {@link ApplyVelocityEffect} ({@link #queueInstantEffect}), so it
+     * takes effect on the next tick this body simulates, not at once, and the client steering the body applies it
+     * again when a correction replays that tick. A proxy refuses it, as it refuses every instant effect. For an
+     * additive push or a forced mode, queue the effect yourself.
+     *
+     * @implNote Not written straight into the state: no replay reproduces that, so in multiplayer the next correction
+     * dropped it and pulled the body back.
+     */
     public void setVelocity(float x, float y, float z) {
-        state.velocity.set(x, y, z);
+        queueInstantEffect(ApplyVelocityEffect.of(x, y, z));
     }
 
     /**

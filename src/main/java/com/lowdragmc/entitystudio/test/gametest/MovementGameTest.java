@@ -1383,6 +1383,7 @@ public final class MovementGameTest {
         CharacterMovementComponent controlMover = MoverPrefabs.give(control);
         ESGameTestHelpers.tick(hit);
         ESGameTestHelpers.tick(control);
+        // queued, so both take it on their next tick, the one the hit lands before
         hitMover.setVelocity(0f, 0f, 6f);
         controlMover.setVelocity(0f, 0f, 6f);
 
@@ -1392,6 +1393,11 @@ public final class MovementGameTest {
             ESGameTestHelpers.tick(control);
         }
 
+        assertTrue(
+                helper,
+                "the one nobody hit is still moving, or the comparison below means nothing: "
+                        + controlMover.horizontalSpeed(),
+                controlMover.horizontalSpeed() > 0.1f);
         assertEq(helper, "no move was queued", 0, hitMover.state().layered.size());
         assertEq(
                 helper,
