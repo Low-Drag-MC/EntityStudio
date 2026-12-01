@@ -32,7 +32,7 @@ final class TexturePicker {
     static SearchComponentConfigurator<String> of(String label, Supplier<String> current, Consumer<String> set) {
         // listed here, on the render thread, before the search asks on a thread of its own
         Map<String, String> textures = listCached();
-        return new SearchComponentConfigurator<>(
+        SearchComponentConfigurator<String> picker = new SearchComponentConfigurator<>(
                 label,
                 current,
                 set,
@@ -57,6 +57,9 @@ final class TexturePicker {
                                 .textAlignVertical(Vertical.CENTER))
                         .setText(Component.literal(text(ref, textures)))
                         .setOverflowVisible(false));
+        // a model's worth of textures, more than the stock 50 shows
+        picker.searchComponent.getSearchStyle().scrollerViewHeight(120f);
+        return picker;
     }
 
     private static String text(String ref, Map<String, String> textures) {

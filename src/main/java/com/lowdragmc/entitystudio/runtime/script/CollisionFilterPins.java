@@ -129,7 +129,7 @@ public final class CollisionFilterPins {
         String blank =
                 blankKey == null ? "---" : Component.translatable(blankKey).getString();
         Consumer<String> set = value::setValue;
-        return new SearchComponentConfigurator<>(
+        SearchComponentConfigurator<String> picker = new SearchComponentConfigurator<>(
                 "",
                 () -> valueOf(value),
                 set,
@@ -160,6 +160,8 @@ public final class CollisionFilterPins {
                 id -> id == null || id.isEmpty() ? id : named.getOrDefault(id, id),
                 UIElementProvider.text(
                         id -> Component.literal(id == null || id.isEmpty() ? blank : named.getOrDefault(id, id))));
+        picker.searchComponent.getSearchStyle().scrollerViewHeight(EsMovementTypeHandles.PICKER_LIST_HEIGHT);
+        return picker;
     }
 
     /** A channel by its name in the language, or its id for one the language does not name. */

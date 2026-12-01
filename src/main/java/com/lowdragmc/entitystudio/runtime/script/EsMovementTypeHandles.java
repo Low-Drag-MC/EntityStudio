@@ -66,7 +66,7 @@ public final class EsMovementTypeHandles {
     public static Configurator modePicker(String label, Supplier<String> current, Consumer<String> set) {
         // asked here, on the render thread, before the search asks on a thread of its own — see MoverClasses
         MoverClasses.all();
-        return new SearchComponentConfigurator<>(
+        SearchComponentConfigurator<String> picker = new SearchComponentConfigurator<>(
                 label,
                 current,
                 set,
@@ -75,7 +75,12 @@ public final class EsMovementTypeHandles {
                 EsMovementTypeHandles::search,
                 EsMovementTypeHandles::text,
                 EsMovementTypeHandles::candidate);
+        picker.searchComponent.getSearchStyle().scrollerViewHeight(PICKER_LIST_HEIGHT);
+        return picker;
     }
+
+    /** How tall a picker's list opens: the stock 50 shows four or five rows of a list of dozens. */
+    static final float PICKER_LIST_HEIGHT = 120f;
 
     /**
      * Turns each row of {@code group} that edits a movement mode of {@code owner}'s into {@link #modePicker}, where the
