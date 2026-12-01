@@ -286,18 +286,18 @@ public final class MontagePose {
             MontageSegment segment = track.segments().get(segmentIndex);
             float time = sampleTime(clip, segment.animPositionAt(position));
             Bound bound = cache.bind(clip, skeleton, instance.baseClip(slotIndex, segmentIndex));
-            if (bound.additive() != null) {
-                // an additive segment contributes a delta; travel has no meaning on one
-                bound.additive().sample(time, dest, bound.cursors());
-                any = true;
-                continue;
-            }
-            clip.sample(time, bound.binding(), dest, bound.cursors());
             // the same rule as the slot node's: travel stays in the pose unless the first track is
             // actually moving the owner with it
             RootMotionTrack motion = clip.rootMotion();
             boolean taken =
                     slotIndex == 0 && clip.enableRootMotion() && mode != RootMotionMode.NO_ROOT_MOTION_EXTRACTION;
+            if (bound.additive() != null) {
+                // an additive segment contributes a delta, its travel by the same rule
+                bound.additive().sample(time, dest, bound.cursors(), !taken);
+                any = true;
+                continue;
+            }
+            clip.sample(time, bound.binding(), dest, bound.cursors());
             if (motion != null && clip.forceRootLock()) {
                 bound.binding().lockRoot(dest, motion);
             } else if (motion != null && !taken) {

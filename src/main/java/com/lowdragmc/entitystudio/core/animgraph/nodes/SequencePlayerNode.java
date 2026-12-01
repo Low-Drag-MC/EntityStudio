@@ -454,8 +454,12 @@ public final class SequencePlayerNode extends AnimNode implements PhasedPlayer {
         AdditiveSampler additive = s.additive;
         if (additive != null) {
             // an additive clip's poses are deltas, so this outputs a delta, meaningful only under an Apply Additive
-            // (doc 30 §3.3). Root motion is not put back: travel added to a delta would land on top of the base's own
-            additive.sample(sampleTime(instance, clip, s.raw), out, s.cursors);
+            // (doc 30 §3.3). Its travel follows an ordinary clip's rule: in the delta unless taken out
+            additive.sample(
+                    sampleTime(instance, clip, s.raw),
+                    out,
+                    s.cursors,
+                    !instance.travelHeldOutOfPose(clip.enableRootMotion()));
             return;
         }
         float time = sampleTime(instance, clip, s.raw);

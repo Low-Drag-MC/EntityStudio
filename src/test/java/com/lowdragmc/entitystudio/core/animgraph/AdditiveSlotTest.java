@@ -18,6 +18,7 @@ import com.lowdragmc.entitystudio.core.clip.AdditiveType;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.core.clip.ClipCurve;
 import com.lowdragmc.entitystudio.core.clip.Interpolation;
+import com.lowdragmc.entitystudio.core.clip.RootMotionTrack;
 import com.lowdragmc.entitystudio.core.clip.Track;
 import com.lowdragmc.entitystudio.core.clip.TrackPath;
 import com.lowdragmc.entitystudio.core.montage.Montage;
@@ -343,6 +344,51 @@ class AdditiveSlotTest {
                 spineX(instance),
                 EPS,
                 "the Upper slot's own track is additive: the graph's 3 plus a delta of 2 - 0.5");
+    }
+
+    // ============================================================ root travel
+
+    /** A punch whose root lunges two blocks a second along +Z, travel lifted into its track as the importer does. */
+    private static Clip lungingPunch(boolean offered) {
+        Track inPlace =
+                new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+                    0f, 0f, 0f, 0f, 0f, 0f
+                });
+        Track travel =
+                new Track("root", TrackPath.TRANSLATION, Interpolation.LINEAR, new float[] {0f, 1f}, new float[] {
+                    0f, 0f, 0f, 0f, 0f, 2f
+                });
+        return new Clip(
+                        "punch",
+                        1f,
+                        false,
+                        new Track[] {inPlace, held("spine", 2f)},
+                        Clip.NO_NOTIFIES,
+                        new RootMotionTrack(travel, 1f))
+                .withAdditive(AdditiveSettings.againstRefPose())
+                .withRootMotionEnabled(offered);
+    }
+
+    /**
+     * An additive montage's travel follows an ordinary montage clip's rule: it stays in the delta unless the first
+     * track takes it as movement. Not offered, the lunge moves the graph's root in the pose; it used to be lifted out
+     * whatever the flag.
+     */
+    @Test
+    void anAdditiveMontagesTravelStaysInItsDeltaUnlessTheMontageTakesIt() {
+        for (boolean offered : new boolean[] {false, true}) {
+            Skeleton rig = rig();
+            AnimGraphInstance instance = instance(rig, spineAt("idle", 3f));
+            Clip punch = lungingPunch(offered);
+            MontagePlayer player = attach(instance, punch);
+            player.play(montage(punch));
+            frame(player, instance, 0.5f);
+
+            LocalPose pose = new LocalPose(3);
+            instance.evaluate(pose);
+            assertEquals(4.5f, pose.tx(1), EPS, "offered " + offered + ": the punch plays");
+            assertEquals(offered ? 0f : 1f, pose.tz(0), EPS, "offered " + offered + ": the lunge in the pose");
+        }
     }
 
     // ============================================================ the server's graph-less path

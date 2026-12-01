@@ -29,6 +29,8 @@ public final class AdditiveSampler {
     private final AdditiveSettings settings;
     /** The base pose, already in the space the subtraction happens in; null only for ANIM_SCALED. */
     private final @Nullable LocalPose constantBase;
+    /** The same with the frame's root travel left in, for a delta that keeps its travel; often the same pose. */
+    private final @Nullable LocalPose constantBaseTravelled;
 
     private final @Nullable Clip baseClip;
     private final @Nullable ClipBinding baseBinding;
@@ -49,6 +51,7 @@ public final class AdditiveSampler {
             Skeleton rig,
             AdditiveSettings settings,
             @Nullable LocalPose constantBase,
+            @Nullable LocalPose constantBaseTravelled,
             @Nullable Clip baseClip,
             @Nullable ClipBinding baseBinding,
             String issue,
@@ -59,6 +62,7 @@ public final class AdditiveSampler {
         this.rig = rig;
         this.settings = settings;
         this.constantBase = constantBase;
+        this.constantBaseTravelled = constantBaseTravelled;
         this.baseClip = baseClip;
         this.baseBinding = baseBinding;
         this.issue = issue;
@@ -90,19 +94,14 @@ public final class AdditiveSampler {
         }
         ClipBinding baseBinding = mode.needsBaseClip() ? ClipBinding.bind(baseClip, rig) : null;
         LocalPose constant = null;
+        LocalPose constantTravelled = null;
         if (!mode.variesOverTime()) {
-            constant = new LocalPose(rig.jointCount());
-            rig.copyBindPoseTo(constant);
-            if (mode.needsFrame()) {
-                Clip from = mode.needsBaseClip() ? baseClip : clip;
-                ClipBinding with = mode.needsBaseClip() ? baseBinding : binding;
-                float at = frameTime(from, settings.baseFrame());
-                from.sample(at, with, constant, new SampleCursors(from));
-                withRootAsAuthored(from, with, constant, at);
-            }
-            if (settings.type().isMeshSpaceRotation()) {
-                constant.toMeshRotation(rig);
-            }
+            constant = constantBase(clip, binding, baseClip, baseBinding, rig, settings, mode, false);
+            // the frame's travel differs from the pinned root only when the frame clip carries any
+            Clip from = mode.needsBaseClip() ? baseClip : clip;
+            constantTravelled = mode.needsFrame() && from.rootMotion() != null && !from.forceRootLock()
+                    ? constantBase(clip, binding, baseClip, baseBinding, rig, settings, mode, true)
+                    : constant;
         }
         Clip curveSource = mode.needsBaseClip() ? baseClip : clip;
         float[] constantCurveBase = new float[clip.curveCount()];
@@ -123,11 +122,37 @@ public final class AdditiveSampler {
                 rig,
                 settings,
                 constant,
+                constantTravelled,
                 mode.needsBaseClip() ? baseClip : null,
                 baseBinding,
                 issue,
                 constantCurveBase,
                 scaledCurveIndex);
+    }
+
+    /** A base pose that holds still: the bind pose, or one frame, in the space the subtraction happens in. */
+    private static LocalPose constantBase(
+            Clip clip,
+            ClipBinding binding,
+            @Nullable Clip baseClip,
+            @Nullable ClipBinding baseBinding,
+            Skeleton rig,
+            AdditiveSettings settings,
+            AdditiveBasePose mode,
+            boolean travelInPose) {
+        LocalPose constant = new LocalPose(rig.jointCount());
+        rig.copyBindPoseTo(constant);
+        if (mode.needsFrame()) {
+            Clip from = mode.needsBaseClip() ? baseClip : clip;
+            ClipBinding with = mode.needsBaseClip() ? baseBinding : binding;
+            float at = frameTime(from, settings.baseFrame());
+            from.sample(at, with, constant, new SampleCursors(from));
+            withRootAsAuthored(from, with, constant, at, travelInPose);
+        }
+        if (settings.type().isMeshSpaceRotation()) {
+            constant.toMeshRotation(rig);
+        }
+        return constant;
     }
 
     private static float sampleCurveOnce(Clip clip, int curveIndex, float time) {
@@ -174,19 +199,34 @@ public final class AdditiveSampler {
         return issue;
     }
 
+    /** {@link #sample(float, LocalPose, SampleCursors, boolean)} with the travel taken out of the delta. */
+    public void sample(float time, LocalPose dest, SampleCursors cursors) {
+        sample(time, dest, cursors, false);
+    }
+
     /**
      * Fills {@code dest} with the clip's delta at {@code time}. For a mesh-space rotation additive
      * the rotations come out in mesh space, which is the space {@code LocalPose.toMeshRotation} puts
      * a base pose in before accumulating.
+     *
+     * @param travelInPose whether the root's travel stays in the delta — the ordinary clip's rule: true unless the
+     *                     player takes it out (its mode extracts and the clip enables root motion). Then both sides
+     *                     of the subtraction have the root where the clip as authored has it, travel included, and
+     *                     the delta moves the base's root by the difference.
+     * @implNote Unreal bakes an additive from its source with the root as authored on both sides, and resets the
+     *     delta's root only when it extracts root motion from the sequence ({@code bExtractRootMotion &&
+     *     bEnableRootMotion}) or for {@code bForceRootLock} ({@code AnimSequence.cpp:1862},
+     *     {@code AnimationDecompression.cpp:274}, {@code bTreatAnimAsAdditive}). Taken out, ours keeps the height and
+     *     heading as authored rather than resetting the whole root: what it has always done.
      */
-    public void sample(float time, LocalPose dest, SampleCursors cursors) {
+    public void sample(float time, LocalPose dest, SampleCursors cursors, boolean travelInPose) {
         rig.copyBindPoseTo(dest);
         clip.sample(time, binding, dest, cursors);
-        withRootAsAuthored(clip, binding, dest, clip.normalizeTime(time));
+        withRootAsAuthored(clip, binding, dest, clip.normalizeTime(time), travelInPose);
         if (settings.type().isMeshSpaceRotation()) {
             dest.toMeshRotation(rig);
         }
-        dest.convertToAdditive(baseAt(time, cursors));
+        dest.convertToAdditive(baseAt(time, cursors, travelInPose));
     }
 
     /**
@@ -209,9 +249,9 @@ public final class AdditiveSampler {
                 - cursors.additiveBaseCursors(baseClip).sampleCurve(baseClip, inBase, baseClip.duration() * fraction);
     }
 
-    private LocalPose baseAt(float time, SampleCursors cursors) {
+    private LocalPose baseAt(float time, SampleCursors cursors, boolean travelInPose) {
         if (constantBase != null) {
-            return constantBase;
+            return travelInPose ? constantBaseTravelled : constantBase;
         }
         // ANIM_SCALED: the base clip at the same normalized time (UAnimSequence::GetAdditiveBasePose)
         LocalPose base = cursors.additiveBase(rig.jointCount());
@@ -219,7 +259,7 @@ public final class AdditiveSampler {
         float fraction =
                 clip.duration() > 0f ? Math.min(1f, Math.max(0f, clip.normalizeTime(time) / clip.duration())) : 0f;
         baseClip.sample(baseClip.duration() * fraction, baseBinding, base, cursors.additiveBaseCursors(baseClip));
-        withRootAsAuthored(baseClip, baseBinding, base, baseClip.duration() * fraction);
+        withRootAsAuthored(baseClip, baseBinding, base, baseClip.duration() * fraction, travelInPose);
         if (settings.type().isMeshSpaceRotation()) {
             base.toMeshRotation(rig);
         }
@@ -229,14 +269,18 @@ public final class AdditiveSampler {
     /**
      * The root's height and heading as authored, on both sides of the subtraction: the import pins
      * the root at its first key's, so a hit reaction's dip of the hips — or their twist — would
-     * otherwise come out of the delta as nothing at all. The travel stays lifted: added to a delta,
-     * it would move the base pose's root a second time.
+     * otherwise come out of the delta as nothing at all. The travel too when it stays in the delta
+     * ({@code travelInPose}); taken out, it stays lifted, as an ordinary clip's taken travel leaves its pose.
      */
-    private static void withRootAsAuthored(Clip from, @Nullable ClipBinding with, LocalPose pose, float time) {
+    private static void withRootAsAuthored(
+            Clip from, @Nullable ClipBinding with, LocalPose pose, float time, boolean travelInPose) {
         if (with != null && from.rootMotion() != null && from.forceRootLock()) {
             // a locked clip's root is its first frame's on that side of the subtraction
             with.lockRoot(pose, from.rootMotion());
         } else if (with != null && from.rootMotion() != null) {
+            if (travelInPose) {
+                with.addRootTravel(pose, from.rootMotion(), time);
+            }
             with.addRootRise(pose, from.rootMotion().riseAt(time));
             with.addRootTurn(pose, from.rootMotion().turnAt(time));
         }

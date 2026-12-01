@@ -23,6 +23,7 @@ import com.lowdragmc.entitystudio.core.montage.MontageBlend;
 import com.lowdragmc.entitystudio.core.montage.MontageRootMotion;
 import com.lowdragmc.entitystudio.core.montage.MontageSegment;
 import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
+import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import java.util.List;
 import java.util.Map;
 import org.joml.Vector3f;
@@ -55,21 +56,7 @@ class AdditiveRootMotionTest {
 
     /** Base → Apply Additive ← additive, under Root Motion from Everything. */
     private static float travelOver(float seconds, Clip base, Clip additive, Clip... more) {
-        GB g = new GB(IRGraph.ANIMGRAPH);
-        IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
-        IRNode apply = g.add(NodeTypeIds.APPLY_ADDITIVE);
-        g.wire(g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", base.name())), "pose", apply, "base");
-        g.wire(g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", additive.name())), "pose", apply, "additive");
-        g.wire(apply, "pose", out, "result");
-        CompileResult result =
-                AnimGraphCompiler.compile(g.build().withRootMotionMode(RootMotionMode.ROOT_MOTION_FROM_EVERYTHING));
-        assertTrue(result.success(), () -> "compile failed: " + result.report().messages());
-        Clip[] clips = new Clip[2 + more.length];
-        clips[0] = base;
-        clips[1] = additive;
-        System.arraycopy(more, 0, clips, 2, more.length);
-        AnimGraphInstance instance = AnimGraphBinding.bind(result.graph(), skeleton3(), resolver(clips))
-                .newInstance();
+        AnimGraphInstance instance = applied(RootMotionMode.ROOT_MOTION_FROM_EVERYTHING, base, additive, more);
         float travelled = 0f;
         float[] delta = new float[4];
         for (float t = 0f; t < seconds - 1e-4f; t += 0.1f) {
@@ -78,6 +65,60 @@ class AdditiveRootMotionTest {
             travelled += delta[2];
         }
         return travelled;
+    }
+
+    /** Base → Apply Additive (alpha 1) ← additive, under {@code mode}. */
+    private static AnimGraphInstance applied(RootMotionMode mode, Clip base, Clip additive, Clip... more) {
+        GB g = new GB(IRGraph.ANIMGRAPH);
+        IRNode out = g.add(NodeTypeIds.OUTPUT_POSE);
+        IRNode apply = g.add(NodeTypeIds.APPLY_ADDITIVE);
+        g.wire(g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", base.name())), "pose", apply, "base");
+        g.wire(g.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", additive.name())), "pose", apply, "additive");
+        g.wire(apply, "pose", out, "result");
+        CompileResult result = AnimGraphCompiler.compile(g.build().withRootMotionMode(mode));
+        assertTrue(result.success(), () -> "compile failed: " + result.report().messages());
+        Clip[] clips = new Clip[2 + more.length];
+        clips[0] = base;
+        clips[1] = additive;
+        System.arraycopy(more, 0, clips, 2, more.length);
+        return AnimGraphBinding.bind(result.graph(), skeleton3(), resolver(clips))
+                .newInstance();
+    }
+
+    private static float rootZAfter(float seconds, AnimGraphInstance instance) {
+        instance.update(seconds);
+        LocalPose pose = new LocalPose(3);
+        instance.evaluate(pose);
+        return pose.tz(0);
+    }
+
+    /**
+     * An additive's travel stays in its delta unless it is taken out, as an ordinary clip's stays in its pose (Unreal
+     * resets an additive's root only when it extracts from the sequence, {@code AnimSequence.cpp:1862}). Not taken, the
+     * delta moves the base's root by the lunge; it used to be lifted out whatever the mode and the flag.
+     */
+    @Test
+    void anAdditivesTravelStaysInItsDeltaUnlessItIsTaken() {
+        Clip still = walker("still", 0f);
+        Clip lunge = walker("lunge", 2f).withAdditive(AdditiveSettings.againstRefPose());
+
+        assertEquals(
+                1f,
+                rootZAfter(0.5f, applied(RootMotionMode.ROOT_MOTION_FROM_MONTAGES_ONLY, still, lunge)),
+                EPS,
+                "under the default: half a second of the lunge, in the pose");
+        assertEquals(
+                1f,
+                rootZAfter(0.5f, applied(RootMotionMode.ROOT_MOTION_FROM_EVERYTHING, still, lunge)),
+                EPS,
+                "under Everything without the flag too: nothing takes it");
+        assertEquals(
+                0f,
+                rootZAfter(
+                        0.5f,
+                        applied(RootMotionMode.ROOT_MOTION_FROM_EVERYTHING, still, lunge.withRootMotionEnabled(true))),
+                EPS,
+                "taken: it moves the owner instead");
     }
 
     @Test

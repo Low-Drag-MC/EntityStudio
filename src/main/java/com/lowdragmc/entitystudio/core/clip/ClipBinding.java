@@ -204,6 +204,23 @@ public final class ClipBinding {
     }
 
     /**
+     * The horizontal travel {@code motion} lifted off the root put back at clip time {@code time}: the root where the
+     * clip as authored has it across the ground. With {@link #addRootMotion}, the whole root as authored.
+     */
+    public void addRootTravel(LocalPose pose, RootMotionTrack motion, float time) {
+        if (rootJoint < 0) {
+            return;
+        }
+        Vector3f at = motion.samplePosition(time, new Vector3f());
+        Vector3f model =
+                rootToModel(new Vector3f(pose.tx(rootJoint), pose.ty(rootJoint), pose.tz(rootJoint)), new Vector3f());
+        model.x = at.x;
+        model.z = at.z;
+        rootToLocal(model, model);
+        pose.setTranslation(rootJoint, model.x, model.y, model.z);
+    }
+
+    /**
      * {@link #addRootMotion} undone: the turn and the rise taken off again, in the other order, for a pose that shows the
      * root as authored to be stored as the clip stores it.
      */

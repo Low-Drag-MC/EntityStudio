@@ -362,8 +362,9 @@ public final class BlendSpaceNode extends AnimNode implements PhasedPlayer {
             // query costs one sample and no blend
             AdditiveSampler delta = s.binding.additive(i);
             if (delta != null) {
-                // an additive sample plays as its delta, as in the sequence player: what an Aim Offset adds
-                delta.sample(time, into, s.cursors[i]);
+                // an additive sample plays as its delta, as in the sequence player: what an Aim Offset adds. Its
+                // travel by the sequence player's rule too
+                delta.sample(time, into, s.cursors[i], !instance.travelHeldOutOfPose(clip.enableRootMotion()));
                 additive = true;
             } else {
                 binding.skeleton().copyBindPoseTo(into);

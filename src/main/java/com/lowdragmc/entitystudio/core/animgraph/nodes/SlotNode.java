@@ -471,12 +471,6 @@ public final class SlotNode extends AnimNode {
         MontageSegment segment = track.segments().get(segmentIndex);
         float time = MontagePose.sampleTime(clip, segment.animPositionAt(position));
         Bound bound = bind(instance, s, clip, state.instance().baseClip(slotIndex, segmentIndex));
-        if (bound.additive != null) {
-            // an additive segment contributes a delta, and travel has no meaning on one
-            bound.additive.sample(time, dest, bound.cursors);
-            return;
-        }
-        clip.sample(time, bound.binding, dest, bound.cursors);
         // The root's travel stays in the pose unless this montage takes it as movement, which only the first slot
         // track can: it is the only one MontagePlayer extracts from (Unreal's ExtractRootMotionFromTrackRange).
         // Stripping it from a second slot's clip too would lose the travel entirely, from the pose and the owner.
@@ -487,6 +481,12 @@ public final class SlotNode extends AnimNode {
                 && clip.enableRootMotion()
                 && (instance.rootsHeldInPlace()
                         || instance.rootMotionMode() != RootMotionMode.NO_ROOT_MOTION_EXTRACTION);
+        if (bound.additive != null) {
+            // an additive segment contributes a delta, its travel by the same rule
+            bound.additive.sample(time, dest, bound.cursors, !taken);
+            return;
+        }
+        clip.sample(time, bound.binding, dest, bound.cursors);
         if (motion != null && clip.forceRootLock()) {
             bound.binding.lockRoot(dest, motion);
         } else if (motion != null && !taken) {
