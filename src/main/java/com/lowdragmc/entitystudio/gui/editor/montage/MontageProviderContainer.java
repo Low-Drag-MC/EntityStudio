@@ -10,6 +10,7 @@ import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset;
 import com.lowdragmc.entitystudio.gui.editor.resource.MontageResource;
+import com.lowdragmc.entitystudio.gui.editor.resource.NewResourceNames;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
@@ -45,6 +46,14 @@ public class MontageProviderContainer extends ResourceProviderContainer<Montage>
                     layout.heightPercent(100);
                 })
                 .style(style -> style.backgroundTexture(ESIcons.MONTAGE_BG)));
+    }
+
+    /** A new one is named after its file, as a log or a warning names it, not "Montage" like every other. */
+    @Override
+    protected void addNewResource() {
+        if (supportAdd.getAsBoolean()) {
+            addNewResource(MontageResource.empty(NewResourceNames.next(resourceProvider)), null);
+        }
     }
 
     public static boolean isWritable(@Nullable IResourcePath path) {

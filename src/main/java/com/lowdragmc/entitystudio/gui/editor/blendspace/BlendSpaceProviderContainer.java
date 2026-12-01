@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.gui.editor.preview.EditorMeta;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubjects;
 import com.lowdragmc.entitystudio.gui.editor.resource.BlendSpaceResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset;
+import com.lowdragmc.entitystudio.gui.editor.resource.NewResourceNames;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
 import com.lowdragmc.lowdraglib2.editor.ui.resource.ResourceProviderContainer;
@@ -41,6 +42,14 @@ public class BlendSpaceProviderContainer extends ResourceProviderContainer<Blend
         // a built-in cannot be edited but still opens, to be looked at
         setCanOpen(path -> true);
         setOnEdit(this::openForEdit);
+    }
+
+    /** A new one is named after its file, as a log or a warning names it, not "Blend Space" like every other. */
+    @Override
+    protected void addNewResource() {
+        if (supportAdd.getAsBoolean()) {
+            addNewResource(BlendSpace.empty(NewResourceNames.next(resourceProvider)), null);
+        }
     }
 
     protected void openForEdit(ResourceProviderContainer<BlendSpace> container, IResourcePath path) {

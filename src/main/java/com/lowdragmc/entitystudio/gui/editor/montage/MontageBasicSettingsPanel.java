@@ -93,14 +93,15 @@ public class MontageBasicSettingsPanel extends UIElement {
         boolean readOnly = !state.writable;
         return IConfigurable.create(group -> {
             group.addConfigurator(new StringConfigurator(
-                    "es.montage.name",
-                    document::name,
-                    value -> {
-                        if (readOnly) return;
-                        view.editRow("es.montage.edit.name", () -> document.setName(value));
-                    },
-                    document.name(),
-                    false));
+                            "es.montage.name",
+                            document::name,
+                            value -> {
+                                if (readOnly) return;
+                                view.editRow("es.montage.edit.name", () -> document.setName(value));
+                            },
+                            document.name(),
+                            false)
+                    .setTips("es.montage.name.tips"));
             StringConfigurator groupRow = new StringConfigurator(
                     "es.montage.group",
                     document::group,

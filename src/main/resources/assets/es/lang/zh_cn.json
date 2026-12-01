@@ -4812,6 +4812,7 @@
   "es.montage.status.unsaved": "有未保存的更改",
   "es.montage.status.read_only": "只读",
   "es.montage.name": "名称",
+  "es.montage.name.tips": "日志和警告里用这个名字称呼这个蒙太奇。新建的一开始就是它的文件名；播放不按这个名字找。",
   "es.montage.group": "组",
   "es.montage.group.tips": "播放一个蒙太奇会停止同组的所有蒙太奇。",
   "es.montage.tags": "标签",

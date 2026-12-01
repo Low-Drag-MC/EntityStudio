@@ -4824,6 +4824,7 @@
   "es.montage.status.unsaved": "Unsaved changes",
   "es.montage.status.read_only": "Read-only",
   "es.montage.name": "Name",
+  "es.montage.name.tips": "What logs and warnings call this montage. A new one starts with its file's name; nothing plays it by this name.",
   "es.montage.group": "Group",
   "es.montage.group.tips": "Playing a montage stops every montage in the same group.",
   "es.montage.tags": "Tags",

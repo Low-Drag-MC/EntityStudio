@@ -13,6 +13,7 @@ import com.lowdragmc.entitystudio.gui.editor.preview.EditorMeta;
 import com.lowdragmc.entitystudio.gui.editor.preview.PreviewSubjects;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClipResource;
 import com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset;
+import com.lowdragmc.entitystudio.gui.editor.resource.NewResourceNames;
 import com.lowdragmc.lowdraglib2.editor.resource.FilePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourceProvider;
@@ -77,6 +78,15 @@ public class ClipProviderContainer extends ResourceProviderContainer<Clip> {
                 })
                 .style(style -> style.backgroundTexture(ESIcons.ANIMATION_CLIP_BG)));
         setOnMenu(this::appendMenu);
+    }
+
+    /** A new one is named after its file, as a log or a warning names it, not "Animation" like every other. */
+    @Override
+    protected void addNewResource() {
+        if (supportAdd.getAsBoolean()) {
+            addNewResource(
+                    ClipDocument.empty(NewResourceNames.next(resourceProvider)).toAsset(), null);
+        }
     }
 
     /** A model file dropped here opens the import dialog, whichever provider tab is showing. */
