@@ -5,15 +5,19 @@ import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertT
 
 import com.lowdragmc.entitystudio.EntityStudio;
 import com.lowdragmc.entitystudio.core.ability.VanillaRule;
+import com.lowdragmc.entitystudio.core.attributes.AttributeDef;
+import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.effects.EffectDef;
 import com.lowdragmc.entitystudio.core.effects.EffectModifier;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.runtime.ability.AbilitySystemComponent;
 import com.lowdragmc.entitystudio.runtime.entity.ESEntities;
 import com.lowdragmc.entitystudio.runtime.entity.StudioEntity;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabInstance;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -191,6 +195,37 @@ public class AttributeGameTest {
         system.updateTick(0.5f);
         assertEq(helper, "now it has bitten", 19f, system.attribute(AttributeSets.HEALTH), EPS);
         assertTrue(helper, "and the component said so", system.isStateDirty());
+        helper.succeed();
+    }
+
+    /**
+     * Of two attribute sets declaring one attribute, the one higher in the list decides it, and the lower one's
+     * declaration is said in the log — once; one declared the same in both is not.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aLowerSetsDifferentDeclarationIsSaid(GameTestHelper helper) {
+        AttributeSets.register(AttributeSetDef.of(
+                "estest:shadow_upper",
+                AttributeDef.of(AttributeSets.MAX_HEALTH, 50f, 1f, Float.POSITIVE_INFINITY),
+                AttributeDef.atLeast("estest:shadow_same", 3f, 0f)));
+        AttributeSets.register(AttributeSetDef.of(
+                "estest:shadow_lower",
+                AttributeDef.of(AttributeSets.MAX_HEALTH, 80f, 1f, Float.POSITIVE_INFINITY),
+                AttributeDef.atLeast("estest:shadow_same", 3f, 0f)));
+        AbilitySystemComponent system = new AbilitySystemComponent();
+        system.setAttributeSets(List.of("estest:shadow_upper", "estest:shadow_lower"));
+        loaded(system);
+        assertEq(helper, "the upper set decides", 50f, system.attribute(AttributeSets.MAX_HEALTH), EPS);
+        assertTrue(
+                helper,
+                "⭐ the lower one's declaration is said",
+                WarnOnce.said(
+                        "attribute-shadowed-estest:shadow_lower-" + AttributeSets.MAX_HEALTH + "-estest:shadow_upper"));
+        assertTrue(
+                helper,
+                "one declared the same is not",
+                !WarnOnce.saidAny("attribute-shadowed-estest:shadow_lower-estest:shadow_same"));
         helper.succeed();
     }
 

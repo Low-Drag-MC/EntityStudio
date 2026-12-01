@@ -378,10 +378,12 @@ public class AbilitySystemComponent extends ESComponent
     /**
      * Which attribute sets this body is given when it loads — Unreal's {@code DefaultStartingData}, a set by name
      * rather than C++ class. Granting the same attribute twice does nothing, by design: sets overlap, and a second
-     * grant must not restore a boss to full health ({@link AttributeContainer#grant}).
+     * grant must not restore a boss to full health ({@link AttributeContainer#grant}). So the order is the rule: a set
+     * higher in the list decides an attribute two of them declare, and the lower one's declaration of it is said once
+     * in the log when it differs.
      */
     @Configurable(name = "es.ability_system.attribute_sets", tips = "es.ability_system.attribute_sets.tips")
-    @ConfigList(canReorder = false)
+    @ConfigList
     @ESAssetRef(ESAssetKinds.ATTRIBUTE_SET_ID)
     private List<AssetRef> attributeSets = new ArrayList<>(List.of(
             AssetRef.of(AttributeSets.VITALS), AssetRef.of(AttributeSets.COMBAT), AssetRef.of(AttributeSets.VANILLA)));
@@ -1569,6 +1571,7 @@ public class AbilitySystemComponent extends ESComponent
     @Override
     public void onLoaded() {
         super.onLoaded();
+        Map<String, String> grantedBy = new HashMap<>();
         for (String id : attributeSets()) {
             AttributeSetDef set = assets().get(ESAssetKinds.ATTRIBUTE_SET, id);
             if (set == null) {
@@ -1579,6 +1582,7 @@ public class AbilitySystemComponent extends ESComponent
                         id);
                 continue;
             }
+            sayShadowed(set, grantedBy);
             attributes.grant(set);
         }
         // the bases, then the ceilings — after every grant, not per set: health and max health can come from
@@ -7608,6 +7612,31 @@ public class AbilitySystemComponent extends ESComponent
         if (AttributeSets.MAX_HEALTH.equals(attributeId)) {
             // the ceiling's new base is the body's at once, rather than at this body's next tick
             reconcileVitalsNow();
+        }
+    }
+
+    /**
+     * Says, once, each attribute {@code set} declares differently from a set above it in the list: granting does not
+     * replace an attribute the body has ({@link AttributeContainer#grant}), so the lower declaration — its base, its
+     * bounds — is never used. One declared the same is not said.
+     *
+     * @param grantedBy each attribute so far, and the set that gave it; {@code set}'s new ones are added
+     */
+    private void sayShadowed(AttributeSetDef set, Map<String, String> grantedBy) {
+        for (AttributeDef def : set.defs()) {
+            String earlier = grantedBy.putIfAbsent(def.id(), set.id());
+            AttributeDef kept = earlier == null ? null : attributes.def(def.id());
+            if (kept != null && !kept.equals(def)) {
+                WarnOnce.warn(
+                        "attribute-shadowed-" + set.id() + "-" + def.id() + "-" + earlier,
+                        "the attribute set '{}' declares '{}', which '{}' above it in the Attribute Sets list "
+                                + "already gave: '{}' decides it, and this declaration is not used — move the set "
+                                + "up to use it",
+                        set.id(),
+                        def.id(),
+                        earlier,
+                        earlier);
+            }
         }
     }
 
