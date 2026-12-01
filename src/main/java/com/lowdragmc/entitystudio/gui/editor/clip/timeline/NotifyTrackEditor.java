@@ -570,16 +570,17 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
             duration.setRange(NotifyEvent.MIN_STATE_DURATION, Float.MAX_VALUE);
             group.addConfigurator(duration);
         }
+        // counted from 1, as the timeline names its tracks; stored from 0
         NumberConfigurator lane = new NumberConfigurator(
                 "es.clip.notify.track",
-                notify::track,
+                () -> notify.track() + 1,
                 value -> {
-                    edit(ctx, "es.clip.edit.notify", () -> document.setNotifyTrack(notify, value.intValue()));
+                    edit(ctx, "es.clip.edit.notify", () -> document.setNotifyTrack(notify, value.intValue() - 1));
                     ctx.requestRebuild(); // it moved tracks, and tracks are rows
                 },
-                notify.track(),
+                notify.track() + 1,
                 true);
-        lane.setRange(0, Math.max(0, document.notifyTrackCount() - 1));
+        lane.setRange(1, Math.max(1, document.notifyTrackCount()));
         group.addConfigurator(lane);
         group.addConfigurator(triggerRows(ctx, document, notify));
         group.addConfigurator(advancedRows(ctx, document, notify));
@@ -692,9 +693,10 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
         threshold.setRange(0f, 1f);
         threshold.setTips(Component.translatable("es.clip.notify.weight_threshold.tips"));
         trigger.addConfigurator(threshold);
+        NumberConfigurator chance = null;
         if (!notify.isState()) {
             // a state never rolls (Unreal's PassesChanceOfTriggering); Persona hides the row for one too
-            NumberConfigurator chance = new NumberConfigurator(
+            chance = new NumberConfigurator(
                     "es.clip.notify.chance",
                     notify::triggerChance,
                     value -> edit(
@@ -736,6 +738,20 @@ public class NotifyTrackEditor extends PointLaneEditor<NotifyItem> {
             branching.setTips(Component.translatable("es.clip.notify.branching_point.tips"));
             trigger.addConfigurator(branching);
         }
+        // a branching point fires from inside the montage's step and never passes these filters
+        // (NotifyQueue.add); greyed while it is one, live as the switch above changes
+        List<Configurator> filters = new ArrayList<>(List.of(threshold, dedicated, follower));
+        if (chance != null) {
+            filters.add(chance);
+        }
+        trigger.addEventListener(UIEvents.TICK, e -> {
+            boolean branchingPoint = document.notifySource() == NotifySource.MONTAGE
+                    && (notify.tickType() == NotifyTickType.BRANCHING_POINT
+                            || notify.type().isNativeBranchingPoint());
+            for (Configurator row : filters) {
+                row.setActive(!branchingPoint);
+            }
+        });
         return trigger;
     }
 

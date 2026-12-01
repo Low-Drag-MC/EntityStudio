@@ -27,8 +27,9 @@ public final class MontageNotify extends ConfiguredInstantNotify implements Rela
                     .nativeBranchingPoint()
                     .build());
 
+    // a name from the start: an empty one reaches On Notify Begin as nothing a graph can tell apart or match on
     @Configurable(name = "es.notify.name", tips = "es.notify.montage_name.tips")
-    private String name = "";
+    private String name = "Notify";
 
     public MontageNotify() {}
 

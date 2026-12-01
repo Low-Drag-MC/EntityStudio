@@ -4,6 +4,7 @@ import static com.lowdragmc.entitystudio.core.animgraph.TestGraphs.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 import com.lowdragmc.entitystudio.core.animgraph.compile.AnimGraphCompiler;
+import com.lowdragmc.entitystudio.core.animgraph.compile.CompileMessage;
 import com.lowdragmc.entitystudio.core.animgraph.compile.CompileResult;
 import com.lowdragmc.entitystudio.core.animgraph.compile.NodeTypeIds;
 import com.lowdragmc.entitystudio.core.animgraph.ir.IRGraph;
@@ -19,6 +20,7 @@ import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -253,6 +255,43 @@ class OrientationWarpingNodeTest {
 
         g.instance.setFloat(g.instance.paramIndex("Split"), 0.5f);
         assertVector(R2, 0f, -R2, g.forward(g.pose(), "root"), "and the next update follows it to 0.5");
+    }
+
+    /**
+     * The node does nothing without a spine bone, an IK foot root and an IK foot; with only the spine filled (all a rig
+     * without IK bones can give it) the compile says which of the other two is missing.
+     */
+    @Test
+    void aWarpMissingWhatItNeedsIsWarnedAboutAtCompile() {
+        GB spineOnly = new GB(IRGraph.ANIMGRAPH);
+        IRNode out = spineOnly.add(NodeTypeIds.OUTPUT_POSE);
+        IRNode play = spineOnly.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", "a"));
+        IRNode warp = spineOnly.add(NodeTypeIds.ORIENTATION_WARPING, opts("spineBones", "bone=spine_01"));
+        spineOnly.wire(play, "pose", warp, "source");
+        spineOnly.wire(warp, "pose", out, "result");
+        List<String> warned = AnimGraphCompiler.compile(spineOnly.build()).report().messages().stream()
+                .filter(m -> m.severity() == CompileMessage.Severity.WARNING)
+                .map(CompileMessage::text)
+                .toList();
+        assertTrue(warned.contains("no IK foot root bone: the node does nothing"), () -> "warned: " + warned);
+        assertTrue(warned.contains("no IK foot bones: the node does nothing"), () -> "warned: " + warned);
+        assertFalse(warned.contains("no spine bones: the node does nothing"), () -> "warned: " + warned);
+
+        GB whole = new GB(IRGraph.ANIMGRAPH);
+        Map<String, Object> all = new LinkedHashMap<>();
+        all.put("spineBones", "bone=spine_01");
+        all.put("ikFootRootBone", "ik_foot_root");
+        all.put("ikFootBones", "bone=ik_foot_l;bone=ik_foot_r");
+        IRNode out2 = whole.add(NodeTypeIds.OUTPUT_POSE);
+        IRNode play2 = whole.add(NodeTypeIds.SEQUENCE_PLAYER, opts("clip", "a"));
+        IRNode warp2 = whole.add(NodeTypeIds.ORIENTATION_WARPING, all);
+        whole.wire(play2, "pose", warp2, "source");
+        whole.wire(warp2, "pose", out2, "result");
+        List<String> none = AnimGraphCompiler.compile(whole.build()).report().messages().stream()
+                .map(CompileMessage::text)
+                .filter(text -> text.endsWith("the node does nothing"))
+                .toList();
+        assertTrue(none.isEmpty(), () -> "warned: " + none);
     }
 
     /**

@@ -603,6 +603,16 @@ public final class AnimGraphCompiler {
                     case NodeTypeIds.ORIENTATION_WARPING -> {
                         var settings = new OrientationWarpingSettings();
                         SettingsOptions.read(node, "", settings);
+                        // what OrientationWarpingNode.isValidToEvaluate needs before it does anything at all
+                        if (settings.spineBones.replace(';', ' ').isBlank()) {
+                            report.warning(node.id(), "no spine bones: the node does nothing");
+                        }
+                        if (settings.ikFootRootBone.name().isEmpty()) {
+                            report.warning(node.id(), "no IK foot root bone: the node does nothing");
+                        }
+                        if (settings.ikFootBones.replace(';', ' ').isBlank()) {
+                            report.warning(node.id(), "no IK foot bones: the node does nothing");
+                        }
                         // Optional, -1 when unset rather than an error: the clip is only for the look-ahead,
                         // and a node without one still warps, it just cannot see past this frame. Unreal's
                         // null CurrentAnimAsset likewise skips the prediction and nothing else. Wired, the

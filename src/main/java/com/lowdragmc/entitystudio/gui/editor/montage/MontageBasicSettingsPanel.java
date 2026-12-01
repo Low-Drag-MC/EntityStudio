@@ -155,15 +155,8 @@ public class MontageBasicSettingsPanel extends UIElement {
                     false);
             auto.setTips(Component.translatable("es.montage.auto_blend_out.tips"));
             group.addConfigurator(auto);
-            group.addConfigurator(new StringConfigurator(
-                    "es.montage.sync_group",
-                    document::syncGroup,
-                    value -> {
-                        if (readOnly) return;
-                        view.editRow("es.montage.edit.sync_group", () -> document.setSyncGroup(value));
-                    },
-                    document.syncGroup(),
-                    false));
+            // No Sync Group row: the file still carries one, but nothing that plays a montage reads it, and a row
+            // that changes nothing reads as a bug. Put it back with whatever makes it sync.
 
             // --- sections: the two bulk actions of Persona's Montage Sections tab
             ButtonConfigurator defaults = new ButtonConfigurator(

@@ -21,8 +21,9 @@ public final class MontageNotifyWindow extends ConfiguredStateNotify<Void> imple
                     .nativeBranchingPoint()
                     .build());
 
+    // a name from the start, as Montage Notify's
     @Configurable(name = "es.notify.name", tips = "es.notify.montage_name.tips")
-    private String name = "";
+    private String name = "Notify";
 
     public MontageNotifyWindow() {}
 
