@@ -6,9 +6,11 @@ import com.lowdragmc.entitystudio.gui.editor.view.HierarchyView;
 import com.lowdragmc.entitystudio.runtime.prefab.ESComponent;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.entitystudio.runtime.prefab.PrefabLoader;
+import com.lowdragmc.entitystudio.runtime.prefab.nesting.NbtPatch;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabInstanceRecord;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabOverrides;
 import com.lowdragmc.entitystudio.runtime.prefab.nesting.PrefabUtility;
+import com.lowdragmc.lowdraglib2.configurator.annotation.Configurable;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.ScrollerMode;
 import com.lowdragmc.lowdraglib2.gui.ui.data.Vertical;
@@ -17,14 +19,18 @@ import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.ScrollerView;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
+import com.lowdragmc.lowdraglib2.utils.PersistedParser;
 import dev.vfyjxf.taffy.style.AlignItems;
 import dev.vfyjxf.taffy.style.FlexDirection;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.IntConsumer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 
 /**
  * Unity's Overrides dropdown for one occurrence (doc 42 §6.3): each override with Revert and Apply, then
@@ -112,7 +118,7 @@ public final class PrefabOverridesPanel {
                     component == null
                             ? Component.translatable("es.prefab.overrides.own")
                             : component.componentType().label(),
-                    modification.change().describePath());
+                    describe(component, modification.change()));
             list.addScrollViewChild(row(
                     editor,
                     what,
@@ -246,6 +252,42 @@ public final class PrefabOverridesPanel {
     }
 
     /** One line of the header: "on" or "in", and a prefab's name. */
+    /**
+     * A component value by its Inspector row's name — the field saved under the path's first key — not the saved
+     * path ({@code stack/id} is the Item row). The path when no row names it; an object's own keys (name, enabled,
+     * position...) are plain words already.
+     */
+    private static Component describe(@Nullable ESComponent component, NbtPatch.Change change) {
+        if (component != null && !change.path().isEmpty()) {
+            Configurable row = rowSavedUnder(component.getClass(), change.path().getFirst());
+            if (row != null && !row.name().isEmpty()) {
+                return Component.translatable(row.name());
+            }
+        }
+        return Component.literal(change.describePath());
+    }
+
+    /** The {@code @Configurable} of the field saved under {@code key}, looking into flattened sub-objects too. */
+    @Nullable
+    private static Configurable rowSavedUnder(Class<?> type, String key) {
+        for (Class<?> at = type; at != null && at != Object.class; at = at.getSuperclass()) {
+            for (Field field : at.getDeclaredFields()) {
+                if (Modifier.isStatic(field.getModifiers())) {
+                    continue;
+                }
+                if (PersistedParser.isPersistedFlat(field)) {
+                    Configurable inner = rowSavedUnder(field.getType(), key);
+                    if (inner != null) {
+                        return inner;
+                    }
+                } else if (key.equals(PersistedParser.persistedKey(field))) {
+                    return field.getAnnotation(Configurable.class);
+                }
+            }
+        }
+        return null;
+    }
+
     private static UIElement headerLine(String key, String name) {
         return new Label().setText(Component.translatable(key, name)).textStyle(style -> style.adaptiveWidth(true));
     }

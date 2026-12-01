@@ -16,6 +16,7 @@ import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Dialog;
+import com.lowdragmc.lowdraglib2.gui.ui.elements.Label;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextElement;
 import com.lowdragmc.lowdraglib2.registry.RegistrationEnvironment;
 import com.lowdragmc.lowdraglib2.registry.annotation.LDLRegisterClient;
@@ -165,6 +166,25 @@ public class NestedPrefabScenario implements UIScenario {
                         ctx -> fieldRow(ctx, "gpuInstancing").getParent() != null
                                 && groupOf(fieldRow(ctx, "gpuInstancing")) != null
                                 && groupOf(fieldRow(ctx, "gpuInstancing")).isOverridden());
+        EsUiTest.clickPoint(s, "open the sword's Overrides list", EsUiTest.at("#es_prefab_overrides"));
+        s.waitUntil(
+                        "the Overrides list is open",
+                        ctx -> ctx.query().select("#es_overrides_revert_all").count() == 1)
+                // in the list's own lines: the Inspector's row behind it holds the same words
+                .check("it names the change by its Inspector row, not by the key it is saved under", ctx -> {
+                    String row =
+                            Component.translatable("es.renderer.gpu_instancing").getString();
+                    List<String> lines = new ArrayList<>();
+                    collectLabels(ctx.query().type(Dialog.class).one().element(), lines);
+                    ctx.log("the list says: " + lines);
+                    return lines.stream().anyMatch(line -> line.contains(" · " + row));
+                })
+                .step("close it", ctx -> {
+                    for (var dialog : ctx.query().type(Dialog.class).list()) {
+                        ((Dialog) dialog.element()).close();
+                    }
+                })
+                .waitUntil("closed", ctx -> ctx.query().type(Dialog.class).count() == 0);
         s.step("right-click the switch's row", ctx -> {
             var bounds = ElementBounds.of(fieldRow(ctx, "gpuInstancing").label);
             ctx.input().moveTo(bounds.centerX(), bounds.centerY());
@@ -525,6 +545,15 @@ public class NestedPrefabScenario implements UIScenario {
     }
 
     // ---- what is being looked at ----
+
+    private static void collectLabels(UIElement element, List<String> into) {
+        if (element instanceof Label label) {
+            into.add(EsUiTest.textOf(label));
+        }
+        for (UIElement child : element.getChildren()) {
+            collectLabels(child, into);
+        }
+    }
 
     private static ESObject root(TestContext ctx) {
         return EsUiTest.editor(ctx).prefabRoot();
