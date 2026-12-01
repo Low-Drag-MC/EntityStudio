@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.configurator;
 
 import com.lowdragmc.entitystudio.EntityStudio;
+import com.lowdragmc.entitystudio.core.util.WarnOnce;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.DraggedAsset;
 import com.lowdragmc.lowdraglib2.configurator.ui.ValueConfigurator;
@@ -34,6 +35,7 @@ import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import org.jetbrains.annotations.Nullable;
 
@@ -106,7 +108,7 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> implement
                 .addClass("configurator_preview_bg");
 
         label = new Label();
-        label.bindDataSource(SupplierDataSource.of(() -> shown(getValue())));
+        label.bindDataSource(SupplierDataSource.of(() -> labelFor(getValue())));
         // a Label draws its text at natural width, outside its own rect, by default: a long asset name painted over
         // the neighbouring widgets. Clipped, and rolled on hover so it is still readable (as the Source Model drawer
         // tiles do)
@@ -280,6 +282,47 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> implement
         return false;
     }
 
+    /** Frames between looks at a reference that has not changed: enough to see the asset come back or go. */
+    private static final int RECHECK_FRAMES = 40;
+
+    /** The value {@link #missing} was worked out for. */
+    @Nullable
+    private String checkedRef;
+
+    private boolean missing;
+    private int framesSinceCheck;
+
+    /** {@link #shown}, in red while the reference finds nothing — the asset renamed, moved or deleted. */
+    private Component labelFor(String ref) {
+        Component text = shown(ref);
+        return isMissing(ref) ? text.copy().withStyle(ChatFormatting.RED) : text;
+    }
+
+    /**
+     * Whether {@code ref} names something that is not there: looked up when the value changes and every
+     * {@link #RECHECK_FRAMES} after, not every frame the label is drawn; said in the log once per reference.
+     * Nothing is rewritten — a reference left behind by a rename stays what it was until somebody picks again.
+     */
+    private boolean isMissing(@Nullable String ref) {
+        if (ref == null || ref.isEmpty()) {
+            return false;
+        }
+        if (!ref.equals(checkedRef) || ++framesSinceCheck >= RECHECK_FRAMES) {
+            checkedRef = ref;
+            framesSinceCheck = 0;
+            missing = !AssetLookup.resolves(assetResource, ref);
+            if (missing) {
+                WarnOnce.warn(
+                        "missing-asset-ref:" + assetResource.getName() + "/" + ref,
+                        "asset reference '{}' ({}) finds nothing - renamed, moved or deleted? It shows in red where "
+                                + "it is set",
+                        ref,
+                        assetResource.getName());
+            }
+        }
+        return missing;
+    }
+
     /** What the row says for {@code ref}: the asset's name, or a dash for none. */
     protected Component shown(String ref) {
         return Component.literal(nameOf(ref, names.apply(ref), assetResource));
@@ -311,7 +354,7 @@ public class AssetRefConfigurator<T> extends ValueConfigurator<String> implement
         this.names = names;
         // said now: the label was first written before there were names, and a read-only row's never ticks again,
         // so a registered entry written by its bare id (Default Controls' es_move) kept showing the id
-        label.setText(shown(getValue()));
+        label.setText(labelFor(getValue()));
         return this;
     }
 

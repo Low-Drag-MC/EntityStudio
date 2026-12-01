@@ -31,6 +31,8 @@ import com.lowdragmc.entitystudio.runtime.script.MoveGraphs;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorSelectorConfigurator;
+import com.lowdragmc.lowdraglib2.editor.resource.Resource;
+import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.api.graph.Graph;
 import com.lowdragmc.lowdraglib2.nodegraphtookit.model.node.ICustomNodeModel;
@@ -98,6 +100,50 @@ public class RegisteredNamesScenario implements UIScenario {
                     return !shown.isEmpty()
                             && shown.contains(move)
                             && shown.stream().noneMatch(text -> text.startsWith("es_"));
+                })
+                // a registered action written by its bare id resolves: only a reference that finds nothing is red.
+                // Looked at as the row was built (a read-only row's label is drawn once), so every one was checked
+                .check("and none of them is marked as finding nothing", ctx -> {
+                    List<String> red = new ArrayList<>();
+                    int checked = 0;
+                    for (var found :
+                            ctx.query().type(AssetRefConfigurator.class).list()) {
+                        if (!inside(found.element(), view(ctx))) {
+                            continue;
+                        }
+                        String value = ((AssetRefConfigurator<?>) found.element()).getValue();
+                        if (value != null && !value.isEmpty()) {
+                            checked += value.equals(ctx.getField(found.element(), "checkedRef")) ? 1 : 0;
+                            if (Boolean.TRUE.equals(ctx.getField(found.element(), "missing"))) {
+                                red.add(value);
+                            }
+                        }
+                    }
+                    ctx.log("rows checked " + checked + ", marked missing: " + red);
+                    return checked > 0 && red.isEmpty();
+                })
+                .check("a row of the same kind pointing at a file that is gone is", ctx -> {
+                    AssetRefConfigurator<?> any = null;
+                    for (var found :
+                            ctx.query().type(AssetRefConfigurator.class).list()) {
+                        if (inside(found.element(), view(ctx))) {
+                            any = (AssetRefConfigurator<?>) found.element();
+                            break;
+                        }
+                    }
+                    if (any == null) {
+                        return false;
+                    }
+                    Resource<Object> resource = ctx.getField(any, "assetResource");
+                    Class<Object> type = ctx.getField(any, "assetClass");
+                    var gone = new AssetRefConfigurator<>(
+                            "",
+                            () -> "file(./ldlib2/assets/nowhere/es_test_gone.es_input_action.nbt)",
+                            value -> {},
+                            resource,
+                            type,
+                            ref -> IGuiTexture.EMPTY);
+                    return Boolean.TRUE.equals(ctx.getField(gone, "missing"));
                 })
                 .step("close the tab", ctx -> view(ctx).removeSelf());
 

@@ -71,6 +71,25 @@ public final class AssetLookup {
     }
 
     /**
+     * Whether a reference finds anything, by {@link #findByRef}'s rules but without reading the asset: what a row asks
+     * to show a reference left dangling by a rename, a move or a delete, where reading would load every clip a montage
+     * lists. A registered entry standing in for one that is gone finds nothing; a file no folder lists still does, as
+     * the library reads any path.
+     */
+    public static boolean resolves(Resource<?> resource, @Nullable String ref) {
+        if (ref == null || ref.isEmpty()) return false;
+        refresh(resource);
+        IResourcePath path = IResourcePath.parse(ref);
+        for (var entry : resource.getResourceInstance().listAllResourceEntries()) {
+            if (path != null ? entry.path().equals(path) : ref.equals(entry.getResourceName())) {
+                return !(entry.provider() instanceof RegisteredFolders.Folder<?> folder
+                        && folder.isStandIn(entry.path()));
+            }
+        }
+        return path instanceof FilePath file && file.file.isFile();
+    }
+
+    /**
      * Where a reference points: its path, found without reading the asset or anything else in the library. The path
      * form is its own answer, a name is the first entry listed under it, as {@link #findByRef} resolves them.
      *
