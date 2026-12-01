@@ -8093,26 +8093,27 @@ public class AbilitySystemComponent extends ESComponent
      * @param level               the effect's level — what every scalable magnitude in it reads
      * @param stacks              how many stacks this one application is worth
      * @return the active effect's handle — see Apply Gameplay Effect To Self
-     * @implNote Unreal's {@code ApplyGameplayEffectToTarget}, which does nothing without a target either.
+     * @implNote Unreal's {@code ApplyGameplayEffectToTarget}, which does nothing without a target either. Titled To
+     *           Entity, not To Target: an ability's own Apply Gameplay Effect To Target takes target data.
      */
-    @ScriptCallable(category = "es_effects")
+    @ScriptCallable(displayName = "Apply Gameplay Effect To Entity", category = "es_effects")
     public int applyGameplayEffectToTarget(
             ScriptContext context,
             @ScriptPin(kind = "asset:" + ESAssetKinds.EFFECT_ID) String gameplayEffectClass,
             @Nullable Entity targetEntity,
             @ScriptPin(defaultValue = "1") int level,
             @ScriptPin(defaultValue = "1") int stacks) {
-        AbilitySystemComponent receiver = receiverOf(context, targetEntity, "Apply Gameplay Effect To Target");
+        AbilitySystemComponent receiver = receiverOf(context, targetEntity, "Apply Gameplay Effect To Entity");
         return receiver == null
                 ? -1
                 : applyFromScript(
-                        context, gameplayEffectClass, receiver, level, stacks, "Apply Gameplay Effect To Target");
+                        context, gameplayEffectClass, receiver, level, stacks, "Apply Gameplay Effect To Entity");
     }
 
     /**
      * Puts one effect on every body in a list, from this body — what an area attack is made of: wire an overlap's, a
      * trace's or a sweep's bodies straight in. Each body gets its own context. A body with no Ability System component
-     * takes it too, as an attack window's hit effect reaches one; Apply Gameplay Effect To Target, by contrast, applies
+     * takes it too, as an attack window's hit effect reaches one; Apply Gameplay Effect To Entity, by contrast, applies
      * nothing to such a body.
      *
      * <p>Every body in the list takes it, this one too: the overlap and trace functions leave it out with Ignore Self,
@@ -8153,7 +8154,7 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * A spec of an effect from this body, to be filled in before it is applied: Set Effect Parameter, then Apply
-     * Gameplay Effect Spec To Target. This body is its source: its numbers, its library, the ability the run
+     * Gameplay Effect Spec To Entity. This body is its source: its numbers, its library, the ability the run
      * is inside and the hit it is answering.
      *
      * @param gameplayEffectClass the effect
@@ -8197,21 +8198,22 @@ public class AbilitySystemComponent extends ESComponent
 
     /**
      * Puts on another body a spec Make Outgoing Spec made. Unwired, the target is the body the hit this run answers
-     * struck, else nobody — as Apply Gameplay Effect To Target's.
+     * struck, else nobody — as Apply Gameplay Effect To Entity's.
      *
      * @param specHandle   the spec
      * @param targetEntity who receives it
      * @return the active effect's handle — see Apply Gameplay Effect To Self
-     * @implNote Unreal's {@code ApplyGameplayEffectSpecToTarget}.
+     * @implNote Unreal's {@code ApplyGameplayEffectSpecToTarget}; titled To Entity as Apply Gameplay Effect To Entity
+     *           is.
      */
-    @ScriptCallable(category = "es_effects")
+    @ScriptCallable(displayName = "Apply Gameplay Effect Spec To Entity", category = "es_effects")
     public int applyGameplayEffectSpecToTarget(
             ScriptContext context, @Nullable EffectSpec specHandle, @Nullable Entity targetEntity) {
         AbilitySystemComponent receiver =
-                specHandle == null ? null : receiverOf(context, targetEntity, "Apply Gameplay Effect Spec To Target");
+                specHandle == null ? null : receiverOf(context, targetEntity, "Apply Gameplay Effect Spec To Entity");
         return receiver == null
                 ? -1
-                : applySpecFromScript(context, specHandle, receiver, "Apply Gameplay Effect Spec To Target");
+                : applySpecFromScript(context, specHandle, receiver, "Apply Gameplay Effect Spec To Entity");
     }
 
     /**
