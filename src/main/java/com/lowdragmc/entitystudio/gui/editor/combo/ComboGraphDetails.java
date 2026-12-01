@@ -34,6 +34,7 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
@@ -81,19 +82,28 @@ final class ComboGraphDetails {
             rate.setRange(0.05f, 10f).setWheel(0.05f);
             // where it goes on to the next: which of its montage's Combo Cancel Points — the markers are set on the
             // montage's timeline, the move picks one by name, as a way on picks a combo window
+            AtomicReference<List<String>> points = new AtomicReference<>(cancelPointNames(move));
             SelectorConfigurator<String> cancelAt = new SelectorConfigurator<>(
                     "es.combo.move.cancel_at",
                     move::cancelPointName,
                     edit(host, "es.combo.undo.edit", move::setCancelPointName),
                     "",
                     true,
-                    cancelPointNames(move),
+                    points.get(),
                     point -> point.isEmpty() ? "es.combo.move.cancel_at.earliest" : point);
             cancelAt.selector.setId("es_combo_move_cancel_point");
             Label cancelPoint = new Label();
             cancelPoint.setId("es_combo_move_cancel_at");
             cancelPoint.setValue(cancelPointText(move));
-            cancelPoint.addEventListener(UIEvents.TICK, e -> cancelPoint.setValue(cancelPointText(move)));
+            cancelPoint.addEventListener(UIEvents.TICK, e -> {
+                cancelPoint.setValue(cancelPointText(move));
+                // markers added or renamed on the montage while this is up: offered at once
+                List<String> now = cancelPointNames(move);
+                if (!now.equals(points.get())) {
+                    points.set(now);
+                    cancelAt.selector.setCandidates(now);
+                }
+            });
             cancelAt.addInlineChild(cancelPoint);
             cancelAt.setTips("es.combo.move.cancel_at.tips");
             var latePress = new SelectorConfigurator<>(
@@ -106,6 +116,10 @@ final class ComboGraphDetails {
                     EnumAccessor::getEnumDisplayKey);
             latePress.setTips("es.combo.move.late_press.tips");
             latePress.selector.setId("es_combo_move_late_press");
+            // only a move with keys of its own has a press after its windows to answer; on the group, which ticks
+            // while the row is hidden
+            latePress.setDisplay(hasOwnKeys(host.graph(), move));
+            group.addEventListener(UIEvents.TICK, e -> latePress.setDisplay(hasOwnKeys(host.graph(), move)));
             BooleanConfigurator finisher = new BooleanConfigurator(
                     "es.combo.move.finisher",
                     move::finisher,
@@ -223,6 +237,19 @@ final class ComboGraphDetails {
         return names;
     }
 
+    /** Ways on of its own, or the entry's way to it: the keys After Its Windows is about (ComboRules.decide). */
+    private static boolean hasOwnKeys(ComboGraph graph, ComboMove move) {
+        if (!graph.linksFrom(move.id()).isEmpty()) {
+            return true;
+        }
+        for (ComboLink entry : graph.linksFrom(null)) {
+            if (move.id().equals(entry.to())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static ComboWindows windowsOf(ComboMove move) {
         Montage asset =
                 move.montage().isEmpty() ? null : AssetLookup.findByRef(MontageResource.INSTANCE, move.montage());
@@ -288,17 +315,35 @@ final class ComboGraphDetails {
             group.addConfigurator(timing);
             group.addConfigurator(minHeld);
             if (from != null) {
-                List<String> windows = windowNames(from, link.window());
+                AtomicReference<List<String>> windows = new AtomicReference<>(windowNames(from, link.window()));
                 SelectorConfigurator<String> window = new SelectorConfigurator<>(
                         "es.combo.link.window",
                         link::window,
                         edit(host, "es.combo.undo.edit", link::setWindow),
                         "",
                         true,
-                        windows,
+                        windows.get(),
                         name -> name.isEmpty() ? "es.combo.link.window.whole" : name);
                 window.setTips("es.combo.link.window.tips");
                 window.selector.setId("es_combo_link_window");
+                // a window renamed or taken off the montage: the way can never be taken, as the cancel point says of
+                // a marker that is gone
+                Label missing = new Label();
+                missing.setId("es_combo_link_window_missing");
+                missing.setValue(
+                        Component.translatable("es.combo.link.window.missing").withStyle(ChatFormatting.RED));
+                missing.setDisplay(false);
+                // windows added or renamed on the montage while this is up: offered at once, not on the next select
+                missing.addEventListener(UIEvents.TICK, e -> {
+                    List<String> now = windowNames(from, link.window());
+                    if (!now.equals(windows.get())) {
+                        windows.set(now);
+                        window.selector.setCandidates(now);
+                    }
+                    missing.setDisplay(!link.window().isEmpty()
+                            && !montageWindowNames(from).contains(link.window()));
+                });
+                window.addInlineChild(missing);
                 group.addConfigurator(window);
                 BooleanConfigurator immediate = new BooleanConfigurator(
                         "es.combo.link.immediate",
@@ -362,17 +407,28 @@ final class ComboGraphDetails {
     private static List<String> windowNames(ComboMove from, String current) {
         List<String> names = new ArrayList<>();
         names.add("");
-        Montage montage =
-                from.montage().isEmpty() ? null : AssetLookup.findByRef(MontageResource.INSTANCE, from.montage());
-        if (montage != null) {
-            for (ComboWindows.Window window : ComboWindows.of(montage).windows()) {
-                if (!names.contains(window.name())) {
-                    names.add(window.name());
-                }
+        for (String name : montageWindowNames(from)) {
+            if (!names.contains(name)) {
+                names.add(name);
             }
         }
         if (!names.contains(current)) {
             names.add(current);
+        }
+        return names;
+    }
+
+    /** The names of the combo windows on {@code from}'s montage; an unnamed one is the whole move to a way. */
+    private static List<String> montageWindowNames(ComboMove from) {
+        List<String> names = new ArrayList<>();
+        Montage montage =
+                from.montage().isEmpty() ? null : AssetLookup.findByRef(MontageResource.INSTANCE, from.montage());
+        if (montage != null) {
+            for (ComboWindows.Window window : ComboWindows.of(montage).windows()) {
+                if (!window.name().isEmpty() && !names.contains(window.name())) {
+                    names.add(window.name());
+                }
+            }
         }
         return names;
     }

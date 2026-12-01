@@ -321,7 +321,22 @@ public class ComboGraphEditorScenario implements UIScenario {
                             .waitUntil(
                                     "redone",
                                     ctx -> wayOn(ctx) != null
-                                            && "next".equals(wayOn(ctx).window()));
+                                            && "next".equals(wayOn(ctx).window()))
+                            // a window the montage has not got: said beside the row, as a missing cancel point is
+                            .check("no warning while the montage has the window", ctx -> !ctx.el(
+                                            "#es_combo_link_window_missing")
+                                    .element()
+                                    .isDisplayed())
+                            .step("name a window the montage has not got", ctx -> wayOn(ctx)
+                                    .setWindow("gone"))
+                            .waitUntil("⭐ the row says it is not on the montage", ctx -> ctx.el(
+                                            "#es_combo_link_window_missing")
+                                    .element()
+                                    .isDisplayed())
+                            .step("the window it had", ctx -> wayOn(ctx).setWindow("next"))
+                            .waitUntil("and the warning gone", ctx -> !ctx.el("#es_combo_link_window_missing")
+                                    .element()
+                                    .isDisplayed());
                 });
 
         s.group("Save puts the tab's graph in the library", g -> g.click("#es_combo_save")
