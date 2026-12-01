@@ -2541,6 +2541,9 @@ public class AbilitySystemComponent extends ESComponent
     private int triggerAbilities(GameplayEventData event) {
         int started = 0;
         AbilitySpec[] granted = abilities.toArray(new AbilitySpec[0]);
+        for (AbilitySpec spec : granted) {
+            giveComboTriggers(spec);
+        }
         // the grants with a combo graph the event has been put to — once, at the nearest tag a link of theirs takes,
         // whether it pressed the combo going or started it: a start at the child's tag is not then pressed again at
         // the parent's, and the start already asked every tag above (ComboAbilityBody.shouldRespondToEvent)
@@ -3087,6 +3090,10 @@ public class AbilitySystemComponent extends ESComponent
      * ({@code AbilitySettings.comboGraph}) — set on the grant as it arrives, on the server and on the owner's client. A
      * release or hold link is reached by the input tags the grant answers to ({@link #abilityInputTagPressed}), not by an
      * event.
+     *
+     * <p>Asked again as each event is put to the grants ({@link #triggerAbilities}), and read again when the graph was
+     * saved since (a saved graph is a new object): an event presses what the graph takes now, as an input does, which
+     * reads the graph as it is pressed ({@link #startByInput}) — not what it took when the grant arrived.
      */
     private void giveComboTriggers(AbilitySpec spec) {
         if (!spec.def().settings().hasComboGraph()) {
@@ -3102,11 +3109,14 @@ public class AbilitySystemComponent extends ESComponent
                     spec.def().settings().comboGraph());
             return;
         }
+        if (graph == spec.comboTriggersFrom()) {
+            return;
+        }
         List<AbilityTrigger> triggers = new ArrayList<>();
         for (GameplayTag input : graph.pressInputs()) {
             triggers.add(new AbilityTrigger(input, AbilityTrigger.Source.GAMEPLAY_EVENT));
         }
-        spec.setComboTriggers(triggers);
+        spec.setComboTriggers(triggers, graph);
     }
 
     // ---- abilities, from a script (doc 47): Unreal's BlueprintCallable surface on the component ----

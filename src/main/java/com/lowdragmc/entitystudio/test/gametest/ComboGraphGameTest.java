@@ -2064,6 +2064,47 @@ public final class ComboGraphGameTest {
     }
 
     /**
+     * <b>An event presses what the graph takes now</b>: the graph saved again with its entry on another tag (a saved
+     * asset is a new object), an event of the new tag starts the combo and one of the old tag no longer does — on the
+     * grant the body already had, without granting it again.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void anEventFollowsTheGraphAsItWasLastSaved(GameTestHelper helper) {
+        String ref = "estest:combo_graph_resaved";
+        ComboGraph[] saved = {entryOn(LIGHT)};
+        ESAssets library = ESGameTestHelpers.withComboGraphs(LIBRARY, asked -> ref.equals(asked) ? saved[0] : null);
+        AbilitySystemComponent system = new AbilitySystemComponent();
+        ESObject root = new ESObject();
+        root.addComponent(system);
+        root.addComponent(new AnimationBlueprintComponent());
+        PrefabInstance.in(library).editor(true).adopt(root);
+        AbilityDef def = GameplayAbilities.register("estest:combo_resaved", settings(ref), Heard::new);
+        int handle = system.grantAbility(def, 1);
+
+        press(system, HEAVY);
+        assertTrue(helper, "as granted, the other tag starts nothing", system.activation(handle) == null);
+
+        saved[0] = entryOn(HEAVY);
+        press(system, HEAVY);
+        assertTrue(
+                helper, "⭐ saved again: the new tag starts it — " + playing(system), "Light1".equals(playing(system)));
+        system.cancelAbility(def);
+        assertTrue(helper, "cancelled", system.activation(handle) == null);
+        press(system, LIGHT);
+        assertTrue(helper, "⭐ and the old tag no longer does", system.activation(handle) == null);
+        helper.succeed();
+    }
+
+    /** One move, entered on a press of {@code input}. */
+    private static ComboGraph entryOn(GameplayTag input) {
+        ComboGraph graph = new ComboGraph();
+        ComboMove move = graph.addMove(new ComboMove().setName("Light1").setMontage("estest:combo_l1"));
+        graph.addLink(new ComboLink(null, move.id()).setInput(input));
+        return graph;
+    }
+
+    /**
      * <b>Blocked input holds a hold link back</b>, as it does a press and a release: the key held through the window
      * with {@code state.ability_input_blocked} on, nothing waits; the block off with the key still down, it goes on.
      */

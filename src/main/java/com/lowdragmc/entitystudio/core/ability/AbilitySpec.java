@@ -126,8 +126,22 @@ public final class AbilitySpec {
         return comboTriggers;
     }
 
+    /** The graph {@link #comboTriggers} were read off: a graph saved again is a new object, and they are read again. */
+    @Nullable
+    public Object comboTriggersFrom() {
+        return comboTriggersFrom;
+    }
+
+    @Nullable
+    private Object comboTriggersFrom;
+
     public void setComboTriggers(@Nullable List<AbilityTrigger> triggers) {
+        setComboTriggers(triggers, null);
+    }
+
+    public void setComboTriggers(@Nullable List<AbilityTrigger> triggers, @Nullable Object from) {
         this.comboTriggers = triggers == null ? List.of() : List.copyOf(triggers);
+        this.comboTriggersFrom = from;
     }
 
     /**
