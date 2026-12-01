@@ -1,5 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.attributes;
 
+import com.lowdragmc.entitystudio.core.attributes.AttributeDef;
+import com.lowdragmc.entitystudio.core.attributes.AttributeSetDef;
 import com.lowdragmc.entitystudio.core.attributes.AttributeSets;
 import com.lowdragmc.entitystudio.gui.editor.resource.AttributeSetResource;
 import java.util.ArrayList;
@@ -35,5 +37,44 @@ public final class AuthoredAttributes {
             }
         }
         return ids;
+    }
+
+    /**
+     * Every declaration of one attribute: each registered set's, then each library set's. Several when sets share an
+     * id, as a copy of a built-in set does; which one a body gets is its own sets' business.
+     */
+    public static List<AttributeDef> declarations(String id) {
+        List<AttributeDef> found = new ArrayList<>();
+        if (id == null || id.isEmpty()) {
+            return found;
+        }
+        for (AttributeSetDef set : AttributeSets.all()) {
+            AttributeDef def = set.find(id);
+            if (def != null) {
+                found.add(def);
+            }
+        }
+        for (var entry : AttributeSetResource.INSTANCE.getResourceInstance().listAllResourceEntries()) {
+            AttributeSetDocument document =
+                    AttributeSetResource.INSTANCE.getResourceInstance().getResource(entry.path());
+            if (document == null) {
+                continue;
+            }
+            AttributeDef def = document.toDef(entry.getResourceName()).find(id);
+            if (def != null) {
+                found.add(def);
+            }
+        }
+        return found;
+    }
+
+    /** Whether any declaration of the attribute makes it a meta one. */
+    public static boolean isMeta(String id) {
+        for (AttributeDef def : declarations(id)) {
+            if (def.meta()) {
+                return true;
+            }
+        }
+        return false;
     }
 }

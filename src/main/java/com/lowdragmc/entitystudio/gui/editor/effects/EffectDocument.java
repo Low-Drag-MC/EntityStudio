@@ -4,6 +4,7 @@ import com.lowdragmc.entitystudio.core.attributes.AttributeRef;
 import com.lowdragmc.entitystudio.core.attributes.ModOp;
 import com.lowdragmc.entitystudio.core.effects.*;
 import com.lowdragmc.entitystudio.core.tags.GameplayTagContainer;
+import com.lowdragmc.entitystudio.gui.editor.attributes.AuthoredAttributes;
 import com.lowdragmc.entitystudio.gui.editor.configurator.AttributeConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ConditionalRowsConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.configurator.GameplayTagContainerConfigurator;
@@ -21,6 +22,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
 
 /**
  * An {@code es_effect} while an author is editing it — the mutable half of {@link EffectDef}, which is
@@ -585,6 +588,11 @@ public class EffectDocument implements IConfigurable {
         return row;
     }
 
+    /** Lasts, and has no period: its executions never run. */
+    private boolean lastsWithoutPeriod() {
+        return duration.lasts() && period.type == MagnitudeType.SCALABLE_FLOAT && period.value <= 0f;
+    }
+
     /**
      * One modifier's row: the attribute, the operation, how much ({@link MagnitudeRow} — its form, and under it what
      * that form reads), and the two tag filters.
@@ -601,6 +609,28 @@ public class EffectDocument implements IConfigurable {
                         },
                         true)
                 .setTips("es.effect.attribute.tips"));
+        // a meta attribute is read only by executions, and a lasting effect with no period never runs one: the
+        // modifier is kept and does nothing, so say so where it is written
+        String[] checked = {null};
+        boolean[] meta = {false};
+        var metaOnLasting = new ConditionalRowsConfigurator(
+                () -> {
+                    String id = get.get().attribute.id();
+                    if (!id.equals(checked[0])) {
+                        checked[0] = id;
+                        meta[0] = AuthoredAttributes.isMeta(id);
+                    }
+                    return meta[0] && lastsWithoutPeriod();
+                },
+                rows -> {
+                    Configurator note = new Configurator();
+                    note.setLabel(
+                            Component.translatable("es.effect.meta_on_lasting").withStyle(ChatFormatting.RED));
+                    note.setTips("es.effect.meta_on_lasting.tips");
+                    rows.addConfigurator(note);
+                });
+        metaOnLasting.setId("es_effect_meta_on_lasting");
+        row.addConfigurators(metaOnLasting);
         row.addConfigurators(new SelectorConfigurator<>(
                         "es.effect.op",
                         () -> get.get().op,
