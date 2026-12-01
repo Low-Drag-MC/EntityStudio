@@ -153,13 +153,13 @@ public class ComboGraphCanvas extends BoxGraphCanvas<UUID, ComboLink> {
     }
 
     /**
-     * The input it takes — the tag's last part, which is what tells two inputs apart — said with its timing when it is not
-     * a press, and its window.
+     * The input it takes — the tag's last part, or all of it where that does not tell two apart ({@link #labelOf}) — said
+     * with its timing when it is not a press, and its window.
      */
     @Nullable
     @Override
     protected String linkLabel(ComboLink link) {
-        String input = link.input().isNone() ? "?" : shortName(link.input().name());
+        String input = link.input().isNone() ? "?" : labelOf(link.input().name());
         String taken =
                 switch (link.timing()) {
                     case PRESS -> input;
@@ -184,6 +184,21 @@ public class ComboGraphCanvas extends BoxGraphCanvas<UUID, ComboLink> {
         String written = String.format(Locale.ROOT, "%.2f", value);
         written = written.replaceAll("0+$", "").replaceAll("\\.$", "");
         return value > 0f && "0".equals(written) ? Float.toString(value) : written;
+    }
+
+    /**
+     * The tag's last part, or the whole tag when another input of the graph ends the same way: {@code input.attack}
+     * and {@code event.my.attack} are a key and an event, and "attack" on both would not say which.
+     */
+    private String labelOf(String tag) {
+        String last = shortName(tag);
+        for (ComboLink other : graph().links()) {
+            String name = other.input().name();
+            if (!other.input().isNone() && !name.equals(tag) && shortName(name).equals(last)) {
+                return tag;
+            }
+        }
+        return last;
     }
 
     private static String shortName(String tag) {
