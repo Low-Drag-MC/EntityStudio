@@ -12,6 +12,8 @@ import com.lowdragmc.lowdraglib2.configurator.ui.SelectorConfigurator;
 import com.lowdragmc.lowdraglib2.gui.ColorPattern;
 import com.lowdragmc.lowdraglib2.gui.sync.bindings.impl.SupplierDataSource;
 import com.lowdragmc.lowdraglib2.gui.texture.ColorRectTexture;
+import com.lowdragmc.lowdraglib2.gui.texture.IGuiTexture;
+import com.lowdragmc.lowdraglib2.gui.texture.Icons;
 import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.data.ScrollDisplay;
 import com.lowdragmc.lowdraglib2.gui.ui.data.ScrollerMode;
@@ -754,7 +756,9 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
         st.explicitSelection = true;
         if (e.button == 1) {
             if (editable(ctx, track)) {
-                removeKey(ctx, track, st, curveIndex, keyIndex);
+                TreeBuilder.Menu menu = TreeBuilder.Menu.start();
+                buildKeyMenu(menu, ctx, track, st, curveIndex, keyIndex);
+                ctx.openMenu(e.x, e.y, menu);
             }
             e.stopPropagation();
             return;
@@ -1187,6 +1191,94 @@ public abstract class CurveRowEditor extends ClipTrackEditor {
     }
 
     // ------------------------------------------------------------------ mutations
+
+    /** A key's right-click menu: delete it, how its channel runs through its keys, and its own tangents. */
+    private void buildKeyMenu(
+            TreeBuilder.Menu menu,
+            ClipTimelineContext ctx,
+            ClipTrack track,
+            CurveRowUIState st,
+            int curveIndex,
+            int keyIndex) {
+        List<CurveRef> curves = curvesOf(ctx, track);
+        if (curveIndex >= curves.size()
+                || keyIndex >= curves.get(curveIndex).channel().keyCount()) {
+            return;
+        }
+        ClipDocument.KeyChannel channel = curves.get(curveIndex).channel();
+        menu.leaf(Icons.REMOVE_FILE, "es.clip.key.menu.delete", () -> removeKey(ctx, track, st, curveIndex, keyIndex));
+        if (interpolatesByChannel()) {
+            menu.branch("es.clip.channel.interp", sub -> {
+                for (Interpolation interp : Interpolation.values()) {
+                    sub.leaf(
+                            channel.interp() == interp ? Icons.CHECK_SPRITE : IGuiTexture.EMPTY,
+                            EnumAccessor.getEnumDisplayKey(interp),
+                            () -> setInterpolation(ctx, channel, interp));
+                }
+            });
+        }
+        if (channel.interp() == Interpolation.CUBIC) {
+            menu.branch("es.clip.key.menu.tangents", sub -> {
+                sub.leaf("es.clip.key.menu.tangents.flat", () -> setTangents(ctx, track, curveIndex, keyIndex, false));
+                sub.leaf("es.clip.key.menu.tangents.auto", () -> setTangents(ctx, track, curveIndex, keyIndex, true));
+            });
+        }
+    }
+
+    /** Interpolation is the channel's, which a key snapshot does not hold, so the undo puts it back itself. */
+    private void setInterpolation(ClipTimelineContext ctx, ClipDocument.KeyChannel channel, Interpolation interp) {
+        Interpolation was = channel.interp();
+        if (was == interp) {
+            return;
+        }
+        KeyedDocument document = keysOf(ctx);
+        List<ClipDocument.KeySnapshot> before = snapshotOne(channel);
+        document.setInterpolation(channel, interp);
+        List<ClipDocument.KeySnapshot> after = snapshotOne(channel);
+        recordKeyEdit(
+                ctx,
+                "es.clip.edit.interp",
+                () -> {
+                    document.setInterpolation(channel, interp);
+                    document.restoreKeys(channel, after);
+                    ctx.refreshLaneLayout();
+                    ctx.refreshPreview();
+                },
+                () -> {
+                    document.setInterpolation(channel, was);
+                    document.restoreKeys(channel, before);
+                    ctx.refreshLaneLayout();
+                    ctx.refreshPreview();
+                });
+        ctx.refreshLaneLayout();
+        ctx.refreshPreview();
+    }
+
+    /** Flat: no slope either side. Auto: the slope through its two neighbours, as switching to Cubic sets it. */
+    private void setTangents(ClipTimelineContext ctx, ClipTrack track, int curveIndex, int keyIndex, boolean auto) {
+        List<CurveRef> curves = curvesOf(ctx, track);
+        if (curveIndex >= curves.size()) {
+            return;
+        }
+        ClipDocument.KeyChannel channel = curves.get(curveIndex).channel();
+        if (keyIndex >= channel.keyCount()) {
+            return;
+        }
+        Map<ClipDocument.KeyChannel, List<ClipDocument.KeySnapshot>> before = snapshot(curves);
+        ClipDocument.Key key = channel.key(keyIndex);
+        KeyedDocument document = keysOf(ctx);
+        if (auto) {
+            document.autoTangents(channel, key);
+        } else {
+            for (int c = 0; c < channel.components(); c++) {
+                document.setKeyTangent(key, true, c, 0f);
+                document.setKeyTangent(key, false, c, 0f);
+            }
+        }
+        pushKeyEdit(ctx, "es.clip.edit.tangent", before, snapshot(curves), false);
+        ctx.refreshLaneLayout();
+        ctx.refreshPreview();
+    }
 
     private void removeKey(ClipTimelineContext ctx, ClipTrack track, CurveRowUIState st, int curveIndex, int keyIndex) {
         List<CurveRef> curves = curvesOf(ctx, track);

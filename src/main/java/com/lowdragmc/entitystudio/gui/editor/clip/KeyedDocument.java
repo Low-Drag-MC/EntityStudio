@@ -458,6 +458,18 @@ public abstract class KeyedDocument {
         touch();
     }
 
+    /** One key's tangents set as {@link #setInterpolation} synthesises them: through its neighbours, flat at the ends. */
+    public void autoTangents(KeyChannel channel, Key key) {
+        int index = channel.keys.indexOf(key);
+        if (index < 0) return;
+        for (int c = 0; c < channel.components(); c++) {
+            float tangent = autoTangent(channel, index, c);
+            key.inTangent[c] = tangent;
+            key.outTangent[c] = tangent;
+        }
+        touch();
+    }
+
     private static boolean hasAuthoredTangents(KeyChannel channel) {
         for (Key key : channel.keys) {
             for (int c = 0; c < key.inTangent.length; c++) {

@@ -334,6 +334,32 @@ public class SequenceEditorScenario implements UIScenario {
                             "⭐ and an undo puts it back, as one step",
                             ctx -> Math.abs(keysRow(ctx).row().points.get(2).number("z") - ctx.<Float>get(KEY_WAS))
                                     < 1e-4f);
+            // a right-click on a key asks what to do with it rather than deleting it there and then
+            g.step("right-click the lunge's key", ctx -> {
+                var bounds = ElementBounds.of(ctx.el("#" + curveId(ctx, "_key_", curvesRow(ctx)) + "_2_2")
+                        .as(UIElement.class));
+                ctx.input().moveTo(bounds.centerX(), bounds.centerY());
+                ctx.input().mouseDown(bounds.centerX(), bounds.centerY(), Keys.MOUSE_RIGHT);
+                ctx.input().mouseUp(bounds.centerX(), bounds.centerY(), Keys.MOUSE_RIGHT);
+            });
+            g.timeoutMs(5_000)
+                    .waitUntil(
+                            "a menu",
+                            ctx -> ctx.query().select(".__menu_leaf-node__").count() > 0)
+                    .check(
+                            "and the key still there",
+                            ctx -> ctx.exists("#" + curveId(ctx, "_key_", curvesRow(ctx)) + "_2_4"));
+            EsUiTest.clickMenuLeaf(g, "Delete Key", "Delete Key");
+            g.timeoutMs(5_000)
+                    .waitUntil(
+                            "⭐ Delete Key took one key off the z curve",
+                            ctx -> !ctx.exists("#" + curveId(ctx, "_key_", curvesRow(ctx)) + "_2_4"))
+                    .step(
+                            "undo the delete",
+                            ctx -> EsUiTest.editor(ctx).historyView.undo())
+                    .waitUntil(
+                            "and an undo brings it back",
+                            ctx -> ctx.exists("#" + curveId(ctx, "_key_", curvesRow(ctx)) + "_2_4"));
             // doc 69 §35: over the lanes the wheel zooms, Shift scrolls the rows, Ctrl pans along time, Alt scales a
             // graph's values. Each turned over the lunge's key in the curves' box — the one place there sure to be on
             // the screen — and each seen doing its one thing only
