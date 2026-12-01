@@ -183,6 +183,7 @@
   "com.lowdragmc.entitystudio.core.animgraph.BlendListChildUpdateMode.ResetChildOnActivate": "Reset Child On Activate",
   "com.lowdragmc.entitystudio.core.animgraph.BlendListChildUpdateMode.AlwaysTickChildren": "Always Tick Children",
   "es.node.option.fn": "Function",
+  "es.option.notify": "Notify",
   "es.node.option.fn.none": "(none)",
   "es.node.sequence_player.named": "Play %s",
   "es.node.blend_space.named": "Blend Space: %s",

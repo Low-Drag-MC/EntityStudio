@@ -186,7 +186,7 @@ public final class EsEventNodes {
     public static class OnAnimNotify extends AnnotatedNode implements NotifyEntry {
 
         /** Which notify name this reacts to; empty matches all of them. */
-        @Option
+        @Option(display = "es.option.notify")
         public String notify = "";
 
         @ExecOutputPort
@@ -224,7 +224,7 @@ public final class EsEventNodes {
     @NodeAttribute(name = "es_on_anim_notify_state_begin", group = GROUP, graphTypes = EsEventGraph.class)
     public static class OnAnimNotifyStateBegin extends AnnotatedNode implements NotifyEntry {
 
-        @Option
+        @Option(display = "es.option.notify")
         public String notify = "";
 
         @ExecOutputPort
@@ -262,7 +262,7 @@ public final class EsEventNodes {
     @NodeAttribute(name = "es_on_anim_notify_state_tick", group = GROUP, graphTypes = EsEventGraph.class)
     public static class OnAnimNotifyStateTick extends AnnotatedNode implements NotifyEntry {
 
-        @Option
+        @Option(display = "es.option.notify")
         public String notify = "";
 
         @ExecOutputPort
@@ -300,7 +300,7 @@ public final class EsEventNodes {
     @NodeAttribute(name = "es_on_anim_notify_state_end", group = GROUP, graphTypes = EsEventGraph.class)
     public static class OnAnimNotifyStateEnd extends AnnotatedNode implements NotifyEntry {
 
-        @Option
+        @Option(display = "es.option.notify")
         public String notify = "";
 
         @ExecOutputPort

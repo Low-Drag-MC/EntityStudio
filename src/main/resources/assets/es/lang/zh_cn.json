@@ -183,6 +183,7 @@
   "com.lowdragmc.entitystudio.core.animgraph.BlendListChildUpdateMode.ResetChildOnActivate": "激活时重置子节点",
   "com.lowdragmc.entitystudio.core.animgraph.BlendListChildUpdateMode.AlwaysTickChildren": "始终每 tick 更新子节点",
   "es.node.option.fn": "函数",
+  "es.option.notify": "通知",
   "es.node.option.fn.none": "（无）",
   "es.node.sequence_player.named": "播放 %s",
   "es.node.blend_space.named": "混合空间：%s",
