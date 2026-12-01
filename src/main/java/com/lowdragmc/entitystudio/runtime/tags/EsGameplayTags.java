@@ -144,8 +144,9 @@ public final class EsGameplayTags {
     public static final GameplayTag STATE_CC_IMMUNE =
             tag("state.cc_immune", "Immune to crowd control — the built-in controls do not land while it is held");
     /**
-     * Its poise ran out ({@code es:poise}): held by the built-in {@code es:poise_broken} the framework puts on, the poise
-     * full again as it goes. The state alone — no movement stopped, no ability cancelled. Read by the framework.
+     * Its poise ran out ({@code es:poise}): held by the break effect the framework puts on — the built-in
+     * {@code es:poise_broken} unless the body's ability system names another — the poise full again as it goes. The
+     * state alone — no movement stopped, no ability cancelled. Read by the framework.
      */
     public static final GameplayTag STATE_POISE_BROKEN = tag(
             "state.poise_broken",

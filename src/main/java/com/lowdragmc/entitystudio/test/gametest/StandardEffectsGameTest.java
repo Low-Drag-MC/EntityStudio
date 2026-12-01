@@ -181,12 +181,18 @@ public final class StandardEffectsGameTest {
     /**
      * Worn by what each blow says, its own 10 when it says nothing; at 0, broken: the state and the event, the one who
      * broke it as the instigator — and nothing more, its movement free and its attack still allowed; not worn again
-     * while broken; full again as the break runs out.
+     * while broken; full again as the break runs out, after es:poise_broken's 3 seconds, the break a body naming none
+     * takes.
      */
     @GameTest(template = "empty", timeoutTicks = 200)
     @PrefixGameTestTemplate(false)
     public static void poiseIsWornAndBreaksAtNothing(GameTestHelper helper) {
         Body body = poised(helper, new BlockPos(3, 2, 3));
+        assertEq(
+                helper,
+                "no break named: the built-in one",
+                StandardEffects.POISE_BROKEN,
+                body.system.poiseBreakEffect());
         int attack = grant(body, "estest:std_fx_poised_attack", EsGameplayTags.ABILITY_ATTACK);
         List<GameplayEventData> heard = new ArrayList<>();
         body.system.addEventListener(EsGameplayTags.EVENT_POISE_BROKEN, heard::add);
@@ -212,6 +218,10 @@ public final class StandardEffectsGameTest {
         assertEq(helper, "not worn again while broken, nor told again", 1, heard.size());
 
         // the break's own 3 seconds
+        helper.runAfterDelay(
+                50,
+                () -> assertTrue(
+                        helper, "⭐ still broken at 2.5", body.system.hasTag(EsGameplayTags.STATE_POISE_BROKEN)));
         helper.runAfterDelay(70, () -> {
             assertTrue(helper, "⭐ the break over", !body.system.hasTag(EsGameplayTags.STATE_POISE_BROKEN));
             assertEq(helper, "⭐ and full again", 100f, poise(body), EPS);
@@ -244,6 +254,75 @@ public final class StandardEffectsGameTest {
         held.system.addLooseTag(EsGameplayTags.STATE_POISE_BROKEN);
         held.system.attributes().setBase(AttributeSets.POISE, 0f);
         assertEq(helper, "⭐ broken by something else: full again at once", 100f, poise(held), EPS);
+        helper.succeed();
+    }
+
+    private static final String LONG_BREAK = "estest:std_fx_long_break";
+
+    /** What a project does for a longer break: es:poise_broken's shape, lasting 6 seconds. */
+    private static EffectDef longBreak() {
+        return GameplayEffects.register(EffectDef.builder(LONG_BREAK)
+                .lasting(6f)
+                .component(new EffectComponents.GrantTagsToTarget(
+                        GameplayTagContainer.of(EsGameplayTags.STATE_POISE_BROKEN)))
+                .component(new EffectComponents.AdditionalEffects(List.of(), List.of(StandardEffects.POISE_REFILL)))
+                .build());
+    }
+
+    /**
+     * A break is the effect the body's ability system names: one lasting 6 seconds is put on in place of
+     * es:poise_broken, told as any break is, and holds the body broken past the built-in 3 seconds, up to its own 6 —
+     * full again as it ends. (The built-in 3 is {@link #poiseIsWornAndBreaksAtNothing}'s.)
+     */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    @PrefixGameTestTemplate(false)
+    public static void aBodyNamingALongerBreakStaysBrokenForIt(GameTestHelper helper) {
+        longBreak();
+        // one body: a second at (6, 2, 6) was gone before its first tick in a full run, the tests laid out round this
+        // one sharing the ground — the built-in 3 seconds are checked where its body is alone
+        Body named = poised(helper, new BlockPos(3, 2, 3));
+        named.system.setPoiseBreakEffect(LONG_BREAK);
+        List<GameplayEventData> heard = new ArrayList<>();
+        named.system.addEventListener(EsGameplayTags.EVENT_POISE_BROKEN, heard::add);
+
+        apply(named, StandardEffects.POISE_DAMAGE, EsGameplayTags.DATA_POISE_DAMAGE, 100f);
+        assertTrue(
+                helper,
+                "⭐ broken by the effect it names",
+                named.system.getGameplayEffectCount(LONG_BREAK) == 1
+                        && named.system.getGameplayEffectCount(StandardEffects.POISE_BROKEN) == 0);
+        assertTrue(helper, "holding the state", named.system.hasTag(EsGameplayTags.STATE_POISE_BROKEN));
+        assertEq(helper, "and told so", 1, heard.size());
+
+        // 5 seconds in: the built-in break would be over
+        helper.runAfterDelay(100, () -> {
+            assertTrue(helper, "⭐ still broken", named.system.hasTag(EsGameplayTags.STATE_POISE_BROKEN));
+            assertEq(helper, "still at nothing", 0f, poise(named), EPS);
+        });
+        helper.runAfterDelay(130, () -> {
+            assertTrue(helper, "⭐ over after its 6", !named.system.hasTag(EsGameplayTags.STATE_POISE_BROKEN));
+            assertEq(helper, "⭐ and full again", 100f, poise(named), EPS);
+            helper.succeed();
+        });
+    }
+
+    /** The row is saved with the prefab; a save from before the row has the built-in break. */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void thePoiseBreakEffectIsSavedWithThePrefab(GameTestHelper helper) {
+        AbilitySystemComponent named = new AbilitySystemComponent();
+        named.setPoiseBreakEffect(LONG_BREAK);
+        CompoundTag saved = named.serialize();
+        AbilitySystemComponent loaded = new AbilitySystemComponent();
+        loaded.deserialize(saved);
+        assertEq(helper, "⭐ named as it was saved", LONG_BREAK, loaded.poiseBreakEffect());
+
+        assertTrue(helper, "the row's key", saved.contains("poiseBreakEffect"));
+        CompoundTag old = saved.copy();
+        old.remove("poiseBreakEffect");
+        AbilitySystemComponent fromOld = new AbilitySystemComponent();
+        fromOld.deserialize(old);
+        assertEq(helper, "⭐ an old save: the built-in break", StandardEffects.POISE_BROKEN, fromOld.poiseBreakEffect());
         helper.succeed();
     }
 

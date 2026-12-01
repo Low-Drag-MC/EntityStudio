@@ -471,6 +471,15 @@ public class AbilitySystemComponent extends ESComponent
     private AssetRef incomingHealingEffect = AssetRef.EMPTY;
 
     /**
+     * What the framework puts on this body as its poise runs out ({@link #breakPoise}) — {@code es:poise_broken} unless a
+     * project names its own, so a break's length and whatever else it gives are that effect's. A row on the body rather
+     * than a parameter of the break: the framework's break passes none. Empty is {@code es:poise_broken} too.
+     */
+    @Configurable(name = "es.ability_system.poise_break_effect", tips = "es.ability_system.poise_break_effect.tips")
+    @ESAssetRef(ESAssetKinds.EFFECT_ID)
+    private AssetRef poiseBreakEffect = AssetRef.of(StandardEffects.POISE_BROKEN);
+
+    /**
      * Whether dying runs the teardown ({@link #clearOnDeath}). Off by default, as a death animation that is an ability,
      * or a curse meant to outlive the body, are real designs. A setting and not an attribute: nothing about it is a
      * number an effect would move for a while.
@@ -1902,6 +1911,19 @@ public class AbilitySystemComponent extends ESComponent
 
     public void setIncomingHealingEffect(String ref) {
         this.incomingHealingEffect = AssetRef.of(ref);
+    }
+
+    /** The effect a poise break puts on this body — {@code es:poise_broken} unless one was named. */
+    public String poiseBreakEffect() {
+        return poiseBreakEffect.isEmpty() ? StandardEffects.POISE_BROKEN : poiseBreakEffect.ref();
+    }
+
+    /**
+     * Names the effect a poise break puts on this body from now on — one break already on is left to run out. Null or
+     * empty is {@code es:poise_broken}.
+     */
+    public void setPoiseBreakEffect(@Nullable String ref) {
+        this.poiseBreakEffect = AssetRef.of(ref);
     }
 
     /** Whether dying cancels every running ability and removes every active effect ({@link #clearOnDeath}). */
@@ -7948,24 +7970,33 @@ public class AbilitySystemComponent extends ESComponent
     // ---- poise (the es:poise set, es-builtin-res sheet) ----
 
     /**
-     * Its {@code es:poise} reached 0: broken — {@code es:poise_broken} put on, and {@code event.poise.broken} told to
-     * it, from whoever applied what wore it. The one rule poise has in code, as a death is health's: nothing else can
+     * Its {@code es:poise} reached 0: broken — its {@link #poiseBreakEffect} put on, and {@code event.poise.broken} told
+     * to it, from whoever applied what wore it. The one rule poise has in code, as a death is health's: nothing else can
      * tell the number reached the bottom. Everything round it is effects — the wearing, the refill as the break ends,
      * coming back over time — so what a break does is a game's own (it stops nothing). The authority's, once while
      * broken.
      *
-     * <p>A break that does not go on — refused (an immunity to debuffs), or the body broken already by something else,
-     * whose end refills nothing — is no break: poise is refilled at once and nobody told, or it would stay at 0 and
-     * never break again.
+     * <p>A break that does not go on — refused (an immunity to debuffs), the body broken already by something else,
+     * whose end refills nothing, or a break effect named that is not in the library — is no break: poise is refilled at
+     * once and nobody told, or it would stay at 0 and never break again.
      */
     private void breakPoise() {
-        if (!isAuthority() || getGameplayEffectCount(StandardEffects.POISE_BROKEN) > 0) {
+        String ref = poiseBreakEffect();
+        if (!isAuthority() || getGameplayEffectCount(ref) > 0) {
             return;
         }
         ActiveEffects.ModCallback writing = effects.currentModCallback(AttributeSets.POISE);
         EffectSpec spec = writing == null ? null : writing.spec();
-        EffectDef broken =
-                hasTag(EsGameplayTags.STATE_POISE_BROKEN) ? null : resolveEffect(StandardEffects.POISE_BROKEN);
+        EffectDef broken = null;
+        if (!hasTag(EsGameplayTags.STATE_POISE_BROKEN)) {
+            broken = resolveEffect(ref);
+            if (broken == null) {
+                WarnOnce.warn(
+                        "poise-break-effect-" + ref,
+                        "no effect asset called '%s' — this body's poise was refilled rather than broken",
+                        ref);
+            }
+        }
         if (broken == null || !applyEffectToSelf(broken)) {
             EffectDef refill = resolveEffect(StandardEffects.POISE_REFILL);
             if (refill != null) {

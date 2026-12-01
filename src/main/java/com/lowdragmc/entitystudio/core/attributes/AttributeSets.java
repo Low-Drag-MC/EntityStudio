@@ -89,8 +89,9 @@ public final class AttributeSets {
     public static final String MAX_POISE = "es:max_poise";
     /**
      * What is left of it, worn by the built-in {@code es:poise_damage}. At 0 the body's poise is broken: the framework
-     * puts the built-in {@code es:poise_broken} on it — the one rule poise has in code, as a death is health's — and the
-     * rest is effects: full again as that ends, back by {@code es:poise_regen} while that is on.
+     * puts its ability system's Poise Break Effect on it, the built-in {@code es:poise_broken} unless another is named —
+     * the one rule poise has in code, as a death is health's — and the rest is effects: full again as that ends, back by
+     * {@code es:poise_regen} while that is on.
      */
     public static final String POISE = "es:poise";
     /** Poise back each second while the built-in {@code es:poise_regen} is on the body. */
