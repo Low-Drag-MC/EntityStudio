@@ -12077,7 +12077,7 @@
   "es.pin.animSequence": "动画片段",
   "es.member.com.lowdragmc.entitystudio.runtime.ability.tasks.PlayAnimAndWaitTask.playAnimAndWait.in.animSequence": "片段",
   "es.pin.slotName": "槽位名称",
-  "es.member.com.lowdragmc.entitystudio.runtime.ability.tasks.PlayAnimAndWaitTask.playAnimAndWait.in.slotName": "它在哪个槽位节点上播放——必须指定一个",
+  "es.member.com.lowdragmc.entitystudio.runtime.ability.tasks.PlayAnimAndWaitTask.playAnimAndWait.in.slotName": "它在哪个槽位节点上播放——默认是 DefaultSlot，也就是槽位节点一开始的名字，除非另外指定",
   "es.pin.blendInTime": "混入时间",
   "es.member.com.lowdragmc.entitystudio.runtime.ability.tasks.PlayAnimAndWaitTask.playAnimAndWait.in.blendInTime": "混入用多少秒",
   "es.pin.blendOutTime": "混出时间",

@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.montage.Montage;
 import com.lowdragmc.entitystudio.core.montage.MontageInstance;
 import com.lowdragmc.entitystudio.core.montage.MontageListener;
 import com.lowdragmc.entitystudio.core.montage.MontagePlayer;
+import com.lowdragmc.entitystudio.core.montage.MontageSlotTrack;
 import com.lowdragmc.entitystudio.core.script.ScriptCallable;
 import com.lowdragmc.entitystudio.core.script.ScriptClass;
 import com.lowdragmc.entitystudio.core.script.ScriptDelegate;
@@ -98,7 +99,8 @@ public final class PlayAnimAndWaitTask implements AbilityTask {
      * @param owningAbility       the ability it plays in
      * @param taskInstanceName    a name to end or cancel it by
      * @param animSequence        the clip
-     * @param slotName            the Slot node it plays on — one must be named
+     * @param slotName            the Slot node it plays on — DefaultSlot, the name a Slot node starts with, unless another
+     *                            is named
      * @param blendInTime         seconds it blends in over
      * @param blendOutTime        seconds it blends out over
      * @param inPlayRate          how fast
@@ -112,7 +114,7 @@ public final class PlayAnimAndWaitTask implements AbilityTask {
             @ScriptPin(hidden = true) AbilityActivation owningAbility,
             String taskInstanceName,
             @ScriptPin(kind = "asset:" + ESAssetKinds.CLIP_ID) String animSequence,
-            String slotName,
+            @ScriptPin(defaultValue = MontageSlotTrack.DEFAULT_SLOT) String slotName,
             @ScriptPin(defaultValue = "0.25") float blendInTime,
             @ScriptPin(defaultValue = "0.25") float blendOutTime,
             @ScriptPin(defaultValue = "1") float inPlayRate,
