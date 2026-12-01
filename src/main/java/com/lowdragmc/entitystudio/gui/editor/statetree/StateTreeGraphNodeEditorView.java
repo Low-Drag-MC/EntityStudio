@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.statetree;
 
 import com.google.common.util.concurrent.Runnables;
 import com.lowdragmc.entitystudio.gui.editor.DocumentPanes;
+import com.lowdragmc.entitystudio.gui.editor.DocumentSave;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.ui.SplittableWindow;
@@ -35,7 +36,7 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>One Save for both halves — see {@link StateTreeGraphNodeGraphView#serializeGraph()}.
  */
-public class StateTreeGraphNodeEditorView extends View {
+public class StateTreeGraphNodeEditorView extends View implements DocumentSave {
 
     private static final String VIEW_NAME = "es.view.state_tree_node";
 
@@ -102,6 +103,12 @@ public class StateTreeGraphNodeEditorView extends View {
             panes.add(view);
             DocumentPanes.confine(view);
         }
+    }
+
+    @Override
+    public boolean saveDocument() {
+        graphEditor.notifySaved();
+        return true;
     }
 
     /** Closing a clean one asks nothing; {@code View.onClose()} would ask unconditionally. */

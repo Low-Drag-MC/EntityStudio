@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.retarget;
 
 import com.lowdragmc.entitystudio.core.retarget.IKRig;
+import com.lowdragmc.entitystudio.gui.editor.DocumentSave;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ConfiguratorLayouts;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetPickers;
@@ -32,7 +33,7 @@ import net.minecraft.network.chat.Component;
  * Editor view for an {@link IKRig} asset (Tier 2 retargeting): picks the target skeleton, sets the retarget root bone,
  * and authors semantic bone chains via LDLib2's native {@link ArrayConfiguratorGroup} (built-in add/remove/reorder).
  */
-public class IKRigEditorView extends View {
+public class IKRigEditorView extends View implements DocumentSave {
 
     public static final class EditableChain {
         public String name;

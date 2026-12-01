@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.skeleton;
 
 import com.lowdragmc.entitystudio.gui.editor.DocumentPanes;
+import com.lowdragmc.entitystudio.gui.editor.DocumentSave;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.lowdraglib2.configurator.EditAction;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
@@ -55,7 +56,7 @@ import org.lwjgl.glfw.GLFW;
  * <p>Undo is document snapshots, not inverse operations, as in the clip editor: one click can add an entry, change a
  * mode and reorder the list, and hand-written inverses for that drift from the document they undo.
  */
-public class SkeletonEditorView extends View {
+public class SkeletonEditorView extends View implements DocumentSave {
 
     private static final String VIEW_NAME = "es.skeleton.title";
 

@@ -9646,6 +9646,7 @@
   "keymap.es.sequence.pilot": "Fly as the Picked Camera or Light",
   "keymap.es.sequence.cast": "Pick a Body for the Picked Role",
   "keymap.es.sequence.disable": "Disable / Enable the Picked Object",
+  "keymap.es.file.save_document": "Save the Open Asset Editor",
   "keymap.category.es.hierarchy": "Hierarchy",
   "keymap.es.hierarchy.rename": "Rename the Selected Object",
   "keymap.es.hierarchy.delete": "Remove the Selected Object",

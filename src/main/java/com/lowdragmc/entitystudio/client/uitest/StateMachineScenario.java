@@ -20,6 +20,7 @@ import com.lowdragmc.entitystudio.gui.editor.configurator.BlendOptionSelector;
 import com.lowdragmc.entitystudio.gui.editor.curve.CurveFieldConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.curve.InlineCurveEditor;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
+import com.lowdragmc.lowdraglib2.gui.ui.UIElement;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Button;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.Selector;
 import com.lowdragmc.lowdraglib2.gui.ui.elements.TextField;
@@ -36,6 +37,7 @@ import com.lowdragmc.lowdraglib2.uitest.ScenarioBuilder;
 import com.lowdragmc.lowdraglib2.uitest.ScenarioOptions;
 import com.lowdragmc.lowdraglib2.uitest.TestContext;
 import com.lowdragmc.lowdraglib2.uitest.UIScenario;
+import com.lowdragmc.lowdraglib2.uitest.input.Keys;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.network.chat.Component;
@@ -563,6 +565,33 @@ public class StateMachineScenario implements UIScenario {
                         "back up",
                         ctx -> EsUiTest.blueprintView(ctx).graphEditor().popToLevel(0))
                 .check("⭐ and the main graph no longer says so", ctx -> !saysNoStates(ctx)));
+
+        // Ctrl+S after working in the blueprint, from the shared Inspector, saves the blueprint and not the prefab
+        s.group("Ctrl+S from the shared Inspector saves the blueprint worked in", g -> {
+            EsUiTest.clickPoint(g, "work in the blueprint's canvas", ctx -> {
+                UIElement graph = EsUiTest.blueprintView(ctx).graphEditor().getCurrentView();
+                return new float[] {graph.getPositionX() + 30, graph.getPositionY() + graph.getSizeHeight() - 30};
+            });
+            g.step(
+                            "an unsaved edit",
+                            ctx -> EsUiTest.blueprintView(ctx).graphEditor().markAsDirty())
+                    .check(
+                            "unsaved",
+                            ctx -> EsUiTest.blueprintView(ctx).graphEditor().isDirty());
+            EsUiTest.clickPoint(g, "click in the shared Inspector", ctx -> {
+                UIElement inspector = EsUiTest.editor(ctx).inspectorView;
+                ctx.require("the shared Inspector is on screen", inspector.isDisplayed());
+                return new float[] {
+                    inspector.getPositionX() + inspector.getSizeWidth() / 2,
+                    inspector.getPositionY() + inspector.getSizeHeight() / 2
+                };
+            });
+            g.key(GLFW.GLFW_KEY_S, Keys.MOD_CONTROL)
+                    .timeoutMs(3_000)
+                    .waitUntil(
+                            "⭐ the blueprint saved",
+                            ctx -> !EsUiTest.blueprintView(ctx).graphEditor().isDirty());
+        });
 
         s.teardown("close the editor", ctx -> ctx.mc().setScreen(null));
     }

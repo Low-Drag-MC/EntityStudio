@@ -9630,6 +9630,7 @@
   "keymap.es.sequence.pilot": "开着选中的摄像机或灯光飞",
   "keymap.es.sequence.cast": "给选中的角色选世界里的身体",
   "keymap.es.sequence.disable": "禁用 / 恢复选中的对象",
+  "keymap.es.file.save_document": "保存正在编辑的资产",
   "keymap.category.es.hierarchy": "层级",
   "keymap.es.hierarchy.rename": "重命名选中的对象",
   "keymap.es.hierarchy.delete": "移除选中的对象",

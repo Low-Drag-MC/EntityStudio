@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.calculation;
 
 import com.google.common.util.concurrent.Runnables;
 import com.lowdragmc.entitystudio.gui.editor.DocumentPanes;
+import com.lowdragmc.entitystudio.gui.editor.DocumentSave;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.lowdraglib2.editor.resource.IResourcePath;
 import com.lowdragmc.lowdraglib2.editor.ui.SplittableWindow;
@@ -40,7 +41,7 @@ import org.jetbrains.annotations.Nullable;
  *
  * <p>One Save, for both halves ({@link CalculationGraphEditorView#serializeGraph()}).
  */
-public class CalculationEditorView extends View {
+public class CalculationEditorView extends View implements DocumentSave {
 
     private static final String VIEW_NAME = "es.view.calculation";
 
@@ -105,6 +106,12 @@ public class CalculationEditorView extends View {
             panes.add(view);
             DocumentPanes.confine(view);
         }
+    }
+
+    @Override
+    public boolean saveDocument() {
+        graphEditor.notifySaved();
+        return true;
     }
 
     /** Closing a clean formula asks nothing; {@code View.onClose()} would ask unconditionally. */

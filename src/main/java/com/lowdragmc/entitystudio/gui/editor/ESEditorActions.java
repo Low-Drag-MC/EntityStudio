@@ -48,6 +48,9 @@ public final class ESEditorActions {
     public static final ResourceLocation VIEW_LEFT = id("scene.view_left");
     public static final ResourceLocation VIEW_RIGHT = id("scene.view_right");
 
+    // Save the document editor being worked in, wherever the focus is in it
+    public static final ResourceLocation SAVE_DOCUMENT = id("file.save_document");
+
     // Hierarchy — on the object selected in the open prefab's Hierarchy, after a click on its row too
     public static final ResourceLocation HIERARCHY_RENAME = id("hierarchy.rename");
     public static final ResourceLocation HIERARCHY_DELETE = id("hierarchy.delete");

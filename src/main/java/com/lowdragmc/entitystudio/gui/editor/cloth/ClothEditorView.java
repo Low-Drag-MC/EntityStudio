@@ -9,6 +9,7 @@ import com.lowdragmc.entitystudio.core.cloth.ClothValueEdit;
 import com.lowdragmc.entitystudio.core.mesh.Mesh;
 import com.lowdragmc.entitystudio.gui.editor.DocumentFocus;
 import com.lowdragmc.entitystudio.gui.editor.DocumentPanes;
+import com.lowdragmc.entitystudio.gui.editor.DocumentSave;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.ClothResource;
 import com.lowdragmc.entitystudio.gui.editor.statetree.StateTreeWidgets;
@@ -51,7 +52,7 @@ import org.lwjgl.glfw.GLFW;
  * than its whole-asset snapshots where it matters: a stroke keeps the points it changed ({@link ClothValueEdit}), a
  * parameter the parameters; the layers and the parts the whole cloth.
  */
-public class ClothEditorView extends View implements ClothEdits, ClothPainter.Edits {
+public class ClothEditorView extends View implements ClothEdits, ClothPainter.Edits, DocumentSave {
 
     private static final String VIEW_NAME = "es.cloth.title";
     private static final int WARNING = 0xFFFFD040;

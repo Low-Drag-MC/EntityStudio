@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.clip.timeline;
 
 import com.lowdragmc.entitystudio.core.notify.BoneLocator;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.gui.editor.DocumentSave;
 import com.lowdragmc.entitystudio.runtime.prefab.ESObject;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
 import com.lowdragmc.lowdraglib2.editor.ui.Editor;
@@ -12,7 +13,7 @@ import org.jetbrains.annotations.Nullable;
  * The editor a {@link TimelineView} sits in — everything the timeline reaches outside itself for.
  * The clip editor's view is one; the montage editor's is the other.
  */
-public interface TimelineHost {
+public interface TimelineHost extends DocumentSave {
 
     /** The surrounding LDLib2 editor: history, menus. Null before the view is placed. */
     @Nullable
@@ -23,6 +24,7 @@ public interface TimelineHost {
     Details details();
 
     /** Ctrl+S from inside the timeline. */
+    @Override
     boolean saveDocument();
 
     /** The viewport's Key button: keys every un-keyed pose. A clip editor's affair; 0 elsewhere. */

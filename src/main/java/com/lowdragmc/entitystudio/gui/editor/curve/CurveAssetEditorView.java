@@ -1,6 +1,7 @@
 package com.lowdragmc.entitystudio.gui.editor.curve;
 
 import com.lowdragmc.entitystudio.core.curve.RichCurveCodec;
+import com.lowdragmc.entitystudio.gui.editor.DocumentSave;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.runtime.curve.CurveFloat;
 import com.lowdragmc.lowdraglib2.configurator.EditAction;
@@ -29,7 +30,7 @@ import org.jetbrains.annotations.Nullable;
  * and for a built-in Create Editable Copy — as every asset tab here has ({@code InputAssetEditorView}). Edits are the
  * tab's until Save, each one an undo step of the editor's; closing with some unsaved asks first; a built-in opens to be read.
  */
-public class CurveAssetEditorView extends View implements CurveEditor.Host {
+public class CurveAssetEditorView extends View implements CurveEditor.Host, DocumentSave {
 
     private static final String VIEW_NAME = "es.curve_asset_editor";
 
@@ -171,6 +172,11 @@ public class CurveAssetEditorView extends View implements CurveEditor.Host {
             return Component.literal(name);
         }
         return Component.literal(isDirty() ? name + " *" : name);
+    }
+
+    @Override
+    public boolean saveDocument() {
+        return save();
     }
 
     /** Puts the copy into the library; false — and a notice — when that did not happen. No-op for a built-in. */

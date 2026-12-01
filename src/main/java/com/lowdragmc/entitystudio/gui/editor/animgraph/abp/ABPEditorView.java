@@ -7,6 +7,7 @@ import com.lowdragmc.entitystudio.core.animgraph.RootMotionMode;
 import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.gui.editor.DetailsRows;
 import com.lowdragmc.entitystudio.gui.editor.DocumentPanes;
+import com.lowdragmc.entitystudio.gui.editor.DocumentSave;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimDebugSource;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.ESAnimGraphView;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.nodes.AnimDynamicsEditorNode;
@@ -77,7 +78,7 @@ import org.jetbrains.annotations.Nullable;
  * the framework fires it into {@code GraphView.inspector} from a protected per-element hook with no listener seam, so
  * unifying the two would mean subclassing the selection choke point — deferred (doc 14 Q17).
  */
-public class ABPEditorView extends View implements AnimDebugSource {
+public class ABPEditorView extends View implements AnimDebugSource, DocumentSave {
 
     private static final String VIEW_NAME = "es.view.abp";
 
@@ -319,6 +320,16 @@ public class ABPEditorView extends View implements AnimDebugSource {
 
     public boolean isWritable() {
         return writable;
+    }
+
+    /** Every tab writes the whole blueprint, so the main graph's save is the document's. */
+    @Override
+    public boolean saveDocument() {
+        if (!writable) {
+            return false;
+        }
+        graphEditor.notifySaved();
+        return true;
     }
 
     /**

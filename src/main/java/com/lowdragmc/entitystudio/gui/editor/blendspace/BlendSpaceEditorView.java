@@ -5,6 +5,7 @@ import com.lowdragmc.entitystudio.core.animgraph.ir.VarType;
 import com.lowdragmc.entitystudio.core.clip.BlendSpace;
 import com.lowdragmc.entitystudio.core.clip.Clip;
 import com.lowdragmc.entitystudio.gui.editor.DocumentPanes;
+import com.lowdragmc.entitystudio.gui.editor.DocumentSave;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.AnimGraph;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AbpVariableNodes;
 import com.lowdragmc.entitystudio.gui.editor.animgraph.abp.AnimPreviewPanel;
@@ -97,7 +98,7 @@ import org.lwjgl.glfw.GLFW;
  * <p>The blend space under edit is unsaved, so the component resolves it through a live override
  * ({@code setLiveBlendSpaces}) rather than the asset library.
  */
-public class BlendSpaceEditorView extends View {
+public class BlendSpaceEditorView extends View implements DocumentSave {
 
     private static final String VIEW_NAME = "es.blendspace.title";
     /** The reference the synthetic graph's node carries; the live override answers for it. */
@@ -736,6 +737,15 @@ public class BlendSpaceEditorView extends View {
         if (assetPath != null) {
             document.setName(assetPath.getResourceName());
         }
+    }
+
+    @Override
+    public boolean saveDocument() {
+        if (!writable) {
+            return false;
+        }
+        save();
+        return true;
     }
 
     /**

@@ -50,6 +50,7 @@ import com.lowdragmc.lowdraglib2.editor.keymap.EditorAction;
 import com.lowdragmc.lowdraglib2.editor.keymap.EditorKeymapDispatcher;
 import com.lowdragmc.lowdraglib2.editor.keymap.KeyChord;
 import com.lowdragmc.lowdraglib2.editor.keymap.KeyContext;
+import com.lowdragmc.lowdraglib2.editor.keymap.KeymapCategories;
 import com.lowdragmc.lowdraglib2.editor.keymap.KeymapContext;
 import com.lowdragmc.lowdraglib2.editor.project.IProject;
 import com.lowdragmc.lowdraglib2.editor.project.ProjectType;
@@ -74,8 +75,10 @@ import com.lowdragmc.lowdraglib2.gui.ui.event.CommandEvents;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvent;
 import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import com.lowdragmc.lowdraglib2.gui.util.TreeBuilder;
+import com.lowdragmc.lowdraglib2.nodegraphtookit.gui.GraphView;
 import dev.vfyjxf.taffy.style.FlexDirection;
 import java.io.File;
+import java.lang.ref.WeakReference;
 import java.util.*;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
@@ -960,6 +963,54 @@ public class ESEditor extends Editor {
         });
         // the library current with its files the moment a person is about to work in it
         SourceCache.checkAll();
+        // capture phase: which document the author is working in, before anything under the pointer takes the click
+        addEventListener(UIEvents.MOUSE_DOWN, e -> noteDocument(e.target), true);
+    }
+
+    /** The document last clicked in, for Save Document from outside it; see {@link #documentToSave}. */
+    @Nullable
+    private WeakReference<DocumentSave> lastDocument;
+
+    private void noteDocument(@Nullable UIElement target) {
+        for (UIElement at = target; at != null && at != this; at = at.getParent()) {
+            if (at instanceof DocumentSave document) {
+                lastDocument = new WeakReference<>(document);
+                return;
+            }
+        }
+        // the prefab's own panes are its document, which the editor's Save writes
+        PrefabSession session = prefabSession();
+        if (target != null
+                && session != null
+                && (holds(target, session.sceneView) || holds(target, session.hierarchyView))) {
+            lastDocument = null;
+        }
+    }
+
+    /**
+     * What Ctrl+S saves when it is not the prefab: the document editor holding the focus, its own Details pane
+     * included; or, with the focus in the shared Inspector or nowhere, the one last clicked in. Null inside a graph,
+     * which saves its own level by its own Save command, and anywhere else.
+     */
+    @Nullable
+    private DocumentSave documentToSave(KeymapContext context) {
+        UIElement focused =
+                context instanceof EditorKeymapDispatcher dispatcher ? dispatcher.getFocusedElement() : null;
+        for (UIElement at = focused; at != null && at != this; at = at.getParent()) {
+            if (at instanceof GraphView) {
+                return null;
+            }
+            if (at instanceof DocumentSave document) {
+                return document;
+            }
+        }
+        if (focused == null || focused == this || holds(focused, inspectorView)) {
+            DocumentSave last = lastDocument == null ? null : lastDocument.get();
+            if (last instanceof UIElement element && element.getModularUI() != null) {
+                return last;
+            }
+        }
+        return null;
     }
 
     /**
@@ -1349,6 +1400,21 @@ public class ESEditor extends Editor {
                         .category(ESEditorActions.CATEGORY_SIMULATION)
                         .defaultChord(KeyChord.key(GLFW.GLFW_KEY_ESCAPE))
                         .onAction(context -> false)
+                        .build(),
+                // before the editor's own Save, which, sent from outside a document, writes the prefab
+                EditorAction.builder(ESEditorActions.SAVE_DOCUMENT)
+                        .category(KeymapCategories.FILE)
+                        .defaultChord(KeyChord.ctrl(GLFW.GLFW_KEY_S))
+                        .when(KeyContext.of(context -> documentToSave(context) != null, KeyContext.SPECIFICITY_FOCUS))
+                        .onAction(context -> {
+                            DocumentSave document = documentToSave(context);
+                            if (document == null) {
+                                return false;
+                            }
+                            // taken even when it could not save (read only): it is not the prefab's to save instead
+                            document.saveDocument();
+                            return true;
+                        })
                         .build(),
                 hierarchyAction(
                         ESEditorActions.HIERARCHY_RENAME,

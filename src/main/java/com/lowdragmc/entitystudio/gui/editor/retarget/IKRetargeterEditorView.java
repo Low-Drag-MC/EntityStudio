@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.retarget.IKRetargetSolver;
 import com.lowdragmc.entitystudio.core.retarget.IKRetargeter;
 import com.lowdragmc.entitystudio.core.retarget.IKRig;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
+import com.lowdragmc.entitystudio.gui.editor.DocumentSave;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ConfiguratorLayouts;
 import com.lowdragmc.entitystudio.gui.editor.configurator.PanelConfigurator;
@@ -47,7 +48,7 @@ import org.joml.Vector3f;
  * chain mappings and retarget pose offsets via LDLib2's native {@link ArrayConfiguratorGroup} (built-in
  * add/remove/reorder), and provides offline {@link IKRetargetBake} export.
  */
-public class IKRetargeterEditorView extends View {
+public class IKRetargeterEditorView extends View implements DocumentSave {
 
     public static final class EditableMapping {
         public String sourceChain;

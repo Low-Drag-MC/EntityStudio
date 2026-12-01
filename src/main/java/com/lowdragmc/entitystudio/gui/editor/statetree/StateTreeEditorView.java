@@ -12,6 +12,7 @@ import com.lowdragmc.entitystudio.core.statetree.StateTreeSchema;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeSchemas;
 import com.lowdragmc.entitystudio.core.statetree.StateTreeTypes.StateType;
 import com.lowdragmc.entitystudio.gui.editor.DocumentPanes;
+import com.lowdragmc.entitystudio.gui.editor.DocumentSave;
 import com.lowdragmc.entitystudio.gui.editor.EditorPrefs;
 import com.lowdragmc.entitystudio.gui.editor.configurator.StepwiseEdits;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
@@ -87,7 +88,7 @@ import org.lwjgl.glfw.GLFW;
  * <p>Undo is document snapshots, as in the skeleton and clip editors: one edit is one step, whatever it touched, and the
  * selection is no step (Unreal's is not transacted either).
  */
-public class StateTreeEditorView extends View {
+public class StateTreeEditorView extends View implements DocumentSave {
 
     private static final String VIEW_NAME = "es.state_tree.editor.title";
     /** Unreal's Save on Compile: 0 never, 1 on success only, 2 always. */

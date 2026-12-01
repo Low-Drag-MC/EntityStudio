@@ -6,6 +6,7 @@ import com.lowdragmc.entitystudio.core.controlrig.RigDebugger;
 import com.lowdragmc.entitystudio.core.controlrig.hierarchy.RigElementKey;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
 import com.lowdragmc.entitystudio.gui.editor.DocumentPanes;
+import com.lowdragmc.entitystudio.gui.editor.DocumentSave;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.configurator.PanelConfigurator;
 import com.lowdragmc.entitystudio.gui.editor.controlrig.graph.RigEditorGraph;
@@ -66,7 +67,7 @@ import org.jetbrains.annotations.Nullable;
  * own edits (an element added, a variable renamed) beside its own ({@link ControlRigDocument#edit}); a function's tab
  * keeps its own, a value typed in Details on one of its nodes among them ({@link ControlRigDocument#editGraph}).
  */
-public class ControlRigEditorView extends View implements RigRunViewer {
+public class ControlRigEditorView extends View implements RigRunViewer, DocumentSave {
 
     private static final String VIEW_NAME = "es.view.control_rig";
 
@@ -717,6 +718,12 @@ public class ControlRigEditorView extends View implements RigRunViewer {
             }
         }
         return false;
+    }
+
+    @Override
+    public boolean saveDocument() {
+        mainEditor.notifySaved();
+        return true;
     }
 
     /**

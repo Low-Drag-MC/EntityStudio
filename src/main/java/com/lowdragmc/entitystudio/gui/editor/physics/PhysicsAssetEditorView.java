@@ -8,6 +8,7 @@ import com.lowdragmc.entitystudio.core.physics.PhysicsType;
 import com.lowdragmc.entitystudio.core.physics.gen.Symmetry;
 import com.lowdragmc.entitystudio.gui.editor.DocumentFocus;
 import com.lowdragmc.entitystudio.gui.editor.DocumentPanes;
+import com.lowdragmc.entitystudio.gui.editor.DocumentSave;
 import com.lowdragmc.entitystudio.gui.editor.ESIcons;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.PhysicsAssetResource;
@@ -65,7 +66,7 @@ import org.lwjgl.glfw.GLFW;
  * <p>Real {@link View}s in a {@link SplittableWindow}, so each pane re-docks like the skeleton editor's. Undo is whole-asset
  * snapshots (that editor's contract); a run of changes on one Details row is one step (the state tree editor's).
  */
-public class PhysicsAssetEditorView extends View {
+public class PhysicsAssetEditorView extends View implements DocumentSave {
 
     private static final String VIEW_NAME = "es.physics.title";
 

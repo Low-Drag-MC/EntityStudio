@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.gui.editor.input;
 
+import com.lowdragmc.entitystudio.gui.editor.DocumentSave;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ReadOnlyRows;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.lowdraglib2.configurator.IConfigurable;
@@ -51,7 +52,7 @@ import org.jetbrains.annotations.Nullable;
  *
  * @param <T> the asset type, which is also the editable object — see {@code InputActionDef}
  */
-public class InputAssetEditorView<T extends IConfigurable> extends View {
+public class InputAssetEditorView<T extends IConfigurable> extends View implements DocumentSave {
 
     private static final String VIEW_NAME = "es.input.editor";
 
@@ -201,6 +202,11 @@ public class InputAssetEditorView<T extends IConfigurable> extends View {
             return Component.literal(name);
         }
         return Component.literal(isDirty() ? name + " *" : name);
+    }
+
+    @Override
+    public boolean saveDocument() {
+        return save();
     }
 
     /** Puts the working copy into the library. No-op for a built-in. */

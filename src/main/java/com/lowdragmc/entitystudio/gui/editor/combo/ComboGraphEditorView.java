@@ -2,6 +2,7 @@ package com.lowdragmc.entitystudio.gui.editor.combo;
 
 import com.lowdragmc.entitystudio.core.combo.ComboGraph;
 import com.lowdragmc.entitystudio.gui.editor.DocumentPanes;
+import com.lowdragmc.entitystudio.gui.editor.DocumentSave;
 import com.lowdragmc.entitystudio.gui.editor.configurator.ReadOnlyRows;
 import com.lowdragmc.entitystudio.gui.editor.resource.AssetLookup;
 import com.lowdragmc.entitystudio.gui.editor.resource.ComboGraphResource;
@@ -44,7 +45,7 @@ import org.jetbrains.annotations.Nullable;
  * editor's undo history: the graph as it was and as it is, written out ({@link #commit}), so an undo puts the whole graph
  * back however the edit was made. Closing with some unsaved asks first.
  */
-public class ComboGraphEditorView extends View {
+public class ComboGraphEditorView extends View implements DocumentSave {
 
     private static final String VIEW_NAME = "es.combo_graph_editor";
 
@@ -257,6 +258,11 @@ public class ComboGraphEditorView extends View {
         String name =
                 assetPath == null ? Component.translatable(VIEW_NAME).getString() : AssetLookup.displayName(assetPath);
         return Component.literal(writable && isDirty() ? name + " *" : name);
+    }
+
+    @Override
+    public boolean saveDocument() {
+        return save();
     }
 
     /** Puts the copy into the library; false — and a notice — when that did not happen. No-op for a read-only graph. */
