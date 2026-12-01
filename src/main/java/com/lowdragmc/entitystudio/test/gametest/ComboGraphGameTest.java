@@ -1,5 +1,6 @@
 package com.lowdragmc.entitystudio.test.gametest;
 
+import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertEq;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.assertTrue;
 import static com.lowdragmc.entitystudio.test.gametest.ESGameTestHelpers.constX;
 
@@ -422,13 +423,24 @@ public final class ComboGraphGameTest {
         /** A move this code ends the ability at as it hears it starting, before its montage plays. */
         @Nullable
         String endsStarting;
-        /** Whether this code calls Commit Ability itself as it activates. */
-        boolean commits;
+        /** What this code commits itself as it activates: {@code "all"}, {@code "cost"}, {@code "cooldown"} or nothing. */
+        String commitsOnActivate = "";
+        /**
+         * Whether this code calls Commit Ability as the first move starts, ending the ability when it is refused — the
+         * way a graph is written to commit.
+         */
+        boolean commitsAsTheFirstMoveStarts;
+        /** What that Commit Ability answered, or null before it was called. */
+        @Nullable
+        Boolean firstMoveCommit;
 
         @Override
         public void onActivate(AbilityActivation run) {
-            if (commits) {
-                run.commitAbility();
+            switch (commitsOnActivate) {
+                case "all" -> run.commitAbility();
+                case "cost" -> run.commitAbilityCost(false);
+                case "cooldown" -> run.commitAbilityCooldown(false, false);
+                default -> {}
             }
         }
 
@@ -452,6 +464,12 @@ public final class ComboGraphGameTest {
         @Override
         public void onComboMoveStarted(AbilityActivation run, String move, String from) {
             said.add("+" + move + "<" + from);
+            if (commitsAsTheFirstMoveStarts && from.isEmpty()) {
+                firstMoveCommit = run.commitAbility();
+                if (!firstMoveCommit) {
+                    run.endAbility();
+                }
+            }
             if (move.equals(endsAt)) {
                 run.endAbility();
             }
@@ -2301,12 +2319,75 @@ public final class ComboGraphGameTest {
     public static void aComboAbilityItsCodeCommitsIsNotPaidTwice(GameTestHelper helper) {
         AbilitySystemComponent system = paying();
         Heard heard = new Heard();
-        heard.commits = true;
+        heard.commitsOnActivate = "all";
         system.grantAbility(paidMoves("estest:combo_paid_ability_committing", heard), 1);
         press(system, LIGHT);
         assertTrue(helper, "⭐ the combo starts: " + playing(system), "Light1".equals(playing(system)));
         assertTrue(helper, "⭐ paid once: " + stamina(system), stamina(system) == 12f);
         assertTrue(helper, "its cooldown on", system.hasTag(ABILITY_COOLING));
+        helper.succeed();
+    }
+
+    /**
+     * <b>A combo ability whose own code started only its cooldown as it activated</b> — a graph wanting one cooldown
+     * for the whole combo and leaving the costs to the moves: the combo's commit is not refused by that cooldown, pays
+     * the cost the code did not, and starts no second cooldown.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aComboAbilityItsCodeCooledDownStillStartsAndPaysItsCost(GameTestHelper helper) {
+        AbilitySystemComponent system = paying();
+        Heard heard = new Heard();
+        heard.commitsOnActivate = "cooldown";
+        system.grantAbility(paidMoves("estest:combo_paid_ability_cooling", heard), 1);
+        press(system, LIGHT);
+        assertTrue(helper, "⭐ the combo starts: " + playing(system), "Light1".equals(playing(system)));
+        assertTrue(helper, "⭐ its cost paid, once: " + stamina(system), stamina(system) == 12f);
+        assertEq(helper, "⭐ one cooldown", 1, system.getGameplayEffectCount(ABILITY_COOLDOWN));
+        helper.succeed();
+    }
+
+    /**
+     * <b>A combo ability whose own code paid only its cost as it activated</b>: the combo's commit starts the cooldown
+     * and does not take the cost again.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aComboAbilityItsCodePaidIsNotPaidAgain(GameTestHelper helper) {
+        AbilitySystemComponent system = paying();
+        Heard heard = new Heard();
+        heard.commitsOnActivate = "cost";
+        system.grantAbility(paidMoves("estest:combo_paid_ability_paying", heard), 1);
+        press(system, LIGHT);
+        assertTrue(helper, "the combo starts: " + playing(system), "Light1".equals(playing(system)));
+        assertTrue(helper, "⭐ its cost paid once: " + stamina(system), stamina(system) == 12f);
+        assertEq(helper, "⭐ its cooldown started by the combo", 1, system.getGameplayEffectCount(ABILITY_COOLDOWN));
+        helper.succeed();
+    }
+
+    /**
+     * <b>A combo ability whose own code commits as the first move starts</b>, ending the ability when that is refused:
+     * the combo has committed already, so the code's commit succeeds, pays nothing more and starts no second
+     * cooldown, and the combo goes on.
+     */
+    @GameTest(template = "empty")
+    @PrefixGameTestTemplate(false)
+    public static void aComboAbilityItsCodeCommitsAsTheFirstMoveStartsGoesOn(GameTestHelper helper) {
+        AbilitySystemComponent system = paying();
+        Heard heard = new Heard();
+        heard.commitsAsTheFirstMoveStarts = true;
+        system.grantAbility(paidMoves("estest:combo_paid_ability_late", heard), 1);
+        press(system, LIGHT);
+        assertTrue(helper, "it committed as the first move started", heard.firstMoveCommit != null);
+        assertTrue(helper, "⭐ and was not refused", heard.firstMoveCommit);
+        assertTrue(helper, "⭐ the combo goes on: " + playing(system), "Light1".equals(playing(system)));
+        assertTrue(helper, "⭐ paid once: " + stamina(system), stamina(system) == 12f);
+        assertEq(helper, "⭐ one cooldown", 1, system.getGameplayEffectCount(ABILITY_COOLDOWN));
+        advance(system, 0.5f);
+        press(system, LIGHT);
+        advance(system, 0.15f);
+        assertTrue(helper, "and its next move follows: " + playing(system), "Light2".equals(playing(system)));
+        assertTrue(helper, "paying nothing more: " + stamina(system), stamina(system) == 12f);
         helper.succeed();
     }
 

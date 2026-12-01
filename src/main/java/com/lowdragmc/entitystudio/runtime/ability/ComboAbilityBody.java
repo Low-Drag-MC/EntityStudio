@@ -37,10 +37,15 @@ final class ComboAbilityBody implements AbilityBody {
     @Nullable
     private ComboRun combo;
     /**
-     * Whether a whole commit went through since this run last activated — its own code's Commit Ability, before the
-     * combo commits it as the first move starts.
+     * What this run has spent of the ability's own commit, whoever spent it: the combo as its first move starts, or the
+     * ability's own code — a whole Commit Ability or either half, in its Activate Ability or later. Its graph may have
+     * been written to commit by itself, which a combo ability once had to: a half already made is not made again while
+     * the combo goes — asked, it passes; applied, nothing more is put on — so it is paid once, and the graph's own
+     * commit still succeeds rather than being refused by the cooldown the combo started. Forgotten as the run ends.
      */
-    private boolean committed;
+    private boolean costPaid;
+
+    private boolean cooldownStarted;
 
     ComboAbilityBody(@Nullable AbilityBody inner, String graphRef) {
         this.inner = inner;
@@ -86,11 +91,13 @@ final class ComboAbilityBody implements AbilityBody {
 
     /**
      * The ability's own body first — its Activate Ability may set up what its move events read — then the combo, which
-     * commits the ability as its first move starts unless that body already has.
+     * commits the ability as its first move starts: the half of it that body has not already made, nothing if it made
+     * both.
      */
     @Override
     public void onActivate(AbilityActivation run) {
-        committed = false;
+        costPaid = false;
+        cooldownStarted = false;
         if (inner != null && inner.hasEntry()) {
             inner.onActivate(run);
         }
@@ -109,10 +116,11 @@ final class ComboAbilityBody implements AbilityBody {
             return;
         }
         GameplayEventData event = run.event();
+        boolean commits = !(costPaid && cooldownStarted);
         if (event != null && event.optionalObject() instanceof ComboStart start) {
-            combo = ComboRun.startedAt(run, graph, start.move(), !committed);
+            combo = ComboRun.startedAt(run, graph, start.move(), commits);
         } else if (event != null && !event.tag().isNone()) {
-            combo = ComboRun.startedBy(run, graph, pressOf(event), !committed);
+            combo = ComboRun.startedBy(run, graph, pressOf(event), commits);
         } else {
             WarnOnce.warn(
                     "combo-no-start-" + run.spec().def().id(),
@@ -205,8 +213,16 @@ final class ComboAbilityBody implements AbilityBody {
                 : inner.doesAbilitySatisfyTagRequirements(instance, sourceTags, targetTags, optionalRelevantTags);
     }
 
+    /** Whether the combo of this run is going — while it does, a half of the commit already made is not made again. */
+    private boolean going() {
+        return combo != null && combo.isGoing();
+    }
+
     @Override
     public boolean checkCooldown(AbilityActivation instance, @Nullable GameplayTagContainer optionalRelevantTags) {
+        if (cooldownStarted && going()) {
+            return true; // this run's own cooldown, started already: no refusal of its own commit
+        }
         return inner == null
                 ? AbilityBody.super.checkCooldown(instance, optionalRelevantTags)
                 : inner.checkCooldown(instance, optionalRelevantTags);
@@ -214,15 +230,22 @@ final class ComboAbilityBody implements AbilityBody {
 
     @Override
     public void applyCooldown(AbilityActivation run) {
+        if (cooldownStarted && going()) {
+            return;
+        }
         if (inner == null) {
             AbilityBody.super.applyCooldown(run);
         } else {
             inner.applyCooldown(run);
         }
+        cooldownStarted = true;
     }
 
     @Override
     public boolean checkCost(AbilityActivation instance, @Nullable GameplayTagContainer optionalRelevantTags) {
+        if (costPaid && going()) {
+            return true;
+        }
         return inner == null
                 ? AbilityBody.super.checkCost(instance, optionalRelevantTags)
                 : inner.checkCost(instance, optionalRelevantTags);
@@ -230,11 +253,15 @@ final class ComboAbilityBody implements AbilityBody {
 
     @Override
     public void applyCost(AbilityActivation run) {
+        if (costPaid && going()) {
+            return;
+        }
         if (inner == null) {
             AbilityBody.super.applyCost(run);
         } else {
             inner.applyCost(run);
         }
+        costPaid = true;
     }
 
     @Override
@@ -268,11 +295,12 @@ final class ComboAbilityBody implements AbilityBody {
         if (inner != null) {
             inner.onEnd(run, cancelled);
         }
+        costPaid = false;
+        cooldownStarted = false;
     }
 
     @Override
     public void onCommitExecute(AbilityActivation run) {
-        committed = true;
         if (inner != null) {
             inner.onCommitExecute(run);
         }

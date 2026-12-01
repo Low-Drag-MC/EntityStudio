@@ -179,8 +179,8 @@ public final class ComboRun implements AbilityTask {
      * be taken.
      *
      * @param commits whether it commits the ability — its Cost and Cooldown — as its first move starts: false when the
-     *                ability's own code has already made a whole commit on activating, which would otherwise be paid
-     *                twice (and the second refused by the cooldown the first started)
+     *                ability's own code has already made both on activating. Half of it made already is the ability
+     *                body's to skip ({@code ComboAbilityBody}), which this commit then does not make again
      */
     public static ComboRun startedBy(AbilityActivation run, ComboGraph graph, ComboPress input, boolean commits) {
         return new ComboRun(run, graph, input, null, commits);
