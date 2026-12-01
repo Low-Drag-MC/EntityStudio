@@ -7,6 +7,8 @@ import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysPlanarLimit;
 import com.lowdragmc.entitystudio.core.animdynamics.AnimPhysSphericalLimit;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphBinding;
 import com.lowdragmc.entitystudio.core.animgraph.AnimGraphInstance;
+import com.lowdragmc.entitystudio.core.animgraph.control.AlphaSettings;
+import com.lowdragmc.entitystudio.core.animgraph.control.SkeletalControlAlpha;
 import com.lowdragmc.entitystudio.core.skeleton.LocalPose;
 import com.lowdragmc.entitystudio.core.skeleton.ModelPose;
 import com.lowdragmc.entitystudio.core.skeleton.Skeleton;
@@ -35,7 +37,15 @@ import org.joml.Matrix4f;
 public final class AnimDynamicsNode extends AnimNode {
 
     private final AnimNode source;
+    /**
+     * The alpha recipe and LOD gate every skeletal control has ({@link SkeletalControlNode}). Not that base class
+     * itself: it composes component space and writes back only the bones a control names, where the solver writes a
+     * whole chain into the local pose and is blended back as a whole.
+     */
+    private final SkeletalControlAlpha alphaSettings;
+
     private final ValuePin alpha;
+    private final ValuePin enabled;
     private final String rootBone;
     private final String tipBone;
     private final AnimDynamicsSettings settings;
@@ -45,7 +55,9 @@ public final class AnimDynamicsNode extends AnimNode {
 
     public AnimDynamicsNode(
             AnimNode source,
+            SkeletalControlAlpha alphaSettings,
             ValuePin alpha,
+            ValuePin enabled,
             String rootBone,
             String tipBone,
             AnimDynamicsSettings settings,
@@ -55,7 +67,9 @@ public final class AnimDynamicsNode extends AnimNode {
             int stateSlot) {
         super(stateSlot);
         this.source = source;
+        this.alphaSettings = alphaSettings;
         this.alpha = alpha;
+        this.enabled = enabled;
         this.rootBone = rootBone;
         this.tipBone = tipBone;
         this.settings = settings;
@@ -68,8 +82,10 @@ public final class AnimDynamicsNode extends AnimNode {
     public static final class State {
         public final AnimDynamicsSim sim = new AnimDynamicsSim();
         final ModelPose model;
-        /** What the last {@link #updateNode} read off the pin, and how long that frame was. */
+        /** What the last {@link #updateNode} made of the alpha, 0 when gated off, and how long that frame was. */
         float alpha = 1f;
+        /** The alpha recipe's memory — its clamp's smoothing, its fade, its curve. */
+        final AlphaSettings.State alphaState = new AlphaSettings.State();
 
         float deltaSeconds;
 
@@ -85,7 +101,10 @@ public final class AnimDynamicsNode extends AnimNode {
 
     @Override
     protected void reset(AnimGraphInstance instance) {
-        state(instance).sim.reset();
+        State s = state(instance);
+        s.sim.reset();
+        s.alphaState.reinitialize();
+        s.alphaState.curveIndex = alphaSettings.readsCurve() ? instance.internCurve(alphaSettings.alphaCurveName) : -1;
     }
 
     @Override
@@ -96,10 +115,15 @@ public final class AnimDynamicsNode extends AnimNode {
     @Override
     protected void updateNode(AnimGraphInstance instance, float weight, float dt) {
         State s = state(instance);
-        float value = alpha.eval(instance);
-        s.alpha = value <= 0f ? 0f : Math.min(value, 1f);
-        s.deltaSeconds = dt;
+        // the source first, as every skeletal control: a Curve alpha reads this update's curves
         source.update(instance, weight, dt);
+        s.deltaSeconds = dt;
+        // Unreal's IsLODEnabled: -1 is every tier; past the threshold the pins are not even read
+        if (alphaSettings.lodThreshold >= 0 && instance.lodLevel() > alphaSettings.lodThreshold) {
+            s.alpha = 0f;
+            return;
+        }
+        s.alpha = clampAlpha(AlphaPins.alpha(alphaSettings, s.alphaState, instance, alpha, enabled, false, dt));
     }
 
     @Override
@@ -190,6 +214,11 @@ public final class AnimDynamicsNode extends AnimNode {
 
     public AnimDynamicsSettings settings() {
         return settings;
+    }
+
+    /** The alpha recipe and LOD threshold, as compiled. */
+    public SkeletalControlAlpha alpha() {
+        return alphaSettings;
     }
 
     /** The per-body setup, root first — Unreal's {@code PhysicsBodyDefinitions}. */

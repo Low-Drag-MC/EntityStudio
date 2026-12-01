@@ -431,6 +431,9 @@ public final class AnimGraphCompiler {
                     case NodeTypeIds.ANIM_DYNAMICS -> {
                         AnimNode source = poseInput(index, node, "source", visited, building, true);
                         ValuePin alphaPin = valuePin(index, node, "alpha", 1f, visited);
+                        ValuePin enabledPin = valuePin(index, node, "enabled", 1f, visited);
+                        var alpha = new SkeletalControlAlpha();
+                        SettingsOptions.read(node, "", alpha);
                         // the option ids are Unreal's property names — see AnimDynamicsSettings for the table
                         var settings = new AnimDynamicsSettings();
                         settings.chain = node.boolOption("chain", settings.chain);
@@ -481,7 +484,9 @@ public final class AnimGraphCompiler {
                         var planes = rowsOption(node, "planarLimits", AnimPhysPlanarLimit::parse);
                         yield new AnimDynamicsNode(
                                 source,
+                                alpha,
                                 alphaPin,
+                                enabledPin,
                                 node.stringOption("rootBone", ""),
                                 node.stringOption("tipBone", ""),
                                 settings,

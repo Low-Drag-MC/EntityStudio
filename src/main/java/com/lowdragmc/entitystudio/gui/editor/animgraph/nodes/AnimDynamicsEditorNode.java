@@ -154,6 +154,7 @@ public class AnimDynamicsEditorNode extends AnimEditorNode {
             exported.addAll(category.fields());
         }
         exported.addAll(LISTS);
+        exported.addAll(SkeletalControlEditorNode.sharedOptionIds());
         EXPORTED = List.copyOf(exported);
     }
 
@@ -192,6 +193,12 @@ public class AnimDynamicsEditorNode extends AnimEditorNode {
 
     /** The rows and options of {@link AnimDynamicsSettings} — the machinery every settings table shares. */
     private final SettingsRows rows = new SettingsRows(this, DEFAULTS);
+    /**
+     * The Alpha and Performance categories every skeletal control has ({@link SkeletalControlEditorNode}), which this
+     * node does not extend because its own categories are laid out differently: the alpha input type with its rows,
+     * and the LOD threshold.
+     */
+    private final SettingsRows alphaRows = new SettingsRows(this, SkeletalControlEditorNode.ALPHA_DEFAULTS);
 
     @Override
     public void onDefineOptions(IOptionDefinitionContext context) {
@@ -219,6 +226,30 @@ public class AnimDynamicsEditorNode extends AnimEditorNode {
         for (Category category : CATEGORIES) {
             rows.category(context, category.optionId(), category.label(), () -> content(category));
         }
+        for (String field : SkeletalControlEditorNode.ALPHA_FIELDS) {
+            alphaRows.defineOptions(context, field);
+        }
+        for (String field : SkeletalControlEditorNode.PERFORMANCE_FIELDS) {
+            alphaRows.defineOptions(context, field);
+        }
+        alphaRows.category(context, "alphaCategory", SkeletalControlEditorNode.ALPHA_CATEGORY, this::alphaCategory);
+        alphaRows.category(
+                context,
+                "performanceCategory",
+                SkeletalControlEditorNode.PERFORMANCE_CATEGORY,
+                () -> alphaRows.group(
+                        SkeletalControlEditorNode.PERFORMANCE_CATEGORY,
+                        true,
+                        SkeletalControlEditorNode.PERFORMANCE_FIELDS));
+    }
+
+    /** The alpha input type's selector, and under it the rows of whichever recipe is chosen. */
+    private Configurator alphaCategory() {
+        ConfiguratorGroup group = new ConfiguratorGroup(SkeletalControlEditorNode.ALPHA_CATEGORY, false);
+        var selector = AlphaRows.selector(this, alphaRows);
+        selector.selector.setId("es_skeletal_control_alpha_input_type");
+        group.addConfigurator(selector);
+        return group;
     }
 
     /** What a category draws: its own rows, or the list it is the title of. */
@@ -269,11 +300,8 @@ public class AnimDynamicsEditorNode extends AnimEditorNode {
                 .build();
         // A pin and not just an option: Unreal's FAnimNode_SkeletalControlBase shows Alpha as a pin by default
         // (meta = PinShownByDefault), because "go rigid while this is happening" is a thing the graph knows and the
-        // asset does not.
-        context.addInputPort("alpha", TypeHandles.FLOAT)
-                .withDisplayName(Component.translatable("es.node.port.alpha"))
-                .withDefaultValue(1f)
-                .build();
+        // asset does not. Which pin follows the alpha input type, as on every skeletal control.
+        AlphaRows.definePin(context, AlphaRows.inputType(this), 1f);
         context.addOutputPort("pose", AnimTypeHandles.POSE_LOCAL)
                 .withDisplayName(Component.translatable("es.node.port.pose"))
                 .build();

@@ -1397,6 +1397,11 @@ public final class AnimGraphGameTest {
         setOption(bone, "bodies", AnimPhysBodyDefinition.write(rootBody) + ";" + AnimPhysBodyDefinition.write(tipBody));
         setOption(bone, "sphericalLimits", "spine|0,0.5,0|0.75|false");
         setOption(bone, "planarLimits", "spine|0,-0.3,0|0,1,0");
+        // ---- Alpha and Performance, the categories every skeletal control has ----
+        setOption(bone, "alphaInputType", "Curve");
+        setOption(bone, "alphaCurveName", "CapeOn");
+        setOption(bone, "alphaScaleBiasClamp/clampMin", 0.25f);
+        setOption(bone, "lodThreshold", 3);
         wire(model, seq, "pose", bone, "source");
         wire(model, bone, "pose", output, "result");
 
@@ -1475,6 +1480,11 @@ public final class AnimGraphGameTest {
         assertEq(helper, "with its radius", 0.75f, node.sphericalLimits().get(0).radius, EPS);
         assertEq(helper, "the plane row was parsed", 1, node.planarLimits().size());
         assertEq(helper, "with its normal", 1f, node.planarLimits().get(0).normal.y, EPS);
+        // ---- Alpha and Performance ----
+        assertTrue(helper, "the alpha input type arrived", node.alpha().alphaInputType == AlphaInputType.Curve);
+        assertEq(helper, "the alpha curve arrived", "CapeOn", node.alpha().alphaCurveName);
+        assertEq(helper, "and its clamp", 0.25f, node.alpha().alphaScaleBiasClamp.clampMin, EPS);
+        assertEq(helper, "the LOD threshold arrived (an int)", 3, node.alpha().lodThreshold);
         helper.succeed();
     }
 
