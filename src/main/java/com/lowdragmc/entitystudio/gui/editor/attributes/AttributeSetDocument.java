@@ -11,6 +11,7 @@ import com.lowdragmc.lowdraglib2.configurator.ui.BooleanConfigurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.Configurator;
 import com.lowdragmc.lowdraglib2.configurator.ui.ConfiguratorGroup;
 import com.lowdragmc.lowdraglib2.configurator.ui.StringConfigurator;
+import com.lowdragmc.lowdraglib2.gui.ui.event.UIEvents;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -78,6 +79,15 @@ public class AttributeSetDocument implements IConfigurable {
             return new Row(toDef());
         }
 
+        static boolean parses(String text) {
+            try {
+                Float.parseFloat(text.trim());
+                return true;
+            } catch (NumberFormatException e) {
+                return false;
+            }
+        }
+
         /** Unreadable reads as unbounded, not as zero: a typo must not silently pin an attribute to 0. */
         private static float bound(String text, float whenBlank) {
             if (text == null || text.isBlank()) {
@@ -136,6 +146,7 @@ public class AttributeSetDocument implements IConfigurable {
             rows.clear();
             rows.addAll(list);
         });
+        attributes.setTips("es.attribute_set.attributes.tips");
         attributes.addButton.setId("es_attribute_add");
         attributes.removeButton.setId("es_attribute_remove");
         father.addConfigurators(attributes);
@@ -144,14 +155,15 @@ public class AttributeSetDocument implements IConfigurable {
     private Configurator attributeRow(Supplier<Row> get, Consumer<Row> set) {
         ConfiguratorGroup row = new ConfiguratorGroup("", false);
         row.addConfigurators(new StringConfigurator(
-                "es.attribute_set.id",
-                () -> get.get().id,
-                text -> {
-                    get.get().id = text == null ? "" : text;
-                    set.accept(get.get());
-                },
-                "",
-                true));
+                        "es.attribute_set.id",
+                        () -> get.get().id,
+                        text -> {
+                            get.get().id = text == null ? "" : text;
+                            set.accept(get.get());
+                        },
+                        "",
+                        true)
+                .setTips("es.attribute_set.id.tips"));
         // a number and, folded under it, its level curve — the scalable float the effect editor draws
         row.addConfigurators(MagnitudeRow.scalableConfigurator(
                 "es.attribute_set.base",
@@ -159,24 +171,14 @@ public class AttributeSetDocument implements IConfigurable {
                 () -> get.get().base,
                 () -> set.accept(get.get()),
                 "es_attribute_base"));
-        row.addConfigurators(new StringConfigurator(
-                "es.attribute_set.min",
-                () -> get.get().min,
-                text -> {
-                    get.get().min = text == null ? "" : text;
-                    set.accept(get.get());
-                },
-                "",
-                true));
-        row.addConfigurators(new StringConfigurator(
-                "es.attribute_set.max",
-                () -> get.get().max,
-                text -> {
-                    get.get().max = text == null ? "" : text;
-                    set.accept(get.get());
-                },
-                "",
-                true));
+        row.addConfigurators(boundRow("es.attribute_set.min", () -> get.get().min, text -> {
+            get.get().min = text;
+            set.accept(get.get());
+        }));
+        row.addConfigurators(boundRow("es.attribute_set.max", () -> get.get().max, text -> {
+            get.get().max = text;
+            set.accept(get.get());
+        }));
         row.addConfigurators(new AttributeConfigurator(
                         "es.attribute_set.max_attribute",
                         () -> get.get().maxAttribute,
@@ -197,34 +199,59 @@ public class AttributeSetDocument implements IConfigurable {
                         false,
                         true)
                 .setTips("es.attribute_set.initial_only.tips"));
+        // a meta attribute is never sent, and Owner Only narrows sending: what the saved form forces
+        // (AttributeDef), shown as it happens rather than after the file is opened again
         row.addConfigurators(new BooleanConfigurator(
-                "es.attribute_set.meta",
-                () -> get.get().meta,
-                value -> {
-                    get.get().meta = value;
-                    set.accept(get.get());
-                },
-                false,
-                true));
-        row.addConfigurators(new BooleanConfigurator(
-                "es.attribute_set.replicate",
-                () -> get.get().replicate,
-                value -> {
-                    get.get().replicate = value;
-                    set.accept(get.get());
-                },
-                true,
-                true));
-        row.addConfigurators(new BooleanConfigurator(
-                        "es.attribute_set.owner_only",
-                        () -> get.get().ownerOnly,
+                        "es.attribute_set.meta",
+                        () -> get.get().meta,
                         value -> {
-                            get.get().ownerOnly = value;
+                            get.get().meta = value;
+                            if (value) {
+                                get.get().replicate = false;
+                                get.get().ownerOnly = false;
+                            }
                             set.accept(get.get());
                         },
                         false,
                         true)
-                .setTips("es.attribute_set.owner_only.tips"));
+                .setTips("es.attribute_set.meta.tips"));
+        BooleanConfigurator replicate = new BooleanConfigurator(
+                "es.attribute_set.replicate",
+                () -> get.get().replicate,
+                value -> {
+                    get.get().replicate = value;
+                    if (!value) {
+                        get.get().ownerOnly = false;
+                    }
+                    set.accept(get.get());
+                },
+                true,
+                true);
+        BooleanConfigurator ownerOnly = new BooleanConfigurator(
+                "es.attribute_set.owner_only",
+                () -> get.get().ownerOnly,
+                value -> {
+                    get.get().ownerOnly = value;
+                    set.accept(get.get());
+                },
+                false,
+                true);
+        replicate.setTips("es.attribute_set.replicate.tips");
+        ownerOnly.setTips("es.attribute_set.owner_only.tips");
+        row.addConfigurators(replicate, ownerOnly);
+        row.addEventListener(UIEvents.TICK, e -> {
+            replicate.setActive(!get.get().meta);
+            ownerOnly.setActive(!get.get().meta && get.get().replicate);
+        });
         return row;
+    }
+
+    /** Min or Max: blank is no bound; anything that is not a number is shown red and not taken. */
+    private static StringConfigurator boundRow(String key, Supplier<String> get, Consumer<String> set) {
+        StringConfigurator bound =
+                new StringConfigurator(key, get, text -> set.accept(text == null ? "" : text), "", true);
+        bound.textField.setTextValidator(text -> text == null || text.isBlank() || Row.parses(text));
+        bound.setTips(key + ".tips");
+        return bound;
     }
 }
